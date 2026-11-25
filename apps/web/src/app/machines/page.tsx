@@ -1,8 +1,37 @@
-export default function MachinesPage() {
+import { connection } from 'next/server';
+import { readDashboard, readLocalMachine } from '@/lib/dashboard';
+
+export default async function MachinesPage() {
+  await connection();
+  const data = await readDashboard();
+  const local = readLocalMachine();
+  const ids = new Set(data.runs.map((run) => run.machineId));
+  if (local) ids.add(local.machineId);
+  const machines = [...ids].map((id) => ({
+    id,
+    hostname: local?.machineId === id ? local.hostname : id,
+    platform: local?.machineId === id ? local.platform : 'unknown',
+    runs: data.runs.filter((run) => run.machineId === id).length,
+  }));
   return (
-    <main className="p-6">
+    <main className="flex flex-col gap-4 p-6">
       <h1 className="text-xl font-semibold">Machines</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Detected by acc init. This screen lists the local machine only in Phase 0a.</p>
+      {machines.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No machine yet. Run acc init.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {machines.map((machine) => (
+            <li key={machine.id} className="rounded-lg border bg-card px-3 py-2 text-sm">
+              <span data-redact className="font-medium">
+                {machine.hostname}
+              </span>
+              <span className="ml-2 text-muted-foreground">
+                {machine.platform} · {machine.runs} syncs · {machine.id}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </main>
   );
 }
