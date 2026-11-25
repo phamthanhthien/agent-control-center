@@ -1,23 +1,35 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { notFound } from 'next/navigation';
 import { PageTransitionShared } from '@/components/animate-ui/components/page-transition';
 import { ConfirmAction } from '@/components/confirm-action';
+import { DetailFallback } from '@/components/page-fallback';
 import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
 import { Hint } from '@/components/hint';
 import { readRepo } from '@/lib/dashboard';
 
-export default async function RepoPage({ params }: { params: Promise<{ id: string }> }) {
+export default function RepoPage({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <main className="flex flex-col gap-6 p-6">
+      <Link href="/workspaces" transitionTypes={['nav-back']} className="text-sm text-muted-foreground">
+        ← Back to workspaces
+      </Link>
+      <Suspense fallback={<DetailFallback />}>
+        <RepoDetail params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function RepoDetail({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
   const data = await readRepo(id);
   if (!data) notFound();
   const drifted = data.files.filter((file) => file.status === 'drift');
   return (
-    <main className="flex flex-col gap-6 p-6">
-      <Link href="/workspaces" transitionTypes={['nav-back']} className="text-sm text-muted-foreground">
-        ← Back to workspaces
-      </Link>
+    <>
       <PageTransitionShared name={`repo-${data.repo.id}`}>
         <h1 className="text-xl font-semibold" data-redact>
           {data.repo.id}
@@ -108,6 +120,6 @@ export default async function RepoPage({ params }: { params: Promise<{ id: strin
           Merged from registry/mcp/servers.yaml and registry/hooks into each adapter config. Commands stay in those files.
         </p>
       </section>
-    </main>
+    </>
   );
 }

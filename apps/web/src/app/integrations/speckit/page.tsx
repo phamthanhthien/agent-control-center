@@ -1,18 +1,30 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { speckitStatus } from '@acc/cli';
 import { ConfirmAction } from '@/components/confirm-action';
+import { ListFallback } from '@/components/page-fallback';
 import { installSpeckit } from '@/lib/actions';
 import { readDashboard } from '@/lib/dashboard';
 
-export default async function SpeckitPage() {
+export default function SpeckitPage() {
+  return (
+    <main className="flex flex-col gap-4 p-6">
+      <h1 className="text-xl font-semibold">Spec Kit</h1>
+      <Suspense fallback={<ListFallback />}>
+        <SpeckitStatus />
+      </Suspense>
+    </main>
+  );
+}
+
+async function SpeckitStatus() {
   await connection();
   const status = speckitStatus(process.cwd());
   const data = await readDashboard();
   return (
-    <main className="flex flex-col gap-4 p-6">
-      <h1 className="text-xl font-semibold">Spec Kit</h1>
+    <>
       <p className="text-sm">CLI: {status.specifyVersion ?? 'not installed'}</p>
       <p className="text-sm text-muted-foreground">Preset files: {status.presetFiles.join(', ') || 'none'}</p>
       {!status.specifyVersion ? <pre className="overflow-auto rounded-md border bg-card p-3 text-xs">{status.instructions}</pre> : null}
@@ -36,6 +48,6 @@ export default async function SpeckitPage() {
           );
         })}
       </ul>
-    </main>
+    </>
   );
 }

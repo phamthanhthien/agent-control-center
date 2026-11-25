@@ -1,11 +1,9 @@
-import { connection } from 'next/server';
 import { ConfirmAction } from '@/components/confirm-action';
 import { runInit } from '@/lib/actions';
 
 const steps = ['Check Node 22.13 or newer', 'Create ~/.acc/machine.yaml and acc.db', 'Run acc sync in a repo'];
 
-export default async function OnboardingPage() {
-  await connection();
+export default function OnboardingPage() {
   return (
     <main className="flex flex-col gap-4 p-6">
       <h1 className="text-xl font-semibold">Onboarding</h1>

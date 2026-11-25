@@ -183,3 +183,19 @@ html.redact [data-redact] {
     scroll-behavior: auto !important;
   }
 }
+
+@keyframes skel {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.skel {
+  background: var(--muted);
+  border-radius: 6px;
+  animation: skel 1.6s ease-in-out infinite;
+}

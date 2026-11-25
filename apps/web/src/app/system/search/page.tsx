@@ -1,11 +1,24 @@
 import Link from 'next/link';
 import path from 'node:path';
 import { homedir } from 'node:os';
+import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { replaceRegistryIndex, searchRegistryIndex } from '@acc/db';
+import { ListFallback } from '@/components/page-fallback';
 import { readCatalog } from '@/lib/catalog';
 
-export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  return (
+    <main className="flex flex-col gap-4 p-6">
+      <h1 className="text-xl font-semibold">Search</h1>
+      <Suspense fallback={<ListFallback />}>
+        <SearchResults searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function SearchResults({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await connection();
   const params = await searchParams;
   const query = params.q ?? '';
@@ -25,8 +38,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     error = cause instanceof Error ? cause.message : 'Search index failed';
   }
   return (
-    <main className="flex flex-col gap-4 p-6">
-      <h1 className="text-xl font-semibold">Search</h1>
+    <>
       <form className="flex gap-2">
         <input name="q" defaultValue={query} placeholder="Search rules, skills, prompts" className="h-8 w-72 rounded-md border bg-card px-2 text-sm" />
         <button type="submit" className="rounded-md border px-3 text-sm">
@@ -48,6 +60,6 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         })}
       </ul>
       {query && hits.length === 0 && !error ? <p className="text-sm text-muted-foreground">No matches.</p> : null}
-    </main>
+    </>
   );
 }

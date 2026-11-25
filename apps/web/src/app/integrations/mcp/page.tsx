@@ -1,10 +1,26 @@
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
+import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { loadMcpServers } from '@acc/core';
 import { findAccRoot } from '@acc/cli';
+import { DetailFallback } from '@/components/page-fallback';
 
-export default async function McpPage() {
+export default function McpPage() {
+  return (
+    <main className="flex flex-col gap-4 p-6">
+      <h1 className="text-xl font-semibold">MCP and hooks</h1>
+      <p className="text-sm text-muted-foreground">
+        Sync merges these into .cursor/mcp.json, .kiro/settings/mcp.json, .mcp.json, and .codex/config.toml without removing servers you added yourself.
+      </p>
+      <Suspense fallback={<DetailFallback />}>
+        <McpSources />
+      </Suspense>
+    </main>
+  );
+}
+
+async function McpSources() {
   await connection();
   const root = findAccRoot(process.cwd());
   const serversFile = path.join(root, 'registry', 'mcp', 'servers.yaml');
@@ -13,11 +29,7 @@ export default async function McpPage() {
   const hook = existsSync(hookFile) ? readFileSync(hookFile, 'utf8') : '';
   const names = loadMcpServers(root).map((server) => server.id);
   return (
-    <main className="flex flex-col gap-4 p-6">
-      <h1 className="text-xl font-semibold">MCP and hooks</h1>
-      <p className="text-sm text-muted-foreground">
-        Sync merges these into .cursor/mcp.json, .kiro/settings/mcp.json, .mcp.json, and .codex/config.toml without removing servers you added yourself.
-      </p>
+    <>
       <section>
         <h2 className="text-sm font-semibold">registry/mcp/servers.yaml</h2>
         <pre className="mt-2 overflow-auto rounded-md border bg-card p-3 text-xs">{servers}</pre>
@@ -27,6 +39,6 @@ export default async function McpPage() {
         <pre className="mt-2 overflow-auto rounded-md border bg-card p-3 text-xs">{hook}</pre>
       </section>
       <p className="text-xs text-muted-foreground">Loaded servers: {names.join(', ') || 'none'}</p>
-    </main>
+    </>
   );
 }

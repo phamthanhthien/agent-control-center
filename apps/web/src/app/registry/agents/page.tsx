@@ -1,16 +1,28 @@
+import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { ConfirmAction } from '@/components/confirm-action';
+import { DetailFallback } from '@/components/page-fallback';
 import { toggleTarget } from '@/lib/actions';
 import { readCatalog } from '@/lib/catalog';
 import { renderMarkdown } from '@/lib/markdown';
 
-export default async function AgentsPage() {
+export default function AgentsPage() {
+  return (
+    <main className="flex flex-col gap-6 p-6">
+      <h1 className="text-xl font-semibold">Agents</h1>
+      <Suspense fallback={<DetailFallback />}>
+        <AgentsContent />
+      </Suspense>
+    </main>
+  );
+}
+
+async function AgentsContent() {
   await connection();
   const { registry, targets } = readCatalog();
   return (
-    <main className="flex flex-col gap-6 p-6">
+    <>
       <section className="flex flex-col gap-3">
-        <h1 className="text-xl font-semibold">Agents</h1>
         {registry.agents.map((agent) => (
           <article key={agent.name} className="rounded-lg border bg-card p-4">
             <h2 className="font-medium">{agent.name}</h2>
@@ -40,6 +52,6 @@ export default async function AgentsPage() {
           ))}
         </ul>
       </section>
-    </main>
+    </>
   );
 }

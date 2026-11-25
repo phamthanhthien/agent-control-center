@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { Suspense } from 'react';
+import { connection } from 'next/server';
 import { AnimateUIProvider } from '@animate-ui/react/provider';
+import { CommandPalette } from '@/components/command-palette';
+import { SearchTriggerFallback } from '@/components/page-fallback';
 import { Shell } from '@/components/shell';
 import { searchEntries } from '@/lib/dashboard';
 import './globals.css';
@@ -23,8 +26,13 @@ export const metadata: Metadata = {
   description: 'Local dashboard for rules sync, drift and machines.',
 };
 
-export default async function RootLayout({ children }: LayoutProps<'/'>) {
+async function CommandPaletteLoader() {
+  await connection();
   const entries = await searchEntries();
+  return <CommandPalette entries={entries} />;
+}
+
+export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <head>
@@ -32,9 +40,15 @@ export default async function RootLayout({ children }: LayoutProps<'/'>) {
       </head>
       <body className="min-h-svh bg-background text-foreground">
         <AnimateUIProvider tempo={1}>
-          <Suspense>
-            <Shell entries={entries}>{children}</Shell>
-          </Suspense>
+          <Shell
+            palette={
+              <Suspense fallback={<SearchTriggerFallback />}>
+                <CommandPaletteLoader />
+              </Suspense>
+            }
+          >
+            {children}
+          </Shell>
         </AnimateUIProvider>
       </body>
     </html>

@@ -2,11 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { PageTransition } from '@/components/animate-ui/components/page-transition';
-import { CommandPalette } from '@/components/command-palette';
-import type { SearchEntry } from '@/lib/dashboard';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { copy, type Locale } from '@/lib/i18n';
 
@@ -25,16 +23,11 @@ function readLocale(): Locale {
   return document.documentElement.lang === 'vi' ? 'vi' : 'en';
 }
 
-export function Shell({ children, entries }: { children: React.ReactNode; entries: SearchEntry[] }) {
-  const pathname = usePathname();
-  const params = useSearchParams();
+export function Shell({ children, palette }: { children: React.ReactNode; palette: React.ReactNode }) {
   const [locale, setLocale] = useState<Locale>(readLocale);
   const [theme, setTheme] = useState(() => (typeof window === 'undefined' ? 'system' : (localStorage.getItem('acc-theme') ?? 'system')));
   const [redact, setRedact] = useState(() => (typeof window === 'undefined' ? false : localStorage.getItem('acc-redact') === '1'));
   const text = copy[locale];
-  const tab = params.get('tab');
-  const effect = pathname === '/workspaces' && tab ? 'push' : 'slide';
-  const reduce = useReducedMotion();
 
   function applyTheme(next: string) {
     setTheme(next);
@@ -60,25 +53,13 @@ export function Shell({ children, entries }: { children: React.ReactNode; entrie
       <div className="flex min-h-svh bg-background text-foreground">
         <aside className="flex w-[232px] shrink-0 flex-col gap-1 border-r bg-sidebar p-3 text-sidebar-foreground">
           <p className="px-2 py-2 text-sm font-semibold text-foreground">ACC</p>
-          {groups.map((item) => {
-            const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
-            return (
-              <Link key={item.href} href={item.href} className="relative rounded-md px-2 py-1.5 text-sm">
-                {active ? (
-                  <motion.span
-                    layoutId={reduce ? undefined : 'acc-nav'}
-                    className="absolute inset-0 rounded-md bg-sidebar-accent"
-                    transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                  />
-                ) : null}
-                <span className="relative">{text[item.key]}</span>
-              </Link>
-            );
-          })}
+          <Suspense fallback={<NavLinksFallback text={text} />}>
+            <NavLinks text={text} />
+          </Suspense>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-[52px] items-center gap-2 border-b px-4">
-            <CommandPalette entries={entries} />
+            {palette}
             <label className="ml-auto flex items-center gap-1 text-xs">
               {text.theme}
               <select value={theme} onChange={(event) => applyTheme(event.target.value)} className="h-8 rounded-md border bg-card px-1" aria-label={text.theme}>
@@ -104,11 +85,59 @@ export function Shell({ children, entries }: { children: React.ReactNode; entrie
               {text.redact}
             </button>
           </header>
-          <PageTransition effect={effect} pageKey={`${pathname}?${params.toString()}`} className="min-h-0 flex-1">
-            {children}
-          </PageTransition>
+          <Suspense fallback={<div className="min-h-0 flex-1">{children}</div>}>
+            <PageTransitionFrame>{children}</PageTransitionFrame>
+          </Suspense>
         </div>
       </div>
     </TooltipProvider>
+  );
+}
+
+function NavLinksFallback({ text }: { text: (typeof copy)[Locale] }) {
+  return (
+    <>
+      {groups.map((item) => (
+        <Link key={item.href} href={item.href} className="relative rounded-md px-2 py-1.5 text-sm">
+          <span className="relative">{text[item.key]}</span>
+        </Link>
+      ))}
+    </>
+  );
+}
+
+function NavLinks({ text }: { text: (typeof copy)[Locale] }) {
+  const pathname = usePathname();
+  const reduce = useReducedMotion();
+  return (
+    <>
+      {groups.map((item) => {
+        const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+        return (
+          <Link key={item.href} href={item.href} className="relative rounded-md px-2 py-1.5 text-sm">
+            {active ? (
+              <motion.span
+                layoutId={reduce ? undefined : 'acc-nav'}
+                className="absolute inset-0 rounded-md bg-sidebar-accent"
+                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+              />
+            ) : null}
+            <span className="relative">{text[item.key]}</span>
+          </Link>
+        );
+      })}
+    </>
+  );
+}
+
+function PageTransitionFrame({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const tab = params.get('tab');
+  const effect = pathname === '/workspaces' && tab ? 'push' : 'slide';
+  return (
+    <PageTransition effect={effect} pageKey={`${pathname}?${params.toString()}`} className="min-h-0 flex-1">
+      {children}
+    </PageTransition>
   );
 }
