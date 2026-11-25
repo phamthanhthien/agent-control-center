@@ -1,0 +1,217 @@
+/* ==========================================================================
+   ACC (Agent Control Center) design tokens, v3 "Thủy" palette
+   shadcn/ui compatible (Tailwind v4, oklch). The theme follows the OS by default
+   (next-themes, enableSystem) with a manual Light / Dark / System toggle: the
+   `.dark` class on <html> selects the dark block below.
+   Paste into apps/web/app/globals.css (after `@import "tailwindcss";`).
+
+   Palette (see design-system.md §2.0):
+   - Thủy (Water): deep navy / deep blue primary, cyan/teal as a light accent.
+   - Kim (Metal, generates Water): white, silver and cool blue-gray neutrals.
+   - No Earth hues (yellow, brown, ochre, beige, tan, khaki) anywhere.
+   Hex comments are the sRGB equivalents (Tailwind slate/blue/cyan/emerald/
+   fuchsia/red anchors) for designers; oklch is the source of truth.
+   ========================================================================== */
+
+:root {
+  /* ---- Light ---- */
+  --background: oklch(0.984 0.003 247.9);          /* #f8fafc */
+  --foreground: oklch(0.208 0.042 265.8);          /* #0f172a */
+  --card: oklch(1 0 0);                            /* #ffffff */
+  --card-foreground: oklch(0.208 0.042 265.8);     /* #0f172a */
+  --popover: oklch(1 0 0);                         /* #ffffff */
+  --popover-foreground: oklch(0.208 0.042 265.8);  /* #0f172a */
+  --primary: oklch(0.379 0.146 265.5);             /* #1e3a8a deep navy */
+  --primary-foreground: oklch(0.984 0.003 247.9);  /* #f8fafc */
+  --secondary: oklch(0.968 0.007 247.9);           /* #f1f5f9 */
+  --secondary-foreground: oklch(0.279 0.041 260);  /* #1e293b */
+  --muted: oklch(0.968 0.007 247.9);               /* #f1f5f9 */
+  --muted-foreground: oklch(0.446 0.043 257.3);    /* #475569 */
+  --accent: oklch(0.932 0.032 255.6);              /* #dbeafe */
+  --accent-foreground: oklch(0.379 0.146 265.5);   /* #1e3a8a */
+  --destructive: oklch(0.505 0.213 27.5);          /* #b91c1c */
+  --destructive-foreground: oklch(0.984 0.003 247.9);
+  --border: oklch(0.929 0.013 255.5);              /* #e2e8f0 */
+  --input: oklch(0.62 0.04 257);                   /* ~#7a889f, 3:1 on white */
+  --ring: oklch(0.379 0.146 265.5 / 55%);          /* primary */
+
+  /* Status semantics (text/icon color; backgrounds use the same var at 12% alpha) */
+  --synced: oklch(0.508 0.118 165.6);              /* #047857 cool green */
+  --drift: oklch(0.518 0.253 323.9);               /* #a21caf magenta (no amber/brown) */
+  --error: oklch(0.505 0.213 27.5);                /* #b91c1c */
+  --disabled: oklch(0.5 0.04 257);                 /* ~#5b6b82 cool gray */
+  --running: oklch(0.52 0.105 223.1);              /* #0e7490 cyan */
+
+  /* Diff */
+  --diff-add: oklch(0.508 0.118 165.6);
+  --diff-del: oklch(0.505 0.213 27.5);
+
+  /* Charts (categorical; adjacent series differ in hue and lightness; no Earth hues) */
+  --chart-1: oklch(0.379 0.146 265.5);             /* navy (= primary) */
+  --chart-2: oklch(0.609 0.126 221.7);             /* #0891b2 cyan */
+  --chart-3: oklch(0.596 0.145 163.2);             /* #059669 emerald */
+  --chart-4: oklch(0.554 0.046 257.4);             /* #64748b silver-gray */
+  --chart-5: oklch(0.591 0.293 322.9);             /* #c026d3 fuchsia */
+
+  /* Sidebar */
+  --sidebar: oklch(0.968 0.007 247.9);             /* #f1f5f9 */
+  --sidebar-foreground: oklch(0.372 0.044 257.3);  /* #334155 */
+  --sidebar-primary: oklch(0.379 0.146 265.5);     /* #1e3a8a */
+  --sidebar-primary-foreground: oklch(0.984 0.003 247.9);
+  --sidebar-accent: oklch(0.932 0.032 255.6);      /* #dbeafe */
+  --sidebar-accent-foreground: oklch(0.379 0.146 265.5);
+  --sidebar-border: oklch(0.929 0.013 255.5);      /* #e2e8f0 */
+  --sidebar-ring: oklch(0.379 0.146 265.5 / 55%);
+
+  /* Shape + elevation */
+  --radius: 0.5rem; /* 8px base; sm=4, md=6, lg=8, xl=12 */
+  --shadow-sm: 0 1px 2px oklch(0.208 0.042 265.8 / 6%);
+  --shadow-md: 0 4px 12px -2px oklch(0.208 0.042 265.8 / 10%), 0 2px 4px -2px oklch(0.208 0.042 265.8 / 6%);
+  --shadow-lg: 0 12px 32px -8px oklch(0.208 0.042 265.8 / 18%);
+
+  /* Motion */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Fonts (wired in app/layout.tsx via next/font) */
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.dark {
+  /* ---- Dark ---- */
+  --background: oklch(0.129 0.042 264.7);          /* #020617 near-black navy */
+  --foreground: oklch(0.968 0.007 247.9);          /* #f1f5f9 silver */
+  --card: oklch(0.208 0.042 265.8);                /* #0f172a navy */
+  --card-foreground: oklch(0.968 0.007 247.9);
+  --popover: oklch(0.279 0.041 260);               /* #1e293b */
+  --popover-foreground: oklch(0.968 0.007 247.9);
+  --primary: oklch(0.707 0.165 254.6);             /* #60a5fa */
+  --primary-foreground: oklch(0.129 0.042 264.7);  /* #020617 */
+  --secondary: oklch(0.279 0.041 260);             /* #1e293b */
+  --secondary-foreground: oklch(0.968 0.007 247.9);
+  --muted: oklch(0.279 0.041 260);                 /* #1e293b */
+  --muted-foreground: oklch(0.704 0.04 256.8);     /* #94a3b8 */
+  --accent: oklch(0.3 0.08 262);                   /* ~#1c2f5f deep blue */
+  --accent-foreground: oklch(0.968 0.007 247.9);
+  --destructive: oklch(0.704 0.191 22.2);          /* #f87171 */
+  --destructive-foreground: oklch(0.129 0.042 264.7);
+  --border: oklch(0.279 0.041 260);                /* #1e293b */
+  --input: oklch(0.554 0.046 257.4);               /* #64748b, 3:1+ on card */
+  --ring: oklch(0.707 0.165 254.6 / 60%);          /* primary */
+
+  --synced: oklch(0.765 0.177 163.2);              /* #34d399 */
+  --drift: oklch(0.74 0.238 322.2);                /* #e879f9 */
+  --error: oklch(0.704 0.191 22.2);                /* #f87171 */
+  --disabled: oklch(0.704 0.04 256.8);             /* #94a3b8 */
+  --running: oklch(0.789 0.154 211.5);             /* #22d3ee cyan */
+
+  --diff-add: oklch(0.765 0.177 163.2);
+  --diff-del: oklch(0.704 0.191 22.2);
+
+  --chart-1: oklch(0.707 0.165 254.6);             /* #60a5fa */
+  --chart-2: oklch(0.789 0.154 211.5);             /* #22d3ee */
+  --chart-3: oklch(0.765 0.177 163.2);             /* #34d399 */
+  --chart-4: oklch(0.869 0.022 252.9);             /* #cbd5e1 silver */
+  --chart-5: oklch(0.74 0.238 322.2);              /* #e879f9 */
+
+  --sidebar: oklch(0.208 0.042 265.8);             /* #0f172a */
+  --sidebar-foreground: oklch(0.869 0.022 252.9);  /* #cbd5e1 */
+  --sidebar-primary: oklch(0.707 0.165 254.6);     /* #60a5fa */
+  --sidebar-primary-foreground: oklch(0.129 0.042 264.7);
+  --sidebar-accent: oklch(0.3 0.08 262);
+  --sidebar-accent-foreground: oklch(0.968 0.007 247.9);
+  --sidebar-border: oklch(0.279 0.041 260);        /* #1e293b */
+  --sidebar-ring: oklch(0.707 0.165 254.6 / 60%);
+
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 40%);
+  --shadow-md: 0 4px 12px -2px oklch(0 0 0 / 50%), 0 0 0 1px oklch(1 0 0 / 4%);
+  --shadow-lg: 0 16px 40px -8px oklch(0 0 0 / 65%), 0 0 0 1px oklch(1 0 0 / 6%);
+}
+
+/* Reduced motion: collapse all non-essential motion (see design-system.md §6) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   Tailwind v4 theme snippet (goes in globals.css, NOT inside this file's
+   :root/.dark blocks). Kept as a comment so this file stays plain CSS.
+
+   @import "tailwindcss";
+   @custom-variant dark (&:is(.dark *));
+
+   @theme inline {
+     --color-background: var(--background);
+     --color-foreground: var(--foreground);
+     --color-card: var(--card);
+     --color-card-foreground: var(--card-foreground);
+     --color-popover: var(--popover);
+     --color-popover-foreground: var(--popover-foreground);
+     --color-primary: var(--primary);
+     --color-primary-foreground: var(--primary-foreground);
+     --color-secondary: var(--secondary);
+     --color-secondary-foreground: var(--secondary-foreground);
+     --color-muted: var(--muted);
+     --color-muted-foreground: var(--muted-foreground);
+     --color-accent: var(--accent);
+     --color-accent-foreground: var(--accent-foreground);
+     --color-destructive: var(--destructive);
+     --color-destructive-foreground: var(--destructive-foreground);
+     --color-border: var(--border);
+     --color-input: var(--input);
+     --color-ring: var(--ring);
+
+     --color-synced: var(--synced);
+     --color-drift: var(--drift);
+     --color-error: var(--error);
+     --color-disabled: var(--disabled);
+     --color-running: var(--running);
+     --color-diff-add: var(--diff-add);
+     --color-diff-del: var(--diff-del);
+
+     --color-chart-1: var(--chart-1);  ... --color-chart-5: var(--chart-5);
+
+     --color-sidebar: var(--sidebar);
+     --color-sidebar-foreground: var(--sidebar-foreground);
+     --color-sidebar-primary: var(--sidebar-primary);
+     --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+     --color-sidebar-accent: var(--sidebar-accent);
+     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+     --color-sidebar-border: var(--sidebar-border);
+     --color-sidebar-ring: var(--sidebar-ring);
+
+     --radius-sm: calc(var(--radius) - 4px);
+     --radius-md: calc(var(--radius) - 2px);
+     --radius-lg: var(--radius);
+     --radius-xl: calc(var(--radius) + 4px);
+
+     --shadow-sm: var(--shadow-sm);
+     --shadow-md: var(--shadow-md);
+     --shadow-lg: var(--shadow-lg);
+
+     --font-sans: var(--font-sans);
+     --font-mono: var(--font-mono);
+
+     --text-2xs: 0.6875rem;  --text-2xs--line-height: 1rem;
+     --ease-out-expo: var(--ease-out);
+     --animate-pulse-dot: pulse-dot 1.6s var(--ease-in-out) infinite;
+     @keyframes pulse-dot { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+   }
+
+   @layer base {
+     * { @apply border-border outline-ring/50; }
+     body { @apply bg-background text-foreground font-sans antialiased; font-feature-settings: "cv11", "ss01"; }
+     code, pre, kbd { font-family: var(--font-mono); }
+   }
+
+   Usage: bg-synced/12 text-synced border-synced/30  (status chips)
+   ========================================================================== */

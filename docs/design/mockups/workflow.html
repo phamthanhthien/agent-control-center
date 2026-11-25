@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACC · Workflow (mockup)</title>
+<script src="shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-synced: var(--synced); --color-drift: var(--drift); --color-error: var(--error); --color-disabled: var(--disabled); --color-running: var(--running);
+  --color-diff-add: var(--diff-add); --color-diff-del: var(--diff-del);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-3: var(--chart-3); --color-chart-4: var(--chart-4); --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground); --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-sans); --font-mono: var(--font-mono);
+}
+@layer base { * { @apply border-border; } body { @apply bg-background text-foreground font-sans antialiased; } code, pre, .mono { font-family: var(--font-mono); } }
+@layer components {
+  .i { width: 1rem; height: 1rem; flex: none; }
+  .card { @apply rounded-lg border bg-card text-card-foreground; }
+  .btn { @apply inline-flex h-8 items-center gap-1.5 rounded-md border bg-secondary px-3 text-[13px] font-medium text-secondary-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .btn-p { @apply border-transparent bg-primary text-primary-foreground hover:bg-primary/90; }
+  .btn-g { @apply border-transparent bg-transparent hover:bg-accent; }
+  .inp { @apply h-8 rounded-md border border-input bg-transparent px-3 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium; color: var(--c); background: color-mix(in oklab, var(--c) 12%, transparent); border-color: color-mix(in oklab, var(--c) 30%, transparent); }
+  .st-synced { --c: var(--synced); } .st-drift { --c: var(--drift); } .st-error { --c: var(--error); } .st-disabled { --c: var(--disabled); } .st-running { --c: var(--running); }
+  .tag { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-sm border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground; }
+  .kbd { @apply rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground; }
+  .th { @apply h-8 bg-muted px-3 text-left text-xs font-medium text-muted-foreground; }
+  .td { @apply h-9 border-t px-3 text-[13px]; }
+  .navi { @apply flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .navi[aria-current=page] { @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground; }
+  .lbl { @apply text-[11px] font-medium uppercase tracking-wider text-muted-foreground; }
+}
+</style>
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="../tokens.css"><!-- Thủy palette tokens (single source) -->
+<style>
+.step[aria-pressed=true]{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.step.running{border-color:color-mix(in oklab,var(--running) 55%,transparent)}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.35}}
+.pulse{animation:pulse-dot 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground">Skip to content</a>
+<div class="flex h-screen overflow-hidden">
+  <aside id="nav" class="flex w-58 shrink-0 flex-col border-r border-sidebar-border bg-sidebar" aria-label="Primary"></aside>
+  <div class="flex min-w-0 flex-1 flex-col">
+    <header id="top" class="flex h-13 shrink-0 items-center gap-3 border-b px-6"></header>
+    <main id="main" class="flex-1 overflow-auto p-6">
+<!-- ============ PAGE CONTENT ============ -->
+<div class="mx-auto max-w-[1440px] space-y-4">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold">Multi-agent workflow</h1>
+      <p class="text-[13px] text-muted-foreground">Spec Kit run for <a href="repo-detail.html" class="mono hover:underline">example-repo</a> · feature <span class="mono">005-account-address-geofencing</span> · started today 09:12</p>
+    </div>
+    <div class="flex items-center gap-2"><span class="mono hidden text-xs text-muted-foreground lg:inline">acc workflow status example-repo</span><button class="btn"><i data-i="refresh"></i>Refresh</button><button class="btn btn-p" disabled style="opacity:.6"><i data-i="plus"></i>New run (later phase)</button></div>
+  </div>
+
+  <!-- Legend -->
+  <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" aria-label="Status legend">
+    <span>Status:</span>
+    <span class="chip st-synced"><i data-i="check"></i>Done</span>
+    <span class="chip st-running"><i data-i="loader" class="pulse"></i>Running</span>
+    <span class="chip st-disabled"><i data-i="clock"></i>Waiting</span>
+    <span class="chip st-error"><i data-i="x"></i>Failed</span>
+    <span class="chip st-disabled"><i data-i="minus"></i>Skipped</span>
+  </div>
+
+  <!-- Pipeline -->
+  <section class="card p-4" aria-labelledby="h-pipe">
+    <div class="mb-3 flex items-center justify-between"><h2 id="h-pipe" class="text-[15px] font-semibold">Pipeline</h2><span class="text-xs text-muted-foreground">Select a step to see details</span></div>
+    <ol id="pipe" class="flex items-stretch gap-1 overflow-x-auto pb-2"></ol>
+  </section>
+
+  <div class="grid gap-4 xl:grid-cols-3">
+    <!-- Details -->
+    <section class="card xl:col-span-1 xl:order-2" aria-labelledby="h-det" aria-live="polite">
+      <div id="detail"></div>
+    </section>
+
+    <!-- Runs table -->
+    <section class="card overflow-hidden xl:col-span-2 xl:order-1" aria-labelledby="h-runs">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+        <h2 id="h-runs" class="text-[15px] font-semibold">Workflow runs for <a href="repo-detail.html" class="mono hover:underline">example-repo</a></h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <input class="inp w-44" type="search" placeholder="Filter by feature…" aria-label="Filter by feature" id="q">
+          <label class="sr-only" for="fa">Agent</label>
+          <select id="fa" class="inp"><option value="">All agents</option><option>Cursor</option><option>Kiro</option><option>Claude Code</option><option>Codex</option></select>
+          <div class="flex gap-1" role="group" aria-label="Status filter" id="sf">
+            <button class="btn" data-s="" aria-pressed="true">All</button>
+            <button class="btn" data-s="running" aria-pressed="false">Running</button>
+            <button class="btn" data-s="waiting" aria-pressed="false">Waiting</button>
+            <button class="btn" data-s="failed" aria-pressed="false">Failed</button>
+            <button class="btn" data-s="done" aria-pressed="false">Done</button>
+          </div>
+        </div>
+      </div>
+      <div class="overflow-x-auto"><table class="w-full border-collapse">
+        <thead><tr><th class="th">Status</th><th class="th">Feature</th><th class="th">Started</th><th class="th">Current step</th><th class="th">Agents</th><th class="th">Artifacts</th></tr></thead>
+        <tbody id="runs"></tbody></table></div>
+      <div id="empty" class="hidden px-4 py-6 text-center text-[13px] text-muted-foreground">No runs match these filters.</div>
+      <div class="border-t px-4 py-2 text-xs text-muted-foreground">Example data. Runs are read from <span class="mono">specs/*</span> and agent session metadata.</div>
+    </section>
+  </div>
+</div>
+<!-- ============ /PAGE CONTENT ============ -->
+    </main>
+  </div>
+</div>
+<script>
+const I={home:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',book:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',plug:'<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',server:'<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',activity:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',gitcompare:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>',search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',check:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',x:'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',minus:'<circle cx="12" cy="12" r="10" stroke-dasharray="3 3"/><path d="M8 12h8"/>',loader:'<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',plus:'<path d="M5 12h14M12 5v14"/>',lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',chev:'<path d="m9 18 6-6-6-6"/>',term:'<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',copy:'<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',zap:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',laptop:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>',file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+function hydrate(root){root.querySelectorAll('[data-i]').forEach(e=>{const t=document.createElement('template');t.innerHTML=ic(e.dataset.i,e.className);e.replaceWith(t.content.firstChild)})}
+
+/* ---- Example data ---- */
+const AG={Cursor:['C','chart-1'],Kiro:['K','chart-2'],'Claude Code':['CC','chart-5'],Codex:['Cx','chart-4']};
+const ST={done:['synced','check','Done'],running:['running','loader','Running'],waiting:['disabled','clock','Waiting'],failed:['error','x','Failed'],skipped:['disabled','minus','Skipped']};
+const chip=s=>`<span class="chip st-${ST[s][0]}"><i data-i="${ST[s][1]}" ${s==='running'?'class="pulse"':''}></i>${ST[s][2]}</span>`;
+const mono=a=>`<span class="grid size-5 place-items-center rounded-md bg-${AG[a][1]}/20 text-[11px] font-semibold text-${AG[a][1]}" title="${a}">${AG[a][0]}</span>`;
+const F='specs/005-account-address-geofencing/';
+const STEPS=[
+ {id:'constitution',cmd:'/speckit.constitution',agent:'Claude Code',s:'done',dur:'2m 10s',art:['.specify/memory/constitution.md'],inp:['registry/rules/core/*','Repo stack profile'],out:['.specify/memory/constitution.md v1.4'],rules:['core/security-baseline','process/speckit-conventions'],skills:['speckit-constitution'],gate:'None'},
+ {id:'specify',cmd:'/speckit.specify',agent:'Cursor',s:'done',dur:'4m 32s',art:[F+'spec.md'],inp:['Feature brief (account address geofencing)','constitution.md'],out:[F+'spec.md'],rules:['process/speckit-conventions'],skills:['speckit-specify'],gate:'None'},
+ {id:'clarify',cmd:'/speckit.clarify',agent:'Kiro',s:'skipped',dur:'—',art:[],inp:[F+'spec.md'],out:['(none, no open questions)'],rules:[],skills:['speckit-clarify'],gate:'Skipped by owner: no [NEEDS CLARIFICATION] markers'},
+ {id:'plan',cmd:'/speckit.plan',agent:'Claude Code',s:'done',dur:'6m 48s',art:[F+'plan.md',F+'research.md',F+'data-model.md'],inp:[F+'spec.md','constitution.md','Stack: Next.js App Router, Apollo'],out:[F+'plan.md',F+'research.md',F+'data-model.md'],rules:['framework/nextjs-app-router','framework/graphql-apollo','monorepo/turborepo'],skills:['speckit-plan'],gate:'Approved by thien at 09:31'},
+ {id:'tasks',cmd:'/speckit.tasks',agent:'Codex',s:'done',dur:'1m 52s',art:[F+'tasks.md'],inp:[F+'plan.md',F+'data-model.md'],out:[F+'tasks.md (24 tasks)'],rules:['process/speckit-conventions'],skills:['speckit-tasks'],gate:'Approved by thien at 09:36'},
+ {id:'implement',cmd:'/speckit.implement',agent:'Cursor',s:'running',dur:'18m 05s…',art:[F+'tasks.md','PR #123 (draft)'],inp:[F+'tasks.md',F+'plan.md'],out:['apps/web/app/account/address/** (11 of 24 tasks)','Draft PR #123'],rules:['framework/nextjs-app-router','framework/tanstack-query','ui/tailwind-shadcn','core/security-baseline'],skills:['speckit-implement','frontend-testing'],gate:'Approval needed before marking PR ready'},
+ {id:'review',cmd:'review / PR',agent:'Kiro',s:'waiting',dur:'—',art:['PR #123'],inp:['PR #123 diff','tasks.md checklist'],out:['Review comments','Ready-for-merge status'],rules:['process/review-checklist','core/security-baseline'],skills:['review-pr'],gate:'Human review required: owner approves merge'}
+];
+let sel='implement';
+function renderPipe(){
+  document.getElementById('pipe').innerHTML=STEPS.map((p,i)=>`<li class="flex items-center gap-1"><button class="step ${p.s==='running'?'running':''} flex h-full w-44 flex-col gap-2 rounded-lg border bg-card p-3 text-left hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-id="${p.id}" aria-pressed="${p.id===sel}">
+    <span class="flex items-center justify-between"><span class="mono text-[11px] text-muted-foreground">${i+1}/7</span>${chip(p.s)}</span>
+    <b class="text-[13px]">${p.id==='review'?'review / PR':p.id}</b>
+    <span class="flex items-center gap-1.5 text-xs text-muted-foreground">${mono(p.agent)}${p.agent}</span>
+    <span class="mono flex items-center gap-1 text-xs text-muted-foreground"><i data-i="clock"></i>${p.dur}</span>
+    <span class="mono truncate text-[11px] text-muted-foreground" title="${p.art.join(', ')||'no artifacts'}">${p.art[0]?p.art[0].split('/').pop():'no artifact'}${p.art.length>1?' +'+(p.art.length-1):''}</span>
+  </button>${i<STEPS.length-1?'<i data-i="chev" class="text-muted-foreground"></i>':''}</li>`).join('');
+  hydrate(document.getElementById('pipe'));
+  document.querySelectorAll('.step').forEach(b=>b.addEventListener('click',()=>{sel=b.dataset.id;renderPipe();renderDetail()}));
+}
+const list=a=>a.length?`<ul class="space-y-1">${a.map(x=>`<li class="mono flex items-center gap-1.5 text-xs">${x.includes('/')||x.includes('PR #')?'<i data-i="file" class="text-muted-foreground"></i>':''}<span class="truncate">${x}</span></li>`).join('')}</ul>`:'<p class="text-xs text-muted-foreground">None</p>';
+function renderDetail(){
+  const p=STEPS.find(x=>x.id===sel);
+  document.getElementById('detail').innerHTML=`<div class="flex items-center justify-between border-b px-4 py-3"><h2 id="h-det" class="text-[15px] font-semibold">Step: <span class="mono">${p.cmd}</span></h2>${chip(p.s)}</div>
+  <div class="space-y-4 p-4 text-[13px]">
+    <div class="flex items-center gap-2">${mono(p.agent)}<span>${p.agent}</span><span class="mono ml-auto text-xs text-muted-foreground">${p.dur}</span></div>
+    <div><p class="lbl mb-1.5">Inputs</p>${list(p.inp)}</div>
+    <div><p class="lbl mb-1.5">Outputs</p>${list(p.out)}</div>
+    <div><p class="lbl mb-1.5">Artifacts</p>${p.art.length?`<ul class="space-y-1">${p.art.map(a=>`<li><a href="#" class="mono inline-flex items-center gap-1.5 text-xs text-primary hover:underline">${a}<i data-i="ext"></i></a></li>`).join('')}</ul>`:'<p class="text-xs text-muted-foreground">None</p>'}</div>
+    <div><p class="lbl mb-1.5">Rules used</p><div class="flex flex-wrap gap-1">${p.rules.length?p.rules.map(r=>`<span class="tag mono">${r}</span>`).join(''):'<span class="text-xs text-muted-foreground">None</span>'}</div></div>
+    <div><p class="lbl mb-1.5">Skills used</p><div class="flex flex-wrap gap-1">${p.skills.map(r=>`<span class="tag mono">${r}</span>`).join('')}</div></div>
+    <div class="rounded-md border p-3"><p class="lbl mb-1.5 flex items-center gap-1.5"><i data-i="user"></i>Human approval gate</p><p>${p.gate}</p>
+      ${p.s==='running'||p.s==='waiting'?`<div class="mt-3 flex gap-2"><button class="btn btn-p" disabled style="opacity:.6">Approve</button><button class="btn" disabled style="opacity:.6">Request changes</button></div><p class="mt-2 text-xs text-muted-foreground">Actions are disabled in this example UI (later phase).</p>`:''}</div>
+  </div>`;
+  hydrate(document.getElementById('detail'));
+}
+const RUNS=[
+ {f:'005-account-address-geofencing',t:'today 09:12',step:'implement',ag:['Claude Code','Cursor','Codex'],s:'running',art:'PR #123 (draft)'},
+ {f:'004-checkout-voucher-stacking',t:'yesterday 15:40',step:'review / PR',ag:['Claude Code','Cursor','Kiro'],s:'waiting',art:'PR #118'},
+ {f:'003-pdp-image-gallery',t:'3 days ago',step:'review / PR',ag:['Cursor','Kiro'],s:'done',art:'PR #112 (merged)'},
+ {f:'002-search-suggest',t:'5 days ago',step:'tasks',ag:['Cursor','Codex'],s:'failed',art:'tasks.md (partial)'},
+ {f:'001-home-banner-slots',t:'8 days ago',step:'review / PR',ag:['Kiro'],s:'done',art:'PR #104 (merged)'}
+];
+let fs='';
+function renderRuns(){
+  const q=document.getElementById('q').value.toLowerCase(), a=document.getElementById('fa').value;
+  const rows=RUNS.filter(r=>(!fs||r.s===fs)&&(!a||r.ag.includes(a))&&r.f.includes(q));
+  document.getElementById('runs').innerHTML=rows.map(r=>`<tr class="hover:bg-accent/50"><td class="td">${chip(r.s)}</td><td class="td mono text-xs">${r.f}</td><td class="td text-muted-foreground">${r.t}</td><td class="td mono text-xs">${r.step}</td><td class="td"><span class="flex gap-1">${r.ag.map(mono).join('')}</span></td><td class="td mono text-xs">${r.art}</td></tr>`).join('');
+  document.getElementById('empty').classList.toggle('hidden',rows.length>0);
+  hydrate(document.getElementById('runs'));
+}
+document.getElementById('q').addEventListener('input',renderRuns);
+document.getElementById('fa').addEventListener('change',renderRuns);
+document.querySelectorAll('#sf button').forEach(b=>b.addEventListener('click',()=>{fs=b.dataset.s;document.querySelectorAll('#sf button').forEach(x=>{x.setAttribute('aria-pressed',x===b);x.classList.toggle('btn-p',x===b)});renderRuns()}));
+document.querySelector('#sf button').classList.add('btn-p');
+ACC.shell('workflow');renderPipe();renderDetail();renderRuns();
+</script>
+</body>
+</html>

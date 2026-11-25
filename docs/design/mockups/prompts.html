@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACC · Prompts (mockup)</title>
+<script src="shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-synced: var(--synced); --color-drift: var(--drift); --color-error: var(--error); --color-disabled: var(--disabled); --color-running: var(--running);
+  --color-diff-add: var(--diff-add); --color-diff-del: var(--diff-del);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-3: var(--chart-3); --color-chart-4: var(--chart-4); --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground); --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-sans); --font-mono: var(--font-mono);
+}
+@layer base { * { @apply border-border; } body { @apply bg-background text-foreground font-sans antialiased; } code, pre, .mono { font-family: var(--font-mono); } }
+@layer components {
+  .i { width: 1rem; height: 1rem; flex: none; }
+  .card { @apply rounded-lg border bg-card text-card-foreground; }
+  .btn { @apply inline-flex h-8 items-center gap-1.5 rounded-md border bg-secondary px-3 text-[13px] font-medium text-secondary-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .btn-p { @apply border-transparent bg-primary text-primary-foreground hover:bg-primary/90; }
+  .btn-g { @apply border-transparent bg-transparent hover:bg-accent; }
+  .inp { @apply h-8 rounded-md border border-input bg-transparent px-3 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium; color: var(--c); background: color-mix(in oklab, var(--c) 12%, transparent); border-color: color-mix(in oklab, var(--c) 30%, transparent); }
+  .st-synced { --c: var(--synced); } .st-drift { --c: var(--drift); } .st-error { --c: var(--error); } .st-disabled { --c: var(--disabled); } .st-running { --c: var(--running); }
+  .tag { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-sm border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground; }
+  .kbd { @apply rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground; }
+  .th { @apply h-8 bg-muted px-3 text-left text-xs font-medium text-muted-foreground; }
+  .td { @apply h-9 border-t px-3 text-[13px]; }
+  .navi { @apply flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .navi[aria-current=page] { @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground; }
+  .lbl { @apply text-[11px] font-medium uppercase tracking-wider text-muted-foreground; }
+}
+</style>
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="../tokens.css"><!-- Thủy palette tokens (single source) -->
+</head>
+<body>
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground">Skip to content</a>
+<div class="flex h-screen overflow-hidden">
+  <aside id="nav" class="flex w-58 shrink-0 flex-col border-r border-sidebar-border bg-sidebar" aria-label="Primary"></aside>
+  <div class="flex min-w-0 flex-1 flex-col">
+    <header id="top" class="flex h-13 shrink-0 items-center gap-3 border-b px-6"></header>
+    <main id="main" class="flex min-h-0 flex-1">
+<!-- ============ PAGE CONTENT: master (list) + detail ============ -->
+<section class="flex w-[380px] shrink-0 flex-col border-r" aria-label="Prompt list">
+  <div class="space-y-2 border-b p-3">
+    <div class="flex items-center justify-between"><h1 class="text-xl font-semibold">Prompts</h1><button class="btn" disabled aria-disabled="true" title="Coming later: create prompts as files in registry/prompts/"><i data-i="plus"></i>New prompt<span class="tag ml-1">Coming later</span></button></div>
+    <p class="text-xs text-muted-foreground">5 files in <span class="mono">registry/prompts/</span>. Each one is exposed to agents as an MCP prompt.</p>
+    <input class="inp w-full" placeholder="Filter by name or tag…" aria-label="Filter prompts" id="q">
+  </div>
+  <div class="flex-1 overflow-auto" role="listbox" aria-label="Prompts" id="list"></div>
+  <p class="border-t px-3 py-2 text-xs text-muted-foreground">Example data</p>
+</section>
+
+<section class="min-w-0 flex-1 overflow-auto" aria-label="Prompt detail">
+  <div class="mx-auto max-w-4xl space-y-4 p-6" id="detail"></div>
+</section>
+<!-- ============ /PAGE CONTENT ============ -->
+    </main>
+  </div>
+</div>
+<script>
+const P=[
+ {id:'daily-report',d:'Summarise what changed since yesterday',tags:['report'],args:[['since','string',false,'yesterday 09:00'],['repo','workspace',true,'current']],body:'Summarize what changed in this repo since {{since}} (commits, PRs, specs). Group by feature. Keep it under 12 lines.',used:41},
+ {id:'review-pr',d:'Review a pull request against the rules',tags:['review'],args:[['pr','number',true,'—'],['strict','boolean',false,'false']],body:'Review PR #{{pr}} against the attached rules. List blocking issues first, then suggestions. Cite file and line.',used:27},
+ {id:'speckit-specify',d:'Start a Spec Kit spec from a brief',tags:['speckit'],args:[['brief','string',true,'—']],body:'/speckit.specify {{brief}}',used:18},
+ {id:'speckit-plan',d:'Plan a feature from an approved spec',tags:['speckit'],args:[['stack','string',false,'from repo profile']],body:'/speckit.plan Use {{stack}}. Follow the attached rules.',used:16},
+ {id:'commit-message',d:'Conventional Commit for staged changes',tags:['git'],args:[],body:'Write a Conventional Commit message for the staged changes. Subject under 72 chars.',used:63}
+];
+let sel='speckit-plan';
+const chipA=(t,ok,txt)=>`<span class="chip st-${ok?'synced':'disabled'}"><i data-i="${ok?'check':'minus'}"></i>${txt}</span>`;
+function list(){
+  const q=document.getElementById('q').value.toLowerCase();
+  document.getElementById('list').innerHTML=P.filter(p=>p.id.includes(q)||p.tags.join(' ').includes(q)).map(p=>`<a href="#" role="option" data-id="${p.id}" aria-selected="${p.id===sel}" class="block border-l-2 ${p.id===sel?'border-primary bg-accent/60':'border-transparent hover:bg-accent/40'} px-3 py-2.5"><b class="mono text-[13px]">${p.id}</b><p class="mt-0.5 text-xs text-muted-foreground">${p.d}</p><div class="mt-1.5 flex items-center gap-1.5">${p.tags.map(t=>`<span class="tag">${t}</span>`).join('')}<span class="ml-auto text-xs text-muted-foreground tabular-nums">${p.used} runs</span></div></a>`).join('');
+  document.querySelectorAll('#list a').forEach(a=>a.onclick=e=>{e.preventDefault();sel=a.dataset.id;list();detail()});
+  ACC.hydrate(document.getElementById('list'));ACC.redact();
+}
+function detail(){
+  const p=P.find(x=>x.id===sel);
+  document.getElementById('detail').innerHTML=`
+  <div class="flex flex-wrap items-start justify-between gap-4"><div><p class="mono text-xs text-muted-foreground">registry/prompts/${p.id}.md</p><h2 class="mono mt-1 text-xl font-semibold">${p.id}</h2><p class="mt-1 text-[13px] text-muted-foreground">${p.d}</p></div>
+    <div class="flex flex-wrap gap-2"><button class="btn" disabled aria-disabled="true" title="Coming later: prompt authoring in the UI"><i data-i="file"></i>Edit prompt<span class="tag ml-1">Coming later</span></button><a class="btn btn-p" href="agent-console.html"><i data-i="play"></i>Run in console</a></div></div>
+  <section class="card"><div class="flex items-center justify-between border-b px-4 py-3"><h3 class="text-[15px] font-semibold">Preview</h3><span class="text-xs text-muted-foreground">Arguments appear as <span class="mono">{{name}}</span></span></div><pre class="mono whitespace-pre-wrap p-4 text-[12.5px] leading-5">${p.body}</pre></section>
+  <section class="card overflow-hidden"><div class="border-b px-4 py-3"><h3 class="text-[15px] font-semibold">Arguments</h3></div>
+    ${p.args.length?`<table class="w-full border-collapse"><thead><tr><th class="th">Name</th><th class="th">Type</th><th class="th">Required</th><th class="th">Default</th></tr></thead><tbody>${p.args.map(a=>`<tr><td class="td mono">${a[0]}</td><td class="td text-xs">${a[1]}</td><td class="td">${a[2]?'<span class="tag">required</span>':'<span class="text-xs text-muted-foreground">optional</span>'}</td><td class="td mono text-xs text-muted-foreground">${a[3]}</td></tr>`).join('')}</tbody></table>`:'<p class="px-4 py-3 text-[13px] text-muted-foreground">No arguments.</p>'}</section>
+  <section class="card overflow-hidden"><div class="flex items-center justify-between border-b px-4 py-3"><h3 class="text-[15px] font-semibold">Exposed as MCP prompt</h3><span class="mono text-xs text-muted-foreground">server: acc · prompts/list</span></div>
+    <table class="w-full border-collapse"><thead><tr><th class="th">Agent</th><th class="th">Slash command</th><th class="th">Status</th></tr></thead><tbody>
+      <tr><td class="td"><span class="inline-flex items-center gap-2"><span class="grid size-5 place-items-center rounded-md bg-chart-1/20 text-[11px] font-semibold text-chart-1">C</span>Cursor</span></td><td class="td mono text-xs">/acc/${p.id}</td><td class="td">${chipA(0,1,'Available')}</td></tr>
+      <tr><td class="td"><span class="inline-flex items-center gap-2"><span class="grid size-5 place-items-center rounded-md bg-chart-2/20 text-[11px] font-semibold text-chart-2">K</span>Kiro</span></td><td class="td mono text-xs">@acc ${p.id}</td><td class="td">${chipA(0,1,'Available')}</td></tr>
+      <tr><td class="td"><span class="inline-flex items-center gap-2"><span class="grid size-5 place-items-center rounded-md bg-chart-5/20 text-[11px] font-semibold text-chart-5">CC</span>Claude Code</span></td><td class="td mono text-xs">/mcp__acc__${p.id}</td><td class="td">${chipA(0,0,'Adapter off')}</td></tr>
+      <tr><td class="td"><span class="inline-flex items-center gap-2"><span class="grid size-5 place-items-center rounded-md bg-chart-4/20 text-[11px] font-semibold text-chart-4">Cx</span>Codex</span></td><td class="td text-xs text-muted-foreground">No MCP prompt support. Use tool <span class="mono">acc.get_prompt</span></td><td class="td">${chipA(0,0,'Adapter off')}</td></tr>
+    </tbody></table>
+    <p class="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">Command names are examples. Each agent decides how MCP prompts are shown; verify when building the adapter.</p></section>`;
+  ACC.hydrate(document.getElementById('detail'));ACC.redact();
+}
+document.getElementById('q').addEventListener('input',list);
+ACC.shell('prompts');list();detail();
+</script>
+</body>
+</html>

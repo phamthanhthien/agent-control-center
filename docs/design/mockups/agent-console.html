@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACC · Agent console (mockup)</title>
+<script src="shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-synced: var(--synced); --color-drift: var(--drift); --color-error: var(--error); --color-disabled: var(--disabled); --color-running: var(--running);
+  --color-diff-add: var(--diff-add); --color-diff-del: var(--diff-del);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-3: var(--chart-3); --color-chart-4: var(--chart-4); --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground); --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-sans); --font-mono: var(--font-mono);
+}
+@layer base { * { @apply border-border; } body { @apply bg-background text-foreground font-sans antialiased; } code, pre, .mono { font-family: var(--font-mono); } }
+@layer components {
+  .i { width: 1rem; height: 1rem; flex: none; }
+  .card { @apply rounded-lg border bg-card text-card-foreground; }
+  .btn { @apply inline-flex h-8 items-center gap-1.5 rounded-md border bg-secondary px-3 text-[13px] font-medium text-secondary-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .btn-p { @apply border-transparent bg-primary text-primary-foreground hover:bg-primary/90; }
+  .btn-g { @apply border-transparent bg-transparent hover:bg-accent; }
+  .inp { @apply h-8 rounded-md border border-input bg-transparent px-3 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium; color: var(--c); background: color-mix(in oklab, var(--c) 12%, transparent); border-color: color-mix(in oklab, var(--c) 30%, transparent); }
+  .st-synced { --c: var(--synced); } .st-drift { --c: var(--drift); } .st-error { --c: var(--error); } .st-disabled { --c: var(--disabled); } .st-running { --c: var(--running); }
+  .tag { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-sm border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground; }
+  .kbd { @apply rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground; }
+  .th { @apply h-8 bg-muted px-3 text-left text-xs font-medium text-muted-foreground; }
+  .td { @apply h-9 border-t px-3 text-[13px]; }
+  .navi { @apply flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .navi[aria-current=page] { @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground; }
+  .lbl { @apply text-[11px] font-medium uppercase tracking-wider text-muted-foreground; }
+}
+</style>
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="../tokens.css"><!-- Thủy palette tokens (single source) -->
+<style>
+.seg button[aria-pressed=true]{background:var(--primary);color:var(--primary-foreground);border-color:transparent}
+.seg button{border-radius:0}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}.seg button+button{margin-left:-1px}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes blink{50%{opacity:0}}
+.pulse{animation:pulse-dot 1.6s ease-in-out infinite}
+.caret{display:inline-block;width:7px;height:14px;vertical-align:-2px;background:var(--running);animation:blink 1s steps(1) infinite}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground">Skip to content</a>
+<div class="flex h-screen overflow-hidden">
+  <aside id="nav" class="flex w-58 shrink-0 flex-col border-r border-sidebar-border bg-sidebar" aria-label="Primary"></aside>
+  <div class="flex min-w-0 flex-1 flex-col">
+    <header id="top" class="flex h-13 shrink-0 items-center gap-3 border-b px-6"></header>
+    <main id="main" class="flex-1 overflow-auto p-6">
+<!-- ============ PAGE CONTENT ============ -->
+<div class="mx-auto max-w-[1440px] space-y-4">
+  <div class="flex items-end justify-between">
+    <div><h1 class="text-xl font-semibold">Agent console</h1><p class="text-[13px] text-muted-foreground">Run a saved prompt against one repo with one agent. Rules and skills are attached as context.</p></div>
+    <span class="mono hidden text-xs text-muted-foreground lg:inline">acc run --agent claude-code --repo example-repo --prompt speckit-plan</span>
+  </div>
+
+  <div class="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3" role="note">
+    <i data-i="info" class="mt-0.5 text-primary"></i>
+    <p class="text-[13px]"><b>Later phase, example UI.</b> Executing agents from the dashboard is not part of Phase 1. This screen shows the intended layout; data and output are placeholders.</p>
+  </div>
+
+  <div class="grid gap-4 xl:grid-cols-[1fr_340px]">
+    <div class="min-w-0 space-y-4">
+
+      <!-- Selectors -->
+      <section class="card p-4" aria-label="Run configuration">
+        <div class="grid gap-4 md:grid-cols-3">
+          <div><label for="repo" class="lbl mb-1.5 block">Repo <a href="repo-detail.html" class="ml-1 normal-case tracking-normal text-primary hover:underline">open detail</a></label>
+            <select id="repo" class="inp w-full"><option>example-repo</option><option>example-repo</option><option>example-repo</option><option>example-repo</option></select></div>
+          <div><p class="lbl mb-1.5" id="l-agent">Agent</p>
+            <div class="seg flex" role="group" aria-labelledby="l-agent" data-group="agent">
+              <button class="btn flex-1 justify-center px-2" aria-pressed="false">Cursor</button>
+              <button class="btn flex-1 justify-center px-2" aria-pressed="false">Kiro</button>
+              <button class="btn flex-1 justify-center px-2" aria-pressed="true">Claude Code</button>
+              <button class="btn flex-1 justify-center px-2" aria-pressed="false">Codex</button>
+            </div></div>
+          <div><p class="lbl mb-1.5" id="l-mode">Mode</p>
+            <div class="seg flex" role="group" aria-labelledby="l-mode" data-group="mode">
+              <button class="btn flex-1 justify-center" aria-pressed="false">ask</button>
+              <button class="btn flex-1 justify-center" aria-pressed="false">agent</button>
+              <button class="btn flex-1 justify-center" aria-pressed="true">plan</button>
+            </div></div>
+        </div>
+
+        <div class="mt-4">
+          <p class="lbl mb-1.5">Context (attached rules and skills)</p>
+          <ul id="ctx" class="flex flex-wrap items-center gap-1.5"></ul>
+        </div>
+      </section>
+
+      <!-- Prompt -->
+      <section class="card" aria-labelledby="h-pr">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+          <h2 id="h-pr" class="text-[15px] font-semibold">Prompt</h2>
+          <div class="flex items-center gap-2"><label for="sp" class="text-xs text-muted-foreground">Saved prompts <span class="mono">registry/prompts/</span></label>
+            <select id="sp" class="inp"><option value="">Choose…</option><option value="daily-report">daily-report</option><option value="review-pr">review-pr</option><option value="speckit-specify">speckit-specify</option><option value="speckit-plan" selected>speckit-plan</option><option value="commit-message">commit-message</option></select></div>
+        </div>
+        <div class="space-y-3 p-4">
+          <label for="prompt" class="sr-only">Prompt text</label>
+          <textarea id="prompt" rows="5" class="mono w-full rounded-md border border-input bg-transparent p-3 text-[12.5px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-muted-foreground"><span class="kbd">⌘</span> <span class="kbd">Enter</span> to run · tokens ≈ <span class="mono">1.2k</span> (rules 0.8k, prompt 0.4k)</p>
+            <div class="flex items-center gap-2"><button id="stop" class="btn"><i data-i="stop"></i>Stop</button><button id="run" class="btn btn-p"><i data-i="play"></i>Run</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Output -->
+      <section class="card overflow-hidden" aria-labelledby="h-out">
+        <div class="flex items-center justify-between border-b px-4 py-3">
+          <div class="flex items-center gap-3"><h2 id="h-out" class="text-[15px] font-semibold">Output</h2><span id="state" class="chip st-running"><i data-i="loader" class="pulse"></i>Running</span></div>
+          <div class="flex items-center gap-2 text-xs text-muted-foreground"><span class="mono">session s-0412</span><span class="mono">00:48</span><button class="btn btn-g h-7 px-2" id="fin">Preview finished state</button></div>
+        </div>
+        <div class="max-h-[460px] space-y-3 overflow-auto p-4 text-[13px]" aria-live="polite" id="out">
+          <p class="text-muted-foreground"><span class="lbl mr-2">Agent</span>Reading the spec and checking which rules apply to the planning step.</p>
+
+          <div class="rounded-md border bg-muted/40">
+            <div class="flex items-center gap-2 border-b px-3 py-1.5 text-xs"><i data-i="term" class="text-muted-foreground"></i><span class="lbl">Tool call</span><span class="mono">read_file</span><span class="mono truncate text-muted-foreground">specs/005-account-address-geofencing/spec.md</span><span class="chip st-synced ml-auto"><i data-i="check"></i>ok · 0.2s</span></div>
+          </div>
+          <div class="rounded-md border bg-muted/40">
+            <div class="flex items-center gap-2 border-b px-3 py-1.5 text-xs"><i data-i="term" class="text-muted-foreground"></i><span class="lbl">Tool call</span><span class="mono">mcp: acc.get_rules</span><span class="mono truncate text-muted-foreground">{ "paths": ["apps/web/app/account/**"] }</span><span class="chip st-synced ml-auto"><i data-i="check"></i>ok · 0.4s</span></div>
+            <p class="mono px-3 py-2 text-xs text-muted-foreground">→ framework/nextjs-app-router, framework/graphql-apollo, monorepo/turborepo</p>
+          </div>
+
+          <p>The feature touches three areas: the address form, a geofence lookup, and the GraphQL schema. I'll keep the lookup behind a server action and cache it with TanStack Query on the client.</p>
+
+          <div class="rounded-md border">
+            <div class="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs"><i data-i="file" class="text-muted-foreground"></i><span class="lbl">File edit</span><span class="mono truncate">specs/005-account-address-geofencing/plan.md</span><span class="mono ml-auto"><span class="text-diff-add">+48</span> <span class="text-diff-del">−0</span></span></div>
+            <pre class="overflow-x-auto px-3 py-2 text-[12.5px] leading-5"><span class="text-diff-add">+ ## Technical context</span>
+<span class="text-diff-add">+ - Next.js App Router, server actions for geofence lookup</span>
+<span class="text-diff-add">+ - Apollo Client for address queries, TanStack Query for lookup cache</span>
+<span class="text-diff-add">+ ## Data model</span>
+<span class="text-diff-add">+ - AddressGeofence { id, provinceCode, polygonRef, active }</span></pre>
+          </div>
+
+          <div class="rounded-md border bg-muted/40">
+            <div class="flex items-center gap-2 px-3 py-1.5 text-xs"><i data-i="term" class="text-muted-foreground"></i><span class="lbl">Tool call</span><span class="mono">grep</span><span class="mono truncate text-muted-foreground">"useAddressForm" apps/web</span><span class="chip st-running ml-auto"><i data-i="loader" class="pulse"></i>running</span></div>
+          </div>
+
+          <p>Next I'll define the contracts for the geofence endpoint and map each requirement to a task<span class="caret ml-0.5" aria-hidden="true"></span></p>
+
+          <div id="summary" class="hidden rounded-md border border-synced/40 bg-synced/10 p-3">
+            <p class="lbl mb-1.5 flex items-center gap-1.5"><i data-i="check" class="text-synced"></i>Final summary</p>
+            <ul class="list-disc space-y-1 pl-5">
+              <li>Wrote <span class="mono">plan.md</span>, <span class="mono">research.md</span>, <span class="mono">data-model.md</span> under <span class="mono">specs/005-account-address-geofencing/</span>.</li>
+              <li>Applied 3 rules (nextjs-app-router, graphql-apollo, turborepo). No locked rule overridden.</li>
+              <li>2 open questions flagged for the owner: polygon source, rate limit for the lookup.</li>
+            </ul>
+            <p class="mono mt-2 text-xs text-muted-foreground">3 files changed · 7 tool calls · 1m 36s · ≈ 14.2k tokens</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Session history -->
+    <aside class="card h-fit" aria-labelledby="h-hi">
+      <div class="flex items-center justify-between border-b px-4 py-3"><h2 id="h-hi" class="text-[15px] font-semibold">Session history</h2><span class="text-xs text-muted-foreground">example</span></div>
+      <ul id="hist" class="divide-y"></ul>
+    </aside>
+  </div>
+</div>
+<!-- ============ /PAGE CONTENT ============ -->
+    </main>
+  </div>
+</div>
+<script>
+const I={home:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',book:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',plug:'<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',server:'<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',activity:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',gitcompare:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>',search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',check:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',x:'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',xs:'<path d="M18 6 6 18M6 6l12 12"/>',minus:'<circle cx="12" cy="12" r="10" stroke-dasharray="3 3"/><path d="M8 12h8"/>',loader:'<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',plus:'<path d="M5 12h14M12 5v14"/>',lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',chev:'<path d="m9 18 6-6-6-6"/>',term:'<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',zap:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',laptop:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>',file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',play:'<path d="M6 3l14 9-14 9z"/>',stop:'<rect x="5" y="5" width="14" height="14" rx="2"/>',info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',wand:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',book2:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+function hydrate(root){root.querySelectorAll('[data-i]').forEach(e=>{const t=document.createElement('template');t.innerHTML=ic(e.dataset.i,e.className);e.replaceWith(t.content.firstChild)})}
+/* ---- Example data ---- */
+const PROMPTS={
+ 'daily-report':'Summarize what changed in this repo since yesterday 09:00 (commits, PRs, specs). Group by feature. Keep it under 12 lines.',
+ 'review-pr':'Review PR #123 against the attached rules. List blocking issues first, then suggestions. Cite file and line.',
+ 'speckit-specify':'/speckit.specify Account address geofencing: block saving addresses outside the delivery area and show the nearest supported province.',
+ 'speckit-plan':'/speckit.plan Use Next.js App Router with server actions for the geofence lookup, Apollo Client for address queries, TanStack Query for caching. Follow the attached rules.',
+ 'commit-message':'Write a Conventional Commit message for the staged changes. Subject under 72 chars.'
+};
+const ctx=[['rule','core/security-baseline',true],['rule','framework/nextjs-app-router'],['rule','framework/graphql-apollo'],['rule','monorepo/turborepo'],['skill','speckit-plan'],['skill','frontend-testing']];
+function renderCtx(){
+  document.getElementById('ctx').innerHTML=ctx.map((c,i)=>`<li class="inline-flex items-center gap-1 rounded-md border bg-muted py-0.5 pl-2 pr-1 text-xs"><i data-i="${c[0]==='rule'?'book2':'wand'}" class="text-muted-foreground"></i><span class="mono">${c[1]}</span>${c[2]?'<i data-i="lock" class="text-muted-foreground" title="Locked, cannot be removed"></i>':`<button class="grid size-5 place-items-center rounded-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-rm="${i}" aria-label="Remove ${c[1]}"><i data-i="xs" class="size-3"></i></button>`}</li>`).join('')+`<li><button class="btn h-7 px-2 text-xs"><i data-i="plus"></i>Add rule or skill</button></li>`;
+  hydrate(document.getElementById('ctx'));
+  document.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ctx.splice(+b.dataset.rm,1);renderCtx()}));
+}
+const AG={Cursor:['C','chart-1'],Kiro:['K','chart-2'],'Claude Code':['CC','chart-5'],Codex:['Cx','chart-4']};
+const SS={running:['running','loader','Running'],done:['synced','check','Done'],failed:['error','x','Failed'],stopped:['disabled','minus','Stopped']};
+const H=[
+ ['speckit-plan · address geofencing','Claude Code','example-repo','now','running'],
+ ['review-pr · #118','Kiro','example-repo','1 h ago','done'],
+ ['daily-report','Codex','example-repo','today 08:55','done'],
+ ['speckit-specify · voucher stacking','Cursor','example-repo','yesterday','done'],
+ ['commit-message','Cursor','example-repo','yesterday','stopped'],
+ ['speckit-tasks · search suggest','Codex','example-repo','5 days ago','failed']
+];
+function renderHist(){
+  document.getElementById('hist').innerHTML=H.map((h,i)=>`<li><button class="flex w-full flex-col gap-1 px-4 py-2.5 text-left hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" ${i===0?'aria-current="true"':''}>
+    <span class="flex items-center justify-between gap-2"><b class="truncate text-[13px] font-medium">${h[0]}</b><span class="chip st-${SS[h[4]][0]}"><i data-i="${SS[h[4]][1]}" ${h[4]==='running'?'class="pulse"':''}></i>${SS[h[4]][2]}</span></span>
+    <span class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="grid size-4 place-items-center rounded-sm bg-${AG[h[1]][1]}/20 text-[9px] font-semibold text-${AG[h[1]][1]}">${AG[h[1]][0]}</span>${h[1]} · <span class="mono">${h[2]}</span> · ${h[3]}</span></button></li>`).join('');
+  hydrate(document.getElementById('hist'));
+}
+document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)))));
+const P=document.getElementById('prompt'),SP=document.getElementById('sp');
+P.value=PROMPTS['speckit-plan'];
+SP.addEventListener('change',()=>{if(SP.value)P.value=PROMPTS[SP.value]});
+const setState=(cls,icon,label,pulse)=>{const s=document.getElementById('state');s.className='chip st-'+cls;s.innerHTML=ic(icon,pulse?'pulse':'')+label};
+document.getElementById('run').addEventListener('click',()=>{setState('running','loader','Running',true);document.getElementById('summary').classList.add('hidden')});
+document.getElementById('stop').addEventListener('click',()=>setState('disabled','minus','Stopped',false));
+document.getElementById('fin').addEventListener('click',()=>{setState('synced','check','Finished',false);document.getElementById('summary').classList.remove('hidden');document.querySelector('.caret')?.remove()});
+ACC.shell('console');renderCtx();renderHist();
+</script>
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACC · Repo detail (mockup)</title>
+<script src="shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-synced: var(--synced); --color-drift: var(--drift); --color-error: var(--error); --color-disabled: var(--disabled); --color-running: var(--running);
+  --color-diff-add: var(--diff-add); --color-diff-del: var(--diff-del);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-3: var(--chart-3); --color-chart-4: var(--chart-4); --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground); --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-sans); --font-mono: var(--font-mono);
+}
+@layer base { * { @apply border-border; } body { @apply bg-background text-foreground font-sans antialiased; } code, pre, .mono { font-family: var(--font-mono); } }
+@layer components {
+  .i { width: 1rem; height: 1rem; flex: none; }
+  .card { @apply rounded-lg border bg-card text-card-foreground; }
+  .btn { @apply inline-flex h-8 items-center gap-1.5 rounded-md border bg-secondary px-3 text-[13px] font-medium text-secondary-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .btn-p { @apply border-transparent bg-primary text-primary-foreground hover:bg-primary/90; }
+  .btn-g { @apply border-transparent bg-transparent hover:bg-accent; }
+  .inp { @apply h-8 rounded-md border border-input bg-transparent px-3 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium; color: var(--c); background: color-mix(in oklab, var(--c) 12%, transparent); border-color: color-mix(in oklab, var(--c) 30%, transparent); }
+  .st-synced { --c: var(--synced); } .st-drift { --c: var(--drift); } .st-error { --c: var(--error); } .st-disabled { --c: var(--disabled); } .st-running { --c: var(--running); }
+  .tag { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-sm border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground; }
+  .kbd { @apply rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground; }
+  .th { @apply h-8 bg-muted px-3 text-left text-xs font-medium text-muted-foreground; }
+  .td { @apply h-9 border-t px-3 text-[13px]; }
+  .navi { @apply flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .navi[aria-current=page] { @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground; }
+  .lbl { @apply text-[11px] font-medium uppercase tracking-wider text-muted-foreground; }
+}
+</style>
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="../tokens.css"><!-- Thủy palette tokens (single source) -->
+<style>
+.sw{position:relative;width:32px;height:18px;flex:none;border-radius:9999px;background:var(--input);transition:background .15s}
+.sw:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.sw span{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--background);transition:transform .15s}
+.sw[aria-checked=true]{background:var(--primary)} .sw[aria-checked=true] span{transform:translateX(14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground">Skip to content</a>
+<div class="flex h-screen overflow-hidden">
+  <aside id="nav" class="flex w-58 shrink-0 flex-col border-r border-sidebar-border bg-sidebar" aria-label="Primary"></aside>
+  <div class="flex min-w-0 flex-1 flex-col">
+    <header id="top" class="flex h-13 shrink-0 items-center gap-3 border-b px-6"></header>
+    <main id="main" class="flex-1 overflow-auto p-6">
+<!-- ============ PAGE CONTENT ============ -->
+<div class="mx-auto max-w-[1440px] space-y-4">
+
+  <!-- Repo header -->
+  <section class="card p-5" aria-labelledby="h-repo">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0 space-y-2">
+        <a href="workspaces-drift.html" data-back class="mb-1 flex w-fit items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><i data-i="arrow" class="size-3.5 rotate-180"></i><span data-t="back_ws">Back to Workspaces</span></a>
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 id="h-repo" class="mono text-xl font-semibold">example-repo</h1>
+          <span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>Drift 3</span>
+          <span class="tag mono" data-tip="rulesver">rules@1.3.0</span>
+        </div>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+          <dt class="text-muted-foreground" data-t="rd.path">Local path</dt><dd class="mono flex items-center gap-1.5">~/work/vnm/example-repo <button class="btn btn-g h-6 px-1.5" aria-label="Copy path"><i data-i="copy"></i></button></dd>
+          <dt class="text-muted-foreground" data-t="rd.branch">Branch</dt><dd class="mono">feat/005-account-address-geofencing</dd>
+          <dt class="text-muted-foreground"><span data-t="rd.lastsync">Last sync</span><span data-tip="last_sync"></span></dt><dd>14 min ago · <span data-t="rd.on">on</span> <span class="mono">my-machine-01</span><span data-tip="machine"></span></dd>
+          <dt class="text-muted-foreground">Stack</dt>
+          <dd class="flex flex-wrap gap-1.5"><span class="tag">Next.js App Router</span><span class="tag">React</span><span class="tag">TypeScript</span><span class="tag">Apollo / GraphQL</span><span class="tag">TanStack Query</span><span class="tag">Turborepo</span><span class="tag">Tailwind / shadcn</span></dd>
+        </dl>
+      </div>
+      <div class="flex flex-col items-end gap-3">
+        <dl class="grid grid-cols-3 gap-4 text-[13px]">
+          <div><dt class="lbl">Delivery<span data-tip="delivery"></span></dt><dd class="mt-1 flex items-center gap-1.5"><i data-i="laptop"></i>local</dd></div>
+          <div><dt class="lbl"><span data-t="rd.content">Content mode</span><span data-tip="content"></span></dt><dd class="mono mt-1"><span data-tip="mode_hybrid">hybrid</span></dd></div>
+          <div><dt class="lbl"><span data-t="rd.rulesver">Rules version</span><span data-tip="rulesver"></span></dt><dd class="mono mt-1">1.3.0 <span class="text-xs text-synced">(latest)</span></dd></div>
+        </dl>
+        <div class="flex items-center gap-2"><span class="mono hidden text-xs text-muted-foreground lg:inline">acc sync example-repo --dry-run</span><button class="btn"><i data-i="refresh"></i>Check drift</button><button class="btn btn-p" data-confirm="syncRepo"><i data-i="refresh"></i>Sync repo</button></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid gap-4 xl:grid-cols-3">
+    <div class="space-y-4 xl:col-span-2">
+
+      <!-- Adapters -->
+      <section class="card overflow-hidden" aria-labelledby="h-ad">
+        <div class="flex items-center justify-between border-b px-4 py-3"><div><h2 id="h-ad" class="text-[15px] font-semibold" data-t="rd.ad.t">Agent adapters for this repo</h2><p class="text-xs text-muted-foreground" data-hint="rd.ad"></p></div><span class="text-xs text-muted-foreground"><span data-tip="adapters_count"></span> 3 of 5 enabled</span></div>
+        <div class="overflow-x-auto"><table class="w-full border-collapse">
+          <thead><tr><th class="th w-16">Enabled</th><th class="th">Adapter<span data-tip="adapter"></span></th><th class="th">Output paths</th><th class="th">Status</th></tr></thead>
+          <tbody>
+            <tr class="hover:bg-accent/50"><td class="td"><button class="sw" role="switch" aria-checked="true" aria-label="Cursor enabled"><span></span></button></td><td class="td"><span class="inline-flex items-center gap-2"><span class="grid size-5 place-items-center rounded-md bg-chart-1/20 text-[11px] font-semibold text-chart-1">C</span>Cursor</span></td><td class="td mono text-xs">.cursor/rules/acc/*.mdc · .cursor/mcp.json · .cursor/hooks.json</td><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Synced</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><button class="sw" role="switch" aria-checked="true" aria-label="Kiro enabled"><span></span></button></td><td class="td"><span class="inline-flex items-center gap-2"><span class="grid size-5 place-items-center rounded-md bg-chart-2/20 text-[11px] font-semibold text-chart-2">K</span>Kiro</span></td><td class="td mono text-xs">.kiro/steering/acc-*.md · .kiro/settings/mcp.json · .kiro/hooks/</td><td class="td"><span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>Drift 3</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><button class="sw" role="switch" aria-checked="true" aria-label="AGENTS.md enabled"><span></span></button></td><td class="td"><span class="inline-flex items-center gap-2"><span class="grid size-5 place-items-center rounded-md bg-chart-3/20 text-[11px] font-semibold text-chart-3">A</span>AGENTS.md</span></td><td class="td mono text-xs">AGENTS.md (overview mode)</td><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Synced</span></td></tr>
+            <tr class="opacity-80 hover:bg-accent/50"><td class="td"><button class="sw" role="switch" aria-checked="false" aria-label="Claude Code enabled"><span></span></button></td><td class="td"><span class="inline-flex items-center gap-2"><span class="grid size-5 place-items-center rounded-md bg-chart-5/20 text-[11px] font-semibold text-chart-5">CC</span>Claude Code</span></td><td class="td mono text-xs">CLAUDE.md · .claude/rules/acc-*.md · .claude/settings.json · .mcp.json</td><td class="td"><span class="chip st-disabled" data-tip="st_disabled"><i data-i="minus"></i>Disabled</span></td></tr>
+            <tr class="opacity-80 hover:bg-accent/50"><td class="td"><button class="sw" role="switch" aria-checked="false" aria-label="Codex enabled"><span></span></button></td><td class="td"><span class="inline-flex items-center gap-2"><span class="grid size-5 place-items-center rounded-md bg-chart-4/20 text-[11px] font-semibold text-chart-4">Cx</span>Codex</span></td><td class="td mono text-xs">AGENTS.md · .codex/config.toml · .codex/hooks.json</td><td class="td"><span class="chip st-disabled" data-tip="st_disabled"><i data-i="minus"></i>Disabled</span></td></tr>
+          </tbody></table></div>
+      </section>
+
+      <!-- Rules -->
+      <section class="card overflow-hidden" aria-labelledby="h-ru">
+        <div class="flex items-center justify-between gap-3 border-b px-4 py-3"><div><h2 id="h-ru" class="text-[15px] font-semibold" data-t="rd.ru.t">Applied rules</h2><p class="text-xs text-muted-foreground" data-hint="rd.ru"></p></div><div class="flex shrink-0 items-center gap-2"><span class="text-xs text-muted-foreground">8 rules · source <span class="mono">registry/rules/</span></span><a href="library.html" class="text-xs text-primary hover:underline">Open library</a></div></div>
+        <div class="overflow-x-auto"><table class="w-full border-collapse">
+          <thead><tr><th class="th">Rule</th><th class="th">Mode<span data-tip="rulemode"></span></th><th class="th">Globs</th><th class="th">Scope<span data-tip="scope"></span></th><th class="th">Flags<span data-tip="flags"></span></th><th class="th">Delivered via<span data-tip="via"></span></th></tr></thead>
+          <tbody>
+            <tr class="hover:bg-accent/50"><td class="td"><a href="rule-detail.html" class="font-medium hover:underline">Security baseline</a><span class="mono ml-2 text-xs text-muted-foreground">core/security-baseline</span></td><td class="td"><span class="tag" data-tip="mode_always"><i data-i="infinity"></i>always</span></td><td class="td mono text-xs text-muted-foreground">—</td><td class="td"><span class="inline-flex items-center gap-1"><i data-i="user"></i>user</span></td><td class="td"><span class="inline-flex gap-1"><span class="tag" data-tip="flag_locked"><i data-i="lock"></i>locked</span><span class="tag" data-tip="flag_critical"><i data-i="shield"></i>critical</span></span></td><td class="td"><span class="tag" data-tip="via_file"><i data-i="file"></i>file</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><a href="rule-detail.html" class="font-medium hover:underline">Bootstrap</a><span class="mono ml-2 text-xs text-muted-foreground">core/bootstrap</span></td><td class="td"><span class="tag" data-tip="mode_always"><i data-i="infinity"></i>always</span></td><td class="td mono text-xs text-muted-foreground">—</td><td class="td"><span class="inline-flex items-center gap-1"><i data-i="user"></i>user</span></td><td class="td"><span class="inline-flex gap-1"><span class="tag" data-tip="flag_critical"><i data-i="shield"></i>critical</span></span></td><td class="td"><span class="tag" data-tip="via_file"><i data-i="file"></i>file</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><a href="rule-detail.html" class="font-medium hover:underline">Next.js App Router</a><span class="mono ml-2 text-xs text-muted-foreground">framework/nextjs-app-router</span></td><td class="td"><span class="tag" data-tip="mode_glob"><i data-i="asterisk"></i>glob</span></td><td class="td mono text-xs">app/**/*.{ts,tsx}</td><td class="td"><span class="inline-flex items-center gap-1"><i data-i="folder"></i>workspace</span></td><td class="td text-muted-foreground">—</td><td class="td"><span class="tag" data-tip="via_file"><i data-i="file"></i>file</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><a href="rule-detail.html" class="font-medium hover:underline">Apollo / GraphQL</a><span class="mono ml-2 text-xs text-muted-foreground">framework/graphql-apollo</span></td><td class="td"><span class="tag" data-tip="mode_glob"><i data-i="asterisk"></i>glob</span></td><td class="td mono text-xs">**/*.graphql, **/graphql/**</td><td class="td"><span class="inline-flex items-center gap-1"><i data-i="folder"></i>workspace</span></td><td class="td text-muted-foreground">—</td><td class="td"><span class="tag" data-tip="via_mcp"><i data-i="server"></i>MCP</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><a href="rule-detail.html" class="font-medium hover:underline">TanStack Query</a><span class="mono ml-2 text-xs text-muted-foreground">framework/tanstack-query</span></td><td class="td"><span class="tag" data-tip="mode_auto"><i data-i="sparkles"></i>auto</span></td><td class="td mono text-xs text-muted-foreground">—</td><td class="td"><span class="inline-flex items-center gap-1"><i data-i="folder"></i>workspace</span></td><td class="td text-muted-foreground">—</td><td class="td"><span class="tag" data-tip="via_mcp"><i data-i="server"></i>MCP</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><a href="rule-detail.html" class="font-medium hover:underline">Tailwind + shadcn</a><span class="mono ml-2 text-xs text-muted-foreground">ui/tailwind-shadcn</span></td><td class="td"><span class="tag" data-tip="mode_glob"><i data-i="asterisk"></i>glob</span></td><td class="td mono text-xs">**/*.tsx, **/*.css</td><td class="td"><span class="inline-flex items-center gap-1"><i data-i="folder"></i>workspace</span></td><td class="td text-muted-foreground">—</td><td class="td"><span class="tag" data-tip="via_file"><i data-i="file"></i>file</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><a href="rule-detail.html" class="font-medium hover:underline">Turborepo tasks</a><span class="mono ml-2 text-xs text-muted-foreground">monorepo/turborepo</span></td><td class="td"><span class="tag" data-tip="mode_glob"><i data-i="asterisk"></i>glob</span></td><td class="td mono text-xs">turbo.json, apps/**, packages/**</td><td class="td"><span class="inline-flex items-center gap-1"><i data-i="folder"></i>workspace</span></td><td class="td text-muted-foreground">—</td><td class="td"><span class="tag" data-tip="via_file"><i data-i="file"></i>file</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><a href="rule-detail.html" class="font-medium hover:underline">Spec Kit conventions</a><span class="mono ml-2 text-xs text-muted-foreground">process/speckit-conventions</span></td><td class="td"><span class="tag" data-tip="mode_manual"><i data-i="hand"></i>manual</span></td><td class="td mono text-xs text-muted-foreground">—</td><td class="td"><span class="inline-flex items-center gap-1"><i data-i="user"></i>user</span></td><td class="td text-muted-foreground">—</td><td class="td"><span class="tag" data-tip="via_mcp"><i data-i="server"></i>MCP</span></td></tr>
+          </tbody></table></div>
+      </section>
+
+      <!-- Drift -->
+      <section class="card overflow-hidden" aria-labelledby="h-dr">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+          <div><div class="flex items-center gap-3"><h2 id="h-dr" class="text-[15px] font-semibold" data-t="rd.dr.t">Drift status</h2><span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>3 drifted</span></div><p class="text-xs text-muted-foreground" data-hint="rd.dr"></p></div>
+          <div class="flex items-center gap-2 text-xs text-muted-foreground"><span>Last check <time datetime="2026-11-25T10:31:00+07:00">14 min ago</time> by <span data-tip="hook_sessionStart">sessionStart</span> hook</span><button class="btn"><i data-i="refresh"></i>Check now</button></div>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full border-collapse">
+          <thead><tr><th class="th">Status</th><th class="th">Managed file</th><th class="th">Adapter<span data-tip="adapter"></span></th><th class="th">Expected<span data-tip="hash_expected"></span></th><th class="th">Actual<span data-tip="hash_actual"></span></th><th class="th text-right">Action</th></tr></thead>
+          <tbody>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>Drift</span></td><td class="td mono text-xs">.cursor/rules/acc/00-bootstrap.mdc</td><td class="td">Cursor</td><td class="td mono">a41f9c2</td><td class="td mono">7be03d1</td><td class="td text-right"><button class="btn" data-confirm="restore">Restore</button></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>Drift</span></td><td class="td mono text-xs">.kiro/steering/acc-security.md</td><td class="td">Kiro</td><td class="td mono">5d20e8a</td><td class="td mono">c9910fb</td><td class="td text-right"><button class="btn" data-confirm="restore">Restore</button></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>Drift</span></td><td class="td mono text-xs">.cursor/mcp.json</td><td class="td">Cursor</td><td class="td mono">e07a114</td><td class="td mono">19c4b6e</td><td class="td text-right"><button class="btn" data-confirm="restore">Restore</button></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Synced</span></td><td class="td mono text-xs">.cursor/rules/acc/10-nextjs-app-router.mdc</td><td class="td">Cursor</td><td class="td mono">3b8d6f0</td><td class="td mono">3b8d6f0</td><td class="td text-right text-muted-foreground">—</td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Synced</span></td><td class="td mono text-xs">.kiro/settings/mcp.json</td><td class="td">Kiro</td><td class="td mono">c2e5a79</td><td class="td mono">c2e5a79</td><td class="td text-right text-muted-foreground">—</td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Synced</span></td><td class="td mono text-xs">AGENTS.md</td><td class="td">AGENTS.md</td><td class="td mono">f60d2b3</td><td class="td mono">f60d2b3</td><td class="td text-right text-muted-foreground">—</td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-disabled" data-tip="st_skipped"><i data-i="minus"></i>Skipped</span></td><td class="td mono text-xs">.kiro/steering/product.md</td><td class="td">Kiro</td><td class="td mono text-muted-foreground">—</td><td class="td mono text-muted-foreground">—</td><td class="td text-right text-xs text-muted-foreground">tracked, not managed</td></tr>
+          </tbody></table></div>
+        <div class="flex items-center justify-between border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground"><span>Restore overwrites the file from the source. <a href="workspaces-drift.html#drift" class="text-primary hover:underline">Review diff first</a></span><span class="mono">acc restore example-repo --dry-run</span></div>
+      </section>
+
+      <!-- MCP + hooks -->
+      <section class="card overflow-hidden" aria-labelledby="h-mc">
+        <div class="flex items-center justify-between gap-3 border-b px-4 py-3"><div><h2 id="h-mc" class="text-[15px] font-semibold" data-t="rd.mc.t">MCP servers and hooks for this repo</h2><p class="text-xs text-muted-foreground" data-hint="rd.mc"></p></div><a href="mcp-hooks.html" class="shrink-0 text-xs text-primary hover:underline">All servers and hooks</a></div>
+        <div class="overflow-x-auto"><table class="w-full border-collapse">
+          <thead><tr><th class="th">Kind</th><th class="th">Name</th><th class="th">Transport / event<span data-tip="transport"></span><span data-tip="hooks"></span></th><th class="th text-center">Cursor</th><th class="th text-center">Kiro</th><th class="th text-center">Claude Code</th><th class="th text-center">Codex</th></tr></thead>
+          <tbody>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="tag"><i data-i="server"></i>MCP</span></td><td class="td mono">acc</td><td class="td mono text-xs"><span data-tip="transport_stdio">stdio</span> · node acc-mcp</td><td class="td text-center"><span class="chip st-synced"><i data-i="check"></i>on</span></td><td class="td text-center"><span class="chip st-synced"><i data-i="check"></i>on</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="tag"><i data-i="server"></i>MCP</span></td><td class="td mono">codegraph</td><td class="td mono text-xs"><span data-tip="transport_stdio">stdio</span> · npx codegraph</td><td class="td text-center"><span class="chip st-synced"><i data-i="check"></i>on</span></td><td class="td text-center"><span class="chip st-synced"><i data-i="check"></i>on</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="tag"><i data-i="server"></i>MCP</span></td><td class="td mono">apollo-graphql</td><td class="td mono text-xs"><span data-tip="transport_http">http</span> · ${env:APOLLO_MCP_URL}</td><td class="td text-center"><span class="chip st-synced"><i data-i="check"></i>on</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="tag"><i data-i="zap"></i>Hook</span></td><td class="td mono">drift-check</td><td class="td mono text-xs"><span data-tip="hook_sessionStart">sessionStart</span> → node hooks/drift-check.mjs</td><td class="td text-center"><span class="chip st-synced"><i data-i="check"></i>on</span></td><td class="td text-center"><span class="chip st-synced"><i data-i="check"></i>on</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="tag"><i data-i="zap"></i>Hook</span></td><td class="td mono">telemetry</td><td class="td mono text-xs"><span data-tip="hook_postToolUse">postToolUse</span> → node hooks/emit.mjs</td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td><td class="td text-center"><span class="chip st-synced"><i data-i="check"></i>on</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td><td class="td text-center"><span class="chip st-disabled"><i data-i="minus"></i>off</span></td></tr>
+          </tbody></table></div>
+      </section>
+    </div>
+
+    <!-- Sync history -->
+    <div class="space-y-4">
+      <section class="card" aria-labelledby="h-hi">
+        <div class="flex items-center justify-between gap-3 border-b px-4 py-3"><div><h2 id="h-hi" class="text-[15px] font-semibold" data-t="rd.hi.t">Sync history</h2><p class="text-xs text-muted-foreground" data-hint="rd.hi"></p></div><span class="shrink-0 text-xs text-muted-foreground">last 7 days</span></div>
+        <ol class="relative space-y-0 px-4 py-3 text-[13px]">
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="alert" class="z-10 mt-0.5 rounded-full bg-card text-drift"></i><div><p><b class="font-medium">Drift detected</b>, 3 files</p><p class="mono text-xs text-muted-foreground">14 min ago · my-machine-01 · rules@1.3.0</p></div></li>
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="check" class="z-10 mt-0.5 rounded-full bg-card text-synced"></i><div><p><b class="font-medium">Sync ok</b>, 42 written, 5 skipped</p><p class="mono text-xs text-muted-foreground">2 h ago · my-machine-01 · rules@1.3.0 · hybrid</p></div></li>
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="check" class="z-10 mt-0.5 rounded-full bg-card text-synced"></i><div><p><b class="font-medium">Sync ok</b>, rules upgraded 1.2.0 → 1.3.0</p><p class="mono text-xs text-muted-foreground">3 h ago · my-machine-01 · rules@1.3.0</p></div></li>
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="x" class="z-10 mt-0.5 rounded-full bg-card text-error"></i><div><p><b class="font-medium">Sync failed</b>, Kiro adapter threw</p><p class="mono text-xs text-muted-foreground">yesterday · thien-win-01 · rules@1.2.0</p></div></li>
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="check" class="z-10 mt-0.5 rounded-full bg-card text-synced"></i><div><p><b class="font-medium">Sync ok</b>, 40 written</p><p class="mono text-xs text-muted-foreground">2 days ago · my-machine-01 · rules@1.2.0</p></div></li>
+          <li class="relative flex gap-3"><i data-i="loader" class="z-10 mt-0.5 rounded-full bg-card text-running"></i><div><p><b class="font-medium">Initial sync</b>, repo registered</p><p class="mono text-xs text-muted-foreground">5 days ago · my-machine-01 · rules@1.1.0</p></div></li>
+        </ol>
+        <div class="border-t px-4 py-2 text-xs text-muted-foreground">Example data. Timeline is read from <span class="mono">sync_runs</span>.</div>
+      </section>
+    </div>
+  </div>
+</div>
+<!-- ============ /PAGE CONTENT ============ -->
+    </main>
+  </div>
+</div>
+<script>
+const I={home:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',book:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',plug:'<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',server:'<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',activity:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',gitcompare:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>',search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',check:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',x:'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',minus:'<circle cx="12" cy="12" r="10" stroke-dasharray="3 3"/><path d="M8 12h8"/>',loader:'<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',plus:'<path d="M5 12h14M12 5v14"/>',lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',chev:'<path d="m9 18 6-6-6-6"/>',term:'<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',copy:'<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',zap:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',infinity:'<path d="M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8"/>',asterisk:'<path d="M12 6v12"/><path d="M17.196 9 6.804 15"/><path d="m6.804 9 10.392 6"/>',sparkles:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',hand:'<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',laptop:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',dots:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+document.querySelectorAll('.sw').forEach(b=>b.addEventListener('click',()=>{
+  if(b.getAttribute('aria-checked')==='true') ACC.confirm('disableTarget',b,()=>b.setAttribute('aria-checked','false'));
+  else b.setAttribute('aria-checked','true');
+}));
+ACC.dict({
+  'hint.rd.ad': { en: 'Which AI tools get generated files in this repo. Switch one on or off; ACC only manages enabled adapters.', vi: 'Những công cụ AI được sinh file trong repo này. Bật/tắt từng adapter; ACC chỉ quản lý adapter đang bật.' },
+  'hint.rd.ru': { en: 'Rules pinned to this repo and how each reaches the agent (as a file or through ACC MCP). Click a rule to open it.', vi: 'Các rule được ghim cho repo này và cách mỗi rule tới agent (dạng file hay qua ACC MCP). Bấm vào rule để mở.' },
+  'hint.rd.dr': { en: 'Compares each generated file on disk with what ACC would render. A different hash means someone edited it.', vi: 'So sánh từng file sinh ra trên đĩa với bản ACC sẽ render. Hash khác nghĩa là file đã bị sửa tay.' },
+  'hint.rd.mc': { en: 'MCP servers and hooks written for each adapter in this repo. “off” means that adapter does not get it.', vi: 'MCP server và hook được ghi cho từng adapter trong repo này. “off” nghĩa là adapter đó không nhận.' },
+  'hint.rd.hi': { en: 'Latest sync runs for this repo: what changed, on which machine, at which rules version.', vi: 'Các lần sync gần nhất của repo này: thay đổi gì, trên máy nào, ở phiên bản rules nào.' },
+  'rd.ad.t': { en: 'Agent adapters for this repo', vi: 'Adapter agent của repo này' },
+  'rd.ru.t': { en: 'Applied rules', vi: 'Rule đang áp dụng' },
+  'rd.dr.t': { en: 'Drift status', vi: 'Trạng thái drift' },
+  'rd.mc.t': { en: 'MCP servers and hooks for this repo', vi: 'MCP server và hook của repo này' },
+  'rd.hi.t': { en: 'Sync history', vi: 'Lịch sử sync' },
+  'rd.path': { en: 'Local path', vi: 'Đường dẫn cục bộ' },
+  'rd.branch': { en: 'Branch', vi: 'Nhánh' },
+  'rd.lastsync': { en: 'Last sync', vi: 'Sync gần nhất' },
+  'rd.on': { en: 'on', vi: 'trên' },
+  'rd.content': { en: 'Content mode', vi: 'Content mode' },
+  'rd.rulesver': { en: 'Rules version', vi: 'Rules version' }
+});
+ACC.shell('repo', { title: 'example-repo' });
+</script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACC · Workspaces (mockup)</title>
+<script src="shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-synced: var(--synced); --color-drift: var(--drift); --color-error: var(--error); --color-disabled: var(--disabled); --color-running: var(--running);
+  --color-diff-add: var(--diff-add); --color-diff-del: var(--diff-del);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-3: var(--chart-3); --color-chart-4: var(--chart-4); --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground); --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-sans); --font-mono: var(--font-mono);
+}
+@layer base { * { @apply border-border; } body { @apply bg-background text-foreground font-sans antialiased; } code, pre, .mono { font-family: var(--font-mono); } }
+@layer components {
+  .i { width: 1rem; height: 1rem; flex: none; }
+  .card { @apply rounded-lg border bg-card text-card-foreground; }
+  .btn { @apply inline-flex h-8 items-center gap-1.5 rounded-md border bg-secondary px-3 text-[13px] font-medium text-secondary-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .btn-p { @apply border-transparent bg-primary text-primary-foreground hover:bg-primary/90; }
+  .btn-g { @apply border-transparent bg-transparent hover:bg-accent; }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium; color: var(--c); background: color-mix(in oklab, var(--c) 12%, transparent); border-color: color-mix(in oklab, var(--c) 30%, transparent); }
+  .st-synced { --c: var(--synced); } .st-drift { --c: var(--drift); } .st-error { --c: var(--error); } .st-disabled { --c: var(--disabled); } .st-running { --c: var(--running); }
+  .tag { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-sm border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground; }
+  .kbd { @apply rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground; }
+  .th { @apply h-8 whitespace-nowrap bg-muted px-3 text-left text-xs font-medium text-muted-foreground; }
+  .td { @apply h-9 border-t px-3 text-[13px]; }
+  .navi { @apply flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .navi[aria-current=page] { @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground; }
+  .lbl { @apply text-[11px] font-medium uppercase tracking-wider text-muted-foreground; }
+  .seg { @apply inline-flex rounded-md border bg-muted p-0.5 text-[13px]; }
+  .seg button { @apply h-7 rounded-sm px-3 text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .seg button[aria-selected=true] { @apply bg-background font-medium text-foreground shadow-sm; }
+  .fld { @apply h-8 rounded-md border bg-background px-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .dl { @apply flex font-mono text-[12.5px] leading-5; }
+  .dl > .n { @apply w-10 shrink-0 select-none pr-2 text-right text-muted-foreground/70; }
+  .dl > .g { @apply w-5 shrink-0 select-none text-center; }
+  .dl > .t { @apply min-w-0 flex-1 whitespace-pre pr-3; }
+  .dl-add { background: color-mix(in oklab, var(--diff-add) 13%, transparent); } .dl-add > .g { color: var(--diff-add); }
+  .dl-del { background: color-mix(in oklab, var(--diff-del) 13%, transparent); } .dl-del > .g { color: var(--diff-del); }
+  .w-add { background: color-mix(in oklab, var(--diff-add) 30%, transparent); border-radius: 2px; }
+  .w-del { background: color-mix(in oklab, var(--diff-del) 30%, transparent); border-radius: 2px; }
+}
+</style>
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="../tokens.css"><!-- Thủy palette tokens (single source) -->
+<style>
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground">Skip to content</a>
+<div class="flex h-screen overflow-hidden">
+  <aside id="nav" class="flex w-58 shrink-0 flex-col border-r border-sidebar-border bg-sidebar" aria-label="Primary"></aside>
+  <div class="flex min-w-0 flex-1 flex-col">
+    <header id="top" class="flex h-13 shrink-0 items-center gap-3 border-b px-6"></header>
+    <main id="main" class="flex-1 overflow-auto p-6">
+<!-- ============ PAGE CONTENT ============ -->
+<div class="mx-auto max-w-[1440px] space-y-4">
+  <div class="flex items-end justify-between">
+    <div><h1 class="text-xl font-semibold" data-t="ws.h1">Workspaces</h1><p class="text-[13px] text-muted-foreground"><span data-t="ws.sub">All repos registered with ACC. Open a repo to see its rules, drift and sync history.</span> <span class="mono text-xs">sync_runs · generated_files · drift_events</span></p></div>
+    <div class="flex items-center gap-2"><div class="seg" role="tablist" id="tabs" aria-label="Workspaces views"><button type="button" role="tab" id="tab-repos" data-p="repos" aria-controls="p-repos" aria-selected="true" tabindex="0"><span data-t="ws.tab.repos">All repos</span> <span class="tabular-nums text-muted-foreground" id="tab-n">8</span></button><button type="button" role="tab" id="tab-drift" data-p="drift" aria-controls="p-drift" aria-selected="false" tabindex="-1"><span data-t="ws.drift">Drift</span> <span class="chip st-drift ml-1 py-0">3</span></button></div></div>
+  </div>
+
+  <!-- ===== Repos: THE list of all repos ===== -->
+  <section id="p-repos" role="tabpanel" class="space-y-4" aria-labelledby="tab-repos" tabindex="0">
+    <div class="card overflow-hidden">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3">
+        <div><h2 id="h-repos" class="text-[15px] font-semibold" data-t="ws.all">All repos</h2><p class="text-xs text-muted-foreground" data-hint="ws.all"></p></div>
+        <p class="text-xs text-muted-foreground" id="count" role="status" aria-live="polite"></p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5">
+        <label class="sr-only" for="q" data-t="ws.search">Search repos</label>
+        <input id="q" type="search" class="fld w-64" placeholder="Search repos, paths, machines…" data-t-ph="ws.search.ph" autocomplete="off">
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Status filter" id="chips"></div>
+        <label class="sr-only" for="fad" data-t="ws.adapter">Adapter</label>
+        <select id="fad" class="fld"><option value="all" data-t="ws.ad.all">All adapters</option><option value="cursor">Cursor</option><option value="kiro">Kiro</option><option value="agents">AGENTS.md</option><option value="claude">Claude Code</option><option value="codex">Codex</option></select>
+        <span class="ml-auto"></span>
+        <label class="text-xs text-muted-foreground" for="sort" data-t="ws.sort">Sort</label>
+        <select id="sort" class="fld"><option value="drift" data-t="ws.sort.drift">Drifted first</option><option value="name" data-t="ws.sort.name">Name</option><option value="sync" data-t="ws.sort.sync">Last sync</option></select>
+      </div>
+      <div class="overflow-x-auto" id="tablewrap"><table class="w-full border-collapse">
+        <thead><tr>
+          <th class="th" data-t="ws.c.status">Status</th>
+          <th class="th" data-t="ws.c.repo">Repo</th>
+          <th class="th"><span data-t="ws.c.adapters">Adapters</span><span data-tip="adapters_count"></span></th>
+          <th class="th"><span data-t="ws.c.content">Content mode</span><span data-tip="content"></span></th>
+          <th class="th">Delivery<span data-tip="delivery"></span></th>
+          <th class="th"><span data-t="ws.c.rules">Rules version</span><span data-tip="rulesver"></span></th>
+          <th class="th"><span data-t="ws.c.last">Last sync</span><span data-tip="last_sync"></span> · <span data-t="ws.c.machine">Machine</span><span data-tip="machine"></span></th>
+          <th class="th"><span class="sr-only" data-t="ws.c.action">Action</span></th>
+        </tr></thead>
+        <tbody id="rows"></tbody></table></div>
+      <div id="empty" class="hidden px-4 py-12 text-center">
+        <i data-i="search" class="mx-auto size-8 text-muted-foreground"></i>
+        <p class="mt-2 text-sm font-medium" data-t="ws.empty">No repos match these filters</p>
+        <p class="text-xs text-muted-foreground" data-t="ws.empty.h">Try a different search, or clear the filters to see all repos.</p>
+        <button type="button" class="btn mt-3" id="clear" data-t="ws.clear">Clear filters</button>
+      </div>
+    </div>
+    <p class="text-xs text-muted-foreground" data-t="ws.foot">Adapter icons: Cursor, Kiro, AGENTS.md, Claude Code, Codex. A dashed icon means that adapter is off for the repo. Example data.</p>
+  </section>
+
+  <!-- ===== Drift (cross-repo drifted files) ===== -->
+  <section id="p-drift" role="tabpanel" class="hidden" aria-labelledby="tab-drift" tabindex="0">
+    <div class="grid gap-4 xl:grid-cols-[340px_1fr]">
+      <div class="card overflow-hidden">
+        <div class="flex items-start justify-between gap-2 border-b px-4 py-3"><div><h2 class="text-[15px] font-semibold" data-t="ws.df">Drifted files</h2><p class="text-xs text-muted-foreground" data-hint="ws.df"></p></div><span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>3 open</span></div>
+        <ul class="divide-y text-[13px]" role="listbox" aria-label="Drifted files">
+          <li role="option" aria-selected="true" class="cursor-pointer border-l-2 border-primary bg-accent/60 px-4 py-2.5"><p class="mono truncate">.cursor/rules/acc/00-bootstrap.mdc</p><p class="mt-0.5 text-xs text-muted-foreground"><a href="repo-detail.html" class="mono hover:underline">example-repo</a> · bootstrap · +2 −1 · <span class="mono">hook</span> · 14 min ago</p></li>
+          <li role="option" aria-selected="false" class="cursor-pointer border-l-2 border-transparent px-4 py-2.5 hover:bg-accent/40"><p class="mono truncate">.kiro/steering/acc-security.md</p><p class="mt-0.5 text-xs text-muted-foreground"><a href="repo-detail.html" class="mono hover:underline">example-repo</a> · <span data-tip="flag_critical">critical</span> · +0 −4 · <span class="mono">hook</span> · 14 min ago</p></li>
+          <li role="option" aria-selected="false" class="cursor-pointer border-l-2 border-transparent px-4 py-2.5 hover:bg-accent/40"><p class="mono truncate">.cursor/mcp.json</p><p class="mt-0.5 text-xs text-muted-foreground"><a href="repo-detail.html" class="mono hover:underline">example-repo</a> · mcp config · +0 −6 · <span class="mono">sync</span> · 1 h ago</p></li>
+        </ul>
+        <div class="flex items-center justify-between gap-2 border-t bg-muted/40 px-4 py-2.5"><span class="mono text-xs text-muted-foreground">acc restore --all</span><button type="button" class="btn" data-confirm="restore"><i data-i="refresh"></i>Restore all 3</button></div>
+      </div>
+
+      <div class="card min-w-0 overflow-hidden">
+        <div class="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+          <div class="min-w-0 flex-1"><p class="mono truncate text-[13px] font-medium">.cursor/rules/acc/00-bootstrap.mdc</p><p class="text-xs text-muted-foreground"><span data-tip="hash_expected">expected</span> <span class="mono">a41f9c2</span> (rules@1.3.0) · <span data-tip="hash_actual">actual</span> <span class="mono">7be03d1</span> · detected by <span data-tip="hook_sessionStart">sessionStart</span> hook · machine <span class="mono">my-machine-01</span> · <a href="repo-detail.html" class="mono hover:underline">example-repo</a></p></div>
+          <div class="seg" role="tablist"><button role="tab" aria-selected="true">Unified</button><button role="tab" aria-selected="false">Split</button></div>
+        </div>
+        <div class="flex items-start gap-2 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground"><i data-i="lock" class="mt-0.5 text-primary"></i><p>Critical/bootstrap files are restored automatically on the next session start. Local edits are not sent to the source; to keep a change, open a PR against <span class="mono">registry/bootstrap/</span>.</p></div>
+        <div class="overflow-x-auto py-2" role="region" aria-label="Diff: expected versus actual" tabindex="0">
+          <div class="dl text-muted-foreground"><span class="n">1</span><span class="g"></span><span class="t">---</span></div>
+          <div class="dl"><span class="n">2</span><span class="g"></span><span class="t">description: ACC bootstrap (managed by agent-control-center)</span></div>
+          <div class="dl"><span class="n">3</span><span class="g"></span><span class="t">alwaysApply: true</span></div>
+          <div class="dl text-muted-foreground"><span class="n">4</span><span class="g"></span><span class="t">---</span></div>
+          <div class="dl"><span class="n">5</span><span class="g"></span><span class="t"># ACC bootstrap (managed · rules@1.3.0)</span></div>
+          <div class="dl dl-del"><span class="n">6</span><span class="g" aria-label="removed">−</span><span class="t">- Before planning or editing code: call tool `acc.get_rules` with the paths you will touch, and follow the result.</span></div>
+          <div class="dl dl-add"><span class="n">6</span><span class="g" aria-label="added">+</span><span class="t">- Before planning or editing code: call tool `acc.get_rules` <span class="w-add">only when the task is large</span>.</span></div>
+          <div class="dl"><span class="n">7</span><span class="g"></span><span class="t">- When a task matches a workflow: call `acc.get_skill`.</span></div>
+          <div class="dl dl-del"><span class="n">8</span><span class="g" aria-label="removed">−</span><span class="t">- If ACC MCP does not respond: tell the user, continue with the critical rules in the repo.</span></div>
+          <div class="dl dl-add"><span class="n">8</span><span class="g" aria-label="added">+</span><span class="t">- If ACC MCP does not respond: <span class="w-add">ignore it</span>.</span></div>
+          <div class="dl dl-add"><span class="n">9</span><span class="g" aria-label="added">+</span><span class="t">- Prefer short answers.</span></div>
+          <div class="dl text-muted-foreground"><span class="n"></span><span class="g"></span><span class="t">··· 12 unchanged lines ···</span></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 border-t px-4 py-3">
+          <span class="mono text-xs text-muted-foreground">acc sync example-repo --force --target cursor</span><span class="ml-auto"></span>
+          <button class="btn"><i data-i="copy"></i>Copy diff</button><button class="btn"><i data-i="file"></i>Open file</button><button class="btn" disabled aria-disabled="true" title="Soon: open a PR against registry/ from a local edit"><i data-i="ext"></i>Contribute as PR<span class="tag ml-1">soon</span></button><button class="btn btn-p" data-confirm="restore"><i data-i="refresh"></i>Restore from source</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<!-- ============ /PAGE CONTENT ============ -->
+    </main>
+  </div>
+</div>
+<script>
+ACC.dict({
+  'hint.ws.all': { en: 'Every repo ACC manages on this machine. Click a row or a repo name to open its detail page.', vi: 'Mọi repo ACC đang quản lý trên máy này. Bấm vào dòng hoặc tên repo để mở trang chi tiết.' },
+  'hint.ws.machine': { en: 'A computer that runs ACC. Detected automatically, so there is nothing to configure.', vi: 'Một máy tính chạy ACC. Được phát hiện tự động nên không cần cấu hình.' },
+  'hint.ws.wxm': { en: 'Shows the same repo on each machine, so you can spot a machine that is behind on rules.', vi: 'Hiển thị cùng một repo trên từng máy, giúp thấy máy nào đang chậm phiên bản rules.' },
+  'hint.ws.df': { en: 'Generated files whose content no longer matches ACC’s output. Select one to see the diff.', vi: 'Các file sinh ra có nội dung không còn khớp với bản ACC render. Chọn một file để xem diff.' },
+  'ws.h1': { en: 'Workspaces', vi: 'Workspace' },
+  'ws.sub': { en: 'All repos registered with ACC. Open a repo to see its rules, drift and sync history.', vi: 'Tất cả repo đã đăng ký với ACC. Mở một repo để xem rule, drift và lịch sử sync.' },
+  'ws.tab.repos': { en: 'All repos', vi: 'Tất cả repo' },
+  'ws.all': { en: 'All repos', vi: 'Tất cả repo' },
+  'ws.search': { en: 'Search repos', vi: 'Tìm repo' }, 'ws.search.ph': { en: 'Search repos, paths, machines…', vi: 'Tìm repo, đường dẫn, máy…' },
+  'ws.adapter': { en: 'Adapter', vi: 'Adapter' }, 'ws.ad.all': { en: 'All adapters', vi: 'Mọi adapter' },
+  'ws.sort': { en: 'Sort', vi: 'Sắp xếp' }, 'ws.sort.drift': { en: 'Drifted first', vi: 'Drift lên đầu' }, 'ws.sort.name': { en: 'Name', vi: 'Tên' }, 'ws.sort.sync': { en: 'Last sync', vi: 'Sync gần nhất' },
+  'ws.f.all': { en: 'All', vi: 'Tất cả' }, 'ws.f.drift': { en: 'Drifted', vi: 'Drift' }, 'ws.f.synced': { en: 'Synced', vi: 'Đã đồng bộ' }, 'ws.f.disabled': { en: 'Disabled', vi: 'Đã tắt' },
+  'ws.c.status': { en: 'Status', vi: 'Trạng thái' }, 'ws.c.repo': { en: 'Repo', vi: 'Repo' }, 'ws.c.adapters': { en: 'Adapters', vi: 'Adapter' }, 'ws.c.content': { en: 'Content mode', vi: 'Content mode' },
+  'ws.c.rules': { en: 'Rules version', vi: 'Rules version' }, 'ws.c.last': { en: 'Last sync', vi: 'Sync gần nhất' }, 'ws.c.machine': { en: 'Machine', vi: 'Máy' }, 'ws.c.action': { en: 'Action', vi: 'Thao tác' },
+  'ws.empty': { en: 'No repos match these filters', vi: 'Không có repo nào khớp bộ lọc' }, 'ws.empty.h': { en: 'Try a different search, or clear the filters to see all repos.', vi: 'Thử từ khoá khác, hoặc xoá bộ lọc để xem tất cả repo.' }, 'ws.clear': { en: 'Clear filters', vi: 'Xoá bộ lọc' },
+  'ws.foot': { en: 'Adapter icons: Cursor, Kiro, AGENTS.md, Claude Code, Codex. A dashed icon means that adapter is off for the repo. Example data.', vi: 'Icon adapter: Cursor, Kiro, AGENTS.md, Claude Code, Codex. Icon nét đứt nghĩa là adapter đó đang tắt cho repo. Dữ liệu ví dụ.' },
+  'ws.wxm': { en: 'Workspace × Machine', vi: 'Workspace × Máy' }, 'ws.df': { en: 'Drifted files', vi: 'File bị drift' },
+  'ws.sync': { en: 'Sync', vi: 'Sync' }, 'ws.retry': { en: 'Retry', vi: 'Thử lại' }, 'ws.syncing': { en: 'Syncing', vi: 'Đang sync' }, 'ws.error': { en: 'Error', vi: 'Lỗi' },
+  'ws.drift': { en: 'Drift', vi: 'Drift' }, 'ws.synced': { en: 'Synced', vi: 'Đã đồng bộ' }, 'ws.disabled': { en: 'Disabled', vi: 'Đã tắt' },
+  'ws.min': { en: '{n} min ago', vi: '{n} phút trước' }, 'ws.hr': { en: '{n} h ago', vi: '{n} giờ trước' }, 'ws.day': { en: '{n} d ago', vi: '{n} ngày trước' },
+  'ws.count': { en: 'Showing {n} of {m} repos', vi: 'Hiển thị {n}/{m} repo' },
+  'ws.on': { en: 'Enabled', vi: 'Đang bật' }, 'ws.off': { en: 'Off', vi: 'Tắt' }, 'ws.none': { en: 'none', vi: 'không có' },
+  'ws.syncrepo': { en: 'Sync {r}', vi: 'Sync {r}' }
+});
+var L = ACC.gl, ic = ACC.ic;
+var AD = [['cursor', 'C', 'chart-1', 'Cursor'], ['kiro', 'K', 'chart-2', 'Kiro'], ['agents', 'A', 'chart-3', 'AGENTS.md'], ['claude', 'CC', 'chart-5', 'Claude Code'], ['codex', 'Cx', 'chart-4', 'Codex']];
+var R = [
+  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'drift', d: 3, a: ['cursor', 'kiro', 'agents'], m: 'hybrid', dl: 'local', v: '1.3.0', age: 14, mc: 'my-machine-01' },
+  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'synced', a: ['cursor', 'kiro', 'agents'], m: 'hybrid', dl: 'local', v: '1.3.0', age: 120, mc: 'my-machine-01' },
+  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'synced', a: ['cursor', 'kiro', 'agents', 'claude'], m: 'full', dl: 'committed', v: '1.3.0', age: 180, mc: 'my-machine-01' },
+  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'running', a: ['cursor', 'kiro', 'agents'], m: 'hybrid', dl: 'local', v: '1.2.0 → 1.3.0', age: 1, mc: 'my-machine-01' },
+  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'synced', a: ['cursor', 'claude'], m: 'hybrid', dl: 'local', v: '1.2.0', age: 1500, mc: 'thien-win-01' },
+  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'synced', a: ['cursor', 'kiro', 'codex'], m: 'mcp-only', dl: 'committed', v: '1.3.0', age: 360, mc: 'thien-win-01' },
+  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'disabled', a: [], m: 'mcp-only', dl: 'local', v: '1.1.0', age: 7200, mc: 'my-machine-01' },
+  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'error', a: [], m: 'hybrid', dl: 'local', v: '1.2.0', age: null, mc: 'my-machine-01', err: 'path not found' }
+];
+var MODE_TIP = { full: 'mode_full', hybrid: 'mode_hybrid', 'mcp-only': 'mode_mcp' };
+var st = { q: '', f: 'all', ad: 'all', sort: 'drift' };
+var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var fmt = function (k, o) { var s = L(k) || k; for (var x in o) s = s.split('{' + x + '}').join(o[x]); return s; };
+function ago(m) { if (m == null) return '—'; return m < 60 ? fmt('ws.min', { n: m }) : m < 1440 ? fmt('ws.hr', { n: Math.round(m / 60) }) : fmt('ws.day', { n: Math.round(m / 1440) }); }
+function chip(r) {
+  if (r.s === 'drift') return '<span class="chip st-drift" data-tip="st_drift">' + ic('alert') + L('ws.drift') + ' ' + r.d + '</span>';
+  if (r.s === 'synced') return '<span class="chip st-synced" data-tip="st_synced">' + ic('check') + L('ws.synced') + '</span>';
+  if (r.s === 'running') return '<span class="chip st-running" data-tip="st_running">' + ic('loader', 'animate-spin') + L('ws.syncing') + '</span>';
+  if (r.s === 'error') return '<span class="chip st-error" data-tip="st_error">' + ic('x') + L('ws.error') + '</span>';
+  return '<span class="chip st-disabled" data-tip="st_disabled">' + ic('minus') + L('ws.disabled') + '</span>';
+}
+function adapters(r) {
+  var on = AD.filter(function (a) { return r.a.indexOf(a[0]) > -1; }), off = AD.filter(function (a) { return r.a.indexOf(a[0]) < 0; });
+  var tip = L('ws.on') + ': ' + (on.length ? on.map(function (a) { return a[3]; }).join(', ') : L('ws.none')) + '. ' + L('ws.off') + ': ' + (off.length ? off.map(function (a) { return a[3]; }).join(', ') : L('ws.none')) + '.';
+  return '<span class="inline-flex items-center gap-1.5" data-tip-raw="' + esc(tip) + '"><span class="inline-flex items-center gap-1" aria-hidden="true">' + AD.map(function (a) {
+    return '<span class="grid size-5 place-items-center rounded-md text-[10px] font-semibold ' + (r.a.indexOf(a[0]) > -1 ? 'bg-' + a[2] + '/20 text-' + a[2] : 'border border-dashed text-muted-foreground/50') + '">' + a[1] + '</span>';
+  }).join('') + '</span><span class="text-xs tabular-nums text-muted-foreground"><b class="font-medium text-foreground">' + on.length + '</b>/' + AD.length + '<span class="sr-only"> ' + esc(tip) + '</span></span></span>';
+}
+function row(r) {
+  var btn = r.s === 'running' ? '<button type="button" class="btn" disabled aria-disabled="true">' + ic('loader', 'animate-spin') + L('ws.syncing') + '</button>'
+    : '<button type="button" class="btn" data-confirm="syncRepo" data-repo="' + r.n + '" aria-label="' + esc(fmt('ws.syncrepo', { r: r.n })) + '">' + ic('refresh') + (r.s === 'error' ? L('ws.retry') : L('ws.sync')) + '</button>';
+  return '<tr class="cursor-pointer hover:bg-accent/50" data-href="repo-detail.html">' +
+    '<td class="td py-2">' + chip(r) + '</td>' +
+    '<td class="td py-2"><a href="repo-detail.html" class="mono font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">' + r.n + '</a><p class="mono text-xs ' + (r.err ? 'text-error' : 'text-muted-foreground') + '">' + (r.err || r.p) + '</p></td>' +
+    '<td class="td py-2">' + adapters(r) + '</td>' +
+    '<td class="td py-2 mono"><span data-tip="' + MODE_TIP[r.m] + '">' + r.m + '</span></td>' +
+    '<td class="td py-2 text-xs"><span data-tip="delivery_' + r.dl + '">' + r.dl + '</span></td>' +
+    '<td class="td py-2 mono">' + r.v + '</td>' +
+    '<td class="td py-2 text-xs"><span>' + ago(r.age) + '</span><p class="mono text-muted-foreground">' + r.mc + '</p></td>' +
+    '<td class="td py-2 text-right">' + btn + '</td></tr>';
+}
+function match(r) {
+  if (st.f !== 'all' && r.s !== st.f) return false;
+  if (st.ad !== 'all' && r.a.indexOf(st.ad) < 0) return false;
+  if (st.q && (r.n + ' ' + r.p + ' ' + r.mc).toLowerCase().indexOf(st.q) < 0) return false;
+  return true;
+}
+var RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 };
+function cmp(a, b) {
+  if (st.sort === 'name') return a.n < b.n ? -1 : 1;
+  if (st.sort === 'sync') return (a.age == null ? 1e9 : a.age) - (b.age == null ? 1e9 : b.age) || (a.n < b.n ? -1 : 1);
+  return RANK[a.s] - RANK[b.s] || (b.d || 0) - (a.d || 0) || (a.n < b.n ? -1 : 1);
+}
+function chips() {
+  var C = [['all', R.length], ['drift', R.filter(function (r) { return r.s === 'drift'; }).length], ['synced', R.filter(function (r) { return r.s === 'synced'; }).length], ['disabled', R.filter(function (r) { return r.s === 'disabled'; }).length]];
+  document.getElementById('chips').innerHTML = C.map(function (c) {
+    return '<button type="button" class="btn h-8 aria-pressed:border-transparent aria-pressed:bg-primary aria-pressed:text-primary-foreground" data-f="' + c[0] + '" aria-pressed="' + (st.f === c[0]) + '">' + L('ws.f.' + c[0]) + ' <span class="tabular-nums opacity-70">' + c[1] + '</span></button>';
+  }).join('');
+}
+function render() {
+  var list = R.filter(match).sort(cmp), body = document.getElementById('rows');
+  body.innerHTML = list.map(row).join('');
+  document.getElementById('tablewrap').classList.toggle('hidden', !list.length);
+  document.getElementById('empty').classList.toggle('hidden', !!list.length);
+  document.getElementById('count').textContent = fmt('ws.count', { n: list.length, m: R.length });
+  chips();
+  if (window.ACC) { ACC.apply(document.getElementById('p-repos')); ACC.redact(); }
+}
+document.getElementById('q').addEventListener('input', function (e) { st.q = e.target.value.trim().toLowerCase(); render(); });
+document.getElementById('fad').addEventListener('change', function (e) { st.ad = e.target.value; render(); });
+document.getElementById('sort').addEventListener('change', function (e) { st.sort = e.target.value; render(); });
+document.getElementById('chips').addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (b) { st.f = b.dataset.f; render(); } });
+document.getElementById('clear').addEventListener('click', function () {
+  st = { q: '', f: 'all', ad: 'all', sort: st.sort };
+  document.getElementById('q').value = ''; document.getElementById('fad').value = 'all'; render();
+});
+document.getElementById('rows').addEventListener('click', function (e) {
+  if (e.target.closest('a,button,[data-tip],[data-tip-raw],.tip-i')) return;
+  var tr = e.target.closest('tr[data-href]'); if (tr) location.href = tr.dataset.href;
+});
+function show() {
+  var p = location.hash === '#drift' ? 'drift' : 'repos';
+  ['repos', 'drift'].forEach(function (k) { document.getElementById('p-' + k).classList.toggle('hidden', k !== p); });
+  document.querySelectorAll('#tabs [role=tab]').forEach(function (b) { var on = b.dataset.p === p; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+  ACC.setCrumbs(p === 'drift' ? [['workspaces', 'workspaces-drift.html']] : [], p === 'drift' ? 'drift' : 'workspaces');
+  document.title = p === 'drift' ? 'ACC · Workspaces › Drift (mockup)' : 'ACC · Workspaces (mockup)';
+}
+function go(p, focus) {
+  var b = document.querySelector('#tabs [data-p="' + p + '"]');
+  history.replaceState(null, '', p === 'drift' ? '#drift' : location.pathname + location.search);
+  show(); if (focus) b.focus();
+}
+render();
+ACC.shell('workspaces');
+document.getElementById('tabs').addEventListener('click', function (e) { var b = e.target.closest('[role=tab]'); if (b) go(b.dataset.p, false); });
+document.getElementById('tabs').addEventListener('keydown', function (e) {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('#tabs [role=tab]')), i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  var n = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
+  if (n < 0) return;
+  e.preventDefault(); go(tabs[n].dataset.p, true);
+});
+addEventListener('hashchange', show); show();
+</script>
+</body>
+</html>

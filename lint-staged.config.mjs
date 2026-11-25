@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 
 const repoRoot = process.cwd();
 
@@ -53,7 +54,19 @@ function prettierCommand(filenames) {
   return `prettier --write ${filenames.map((filename) => quote(path.resolve(repoRoot, filename))).join(' ')}`;
 }
 
+function skipDesign(filenames) {
+  return filenames.filter((filename) => !filename.split(path.sep).join('/').includes('docs/design/'));
+}
+
 export default {
-  '*.{ts,tsx,js,jsx,mjs}': (filenames) => [...eslintCommands(filenames), prettierCommand(filenames)],
-  '*.{json,yml,yaml,css}': (filenames) => [prettierCommand(filenames)],
+  '*.{ts,tsx,js,jsx,mjs}': (filenames) => {
+    const files = skipDesign(filenames);
+    if (files.length === 0) return [];
+    return [...eslintCommands(files), prettierCommand(files)];
+  },
+  '*.{json,yml,yaml,css}': (filenames) => {
+    const files = skipDesign(filenames);
+    if (files.length === 0) return [];
+    return [prettierCommand(files)];
+  },
 };

@@ -11,3 +11,4 @@ pnpm-lock.yaml
 .turbo
 coverage
 **/drizzle/**
+docs/design/
