@@ -7,8 +7,9 @@
   "exports": {
     ".": {
       "types": "./src/index.tsx",
-      "import": "./src/index.tsx",
-      "default": "./src/index.tsx"
+      "source": "./src/index.tsx",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "files": [

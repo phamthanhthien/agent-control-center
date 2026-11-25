@@ -23,7 +23,7 @@ import { renderCodex, renderCodexHooks, renderCodexMcp, renderCodexSkills } from
 import { renderCursor, renderCursorHooks, renderCursorMcp, renderCursorSkills } from '@acc/adapters-cursor';
 import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@acc/adapters-kiro';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { eq } from 'drizzle-orm';
+import { eq, type InferSelectModel } from 'drizzle-orm';
 
 export interface MachineInfo {
   machineId: string;
@@ -245,7 +245,7 @@ export async function statusRepo(repoInput: string): Promise<{ path: string; sta
   const db = openDatabase(path.join(accHome(), 'acc.db'));
   const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
   db.$sqlite.close();
-  return rows.map((row) => {
+  return rows.map((row: InferSelectModel<typeof managedFiles>) => {
     const full = path.join(repo, row.path);
     const actual = existsSync(full) ? readFileSync(full, 'utf8') : null;
     const status = row.status === 'tracked-skipped' ? row.status : classifyDisk(row.hash, actual);

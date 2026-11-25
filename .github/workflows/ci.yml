@@ -29,8 +29,11 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - name: Clean install
+        shell: bash
+        run: |
+          find . -type d \( -name node_modules -o -name dist -o -name .next \) -prune -exec rm -rf {} +
+          pnpm install --frozen-lockfile
 
       - name: Lint
         run: pnpm lint
@@ -43,6 +46,9 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: CLI
+        run: pnpm exec acc --help
 
       - name: Test
         run: pnpm test
