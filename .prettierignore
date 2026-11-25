@@ -12,3 +12,4 @@ pnpm-lock.yaml
 coverage
 **/drizzle/**
 docs/design/
+.kiro/steering/
