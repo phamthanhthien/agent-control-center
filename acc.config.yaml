@@ -20,7 +20,7 @@ targets:
   # - { id: copilot, use: ./packages/adapters/copilot }
 
 speckit:
-  version: "1.x" # pin a concrete version when installed
+  version: '1.x' # pin a concrete version when installed
   specsDelivery: local # T1
   preset:
     path: registry/speckit/preset

@@ -1,1 +1,1 @@
-export { scaffoldMeta } from "./schema.js";
+export { scaffoldMeta } from './schema.js';

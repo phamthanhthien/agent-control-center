@@ -1,3 +1,3 @@
-import config from "@acc/config/eslint";
+import config from '@acc/config/eslint';
 
 export default config;

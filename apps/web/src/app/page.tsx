@@ -1,13 +1,6 @@
-import { AccUiMark } from "@acc/ui";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { AccUiMark } from '@acc/ui';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 
 export default function Home() {
   return (
@@ -18,15 +11,10 @@ export default function Home() {
           <CardTitle>
             <h1>Agent Control Center</h1>
           </CardTitle>
-          <CardDescription>
-            Scaffold placeholder. Dashboard screens are not part of this pass.
-          </CardDescription>
+          <CardDescription>Scaffold placeholder. Dashboard screens are not part of this pass.</CardDescription>
         </CardHeader>
         <CardContent>
-          <p>
-            Packages, the registry folder, and CI are in place. Feature work starts
-            after design review.
-          </p>
+          <p>Packages, the registry folder, and CI are in place. Feature work starts after design review.</p>
         </CardContent>
         <CardFooter>
           <Button variant="outline" disabled>

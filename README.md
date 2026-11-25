@@ -16,9 +16,14 @@ pnpm install
 pnpm build
 pnpm lint
 pnpm typecheck
+pnpm format:check
 ```
 
 `pnpm dev` starts the Next.js app. After a build, `pnpm exec acc` prints CLI help and exits.
+
+## Commits
+
+Commits use [Conventional Commits](https://www.conventionalcommits.org/) with a Sentence-case subject, for example `feat: Add workspace sync`. Husky runs lint-staged before each commit and commitlint on the message.
 
 ## Layout
 

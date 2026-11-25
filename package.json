@@ -11,13 +11,23 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
+    "format": "prettier --write --ignore-unknown .",
+    "format:check": "prettier --check --ignore-unknown .",
     "lint": "turbo run lint",
+    "prepare": "husky",
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
     "@acc/cli": "workspace:*",
     "@acc/config": "workspace:*",
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "^10.1.8",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.2",
     "prettier": "catalog:",
+    "prettier-plugin-tailwindcss": "^0.8.1",
     "turbo": "^2.11.13"
   },
   "prettier": "@acc/config/prettier"
