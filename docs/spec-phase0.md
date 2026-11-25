@@ -10,6 +10,25 @@
 
 ---
 
+## Trạng thái triển khai
+
+Phase 0a và 0b đã có đường chính. Các mục chưa đánh dấu vẫn là phần còn lại của spec, không chặn sync, dashboard, hay MCP stdio.
+
+- [x] `@acc/core` schema, loader `registry/`, hash, `acc lint`
+- [x] `@acc/db` SQLite (`node:sqlite`) + Drizzle, FTS5 cho search
+- [x] Adapter Cursor, Kiro, AGENTS.md, Claude Code, Codex; merge MCP/hooks
+- [x] `acc init`, `acc sync` (`--dry-run`, `--quiet`), `acc status`, `acc restore`, `acc doctor`
+- [x] `delivery: local` (git exclude) và `delivery: commit`; scope `user`
+- [x] Dashboard: workspaces, drift, sync/restore trên 127.0.0.1, registry, integrations, system
+- [x] `@acc/mcp` stdio: `get_rules`, `get_skill`, `search`, `list_prompts`, `get_prompt`, MCP prompts
+- [x] Hybrid bootstrap rule + đăng ký MCP server `acc`
+- [x] Hook `sessionStart` chạy resync và khôi phục file locked
+- [ ] `acc db migrate/backup/export`, `acc rule/skill/agent new`, `acc target` trên CLI, `acc release`
+- [ ] `acc speckit sync` như một lệnh CLI (dashboard đã gọi `specify` khi có sẵn)
+- [ ] MCP resources `acc://`, tools `sync_status` / `get_workflow` / `get_constitution`
+- [ ] Bảng `drift_events` riêng (drift hiện tính từ hash trong `managed_files`)
+- [ ] Team Center, MCP HTTP, telemetry Phase 2
+
 ## 0. Tóm tắt
 
 1. **Một nguồn duy nhất** (repo `agent-control-center`) chứa các *artifact* viết ở dạng trung lập với tool: **rules**, **skills/workflows**, **agent profiles**, **MCP servers**, **Spec Kit preset**, và cấu hình **hooks**.
