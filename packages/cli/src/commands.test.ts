@@ -1,0 +1,94 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  databaseBackup,
+  databaseMigrate,
+  databasePath,
+  databaseReset,
+  lintAfterScaffold,
+  releaseRegistry,
+  scaffoldAgent,
+  scaffoldRule,
+  scaffoldSkill,
+} from './commands.js';
+import { listTargets, setTargetEnabled } from './targets.js';
+import { speckitInstall, speckitStatus } from './speckit.js';
+
+const previous = process.env.ACC_HOME;
+
+afterEach(() => {
+  if (previous === undefined) delete process.env.ACC_HOME;
+  else process.env.ACC_HOME = previous;
+});
+
+function accRoot(): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'acc-cmd-'));
+  mkdirSync(path.join(root, 'registry', 'rules'), { recursive: true });
+  writeFileSync(
+    path.join(root, 'acc.config.yaml'),
+    `schemaVersion: 1
+rulesVersion: 1.0.0
+owner: me
+source: { type: local, path: . }
+defaults: { delivery: local, scope: workspace, contentMode: hybrid }
+targets:
+  - { id: cursor, use: builtin:cursor, enabled: true }
+`
+  );
+  return root;
+}
+
+describe('acc commands', () => {
+  it('migrates, backs up, and resets the database only with confirmation', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'acc-db-'));
+    process.env.ACC_HOME = home;
+    expect(databaseMigrate()).toBe(path.join(home, 'acc.db'));
+    expect(existsSync(databasePath())).toBe(true);
+    expect(existsSync(databaseBackup())).toBe(true);
+    expect(await databaseReset(false)).toBe(false);
+    expect(existsSync(databasePath())).toBe(true);
+    expect(await databaseReset(true)).toBe(true);
+    expect(existsSync(databasePath())).toBe(false);
+  });
+
+  it('scaffolds a rule, skill, and agent that lint', () => {
+    const root = accRoot();
+    expect(scaffoldRule(root, 'sample-rule')).toContain('sample-rule.md');
+    expect(scaffoldSkill(root, 'sample-skill')).toContain('SKILL.md');
+    expect(scaffoldAgent(root, 'sample-agent')).toContain('sample-agent.md');
+    expect(lintAfterScaffold(root)).toEqual([]);
+    expect(readFileSync(path.join(root, 'registry/rules/base/sample-rule.md'), 'utf8')).toContain('activation: manual');
+  });
+
+  it('enables and disables a target in acc.config.yaml', () => {
+    const root = accRoot();
+    setTargetEnabled(root, 'cursor', false);
+    expect(listTargets(root)[0]?.enabled).toBe(false);
+    setTargetEnabled(root, 'cursor', true);
+    expect(listTargets(root)[0]?.enabled).toBe(true);
+  });
+
+  it('reports Spec Kit instructions when specify is not installed', () => {
+    const root = accRoot();
+    const status = speckitStatus(root);
+    expect(status.specifyVersion === null || status.specifyVersion.length > 0).toBe(true);
+    if (!status.specifyVersion) expect(speckitInstall(root, root)).toContain('specify');
+  });
+
+  it('bumps rulesVersion and tags the git repository', () => {
+    const root = accRoot();
+    writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n');
+    execFileSync('git', ['init'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'test'], { cwd: root });
+    execFileSync('git', ['add', '.'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: root });
+    const released = releaseRegistry(root, 'patch');
+    expect(released).toEqual({ version: '1.0.1', tagged: true });
+    expect(readFileSync(path.join(root, 'acc.config.yaml'), 'utf8')).toContain('rulesVersion: 1.0.1');
+    expect(execFileSync('git', ['tag', '--list', 'rules@1.0.1'], { cwd: root, encoding: 'utf8' }).trim()).toBe('rules@1.0.1');
+  });
+});

@@ -29,7 +29,10 @@ pnpm test
 pnpm format:check
 pnpm exec acc doctor
 pnpm exec acc lint
+pnpm check:cycles
 ```
+
+More commands: `acc db path|migrate|backup|reset`, `acc rule new`, `acc skill new`, `acc agent new`, `acc target list|enable|disable`, `acc speckit status|install`, and `acc release patch|minor|major`. `acc db reset` asks for confirmation (`--yes` skips the prompt). Drift detection and restore are stored in `drift_events` and shown on Activity and the repo page.
 
 ## Use the MCP server in Cursor or Kiro
 
@@ -41,7 +44,7 @@ pnpm exec acc sync .
 
 That merges an `acc` server into `.cursor/mcp.json` and `.kiro/settings/mcp.json` without removing servers you added. The command is `acc mcp serve`, so `acc` must be on the PATH the agent uses (`pnpm exec acc`, or the `acc` shim from `node_modules/.bin` after `pnpm build`).
 
-In Cursor, open Settings → MCP and enable **acc**. In Kiro, the same server is under `.kiro/settings/mcp.json`. A new chat should see `get_rules`, `get_skill`, `search`, `list_prompts`, and `get_prompt`. The bootstrap rule tells the agent to call `get_rules` before editing. Session start hooks run `acc sync --quiet` and restore locked files such as the bootstrap rule.
+In Cursor, open Settings → MCP and enable **acc**. In Kiro, the same server is under `.kiro/settings/mcp.json`. A new chat should see `get_rules`, `get_skill`, `search`, `list_prompts`, `get_prompt`, `sync_status`, `get_workflow`, and `get_constitution`, plus resources `acc://rules/…`, `acc://skills/…`, and `acc://constitution`. The bootstrap rule tells the agent to call `get_rules` before editing. Session start hooks run `acc sync --quiet` and restore locked files such as the bootstrap rule.
 
 ## Layout
 

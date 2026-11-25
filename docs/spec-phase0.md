@@ -23,10 +23,10 @@ Phase 0a và 0b đã có đường chính. Các mục chưa đánh dấu vẫn l
 - [x] `@acc/mcp` stdio: `get_rules`, `get_skill`, `search`, `list_prompts`, `get_prompt`, MCP prompts
 - [x] Hybrid bootstrap rule + đăng ký MCP server `acc`
 - [x] Hook `sessionStart` chạy resync và khôi phục file locked
-- [ ] `acc db migrate/backup/export`, `acc rule/skill/agent new`, `acc target` trên CLI, `acc release`
-- [ ] `acc speckit sync` như một lệnh CLI (dashboard đã gọi `specify` khi có sẵn)
-- [ ] MCP resources `acc://`, tools `sync_status` / `get_workflow` / `get_constitution`
-- [ ] Bảng `drift_events` riêng (drift hiện tính từ hash trong `managed_files`)
+- [x] `acc db` (path/migrate/backup/reset), `acc rule/skill/agent new`, `acc target`, `acc release`
+- [x] `acc speckit status/install` (in hướng dẫn khi máy không có `specify`)
+- [x] MCP resources `acc://rules`, `acc://skills`, `acc://constitution`; tools `sync_status`, `get_workflow`, `get_constitution`
+- [x] Bảng `drift_events` (phát hiện và khôi phục), hiện trên Activity và repo detail
 - [ ] Team Center, MCP HTTP, telemetry Phase 2
 
 ## 0. Tóm tắt
