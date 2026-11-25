@@ -346,7 +346,7 @@ export function SettingsView({ data }: { data: SettingsData }) {
           <dt className="text-muted-foreground">Operating system</dt>
           <dd>{machine?.os ?? '—'}</dd>
           <dt className="text-muted-foreground">Machine id</dt>
-          <dd className="mono">{machine?.machineId ?? '—'}</dd>
+          <dd className="mono">{machine ? <R kind="machine">{machine.machineId}</R> : '—'}</dd>
           <dt className="text-muted-foreground">Node</dt>
           <dd className="mono">{machine?.node ?? '—'}</dd>
           <dt className="text-muted-foreground">Detected on</dt>

@@ -109,7 +109,9 @@ export function MachinesView({ data }: { data: MonitorData }) {
                   <dt className="text-muted-foreground">Operating system</dt>
                   <dd>{mc.os ?? '—'}</dd>
                   <dt className="text-muted-foreground">Machine id</dt>
-                  <dd className="mono">{mc.id}</dd>
+                  <dd className="mono">
+                    <R kind="machine">{mc.id}</R>
+                  </dd>
                   <dt className="text-muted-foreground">acc / Node</dt>
                   <dd className="mono">
                     {mc.acc ?? '—'} · {mc.node ?? '—'}

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Icon } from '@/components/acc/icon';
-import { R } from '@/components/acc/redact';
+import { R, useRedact } from '@/components/acc/redact';
 import type { ConsoleData } from '@/lib/data/integrations';
 
 const AGENTS = ['Cursor', 'Kiro', 'Claude Code', 'Codex'];
@@ -48,6 +48,7 @@ function Seg({
 }
 
 export function ConsoleView({ data }: { data: ConsoleData }) {
+  const redactText = useRedact();
   const [repo, setRepo] = useState(data.repos[0] ?? '');
   const [agent, setAgent] = useState('Claude Code');
   const [mode, setMode] = useState('plan');
@@ -92,7 +93,7 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                 <select id="repo" className="inp w-full" value={repo} onChange={(e) => setRepo(e.target.value)}>
                   {data.repos.map((id) => (
                     <option key={id} value={id}>
-                      {id}
+                      {redactText(id)}
                     </option>
                   ))}
                 </select>

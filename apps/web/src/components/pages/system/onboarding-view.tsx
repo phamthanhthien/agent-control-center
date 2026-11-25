@@ -4,8 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Icon } from '@/components/acc/icon';
-import { maskText, R } from '@/components/acc/redact';
-import { usePrefs } from '@/lib/prefs';
+import { R, useRedact } from '@/components/acc/redact';
 import { runInit } from '@/lib/actions';
 import type { OnboardingData, ToolRow } from '@/lib/data/system';
 
@@ -59,8 +58,8 @@ function baseName(p: string) {
 }
 
 export function OnboardingView({ data }: { data: OnboardingData }) {
+  const redactText = useRedact();
   const router = useRouter();
-  const [{ redact }] = usePrefs();
   const [s, setS] = useState(0);
   const [regPath, setRegPath] = useState(data.registry.path);
   const [regMode, setRegMode] = useState<'existing' | 'template'>('existing');
@@ -91,7 +90,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
     [initLine, wsLine, tgtLine, ...(ws && dry ? [`acc sync ${ws} --dry-run`] : []), ...(ws ? [`acc sync ${ws}`] : [])].filter(Boolean),
   ];
   const cli = (CLI[s] ?? []).join('\n');
-  const cliShown = redact ? maskText(cli) : cli;
+  const cliShown = redactText(cli);
 
   const panels = [
     /* 0 */
@@ -123,7 +122,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
             <dt className="text-muted-foreground">Operating system</dt>
             <dd>{data.machine?.os ?? '—'}</dd>
             <dt className="text-muted-foreground">Machine id</dt>
-            <dd className="mono">{data.machine?.machineId ?? '—'}</dd>
+            <dd className="mono">{data.machine ? <R kind="machine">{data.machine.machineId}</R> : '—'}</dd>
             <dt className="text-muted-foreground">Home</dt>
             <dd className="mono">{data.machine?.home ?? '—'}</dd>
             <dt className="text-muted-foreground">Node</dt>

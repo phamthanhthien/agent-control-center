@@ -4,9 +4,8 @@ import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { Icon } from '@/components/acc/icon';
 import { useT } from '@/components/acc/i18n';
-import { maskText } from '@/components/acc/redact';
+import { useRedact } from '@/components/acc/redact';
 import { PaletteList } from '@/components/command-palette';
-import { usePrefs } from '@/lib/prefs';
 import type { SearchEntry } from '@/lib/dashboard';
 import type { SearchDoc } from '@/lib/data/system';
 
@@ -21,14 +20,14 @@ function Hl({ s, q }: { s: string; q: string }) {
 
 export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; entries: SearchEntry[]; initialQ: string }) {
   const t = useT();
-  const [{ redact }] = usePrefs();
+  const redactText = useRedact();
   const [q, setQ] = useState(initialQ);
   const [kind, setKind] = useState<Kind>('all');
   const query = q.trim();
   const match = (r: SearchDoc) => `${r.id} ${r.desc}`.toLowerCase().includes(query.toLowerCase());
   const count = (k: Kind) => docs.filter((r) => (k === 'all' || r.kind === k) && match(r)).length;
   const rows = docs.filter((r) => (kind === 'all' || r.kind === kind) && match(r));
-  const show = (r: SearchDoc, s: string) => (redact && r.kind === 'workspace' ? maskText(s) : s);
+  const show = (_r: SearchDoc, s: string) => redactText(s);
 
   function onQuery(value: string) {
     setQ(value);

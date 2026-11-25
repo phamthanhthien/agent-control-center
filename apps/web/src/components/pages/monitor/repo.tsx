@@ -154,7 +154,9 @@ export function RepoView({ data, repo, rules }: RepoDetail) {
               </div>
             </dl>
             <div className="flex items-center gap-2">
-              <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sync {repo.id} --dry-run</span>
+              <span className="mono hidden text-xs text-muted-foreground lg:inline">
+                <R>{`acc sync ${repo.id} --dry-run`}</R>
+              </span>
               <button type="button" className="btn" onClick={() => router.refresh()}>
                 <Icon n="refresh" />
                 Check drift
@@ -465,7 +467,9 @@ export function RepoView({ data, repo, rules }: RepoDetail) {
                   Review diff first
                 </Link>
               </span>
-              <span className="mono">acc restore {repo.id} --dry-run</span>
+              <span className="mono">
+                <R>{`acc restore ${repo.id} --dry-run`}</R>
+              </span>
             </div>
           </section>
 

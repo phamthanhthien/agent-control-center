@@ -2,14 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { TooltipProvider } from '@acc/ui/components/tooltip';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { PageTransition } from '@/components/animate-ui/components/page-transition';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { useT } from '@/components/acc/i18n';
 import { NAV, routeMeta } from '@/components/acc/nav';
-import { R } from '@/components/acc/redact';
+import { R, RedactNamesProvider } from '@/components/acc/redact';
 import { usePrefs } from '@/lib/prefs';
 
 export type ShellMachine = { id: string; platform: string; current: boolean };
@@ -34,39 +34,44 @@ export function Shell({
   driftCount,
   machines,
   rulesVersion,
+  workspaceIds = [],
 }: {
   children: React.ReactNode;
   palette: React.ReactNode;
   driftCount: number;
   machines: ShellMachine[];
   rulesVersion: string | null;
+  workspaceIds?: string[];
 }) {
   const t = useT();
+  const machineIds = useMemo(() => machines.map((m) => m.id), [machines]);
   return (
-    <TooltipProvider delay={150} closeDelay={100}>
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground"
-      >
-        {t('skip')}
-      </a>
-      <div className="flex h-screen overflow-hidden">
-        <aside id="nav" className="flex w-58 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar" aria-label="Primary">
-          <Sidebar driftCount={driftCount} />
-        </aside>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header id="top" className="flex h-13 shrink-0 items-center gap-3 border-b px-6">
-            <TopBar palette={palette} machines={machines} rulesVersion={rulesVersion} />
-          </header>
-          <main id="main" className="flex-1 overflow-auto p-6">
-            <Suspense fallback={<>{children}</>}>
-              <Frame>{children}</Frame>
-            </Suspense>
-          </main>
+    <RedactNamesProvider workspaces={workspaceIds} machines={machineIds}>
+      <TooltipProvider delay={150} closeDelay={100}>
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground"
+        >
+          {t('skip')}
+        </a>
+        <div className="flex h-screen overflow-hidden">
+          <aside id="nav" className="flex w-58 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar" aria-label="Primary">
+            <Sidebar driftCount={driftCount} />
+          </aside>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header id="top" className="flex h-13 shrink-0 items-center gap-3 border-b px-6">
+              <TopBar palette={palette} machines={machines} rulesVersion={rulesVersion} />
+            </header>
+            <main id="main" className="flex-1 overflow-auto p-6">
+              <Suspense fallback={<>{children}</>}>
+                <Frame>{children}</Frame>
+              </Suspense>
+            </main>
+          </div>
         </div>
-      </div>
-      <Shortcuts />
-    </TooltipProvider>
+        <Shortcuts />
+      </TooltipProvider>
+    </RedactNamesProvider>
   );
 }
 
