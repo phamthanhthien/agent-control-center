@@ -4,6 +4,7 @@ import { doctor, findAccRoot, initAcc, restoreRepo, statusRepo, syncRepo } from 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './guard.js';
 export { findAccRoot, restoreRepo, syncRepo } from './engine.js';
 export { listTargets, setTargetEnabled, type TargetState } from './targets.js';
+export { speckitInstall, speckitStatus } from './speckit.js';
 
 export const CLI_HELP = `acc — Agent Control Center
 
