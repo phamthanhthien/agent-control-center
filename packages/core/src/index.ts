@@ -1,3 +1,4 @@
+export { lintRegistry, type LintIssue } from './lint.js';
 export { contentHash, normalizeNewlines } from './hash.js';
 export { splitFrontmatter } from './frontmatter.js';
 export {

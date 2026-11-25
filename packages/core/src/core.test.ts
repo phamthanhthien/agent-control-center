@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { classifyDisk, contentHash, loadConfig, loadRegistry, parseRule, updateExcludeBlock } from './index.js';
+import { classifyDisk, contentHash, lintRegistry, loadConfig, loadRegistry, parseRule, updateExcludeBlock } from './index.js';
 
 const ruleSource = `---
 id: line-endings
@@ -63,6 +63,28 @@ targets:
     );
     expect(loadRegistry(root).rules.map((rule) => rule.id)).toEqual(['line-endings']);
     expect(loadConfig(path.join(root, 'acc.config.yaml')).rulesVersion).toBe('0.0.1');
+  });
+});
+
+describe('lintRegistry', () => {
+  it('reports duplicate ids and broken references', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'acc-lint-'));
+    mkdirSync(path.join(root, 'registry/rules/a'), { recursive: true });
+    mkdirSync(path.join(root, 'registry/rules/b'), { recursive: true });
+    const body = `---
+id: same-id
+title: One
+activation: always
+---
+See {{ref "registry/missing.md"}}.
+`;
+    writeFileSync(path.join(root, 'registry/rules/a/one.md'), body);
+    writeFileSync(path.join(root, 'registry/rules/b/two.md'), body);
+    const messages = lintRegistry(root)
+      .map((issue) => issue.message)
+      .join('\n');
+    expect(messages).toContain('duplicate id');
+    expect(messages).toContain('broken reference');
   });
 });
 

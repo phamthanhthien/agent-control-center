@@ -1,4 +1,5 @@
-import { initAcc, doctor, restoreRepo, statusRepo, syncRepo } from './engine.js';
+import { lintRegistry } from '@acc/core';
+import { doctor, findAccRoot, initAcc, restoreRepo, statusRepo, syncRepo } from './engine.js';
 
 export const CLI_HELP = `acc — Agent Control Center
 
@@ -8,6 +9,7 @@ Usage:
   acc status [repo]
   acc restore [repo]
   acc doctor
+  acc lint
   acc --help
 `;
 
@@ -39,6 +41,16 @@ export async function run(argv: string[]): Promise<void> {
   if (command === 'restore') {
     const result = await restoreRepo(repo);
     process.stdout.write(`restored ${result.workspaceId} (${result.files.length} files)\n`);
+    return;
+  }
+  if (command === 'lint') {
+    const issues = lintRegistry(findAccRoot(process.cwd()));
+    if (issues.length === 0) {
+      process.stdout.write('ok registry\n');
+      return;
+    }
+    for (const issue of issues) process.stdout.write(`${issue.file}: ${issue.message}\n`);
+    process.exitCode = 1;
     return;
   }
   if (command === 'doctor') {
