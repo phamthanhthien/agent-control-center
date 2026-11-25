@@ -64,8 +64,8 @@ export async function toggleTarget(id: string, enabled: boolean): Promise<Action
     assertLocalHost((await headers()).get('host'));
     assertWorkspaceId(id);
     setTargetEnabled(process.cwd(), id, enabled);
-    revalidatePath('/registry/agents');
-    revalidatePath('/integrations');
+    revalidatePath('/agents');
+    revalidatePath('/targets');
     return { ok: true, message: `${enabled ? 'Enabled' : 'Disabled'} ${id} in acc.config.yaml.` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not update the target' };
@@ -79,7 +79,7 @@ export async function saveSettings(formData: FormData): Promise<void> {
   const home = process.env.ACC_HOME ?? path.join(homedir(), '.acc');
   mkdirSync(home, { recursive: true });
   writeFileSync(path.join(home, 'settings.yaml'), `port: ${port}\n`);
-  revalidatePath('/system/settings');
+  revalidatePath('/settings');
 }
 
 export async function runInit(): Promise<ActionResult> {

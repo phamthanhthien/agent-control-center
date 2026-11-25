@@ -3,16 +3,21 @@
 import { useSyncExternalStore } from 'react';
 import type { Locale } from '@/lib/i18n';
 
+/** Preferences from shell.js: acc-theme (system|light|dark), acc-lang (en|vi), acc-density (default|compact), acc-redact (0|1), acc-telemetry (0|1). */
 export type Prefs = {
   theme: string;
   locale: Locale;
   redact: boolean;
+  density: string;
+  telemetry: boolean;
 };
 
 export const PREF_DEFAULTS: Prefs = {
   theme: 'system',
   locale: 'en',
   redact: false,
+  density: 'default',
+  telemetry: true,
 };
 
 const listeners = new Set<() => void>();
@@ -37,17 +42,21 @@ function readPrefs(): Prefs {
       theme: localStorage.getItem('acc-theme') ?? PREF_DEFAULTS.theme,
       locale: localStorage.getItem('acc-lang') === 'vi' ? 'vi' : 'en',
       redact: localStorage.getItem('acc-redact') === '1',
+      density: localStorage.getItem('acc-density') ?? PREF_DEFAULTS.density,
+      telemetry: (localStorage.getItem('acc-telemetry') ?? '1') === '1',
     };
   } catch {
     return PREF_DEFAULTS;
   }
 }
 
+function same(a: Prefs, b: Prefs) {
+  return a.theme === b.theme && a.locale === b.locale && a.redact === b.redact && a.density === b.density && a.telemetry === b.telemetry;
+}
+
 function getSnapshot(): Prefs {
   const next = readPrefs();
-  if (snapshot.theme === next.theme && snapshot.locale === next.locale && snapshot.redact === next.redact) {
-    return snapshot;
-  }
+  if (same(snapshot, next)) return snapshot;
   snapshot = next;
   return snapshot;
 }
@@ -57,10 +66,13 @@ function getServerSnapshot(): Prefs {
 }
 
 function applyToDocument(prefs: Prefs) {
+  const root = document.documentElement;
   const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', dark);
-  document.documentElement.lang = prefs.locale;
-  document.documentElement.classList.toggle('redact', prefs.redact);
+  root.classList.toggle('dark', dark);
+  root.dataset.themePref = prefs.theme;
+  root.dataset.density = prefs.density;
+  root.lang = prefs.locale;
+  root.classList.toggle('redact', prefs.redact);
 }
 
 export function usePrefs() {
@@ -71,6 +83,8 @@ export function usePrefs() {
     localStorage.setItem('acc-theme', next.theme);
     localStorage.setItem('acc-lang', next.locale);
     localStorage.setItem('acc-redact', next.redact ? '1' : '0');
+    localStorage.setItem('acc-density', next.density);
+    localStorage.setItem('acc-telemetry', next.telemetry ? '1' : '0');
     applyToDocument(next);
     snapshot = next;
     emit();

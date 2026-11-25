@@ -6,7 +6,7 @@ import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { CommandPalette } from '@/components/command-palette';
 import { SearchTriggerFallback } from '@/components/page-fallback';
 import { Shell } from '@/components/shell';
-import { searchEntries } from '@/lib/dashboard';
+import { readShellData, searchEntries } from '@/lib/dashboard';
 import './globals.css';
 
 const geistSans = Geist({
@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 });
 
-const boot = `(function(){try{var t=localStorage.getItem('acc-theme')||'system';var dark=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',dark);var lang=localStorage.getItem('acc-lang')||'en';document.documentElement.lang=lang;if(localStorage.getItem('acc-redact')==='1')document.documentElement.classList.add('redact');if(t==='system')matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(e){if((localStorage.getItem('acc-theme')||'system')==='system')document.documentElement.classList.toggle('dark',e.matches);});}catch(e){}})();`;
+const boot = `(function(){try{var t=localStorage.getItem('acc-theme')||'system';var dark=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.classList.toggle('dark',dark);r.dataset.themePref=t;r.dataset.density=localStorage.getItem('acc-density')||'default';var lang=localStorage.getItem('acc-lang')||'en';document.documentElement.lang=lang;if(localStorage.getItem('acc-redact')==='1')document.documentElement.classList.add('redact');if(t==='system')matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(e){if((localStorage.getItem('acc-theme')||'system')==='system')document.documentElement.classList.toggle('dark',e.matches);});}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: 'Agent Control Center',
@@ -32,23 +32,40 @@ async function CommandPaletteLoader() {
   return <CommandPalette entries={entries} />;
 }
 
+async function ShellLoader({ children }: { children: React.ReactNode }) {
+  await connection();
+  const shell = await readShellData();
+  return (
+    <Shell
+      {...shell}
+      palette={
+        <Suspense fallback={<SearchTriggerFallback />}>
+          <CommandPaletteLoader />
+        </Suspense>
+      }
+    >
+      {children}
+    </Shell>
+  );
+}
+
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: boot }} />
       </head>
-      <body className="min-h-svh bg-background text-foreground">
+      <body>
         <AnimateUIProvider tempo={1}>
-          <Shell
-            palette={
-              <Suspense fallback={<SearchTriggerFallback />}>
-                <CommandPaletteLoader />
-              </Suspense>
+          <Suspense
+            fallback={
+              <Shell driftCount={0} machines={[]} rulesVersion={null} palette={<SearchTriggerFallback />}>
+                {children}
+              </Shell>
             }
           >
-            {children}
-          </Shell>
+            <ShellLoader>{children}</ShellLoader>
+          </Suspense>
         </AnimateUIProvider>
       </body>
     </html>

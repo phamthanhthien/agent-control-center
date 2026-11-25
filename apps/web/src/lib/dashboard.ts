@@ -2,13 +2,17 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { eq } from 'drizzle-orm';
+import { findAccRoot } from '@acc/cli';
+import { loadRegistry } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 
+/** One ⌘K row (shell.js PAL): group key, icon, label, href, meta. */
 export interface SearchEntry {
-  id: string;
+  group: 'k_page' | 'k_rule' | 'k_skill' | 'k_prompt' | 'k_agent' | 'k_ws';
+  icon: 'home' | 'folder' | 'gitcompare' | 'settings' | 'laptop' | 'book' | 'wand' | 'term' | 'bot';
   label: string;
   href: string;
-  group: 'Navigate' | 'Repos' | 'Rules';
+  meta: string;
 }
 
 export interface RepoRow {
@@ -19,6 +23,10 @@ export interface RepoRow {
   updatedAt: string;
   drift: number;
   managed: number;
+  adapters: string[];
+  rulesVersion: string | null;
+  lastMachine: string | null;
+  lastSyncAt: string | null;
 }
 
 export interface RunRow {
@@ -65,7 +73,12 @@ export async function readDashboard(): Promise<DashboardData> {
   closeDatabase(db);
   const repos = repoRows.map((repo) => {
     const owned = files.filter((item) => item.workspaceId === repo.id);
+    const latest = runs.filter((run) => run.workspaceId === repo.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
     return {
+      adapters: [...new Set(owned.map((item) => item.targetId))].sort(),
+      rulesVersion: latest?.rulesVersion ?? null,
+      lastMachine: latest?.machineId ?? null,
+      lastSyncAt: latest?.startedAt ?? null,
       id: repo.id,
       path: repo.path,
       delivery: repo.delivery,
@@ -98,21 +111,52 @@ export async function readDashboard(): Promise<DashboardData> {
 
 export async function searchEntries(): Promise<SearchEntry[]> {
   const data = await readDashboard();
-  const nav: SearchEntry[] = [
-    { id: 'overview', label: 'Overview', href: '/', group: 'Navigate' },
-    { id: 'workspaces', label: 'Workspaces', href: '/workspaces', group: 'Navigate' },
-    { id: 'drift', label: 'Workspaces › Drift', href: '/workspaces?tab=drift', group: 'Navigate' },
-    { id: 'machines', label: 'Machines', href: '/machines', group: 'Navigate' },
-    { id: 'activity', label: 'Activity', href: '/activity', group: 'Navigate' },
+  const drift = data.repos.reduce((sum, repo) => sum + repo.drift, 0);
+  const pages: SearchEntry[] = [
+    { group: 'k_page', icon: 'home', label: 'overview', href: '/', meta: '' },
+    { group: 'k_page', icon: 'folder', label: 'workspaces', href: '/workspaces', meta: '' },
+    { group: 'k_page', icon: 'gitcompare', label: 'pal_drift', href: '/workspaces#drift', meta: drift ? `${drift} open` : '' },
+    { group: 'k_page', icon: 'settings', label: 'settings', href: '/settings', meta: '' },
+    { group: 'k_page', icon: 'laptop', label: 'machines', href: '/machines', meta: '' },
   ];
-  const repos = data.repos.map((repo) => ({ id: repo.id, label: repo.id, href: `/workspaces/${repo.id}`, group: 'Repos' as const }));
-  let rules: SearchEntry[] = [];
+  let registry: SearchEntry[] = [];
   try {
-    rules = listRules(process.cwd()).map((rule) => ({ id: rule.id, label: rule.title, href: `/registry#${rule.id}`, group: 'Rules' as const }));
+    const reg = loadRegistry(findAccRoot(process.cwd()));
+    registry = [
+      ...reg.rules.map((rule) => ({
+        group: 'k_rule' as const,
+        icon: 'book' as const,
+        label: rule.id,
+        href: `/library/rules/${encodeURIComponent(rule.id)}`,
+        meta: [rule.activation, rule.locked ? 'locked' : '', rule.critical ? 'critical' : ''].filter(Boolean).join(' · '),
+      })),
+      ...reg.skills.map((skill) => ({
+        group: 'k_skill' as const,
+        icon: 'wand' as const,
+        label: skill.name,
+        href: `/library/skills/${encodeURIComponent(skill.name)}`,
+        meta: skill.invocation,
+      })),
+      ...reg.prompts.map((prompt) => ({
+        group: 'k_prompt' as const,
+        icon: 'term' as const,
+        label: prompt.id,
+        href: `/prompts#${prompt.id}`,
+        meta: `/acc:${prompt.id}`,
+      })),
+      ...reg.agents.map((agent) => ({ group: 'k_agent' as const, icon: 'bot' as const, label: agent.name, href: `/agents#${agent.name}`, meta: 'subagent' })),
+    ];
   } catch {
-    rules = [];
+    registry = [];
   }
-  return [...nav, ...repos, ...rules];
+  const repos = data.repos.map((repo) => ({
+    group: 'k_ws' as const,
+    icon: 'folder' as const,
+    label: repo.id,
+    href: `/workspaces/${encodeURIComponent(repo.id)}`,
+    meta: repo.drift > 0 ? `drift ${repo.drift}` : 'synced',
+  }));
+  return [...pages, ...registry, ...repos];
 }
 
 function listRules(root: string): { id: string; title: string; activation: string; critical: boolean; locked: boolean }[] {
@@ -212,4 +256,26 @@ export async function readRepo(id: string): Promise<{
     runs: data.runs.filter((run) => run.workspaceId === id),
     events: data.events.filter((event) => event.workspaceId === id),
   };
+}
+
+/** Data the shell needs on every page: open drift count, detected machines, registry rules version. */
+export async function readShellData(): Promise<{
+  driftCount: number;
+  machines: { id: string; platform: string; current: boolean }[];
+  rulesVersion: string | null;
+}> {
+  const data = await readDashboard();
+  const local = readLocalMachine();
+  const ids = new Set(data.runs.map((run) => run.machineId));
+  if (local) ids.add(local.machineId);
+  const machines = [...ids].map((id) => ({ id, platform: local?.machineId === id ? local.platform : 'unknown', current: local?.machineId === id }));
+  machines.sort((a, b) => Number(b.current) - Number(a.current) || a.id.localeCompare(b.id));
+  let rulesVersion: string | null = null;
+  try {
+    const config = path.join(findAccRoot(process.cwd()), 'acc.config.yaml');
+    rulesVersion = /^rulesVersion:\s*(\S+)/m.exec(readFileSync(config, 'utf8'))?.[1] ?? null;
+  } catch {
+    rulesVersion = null;
+  }
+  return { driftCount: data.repos.reduce((sum, repo) => sum + repo.drift, 0), machines, rulesVersion };
 }
