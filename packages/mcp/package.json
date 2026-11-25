@@ -2,7 +2,7 @@
   "name": "@acc/mcp",
   "version": "0.0.0",
   "private": true,
-  "description": "ACC MCP server (stdio and HTTP) — stub",
+  "description": "ACC MCP server (stdio)",
   "type": "module",
   "exports": {
     ".": {
@@ -23,7 +23,14 @@
   },
   "devDependencies": {
     "@acc/config": "workspace:*",
+    "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:"
+  },
+  "dependencies": {
+    "@acc/core": "workspace:*",
+    "@acc/db": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^3.25.76"
   }
 }

@@ -1,2 +1,2 @@
-/** Scaffold stub for the ACC MCP server. Tools and transports are not implemented. */
-export const mcpServerName = 'acc' as const;
+export { createServer, serveStdio } from './server.js';
+export { findRoot, getPrompt, getRules, getSkill, listPrompts, searchContent } from './tools.js';
