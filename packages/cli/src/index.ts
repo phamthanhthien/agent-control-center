@@ -1,4 +1,4 @@
-import { lintRegistry } from '@acc/core';
+import { lintRegistry, loadMcpServers } from '@acc/core';
 import { doctor, findAccRoot, initAcc, restoreRepo, statusRepo, syncRepo } from './engine.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './guard.js';
@@ -15,6 +15,8 @@ Usage:
   acc restore [repo]
   acc doctor
   acc lint
+  acc mcp serve
+  acc mcp list
   acc --help
 `;
 
@@ -62,6 +64,22 @@ export async function run(argv: string[]): Promise<void> {
       return;
     }
     for (const issue of issues) process.stdout.write(`${issue.file}: ${issue.message}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  if (command === 'mcp') {
+    const sub = rest.find((arg) => !arg.startsWith('--')) ?? 'serve';
+    if (sub === 'list') {
+      const servers = loadMcpServers(findAccRoot(process.cwd()));
+      for (const server of servers) process.stdout.write(`${server.id} ${server.command ?? server.url ?? ''}\n`);
+      return;
+    }
+    if (sub === 'serve') {
+      const { serveStdio } = await import('@acc/mcp');
+      await serveStdio(process.cwd());
+      return;
+    }
+    process.stderr.write(`Unknown mcp command: ${sub}\n`);
     process.exitCode = 1;
     return;
   }

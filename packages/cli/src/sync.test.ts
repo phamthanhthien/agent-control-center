@@ -24,6 +24,8 @@ describe('acc sync', () => {
     const result = await syncRepo(repo, { accRoot: process.cwd() });
     expect(result.files.some((file) => file.path === '.cursor/rules/acc/line-endings.mdc' && file.status === 'managed')).toBe(true);
     expect(readFileSync(path.join(repo, '.cursor/rules/acc/line-endings.mdc'), 'utf8')).toContain('alwaysApply: true');
+    expect(readFileSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc'), 'utf8')).toContain('get_rules');
+    expect(readFileSync(path.join(repo, '.cursor/mcp.json'), 'utf8')).toContain('"acc"');
     expect(readFileSync(path.join(repo, '.git/info/exclude'), 'utf8')).toContain('# >>> agent-control-center');
     const status = await statusRepo(repo);
     expect(status.find((row) => row.path.endsWith('line-endings.mdc'))?.status).toBe('managed');

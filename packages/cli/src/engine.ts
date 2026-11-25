@@ -11,9 +11,11 @@ import {
   loadMcpServers,
   loadRegistry,
   materialize,
+  parseRule,
   rulesForMode,
   skillsForMode,
   updateExcludeBlock,
+  type CanonicalRule,
   type OutputFile,
 } from '@acc/core';
 import { managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
@@ -114,6 +116,14 @@ export interface SyncResult {
   files: { path: string; status: string; hash: string; targetId: string }[];
 }
 
+function withBootstrap(root: string, rules: CanonicalRule[], mode: string): CanonicalRule[] {
+  if (mode === 'files') return rules;
+  const file = path.join(root, 'registry', 'bootstrap', 'acc-bootstrap.md');
+  if (!existsSync(file)) return rules;
+  const bootstrap = parseRule(readFileSync(file, 'utf8'), 'registry/bootstrap/acc-bootstrap.md');
+  return [bootstrap, ...rules.filter((rule) => rule.id !== bootstrap.id)];
+}
+
 export function destinationFor(file: OutputFile, repo: string, home = homedir()): string {
   const parts = file.path.split('/');
   if (file.scope === 'workspace') return path.join(repo, ...parts);
@@ -138,7 +148,7 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const config = loadConfig(path.join(accRoot, 'acc.config.yaml'));
   const registry = loadRegistry(accRoot);
   const mode = config.defaults.contentMode;
-  const selected = rulesForMode(registry.rules, mode);
+  const selected = withBootstrap(accRoot, rulesForMode(registry.rules, mode), mode);
   const skills = skillsForMode(registry.skills, mode);
   const servers = loadMcpServers(accRoot);
   const hooks = loadHooks(accRoot);
