@@ -18,7 +18,7 @@ import {
   type CanonicalRule,
   type OutputFile,
 } from '@acc/core';
-import { managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+import { driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 import { hookCommand } from '@acc/hooks-runtime';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
@@ -180,7 +180,9 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     const existing = existsSync(/* turbopackIgnore: true */ full) ? readFileSync(/* turbopackIgnore: true */ full, 'utf8') : '';
     const content = materialize(existing, file);
     const hash = contentHash(content);
-    return { file: { ...file, content }, hash, status: tracked ? 'tracked-skipped' : 'managed' };
+    const actual = existing ? contentHash(existing) : null;
+    const drifted = actual !== null && actual !== hash;
+    return { file: { ...file, content }, hash, actual, drifted, status: tracked ? 'tracked-skipped' : 'managed' };
   });
 
   if (!options.dryRun) {
@@ -226,6 +228,30 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
       startedAt: now,
       finishedAt: now,
     });
+    for (const item of planned.filter((entry) => entry.drifted)) {
+      await db.insert(driftEvents).values({
+        id: randomUUID(),
+        workspaceId,
+        machineId: machine.machineId,
+        path: item.file.path,
+        expectedHash: item.hash,
+        actualHash: item.actual,
+        detectedBy: 'detected',
+        resolvedAt: null,
+      });
+      if (item.status === 'managed') {
+        await db.insert(driftEvents).values({
+          id: randomUUID(),
+          workspaceId,
+          machineId: machine.machineId,
+          path: item.file.path,
+          expectedHash: item.hash,
+          actualHash: item.actual,
+          detectedBy: 'restored',
+          resolvedAt: now,
+        });
+      }
+    }
     for (const item of planned) {
       await db
         .insert(managedFiles)

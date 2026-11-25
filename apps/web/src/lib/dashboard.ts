@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { eq } from 'drizzle-orm';
-import { closeDatabase, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 
 export interface SearchEntry {
   id: string;
@@ -40,18 +40,28 @@ export interface RuleInfo {
   via: 'file' | 'mcp';
 }
 
+export interface DriftEventRow {
+  id: string;
+  workspaceId: string;
+  path: string;
+  detectedBy: string;
+  resolvedAt: string | null;
+}
+
 export interface DashboardData {
   repos: RepoRow[];
   runs: RunRow[];
+  events: DriftEventRow[];
 }
 
 export async function readDashboard(): Promise<DashboardData> {
   const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
-  if (!existsSync(file)) return { repos: [], runs: [] };
+  if (!existsSync(file)) return { repos: [], runs: [], events: [] };
   const db = openDatabase(file);
   const repoRows = await db.select().from(workspaces);
   const files = await db.select().from(managedFiles);
   const runs = await db.select().from(syncRuns);
+  const events = await db.select().from(driftEvents);
   closeDatabase(db);
   const repos = repoRows.map((repo) => {
     const owned = files.filter((item) => item.workspaceId === repo.id);
@@ -75,6 +85,13 @@ export async function readDashboard(): Promise<DashboardData> {
       result: run.result,
       startedAt: run.startedAt,
       finishedAt: run.finishedAt,
+    })),
+    events: events.map((event) => ({
+      id: event.id,
+      workspaceId: event.workspaceId,
+      path: event.path,
+      detectedBy: event.detectedBy,
+      resolvedAt: event.resolvedAt,
     })),
   };
 }
@@ -174,6 +191,7 @@ export async function readRepo(id: string): Promise<{
   rules: RuleInfo[];
   targets: string[];
   runs: RunRow[];
+  events: DriftEventRow[];
 } | null> {
   const data = await readDashboard();
   const repo = data.repos.find((item) => item.id === id);
@@ -192,5 +210,6 @@ export async function readRepo(id: string): Promise<{
     rules,
     targets: readTargets(process.cwd()),
     runs: data.runs.filter((run) => run.workspaceId === id),
+    events: data.events.filter((event) => event.workspaceId === id),
   };
 }

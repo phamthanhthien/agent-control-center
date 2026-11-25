@@ -82,6 +82,16 @@ export default async function RepoPage({ params }: { params: Promise<{ id: strin
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Sync history</h2>
         <ul className="flex flex-col gap-1 text-sm">
+          {data.events.map((event) => (
+            <li key={event.id} className="flex justify-between rounded-md border px-3 py-2">
+              <span>
+                {event.detectedBy} · {event.path}
+              </span>
+              <span className="text-muted-foreground">{event.resolvedAt ?? 'open'}</span>
+            </li>
+          ))}
+        </ul>
+        <ul className="flex flex-col gap-1 text-sm">
           {data.runs.map((run) => (
             <li key={run.id} className="flex justify-between rounded-md border px-3 py-2">
               <span>

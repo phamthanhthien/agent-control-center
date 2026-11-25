@@ -33,6 +33,16 @@ CREATE TABLE IF NOT EXISTS managed_files (
   status text NOT NULL,
   PRIMARY KEY (workspace_id, path)
 );
+CREATE TABLE IF NOT EXISTS drift_events (
+  id text PRIMARY KEY NOT NULL,
+  workspace_id text NOT NULL,
+  machine_id text NOT NULL,
+  path text NOT NULL,
+  expected_hash text NOT NULL,
+  actual_hash text,
+  detected_by text NOT NULL,
+  resolved_at text
+);
 `;
 
 export type AccDatabase = SqliteRemoteDatabase<typeof schema> & { $sqlite: DatabaseSync };
