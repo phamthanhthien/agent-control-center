@@ -37,7 +37,6 @@ agent-control-center/
 │   └── speckit/
 │       ├── preset/
 │       └── extensions/security-review/
-├── adapters/                # local custom adapters (empty)
 ├── apps/web/                # @acc/web — Next.js App Router, Tailwind, shadcn/ui, Animate UI
 ├── packages/
 │   ├── core/                # @acc/core
@@ -47,11 +46,12 @@ agent-control-center/
 │   ├── hooks-runtime/       # @acc/hooks-runtime — stub
 │   ├── ui/                  # @acc/ui — shared UI placeholder
 │   ├── config/              # @acc/config — tsconfig, eslint, prettier
-│   ├── adapters-cursor/
-│   ├── adapters-kiro/
-│   ├── adapters-agents-md/
-│   ├── adapters-claude-code/
-│   └── adapters-codex/
+│   └── adapters/            # built-in and custom in-repo adapters
+│       ├── cursor/          # @acc/adapters-cursor
+│       ├── kiro/            # @acc/adapters-kiro
+│       ├── agents-md/       # @acc/adapters-agents-md
+│       ├── claude-code/     # @acc/adapters-claude-code
+│       └── codex/           # @acc/adapters-codex
 ├── docs/spec-phase0.md
 └── .github/workflows/ci.yml # install, lint, typecheck, build on macOS and Windows
 ```

@@ -153,15 +153,15 @@ agent-control-center/
 │   ├── db/                         # @acc/db — Drizzle schema + migrations (SQLite; dialect Postgres cho Team Center)
 │   ├── cli/                        # @acc/cli — bin `acc`
 │   ├── mcp/                        # @acc/mcp — ACC MCP server (stdio + HTTP)
-│   ├── adapters-cursor/            # @acc/adapters-cursor
-│   ├── adapters-kiro/              # @acc/adapters-kiro
-│   ├── adapters-agents-md/         # @acc/adapters-agents-md
-│   ├── adapters-claude-code/       # @acc/adapters-claude-code
-│   ├── adapters-codex/             # @acc/adapters-codex
+│   ├── adapters/                   # built-in và custom (mỗi adapter một package @acc/adapters-<name>)
+│   │   ├── cursor/                 # @acc/adapters-cursor
+│   │   ├── kiro/                   # @acc/adapters-kiro
+│   │   ├── agents-md/              # @acc/adapters-agents-md
+│   │   ├── claude-code/            # @acc/adapters-claude-code
+│   │   └── codex/                  # @acc/adapters-codex
 │   ├── hooks-runtime/              # @acc/hooks-runtime — script Node cho sessionStart re-sync, telemetry (cross-platform)
 │   ├── ui/                         # @acc/ui — component Shadcn + Animate UI dùng chung (tuỳ chọn, tách khi web lớn)
 │   └── config/                     # @acc/config — tsconfig, eslint, prettier dùng chung
-├── adapters/                       # adapter custom local (ngoài built-in)
 ├── docs/                           # spec, design (Kiro gửi design vào đây trước khi code)
 ├── turbo.json · pnpm-workspace.yaml · package.json · .gitattributes (eol=lf) · CHANGELOG.md
 └── .github/workflows/ci.yml        # ma trận macos-latest + windows-latest
@@ -311,10 +311,10 @@ Lưu ý riêng:
 ### 7.3 Custom adapter
 ```yaml
 targets:
-  - { id: copilot, use: ./adapters/copilot.ts }
+  - { id: copilot, use: ./packages/adapters/copilot }
   - { id: windsurf, use: "npm:@thien/ac-adapter-windsurf@^0.1" }
 ```
-`acc target add <id> --scaffold` sinh skeleton kèm test. Adapter custom là code chạy với quyền của anh: chỉ load từ repo `agent-control-center` hoặc package pin version, và phải `--yes` khi thêm.
+`acc target add <id> --scaffold` sinh skeleton tại `packages/adapters/<id>` (package `@acc/adapters-<id>`) kèm test. Adapter custom là code chạy với quyền của anh: chỉ load từ repo `agent-control-center` (dưới `packages/adapters/<name>`, cùng chỗ với built-in) hoặc package pin version, và phải `--yes` khi thêm.
 
 ---
 

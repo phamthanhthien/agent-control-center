@@ -124,11 +124,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
-  packages/adapters-agents-md:
+  packages/adapters/agents-md:
     devDependencies:
       '@acc/config':
         specifier: workspace:*
-        version: link:../config
+        version: link:../../config
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -136,11 +136,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
-  packages/adapters-claude-code:
+  packages/adapters/claude-code:
     devDependencies:
       '@acc/config':
         specifier: workspace:*
-        version: link:../config
+        version: link:../../config
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -148,11 +148,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
-  packages/adapters-codex:
+  packages/adapters/codex:
     devDependencies:
       '@acc/config':
         specifier: workspace:*
-        version: link:../config
+        version: link:../../config
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -160,11 +160,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
-  packages/adapters-cursor:
+  packages/adapters/cursor:
     devDependencies:
       '@acc/config':
         specifier: workspace:*
-        version: link:../config
+        version: link:../../config
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -172,11 +172,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
-  packages/adapters-kiro:
+  packages/adapters/kiro:
     devDependencies:
       '@acc/config':
         specifier: workspace:*
-        version: link:../config
+        version: link:../../config
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
