@@ -24,7 +24,7 @@ export default function Home() {
         </CardHeader>
         <CardContent>
           <p>
-            Packages, content folders, and CI are in place. Feature work starts
+            Packages, the registry folder, and CI are in place. Feature work starts
             after design review.
           </p>
         </CardContent>

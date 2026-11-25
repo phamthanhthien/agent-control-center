@@ -134,7 +134,7 @@ Markdown thuần, không có field bắt buộc. Nested trong monorepo thì file
 ```
 agent-control-center/
 ├── acc.config.yaml                 # targets, profiles, workspaces, speckit, defaults
-├── content/                        # NGUỒN SỰ THẬT của nội dung (Markdown trong git, review qua PR)
+├── registry/                       # NGUỒN SỰ THẬT của nội dung (Markdown trong git, review qua PR)
 │   ├── rules/<category>/<id>.md
 │   ├── skills/<id>/SKILL.md (+ files)   # skill / workflow / prompt cũ
 │   ├── prompts/<id>.md             # MCP prompts (slash command)
@@ -166,7 +166,9 @@ agent-control-center/
 ├── turbo.json · pnpm-workspace.yaml · package.json · .gitattributes (eol=lf) · CHANGELOG.md
 └── .github/workflows/ci.yml        # ma trận macos-latest + windows-latest
 ```
-Ghi chú: các mục bên dưới vẫn viết `rules/`, `skills/`… để ngắn gọn; path thật là `content/rules/`, `content/skills/`…
+Ghi chú: các mục bên dưới vẫn viết `rules/`, `skills/`… để ngắn gọn; path thật là `registry/rules/`, `registry/skills/`…
+
+`registry/` stays at the repo root because it is reviewable content, not a buildable package. A thin `@acc/registry` package may be added later in `packages/` only to version and publish it for Team Center.
 
 ### 4.2 Rule (như v0.2, thêm `scope`)
 ```yaml
@@ -350,9 +352,9 @@ targets:
 **Mục tiêu (theo yêu cầu của anh):** giảm rules/skills nằm trong repo và hạn chế member tự sửa. Mọi agent (Cursor, Kiro, Claude Code, Codex…) lấy nội dung qua MCP.
 
 - **Tools (chỉ đọc):** `get_rules({ path?, tags?, target? })` trả rules đã ghép tầng và lọc theo file đang làm; `get_skill({ id })`; `search({ query, kind? })` (dùng chỉ mục FTS5 trong SQLite); `get_workflow`, `get_constitution`; `sync_status` (repo/máy đang ở bản nào, có drift không).
-- **MCP prompts thành slash command:** mỗi skill/workflow/prompt trong `content/prompts`, `content/skills` được expose thành MCP prompt. Claude Code liệt kê prompt dạng `/server:prompt` (https://code.claude.com/docs/en/mcp, mục "Use MCP prompts as commands"); Cursor ghi là hỗ trợ MCP Prompts (https://cursor.com/docs/context/mcp). *Kiro và Codex: cần kiểm chứng hỗ trợ prompts khi code.*
+- **MCP prompts thành slash command:** mỗi skill/workflow/prompt trong `registry/prompts`, `registry/skills` được expose thành MCP prompt. Claude Code liệt kê prompt dạng `/server:prompt` (https://code.claude.com/docs/en/mcp, mục "Use MCP prompts as commands"); Cursor ghi là hỗ trợ MCP Prompts (https://cursor.com/docs/context/mcp). *Kiro và Codex: cần kiểm chứng hỗ trợ prompts khi code.*
 - **Resources:** expose `acc://rules/<id>`, `acc://skills/<id>` để IDE nào hỗ trợ thì @-mention được.
-- **Transport:** **stdio** khi dùng cá nhân (`acc mcp serve`, đọc thẳng `content/` + `acc.db`); **Streamable HTTP** khi lên Team Center (chạy trong `@acc/web` route `/api/mcp` hoặc process riêng, có SSO/token).
+- **Transport:** **stdio** khi dùng cá nhân (`acc mcp serve`, đọc thẳng `registry/` + `acc.db`); **Streamable HTTP** khi lên Team Center (chạy trong `@acc/web` route `/api/mcp` hoặc process riêng, có SSO/token).
 - **Version:** mỗi phản hồi kèm `rulesVersion` + `contentHash`; server chỉ phục vụ nội dung đã release (git tag), không đọc thay đổi chưa commit, trừ khi bật `--dev`.
 
 ### 9.2 Mô hình hybrid: cái gì vẫn phải là file trong repo
@@ -382,7 +384,7 @@ Máy là của member nên **không chặn tuyệt đối được**. Mục tiê
 5. Team Center: drift báo về center, lead xem tổng hợp (§18).
 
 ### 9.4 Đồng bộ cấu hình MCP server cho từng adapter (Phase 0b, ~1 ngày)
-Gom `content/mcp/servers.yaml` (Chrome DevTools, Playwright, codegraph, Figma **và chính ACC**) rồi render ra `.cursor/mcp.json`, `.kiro/settings/mcp.json`, `.mcp.json` (Claude), `[mcp_servers.*]` trong `.codex/config.toml`, hoặc bản `~/` khi `scope: user`. Merge theo key, giữ server anh tự thêm. Secret chỉ để dạng tham chiếu env. Bật/tắt theo profile để tiết kiệm context.
+Gom `registry/mcp/servers.yaml` (Chrome DevTools, Playwright, codegraph, Figma **và chính ACC**) rồi render ra `.cursor/mcp.json`, `.kiro/settings/mcp.json`, `.mcp.json` (Claude), `[mcp_servers.*]` trong `.codex/config.toml`, hoặc bản `~/` khi `scope: user`. Merge theo key, giữ server anh tự thêm. Secret chỉ để dạng tham chiếu env. Bật/tắt theo profile để tiết kiệm context.
 
 ## 10. Config
 
@@ -528,7 +530,7 @@ Mở rộng Team Center (§18.9): `teams`, `team_memberships`, `layers`, `units`
 **Phase 0a (~11 ngày):**
 | Ngày | Việc |
 |---|---|
-| 1 | `@acc/core`: schema zod (rule/skill/prompt/agent/config), loader `content/`, `acc lint` |
+| 1 | `@acc/core`: schema zod (rule/skill/prompt/agent/config), loader `registry/`, `acc lint` |
 | 2 | `@acc/db`: schema Drizzle + migration SQLite (`node:sqlite`), `acc init`, `acc db *` |
 | 3 | Registry adapter (builtin/path/npm qua jiti), `acc target *`, dedupe skill |
 | 4 | Ghi file atomic, `delivery: local` (block exclude), file tracked, ghi `sync_runs`/`generated_files`, `--dry-run`, `acc diff` |
@@ -614,7 +616,7 @@ sync:
                                      ACC MCP server (read-only)  ◀── agent (Cursor/Kiro/Claude/Codex)
                                      Dashboard team (Phase 1 mở rộng) + SSO
 ```
-- Nguồn sự thật của rules vẫn là **git** (repo `agent-control-center` cùng các repo rules của từng team). Center **index** git và phục vụ đọc. Ghi đi qua PR, không qua API.
+- Nguồn sự thật của rules vẫn là **git** (`registry/` ở root repo `agent-control-center`, cùng các repo rules của từng team). Center **index** git và phục vụ đọc. Ghi đi qua PR, không qua API. `registry/` không phải package; `@acc/registry` (nếu thêm sau) chỉ để version/publish.
 - `acc sync` thêm `source: { type: center, url }`: kéo artifact đã ghép theo tầng về máy, rồi render qua adapter như Phase 0. Delivery `local` vẫn là mặc định.
 - Telemetry Phase 2 thêm `acc-telemetry --report <center>` (opt-in theo máy) và chỉ gửi đúng các field metadata ở trên.
 

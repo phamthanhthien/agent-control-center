@@ -25,7 +25,7 @@ pnpm typecheck
 ```
 agent-control-center/
 ├── acc.config.yaml          # example config (not loaded yet)
-├── content/                 # future source of truth for markdown artifacts
+├── registry/                # future source of truth for markdown artifacts
 │   ├── rules/
 │   ├── skills/
 │   ├── prompts/
@@ -56,4 +56,4 @@ agent-control-center/
 └── .github/workflows/ci.yml # install, lint, typecheck, build on macOS and Windows
 ```
 
-`acc.config.yaml` follows spec §10.1 and the temporary decisions in §17. Preset and extension paths point at `content/`, which is the real layout from spec §4.1.
+`acc.config.yaml` follows spec §10.1 and the temporary decisions in §17. Preset and extension paths point at `registry/`, which is the real layout from spec §4.1. `registry/` stays at the repo root because it is reviewable content, not a buildable package.
