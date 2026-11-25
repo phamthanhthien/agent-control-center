@@ -291,6 +291,14 @@ function clipRadius(element: HTMLElement) {
   ].join(' ');
 }
 
+function useHydrated() {
+  return React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+}
+
 type PageTransitionProps = React.ComponentProps<'div'> & {
   effect?: PageTransitionEffect;
   pageKey?: React.Key;
@@ -306,8 +314,8 @@ function PageTransition({ effect = 'fade', pageKey, ref, children, ...props }: P
   const pointRef = React.useRef<{ x: number; y: number } | undefined>(undefined);
   const exitRef = React.useRef<Frame | undefined>(undefined);
   const effectRef = React.useRef<Effect>('fade');
-  const id = React.useId();
-  const className = `page-transition-${id.replace(/[^a-z0-9]/gi, '')}`;
+  const hydrated = useHydrated();
+  const className = 'page-transition-root';
 
   React.useLayoutEffect(() => {
     effectRef.current = effect === 'random' ? pickEffect(effectRef.current) : effect;
@@ -351,7 +359,7 @@ function PageTransition({ effect = 'fade', pageKey, ref, children, ...props }: P
         data-slot="page-transition"
         {...props}
         style={{
-          viewTransitionClass: `page-transition ${className}`,
+          ...(hydrated ? { viewTransitionClass: `page-transition ${className}` } : {}),
           ...props.style,
         }}
       >
@@ -373,6 +381,7 @@ function PageTransitionShared({ name, ref, ...props }: PageTransitionSharedProps
   const localRef = React.useRef<HTMLDivElement>(null);
   React.useImperativeHandle(ref, () => localRef.current as HTMLDivElement);
   const fromRef = React.useRef<string | undefined>(undefined);
+  const hydrated = useHydrated();
 
   React.useLayoutEffect(() => {
     if (!localRef.current) return;
@@ -393,7 +402,7 @@ function PageTransitionShared({ name, ref, ...props }: PageTransitionSharedProps
         data-slot="page-transition-shared"
         {...props}
         style={{
-          viewTransitionClass: 'page-transition-shared',
+          ...(hydrated ? { viewTransitionClass: 'page-transition-shared' } : {}),
           ...props.style,
         }}
       />

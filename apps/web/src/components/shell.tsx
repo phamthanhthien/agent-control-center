@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { PageTransition } from '@/components/animate-ui/components/page-transition';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { copy, type Locale } from '@/lib/i18n';
+import { usePrefs } from '@/lib/prefs';
 
 const groups = [
   { key: 'overview', href: '/' },
@@ -18,34 +19,21 @@ const groups = [
   { key: 'system', href: '/system' },
 ] as const;
 
-function readLocale(): Locale {
-  if (typeof document === 'undefined') return 'en';
-  return document.documentElement.lang === 'vi' ? 'vi' : 'en';
-}
-
 export function Shell({ children, palette }: { children: React.ReactNode; palette: React.ReactNode }) {
-  const [locale, setLocale] = useState<Locale>(readLocale);
-  const [theme, setTheme] = useState(() => (typeof window === 'undefined' ? 'system' : (localStorage.getItem('acc-theme') ?? 'system')));
-  const [redact, setRedact] = useState(() => (typeof window === 'undefined' ? false : localStorage.getItem('acc-redact') === '1'));
+  const [prefs, setPrefs] = usePrefs();
+  const { theme, locale, redact } = prefs;
   const text = copy[locale];
 
   function applyTheme(next: string) {
-    setTheme(next);
-    localStorage.setItem('acc-theme', next);
-    const dark = next === 'dark' || (next === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.classList.toggle('dark', dark);
+    setPrefs({ theme: next });
   }
 
   function applyLocale(next: Locale) {
-    setLocale(next);
-    localStorage.setItem('acc-lang', next);
-    document.documentElement.lang = next;
+    setPrefs({ locale: next });
   }
 
   function applyRedact(next: boolean) {
-    setRedact(next);
-    localStorage.setItem('acc-redact', next ? '1' : '0');
-    document.documentElement.classList.toggle('redact', next);
+    setPrefs({ redact: next });
   }
 
   return (
