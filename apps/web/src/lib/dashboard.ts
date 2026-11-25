@@ -264,6 +264,7 @@ export async function readShellData(): Promise<{
   machines: { id: string; platform: string; current: boolean }[];
   rulesVersion: string | null;
   workspaceIds: string[];
+  machineNames: string[];
 }> {
   const data = await readDashboard();
   const local = readLocalMachine();
@@ -278,5 +279,11 @@ export async function readShellData(): Promise<{
   } catch {
     rulesVersion = null;
   }
-  return { driftCount: data.repos.reduce((sum, repo) => sum + repo.drift, 0), machines, rulesVersion, workspaceIds: data.repos.map((repo) => repo.id) };
+  return {
+    driftCount: data.repos.reduce((sum, repo) => sum + repo.drift, 0),
+    machines,
+    rulesVersion,
+    workspaceIds: data.repos.map((repo) => repo.id),
+    machineNames: [...ids, ...(local && local.hostname !== local.machineId ? [local.hostname, local.hostname.replace(/\.local$/, '')] : [])],
+  };
 }

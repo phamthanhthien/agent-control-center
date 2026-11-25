@@ -18,7 +18,7 @@ const ST: Record<StepStatus, [string, IconName, string]> = {
 function StatusChip({ s }: { s: StepStatus }) {
   const [cls, icon, label] = ST[s];
   return (
-    <span className={`chip st- ${cls}`}>
+    <span className={`chip st-${cls}`}>
       <Icon n={icon} className={s === 'running' ? 'pulse' : ''} />
       {label}
     </span>
@@ -159,7 +159,9 @@ export function WorkflowView({ data }: { data: WorkflowData }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="mono hidden text-xs text-muted-foreground lg:inline">acc workflow status {data.workspace ?? ''}</span>
+          <span className="mono hidden text-xs text-muted-foreground lg:inline">
+            <R>{`acc workflow status ${data.workspace ?? ''}`}</R>
+          </span>
           <button type="button" className="btn" onClick={() => router.refresh()}>
             <Icon n="refresh" />
             Refresh

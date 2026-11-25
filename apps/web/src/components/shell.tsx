@@ -35,6 +35,7 @@ export function Shell({
   machines,
   rulesVersion,
   workspaceIds = [],
+  machineNames,
 }: {
   children: React.ReactNode;
   palette: React.ReactNode;
@@ -42,9 +43,10 @@ export function Shell({
   machines: ShellMachine[];
   rulesVersion: string | null;
   workspaceIds?: string[];
+  machineNames?: string[];
 }) {
   const t = useT();
-  const machineIds = useMemo(() => machines.map((m) => m.id), [machines]);
+  const machineIds = useMemo(() => machineNames ?? machines.map((m) => m.id), [machineNames, machines]);
   return (
     <RedactNamesProvider workspaces={workspaceIds} machines={machineIds}>
       <TooltipProvider delay={150} closeDelay={100}>
