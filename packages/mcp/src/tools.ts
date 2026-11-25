@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { loadConfig, loadRegistry, ruleAppliesTo, type CanonicalRule } from '@acc/core';
-import { replaceRegistryIndex, searchRegistryIndex } from '@acc/db';
+import { classifyDisk, loadConfig, loadRegistry, ruleAppliesTo, type CanonicalRule } from '@acc/core';
+import { closeDatabase, managedFiles, openDatabase, replaceRegistryIndex, searchRegistryIndex, workspaces } from '@acc/db';
 
 const BODY_LIMIT = 800;
 
@@ -84,6 +84,61 @@ export function getPrompt(root: string, id: string) {
   const skill = registry.skills.find((item) => item.name === id);
   if (skill) return { id: skill.name, title: skill.name, body: clip(skill.body) };
   return { error: `unknown prompt ${id}` };
+}
+
+export function getConstitution(root: string): { path: string; body: string } | { error: string } {
+  const file = path.join(root, 'registry', 'speckit', 'preset', 'constitution-template.md');
+  if (!existsSync(file)) return { error: 'constitution template is missing' };
+  return { path: 'registry/speckit/preset/constitution-template.md', body: clip(readFileSync(file, 'utf8')) };
+}
+
+export function getWorkflow(root: string) {
+  const registry = loadRegistry(root);
+  const steps = ['plan', 'implement', 'review', 'finalize'];
+  return {
+    steps,
+    skills: registry.skills.map((skill) => ({ id: skill.name, description: skill.description })),
+  };
+}
+
+export function readResource(root: string, uri: string): { uri: string; text: string } | { error: string } {
+  if (uri === 'acc://constitution') {
+    const constitution = getConstitution(root);
+    if ('error' in constitution) return { error: constitution.error };
+    return { uri, text: constitution.body };
+  }
+  const ruleId = uri.startsWith('acc://rules/') ? uri.slice('acc://rules/'.length) : '';
+  if (ruleId) {
+    const rule = loadRegistry(root).rules.find((item) => item.id === ruleId);
+    return rule ? { uri, text: `# ${rule.title}\n\n${clip(rule.body)}` } : { error: `unknown rule ${ruleId}` };
+  }
+  const skillId = uri.startsWith('acc://skills/') ? uri.slice('acc://skills/'.length) : '';
+  if (skillId) {
+    const skill = loadRegistry(root).skills.find((item) => item.name === skillId);
+    return skill ? { uri, text: `# ${skill.name}\n\n${clip(skill.body)}` } : { error: `unknown skill ${skillId}` };
+  }
+  return { error: `unknown resource ${uri}` };
+}
+
+export async function syncStatus(start: string) {
+  const root = findRoot(start);
+  const config = loadConfig(path.join(root, 'acc.config.yaml'));
+  const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+  if (!existsSync(file)) return { rulesVersion: config.rulesVersion, workspaces: [] };
+  const db = openDatabase(file);
+  const repos = await db.select().from(workspaces);
+  const files = await db.select().from(managedFiles);
+  closeDatabase(db);
+  const workspacesStatus = repos.map((repo) => {
+    const owned = files.filter((item) => item.workspaceId === repo.id);
+    const drifted = owned.filter((item) => {
+      const full = path.join(repo.path, item.path);
+      const actual = existsSync(full) ? readFileSync(full, 'utf8') : null;
+      return item.status !== 'tracked-skipped' && classifyDisk(item.hash, actual) === 'drift';
+    });
+    return { id: repo.id, managed: owned.length, drift: drifted.length };
+  });
+  return { rulesVersion: config.rulesVersion, workspaces: workspacesStatus };
 }
 
 export function searchContent(root: string, query: string, kind?: string) {
