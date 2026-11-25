@@ -1,7 +1,4 @@
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-const configDir = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import("prettier").Config} */
 const config = {
@@ -15,8 +12,8 @@ const config = {
   useTabs: false,
   bracketSpacing: true,
   plugins: ['prettier-plugin-tailwindcss'],
-  // Tailwind v4 has no JS config. Resolve the app stylesheet from this file so it works from any cwd.
-  tailwindStylesheet: path.resolve(configDir, '../../apps/web/src/app/globals.css'),
+  // Resolved from this file at runtime so the path is not tied to one machine.
+  tailwindStylesheet: fileURLToPath(new URL('../../apps/web/src/app/globals.css', import.meta.url)),
   tailwindFunctions: ['clsx', 'cn', 'tw', 'twMerge'],
   overrides: [
     {
