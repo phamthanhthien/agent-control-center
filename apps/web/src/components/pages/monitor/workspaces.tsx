@@ -5,14 +5,14 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Icon } from '@/components/acc/icon';
 import { Tip } from '@/components/acc/tip';
-import { Confirm } from '@/components/acc/confirm';
+import { Confirm, CopyButton } from '@/components/acc/confirm';
 import { HintLine, L } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { useHash } from '@/components/shell';
 import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
 import { M } from '@/lib/dict/monitor';
 import type { MonitorData, MRepo } from '@/lib/data/monitor';
-import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, deliveryLabel, modeLabel, useM } from './common';
+import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, deliveryLabel, modeLabel, useM } from './common';
 
 const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
 
@@ -274,6 +274,7 @@ function ReposPanel({ data }: { data: MonitorData }) {
                       <Confirm
                         k="syncRepo"
                         repo={r.id}
+                        vars={{ adapters: r.adapters.map((id) => adapterInfo(id)?.name ?? id) }}
                         action={syncWorkspace.bind(null, r.id)}
                         trigger={
                           <button type="button" className="btn" aria-label={m('ws.syncrepo', { r: r.id })}>
@@ -372,6 +373,7 @@ function DriftPanel({ data }: { data: MonitorData }) {
             <Confirm
               k="restore"
               repo={ids[0]}
+              vars={{ files: open.length, rulesVersion: data.rulesVersion ?? undefined }}
               cli="acc restore --all"
               action={restoreAll}
               trigger={
@@ -390,85 +392,105 @@ function DriftPanel({ data }: { data: MonitorData }) {
         </div>
       </div>
 
-      <div className="card min-w-0 overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <p className="mono truncate text-[13px] font-medium">{cur?.path ?? '—'}</p>
+      {cur ? (
+        <div className="card min-w-0 overflow-hidden">
+          <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="mono truncate text-[13px] font-medium">{cur?.path ?? '—'}</p>
+              {cur ? (
+                <p className="text-xs text-muted-foreground">
+                  <Tip k="hash_expected">expected</Tip> <span className="mono">{cur.expected.slice(0, 7)}</span> (rules@{data.rulesVersion ?? '—'}) ·{' '}
+                  <Tip k="hash_actual">actual</Tip> <span className="mono">{(cur.actual ?? '—').slice(0, 7)}</span> · detected by{' '}
+                  {cur.detectedBy === 'hook' ? <Tip k="hook_sessionStart">sessionStart</Tip> : <span className="mono">{cur.detectedBy}</span>} hook · machine{' '}
+                  <span className="mono">
+                    <R kind="machine">{cur.machineId}</R>
+                  </span>{' '}
+                  ·{' '}
+                  <Link href={`/workspaces/${encodeURIComponent(cur.workspaceId)}`} className="mono hover:underline">
+                    <R>{cur.workspaceId}</R>
+                  </Link>
+                </p>
+              ) : null}
+            </div>
+            <div className="seg" role="tablist">
+              <button type="button" role="tab" aria-selected={view === 'unified'} onClick={() => setView('unified')}>
+                Unified
+              </button>
+              <button type="button" role="tab" aria-selected={view === 'split'} onClick={() => setView('split')}>
+                Split
+              </button>
+            </div>
+          </div>
+          <div className="flex items-start gap-2 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+            <Icon n="lock" className="mt-0.5 text-primary" />
+            <p>
+              Critical/bootstrap files are restored automatically on the next session start. Local edits are not sent to the source; to keep a change, open a PR
+              against <span className="mono">registry/bootstrap/</span>.
+            </p>
+          </div>
+          <div className="overflow-x-auto py-2" role="region" aria-label="Diff: expected versus actual" tabIndex={0}>
+            <div className="dl text-muted-foreground">
+              <span className="n"></span>
+              <span className="g"></span>
+              <span className="t">{m('ws.nodiff')}</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3">
+            <span className="mono text-xs text-muted-foreground">
+              {cur ? `acc sync ${cur.workspaceId} --force${cur.targetId ? ` --target ${cur.targetId}` : ''}` : 'acc sync --force'}
+            </span>
+            <span className="ml-auto"></span>
+            <button type="button" className="btn" disabled aria-disabled="true" title={m('ws.nodiff')}>
+              <Icon n="copy" />
+              Copy diff
+            </button>
+            <button type="button" className="btn" disabled aria-disabled="true" title="Opening a file from the dashboard is not available yet">
+              <Icon n="file" />
+              Open file
+            </button>
+            <button type="button" className="btn" disabled aria-disabled="true" title="Soon: open a PR against registry/ from a local edit">
+              <Icon n="ext" />
+              Contribute as PR<span className="tag ml-1">soon</span>
+            </button>
             {cur ? (
-              <p className="text-xs text-muted-foreground">
-                <Tip k="hash_expected">expected</Tip> <span className="mono">{cur.expected.slice(0, 7)}</span> (rules@{data.rulesVersion ?? '—'}) ·{' '}
-                <Tip k="hash_actual">actual</Tip> <span className="mono">{(cur.actual ?? '—').slice(0, 7)}</span> · detected by{' '}
-                {cur.detectedBy === 'hook' ? <Tip k="hook_sessionStart">sessionStart</Tip> : <span className="mono">{cur.detectedBy}</span>} hook · machine{' '}
-                <span className="mono">
-                  <R kind="machine">{cur.machineId}</R>
-                </span>{' '}
-                ·{' '}
-                <Link href={`/workspaces/${encodeURIComponent(cur.workspaceId)}`} className="mono hover:underline">
-                  <R>{cur.workspaceId}</R>
-                </Link>
-              </p>
-            ) : null}
-          </div>
-          <div className="seg" role="tablist">
-            <button type="button" role="tab" aria-selected={view === 'unified'} onClick={() => setView('unified')}>
-              Unified
-            </button>
-            <button type="button" role="tab" aria-selected={view === 'split'} onClick={() => setView('split')}>
-              Split
-            </button>
+              <Confirm
+                k="restore"
+                repo={cur.workspaceId}
+                vars={{ files: open.filter((d) => d.workspaceId === cur.workspaceId).length, rulesVersion: data.rulesVersion ?? undefined }}
+                action={restoreWorkspace.bind(null, cur.workspaceId)}
+                trigger={
+                  <button type="button" className="btn btn-p">
+                    <Icon n="refresh" />
+                    Restore from source
+                  </button>
+                }
+              />
+            ) : (
+              <button type="button" className="btn btn-p" disabled aria-disabled="true">
+                <Icon n="refresh" />
+                Restore from source
+              </button>
+            )}
           </div>
         </div>
-        <div className="flex items-start gap-2 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
-          <Icon n="lock" className="mt-0.5 text-primary" />
-          <p>
-            Critical/bootstrap files are restored automatically on the next session start. Local edits are not sent to the source; to keep a change, open a PR
-            against <span className="mono">registry/bootstrap/</span>.
-          </p>
-        </div>
-        <div className="overflow-x-auto py-2" role="region" aria-label="Diff: expected versus actual" tabIndex={0}>
-          <div className="dl text-muted-foreground">
-            <span className="n"></span>
-            <span className="g"></span>
-            <span className="t">{m('ws.nodiff')}</span>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3">
-          <span className="mono text-xs text-muted-foreground">
-            {cur ? `acc sync ${cur.workspaceId} --force${cur.targetId ? ` --target ${cur.targetId}` : ''}` : 'acc sync --force'}
+      ) : null}
+      {cur ? null : (
+        <div className="card grid place-items-center content-center gap-2 px-6 py-8 text-center">
+          <span className="grid size-11 place-items-center rounded-full bg-synced/15 text-synced">
+            <Icon n="check" className="size-6" />
           </span>
-          <span className="ml-auto"></span>
-          <button type="button" className="btn" disabled aria-disabled="true" title={m('ws.nodiff')}>
-            <Icon n="copy" />
-            Copy diff
-          </button>
-          <button type="button" className="btn" disabled aria-disabled="true" title="Opening a file from the dashboard is not available yet">
-            <Icon n="file" />
-            Open file
-          </button>
-          <button type="button" className="btn" disabled aria-disabled="true" title="Soon: open a PR against registry/ from a local edit">
-            <Icon n="ext" />
-            Contribute as PR<span className="tag ml-1">soon</span>
-          </button>
-          {cur ? (
-            <Confirm
-              k="restore"
-              repo={cur.workspaceId}
-              action={restoreWorkspace.bind(null, cur.workspaceId)}
-              trigger={
-                <button type="button" className="btn btn-p">
-                  <Icon n="refresh" />
-                  Restore from source
-                </button>
-              }
-            />
-          ) : (
-            <button type="button" className="btn btn-p" disabled aria-disabled="true">
-              <Icon n="refresh" />
-              Restore from source
-            </button>
-          )}
+          <h3 className="text-[15px] font-semibold">
+            {data.repos.length === 1 ? 'No drift, the workspace is synced' : `No drift, all ${data.repos.length} workspaces synced`}
+          </h3>
+          <p className="max-w-sm text-[13px] text-muted-foreground">
+            Every generated file matches rules@{data.rulesVersion ?? '—'}. Nothing to diff or restore.
+          </p>
+          <div className="mt-1 flex items-center gap-2 rounded-md border bg-muted px-3 py-1.5">
+            <code className="mono text-xs">acc sync --all --dry-run</code>
+            <CopyButton text="acc sync --all --dry-run" />
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

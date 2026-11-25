@@ -66,6 +66,7 @@ export function OverviewView({ data }: { data: MonitorData }) {
           </button>
           <Confirm
             k="syncAll"
+            vars={{ workspaces: repos.length, machine: data.local?.machineId, rulesVersion: data.rulesVersion ?? undefined }}
             cli="acc sync --all"
             action={async () => {
               let message = '';
@@ -120,6 +121,7 @@ export function OverviewView({ data }: { data: MonitorData }) {
           <Confirm
             k="restore"
             repo={bannerRepo}
+            vars={{ files: open.length, rulesVersion: data.rulesVersion ?? undefined }}
             action={async () => {
               let message = '';
               for (const id of driftRepos) {

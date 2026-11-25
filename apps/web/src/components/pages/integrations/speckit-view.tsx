@@ -40,6 +40,7 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
           </button>
           <Confirm
             k="speckitUpdate"
+            vars={{ preset: `registry/speckit/${data.presetName}`, presetVersion: null, workspaces: installed.length }}
             cli="acc speckit install"
             action={update}
             trigger={
@@ -55,7 +56,7 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Versions">
         <div className="card p-4">
           <p className="lbl">specify CLI</p>
-          <p className="mono mt-1 text-2xl font-semibold">{data.specifyVersion ?? '—'}</p>
+          <p className="mono mt-1 text-2xl font-semibold">{data.specifyVersion?.replace(/^specify\s+/i, '') ?? '—'}</p>
           {data.specifyVersion ? (
             <p className="mt-1 flex items-center gap-1 text-xs text-synced">
               <Icon n="check" />

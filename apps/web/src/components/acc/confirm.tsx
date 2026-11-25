@@ -8,15 +8,47 @@ import { useLocale } from '@/lib/prefs';
 import { useT } from './i18n';
 import { Icon } from './icon';
 
-/** Replace the sample repo name in confirm copy (shell.js `confirmMarkup` does this for syncRepo). */
-function sub(text: string, repo?: string) {
-  return repo ? text.split('example-repo').join(repo) : text;
+/** Real values for the sample numbers and names in the shell.js CONFIRM copy. */
+export type ConfirmVars = {
+  files?: number;
+  workspaces?: number;
+  machine?: string;
+  rulesVersion?: string;
+  adapters?: string[];
+  preset?: string;
+  /** null removes the sample version ("to 1.3.0") when the target version is unknown. */
+  presetVersion?: string | null;
+};
+
+/**
+ * Replace the mockup sample values in confirm copy (shell.js `confirmMarkup` only swaps the repo name) with real ones.
+ * Values that are not passed keep the mockup text, which only happens on the /states reference page.
+ */
+function sub(text: string, repo?: string, vars: ConfirmVars = {}) {
+  let out = repo ? text.split('example-repo').join(repo) : text;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  if (vars.files !== undefined) out = out.replace(/\b3 files\b/g, plural(vars.files, 'file')).replace(/\b3 file\b/g, `${vars.files} file`);
+  if (vars.workspaces !== undefined) {
+    const n = vars.workspaces;
+    out = out
+      .replace(/\ball 5 workspaces\b/g, n === 1 ? 'the 1 workspace' : `all ${n} workspaces`)
+      .replace(/\b[45] workspaces\b/g, plural(n, 'workspace'))
+      .replace(/\b[45] workspace\b/g, `${n} workspace`);
+  }
+  if (vars.machine) out = out.split('my-machine-01').join(vars.machine);
+  if (vars.rulesVersion) out = out.split('rules@1.3.0').join(`rules@${vars.rulesVersion}`);
+  if (vars.adapters) out = out.split('Cursor, Kiro, AGENTS.md').join(vars.adapters.length ? vars.adapters.join(', ') : 'none');
+  if (vars.preset) out = out.split('example-repo').join(vars.preset);
+  if (vars.presetVersion) out = out.split(' 1.3.0?').join(` ${vars.presetVersion}?`);
+  if (vars.presetVersion === null) out = out.replace(/ (to|lên) 1\.3\.0\?/, '?');
+  return out;
 }
 
 /** Body of the confirm dialog (shell.js `confirmMarkup`). Also used statically on states.html. */
 export function ConfirmBody({
   k,
   repo,
+  vars,
   cli,
   onCancel,
   onOk,
@@ -26,6 +58,7 @@ export function ConfirmBody({
 }: {
   k: ConfirmKey;
   repo?: string;
+  vars?: ConfirmVars;
   cli?: string;
   onCancel?: () => void;
   onOk?: () => void;
@@ -37,7 +70,7 @@ export function ConfirmBody({
   const t = useT();
   const c = CONFIRM[k];
   const s = c[lang] ?? c.en;
-  const command = cli ?? sub(c.cli, repo);
+  const command = cli ?? sub(c.cli, repo, vars);
   return (
     <div className="w-[min(30rem,92vw)]">
       <div className="space-y-3 p-5">
@@ -46,8 +79,8 @@ export function ConfirmBody({
             <Icon n={c.danger ? 'alert' : 'refresh'} />
           </span>
           <div>
-            <Title className="text-[15px] font-semibold">{sub(s[0], repo)}</Title>
-            <Desc className="mt-1 text-[13px] text-muted-foreground">{sub(s[1], repo)}</Desc>
+            <Title className="text-[15px] font-semibold">{sub(s[0], repo, vars)}</Title>
+            <Desc className="mt-1 text-[13px] text-muted-foreground">{sub(s[1], repo, vars)}</Desc>
           </div>
         </div>
         <div>
@@ -63,7 +96,7 @@ export function ConfirmBody({
           {t('cancel')}
         </button>
         <button type="button" className={`btn ${c.danger ? 'btn-d' : 'btn-p'}`} onClick={onOk} disabled={pending}>
-          {sub(s[2], repo)}
+          {sub(s[2], repo, vars)}
         </button>
       </div>
     </div>
@@ -97,6 +130,7 @@ export function CopyButton({ text, className = 'btn btn-g h-6 px-1.5' }: { text:
 export function Confirm({
   k,
   repo,
+  vars,
   cli,
   action,
   onOk,
@@ -104,6 +138,7 @@ export function Confirm({
 }: {
   k: ConfirmKey;
   repo?: string;
+  vars?: ConfirmVars;
   cli?: string;
   action?: () => Promise<ActionResult>;
   onOk?: () => void;
@@ -120,6 +155,7 @@ export function Confirm({
           <ConfirmBody
             k={k}
             repo={repo}
+            vars={vars}
             cli={cli}
             pending={pending}
             Title={AlertDialogTitle}

@@ -164,6 +164,7 @@ export function RepoView({ data, repo, rules }: RepoDetail) {
               <Confirm
                 k="syncRepo"
                 repo={repo.id}
+                vars={{ adapters: data.targets.filter((t) => t.enabled).map((t) => adapterInfo(t.id)?.name ?? t.id) }}
                 action={syncWorkspace.bind(null, repo.id)}
                 trigger={
                   <button type="button" className="btn btn-p">
@@ -438,6 +439,7 @@ export function RepoView({ data, repo, rules }: RepoDetail) {
                               <Confirm
                                 k="restore"
                                 repo={repo.id}
+                                vars={{ files: repo.drift, rulesVersion: data.rulesVersion ?? undefined }}
                                 action={restoreWorkspace.bind(null, repo.id)}
                                 trigger={
                                   <button type="button" className="btn">
