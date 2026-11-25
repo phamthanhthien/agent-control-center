@@ -319,7 +319,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
                   <Found ok={found.get(t.tool) ?? false} className="ml-1" />
                 </>
               ) : null}
-              <span className={`${t.pathMono ? 'mono' : ''}block text-xs text-muted-foreground`}>{t.path}</span>
+              <span className={`${t.pathMono ? 'mono' : ''} block text-xs text-muted-foreground`}>{t.path}</span>
             </span>
           </label>
         ))}

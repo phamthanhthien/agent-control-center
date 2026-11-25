@@ -130,7 +130,7 @@ export function VersionsView({ data }: { data: VersionsData }) {
                 <ul className="space-y-1 text-[13px]">
                   {r.items.map((it, i) => (
                     <li key={i} className="flex gap-2">
-                      <span className={`tag${it.kind === 'added' ? 'text-diff-add' : it.kind === 'removed' ? 'text-diff-del' : ''}`}>{it.kind}</span>
+                      <span className={`tag ${it.kind === 'added' ? 'text-diff-add' : it.kind === 'removed' ? 'text-diff-del' : ''}`}>{it.kind}</span>
                       {it.text}
                     </li>
                   ))}

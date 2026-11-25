@@ -18,7 +18,7 @@ const ST: Record<StepStatus, [string, IconName, string]> = {
 function StatusChip({ s }: { s: StepStatus }) {
   const [cls, icon, label] = ST[s];
   return (
-    <span className={`chip st-${cls}`}>
+    <span className={`chip st- ${cls}`}>
       <Icon n={icon} className={s === 'running' ? 'pulse' : ''} />
       {label}
     </span>

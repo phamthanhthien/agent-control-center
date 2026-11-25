@@ -117,7 +117,7 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
               </thead>
               <tbody>
                 {data.workspaces.map((ws) => (
-                  <tr key={ws.id} className={`${ws.pathMissing ? 'opacity-80' : ''}hover:bg-accent/50`}>
+                  <tr key={ws.id} className={`${ws.pathMissing ? 'opacity-80' : ''} hover:bg-accent/50`}>
                     <td className="td mono">
                       <R>{ws.id}</R>
                     </td>

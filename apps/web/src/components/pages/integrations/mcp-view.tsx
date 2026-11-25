@@ -111,7 +111,7 @@ export function McpView({ data }: { data: McpData }) {
             </thead>
             <tbody>
               {servers.map((server) => (
-                <tr key={server.id} className={`${server.enabled ? '' : 'text-muted-foreground'}hover:bg-accent/50`}>
+                <tr key={server.id} className={`${server.enabled ? '' : 'text-muted-foreground'} hover:bg-accent/50`}>
                   <td className="td">
                     <Sw label={`Enable ${server.id}`} initial={server.enabled} />
                   </td>

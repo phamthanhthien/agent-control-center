@@ -876,3 +876,23 @@ html,
 [data-page='targets'] dialog::backdrop {
   background: oklch(0 0 0 / 55%);
 }
+
+/* ---- Gap fills from design-system/acc/MASTER.md §4 (UI UX Pro Max checklist) ---- */
+/* Tailwind v4 resets buttons to cursor: default. Clickable controls show a pointer; disabled ones keep not-allowed. */
+@layer base {
+  button:not(:disabled):not([aria-disabled='true']),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  [role='switch']:not([aria-disabled='true']),
+  [role='option'],
+  summary,
+  label:has(> input:not(:disabled)),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+  /* Fallback focus ring for controls that have no focus-visible style of their own (e.g. removable .tag chips). */
+  :where(button, [role='button'], [role='tab'], summary, [tabindex]:not([tabindex='-1'])):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}

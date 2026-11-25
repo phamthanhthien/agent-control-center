@@ -363,7 +363,7 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
               {detail.history.map((h, i) => (
                 <li key={h.hash} className="px-4 py-2.5">
                   <div className="flex items-center gap-2">
-                    <span className={`tag mono${i === 0 ? 'text-foreground' : ''}`}>{h.hash}</span>
+                    <span className={`tag mono ${i === 0 ? 'text-foreground' : ''}`}>{h.hash}</span>
                     <span className="text-xs text-muted-foreground">{h.ago}</span>
                     {h.added !== null ? (
                       <span className="mono ml-auto text-xs">

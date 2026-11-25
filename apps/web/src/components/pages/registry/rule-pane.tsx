@@ -88,7 +88,7 @@ export function RulePane({ rule }: { rule: RuleItem }) {
                 aria-checked={on}
                 className={on ? 'rounded-md border border-primary bg-primary/10 p-2.5' : 'rounded-md border p-2.5 opacity-70'}
               >
-                <p className={`flex items-center gap-1.5 text-[13px] font-medium${on ? 'text-primary' : ''}`}>
+                <p className={`flex items-center gap-1.5 text-[13px] font-medium ${on ? 'text-primary' : ''}`}>
                   <Icon n={MODE_ICON[m.id] ?? 'asterisk'} />
                   {m.id}
                 </p>
@@ -132,7 +132,7 @@ export function RulePane({ rule }: { rule: RuleItem }) {
                     </span>
                   )}
                 </td>
-                <td className={`td text-xs${row.outputMono ? 'mono' : row.enabled ? 'text-muted-foreground' : ''}`}>{row.output}</td>
+                <td className={`td text-xs ${row.outputMono ? 'mono' : row.enabled ? 'text-muted-foreground' : ''}`}>{row.output}</td>
               </tr>
             ))}
           </tbody>

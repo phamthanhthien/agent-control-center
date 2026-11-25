@@ -181,7 +181,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
             </div>
             <ul className="divide-y text-[13px]">
               {detail.delivery.map((d) => (
-                <li key={d.id} className={`space-y-1 px-4 py-2.5${d.enabled ? '' : 'opacity-80'}`}>
+                <li key={d.id} className={`space-y-1 px-4 py-2.5 ${d.enabled ? '' : 'opacity-80'}`}>
                   <div className="flex items-center gap-2">
                     <Avatar id={d.id} />
                     <b className="font-medium">{TARGET_META[d.id].label}</b>

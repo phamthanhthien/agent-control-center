@@ -202,7 +202,7 @@ export function OverviewView({ data }: { data: MonitorData }) {
                       ? m('ov.ad.meta', { use: t.use, v: t.version, n: t.workspaces })
                       : m('ov.ad.meta0', { use: t.use, n: t.workspaces });
                 return (
-                  <li key={t.id} className={`p-3${t.enabled ? '' : 'opacity-80'}`}>
+                  <li key={t.id} className={`p-3 ${t.enabled ? '' : 'opacity-80'}`}>
                     <div className="flex items-center gap-2">
                       <span className={`grid size-6 place-items-center rounded-md text-xs font-semibold ${ADAPTER_BADGE[a?.chart ?? 'chart-1']}`}>
                         {a?.letter ?? t.id.slice(0, 1).toUpperCase()}

@@ -69,7 +69,7 @@ export function WorkspacesView({ data }: { data: MonitorData }) {
           </div>
         </div>
       </div>
-      <section id="p-repos" role="tabpanel" className={`space-y-4${tab === 'repos' ? '' : 'hidden'}`} aria-labelledby="tab-repos" tabIndex={0}>
+      <section id="p-repos" role="tabpanel" className={`space-y-4 ${tab === 'repos' ? '' : 'hidden'}`} aria-labelledby="tab-repos" tabIndex={0}>
         <ReposPanel data={data} />
         <L t={M['ws.foot']!} as="p" className="text-xs text-muted-foreground" />
       </section>
@@ -191,7 +191,7 @@ function ReposPanel({ data }: { data: MonitorData }) {
           <option value="sync">{m('ws.sort.sync')}</option>
         </select>
       </div>
-      <div className={`overflow-x-auto${list.length ? '' : 'hidden'}`}>
+      <div className={`overflow-x-auto ${list.length ? '' : 'hidden'}`}>
         <table className="w-full border-collapse">
           <thead>
             <tr>
@@ -290,7 +290,7 @@ function ReposPanel({ data }: { data: MonitorData }) {
           </tbody>
         </table>
       </div>
-      <div className={`px-4 py-12 text-center${list.length ? 'hidden' : ''}`}>
+      <div className={`px-4 py-12 text-center ${list.length ? 'hidden' : ''}`}>
         <Icon n="search" className="mx-auto size-8 text-muted-foreground" />
         <p className="mt-2 text-sm font-medium">{m('ws.empty')}</p>
         <p className="text-xs text-muted-foreground">{m('ws.empty.h')}</p>

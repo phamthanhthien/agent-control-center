@@ -14,7 +14,7 @@ const COMMANDS: { id: TargetKey; cmd: (p: string) => string }[] = [
 
 function Chip({ ok, text }: { ok: boolean; text: string }) {
   return (
-    <span className={`chip st-${ok ? 'synced' : 'disabled'}`}>
+    <span className={`chip st- ${ok ? 'synced' : 'disabled'}`}>
       <Icon n={ok ? 'check' : 'minus'} />
       {text}
     </span>

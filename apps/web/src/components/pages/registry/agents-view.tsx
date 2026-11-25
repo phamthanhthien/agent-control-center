@@ -182,7 +182,7 @@ export function AgentsView({ data }: { data: AgentsData }) {
             </thead>
             <tbody>
               {SUPPORT.map((s) => (
-                <tr key={s.id} className={`${on(s.id) ? '' : 'opacity-80'}hover:bg-accent/50`}>
+                <tr key={s.id} className={`${on(s.id) ? '' : 'opacity-80'} hover:bg-accent/50`}>
                   <td className="td">
                     <span className="inline-flex items-center gap-2">
                       <Avatar id={s.id} />
@@ -207,7 +207,7 @@ export function AgentsView({ data }: { data: AgentsData }) {
                       </span>
                     )}
                   </td>
-                  <td className={`td mono text-xs${s.output === '—' ? 'text-muted-foreground' : ''}`}>{s.output}</td>
+                  <td className={`td mono text-xs ${s.output === '—' ? 'text-muted-foreground' : ''}`}>{s.output}</td>
                   <td className="td text-xs text-muted-foreground">{s.mapped}</td>
                   <td className="td">
                     {on(s.id) ? (

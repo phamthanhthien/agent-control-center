@@ -205,7 +205,7 @@ export function RepoView({ data, repo, rules }: RepoDetail) {
                     const a = ADAPTERS.find((x) => x.id === t.id);
                     const d = files.filter((f) => f.targetId === t.id && f.status === 'drift').length;
                     return (
-                      <tr key={t.id} className={`${t.enabled ? '' : 'opacity-80'}hover:bg-accent/50`}>
+                      <tr key={t.id} className={`${t.enabled ? '' : 'opacity-80'} hover:bg-accent/50`}>
                         <td className="td">
                           <Switch target={t.id} enabled={t.enabled} name={a?.name ?? t.id} />
                         </td>
@@ -298,14 +298,14 @@ export function RepoView({ data, repo, rules }: RepoDetail) {
                           {r.activation}
                         </Tip>
                       </td>
-                      <td className={`td mono text-xs${r.globs.length ? '' : 'text-muted-foreground'}`}>{r.globs.length ? r.globs.join(', ') : '—'}</td>
+                      <td className={`td mono text-xs ${r.globs.length ? '' : 'text-muted-foreground'}`}>{r.globs.length ? r.globs.join(', ') : '—'}</td>
                       <td className="td">
                         <span className="inline-flex items-center gap-1">
                           <Icon n={r.scope === 'user' ? 'user' : 'folder'} />
                           {r.scope}
                         </span>
                       </td>
-                      <td className={`td${r.locked || r.critical ? '' : 'text-muted-foreground'}`}>
+                      <td className={`td ${r.locked || r.critical ? '' : 'text-muted-foreground'}`}>
                         {r.locked || r.critical ? (
                           <span className="inline-flex gap-1">
                             {r.locked ? (
@@ -429,9 +429,9 @@ export function RepoView({ data, repo, rules }: RepoDetail) {
                           </td>
                           <td className="td mono text-xs">{f.path}</td>
                           <td className="td">{ico(f.targetId)}</td>
-                          <td className={`td mono${skipped ? 'text-muted-foreground' : ''}`}>{skipped ? '—' : exp.slice(0, 7)}</td>
-                          <td className={`td mono${skipped ? 'text-muted-foreground' : ''}`}>{skipped ? '—' : act.slice(0, 7)}</td>
-                          <td className={`td text-right${isDrift ? '' : skipped ? 'text-xs text-muted-foreground' : 'text-muted-foreground'}`}>
+                          <td className={`td mono ${skipped ? 'text-muted-foreground' : ''}`}>{skipped ? '—' : exp.slice(0, 7)}</td>
+                          <td className={`td mono ${skipped ? 'text-muted-foreground' : ''}`}>{skipped ? '—' : act.slice(0, 7)}</td>
+                          <td className={`td text-right ${isDrift ? '' : skipped ? 'text-xs text-muted-foreground' : 'text-muted-foreground'}`}>
                             {isDrift ? (
                               <Confirm
                                 k="restore"
@@ -576,7 +576,7 @@ export function RepoView({ data, repo, rules }: RepoDetail) {
                         ? `, ${run.files} written`
                         : '';
                   return (
-                    <li key={run.id} className={`relative flex gap-3${lastItem ? '' : 'pb-4'}`}>
+                    <li key={run.id} className={`relative flex gap-3 ${lastItem ? '' : 'pb-4'}`}>
                       {lastItem ? null : <span className="absolute top-5 left-[7px] h-full w-px bg-border"></span>}
                       {initial || state === 'running' ? (
                         <Icon n="loader" className="z-10 mt-0.5 rounded-full bg-card text-running" />
