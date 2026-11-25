@@ -23,6 +23,10 @@
   "devDependencies": {
     "@acc/config": "workspace:*",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "@types/node": "catalog:"
+  },
+  "dependencies": {
+    "@acc/core": "workspace:*"
   }
 }

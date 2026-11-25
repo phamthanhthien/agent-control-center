@@ -152,10 +152,17 @@ importers:
         version: 5.9.3
 
   packages/adapters/agents-md:
+    dependencies:
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../../core
     devDependencies:
       '@acc/config':
         specifier: workspace:*
         version: link:../../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.21
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -164,10 +171,17 @@ importers:
         version: 5.9.3
 
   packages/adapters/claude-code:
+    dependencies:
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../../core
     devDependencies:
       '@acc/config':
         specifier: workspace:*
         version: link:../../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.21
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -176,10 +190,17 @@ importers:
         version: 5.9.3
 
   packages/adapters/codex:
+    dependencies:
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../../core
     devDependencies:
       '@acc/config':
         specifier: workspace:*
         version: link:../../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.21
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -188,10 +209,17 @@ importers:
         version: 5.9.3
 
   packages/adapters/cursor:
+    dependencies:
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../../core
     devDependencies:
       '@acc/config':
         specifier: workspace:*
         version: link:../../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.21
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -200,10 +228,17 @@ importers:
         version: 5.9.3
 
   packages/adapters/kiro:
+    dependencies:
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../../core
     devDependencies:
       '@acc/config':
         specifier: workspace:*
         version: link:../../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.21
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
