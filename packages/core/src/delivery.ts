@@ -8,6 +8,8 @@ export interface OutputFile {
   scope: 'workspace' | 'user';
   content: string;
   targetId: string;
+  format?: 'text' | 'json-merge' | 'toml-region';
+  mergeKey?: string;
 }
 
 export interface ManagedRecord {
@@ -33,4 +35,31 @@ export function classifyDisk(expectedHash: string, actual: string | null): Manag
 
 export function hashOutput(file: OutputFile): string {
   return contentHash(file.content);
+}
+
+/** Merge a JSON object under one key. Keys not in `patch` are left untouched. */
+export function mergeJsonRecords(existing: string, key: string, patch: Record<string, unknown>): string {
+  const parsed = existing.trim() ? (JSON.parse(existing) as Record<string, unknown>) : {};
+  const current = parsed[key];
+  const base = current && typeof current === 'object' && !Array.isArray(current) ? (current as Record<string, unknown>) : {};
+  parsed[key] = { ...base, ...patch };
+  return `${JSON.stringify(parsed, null, 2)}\n`;
+}
+
+export function mergeMarkedRegion(existing: string, begin: string, end: string, inner: string): string {
+  const block = `${begin}\n${inner.trim()}\n${end}\n`;
+  const pattern = new RegExp(`${begin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${end.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n?`, 'm');
+  if (pattern.test(existing)) return existing.replace(pattern, block);
+  const base = existing.replace(/\s*$/, '');
+  return `${base}${base ? '\n\n' : ''}${block}`;
+}
+
+export function materialize(existing: string, file: OutputFile): string {
+  if (file.format === 'json-merge' && file.mergeKey) {
+    return mergeJsonRecords(existing, file.mergeKey, JSON.parse(file.content) as Record<string, unknown>);
+  }
+  if (file.format === 'toml-region') {
+    return mergeMarkedRegion(existing, '# >>> agent-control-center', '# <<< agent-control-center', file.content);
+  }
+  return file.content;
 }

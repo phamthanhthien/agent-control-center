@@ -1,0 +1,4 @@
+servers:
+  acc:
+    command: acc
+    args: ['mcp', 'serve']

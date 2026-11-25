@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { contentHash, parseRule, rulesForMode } from '@acc/core';
-import { renderCursor } from './index.js';
+import { contentHash, mergeJsonRecords, parseRule, parseSkill, rulesForMode } from '@acc/core';
+import { renderCursor, renderCursorSkills } from './index.js';
 import { renderKiro } from '../../kiro/src/index.js';
 import { mergeAccRegion, renderAgentsMd } from '../../agents-md/src/index.js';
 import { renderClaudeCode } from '../../claude-code/src/index.js';
@@ -53,6 +53,25 @@ describe('target adapters', () => {
     expect(file).toBeDefined();
     const expected = contentHash(file!.content);
     expect(contentHash(`${file!.content}\nedited`)).not.toBe(expected);
+  });
+
+  it('renders a skill and merges MCP without dropping foreign servers', () => {
+    const skill = parseSkill(
+      `---
+name: daily-report
+description: Daily notes
+invocation: manual
+---
+Notes.
+`,
+      'registry/skills/daily-report/SKILL.md'
+    );
+    expect(renderCursorSkills([skill])[0]?.path).toBe('.cursor/skills/daily-report/SKILL.md');
+    const merged = mergeJsonRecords('{"mcpServers":{"figma":{"url":"http://127.0.0.1:3845/mcp"}}}\n', 'mcpServers', {
+      acc: { command: 'acc' },
+    });
+    expect(merged).toContain('figma');
+    expect(merged).toContain('acc');
   });
 
   it('keeps hand-written text outside the AGENTS.md region', () => {

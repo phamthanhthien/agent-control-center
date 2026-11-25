@@ -3,13 +3,25 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
-import { classifyDisk, hashOutput, loadConfig, loadRegistry, rulesForMode, updateExcludeBlock, type OutputFile } from '@acc/core';
+import {
+  classifyDisk,
+  contentHash,
+  loadConfig,
+  loadHooks,
+  loadMcpServers,
+  loadRegistry,
+  materialize,
+  rulesForMode,
+  skillsForMode,
+  updateExcludeBlock,
+  type OutputFile,
+} from '@acc/core';
 import { managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
-import { renderClaudeCode } from '@acc/adapters-claude-code';
-import { renderCodex } from '@acc/adapters-codex';
-import { renderCursor } from '@acc/adapters-cursor';
-import { renderKiro } from '@acc/adapters-kiro';
+import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
+import { renderCodex, renderCodexHooks, renderCodexMcp, renderCodexSkills } from '@acc/adapters-codex';
+import { renderCursor, renderCursorHooks, renderCursorMcp, renderCursorSkills } from '@acc/adapters-cursor';
+import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@acc/adapters-kiro';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { eq } from 'drizzle-orm';
 
@@ -109,21 +121,33 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const registry = loadRegistry(accRoot);
   const mode = config.defaults.contentMode;
   const selected = rulesForMode(registry.rules, mode);
+  const skills = skillsForMode(registry.skills, mode);
+  const servers = loadMcpServers(accRoot);
+  const hooks = loadHooks(accRoot);
   const enabled = config.targets.filter((target) => target.enabled);
   const files: OutputFile[] = [];
   for (const target of enabled) {
     const builtin = target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id;
     const render = BUILTIN[builtin];
     if (!render) continue;
-    const rendered = render(selected, config.rulesVersion).filter((file) => file.scope === 'workspace');
+    const rendered = [
+      ...render(selected, config.rulesVersion),
+      ...(builtin === 'cursor' ? [...renderCursorSkills(skills), ...renderCursorMcp(servers), ...renderCursorHooks(hooks)] : []),
+      ...(builtin === 'kiro' ? [...renderKiroSkills(skills), ...renderKiroMcp(servers), ...renderKiroHooks(hooks)] : []),
+      ...(builtin === 'claude-code' ? [...renderClaudeSkills(skills), ...renderClaudeMcp(servers), ...renderClaudeHooks(hooks, config.defaults.delivery)] : []),
+      ...(builtin === 'codex' ? [...renderCodexSkills(skills), ...renderCodexMcp(servers), ...renderCodexHooks(hooks)] : []),
+    ].filter((file) => file.scope === 'workspace');
     files.push(...rendered);
   }
   const machine = readMachine() ?? detectMachine(accRoot);
   const workspaceId = config.workspaces.find((item) => item.id === path.basename(repo))?.id ?? path.basename(repo);
   const planned = files.map((file) => {
     const tracked = isTracked(repo, file.path);
-    const hash = hashOutput(file);
-    return { file, hash, status: tracked ? 'tracked-skipped' : 'managed' };
+    const full = path.join(repo, file.path);
+    const existing = existsSync(full) ? readFileSync(full, 'utf8') : '';
+    const content = materialize(existing, file);
+    const hash = contentHash(content);
+    return { file: { ...file, content }, hash, status: tracked ? 'tracked-skipped' : 'managed' };
   });
 
   if (!options.dryRun) {

@@ -77,6 +77,47 @@ export function ruleAppliesTo(rule: CanonicalRule, targetId: string): boolean {
   return include.includes('*') || include.includes(targetId);
 }
 
+export interface McpServer {
+  id: string;
+  command?: string;
+  args?: string[];
+  url?: string;
+}
+
+export interface HookPolicy {
+  event: string;
+  command: string;
+}
+
+export function loadMcpServers(root: string): McpServer[] {
+  const file = path.join(root, 'registry', 'mcp', 'servers.yaml');
+  if (!statSafe(file)) return [];
+  const raw = parseYaml(readFileSync(file, 'utf8')) as { servers?: Record<string, Omit<McpServer, 'id'>> };
+  return Object.entries(raw.servers ?? {}).map(([id, server]) => ({ id, ...server }));
+}
+
+export function loadHooks(root: string): HookPolicy[] {
+  const dir = path.join(root, 'registry', 'hooks');
+  if (!statSafe(dir)) return [];
+  return walk(dir, (file) => file.endsWith('.json')).flatMap((file) => {
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as HookPolicy | HookPolicy[];
+    return Array.isArray(raw) ? raw : [raw];
+  });
+}
+
+function statSafe(file: string): boolean {
+  try {
+    statSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function skillsForMode(skills: CanonicalSkill[], mode: AccConfig['defaults']['contentMode']): CanonicalSkill[] {
+  return mode === 'files' ? skills : [];
+}
+
 export function rulesForMode(rules: CanonicalRule[], mode: AccConfig['defaults']['contentMode']): CanonicalRule[] {
   if (mode === 'mcp-only') return [];
   if (mode === 'files') return rules;
