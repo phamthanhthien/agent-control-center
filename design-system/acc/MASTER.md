@@ -119,7 +119,8 @@ restyled with tokens only and wrapped by the ACC components below.
 
 ## 4. Checklist review (UI UX Pro Max) and gaps
 
-Checked on 2026-11-25 against the running app (`next dev`, all 21 routes) and the code.
+Checked on 2026-11-25 against the running app (`next dev`, all 22 routes) and the code. Every route was also compared
+side by side with its mockup at 1440×900 (light; Overview and Workspaces also dark, Overview also VI).
 
 | Check | Result | Evidence / action |
 |---|---|---|
@@ -141,8 +142,9 @@ Checked on 2026-11-25 against the running app (`next dev`, all 21 routes) and th
 
 - Sections whose data ACC does not record yet keep the mockup markup and show an empty or zero state: MCP call counts,
   agent sessions, workflow agent/approval data, drift detected-at time, line diffs (ACC stores hashes only).
-- Confirm dialog copy comes verbatim from `shell.js` `CONFIRM` and still contains the mockup's sample counts
-  ("3 files", "5 workspaces"). Needs parameterised copy (follow-up).
+- Confirm dialog copy comes from `shell.js` `CONFIRM`; `<Confirm vars>` replaces its sample counts, machine, rules
+  version, adapter list and preset with live values. Only `/states` keeps the sample copy, because it is a reference
+  page.
 - Library and Prompts use a full-height master-detail layout that cancels the shell's `p-6` padding (`-m-6`), matching
   the mockups, where those pages have no main padding.
 
