@@ -15,6 +15,7 @@
     "format:check": "prettier --check --ignore-unknown .",
     "lint": "turbo run lint",
     "prepare": "husky",
+    "test": "vitest run",
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
@@ -28,7 +29,8 @@
     "lint-staged": "^17.6.2",
     "prettier": "catalog:",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "turbo": "^2.11.13"
+    "turbo": "^2.11.13",
+    "vitest": "^5.1.1"
   },
   "prettier": "@acc/config/prettier"
 }

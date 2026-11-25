@@ -1,0 +1,84 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { contentHash, normalizeNewlines } from './hash.js';
+import { splitFrontmatter } from './frontmatter.js';
+import { accConfigSchema, ruleFrontmatterSchema, skillFrontmatterSchema, type AccConfig, type CanonicalRule, type CanonicalSkill } from './schema.js';
+
+export class RegistryError extends Error {
+  constructor(
+    message: string,
+    readonly filePath: string
+  ) {
+    super(`${filePath}: ${message}`);
+    this.name = 'RegistryError';
+  }
+}
+
+function walk(dir: string, predicate: (file: string) => boolean, found: string[] = []): string[] {
+  let entries: string[] = [];
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return found;
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry);
+    const stat = statSync(full);
+    if (stat.isDirectory()) walk(full, predicate, found);
+    else if (predicate(full)) found.push(full);
+  }
+  return found;
+}
+
+function formatZod(error: { issues: { path: PropertyKey[]; message: string }[] }): string {
+  return error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`).join('; ');
+}
+
+export function parseRule(source: string, sourcePath: string): CanonicalRule {
+  const document = splitFrontmatter(source);
+  const parsed = ruleFrontmatterSchema.safeParse(document.data);
+  if (!parsed.success) throw new RegistryError(formatZod(parsed.error), sourcePath);
+  const body = normalizeNewlines(document.body).replace(/^\n/, '');
+  return { ...parsed.data, body, sourcePath, contentHash: contentHash(`---\n${JSON.stringify(parsed.data)}\n---\n${body}`) };
+}
+
+export function parseSkill(source: string, sourcePath: string): CanonicalSkill {
+  const document = splitFrontmatter(source);
+  const parsed = skillFrontmatterSchema.safeParse(document.data);
+  if (!parsed.success) throw new RegistryError(formatZod(parsed.error), sourcePath);
+  const body = normalizeNewlines(document.body).replace(/^\n/, '');
+  return { ...parsed.data, body, sourcePath, contentHash: contentHash(body) };
+}
+
+export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: CanonicalSkill[] } {
+  const registry = path.join(root, 'registry');
+  const rules = walk(path.join(registry, 'rules'), (file) => file.endsWith('.md')).map((file) =>
+    parseRule(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
+  );
+  const skills = walk(path.join(registry, 'skills'), (file) => path.basename(file) === 'SKILL.md').map((file) =>
+    parseSkill(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
+  );
+  rules.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
+  skills.sort((left, right) => left.name.localeCompare(right.name));
+  return { rules, skills };
+}
+
+export function loadConfig(filePath: string): AccConfig {
+  const raw = parseYaml(readFileSync(filePath, 'utf8')) as unknown;
+  const parsed = accConfigSchema.safeParse(raw);
+  if (!parsed.success) throw new RegistryError(formatZod(parsed.error), filePath);
+  return parsed.data;
+}
+
+export function ruleAppliesTo(rule: CanonicalRule, targetId: string): boolean {
+  const { include, exclude } = rule.targets;
+  if (exclude.includes(targetId) || exclude.includes('*')) return false;
+  return include.includes('*') || include.includes(targetId);
+}
+
+export function rulesForMode(rules: CanonicalRule[], mode: AccConfig['defaults']['contentMode']): CanonicalRule[] {
+  if (mode === 'mcp-only') return [];
+  if (mode === 'files') return rules;
+  return rules.filter((rule) => rule.critical || rule.activation === 'always');
+}

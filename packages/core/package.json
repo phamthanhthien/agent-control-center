@@ -20,8 +20,13 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
+  "dependencies": {
+    "yaml": "^2.8.2",
+    "zod": "^3.25.76"
+  },
   "devDependencies": {
     "@acc/config": "workspace:*",
+    "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:"
   }
