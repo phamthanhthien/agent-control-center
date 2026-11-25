@@ -377,10 +377,6 @@ importers:
         version: 5.9.3
 
   packages/hooks-runtime:
-    dependencies:
-      '@acc/cli':
-        specifier: workspace:*
-        version: link:../cli
     devDependencies:
       '@acc/config':
         specifier: workspace:*

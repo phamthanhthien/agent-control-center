@@ -1,9 +1,15 @@
-import { syncRepo } from '@acc/cli';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
 const target = process.argv[2] ?? 'cursor';
+const acc = process.argv[3];
 
 try {
-  await syncRepo(process.cwd());
+  if (acc && existsSync(acc)) {
+    execFileSync(process.execPath, [acc, 'sync', '--quiet'], { stdio: 'ignore' });
+  } else {
+    execFileSync('acc', ['sync', '--quiet'], { stdio: 'ignore' });
+  }
 } catch {
   // Hooks must not fail the agent session.
 }

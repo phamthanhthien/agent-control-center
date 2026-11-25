@@ -21,9 +21,6 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
-  "dependencies": {
-    "@acc/cli": "workspace:*"
-  },
   "devDependencies": {
     "@acc/config": "workspace:*",
     "@types/node": "catalog:",

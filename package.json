@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "turbo run build",
+    "check:cycles": "node scripts/check-workspace-cycles.mjs",
     "dev": "turbo run dev",
     "format": "prettier --write --ignore-unknown .",
     "format:check": "prettier --check --ignore-unknown .",

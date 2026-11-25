@@ -29,6 +29,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
+      - name: Dependency cycles
+        run: node scripts/check-workspace-cycles.mjs
+
       - name: Clean install
         shell: bash
         run: |
