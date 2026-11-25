@@ -10,7 +10,7 @@ export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
   acc init
-  acc sync [repo] [--dry-run]
+  acc sync [repo] [--dry-run] [--quiet]
   acc status [repo]
   acc restore [repo]
   acc doctor
@@ -26,15 +26,22 @@ export async function run(argv: string[]): Promise<void> {
   }
   const repo = rest.find((arg) => !arg.startsWith('--')) ?? process.cwd();
   const dryRun = rest.includes('--dry-run');
+  const quiet = rest.includes('--quiet');
   if (command === 'init') {
     const machine = initAcc(process.cwd());
     process.stdout.write(`machine ${machine.machineId} (${machine.platform}, ${machine.hostname})\n`);
     return;
   }
   if (command === 'sync') {
-    const result = await syncRepo(repo, { dryRun });
-    process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
-    for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
+    try {
+      const result = await syncRepo(repo, { dryRun });
+      if (quiet) return;
+      process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
+      for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
+    } catch (error) {
+      if (quiet) return;
+      throw error;
+    }
     return;
   }
   if (command === 'status') {

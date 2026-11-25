@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { destinationFor, initAcc, statusRepo, syncRepo } from './engine.js';
+import { run } from './index.js';
 import type { OutputFile } from '@acc/core';
 
 const previous = process.env.ACC_HOME;
@@ -40,5 +41,25 @@ describe('acc sync', () => {
     expect(text).not.toContain('# >>> agent-control-center');
     const userSkill: OutputFile = { path: '.cursor/skills/daily-report/SKILL.md', scope: 'user', targetId: 'cursor', content: '' };
     expect(destinationFor(userSkill, repo, home)).toBe(path.join(home, '.cursor', 'skills', 'daily-report', 'SKILL.md'));
+  });
+
+  it('prints nothing when sync is quiet', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'acc-home-'));
+    const repo = mkdtempSync(path.join(tmpdir(), 'acc-repo-'));
+    process.env.ACC_HOME = home;
+    execFileSync('git', ['init'], { cwd: repo });
+    initAcc(process.cwd());
+    const chunks: string[] = [];
+    const write = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      chunks.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      await run(['sync', repo, '--quiet']);
+    } finally {
+      process.stdout.write = write;
+    }
+    expect(chunks.join('')).toBe('');
   });
 });
