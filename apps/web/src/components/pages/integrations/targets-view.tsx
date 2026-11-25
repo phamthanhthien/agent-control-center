@@ -1,0 +1,342 @@
+'use client';
+
+import { useRef, useState, useTransition } from 'react';
+import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
+import { Confirm } from '@/components/acc/confirm';
+import { HintLine } from '@/components/acc/i18n';
+import { Icon } from '@/components/acc/icon';
+import { R } from '@/components/acc/redact';
+import { Tip } from '@/components/acc/tip';
+import { toggleTarget } from '@/lib/actions';
+import { HINTS } from '@/lib/dict/integrations';
+import type { TargetCard, TargetsData } from '@/lib/data/integrations';
+
+const CHART: Record<number, string> = {
+  1: 'bg-chart-1/20 text-chart-1',
+  2: 'bg-chart-2/20 text-chart-2',
+  3: 'bg-chart-3/20 text-chart-3',
+  4: 'bg-chart-4/20 text-chart-4',
+  5: 'bg-chart-5/20 text-chart-5',
+};
+
+function Switch({ card, on, setOn }: { card: TargetCard; on: boolean; setOn: (on: boolean) => void }) {
+  const [, start] = useTransition();
+  const label = `Enable ${card.name}`;
+  const button = (
+    <button
+      type="button"
+      className="sw"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={
+        on
+          ? undefined
+          : () => {
+              setOn(true);
+              start(async () => void (await toggleTarget(card.id, true)));
+            }
+      }
+    />
+  );
+  if (!on) return button;
+  return (
+    <Confirm k="disableTarget" cli={`acc target disable ${card.id}`} action={() => toggleTarget(card.id, false)} onOk={() => setOn(false)} trigger={button} />
+  );
+}
+
+function Chip({ card, on }: { card: TargetCard; on: boolean }) {
+  if (!on)
+    return (
+      <Tip k="st_disabled" className="chip st-disabled">
+        <Icon n="minus" />
+        Disabled
+      </Tip>
+    );
+  if (card.drift > 0)
+    return (
+      <span className="chip st-drift">
+        <Icon n="alert" />
+        Drift {card.drift}
+      </span>
+    );
+  return (
+    <Tip k="st_synced" className="chip st-synced">
+      <Icon n="check" />
+      Synced
+    </Tip>
+  );
+}
+
+function Card({ card, onRemove }: { card: TargetCard; onRemove: (card: TargetCard) => void }) {
+  const [on, setOn] = useState(card.enabled);
+  const off = !on;
+  return (
+    <article className={`card p-4 ${off ? 'border-dashed' : ''}`.trim()} aria-label={`${card.name} adapter${off ? ', disabled' : ''}`}>
+      <div className="flex items-start gap-3">
+        <span
+          className={`grid size-9 place-items-center rounded-md font-semibold ${card.chart ? CHART[card.chart] : 'border border-dashed text-muted-foreground'}`}
+        >
+          {card.letter}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-semibold">
+            {card.name}
+            {card.custom ? <span className="tag ml-1"> custom</span> : null}
+          </h2>
+          <p className="mono text-xs text-muted-foreground">{card.meta}</p>
+        </div>
+        <Switch card={card} on={on} setOn={setOn} />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {card.tags.map((tag) => (
+          <span key={tag.label} className={`tag ${tag.on && !off ? 'tag-on' : ''}`.trim()}>
+            {tag.label}
+          </span>
+        ))}
+      </div>
+      <dl className={`mt-3 grid grid-cols-2 gap-y-1 text-xs ${off ? 'text-muted-foreground' : ''}`.trim()}>
+        {card.rows.map((row) => (
+          <RowPair key={row.label} row={row} off={off} />
+        ))}
+      </dl>
+      <div className="mt-3 flex items-center gap-2 border-t pt-3">
+        <Chip card={card} on={on} />
+        <span className="ml-auto" />
+        {card.custom ? (
+          <button type="button" className="btn btn-d" onClick={() => onRemove(card)}>
+            <Icon n="trash" />
+            Remove
+          </button>
+        ) : off ? (
+          card.offByDefault ? (
+            <span className="ml-auto text-xs text-muted-foreground">off by default (T3)</span>
+          ) : null
+        ) : (
+          <button type="button" className="btn btn-g px-2" aria-label="Configure">
+            <Icon n="dots" />
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function RowPair({ row, off }: { row: TargetCard['rows'][number]; off: boolean }) {
+  return (
+    <>
+      <dt className={off ? undefined : 'text-muted-foreground'}>{row.label}</dt>
+      <dd
+        className={
+          [row.mono ? 'mono' : '', row.truncate ? 'truncate' : '', row.label === 'Workspaces' && !off ? 'tabular-nums' : ''].filter(Boolean).join(' ') ||
+          undefined
+        }
+      >
+        {row.value}
+      </dd>
+    </>
+  );
+}
+
+const SOURCES = [
+  ['Built-in', 'cursor, kiro, …'],
+  ['Local file', './adapters/x.ts'],
+  ['npm', 'pinned version'],
+] as const;
+
+export function TargetsView({ data }: { data: TargetsData }) {
+  const add = useRef<HTMLDialogElement>(null);
+  const rm = useRef<HTMLDialogElement>(null);
+  const [removing, setRemoving] = useState<TargetCard | null>(null);
+  const [source, setSource] = useState(0);
+  const { cards, matrix } = data;
+  return (
+    <div data-page="targets" className="mx-auto max-w-[1440px] space-y-4">
+      <div className="flex items-end justify-between">
+        <div>
+          <h1 className="text-xl font-semibold">
+            Targets
+            <Tip k="adapter" />
+          </h1>
+          <p className="text-[13px] text-muted-foreground">
+            Adapters render canonical artifacts into each tool&apos;s format. Source of truth: <span className="mono">acc.config.yaml › targets</span>
+          </p>
+          <HintLine t={HINTS['tg.page']} />
+        </div>
+        <div className="flex gap-2">
+          <span className="mono hidden self-center text-xs text-muted-foreground lg:inline">acc target add &lt;id&gt;</span>
+          <button type="button" className="btn btn-p" onClick={() => add.current?.showModal()}>
+            <Icon n="plus" />
+            Add adapter
+          </button>
+        </div>
+      </div>
+
+      <Highlight hover className="rounded-lg bg-accent/30" controlledItems={false}>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {cards.map((card) => (
+            <HighlightItem key={card.id}>
+              <Card
+                card={card}
+                onRemove={(target) => {
+                  setRemoving(target);
+                  rm.current?.showModal();
+                }}
+              />
+            </HighlightItem>
+          ))}
+        </div>
+      </Highlight>
+
+      <section className="card overflow-hidden" aria-labelledby="h-m">
+        <div className="flex items-center justify-between border-b px-4 py-3">
+          <h2 id="h-m" className="text-[15px] font-semibold">
+            Target × Workspace
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Toggle writes <span className="mono">acc.config.yaml</span>. Sync applies it.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
+                <th className="th">Workspace</th>
+                {matrix.columns.map((column) => (
+                  <th key={column.id} className="th text-center">
+                    {column.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="text-center">
+              {matrix.rows.length === 0 ? (
+                <tr>
+                  <td className="td text-left text-muted-foreground" colSpan={matrix.columns.length + 1}>
+                    No repositories yet. Run acc sync in a repo.
+                  </td>
+                </tr>
+              ) : null}
+              {matrix.rows.map((row) => (
+                <tr key={row.id}>
+                  <td className="td mono text-left">
+                    <R>{row.id}</R>
+                  </td>
+                  {row.cells.map((cell, index) => (
+                    <td key={matrix.columns[index]?.id} className="td">
+                      {cell.kind === 'ok' ? (
+                        <span className="chip st-synced">
+                          <Icon n="check" />
+                          ok
+                        </span>
+                      ) : cell.kind === 'drift' ? (
+                        <span className="chip st-drift">
+                          <Icon n="alert" />
+                          {cell.n}
+                        </span>
+                      ) : cell.kind === 'skipped' ? (
+                        <span className="chip st-disabled" title={`${cell.n} files already tracked in git`}>
+                          <Icon n="minus" />
+                          {cell.n} skipped
+                        </span>
+                      ) : (
+                        <span className="chip st-disabled">
+                          <Icon n="minus" />
+                          off
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <dialog ref={add} aria-labelledby="add-t">
+        <form method="dialog">
+          <div className="border-b p-4">
+            <h2 id="add-t" className="text-[15px] font-semibold">
+              Add adapter
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Equivalent to <span className="mono">acc target add</span>
+            </p>
+          </div>
+          <div className="space-y-3 p-4">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Source">
+              {SOURCES.map(([title, sub], index) => (
+                <label
+                  key={title}
+                  className={`cursor-pointer rounded-md border p-2.5 text-[13px] ${source === index ? 'border-primary bg-primary/10' : ''}`.trim()}
+                >
+                  <input type="radio" name="src" checked={source === index} onChange={() => setSource(index)} className="sr-only" />
+                  <b>{title}</b>
+                  <span className="block text-xs text-muted-foreground">{sub}</span>
+                </label>
+              ))}
+            </div>
+            <label className="block text-xs font-medium">
+              Adapter id
+              <input className="inp mono mt-1" defaultValue="copilot" />
+            </label>
+            <label className="block text-xs font-medium">
+              Use
+              <input className="inp mono mt-1" defaultValue="./adapters/copilot.ts" />
+            </label>
+            <div className="flex items-start gap-2 rounded-md border border-drift/30 bg-drift/10 p-2.5 text-xs">
+              <Icon n="alert" className="mt-0.5 text-drift" />
+              <p>Custom adapters run code with your user permissions. Only add adapters from this repo or a pinned package.</p>
+            </div>
+            <label className="flex items-center gap-2 text-[13px]">
+              <input type="checkbox" className="size-4 accent-[var(--primary)]" /> Scaffold skeleton and snapshot test (<span className="mono">--scaffold</span>
+              )
+            </label>
+            <label className="flex items-center gap-2 text-[13px]">
+              <input type="checkbox" className="size-4 accent-[var(--primary)]" /> I understand this runs code (<span className="mono">--yes</span>)
+            </label>
+          </div>
+          <div className="flex items-center gap-2 border-t p-3">
+            <span className="mono text-xs text-muted-foreground">acc target add copilot --scaffold</span>
+            <span className="ml-auto" />
+            <button className="btn" value="cancel">
+              Cancel
+            </button>
+            <button className="btn btn-p" value="ok">
+              Add adapter
+            </button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog ref={rm} aria-labelledby="rm-t">
+        <form method="dialog">
+          <div className="p-4">
+            <h2 id="rm-t" className="text-[15px] font-semibold">
+              Remove {removing?.name ?? ''}?
+            </h2>
+            <p className="mt-2 text-[13px] text-muted-foreground">
+              Removes the target from <span className="mono">acc.config.yaml</span>. With <span className="mono">--clean</span> ACC also deletes the{' '}
+              {removing?.files ?? 0} files it generated in {removing?.workspaces ?? 0} workspace
+              {removing?.workspaces === 1 ? '' : 's'} and removes their <span className="mono">.git/info/exclude</span> lines. Tracked files are never deleted.
+            </p>
+            <label className="mt-3 flex items-center gap-2 text-[13px]">
+              <input type="checkbox" defaultChecked className="size-4 accent-[var(--primary)]" /> Clean generated files (<span className="mono">--clean</span>)
+            </label>
+          </div>
+          <div className="flex items-center gap-2 border-t p-3">
+            <span className="mono text-xs text-muted-foreground">acc target remove {removing?.id ?? ''} --clean</span>
+            <span className="ml-auto" />
+            <button className="btn" value="cancel">
+              Cancel
+            </button>
+            <button className="btn btn-d" value="ok">
+              Remove
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  );
+}

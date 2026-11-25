@@ -1,0 +1,183 @@
+'use client';
+
+import Link from 'next/link';
+import { Fragment, useState } from 'react';
+import { Icon } from '@/components/acc/icon';
+import { useT } from '@/components/acc/i18n';
+import { maskText } from '@/components/acc/redact';
+import { PaletteList } from '@/components/command-palette';
+import { usePrefs } from '@/lib/prefs';
+import type { SearchEntry } from '@/lib/dashboard';
+import type { SearchDoc } from '@/lib/data/system';
+
+const KINDS = { all: 'All', rule: 'Rules', skill: 'Skills', prompt: 'Prompts', agent: 'Agents', workspace: 'Workspaces' } as const;
+type Kind = keyof typeof KINDS;
+
+function Hl({ s, q }: { s: string; q: string }) {
+  if (!q) return <>{s}</>;
+  const parts = s.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig'));
+  return <>{parts.map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : <Fragment key={i}>{part}</Fragment>))}</>;
+}
+
+export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; entries: SearchEntry[]; initialQ: string }) {
+  const t = useT();
+  const [{ redact }] = usePrefs();
+  const [q, setQ] = useState(initialQ);
+  const [kind, setKind] = useState<Kind>('all');
+  const query = q.trim();
+  const match = (r: SearchDoc) => `${r.id} ${r.desc}`.toLowerCase().includes(query.toLowerCase());
+  const count = (k: Kind) => docs.filter((r) => (k === 'all' || r.kind === k) && match(r)).length;
+  const rows = docs.filter((r) => (kind === 'all' || r.kind === kind) && match(r));
+  const show = (r: SearchDoc, s: string) => (redact && r.kind === 'workspace' ? maskText(s) : s);
+
+  function onQuery(value: string) {
+    setQ(value);
+    const next = value.trim();
+    window.history.replaceState(null, '', next ? `/search?q=${encodeURIComponent(next)}` : '/search');
+  }
+
+  return (
+    <div data-page="search" className="mx-auto max-w-[1100px] space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold">Search</h1>
+        <p className="text-[13px] text-muted-foreground">
+          Rules, skills, prompts, agents and workspaces in one list. Shortcut: <span className="kbd">/</span> to focus, <span className="kbd">⌘K</span> for the
+          palette.
+        </p>
+      </div>
+
+      <div className="card space-y-3 p-4">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Icon n="search" className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
+            <input
+              id="q"
+              data-search
+              className="inp h-9 w-full pl-9"
+              value={q}
+              onChange={(e) => onQuery(e.target.value)}
+              aria-label="Search query"
+              autoComplete="off"
+            />
+          </div>
+          <button type="button" className="btn h-9" id="live" onClick={() => document.getElementById('acc-pal-open')?.click()}>
+            <Icon n="command" />
+            Open palette<span className="kbd ml-1">⌘K</span>
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2" id="kinds" role="group" aria-label="Filter by type">
+          {(Object.keys(KINDS) as Kind[]).map((k) => (
+            <button key={k} type="button" className="fc" data-k={k} aria-pressed={k === kind} onClick={() => setKind(k)}>
+              {KINDS[k]}
+              <span className="tabular-nums">{count(k)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>Refine:</span>
+          <label className="inline-flex items-center gap-1.5">
+            Mode
+            <select className="inp h-7 text-xs" aria-label="Mode">
+              <option>any</option>
+              <option>always</option>
+              <option>glob</option>
+              <option>auto</option>
+              <option>manual</option>
+            </select>
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            Scope
+            <select className="inp h-7 text-xs" aria-label="Scope">
+              <option>any</option>
+              <option>workspace</option>
+              <option>user</option>
+            </select>
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            Adapter
+            <select className="inp h-7 text-xs" aria-label="Adapter">
+              <option>any</option>
+              <option>Cursor</option>
+              <option>Kiro</option>
+              <option>AGENTS.md</option>
+            </select>
+          </label>
+          <span className="ml-auto" id="count" aria-live="polite">
+            {rows.length} result{rows.length === 1 ? '' : 's'}
+          </span>
+        </div>
+      </div>
+
+      <section className="card divide-y overflow-hidden" id="results" aria-label="Results">
+        {rows.length ? (
+          rows.map((r) => (
+            <Link
+              key={`${r.kind}:${r.id}`}
+              href={r.href}
+              className="flex items-start gap-3 px-4 py-3 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+            >
+              <span className="mt-0.5 grid size-7 place-items-center rounded-md border bg-muted text-muted-foreground">
+                <Icon n={r.icon} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2">
+                  <b className="mono text-[13px]">
+                    <Hl s={show(r, r.id)} q={query} />
+                  </b>
+                  <span className="tag">{r.kind}</span>
+                </span>
+                <span className="block truncate text-[13px] text-muted-foreground">
+                  <Hl s={show(r, r.desc)} q={query} />
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                {r.tags.map((tag) => (
+                  <span key={tag} className="tag">
+                    {tag}
+                  </span>
+                ))}
+              </span>
+            </Link>
+          ))
+        ) : (
+          <div className="grid place-items-center gap-2 px-4 py-12 text-center">
+            <Icon n="search" className="size-6 text-muted-foreground" />
+            <p className="text-[13px]">No results for “{query}”.</p>
+            <p className="text-xs text-muted-foreground">Try a rule id, a tag or a workspace name.</p>
+          </div>
+        )}
+      </section>
+
+      {/* Palette open state */}
+      <section aria-labelledby="h-pal">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 id="h-pal" className="text-[15px] font-semibold">
+            Command palette, open state
+          </h2>
+          <span className="text-xs text-muted-foreground">
+            What <span className="kbd">⌘K</span> shows on any page. Arrow keys move, Enter opens, Esc closes.
+          </span>
+        </div>
+        <div className="overlay-frame">
+          <div className="panel w-[min(36rem,100%)]" id="pal">
+            <div className="flex items-center gap-2 border-b px-3">
+              <Icon n="search" className="text-muted-foreground" />
+              <input
+                className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                placeholder={t('pal_ph')}
+                defaultValue={initialQ}
+                aria-label={t('search')}
+                autoComplete="off"
+              />
+              <span className="kbd">Esc</span>
+            </div>
+            <div id="acc-pal-list" role="listbox" className="max-h-80 overflow-auto pb-2">
+              <PaletteList entries={entries} query={initialQ} sel={0} />
+            </div>
+            <div className="border-t bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">{t('pal_hint')}</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

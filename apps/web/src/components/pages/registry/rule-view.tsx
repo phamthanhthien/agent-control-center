@@ -1,0 +1,385 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { BackLink } from '@/components/acc/back-link';
+import { CopyButton } from '@/components/acc/confirm';
+import { HintLine } from '@/components/acc/i18n';
+import { Icon } from '@/components/acc/icon';
+import { R } from '@/components/acc/redact';
+import { Tip } from '@/components/acc/tip';
+import type { RuleDetail } from '@/lib/data/registry';
+import { REGISTRY_DICT } from '@/lib/dict/registry';
+import { Markdown, ModeTag } from './parts';
+
+const SEG = [
+  ['cursor', 'Cursor .mdc'],
+  ['kiro', 'Kiro steering'],
+  ['claude', 'Claude'],
+  ['codex', 'Codex'],
+  ['agents', 'AGENTS.md'],
+] as const;
+
+const KEY = 'td mono text-xs text-muted-foreground';
+const MEAN = 'td text-xs text-muted-foreground';
+
+export function RuleView({ detail }: { detail: RuleDetail }) {
+  const { rule } = detail;
+  const [k, setK] = useState<(typeof SEG)[number][0]>('cursor');
+  const out = rule.outputs[k];
+  return (
+    <div data-page="rule" className="mx-auto max-w-[1440px] space-y-4">
+      <section className="card p-5" aria-labelledby="h-rule">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-2">
+            <BackLink />
+            <h1 id="h-rule" className="text-xl font-semibold">
+              {rule.title}
+            </h1>
+            <p className="mono flex items-center gap-1.5 text-xs text-muted-foreground">
+              {rule.path}
+              <CopyButton text={rule.path} />
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <ModeTag mode={rule.activation} />
+              <Tip k="scope" className="tag">
+                scope: {rule.scope}
+              </Tip>
+              <span className="tag">layer: —</span>
+              <Tip k="rulesver" className="tag mono">
+                since {rule.since ?? '—'}
+              </Tip>
+              <Tip k="rulesver" className="tag mono">
+                v{detail.rulesVersion}
+              </Tip>
+              <span className="chip st-synced">
+                <Icon n="check" />
+                Frontmatter valid
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                className="btn"
+                disabled
+                aria-disabled="true"
+                title="Coming later: rule authoring in the UI. Phase 1 is read-only; edit the file in registry/rules/."
+              >
+                <Icon n="file" />
+                Edit rule<span className="tag ml-1">Coming later</span>
+              </button>
+              <a className="btn" href={rule.editorUrl}>
+                <Icon n="ext" />
+                Open in editor
+              </a>
+            </div>
+            <p className="max-w-xs text-right text-xs text-muted-foreground">
+              Rules live in git under <span className="mono">registry/</span>. Edit the file, commit, then release a new{' '}
+              <span className="mono">rules@x.y.z</span>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-4 xl:grid-cols-3">
+        <div className="space-y-4 xl:col-span-2">
+          <section className="card overflow-hidden" aria-labelledby="h-fm">
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+              <div>
+                <h2 id="h-fm" className="text-[15px] font-semibold">
+                  Frontmatter
+                </h2>
+                <HintLine t={REGISTRY_DICT['rl.fm']} />
+              </div>
+              <span className="text-xs text-muted-foreground">
+                Validated with the <span className="mono">@acc/core</span> schema
+              </span>
+            </div>
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <th className="th w-40">Key</th>
+                  <th className="th">Value</th>
+                  <th className="th">Meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className={KEY}>id</td>
+                  <td className="td mono">{rule.id}</td>
+                  <td className={MEAN}>Stable id, used in overrides and MCP</td>
+                </tr>
+                <tr>
+                  <td className={KEY}>mode</td>
+                  <td className="td">
+                    <ModeTag mode={rule.activation} />
+                  </td>
+                  <td className={MEAN}>
+                    always / glob / auto / manual
+                    <Tip k="rulemode" />
+                  </td>
+                </tr>
+                <tr>
+                  <td className={KEY}>globs</td>
+                  <td className="td mono text-xs">{rule.globs.join(', ') || '—'}</td>
+                  <td className={MEAN}>Files that trigger the rule (mode glob)</td>
+                </tr>
+                <tr>
+                  <td className={KEY}>scope</td>
+                  <td className="td">
+                    <span className="inline-flex items-center gap-1">
+                      <Icon n="folder" />
+                      {rule.scope}
+                    </span>
+                  </td>
+                  <td className={MEAN}>
+                    workspace or user
+                    <Tip k="scope" />
+                  </td>
+                </tr>
+                <tr>
+                  <td className={KEY}>layer</td>
+                  <td className="td">—</td>
+                  <td className={MEAN}>Lower layers cannot override locked rules above them</td>
+                </tr>
+                <tr>
+                  <td className={KEY}>critical</td>
+                  <td className="td">{String(rule.critical)}</td>
+                  <td className={MEAN}>
+                    true writes the file even in hybrid mode
+                    <Tip k="flag_critical" />
+                  </td>
+                </tr>
+                <tr>
+                  <td className={KEY}>locked</td>
+                  <td className="td">{String(rule.locked)}</td>
+                  <td className={MEAN}>
+                    true blocks overrides by lower layers
+                    <Tip k="flag_locked" />
+                  </td>
+                </tr>
+                <tr>
+                  <td className={KEY}>version</td>
+                  <td className="td mono">
+                    {detail.rulesVersion} <span className="text-xs text-muted-foreground">(since {rule.since ?? '—'})</span>
+                  </td>
+                  <td className={MEAN}>Rule set release that last changed it</td>
+                </tr>
+                <tr>
+                  <td className={KEY}>owner</td>
+                  <td className="td">{rule.owner ?? '—'}</td>
+                  <td className={MEAN}>Who maintains it</td>
+                </tr>
+                <tr>
+                  <td className={KEY}>tags</td>
+                  <td className="td">
+                    <span className="inline-flex gap-1">
+                      {rule.tags.length
+                        ? rule.tags.map((t) => (
+                            <span key={t} className="tag">
+                              {t}
+                            </span>
+                          ))
+                        : '—'}
+                    </span>
+                  </td>
+                  <td className={MEAN}>Filters in the library</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section className="card" aria-labelledby="h-body">
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+              <div>
+                <h2 id="h-body" className="text-[15px] font-semibold">
+                  Body
+                </h2>
+                <HintLine t={REGISTRY_DICT['rl.body']} />
+              </div>
+              <span className="tag">Rendered markdown</span>
+            </div>
+            <Markdown html={rule.bodyHtml} className="max-w-[72ch] space-y-3 p-5 text-sm leading-6" />
+          </section>
+
+          <section className="card overflow-hidden" aria-labelledby="h-out">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+              <div>
+                <h2 id="h-out" className="text-[15px] font-semibold">
+                  Rendered output per adapter
+                </h2>
+                <HintLine t={REGISTRY_DICT['rl.out']} />
+              </div>
+              <div className="seg" role="tablist" aria-label="Adapter">
+                {SEG.map(([id, label]) => (
+                  <button
+                    key={id}
+                    role="tab"
+                    aria-selected={k === id}
+                    onClick={() => setK(id)}
+                    onKeyDown={(e) => {
+                      const i = SEG.findIndex((s) => s[0] === k);
+                      if (e.key === 'ArrowRight') setK(SEG[(i + 1) % SEG.length]?.[0] ?? k);
+                      if (e.key === 'ArrowLeft') setK(SEG[(i + SEG.length - 1) % SEG.length]?.[0] ?? k);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2">
+              <Icon n="file" className="text-muted-foreground" />
+              <span className="mono text-xs">{out.path}</span>
+              <span className="ml-auto text-xs text-muted-foreground">{out.note}</span>
+            </div>
+            <pre className="mono overflow-x-auto p-4 text-[12.5px] leading-5" tabIndex={0}>
+              {out.content}
+            </pre>
+          </section>
+        </div>
+
+        <div className="space-y-4">
+          <section className="card overflow-hidden" aria-labelledby="h-ap">
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+              <div>
+                <h2 id="h-ap" className="text-[15px] font-semibold">
+                  Where it applies
+                </h2>
+                <HintLine t={REGISTRY_DICT['rl.ap']} />
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {detail.receiving} of {detail.workspaces.length} workspaces
+              </span>
+            </div>
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <th className="th">Workspace</th>
+                  <th className="th">
+                    Delivered
+                    <Tip k="via" />
+                  </th>
+                  <th className="th">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.workspaces.map((w) => (
+                  <tr key={w.id} className={w.via ? 'hover:bg-accent/50' : 'opacity-80'}>
+                    <td className="td">
+                      <Link href={`/workspaces/${w.id}`} className="mono hover:underline">
+                        <R kind="repo">{w.id}</R>
+                      </Link>
+                    </td>
+                    <td className={w.via ? 'td' : 'td text-xs text-muted-foreground'}>
+                      {w.via ? (
+                        <Tip k={`via_${w.via}`} className="tag">
+                          <Icon n={w.via === 'file' ? 'file' : 'server'} className="size-3" />
+                          {w.via}
+                        </Tip>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="td">
+                      {w.status === 'drift' ? (
+                        <Tip k="st_drift" className="chip st-drift">
+                          <Icon n="alert" />
+                          Drift
+                        </Tip>
+                      ) : w.status === 'synced' ? (
+                        <Tip k="st_synced" className="chip st-synced">
+                          <Icon n="check" />
+                          Synced
+                        </Tip>
+                      ) : w.status === 'error' ? (
+                        <Tip k="st_error" className="chip st-error">
+                          <Icon n="x" />
+                          Error
+                        </Tip>
+                      ) : (
+                        <Tip k="st_disabled" className="chip st-disabled">
+                          <Icon n="minus" />
+                          Not synced
+                        </Tip>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {detail.workspaces.length === 0 ? (
+                  <tr>
+                    <td className="td text-xs text-muted-foreground" colSpan={3}>
+                      No workspaces registered yet.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+            <p className="border-t px-4 py-2 text-xs text-muted-foreground">
+              Delivery is <span className="mono">file</span> because the rule has globs; <span className="mono">auto</span> and{' '}
+              <span className="mono">manual</span> rules go through MCP in hybrid mode.
+            </p>
+          </section>
+
+          <section className="card" aria-labelledby="h-lint">
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+              <div>
+                <h2 id="h-lint" className="text-[15px] font-semibold">
+                  Checks
+                </h2>
+                <HintLine t={REGISTRY_DICT['rl.lint']} />
+              </div>
+              <span className="mono text-xs text-muted-foreground">acc lint</span>
+            </div>
+            <ul className="divide-y text-[13px]">
+              {detail.checks.map((c, i) => (
+                <li key={i} className="flex items-center gap-2 px-4 py-2">
+                  <Icon n={c.ok ? 'check' : 'minus'} className={c.ok ? 'text-synced' : 'text-disabled'} />
+                  {c.text}
+                  {c.mono ? (
+                    <span className="mono">
+                      <R kind="repo">{c.mono}</R>
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="card" aria-labelledby="h-hist">
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+              <div>
+                <h2 id="h-hist" className="text-[15px] font-semibold">
+                  History
+                </h2>
+                <HintLine t={REGISTRY_DICT['rl.hist']} />
+              </div>
+              <Link href="/versions" className="shrink-0 text-xs text-primary hover:underline">
+                All releases
+              </Link>
+            </div>
+            <ol className="divide-y text-[13px]">
+              {detail.history.map((h, i) => (
+                <li key={h.hash} className="px-4 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className={`tag mono${i === 0 ? 'text-foreground' : ''}`}>{h.hash}</span>
+                    <span className="text-xs text-muted-foreground">{h.ago}</span>
+                    {h.added !== null ? (
+                      <span className="mono ml-auto text-xs">
+                        <span className="text-diff-add">+{h.added}</span>
+                        {h.removed ? <span className="text-diff-del"> −{h.removed}</span> : null}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">{h.subject}</p>
+                </li>
+              ))}
+              {detail.history.length === 0 ? <li className="px-4 py-2.5 text-xs text-muted-foreground">No commits yet for this file.</li> : null}
+            </ol>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

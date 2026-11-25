@@ -1,0 +1,20 @@
+import { Suspense } from 'react';
+import { connection } from 'next/server';
+import { ListFallback } from '@/components/page-fallback';
+import { SearchView } from '@/components/pages/system/search-view';
+import { readSearchData } from '@/lib/data/system';
+
+export default function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  return (
+    <Suspense fallback={<ListFallback />}>
+      <SearchContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function SearchContent({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  await connection();
+  const { q } = await searchParams;
+  const { docs, entries } = await readSearchData();
+  return <SearchView docs={docs} entries={entries} initialQ={q ?? ''} />;
+}

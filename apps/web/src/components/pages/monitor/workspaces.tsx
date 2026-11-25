@@ -1,0 +1,474 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useMemo, useState } from 'react';
+import { Icon } from '@/components/acc/icon';
+import { Tip } from '@/components/acc/tip';
+import { Confirm } from '@/components/acc/confirm';
+import { HintLine, L } from '@/components/acc/i18n';
+import { R } from '@/components/acc/redact';
+import { useHash } from '@/components/shell';
+import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
+import { M } from '@/lib/dict/monitor';
+import type { MonitorData, MRepo } from '@/lib/data/monitor';
+import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, deliveryLabel, modeLabel, useM } from './common';
+
+const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
+
+export function WorkspacesView({ data }: { data: MonitorData }) {
+  const hash = useHash();
+  const tab = hash === '#drift' ? 'drift' : 'repos';
+  const open = data.drift.filter((d) => !d.resolvedAt);
+  const go = (p: 'repos' | 'drift', focus: boolean) => {
+    history.replaceState(null, '', p === 'drift' ? '#drift' : location.pathname + location.search);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    if (focus) requestAnimationFrame(() => document.getElementById(`tab-${p}`)?.focus());
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    const order = ['repos', 'drift'] as const;
+    const i = order.indexOf(tab);
+    const n = e.key === 'ArrowRight' ? (i + 1) % 2 : e.key === 'ArrowLeft' ? (i + 1) % 2 : e.key === 'Home' ? 0 : e.key === 'End' ? 1 : -1;
+    if (n < 0) return;
+    e.preventDefault();
+    go(order[n]!, true);
+  };
+  return (
+    <div data-page="workspaces" className="mx-auto max-w-[1440px] space-y-4">
+      <div className="flex items-end justify-between">
+        <div>
+          <L t={M['ws.h1']!} as="h1" className="text-xl font-semibold" />
+          <p className="text-[13px] text-muted-foreground">
+            <L t={M['ws.sub']!} /> <span className="mono text-xs">sync_runs · generated_files · drift_events</span>
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="seg" role="tablist" id="tabs" aria-label="Workspaces views" onKeyDown={onKey}>
+            <button
+              type="button"
+              role="tab"
+              id="tab-repos"
+              aria-controls="p-repos"
+              aria-selected={tab === 'repos'}
+              tabIndex={tab === 'repos' ? 0 : -1}
+              onClick={() => go('repos', false)}
+            >
+              <L t={M['ws.tab.repos']!} /> <span className="text-muted-foreground tabular-nums">{data.repos.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-drift"
+              aria-controls="p-drift"
+              aria-selected={tab === 'drift'}
+              tabIndex={tab === 'drift' ? 0 : -1}
+              onClick={() => go('drift', false)}
+            >
+              <L t={M['ws.drift']!} /> <span className="chip st-drift ml-1 py-0">{open.length}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <section id="p-repos" role="tabpanel" className={`space-y-4${tab === 'repos' ? '' : 'hidden'}`} aria-labelledby="tab-repos" tabIndex={0}>
+        <ReposPanel data={data} />
+        <L t={M['ws.foot']!} as="p" className="text-xs text-muted-foreground" />
+      </section>
+      <section id="p-drift" role="tabpanel" className={tab === 'drift' ? '' : 'hidden'} aria-labelledby="tab-drift" tabIndex={0}>
+        <DriftPanel data={data} />
+      </section>
+    </div>
+  );
+}
+
+function AdapterIcons({ r }: { r: MRepo }) {
+  const m = useM();
+  const on = ADAPTERS.filter((a) => r.adapters.includes(a.id));
+  const off = ADAPTERS.filter((a) => !r.adapters.includes(a.id));
+  const names = (list: readonly { name: string }[]) => (list.length ? list.map((a) => a.name).join(', ') : m('ws.none'));
+  const tip = `${m('ws.on')}: ${names(on)}. ${m('ws.off')}: ${names(off)}.`;
+  return (
+    <Tip raw={tip} className="inline-flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1" aria-hidden="true">
+        {ADAPTERS.map((a) => (
+          <span
+            key={a.id}
+            className={`grid size-5 place-items-center rounded-md text-[10px] font-semibold ${r.adapters.includes(a.id) ? ADAPTER_BADGE[a.chart] : 'border border-dashed text-muted-foreground/50'}`}
+          >
+            {a.letter}
+          </span>
+        ))}
+      </span>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        <b className="font-medium text-foreground">{on.length}</b>/{ADAPTERS.length}
+        <span className="sr-only"> {tip}</span>
+      </span>
+    </Tip>
+  );
+}
+
+function ReposPanel({ data }: { data: MonitorData }) {
+  const m = useM();
+  const router = useRouter();
+  const [q, setQ] = useState('');
+  const [f, setF] = useState<'all' | 'drift' | 'synced' | 'disabled'>('all');
+  const [ad, setAd] = useState('all');
+  const [sort, setSort] = useState<'drift' | 'name' | 'sync'>('drift');
+  const age = (r: MRepo) => (r.lastSyncAt ? data.nowMs - new Date(r.lastSyncAt).getTime() : 1e15);
+  const list = useMemo(() => {
+    const match = (r: MRepo) => {
+      if (f !== 'all' && r.status !== f) return false;
+      if (ad !== 'all' && !r.adapters.includes(ad)) return false;
+      return !q || `${r.id} ${r.displayPath} ${r.lastMachine ?? ''}`.toLowerCase().includes(q);
+    };
+    return data.repos.filter(match).sort((a, b) => {
+      if (sort === 'name') return a.id < b.id ? -1 : 1;
+      if (sort === 'sync') return age(a) - age(b) || (a.id < b.id ? -1 : 1);
+      return RANK[a.status] - RANK[b.status] || b.drift - a.drift || (a.id < b.id ? -1 : 1);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, q, f, ad, sort]);
+  const chips = [
+    ['all', data.repos.length],
+    ['drift', data.repos.filter((r) => r.status === 'drift').length],
+    ['synced', data.repos.filter((r) => r.status === 'synced').length],
+    ['disabled', data.repos.filter((r) => r.status === 'disabled').length],
+  ] as const;
+  return (
+    <div className="card overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3">
+        <div>
+          <L t={M['ws.all']!} as="h2" className="text-[15px] font-semibold" />
+          <HintLine t={M['hint.ws.all']!} />
+        </div>
+        <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+          {m('ws.count', { n: list.length, m: data.repos.length })}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5">
+        <label className="sr-only" htmlFor="q">
+          {m('ws.search')}
+        </label>
+        <input
+          id="q"
+          type="search"
+          className="fld w-64"
+          placeholder={m('ws.search.ph')}
+          autoComplete="off"
+          value={q}
+          onChange={(e) => setQ(e.target.value.trim().toLowerCase())}
+        />
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Status filter">
+          {chips.map(([k, n]) => (
+            <button
+              key={k}
+              type="button"
+              className="btn h-8 aria-pressed:border-transparent aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              aria-pressed={f === k}
+              onClick={() => setF(k)}
+            >
+              {m(`ws.f.${k}`)} <span className="tabular-nums opacity-70">{n}</span>
+            </button>
+          ))}
+        </div>
+        <label className="sr-only" htmlFor="fad">
+          {m('ws.adapter')}
+        </label>
+        <select id="fad" className="fld" value={ad} onChange={(e) => setAd(e.target.value)}>
+          <option value="all">{m('ws.ad.all')}</option>
+          {ADAPTERS.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        <span className="ml-auto"></span>
+        <label className="text-xs text-muted-foreground" htmlFor="sort">
+          {m('ws.sort')}
+        </label>
+        <select id="sort" className="fld" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="drift">{m('ws.sort.drift')}</option>
+          <option value="name">{m('ws.sort.name')}</option>
+          <option value="sync">{m('ws.sort.sync')}</option>
+        </select>
+      </div>
+      <div className={`overflow-x-auto${list.length ? '' : 'hidden'}`}>
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              <th className="th">{m('ws.c.status')}</th>
+              <th className="th">{m('ws.c.repo')}</th>
+              <th className="th">
+                <span>{m('ws.c.adapters')}</span>
+                <Tip k="adapters_count" />
+              </th>
+              <th className="th">
+                <span>{m('ws.c.content')}</span>
+                <Tip k="content" />
+              </th>
+              <th className="th">
+                Delivery
+                <Tip k="delivery" />
+              </th>
+              <th className="th">
+                <span>{m('ws.c.rules')}</span>
+                <Tip k="rulesver" />
+              </th>
+              <th className="th">
+                <span>{m('ws.c.last')}</span>
+                <Tip k="last_sync" /> · <span>{m('ws.c.machine')}</span>
+                <Tip k="machine" />
+              </th>
+              <th className="th">
+                <span className="sr-only">{m('ws.c.action')}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((r) => {
+              const mode = modeLabel(r.contentMode);
+              const dl = deliveryLabel(r.delivery);
+              return (
+                <tr
+                  key={r.id}
+                  className="cursor-pointer hover:bg-accent/50"
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest('a,button,[data-tip],[data-tip-raw],.tip-i,.tip-t')) return;
+                    router.push(`/workspaces/${encodeURIComponent(r.id)}`);
+                  }}
+                >
+                  <td className="td py-2">
+                    <StatusChip status={r.status} drift={r.drift} />
+                  </td>
+                  <td className="td py-2">
+                    <Link
+                      href={`/workspaces/${encodeURIComponent(r.id)}`}
+                      className="mono font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      <R>{r.id}</R>
+                    </Link>
+                    <p className={`mono text-xs ${r.pathMissing ? 'text-error' : 'text-muted-foreground'}`}>
+                      {r.pathMissing ? m('ws.nopath') : <R>{r.displayPath}</R>}
+                    </p>
+                  </td>
+                  <td className="td py-2">
+                    <AdapterIcons r={r} />
+                  </td>
+                  <td className="td mono py-2">
+                    <Tip k={MODE_TIP[mode] ?? 'content'}>{mode}</Tip>
+                  </td>
+                  <td className="td py-2 text-xs">
+                    <Tip k={`delivery_${dl === 'committed' ? 'committed' : 'local'}`}>{dl}</Tip>
+                  </td>
+                  <td className="td mono py-2">{r.rulesVersion ?? '—'}</td>
+                  <td className="td py-2 text-xs">
+                    <Ago iso={r.lastSyncAt} nowMs={data.nowMs} />
+                    <p className="mono text-muted-foreground">{r.lastMachine ? <R kind="machine">{r.lastMachine}</R> : '—'}</p>
+                  </td>
+                  <td className="td py-2 text-right">
+                    {r.status === 'running' ? (
+                      <button type="button" className="btn" disabled aria-disabled="true">
+                        <Icon n="loader" className="animate-spin" />
+                        {m('ws.syncing')}
+                      </button>
+                    ) : (
+                      <Confirm
+                        k="syncRepo"
+                        repo={r.id}
+                        action={syncWorkspace.bind(null, r.id)}
+                        trigger={
+                          <button type="button" className="btn" aria-label={m('ws.syncrepo', { r: r.id })}>
+                            <Icon n="refresh" />
+                            {r.status === 'error' ? m('ws.retry') : m('ws.sync')}
+                          </button>
+                        }
+                      />
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className={`px-4 py-12 text-center${list.length ? 'hidden' : ''}`}>
+        <Icon n="search" className="mx-auto size-8 text-muted-foreground" />
+        <p className="mt-2 text-sm font-medium">{m('ws.empty')}</p>
+        <p className="text-xs text-muted-foreground">{m('ws.empty.h')}</p>
+        <button
+          type="button"
+          className="btn mt-3"
+          onClick={() => {
+            setQ('');
+            setF('all');
+            setAd('all');
+          }}
+        >
+          {m('ws.clear')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function DriftPanel({ data }: { data: MonitorData }) {
+  const m = useM();
+  const open = data.drift.filter((d) => !d.resolvedAt);
+  const [sel, setSel] = useState(0);
+  const [view, setView] = useState<'unified' | 'split'>('unified');
+  const cur = open[Math.min(sel, Math.max(open.length - 1, 0))];
+  const ids = [...new Set(open.map((d) => d.workspaceId))];
+  const restoreAll = async () => {
+    let last = { ok: true, message: '' };
+    for (const id of ids) {
+      last = await restoreWorkspace(id);
+      if (!last.ok) return last;
+    }
+    return last;
+  };
+  const flagText = (d: (typeof open)[number]) => (d.flag === 'critical' ? <Tip k="flag_critical">critical</Tip> : m(`ov.flag.${d.flag}`));
+  return (
+    <div className="grid gap-4 xl:grid-cols-[340px_1fr]">
+      <div className="card overflow-hidden">
+        <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
+          <div>
+            <L t={M['ws.df']!} as="h2" className="text-[15px] font-semibold" />
+            <HintLine t={M['hint.ws.df']!} />
+          </div>
+          <Tip k="st_drift" className="chip st-drift">
+            <Icon n="alert" />
+            {m('ov.open', { n: open.length })}
+          </Tip>
+        </div>
+        {open.length ? (
+          <ul className="divide-y text-[13px]" role="listbox" aria-label={m('ws.df')}>
+            {open.map((d, i) => (
+              <li
+                key={d.id}
+                role="option"
+                aria-selected={i === sel}
+                onClick={() => setSel(i)}
+                className={`cursor-pointer border-l-2 px-4 py-2.5 ${i === sel ? 'border-primary bg-accent/60' : 'border-transparent hover:bg-accent/40'}`}
+              >
+                <p className="mono truncate">{d.path}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  <Link href={`/workspaces/${encodeURIComponent(d.workspaceId)}`} className="mono hover:underline">
+                    <R>{d.workspaceId}</R>
+                  </Link>{' '}
+                  · {flagText(d)} · <span className="mono">{d.detectedBy}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="px-4 py-12 text-center">
+            <Icon n="check" className="mx-auto size-8 text-synced" />
+            <p className="mt-2 text-sm font-medium">{m('ws.df.none')}</p>
+            <p className="text-xs text-muted-foreground">{m('ws.df.none.h')}</p>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-2 border-t bg-muted/40 px-4 py-2.5">
+          <span className="mono text-xs text-muted-foreground">acc restore --all</span>
+          {open.length ? (
+            <Confirm
+              k="restore"
+              repo={ids[0]}
+              cli="acc restore --all"
+              action={restoreAll}
+              trigger={
+                <button type="button" className="btn">
+                  <Icon n="refresh" />
+                  Restore all {open.length}
+                </button>
+              }
+            />
+          ) : (
+            <button type="button" className="btn" disabled aria-disabled="true">
+              <Icon n="refresh" />
+              Restore all 0
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="card min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="mono truncate text-[13px] font-medium">{cur?.path ?? '—'}</p>
+            {cur ? (
+              <p className="text-xs text-muted-foreground">
+                <Tip k="hash_expected">expected</Tip> <span className="mono">{cur.expected.slice(0, 7)}</span> (rules@{data.rulesVersion ?? '—'}) ·{' '}
+                <Tip k="hash_actual">actual</Tip> <span className="mono">{(cur.actual ?? '—').slice(0, 7)}</span> · detected by{' '}
+                {cur.detectedBy === 'hook' ? <Tip k="hook_sessionStart">sessionStart</Tip> : <span className="mono">{cur.detectedBy}</span>} hook · machine{' '}
+                <span className="mono">
+                  <R kind="machine">{cur.machineId}</R>
+                </span>{' '}
+                ·{' '}
+                <Link href={`/workspaces/${encodeURIComponent(cur.workspaceId)}`} className="mono hover:underline">
+                  <R>{cur.workspaceId}</R>
+                </Link>
+              </p>
+            ) : null}
+          </div>
+          <div className="seg" role="tablist">
+            <button type="button" role="tab" aria-selected={view === 'unified'} onClick={() => setView('unified')}>
+              Unified
+            </button>
+            <button type="button" role="tab" aria-selected={view === 'split'} onClick={() => setView('split')}>
+              Split
+            </button>
+          </div>
+        </div>
+        <div className="flex items-start gap-2 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+          <Icon n="lock" className="mt-0.5 text-primary" />
+          <p>
+            Critical/bootstrap files are restored automatically on the next session start. Local edits are not sent to the source; to keep a change, open a PR
+            against <span className="mono">registry/bootstrap/</span>.
+          </p>
+        </div>
+        <div className="overflow-x-auto py-2" role="region" aria-label="Diff: expected versus actual" tabIndex={0}>
+          <div className="dl text-muted-foreground">
+            <span className="n"></span>
+            <span className="g"></span>
+            <span className="t">{m('ws.nodiff')}</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3">
+          <span className="mono text-xs text-muted-foreground">
+            {cur ? `acc sync ${cur.workspaceId} --force${cur.targetId ? ` --target ${cur.targetId}` : ''}` : 'acc sync --force'}
+          </span>
+          <span className="ml-auto"></span>
+          <button type="button" className="btn" disabled aria-disabled="true" title={m('ws.nodiff')}>
+            <Icon n="copy" />
+            Copy diff
+          </button>
+          <button type="button" className="btn" disabled aria-disabled="true" title="Opening a file from the dashboard is not available yet">
+            <Icon n="file" />
+            Open file
+          </button>
+          <button type="button" className="btn" disabled aria-disabled="true" title="Soon: open a PR against registry/ from a local edit">
+            <Icon n="ext" />
+            Contribute as PR<span className="tag ml-1">soon</span>
+          </button>
+          {cur ? (
+            <Confirm
+              k="restore"
+              repo={cur.workspaceId}
+              action={restoreWorkspace.bind(null, cur.workspaceId)}
+              trigger={
+                <button type="button" className="btn btn-p">
+                  <Icon n="refresh" />
+                  Restore from source
+                </button>
+              }
+            />
+          ) : (
+            <button type="button" className="btn btn-p" disabled aria-disabled="true">
+              <Icon n="refresh" />
+              Restore from source
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
