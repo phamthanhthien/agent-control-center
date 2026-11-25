@@ -1,0 +1,48 @@
+# Example configuration for Agent Control Center.
+# Scaffold only: the CLI does not load this file yet.
+# Paths use content/ (spec §4.1). Defaults from spec §10.1 plus the
+# temporary decisions in spec §17 are included.
+
+schemaVersion: 1
+rulesVersion: 1.3.0
+owner: me
+source: { type: local, path: . }
+
+defaults: { delivery: local, scope: workspace, contentMode: hybrid } # contentMode: files | hybrid | mcp-only
+
+targets:
+  - { id: cursor, use: builtin:cursor, enabled: true }
+  - { id: kiro, use: builtin:kiro, enabled: true }
+  - { id: agents-md, use: builtin:agents-md, enabled: true, options: { mode: overview } }
+  - { id: claude-code, use: builtin:claude-code, enabled: false }
+  - { id: codex, use: builtin:codex, enabled: false }
+
+speckit:
+  version: "1.x" # pin a concrete version when installed
+  specsDelivery: local # T1
+  preset:
+    path: content/speckit/preset
+    priority: 10
+    constitutionSync: true
+    constitution: shared # T4
+    allowRepoOverride: true
+  extensions:
+    - { path: content/speckit/extensions/security-review }
+  kiroSpecs: keep # T5
+
+profiles:
+  fe-nextjs:
+    include: { tags: [base, react, nextjs, ts, graphql, tanstack, tailwind, shadcn, security] }
+    skills: [workflow-plan, workflow-implement, workflow-review, workflow-finalize]
+    mcp: [chrome-devtools, playwright, figma, codegraph]
+    speckit: true
+
+workspaces:
+  - { id: example-repo, profile: fe-nextjs }
+  - { id: example-repo, profile: fe-nextjs }
+  - { id: example-repo, profile: fe-nextjs, delivery: local }
+  - { id: example-repo, profile: fe-nextjs }
+  - { id: example-repo, profile: fe-nextjs }
+
+sync:
+  trackedFiles: skip # T2 (skip | adopt)

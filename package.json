@@ -1,0 +1,24 @@
+{
+  "name": "agent-control-center",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Agent Control Center (ACC) — rules-as-code monorepo scaffold",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=22.13.0",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck"
+  },
+  "devDependencies": {
+    "@acc/cli": "workspace:*",
+    "@acc/config": "workspace:*",
+    "prettier": "catalog:",
+    "turbo": "^2.11.13"
+  },
+  "prettier": "@acc/config/prettier"
+}
