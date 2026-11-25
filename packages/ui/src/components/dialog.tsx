@@ -4,7 +4,7 @@ import * as React from 'react';
 import { Dialog as DialogPrimitive } from '@animate-ui/react/primitives/base-ui/dialog';
 import { cn } from 'cn';
 
-import { Button } from '@/components/ui/button';
+import { Button } from './button';
 import { XIcon } from 'lucide-react';
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
@@ -24,13 +24,7 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
 }
 
 function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) {
-  return (
-    <DialogPrimitive.Backdrop
-      data-slot="dialog-overlay"
-      className={cn('fixed inset-0 isolate z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs', className)}
-      {...props}
-    />
-  );
+  return <DialogPrimitive.Backdrop data-slot="dialog-overlay" className={cn('fixed inset-0 isolate z-50 bg-black/50', className)} {...props} />;
 }
 
 function DialogContent({

@@ -1,12 +1,12 @@
 import type { CSSProperties, HTMLAttributes } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '@acc/ui/lib/utils';
 
 export function Skel({ className, style, ...props }: { className?: string; style?: CSSProperties } & HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('skel', className)} style={style} {...props} />;
 }
 
 export function SearchTriggerFallback() {
-  return <Skel className="h-8 w-64 rounded-md" aria-hidden />;
+  return <Skel className="mx-auto h-8 w-full max-w-sm rounded-md" aria-hidden />;
 }
 
 export function CardGridFallback({ count = 3 }: { count?: number }) {

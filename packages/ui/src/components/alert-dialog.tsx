@@ -4,7 +4,7 @@ import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from '@animate-ui/react/primitives/base-ui/alert-dialog';
 import { cn } from 'cn';
 
-import { Button } from '@/components/ui/button';
+import { Button } from './button';
 
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
@@ -19,13 +19,7 @@ function AlertDialogPortal({ ...props }: AlertDialogPrimitive.Portal.Props) {
 }
 
 function AlertDialogOverlay({ className, ...props }: AlertDialogPrimitive.Backdrop.Props) {
-  return (
-    <AlertDialogPrimitive.Backdrop
-      data-slot="alert-dialog-overlay"
-      className={cn('fixed inset-0 isolate z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs', className)}
-      {...props}
-    />
-  );
+  return <AlertDialogPrimitive.Backdrop data-slot="alert-dialog-overlay" className={cn('fixed inset-0 isolate z-50 bg-black/50', className)} {...props} />;
 }
 
 function AlertDialogContent({

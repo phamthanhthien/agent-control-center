@@ -10,6 +10,14 @@
       "source": "./src/index.tsx",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./components/*": {
+      "types": "./src/components/*.tsx",
+      "default": "./src/components/*.tsx"
+    },
+    "./lib/*": {
+      "types": "./src/lib/*.ts",
+      "default": "./src/lib/*.ts"
     }
   },
   "files": [
@@ -33,5 +41,14 @@
     "@types/react-dom": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
+  },
+  "dependencies": {
+    "@animate-ui/react": "^2.4.6",
+    "@base-ui/react": "^1.9.0",
+    "class-variance-authority": "^0.7.1",
+    "cmdk": "^1.1.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.79.0",
+    "motion": "^14.14.0"
   }
 }
