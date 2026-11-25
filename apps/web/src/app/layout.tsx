@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from 'next/font/google';
 import { Suspense } from 'react';
 import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { Shell } from '@/components/shell';
+import { searchEntries } from '@/lib/dashboard';
 import './globals.css';
 
 const geistSans = Geist({
@@ -22,7 +23,8 @@ export const metadata: Metadata = {
   description: 'Local dashboard for rules sync, drift and machines.',
 };
 
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+export default async function RootLayout({ children }: LayoutProps<'/'>) {
+  const entries = await searchEntries();
   return (
     <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <head>
@@ -31,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       <body className="min-h-svh bg-background text-foreground">
         <AnimateUIProvider tempo={1}>
           <Suspense>
-            <Shell>{children}</Shell>
+            <Shell entries={entries}>{children}</Shell>
           </Suspense>
         </AnimateUIProvider>
       </body>

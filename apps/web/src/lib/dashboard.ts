@@ -1,8 +1,15 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { eq } from 'drizzle-orm';
 import { closeDatabase, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+
+export interface SearchEntry {
+  id: string;
+  label: string;
+  href: string;
+  group: 'Navigate' | 'Repos' | 'Rules';
+}
 
 export interface RepoRow {
   id: string;
@@ -43,6 +50,45 @@ export async function readDashboard(): Promise<DashboardData> {
     repos,
     runs: runs.map((run) => ({ id: run.id, workspaceId: run.workspaceId, result: run.result, finishedAt: run.finishedAt })),
   };
+}
+
+export async function searchEntries(): Promise<SearchEntry[]> {
+  const data = await readDashboard();
+  const nav: SearchEntry[] = [
+    { id: 'overview', label: 'Overview', href: '/', group: 'Navigate' },
+    { id: 'workspaces', label: 'Workspaces', href: '/workspaces', group: 'Navigate' },
+    { id: 'drift', label: 'Workspaces › Drift', href: '/workspaces?tab=drift', group: 'Navigate' },
+    { id: 'machines', label: 'Machines', href: '/machines', group: 'Navigate' },
+    { id: 'activity', label: 'Activity', href: '/activity', group: 'Navigate' },
+  ];
+  const repos = data.repos.map((repo) => ({ id: repo.id, label: repo.id, href: `/workspaces/${repo.id}`, group: 'Repos' as const }));
+  let rules: SearchEntry[] = [];
+  try {
+    rules = listRules(process.cwd()).map((rule) => ({ id: rule.id, label: rule.title, href: `/registry#${rule.id}`, group: 'Rules' as const }));
+  } catch {
+    rules = [];
+  }
+  return [...nav, ...repos, ...rules];
+}
+
+function listRules(root: string): { id: string; title: string }[] {
+  const dir = path.join(root, 'registry', 'rules');
+  if (!existsSync(dir)) return [];
+  const files: string[] = [];
+  const walk = (current: string) => {
+    for (const entry of readdirSync(current)) {
+      const full = path.join(current, entry);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (entry.endsWith('.md')) files.push(full);
+    }
+  };
+  walk(dir);
+  return files.flatMap((file) => {
+    const text = readFileSync(file, 'utf8');
+    const id = /^id:\s*(\S+)/m.exec(text)?.[1];
+    const title = /^title:\s*(.+)$/m.exec(text)?.[1]?.trim();
+    return id && title ? [{ id, title }] : [];
+  });
 }
 
 export async function readRepo(id: string): Promise<{ repo: RepoRow; files: { path: string; status: string; hash: string; targetId: string }[] } | null> {

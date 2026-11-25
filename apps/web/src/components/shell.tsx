@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { PageTransition } from '@/components/animate-ui/components/page-transition';
+import { CommandPalette } from '@/components/command-palette';
+import type { SearchEntry } from '@/lib/dashboard';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { copy, type Locale } from '@/lib/i18n';
 
@@ -23,28 +25,16 @@ function readLocale(): Locale {
   return document.documentElement.lang === 'vi' ? 'vi' : 'en';
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, entries }: { children: React.ReactNode; entries: SearchEntry[] }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const [locale, setLocale] = useState<Locale>(readLocale);
   const [theme, setTheme] = useState(() => (typeof window === 'undefined' ? 'system' : (localStorage.getItem('acc-theme') ?? 'system')));
   const [redact, setRedact] = useState(() => (typeof window === 'undefined' ? false : localStorage.getItem('acc-redact') === '1'));
-  const [query, setQuery] = useState('');
   const text = copy[locale];
   const tab = params.get('tab');
   const effect = pathname === '/workspaces' && tab ? 'push' : 'slide';
   const reduce = useReducedMotion();
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        document.getElementById('acc-search')?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   function applyTheme(next: string) {
     setTheme(next);
@@ -88,14 +78,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-[52px] items-center gap-2 border-b px-4">
-            <input
-              id="acc-search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search"
-              className="h-8 w-64 rounded-md border bg-card px-2 text-sm"
-              aria-keyshortcuts="Meta+K"
-            />
+            <CommandPalette entries={entries} />
             <label className="ml-auto flex items-center gap-1 text-xs">
               {text.theme}
               <select value={theme} onChange={(event) => applyTheme(event.target.value)} className="h-8 rounded-md border bg-card px-1" aria-label={text.theme}>
