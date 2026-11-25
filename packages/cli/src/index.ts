@@ -1,7 +1,50 @@
+import { initAcc, doctor, restoreRepo, statusRepo, syncRepo } from './engine.js';
+
 export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
+  acc init
+  acc sync [repo] [--dry-run]
+  acc status [repo]
+  acc restore [repo]
+  acc doctor
   acc --help
-
-This scaffold prints help only. Commands are not implemented yet.
 `;
+
+export async function run(argv: string[]): Promise<void> {
+  const [command, ...rest] = argv;
+  if (!command || command === '--help' || command === '-h') {
+    process.stdout.write(CLI_HELP);
+    return;
+  }
+  const repo = rest.find((arg) => !arg.startsWith('--')) ?? process.cwd();
+  const dryRun = rest.includes('--dry-run');
+  if (command === 'init') {
+    const machine = initAcc(process.cwd());
+    process.stdout.write(`machine ${machine.machineId} (${machine.platform}, ${machine.hostname})\n`);
+    return;
+  }
+  if (command === 'sync') {
+    const result = await syncRepo(repo, { dryRun });
+    process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
+    for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
+    return;
+  }
+  if (command === 'status') {
+    const rows = await statusRepo(repo);
+    if (rows.length === 0) process.stdout.write('no managed files\n');
+    for (const row of rows) process.stdout.write(`${row.status} ${row.path}\n`);
+    return;
+  }
+  if (command === 'restore') {
+    const result = await restoreRepo(repo);
+    process.stdout.write(`restored ${result.workspaceId} (${result.files.length} files)\n`);
+    return;
+  }
+  if (command === 'doctor') {
+    process.stdout.write(`${doctor(process.cwd()).join('\n')}\n`);
+    return;
+  }
+  process.stderr.write(`Unknown command: ${command}\n\n${CLI_HELP}`);
+  process.exitCode = 1;
+}

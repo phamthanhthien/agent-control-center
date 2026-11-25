@@ -1,4 +1,7 @@
 #!/usr/bin/env node
-import { CLI_HELP } from './index.js';
+import { run } from './index.js';
 
-process.stdout.write(CLI_HELP);
+run(process.argv.slice(2)).catch((error: unknown) => {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exitCode = 1;
+});

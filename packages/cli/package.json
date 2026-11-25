@@ -24,6 +24,17 @@
   "bin": {
     "acc": "./dist/bin.js"
   },
+  "dependencies": {
+    "@acc/adapters-agents-md": "workspace:*",
+    "@acc/adapters-claude-code": "workspace:*",
+    "@acc/adapters-codex": "workspace:*",
+    "@acc/adapters-cursor": "workspace:*",
+    "@acc/adapters-kiro": "workspace:*",
+    "@acc/core": "workspace:*",
+    "@acc/db": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "yaml": "^2.8.2"
+  },
   "devDependencies": {
     "@acc/config": "workspace:*",
     "eslint": "catalog:",

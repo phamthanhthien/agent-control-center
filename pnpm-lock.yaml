@@ -247,6 +247,34 @@ importers:
         version: 5.9.3
 
   packages/cli:
+    dependencies:
+      '@acc/adapters-agents-md':
+        specifier: workspace:*
+        version: link:../adapters/agents-md
+      '@acc/adapters-claude-code':
+        specifier: workspace:*
+        version: link:../adapters/claude-code
+      '@acc/adapters-codex':
+        specifier: workspace:*
+        version: link:../adapters/codex
+      '@acc/adapters-cursor':
+        specifier: workspace:*
+        version: link:../adapters/cursor
+      '@acc/adapters-kiro':
+        specifier: workspace:*
+        version: link:../adapters/kiro
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../core
+      '@acc/db':
+        specifier: workspace:*
+        version: link:../db
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4
+      yaml:
+        specifier: ^2.8.2
+        version: 2.9.1
     devDependencies:
       '@acc/config':
         specifier: workspace:*
