@@ -114,7 +114,25 @@ export interface SyncResult {
   files: { path: string; status: string; hash: string; targetId: string }[];
 }
 
-export async function syncRepo(repoInput: string, options: { dryRun?: boolean; accRoot?: string } = {}): Promise<SyncResult> {
+export function destinationFor(file: OutputFile, repo: string, home = homedir()): string {
+  const parts = file.path.split('/');
+  if (file.scope === 'workspace') return path.join(repo, ...parts);
+  if (file.targetId === 'cursor' && file.path.includes('/rules/')) {
+    const id = path.posix.basename(file.path).replace(/\.mdc$/, '');
+    return path.join(home, '.cursor', 'skills', `acc-${id}`, 'SKILL.md');
+  }
+  if (file.targetId === 'codex' && file.path === 'AGENTS.override.md') return path.join(home, '.codex', 'AGENTS.md');
+  if (file.targetId === 'claude-code' && file.path === '.mcp.json') return path.join(home, '.claude.json');
+  const relocated = file.path
+    .replace(/^\.cursor\//, `${path.join(home, '.cursor')}/`)
+    .replace(/^\.kiro\//, `${path.join(home, '.kiro')}/`)
+    .replace(/^\.claude\//, `${path.join(home, '.claude')}/`)
+    .replace(/^\.codex\//, `${path.join(home, '.codex')}/`)
+    .replace(/^\.agents\//, `${path.join(home, '.agents')}/`);
+  return relocated.startsWith(home) ? relocated : path.join(home, file.path);
+}
+
+export async function syncRepo(repoInput: string, options: { dryRun?: boolean; accRoot?: string; delivery?: 'local' | 'commit' } = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
   const accRoot = options.accRoot ?? findAccRoot(repo);
   const config = loadConfig(path.join(accRoot, 'acc.config.yaml'));
@@ -136,14 +154,15 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
       ...(builtin === 'kiro' ? [...renderKiroSkills(skills), ...renderKiroMcp(servers), ...renderKiroHooks(hooks)] : []),
       ...(builtin === 'claude-code' ? [...renderClaudeSkills(skills), ...renderClaudeMcp(servers), ...renderClaudeHooks(hooks, config.defaults.delivery)] : []),
       ...(builtin === 'codex' ? [...renderCodexSkills(skills), ...renderCodexMcp(servers), ...renderCodexHooks(hooks)] : []),
-    ].filter((file) => file.scope === 'workspace');
+    ];
     files.push(...rendered);
   }
+  const delivery = options.delivery ?? config.defaults.delivery;
   const machine = readMachine() ?? detectMachine(accRoot);
   const workspaceId = config.workspaces.find((item) => item.id === path.basename(repo))?.id ?? path.basename(repo);
   const planned = files.map((file) => {
     const tracked = isTracked(repo, file.path);
-    const full = path.join(repo, file.path);
+    const full = destinationFor(file, repo);
     const existing = existsSync(full) ? readFileSync(full, 'utf8') : '';
     const content = materialize(existing, file);
     const hash = contentHash(content);
@@ -152,9 +171,9 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
 
   if (!options.dryRun) {
     const writable = planned.filter((item) => item.status === 'managed');
-    for (const item of writable) writeAtomic(path.join(repo, item.file.path), item.file.content);
+    for (const item of writable) writeAtomic(destinationFor(item.file, repo), item.file.content);
     const gitDir = path.join(repo, '.git');
-    if (existsSync(gitDir) && config.defaults.delivery === 'local') {
+    if (existsSync(gitDir) && delivery === 'local') {
       const excludePath = path.join(gitDir, 'info', 'exclude');
       const current = existsSync(excludePath) ? readFileSync(excludePath, 'utf8') : '';
       mkdirSync(path.dirname(excludePath), { recursive: true });
@@ -162,7 +181,7 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
         excludePath,
         updateExcludeBlock(
           current,
-          writable.map((item) => item.file.path)
+          writable.filter((item) => item.file.scope === 'workspace').map((item) => item.file.path)
         )
       );
     }
@@ -175,7 +194,7 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
         id: workspaceId,
         path: repo,
         profileId: config.workspaces.find((item) => item.id === workspaceId)?.profile ?? null,
-        delivery: config.defaults.delivery,
+        delivery,
         contentMode: mode,
         updatedAt: now,
       })

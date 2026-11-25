@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { initAcc, statusRepo, syncRepo } from './engine.js';
+import { destinationFor, initAcc, statusRepo, syncRepo } from './engine.js';
+import type { OutputFile } from '@acc/core';
 
 const previous = process.env.ACC_HOME;
 
@@ -25,5 +26,19 @@ describe('acc sync', () => {
     expect(readFileSync(path.join(repo, '.git/info/exclude'), 'utf8')).toContain('# >>> agent-control-center');
     const status = await statusRepo(repo);
     expect(status.find((row) => row.path.endsWith('line-endings.mdc'))?.status).toBe('managed');
+  });
+
+  it('does not exclude files when delivery is commit, and maps user scope onto the home directory', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'acc-home-'));
+    const repo = mkdtempSync(path.join(tmpdir(), 'acc-repo-'));
+    process.env.ACC_HOME = home;
+    execFileSync('git', ['init'], { cwd: repo });
+    initAcc(process.cwd());
+    await syncRepo(repo, { accRoot: process.cwd(), delivery: 'commit' });
+    const exclude = path.join(repo, '.git', 'info', 'exclude');
+    const text = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+    expect(text).not.toContain('# >>> agent-control-center');
+    const userSkill: OutputFile = { path: '.cursor/skills/daily-report/SKILL.md', scope: 'user', targetId: 'cursor', content: '' };
+    expect(destinationFor(userSkill, repo, home)).toBe(path.join(home, '.cursor', 'skills', 'daily-report', 'SKILL.md'));
   });
 });
