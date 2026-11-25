@@ -134,13 +134,7 @@ export function destinationFor(file: OutputFile, repo: string, home = homedir())
   }
   if (file.targetId === 'codex' && file.path === 'AGENTS.override.md') return path.join(home, '.codex', 'AGENTS.md');
   if (file.targetId === 'claude-code' && file.path === '.mcp.json') return path.join(home, '.claude.json');
-  const relocated = file.path
-    .replace(/^\.cursor\//, `${path.join(home, '.cursor')}/`)
-    .replace(/^\.kiro\//, `${path.join(home, '.kiro')}/`)
-    .replace(/^\.claude\//, `${path.join(home, '.claude')}/`)
-    .replace(/^\.codex\//, `${path.join(home, '.codex')}/`)
-    .replace(/^\.agents\//, `${path.join(home, '.agents')}/`);
-  return relocated.startsWith(home) ? relocated : path.join(home, file.path);
+  return path.join(home, ...parts);
 }
 
 export async function syncRepo(repoInput: string, options: { dryRun?: boolean; accRoot?: string; delivery?: 'local' | 'commit' } = {}): Promise<SyncResult> {

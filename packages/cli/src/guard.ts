@@ -22,7 +22,9 @@ export function assertManagedRoot(storedPath: string): string {
   const resolved = path.resolve(storedPath);
   if (!existsSync(resolved)) throw new Error('Workspace path does not exist');
   const real = realpathSync(resolved);
-  const relative = path.relative(resolved, real);
+  const parent = path.dirname(resolved);
+  const realParent = existsSync(parent) ? realpathSync(parent) : parent;
+  const relative = path.relative(realParent, real);
   if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Workspace path escapes its root');
   return real;
 }

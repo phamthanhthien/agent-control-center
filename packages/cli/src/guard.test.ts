@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -25,6 +25,6 @@ describe('local action guards', () => {
       throw error;
     }
     expect(() => assertManagedRoot(link)).toThrow(/escapes/);
-    expect(assertManagedRoot(root)).toBe(root);
+    expect(assertManagedRoot(root)).toBe(realpathSync(root));
   });
 });
