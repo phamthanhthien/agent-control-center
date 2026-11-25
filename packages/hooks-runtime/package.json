@@ -2,7 +2,7 @@
   "name": "@acc/hooks-runtime",
   "version": "0.0.0",
   "private": true,
-  "description": "Cross-platform Node scripts for agent hooks — stub",
+  "description": "Cross-platform Node scripts for agent hooks",
   "type": "module",
   "exports": {
     ".": {
@@ -21,8 +21,12 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
+  "dependencies": {
+    "@acc/cli": "workspace:*"
+  },
   "devDependencies": {
     "@acc/config": "workspace:*",
+    "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:"
   }

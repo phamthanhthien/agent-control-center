@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -26,6 +26,12 @@ describe('acc sync', () => {
     expect(readFileSync(path.join(repo, '.cursor/rules/acc/line-endings.mdc'), 'utf8')).toContain('alwaysApply: true');
     expect(readFileSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc'), 'utf8')).toContain('get_rules');
     expect(readFileSync(path.join(repo, '.cursor/mcp.json'), 'utf8')).toContain('"acc"');
+    expect(readFileSync(path.join(repo, '.cursor/hooks.json'), 'utf8')).toContain('resync.js');
+    writeFileSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc'), 'tampered\n');
+    const drifted = await statusRepo(repo);
+    expect(drifted.find((row) => row.path.endsWith('acc-bootstrap.mdc'))?.status).toBe('drift');
+    await syncRepo(repo, { accRoot: process.cwd() });
+    expect(readFileSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc'), 'utf8')).toContain('get_rules');
     expect(readFileSync(path.join(repo, '.git/info/exclude'), 'utf8')).toContain('# >>> agent-control-center');
     const status = await statusRepo(repo);
     expect(status.find((row) => row.path.endsWith('line-endings.mdc'))?.status).toBe('managed');

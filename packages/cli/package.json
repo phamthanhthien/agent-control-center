@@ -32,6 +32,7 @@
     "@acc/adapters-kiro": "workspace:*",
     "@acc/core": "workspace:*",
     "@acc/db": "workspace:*",
+    "@acc/hooks-runtime": "workspace:*",
     "@acc/mcp": "workspace:*",
     "drizzle-orm": "catalog:",
     "yaml": "^2.8.2"

@@ -19,6 +19,7 @@ import {
   type OutputFile,
 } from '@acc/core';
 import { managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+import { hookCommand } from '@acc/hooks-runtime';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
 import { renderCodex, renderCodexHooks, renderCodexMcp, renderCodexSkills } from '@acc/adapters-codex';
@@ -156,14 +157,17 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const files: OutputFile[] = [];
   for (const target of enabled) {
     const builtin = target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id;
+    const targetHooks = hooks.map((hook) => (hook.event === 'sessionStart' ? { ...hook, command: hookCommand(builtin) } : hook));
     const render = BUILTIN[builtin];
     if (!render) continue;
     const rendered = [
       ...render(selected, config.rulesVersion),
-      ...(builtin === 'cursor' ? [...renderCursorSkills(skills), ...renderCursorMcp(servers), ...renderCursorHooks(hooks)] : []),
-      ...(builtin === 'kiro' ? [...renderKiroSkills(skills), ...renderKiroMcp(servers), ...renderKiroHooks(hooks)] : []),
-      ...(builtin === 'claude-code' ? [...renderClaudeSkills(skills), ...renderClaudeMcp(servers), ...renderClaudeHooks(hooks, config.defaults.delivery)] : []),
-      ...(builtin === 'codex' ? [...renderCodexSkills(skills), ...renderCodexMcp(servers), ...renderCodexHooks(hooks)] : []),
+      ...(builtin === 'cursor' ? [...renderCursorSkills(skills), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks)] : []),
+      ...(builtin === 'kiro' ? [...renderKiroSkills(skills), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks)] : []),
+      ...(builtin === 'claude-code'
+        ? [...renderClaudeSkills(skills), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery)]
+        : []),
+      ...(builtin === 'codex' ? [...renderCodexSkills(skills), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks)] : []),
     ];
     files.push(...rendered);
   }
