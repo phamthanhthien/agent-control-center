@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { PageTransition } from '@/components/animate-ui/components/page-transition';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { copy, type Locale } from '@/lib/i18n';
 
 const groups = [
@@ -31,6 +33,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const text = copy[locale];
   const tab = params.get('tab');
   const effect = pathname === '/workspaces' && tab ? 'push' : 'slide';
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -63,61 +66,66 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-svh bg-background text-foreground">
-      <aside className="flex w-[232px] shrink-0 flex-col gap-1 border-r bg-sidebar p-3 text-sidebar-foreground">
-        <p className="px-2 py-2 text-sm font-semibold text-foreground">ACC</p>
-        {groups.map((item) => {
-          const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`rounded-md px-2 py-1.5 text-sm ${active ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent'}`}
+    <TooltipProvider delay={150}>
+      <div className="flex min-h-svh bg-background text-foreground">
+        <aside className="flex w-[232px] shrink-0 flex-col gap-1 border-r bg-sidebar p-3 text-sidebar-foreground">
+          <p className="px-2 py-2 text-sm font-semibold text-foreground">ACC</p>
+          {groups.map((item) => {
+            const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+            return (
+              <Link key={item.href} href={item.href} className="relative rounded-md px-2 py-1.5 text-sm">
+                {active ? (
+                  <motion.span
+                    layoutId={reduce ? undefined : 'acc-nav'}
+                    className="absolute inset-0 rounded-md bg-sidebar-accent"
+                    transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                  />
+                ) : null}
+                <span className="relative">{text[item.key]}</span>
+              </Link>
+            );
+          })}
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex h-[52px] items-center gap-2 border-b px-4">
+            <input
+              id="acc-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search"
+              className="h-8 w-64 rounded-md border bg-card px-2 text-sm"
+              aria-keyshortcuts="Meta+K"
+            />
+            <label className="ml-auto flex items-center gap-1 text-xs">
+              {text.theme}
+              <select value={theme} onChange={(event) => applyTheme(event.target.value)} className="h-8 rounded-md border bg-card px-1" aria-label={text.theme}>
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
+            <div className="flex overflow-hidden rounded-md border text-xs">
+              <button type="button" className={`px-2 py-1 ${locale === 'en' ? 'bg-primary text-primary-foreground' : ''}`} onClick={() => applyLocale('en')}>
+                EN
+              </button>
+              <button type="button" className={`px-2 py-1 ${locale === 'vi' ? 'bg-primary text-primary-foreground' : ''}`} onClick={() => applyLocale('vi')}>
+                VI
+              </button>
+            </div>
+            <button
+              type="button"
+              aria-pressed={redact}
+              onClick={() => applyRedact(!redact)}
+              className={`rounded-md border px-2 py-1 text-xs ${redact ? 'bg-accent' : ''}`}
             >
-              {text[item.key]}
-            </Link>
-          );
-        })}
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-[52px] items-center gap-2 border-b px-4">
-          <input
-            id="acc-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search"
-            className="h-8 w-64 rounded-md border bg-card px-2 text-sm"
-            aria-keyshortcuts="Meta+K"
-          />
-          <label className="ml-auto flex items-center gap-1 text-xs">
-            {text.theme}
-            <select value={theme} onChange={(event) => applyTheme(event.target.value)} className="h-8 rounded-md border bg-card px-1" aria-label={text.theme}>
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-          <div className="flex overflow-hidden rounded-md border text-xs">
-            <button type="button" className={`px-2 py-1 ${locale === 'en' ? 'bg-primary text-primary-foreground' : ''}`} onClick={() => applyLocale('en')}>
-              EN
+              {text.redact}
             </button>
-            <button type="button" className={`px-2 py-1 ${locale === 'vi' ? 'bg-primary text-primary-foreground' : ''}`} onClick={() => applyLocale('vi')}>
-              VI
-            </button>
-          </div>
-          <button
-            type="button"
-            aria-pressed={redact}
-            onClick={() => applyRedact(!redact)}
-            className={`rounded-md border px-2 py-1 text-xs ${redact ? 'bg-accent' : ''}`}
-          >
-            {text.redact}
-          </button>
-        </header>
-        <PageTransition effect={effect} pageKey={`${pathname}?${params.toString()}`} className="min-h-0 flex-1">
-          {children}
-        </PageTransition>
+          </header>
+          <PageTransition effect={effect} pageKey={`${pathname}?${params.toString()}`} className="min-h-0 flex-1">
+            {children}
+          </PageTransition>
+        </div>
       </div>
-    </div>
+    </TooltipProvider>
   );
 }
