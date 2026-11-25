@@ -2,7 +2,8 @@ import { lintRegistry } from '@acc/core';
 import { doctor, findAccRoot, initAcc, restoreRepo, statusRepo, syncRepo } from './engine.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './guard.js';
-export { restoreRepo, syncRepo };
+export { findAccRoot, restoreRepo, syncRepo } from './engine.js';
+export { listTargets, setTargetEnabled, type TargetState } from './targets.js';
 
 export const CLI_HELP = `acc — Agent Control Center
 

@@ -2,7 +2,7 @@
 
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
-import { assertLocalHost, assertManagedRoot, assertWorkspaceId, restoreRepo, syncRepo } from '@acc/cli';
+import { assertLocalHost, assertManagedRoot, assertWorkspaceId, restoreRepo, setTargetEnabled, syncRepo } from '@acc/cli';
 import { readDashboard } from '@/lib/dashboard';
 
 export interface ActionResult {
@@ -39,4 +39,17 @@ export async function syncWorkspace(id: string): Promise<ActionResult> {
 
 export async function restoreWorkspace(id: string): Promise<ActionResult> {
   return run(id, 'restore');
+}
+
+export async function toggleTarget(id: string, enabled: boolean): Promise<ActionResult> {
+  try {
+    assertLocalHost((await headers()).get('host'));
+    assertWorkspaceId(id);
+    setTargetEnabled(process.cwd(), id, enabled);
+    revalidatePath('/registry/agents');
+    revalidatePath('/integrations');
+    return { ok: true, message: `${enabled ? 'Enabled' : 'Disabled'} ${id} in acc.config.yaml.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not update the target' };
+  }
 }

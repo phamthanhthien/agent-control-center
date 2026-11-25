@@ -1,0 +1,32 @@
+import { readFileSync, realpathSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { loadConfig } from '@acc/core';
+import { findAccRoot } from './engine.js';
+import { assertWorkspaceId } from './guard.js';
+
+export interface TargetState {
+  id: string;
+  use: string;
+  enabled: boolean;
+}
+
+export function listTargets(start: string): TargetState[] {
+  const root = findAccRoot(start);
+  const config = loadConfig(path.join(root, 'acc.config.yaml'));
+  return config.targets.map((target) => ({ id: target.id, use: target.use, enabled: target.enabled }));
+}
+
+export function setTargetEnabled(start: string, id: string, enabled: boolean): void {
+  const targetId = assertWorkspaceId(id);
+  const root = findAccRoot(start);
+  const file = realpathSync(path.join(root, 'acc.config.yaml'));
+  if (path.basename(file) !== 'acc.config.yaml') throw new Error('Refusing to edit a file that is not acc.config.yaml');
+  const text = readFileSync(file, 'utf8');
+  const pattern = new RegExp(`(id:\\s*${targetId}\\b[^\\n]*?\\benabled:\\s*)(true|false)`);
+  if (!pattern.test(text)) throw new Error(`Target ${targetId} was not found in acc.config.yaml`);
+  const next = text.replace(pattern, `$1${enabled}`);
+  mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.acc-tmp`;
+  writeFileSync(temporary, next);
+  renameSync(temporary, file);
+}

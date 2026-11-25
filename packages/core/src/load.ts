@@ -3,7 +3,18 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { contentHash, normalizeNewlines } from './hash.js';
 import { splitFrontmatter } from './frontmatter.js';
-import { accConfigSchema, ruleFrontmatterSchema, skillFrontmatterSchema, type AccConfig, type CanonicalRule, type CanonicalSkill } from './schema.js';
+import {
+  accConfigSchema,
+  agentFrontmatterSchema,
+  promptFrontmatterSchema,
+  ruleFrontmatterSchema,
+  skillFrontmatterSchema,
+  type AccConfig,
+  type CanonicalAgent,
+  type CanonicalPrompt,
+  type CanonicalRule,
+  type CanonicalSkill,
+} from './schema.js';
 
 export class RegistryError extends Error {
   constructor(
@@ -51,7 +62,21 @@ export function parseSkill(source: string, sourcePath: string): CanonicalSkill {
   return { ...parsed.data, body, sourcePath, contentHash: contentHash(body) };
 }
 
-export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: CanonicalSkill[] } {
+export function parsePrompt(source: string, sourcePath: string): CanonicalPrompt {
+  const document = splitFrontmatter(source);
+  const parsed = promptFrontmatterSchema.safeParse(document.data);
+  if (!parsed.success) throw new RegistryError(formatZod(parsed.error), sourcePath);
+  return { ...parsed.data, body: normalizeNewlines(document.body).replace(/^\n/, ''), sourcePath };
+}
+
+export function parseAgent(source: string, sourcePath: string): CanonicalAgent {
+  const document = splitFrontmatter(source);
+  const parsed = agentFrontmatterSchema.safeParse(document.data);
+  if (!parsed.success) throw new RegistryError(formatZod(parsed.error), sourcePath);
+  return { ...parsed.data, body: normalizeNewlines(document.body).replace(/^\n/, ''), sourcePath };
+}
+
+export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: CanonicalSkill[]; prompts: CanonicalPrompt[]; agents: CanonicalAgent[] } {
   const registry = path.join(root, 'registry');
   const rules = walk(path.join(registry, 'rules'), (file) => file.endsWith('.md')).map((file) =>
     parseRule(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
@@ -59,9 +84,17 @@ export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: Ca
   const skills = walk(path.join(registry, 'skills'), (file) => path.basename(file) === 'SKILL.md').map((file) =>
     parseSkill(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
   );
+  const prompts = walk(path.join(registry, 'prompts'), (file) => file.endsWith('.md')).map((file) =>
+    parsePrompt(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
+  );
+  const agents = walk(path.join(registry, 'agents'), (file) => file.endsWith('.md')).map((file) =>
+    parseAgent(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
+  );
   rules.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
   skills.sort((left, right) => left.name.localeCompare(right.name));
-  return { rules, skills };
+  prompts.sort((left, right) => left.id.localeCompare(right.id));
+  agents.sort((left, right) => left.name.localeCompare(right.name));
+  return { rules, skills, prompts, agents };
 }
 
 export function loadConfig(filePath: string): AccConfig {

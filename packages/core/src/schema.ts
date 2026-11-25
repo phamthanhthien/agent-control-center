@@ -34,6 +34,23 @@ export const ruleFrontmatterSchema = z
     }
   });
 
+export const promptFrontmatterSchema = z
+  .object({
+    id: kebabId,
+    title: z.string().min(1),
+    description: z.string().default(''),
+  })
+  .strict();
+
+export const agentFrontmatterSchema = z
+  .object({
+    name: kebabId,
+    description: z.string().min(1),
+    tools: z.array(z.string()).default([]),
+    model: z.string().optional(),
+  })
+  .strict();
+
 export const skillFrontmatterSchema = z
   .object({
     name: kebabId,
@@ -109,4 +126,17 @@ export interface CanonicalSkill extends SkillFrontmatter {
   body: string;
   sourcePath: string;
   contentHash: string;
+}
+
+export type PromptFrontmatter = z.infer<typeof promptFrontmatterSchema>;
+export type AgentFrontmatter = z.infer<typeof agentFrontmatterSchema>;
+
+export interface CanonicalPrompt extends PromptFrontmatter {
+  body: string;
+  sourcePath: string;
+}
+
+export interface CanonicalAgent extends AgentFrontmatter {
+  body: string;
+  sourcePath: string;
 }
