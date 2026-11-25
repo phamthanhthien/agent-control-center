@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@acc/cli": "workspace:*",
     "@acc/db": "workspace:*",
     "@acc/ui": "workspace:*",
     "@animate-ui/react": "^2.4.6",

@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { connection } from 'next/server';
 import { notFound } from 'next/navigation';
 import { PageTransitionShared } from '@/components/animate-ui/components/page-transition';
-import { ConfirmCommand } from '@/components/confirm-command';
+import { ConfirmAction } from '@/components/confirm-action';
+import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
 import { Hint } from '@/components/hint';
 import { readRepo } from '@/lib/dashboard';
 
@@ -48,14 +49,24 @@ export default async function RepoPage({ params }: { params: Promise<{ id: strin
           <h2 className="text-sm font-semibold">
             <Hint tip="st_drift">Drift</Hint>
           </h2>
-          {drifted.length > 0 ? (
-            <ConfirmCommand
-              title="Restore drifted files"
-              description="Rewrite managed files from the registry."
-              command={`acc restore ${data.repo.id}`}
-              trigger="Restore"
+          <div className="flex gap-2">
+            <ConfirmAction
+              title="Sync this repo"
+              description="Rewrite managed files from the registry. Only files ACC already tracks are touched."
+              command={`acc sync ${data.repo.id}`}
+              trigger="Sync"
+              action={syncWorkspace.bind(null, data.repo.id)}
             />
-          ) : null}
+            {drifted.length > 0 ? (
+              <ConfirmAction
+                title="Restore drifted files"
+                description="Rewrite managed files from the registry. Only files ACC already tracks are touched."
+                command={`acc restore ${data.repo.id}`}
+                trigger="Restore"
+                action={restoreWorkspace.bind(null, data.repo.id)}
+              />
+            ) : null}
+          </div>
         </div>
         <ul className="flex flex-col gap-1 text-sm">
           {data.files.map((file) => (

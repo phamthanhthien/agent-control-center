@@ -163,7 +163,7 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const planned = files.map((file) => {
     const tracked = isTracked(repo, file.path);
     const full = destinationFor(file, repo);
-    const existing = existsSync(full) ? readFileSync(full, 'utf8') : '';
+    const existing = existsSync(/* turbopackIgnore: true */ full) ? readFileSync(/* turbopackIgnore: true */ full, 'utf8') : '';
     const content = materialize(existing, file);
     const hash = contentHash(content);
     return { file: { ...file, content }, hash, status: tracked ? 'tracked-skipped' : 'managed' };

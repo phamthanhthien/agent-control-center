@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'motion/react';
 import { PageTransitionShared } from '@/components/animate-ui/components/page-transition';
-import { ConfirmCommand } from '@/components/confirm-command';
+import { ConfirmAction } from '@/components/confirm-action';
+import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
 import { Hint } from '@/components/hint';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { RepoRow } from '@/lib/dashboard';
@@ -57,12 +58,20 @@ function RepoList({ repos, reduce, confirm = false }: { repos: RepoRow[]; reduce
               </PageTransitionShared>
             </Link>
             <span className={repo.drift > 0 ? 'text-xs text-drift' : 'text-xs text-synced'}>{repo.drift > 0 ? `${repo.drift} drift` : 'Synced'}</span>
+            <ConfirmAction
+              title="Sync this repo"
+              description="Rewrite managed files from the registry. Only files ACC already tracks are touched."
+              command={`acc sync ${repo.id}`}
+              trigger="Sync"
+              action={syncWorkspace.bind(null, repo.id)}
+            />
             {confirm ? (
-              <ConfirmCommand
+              <ConfirmAction
                 title="Restore drifted files"
-                description="Rewrite managed files from the registry."
+                description="Rewrite managed files from the registry. Only files ACC already tracks are touched."
                 command={`acc restore ${repo.id}`}
                 trigger="Restore"
+                action={restoreWorkspace.bind(null, repo.id)}
               />
             ) : null}
           </div>
