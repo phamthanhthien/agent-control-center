@@ -2,7 +2,7 @@ import { lintRegistry } from '@acc/core';
 import { doctor, findAccRoot, initAcc, restoreRepo, statusRepo, syncRepo } from './engine.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './guard.js';
-export { findAccRoot, restoreRepo, syncRepo } from './engine.js';
+export { findAccRoot, initAcc, restoreRepo, syncRepo } from './engine.js';
 export { listTargets, setTargetEnabled, type TargetState } from './targets.js';
 export { speckitInstall, speckitStatus } from './speckit.js';
 

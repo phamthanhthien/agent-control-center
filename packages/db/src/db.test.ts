@@ -1,5 +1,9 @@
 import { eq } from 'drizzle-orm';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { replaceRegistryIndex, searchRegistryIndex } from './search.js';
 import { closeDatabase, managedFiles, openDatabase, syncRuns, workspaces } from './index.js';
 
 describe('sqlite schema', () => {
@@ -36,5 +40,13 @@ describe('sqlite schema', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.status).toBe('managed');
     closeDatabase(db);
+  });
+
+  it('searches the registry with FTS5', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'acc-fts-'));
+    const file = path.join(dir, 'acc.db');
+    replaceRegistryIndex(file, [{ id: 'line-endings', kind: 'rule', title: 'Line endings', body: 'Normalize CRLF to LF before hashing.' }]);
+    expect(searchRegistryIndex(file, 'line')[0]?.id).toBe('line-endings');
+    expect(searchRegistryIndex(file, '')).toEqual([]);
   });
 });
