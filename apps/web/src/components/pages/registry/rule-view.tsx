@@ -317,8 +317,7 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
               </tbody>
             </table>
             <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-              Delivery is <span className="mono">file</span> because the rule has globs; <span className="mono">auto</span> and{' '}
-              <span className="mono">manual</span> rules go through MCP in hybrid mode.
+              {deliveryReason(detail.rule)} <span className="mono">auto</span> and <span className="mono">manual</span> rules go through MCP in hybrid mode.
             </p>
           </section>
 
@@ -382,4 +381,13 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
       </div>
     </div>
   );
+}
+
+/** Why this rule is delivered as a file (sentence from rule-detail.html, made true for the rule shown). */
+function deliveryReason(rule: { critical: boolean; activation: string }) {
+  const file = <span className="mono">file</span>;
+  if (rule.critical) return <>Delivery is {file} because the rule is critical;</>;
+  if (rule.activation === 'always') return <>Delivery is {file} because the rule is always on;</>;
+  if (rule.activation === 'glob') return <>Delivery is {file} because the rule has globs;</>;
+  return <>Delivery is {file} only in full mode;</>;
 }

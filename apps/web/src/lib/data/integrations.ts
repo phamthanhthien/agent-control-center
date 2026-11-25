@@ -628,7 +628,8 @@ export async function readWorkflowData(wsParam?: string, specParam?: string): Pr
   const dash = await readDashboard();
   const now = Date.now();
   const withSpecs = dash.repos.filter((repo) => existsSync(repo.path) && listSpecs(repo.path).length > 0);
-  const repo = dash.repos.find((item) => item.id === wsParam && existsSync(item.path)) ?? withSpecs[0] ?? null;
+  const repo =
+    dash.repos.find((item) => item.id === wsParam && existsSync(item.path)) ?? withSpecs[0] ?? dash.repos.find((item) => existsSync(item.path)) ?? null;
   const specs = repo ? listSpecs(repo.path) : [];
   const spec = specs.find((item) => item.name === specParam) ?? specs[0] ?? null;
   const steps = stepsOf(repo?.path ?? null, spec, now);

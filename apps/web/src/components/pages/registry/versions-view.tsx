@@ -61,7 +61,7 @@ export function VersionsView({ data }: { data: VersionsData }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="mono hidden text-xs text-muted-foreground lg:inline">git tag rules@1.4.0 &amp;&amp; acc sync --all</span>
+          <span className="mono hidden text-xs text-muted-foreground lg:inline">git tag rules@{nextMinor(data.latest)} &amp;&amp; acc sync --all</span>
           <button className="btn" disabled aria-disabled="true" title="Coming later: cut a release from the UI. Tag it in git for now.">
             <Icon n="tag" />
             New release<span className="tag ml-1">Coming later</span>
@@ -223,4 +223,10 @@ export function VersionsView({ data }: { data: VersionsData }) {
       </div>
     </div>
   );
+}
+
+/** Next minor release for the CLI hint (mockup shows rules@1.4.0 after 1.3.0). */
+function nextMinor(version: string) {
+  const [major, minor] = version.split('.').map((part) => Number.parseInt(part, 10));
+  return Number.isFinite(major) && Number.isFinite(minor) ? `${major}.${(minor as number) + 1}.0` : 'x.y.z';
 }

@@ -19,7 +19,7 @@ const ICON = { drift: 'alert', synced: 'check', running: 'loader', error: 'x', d
 
 function Chip({ kind, label }: { kind: keyof typeof ICON; label: string }) {
   return (
-    <span className={`chip st- ${kind}`}>
+    <span className={`chip st-${kind}`}>
       <Icon n={ICON[kind]} className={kind === 'running' ? 'animate-spin' : ''} />
       {label}
     </span>

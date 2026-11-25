@@ -68,7 +68,7 @@ export function SettingsView({ data }: { data: SettingsData }) {
               <p className="text-xs text-muted-foreground">
                 Vietnamese and English. The sidebar and top bar switch on every page.{' '}
                 <Link href="/" className="text-primary hover:underline">
-                  overview.vi.html
+                  Overview
                 </Link>{' '}
                 shows a fully translated page.
               </p>
