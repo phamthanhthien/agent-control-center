@@ -14,14 +14,17 @@ import {
   loadRegistry,
   materialize,
   parseRule,
+  resolveArtifactState,
   rulesForMode,
   skillsForMode,
   updateExcludeBlock,
+  type ArtifactSwitch,
   type CanonicalRule,
+  type CanonicalSkill,
   type McpServer,
   type OutputFile,
 } from '@acc/core';
-import { driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+import { closeDatabase, driftEvents, managedFiles, openDatabase, readSwitches, syncRuns, workspaces } from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { hookNode, readTelemetryConfig } from './telemetry.js';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
@@ -30,7 +33,7 @@ import { renderCodex, renderCodexHooks, renderCodexMcp, renderCodexSkills } from
 import { renderCursor, renderCursorHooks, renderCursorMcp, renderCursorSkills } from '@acc/adapters-cursor';
 import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@acc/adapters-kiro';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { eq, type InferSelectModel } from 'drizzle-orm';
+import { and, eq, type InferSelectModel } from 'drizzle-orm';
 
 export interface MachineInfo {
   machineId: string;
@@ -165,12 +168,48 @@ export interface SyncResult {
   files: { path: string; status: string; hash: string; targetId: string }[];
 }
 
+export function loadBootstrap(root: string): CanonicalRule | null {
+  const file = path.join(root, 'registry', 'bootstrap', 'acc-bootstrap.md');
+  if (!existsSync(file)) return null;
+  return parseRule(readFileSync(file, 'utf8'), 'registry/bootstrap/acc-bootstrap.md');
+}
+
 function withBootstrap(root: string, rules: CanonicalRule[], mode: string): CanonicalRule[] {
   if (mode === 'files') return rules;
-  const file = path.join(root, 'registry', 'bootstrap', 'acc-bootstrap.md');
-  if (!existsSync(file)) return rules;
-  const bootstrap = parseRule(readFileSync(file, 'utf8'), 'registry/bootstrap/acc-bootstrap.md');
+  const bootstrap = loadBootstrap(root);
+  if (!bootstrap) return rules;
   return [bootstrap, ...rules.filter((rule) => rule.id !== bootstrap.id)];
+}
+
+/** Switches stored in acc.db. A missing database means no switches; this never creates the file. */
+export function readStoredSwitches(): ArtifactSwitch[] {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return [];
+  const db = openDatabase(file);
+  try {
+    return readSwitches(db);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/** `acc mcp serve` gets the workspace it serves, so the MCP tools apply that repo's switches. */
+export function mcpServersFor(servers: McpServer[], workspaceId: string): McpServer[] {
+  return servers.map((server) => {
+    const args = server.args ?? [];
+    const isAccServe = server.id === 'acc' || (args.length >= 2 && args[args.length - 2] === 'mcp' && args[args.length - 1] === 'serve');
+    return isAccServe
+      ? { ...server, args: [...args.filter((_, index) => args[index - 1] !== '--workspace' && args[index] !== '--workspace'), '--workspace', workspaceId] }
+      : server;
+  });
+}
+
+export function ruleSwitchedOn(rule: CanonicalRule, workspaceId: string, switches: ArtifactSwitch[]): boolean {
+  return resolveArtifactState({ kind: 'rule', id: rule.id, enabled: rule.enabled, locked: rule.locked }, workspaceId, switches).on;
+}
+
+export function skillSwitchedOn(skill: CanonicalSkill, workspaceId: string, switches: ArtifactSwitch[]): boolean {
+  return resolveArtifactState({ kind: 'skill', id: skill.name, enabled: skill.enabled }, workspaceId, switches).on;
 }
 
 export function destinationFor(file: OutputFile, repo: string, home = homedir()): string {
@@ -209,41 +248,80 @@ export function removeLegacyKiroHooks(repo: string): string[] {
   return removed;
 }
 
+interface PlannedRemoval {
+  file: OutputFile;
+  destination: string;
+  hash: string;
+  /** remove: ACC wrote it and nobody edited it. kept-modified: a hand edit stays on disk. */
+  status: 'remove' | 'kept-modified';
+}
+
+/** Managed files that only exist because a rule or skill was on before. They are removed unless someone edited them. */
+async function planRemovals(candidates: OutputFile[], workspaceId: string, repo: string): Promise<PlannedRemoval[]> {
+  const file = path.join(accHome(), 'acc.db');
+  if (candidates.length === 0 || !existsSync(file)) return [];
+  const db = openDatabase(file);
+  try {
+    const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
+    const planned: PlannedRemoval[] = [];
+    for (const candidate of candidates) {
+      const row = rows.find((item) => item.path === candidate.path && item.status === 'managed');
+      if (!row) continue;
+      const destination = destinationFor(candidate, repo);
+      const actual = existsSync(destination) ? readFileSync(destination, 'utf8') : null;
+      planned.push({ file: candidate, destination, hash: row.hash, status: actual === null || contentHash(actual) === row.hash ? 'remove' : 'kept-modified' });
+    }
+    return planned;
+  } finally {
+    db.$sqlite.close();
+  }
+}
+
 export async function syncRepo(repoInput: string, options: { dryRun?: boolean; accRoot?: string; delivery?: 'local' | 'commit' } = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
   const accRoot = options.accRoot ?? resolveAccRoot(repo);
   const config = loadConfig(path.join(accRoot, 'acc.config.yaml'));
   const registry = loadRegistry(accRoot);
   const mode = config.defaults.contentMode;
-  const selected = withBootstrap(accRoot, rulesForMode(registry.rules, mode), mode);
-  const skills = skillsForMode(registry.skills, mode);
-  const servers = resolveMcpServers(loadMcpServers(accRoot));
+  const workspaceId = config.workspaces.find((item) => item.id === path.basename(repo))?.id ?? path.basename(repo);
+  const switches = readStoredSwitches();
+  const allRules = withBootstrap(accRoot, rulesForMode(registry.rules, mode), mode);
+  const allSkills = skillsForMode(registry.skills, mode);
+  const selected = allRules.filter((rule) => ruleSwitchedOn(rule, workspaceId, switches));
+  const skills = allSkills.filter((skill) => skillSwitchedOn(skill, workspaceId, switches));
+  const servers = mcpServersFor(resolveMcpServers(loadMcpServers(accRoot)), workspaceId);
   const hooks = loadHooks(accRoot);
   const enabled = config.targets.filter((target) => target.enabled);
-  const files: OutputFile[] = [];
   // Telemetry hooks follow the machine switch: `acc hooks install` / `acc telemetry on` turn it on.
   const telemetry = readTelemetryConfig().enabled ? { node: hookNode(), shim: installShimOnce() } : undefined;
-  for (const target of enabled) {
-    const builtin = target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id;
-    const targetHooks = hooks.map((hook) => (hook.event === 'sessionStart' ? { ...hook, command: hookCommand(builtin) } : hook));
-    const render = BUILTIN[builtin];
-    if (!render) continue;
-    const rendered = [
-      ...render(selected, config.rulesVersion),
-      ...(builtin === 'cursor' ? [...renderCursorSkills(skills), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks, { telemetry })] : []),
-      ...(builtin === 'kiro'
-        ? [...renderKiroSkills(skills), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry, cliAgent: kiroCliAgent() })]
-        : []),
-      ...(builtin === 'claude-code'
-        ? [...renderClaudeSkills(skills), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry })]
-        : []),
-      ...(builtin === 'codex' ? [...renderCodexSkills(skills), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks, { telemetry })] : []),
-    ];
-    files.push(...rendered);
-  }
+  const renderAll = (ruleSet: CanonicalRule[], skillSet: CanonicalSkill[]): OutputFile[] => {
+    const out: OutputFile[] = [];
+    for (const target of enabled) {
+      const builtin = target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id;
+      const targetHooks = hooks.map((hook) => (hook.event === 'sessionStart' ? { ...hook, command: hookCommand(builtin) } : hook));
+      const render = BUILTIN[builtin];
+      if (!render) continue;
+      out.push(
+        ...render(ruleSet, config.rulesVersion),
+        ...(builtin === 'cursor' ? [...renderCursorSkills(skillSet), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks, { telemetry })] : []),
+        ...(builtin === 'kiro' ? [...renderKiroSkills(skillSet), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry, cliAgent: kiroCliAgent() })] : []),
+        ...(builtin === 'claude-code'
+          ? [...renderClaudeSkills(skillSet), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry })]
+          : []),
+        ...(builtin === 'codex' ? [...renderCodexSkills(skillSet), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks, { telemetry })] : [])
+      );
+    }
+    return out;
+  };
+  const files = renderAll(selected, skills);
+  // Files a switched-off rule or skill used to produce: in the full render but not in this one.
+  const keptPaths = new Set(files.map((file) => `${file.scope}:${file.path}`));
+  const switchedOffFiles =
+    selected.length === allRules.length && skills.length === allSkills.length
+      ? []
+      : renderAll(allRules, allSkills).filter((file) => !keptPaths.has(`${file.scope}:${file.path}`));
   const delivery = options.delivery ?? config.defaults.delivery;
   const machine = readMachine() ?? detectMachine(accRoot);
-  const workspaceId = config.workspaces.find((item) => item.id === path.basename(repo))?.id ?? path.basename(repo);
   const planned = files.map((file) => {
     const tracked = isTracked(repo, file.path);
     const full = destinationFor(file, repo);
@@ -255,7 +333,12 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     return { file: { ...file, content }, hash, actual, drifted, status: tracked ? 'tracked-skipped' : 'managed' };
   });
 
+  const removals = await planRemovals(switchedOffFiles, workspaceId, repo);
+
   if (!options.dryRun) {
+    for (const item of removals) {
+      if (item.status === 'remove') rmSync(item.destination, { force: true });
+    }
     const writable = planned.filter((item) => item.status === 'managed');
     for (const item of writable) writeAtomic(destinationFor(item.file, repo), item.file.content);
     removeLegacyKiroHooks(repo);
@@ -340,13 +423,19 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
           set: { hash: item.hash, status: item.status, syncRunId: runId, targetId: item.file.targetId },
         });
     }
+    for (const item of removals.filter((entry) => entry.status === 'remove')) {
+      await db.delete(managedFiles).where(and(eq(managedFiles.workspaceId, workspaceId), eq(managedFiles.path, item.file.path)));
+    }
     db.$sqlite.close();
   }
 
   return {
     workspaceId,
     dryRun: Boolean(options.dryRun),
-    files: planned.map((item) => ({ path: item.file.path, status: item.status, hash: item.hash, targetId: item.file.targetId })),
+    files: [
+      ...planned.map((item) => ({ path: item.file.path, status: item.status, hash: item.hash, targetId: item.file.targetId })),
+      ...removals.map((item) => ({ path: item.file.path, status: item.status, hash: item.hash, targetId: item.file.targetId })),
+    ],
   };
 }
 

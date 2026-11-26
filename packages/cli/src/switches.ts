@@ -1,0 +1,285 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import {
+  lintSwitches,
+  loadConfig,
+  loadRegistry,
+  resolveArtifactState,
+  type ArtifactKind,
+  type ArtifactState,
+  type ArtifactSwitch,
+  type LintIssue,
+} from '@acc/core';
+import {
+  applySwitchBatch,
+  closeDatabase,
+  listSwitchChanges,
+  openDatabase,
+  readSwitches,
+  type AccDatabase,
+  type SwitchChange,
+  type SwitchChangeRow,
+} from '@acc/db';
+import { accHome, detectMachine, doctor, loadBootstrap, readMachine, resolveAccRoot, syncRepo } from './engine.js';
+import { assertManagedRoot } from './guard.js';
+
+export type { SwitchChange, SwitchChangeRow };
+
+export interface CatalogRule {
+  id: string;
+  title: string;
+  locked: boolean;
+  enabled: boolean;
+  tags: string[];
+  sourcePath: string;
+  description?: string;
+}
+
+export interface CatalogSkill {
+  id: string;
+  description: string;
+  enabled: boolean;
+  tags: string[];
+  sourcePath: string;
+}
+
+export interface SwitchCatalog {
+  rules: CatalogRule[];
+  skills: CatalogSkill[];
+  /** Workspaces named in acc.config.yaml or already synced on this machine. */
+  workspaces: { id: string; path: string | null }[];
+}
+
+function databaseFile(): string {
+  return path.join(accHome(), 'acc.db');
+}
+
+function withDatabase<T>(work: (db: AccDatabase) => T): T {
+  const db = openDatabase(databaseFile());
+  try {
+    return work(db);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+export function storedWorkspaces(): { id: string; path: string }[] {
+  if (!existsSync(databaseFile())) return [];
+  return withDatabase((db) => db.$sqlite.prepare('SELECT id, path FROM workspaces ORDER BY id').all() as unknown as { id: string; path: string }[]);
+}
+
+export function loadSwitchCatalog(start: string): SwitchCatalog {
+  const root = resolveAccRoot(start);
+  const config = loadConfig(path.join(root, 'acc.config.yaml'));
+  const registry = loadRegistry(root);
+  const bootstrap = loadBootstrap(root);
+  const rules = [...(bootstrap ? [bootstrap] : []), ...registry.rules.filter((rule) => rule.id !== bootstrap?.id)];
+  const stored = storedWorkspaces();
+  const ids = new Set<string>([...config.workspaces.map((item) => item.id), ...stored.map((item) => item.id)]);
+  return {
+    rules: rules.map((rule) => ({
+      id: rule.id,
+      title: rule.title,
+      locked: rule.locked,
+      enabled: rule.enabled,
+      tags: rule.tags,
+      sourcePath: rule.sourcePath,
+      ...(rule.description ? { description: rule.description } : {}),
+    })),
+    skills: registry.skills.map((skill) => ({
+      id: skill.name,
+      description: skill.description,
+      enabled: skill.enabled,
+      tags: skill.tags,
+      sourcePath: skill.sourcePath,
+    })),
+    workspaces: [...ids].sort().map((id) => ({ id, path: stored.find((item) => item.id === id)?.path ?? null })),
+  };
+}
+
+export function readAllSwitches(): ArtifactSwitch[] {
+  if (!existsSync(databaseFile())) return [];
+  return withDatabase((db) => readSwitches(db));
+}
+
+export function switchHistory(limit = 50): SwitchChangeRow[] {
+  if (!existsSync(databaseFile())) return [];
+  return withDatabase((db) => listSwitchChanges(db, { limit }));
+}
+
+function subjectOf(catalog: SwitchCatalog, kind: ArtifactKind, id: string) {
+  if (kind === 'rule') {
+    const rule = catalog.rules.find((item) => item.id === id);
+    return rule ? { kind, id, enabled: rule.enabled, locked: rule.locked } : undefined;
+  }
+  const skill = catalog.skills.find((item) => item.id === id);
+  return skill ? { kind, id, enabled: skill.enabled, locked: false } : undefined;
+}
+
+export function stateOf(
+  catalog: SwitchCatalog,
+  kind: ArtifactKind,
+  id: string,
+  workspaceId: string | null,
+  switches: ArtifactSwitch[]
+): ArtifactState | undefined {
+  const subject = subjectOf(catalog, kind, id);
+  return subject ? resolveArtifactState(subject, workspaceId, switches) : undefined;
+}
+
+/** Why a batch cannot be applied. Empty means every change is valid. Nothing is written here. */
+export function validateSwitchChanges(catalog: SwitchCatalog, changes: readonly SwitchChange[], stored: readonly ArtifactSwitch[] = []): string[] {
+  const errors: string[] = [];
+  for (const change of changes) {
+    const label = `${change.kind} ${change.id}`;
+    if (change.kind !== 'rule' && change.kind !== 'skill') {
+      errors.push(`Unknown kind ${String(change.kind)}`);
+      continue;
+    }
+    if (change.state !== 'on' && change.state !== 'off' && change.state !== 'inherit') {
+      errors.push(`${label}: state must be on, off or inherit`);
+      continue;
+    }
+    const subject = subjectOf(catalog, change.kind, change.id);
+    const hasRow = stored.some((item) => item.kind === change.kind && item.artifactId === change.id && item.workspaceId === change.workspaceId);
+    if (!subject) {
+      // An orphaned switch can still be removed, which is what the lint message tells the user to do.
+      if (!(change.state === 'inherit' && hasRow)) errors.push(`Unknown ${change.kind} ${change.id}`);
+    } else if (subject.locked && change.state !== 'inherit') {
+      errors.push(`${label} is locked and always on. It cannot be switched ${change.state}.`);
+    }
+    if (change.workspaceId !== null) {
+      const known = catalog.workspaces.some((item) => item.id === change.workspaceId);
+      if (!known && !(change.state === 'inherit' && hasRow)) errors.push(`Unknown workspace ${change.workspaceId}`);
+    }
+  }
+  return errors;
+}
+
+export interface ApplyOptions {
+  source: 'cli' | 'api';
+  /** Start folder used to find the registry. */
+  start?: string;
+  /** Set false to only write (the CLI does this; `acc sync` applies it). */
+  sync?: boolean;
+}
+
+export interface WorkspaceSync {
+  workspaceId: string;
+  ok: boolean;
+  message: string;
+}
+
+export interface ApplyResult {
+  /** Changes that altered a stored state. */
+  applied: SwitchChange[];
+  syncs: WorkspaceSync[];
+}
+
+export class SwitchValidationError extends Error {
+  constructor(readonly errors: string[]) {
+    super(errors.join(' '));
+    this.name = 'SwitchValidationError';
+  }
+}
+
+/**
+ * Validate everything, write all rows and history in one transaction, then sync the affected workspaces.
+ * A rejected batch writes nothing and syncs nothing.
+ */
+export async function applySwitchChanges(changes: readonly SwitchChange[], options: ApplyOptions): Promise<ApplyResult> {
+  const start = options.start ?? process.cwd();
+  const catalog = loadSwitchCatalog(start);
+  const errors = validateSwitchChanges(catalog, changes, readAllSwitches());
+  if (errors.length > 0) throw new SwitchValidationError(errors);
+  const machineId = (readMachine() ?? detectMachine(resolveAccRoot(start))).machineId;
+  const applied = withDatabase((db) => applySwitchBatch(db, changes, { source: options.source, machineId }));
+  const syncs: WorkspaceSync[] = [];
+  if (options.sync === false || applied.length === 0) return { applied, syncs };
+  const everything = applied.some((change) => change.workspaceId === null);
+  const targets = everything ? storedWorkspaces() : storedWorkspaces().filter((item) => applied.some((change) => change.workspaceId === item.id));
+  for (const workspace of targets) {
+    try {
+      const result = await syncRepo(assertManagedRoot(workspace.path));
+      syncs.push({ workspaceId: workspace.id, ok: true, message: `Synced ${workspace.id}: ${result.files.length} files.` });
+    } catch (error) {
+      syncs.push({ workspaceId: workspace.id, ok: false, message: error instanceof Error ? error.message : 'Sync failed' });
+    }
+  }
+  return { applied, syncs };
+}
+
+export interface ArtifactRow {
+  kind: ArtifactKind;
+  id: string;
+  title: string;
+  locked: boolean;
+  /** The artifact default (`enabled` frontmatter). */
+  defaultOn: boolean;
+  /** Global choice, or inherit. */
+  global: 'on' | 'off' | 'inherit';
+  /** Result with no repo (global view). */
+  state: ArtifactState;
+  workspaces: { id: string; choice: 'on' | 'off' | 'inherit'; state: ArtifactState }[];
+}
+
+/** Rules or skills with default, global choice, per-repo choice, result and `decidedBy`. */
+export function artifactRows(kind: ArtifactKind, catalog: SwitchCatalog, switches: ArtifactSwitch[]): ArtifactRow[] {
+  const items =
+    kind === 'rule' ? catalog.rules.map((rule) => ({ id: rule.id, title: rule.title })) : catalog.skills.map((skill) => ({ id: skill.id, title: skill.id }));
+  const choiceOf = (id: string, workspaceId: string | null) =>
+    switches.find((item) => item.kind === kind && item.artifactId === id && item.workspaceId === workspaceId)?.state ?? 'inherit';
+  return items.map((item) => {
+    const subject = subjectOf(catalog, kind, item.id);
+    if (!subject) throw new Error(`Unknown ${kind} ${item.id}`);
+    return {
+      kind,
+      id: item.id,
+      title: item.title,
+      locked: subject.locked === true,
+      defaultOn: subject.enabled !== false,
+      global: choiceOf(item.id, null),
+      state: resolveArtifactState(subject, null, switches),
+      workspaces: catalog.workspaces.map((workspace) => ({
+        id: workspace.id,
+        choice: choiceOf(item.id, workspace.id),
+        state: resolveArtifactState(subject, workspace.id, switches),
+      })),
+    };
+  });
+}
+
+/** Lint for stored switches: locked rules turned off, unknown ids and workspaces (orphans). */
+export function lintStoredSwitches(start: string): LintIssue[] {
+  if (!existsSync(databaseFile())) return [];
+  const catalog = loadSwitchCatalog(start);
+  return lintSwitches(readAllSwitches(), {
+    rules: catalog.rules.map((rule) => ({ id: rule.id, locked: rule.locked })),
+    skills: catalog.skills.map((skill) => ({ id: skill.id })),
+    workspaceIds: catalog.workspaces.map((item) => item.id),
+  });
+}
+
+export function formatArtifactList(kind: ArtifactKind, catalog: SwitchCatalog, switches: ArtifactSwitch[], workspaceId: string | null): string {
+  const rows = artifactRows(kind, catalog, switches);
+  if (rows.length === 0) return `no ${kind}s`;
+  return rows
+    .map((row) => {
+      const state = workspaceId === null ? row.state : (row.workspaces.find((item) => item.id === workspaceId)?.state ?? row.state);
+      return `${state.on ? 'on ' : 'off'} ${row.id} decidedBy: ${state.decidedBy}`;
+    })
+    .join('\n');
+}
+
+/** `acc doctor` output plus a check of stored switches (orphans are reported with the command that removes them). */
+export function doctorReport(start: string): string[] {
+  const lines = doctor(start);
+  try {
+    const issues = lintStoredSwitches(start);
+    if (issues.length === 0) lines.push('ok switches');
+    for (const issue of issues) lines.push(`warn ${issue.message}`);
+  } catch (error) {
+    lines.push(`warn switches could not be checked: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return lines;
+}

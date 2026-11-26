@@ -2,10 +2,60 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { classifyDisk, loadConfig, loadRegistry, readSpecFeatures, ruleAppliesTo, type CanonicalRule, type SpecFeature } from '@acc/core';
-import { closeDatabase, managedFiles, mapWorkspace, openDatabase, replaceRegistryIndex, searchRegistryIndex, workspaces } from '@acc/db';
+import {
+  classifyDisk,
+  loadConfig,
+  loadRegistry,
+  readSpecFeatures,
+  resolveArtifactState,
+  ruleAppliesTo,
+  type ArtifactSwitch,
+  type CanonicalRule,
+  type CanonicalSkill,
+  type SpecFeature,
+} from '@acc/core';
+import { closeDatabase, managedFiles, mapWorkspace, openDatabase, readSwitches, replaceRegistryIndex, searchRegistryIndex, workspaces } from '@acc/db';
 
 const BODY_LIMIT = 800;
+
+/** Set by `acc mcp serve --workspace <id>`. Without it every artifact is served, as before. */
+export interface Scope {
+  workspaceId?: string;
+}
+
+function accDbFile(): string {
+  return path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+}
+
+function storedSwitches(): ArtifactSwitch[] {
+  const file = accDbFile();
+  if (!existsSync(file)) return [];
+  const db = openDatabase(file);
+  try {
+    return readSwitches(db);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/** Rules and skills that are on for the scoped workspace. Reads the switches on every call so a change applies without a restart. */
+function scopedRegistry(root: string, scope: Scope) {
+  const registry = loadRegistry(root);
+  const workspaceId = scope.workspaceId;
+  if (!workspaceId) return registry;
+  const switches = storedSwitches();
+  return {
+    ...registry,
+    rules: registry.rules.filter(
+      (rule: CanonicalRule) => resolveArtifactState({ kind: 'rule', id: rule.id, enabled: rule.enabled, locked: rule.locked }, workspaceId, switches).on
+    ),
+    skills: registry.skills.filter(
+      (skill: CanonicalSkill) => resolveArtifactState({ kind: 'skill', id: skill.name, enabled: skill.enabled }, workspaceId, switches).on
+    ),
+  };
+}
+
+export { scopedRegistry };
 
 export interface RuleQuery {
   path?: string;
@@ -45,9 +95,9 @@ export function findRoot(start: string): string {
   }
 }
 
-export function getRules(root: string, query: RuleQuery = {}) {
+export function getRules(root: string, query: RuleQuery = {}, scope: Scope = {}) {
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
-  const registry = loadRegistry(root);
+  const registry = scopedRegistry(root, scope);
   const rules = registry.rules
     .filter((rule) => !query.target || ruleAppliesTo(rule, query.target))
     .filter((rule) => !query.tags?.length || query.tags.some((tag) => rule.tags.includes(tag)))
@@ -61,15 +111,15 @@ export function getRules(root: string, query: RuleQuery = {}) {
   return { rulesVersion: config.rulesVersion, rules };
 }
 
-export function getSkill(root: string, id: string) {
+export function getSkill(root: string, id: string, scope: Scope = {}) {
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
-  const skill = loadRegistry(root).skills.find((item) => item.name === id);
+  const skill = scopedRegistry(root, scope).skills.find((item) => item.name === id);
   if (!skill) return { rulesVersion: config.rulesVersion, error: `unknown skill ${id}` };
   return { rulesVersion: config.rulesVersion, name: skill.name, description: skill.description, body: clip(skill.body) };
 }
 
-export function listPrompts(root: string) {
-  const registry = loadRegistry(root);
+export function listPrompts(root: string, scope: Scope = {}) {
+  const registry = scopedRegistry(root, scope);
   return {
     prompts: [
       ...registry.prompts.map((prompt) => ({ id: prompt.id, title: prompt.title, description: prompt.description })),
@@ -78,8 +128,8 @@ export function listPrompts(root: string) {
   };
 }
 
-export function getPrompt(root: string, id: string) {
-  const registry = loadRegistry(root);
+export function getPrompt(root: string, id: string, scope: Scope = {}) {
+  const registry = scopedRegistry(root, scope);
   const prompt = registry.prompts.find((item) => item.id === id);
   if (prompt) return { id: prompt.id, title: prompt.title, body: clip(prompt.body) };
   const skill = registry.skills.find((item) => item.name === id);
@@ -102,7 +152,7 @@ export function getWorkflow(root: string) {
   };
 }
 
-export function readResource(root: string, uri: string): { uri: string; text: string } | { error: string } {
+export function readResource(root: string, uri: string, scope: Scope = {}): { uri: string; text: string } | { error: string } {
   if (uri === 'acc://constitution') {
     const constitution = getConstitution(root);
     if ('error' in constitution) return { error: constitution.error };
@@ -110,12 +160,12 @@ export function readResource(root: string, uri: string): { uri: string; text: st
   }
   const ruleId = uri.startsWith('acc://rules/') ? uri.slice('acc://rules/'.length) : '';
   if (ruleId) {
-    const rule = loadRegistry(root).rules.find((item) => item.id === ruleId);
+    const rule = scopedRegistry(root, scope).rules.find((item) => item.id === ruleId);
     return rule ? { uri, text: `# ${rule.title}\n\n${clip(rule.body)}` } : { error: `unknown rule ${ruleId}` };
   }
   const skillId = uri.startsWith('acc://skills/') ? uri.slice('acc://skills/'.length) : '';
   if (skillId) {
-    const skill = loadRegistry(root).skills.find((item) => item.name === skillId);
+    const skill = scopedRegistry(root, scope).skills.find((item) => item.name === skillId);
     return skill ? { uri, text: `# ${skill.name}\n\n${clip(skill.body)}` } : { error: `unknown skill ${skillId}` };
   }
   return { error: `unknown resource ${uri}` };
@@ -142,8 +192,8 @@ export async function syncStatus(start: string) {
   return { rulesVersion: config.rulesVersion, workspaces: workspacesStatus };
 }
 
-export function searchContent(root: string, query: string, kind?: string) {
-  const registry = loadRegistry(root);
+export function searchContent(root: string, query: string, kind?: string, scope: Scope = {}) {
+  const registry = scopedRegistry(root, scope);
   const docs = [
     ...registry.rules.map((rule) => ({ id: rule.id, kind: 'rule', title: rule.title, body: rule.body })),
     ...registry.skills.map((skill) => ({ id: skill.name, kind: 'skill', title: skill.name, body: skill.body })),

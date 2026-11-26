@@ -46,7 +46,7 @@ export function databaseBackup(): string {
 
 export async function databaseReset(yes: boolean): Promise<boolean> {
   const file = databasePath();
-  const allowed = await confirm(`Delete ${file}?`, yes);
+  const allowed = await confirm(`Delete ${file}? This also deletes your rule and skill switches and their history.`, yes);
   if (!allowed) return false;
   rmSync(file, { force: true });
   rmSync(`${file}-wal`, { force: true });

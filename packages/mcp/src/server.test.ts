@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeDatabase, listMcpCalls, openDatabase } from '@acc/db';
+import { closeDatabase, listMcpCalls, openDatabase, setSwitch } from '@acc/db';
 import { artifactIdsOf } from './telemetry.js';
 import { workflowStatus } from './tools.js';
 
@@ -101,5 +101,54 @@ describe('workflowStatus', () => {
       if (previous === undefined) delete process.env.ACC_HOME;
       else process.env.ACC_HOME = previous;
     }
+  });
+});
+
+describe('MCP --workspace', () => {
+  it('leaves out rules and skills that are switched off for that workspace only', async () => {
+    const fixture = mkdtempSync(path.join(tmpdir(), 'acc-mcp-root-'));
+    const accHome = mkdtempSync(path.join(tmpdir(), 'acc-mcp-home-'));
+    const put = (file: string, text: string) => {
+      mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true });
+      writeFileSync(path.join(fixture, file), text);
+    };
+    put('acc.config.yaml', 'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: me\nsource: { type: local, path: . }\n');
+    put('registry/rules/a.md', '---\nid: docs-english\ntitle: Docs\nactivation: always\n---\nWrite docs in English.\n');
+    put('registry/rules/b.md', '---\nid: locked-one\ntitle: Locked\nactivation: always\ncritical: true\nlocked: true\n---\nAlways.\n');
+    put('registry/skills/daily-report/SKILL.md', '---\nname: daily-report\ndescription: Report\n---\nDo it.\n');
+    const db = openDatabase(path.join(accHome, 'acc.db'));
+    const context = { source: 'cli' as const, machineId: 'test' };
+    setSwitch(db, { kind: 'rule', id: 'docs-english', workspaceId: 'alpha', state: 'off' }, context);
+    setSwitch(db, { kind: 'rule', id: 'locked-one', workspaceId: 'alpha', state: 'off' } as never, context);
+    setSwitch(db, { kind: 'skill', id: 'daily-report', workspaceId: 'alpha', state: 'off' }, context);
+    closeDatabase(db);
+    const connect = async (args: string[]) => {
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [server, ...args],
+        cwd: fixture,
+        env: { ...getDefaultEnvironment(), ACC_HOME: accHome },
+        stderr: 'pipe',
+      });
+      const next = new Client({ name: 'acc-test', version: '0.0.0' });
+      await next.connect(transport);
+      return next;
+    };
+    const scoped = await connect(['--workspace', 'alpha']);
+    const rules = JSON.stringify(await scoped.callTool({ name: 'get_rules', arguments: {} }));
+    expect(rules).not.toContain('docs-english');
+    expect(rules).toContain('locked-one');
+    expect(JSON.stringify(await scoped.callTool({ name: 'get_skill', arguments: { id: 'daily-report' } }))).toContain('unknown skill');
+    expect(JSON.stringify(await scoped.callTool({ name: 'list_prompts', arguments: {} }))).not.toContain('daily-report');
+    expect(JSON.stringify(await scoped.callTool({ name: 'search', arguments: { query: 'English' } }))).not.toContain('docs-english');
+    expect(JSON.stringify(await scoped.listResources())).not.toContain('acc://rules/docs-english');
+    await scoped.close();
+    const other = await connect(['--workspace', 'beta']);
+    expect(JSON.stringify(await other.callTool({ name: 'get_rules', arguments: {} }))).toContain('docs-english');
+    await other.close();
+    const plain = await connect([]);
+    expect(JSON.stringify(await plain.callTool({ name: 'get_rules', arguments: {} }))).toContain('docs-english');
+    expect(JSON.stringify(await plain.callTool({ name: 'get_skill', arguments: { id: 'daily-report' } }))).toContain('Do it');
+    await plain.close();
   });
 });

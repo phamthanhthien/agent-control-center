@@ -14,7 +14,16 @@ import {
   setTargetEnabled,
   speckitInstall,
 } from './commands.js';
-import { doctor, findAccRoot, initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './engine.js';
+import {
+  SwitchValidationError,
+  doctorReport,
+  applySwitchChanges,
+  formatArtifactList,
+  lintStoredSwitches,
+  loadSwitchCatalog,
+  readAllSwitches,
+} from './switches.js';
+import { findAccRoot, initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './engine.js';
 import { doctorChecks } from './doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
@@ -26,6 +35,26 @@ import { readTelemetryConfig, setTelemetry } from './telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './guard.js';
 export { findAccRoot, initAcc, restoreRepo, syncRepo } from './engine.js';
+export {
+  SwitchValidationError,
+  applySwitchChanges,
+  artifactRows,
+  doctorReport,
+  formatArtifactList,
+  lintStoredSwitches,
+  loadSwitchCatalog,
+  readAllSwitches,
+  stateOf,
+  storedWorkspaces,
+  switchHistory,
+  validateSwitchChanges,
+  type ApplyResult,
+  type ArtifactRow,
+  type SwitchCatalog,
+  type SwitchChange,
+  type SwitchChangeRow,
+  type WorkspaceSync,
+} from './switches.js';
 export { listTargets, setTargetEnabled, type TargetState } from './targets.js';
 export { speckitInstall, speckitStatus } from './speckit.js';
 export { installHooks, planInstall, uninstallHooks, hooksStatus, selectWorkspaces, listWorkspaces, type WorkspaceRef } from './hooks.js';
@@ -52,11 +81,15 @@ Usage:
   acc restore [repo]
   acc doctor
   acc lint
-  acc mcp serve
+  acc mcp serve [--workspace <id>]
   acc mcp list
   acc db path|migrate|backup|reset [--yes]
   acc rule new <id>
+  acc rule on|off|inherit <id> [--workspace <id>]
+  acc rule list [--workspace <id>]
   acc skill new <id>
+  acc skill on|off|inherit <id> [--workspace <id>]
+  acc skill list [--workspace <id>]
   acc agent new <id>
   acc target list|enable <id>|disable <id>
   acc speckit status|install [repo]
@@ -109,9 +142,38 @@ export async function run(argv: string[]): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  if ((command === 'rule' || command === 'skill') && ['on', 'off', 'inherit', 'list'].includes(positional[0] ?? '')) {
+    const parsed = parseArgs(rest, ['workspace']);
+    const sub = parsed.positional[0] ?? 'list';
+    const workspaceId = flagValues(parsed, 'workspace')[0] ?? null;
+    const kind = command;
+    if (sub === 'list') {
+      process.stdout.write(`${formatArtifactList(kind, loadSwitchCatalog(process.cwd()), readAllSwitches(), workspaceId)}\n`);
+      return;
+    }
+    const id = parsed.positional[1];
+    if (!id) {
+      process.stderr.write(`Usage: acc ${kind} ${sub} <id> [--workspace <id>]\n`);
+      process.exitCode = 1;
+      return;
+    }
+    try {
+      const result = await applySwitchChanges([{ kind, id, workspaceId, state: sub as 'on' | 'off' | 'inherit' }], { source: 'cli', sync: false });
+      const where = workspaceId ? `in ${workspaceId}` : 'globally';
+      process.stdout.write(`${result.applied.length === 0 ? 'unchanged' : sub} ${kind} ${id} ${where}\n`);
+      if (result.applied.length > 0) process.stdout.write(`run acc sync <repo> to apply${workspaceId ? '' : ' (for each repo)'}\n`);
+    } catch (error) {
+      if (!(error instanceof SwitchValidationError)) throw error;
+      for (const message of error.errors) process.stderr.write(`${message}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (command === 'rule' || command === 'skill' || command === 'agent') {
     if (positional[0] !== 'new') {
-      process.stderr.write(`Usage: acc ${command} new <id>\n`);
+      process.stderr.write(
+        `Usage: acc ${command} new <id>${command === 'agent' ? '' : ' | on|off|inherit <id> [--workspace <id>] | list [--workspace <id>]'}\n`
+      );
       process.exitCode = 1;
       return;
     }
@@ -285,7 +347,7 @@ export async function run(argv: string[]): Promise<void> {
     return;
   }
   if (command === 'lint') {
-    const issues = lintRegistry(findAccRoot(process.cwd()));
+    const issues = [...lintRegistry(findAccRoot(process.cwd())), ...lintStoredSwitches(process.cwd())];
     if (issues.length === 0) {
       process.stdout.write('ok registry\n');
       return;
@@ -295,7 +357,7 @@ export async function run(argv: string[]): Promise<void> {
     return;
   }
   if (command === 'mcp') {
-    const sub = rest.find((arg) => !arg.startsWith('--')) ?? 'serve';
+    const sub = parseArgs(rest, ['workspace']).positional[0] ?? 'serve';
     if (sub === 'list') {
       const servers = loadMcpServers(findAccRoot(process.cwd()));
       for (const server of servers) process.stdout.write(`${server.id} ${server.command ?? server.url ?? ''}\n`);
@@ -304,7 +366,8 @@ export async function run(argv: string[]): Promise<void> {
     if (sub === 'serve') {
       const { serveStdio } = await import('@acc/mcp');
       // Agents start this process in the workspace, which is rarely the ACC checkout: fall back to the path saved by `acc init`.
-      await serveStdio(resolveAccRoot(process.cwd()));
+      const workspace = flagValues(parseArgs(rest, ['workspace']), 'workspace')[0];
+      await serveStdio(resolveAccRoot(process.cwd()), workspace ? { workspaceId: workspace } : {});
       return;
     }
     process.stderr.write(`Unknown mcp command: ${sub}\n`);
@@ -313,7 +376,7 @@ export async function run(argv: string[]): Promise<void> {
   }
   if (command === 'doctor') {
     const extra = await doctorChecks().catch((error: unknown) => [`warn extra checks failed: ${error instanceof Error ? error.message : String(error)}`]);
-    process.stdout.write(`${[...doctor(process.cwd()), ...extra].join('\n')}\n`);
+    process.stdout.write(`${[...doctorReport(process.cwd()), ...extra].join('\n')}\n`);
     return;
   }
   process.stderr.write(`Unknown command: ${command}\n\n${CLI_HELP}`);
