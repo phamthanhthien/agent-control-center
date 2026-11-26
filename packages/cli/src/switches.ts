@@ -199,6 +199,11 @@ export async function applySwitchChanges(changes: readonly SwitchChange[], optio
   const everything = applied.some((change) => change.workspaceId === null);
   const targets = everything ? storedWorkspaces() : storedWorkspaces().filter((item) => applied.some((change) => change.workspaceId === item.id));
   for (const workspace of targets) {
+    // A workspace folder that is gone is not a failure, and its rows stay in acc.db.
+    if (!existsSync(workspace.path)) {
+      syncs.push({ workspaceId: workspace.id, ok: true, message: `${workspace.id}: skipped (path missing)` });
+      continue;
+    }
     try {
       const result = await syncRepo(assertManagedRoot(workspace.path));
       syncs.push({ workspaceId: workspace.id, ok: true, message: `Synced ${workspace.id}: ${result.files.length} files.` });

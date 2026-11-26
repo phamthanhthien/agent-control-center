@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { databaseBackup } from './commands.js';
-import { initAcc, syncRepo } from './engine.js';
+import { accBinPath, initAcc, mcpServersFor, resolveMcpServers, syncRepo } from './engine.js';
 import { run } from './index.js';
 import { SwitchValidationError, applySwitchChanges, artifactRows, doctorReport, lintStoredSwitches, loadSwitchCatalog, readAllSwitches } from './switches.js';
 
@@ -85,9 +85,24 @@ describe('switches in sync', () => {
     expect(one.files.some((file) => file.path.endsWith('docs-english.mdc'))).toBe(false);
     expect(two.files.some((file) => file.path.endsWith('docs-english.mdc'))).toBe(true);
     expect(one.files.some((file) => file.path.endsWith('acc-bootstrap.mdc'))).toBe(true);
-    const mcp = JSON.parse(readFileSync(path.join(alpha, '.cursor/mcp.json'), 'utf8')) as { mcpServers: { acc: { args: string[] } } };
-    expect(mcp.mcpServers.acc.args).toEqual(['mcp', 'serve', '--workspace', 'alpha']);
+    const mcp = JSON.parse(readFileSync(path.join(alpha, '.cursor/mcp.json'), 'utf8')) as { mcpServers: { acc: { command: string; args: string[] } } };
+    expect(mcp.mcpServers.acc.command).toBe(process.execPath);
+    expect(mcp.mcpServers.acc.args).toEqual([accBinPath(), 'mcp', 'serve', '--workspace', 'alpha']);
+    expect(path.isAbsolute(mcp.mcpServers.acc.args[0] ?? '')).toBe(true);
     expect(readFileSync(path.join(alpha, '.kiro/settings/mcp.json'), 'utf8')).toContain('"--workspace"');
+  });
+
+  it('adds --workspace to the ACC server by id or by trailing `mcp serve`, once, and leaves other servers alone', () => {
+    const resolved = resolveMcpServers([
+      { id: 'acc', command: 'acc', args: ['mcp', 'serve'] },
+      { id: 'renamed', command: '/n/node', args: ['/x/acc.js', 'mcp', 'serve'] },
+      { id: 'other', command: 'npx', args: ['-y', 'x'] },
+    ]);
+    const once = mcpServersFor(resolved, 'alpha');
+    expect(once[0]).toMatchObject({ command: process.execPath, args: [accBinPath(), 'mcp', 'serve', '--workspace', 'alpha'] });
+    expect(once[1]?.args).toEqual(['/x/acc.js', 'mcp', 'serve', '--workspace', 'alpha']);
+    expect(once[2]?.args).toEqual(['-y', 'x']);
+    expect(mcpServersFor(once, 'beta')[0]?.args).toEqual([accBinPath(), 'mcp', 'serve', '--workspace', 'beta']);
   });
 
   it('keeps a repo-specific rule off until a repo turns it on', async () => {
@@ -128,6 +143,24 @@ describe('switches in sync', () => {
     const result = await applySwitchChanges([{ kind: 'rule', id: 'docs-english', workspaceId: null, state: 'off' }], { source: 'api' });
     expect(result.syncs).toEqual([expect.objectContaining({ workspaceId: 'alpha', ok: true })]);
     expect(existsSync(path.join(alpha, '.cursor/rules/acc/docs-english.mdc'))).toBe(false);
+  });
+
+  it('skips a stored workspace whose folder is gone, without failing and without deleting rows', async () => {
+    const alpha = repo('alpha');
+    await syncRepo(alpha, { accRoot: root });
+    const gone = repo('beta');
+    await syncRepo(gone, { accRoot: root });
+    rmSync(gone, { recursive: true, force: true });
+    const result = await applySwitchChanges([{ kind: 'rule', id: 'docs-english', workspaceId: null, state: 'off' }], { source: 'api' });
+    const beta = result.syncs.find((item) => item.workspaceId === 'beta');
+    expect(beta).toMatchObject({ ok: true });
+    expect(beta?.message).toContain('skipped (path missing)');
+    expect(result.syncs.find((item) => item.workspaceId === 'alpha')).toMatchObject({ ok: true });
+    expect(existsSync(path.join(alpha, '.cursor/rules/acc/docs-english.mdc'))).toBe(false);
+    const db = openDatabase(path.join(home, 'acc.db'));
+    const ids = (db.$sqlite.prepare('SELECT id FROM workspaces').all() as { id: string }[]).map((row) => row.id).sort();
+    closeDatabase(db);
+    expect(ids).toEqual(['alpha', 'beta']);
   });
 });
 

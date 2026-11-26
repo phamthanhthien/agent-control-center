@@ -304,7 +304,9 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
       out.push(
         ...render(ruleSet, config.rulesVersion),
         ...(builtin === 'cursor' ? [...renderCursorSkills(skillSet), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks, { telemetry })] : []),
-        ...(builtin === 'kiro' ? [...renderKiroSkills(skillSet), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry, cliAgent: kiroCliAgent() })] : []),
+        ...(builtin === 'kiro'
+          ? [...renderKiroSkills(skillSet), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry, cliAgent: kiroCliAgent() })]
+          : []),
         ...(builtin === 'claude-code'
           ? [...renderClaudeSkills(skillSet), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry })]
           : []),

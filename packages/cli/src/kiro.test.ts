@@ -54,7 +54,7 @@ describe('MCP command', () => {
   it('sync writes the absolute command to every adapter and a hand-fixed file is not drift', async () => {
     const env = setup();
     await syncRepo(env.repo, { accRoot: process.cwd() });
-    const expected = { command: process.execPath, args: [accBinPath(), 'mcp', 'serve'] };
+    const expected = { command: process.execPath, args: [accBinPath(), 'mcp', 'serve', '--workspace', path.basename(env.repo)] };
     for (const file of ['.cursor/mcp.json', '.kiro/settings/mcp.json']) {
       const parsed = JSON.parse(readFileSync(path.join(env.repo, file), 'utf8')) as { mcpServers: { acc: unknown } };
       expect(parsed.mcpServers.acc).toEqual(expected);
