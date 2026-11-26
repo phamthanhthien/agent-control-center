@@ -10,23 +10,14 @@ import { R } from '@/components/acc/redact';
 import { Tip } from '@/components/acc/tip';
 import { useStaging, type Choice } from '@/components/acc/staging';
 import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
+import { openDrift as openDriftEvents } from '@/lib/drift';
 import type { MonitorData, MRepo } from '@/lib/data/monitor';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/data/switches';
 import type { HookHealthRow, SessionRow, WorkflowFeature } from '@/lib/sessions';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, deliveryLabel, modeLabel } from './common';
 import { RulesChip, ToolCell } from './sessions-common';
 import { DecidedBy, ResultChip, LockIcon, storedChoice, useChoice, useResult, type SwitchItem } from '@/components/pages/registry/switch-parts';
-import type { V4Key } from '@/lib/dict/v4';
-
-export type RepoTab = 'rules' | 'tools' | 'drift' | 'sessions' | 'speckit';
-
-export const REPO_TABS: { id: RepoTab; key: V4Key }[] = [
-  { id: 'rules', key: 'ws_tab_rules' },
-  { id: 'tools', key: 'ws_tab_tools' },
-  { id: 'drift', key: 'ws_tab_drift' },
-  { id: 'sessions', key: 'ws_tab_sessions' },
-  { id: 'speckit', key: 'ws_tab_speckit' },
-];
+import { REPO_TABS, type RepoTab } from './repo-tabs';
 
 export interface RepoPageData {
   monitor: MonitorData;
@@ -43,7 +34,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
   const v = useV();
   const router = useRouter();
   const { monitor, repo, tab } = data;
-  const open = monitor.drift.filter((d) => d.workspaceId === repo.id && !d.resolvedAt);
+  const open = openDriftEvents(monitor, repo.id);
   const counts: Partial<Record<RepoTab, number>> = { drift: open.length, sessions: data.sessions.length };
   const sync = `acc sync ${repo.id}`;
   return (
@@ -333,7 +324,7 @@ function ToolsTab({ data }: { data: RepoPageData }) {
 function DriftTab({ data }: { data: RepoPageData }) {
   const v = useV();
   const { monitor, repo } = data;
-  const open = monitor.drift.filter((d) => d.workspaceId === repo.id && !d.resolvedAt);
+  const open = openDriftEvents(monitor, repo.id);
   return (
     <>
       <div className="flex items-center justify-between gap-3">

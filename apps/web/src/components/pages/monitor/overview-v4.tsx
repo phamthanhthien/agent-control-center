@@ -9,6 +9,7 @@ import { R } from '@/components/acc/redact';
 import { Tip } from '@/components/acc/tip';
 import { KpiNumber } from '@/components/kpi-number';
 import { syncWorkspace } from '@/lib/actions';
+import { openDrift as openDriftEvents } from '@/lib/drift';
 import type { MonitorData, MRepo } from '@/lib/data/monitor';
 import type { SwitchData } from '@/lib/data/switches';
 import type { HookHealthRow, SessionRow } from '@/lib/sessions';
@@ -38,7 +39,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
   const ago = useAgoText();
   const { monitor, sessions, health, switches } = data;
   const { repos, nowMs } = monitor;
-  const openDrift = monitor.drift.filter((d) => !d.resolvedAt);
+  const openDrift = openDriftEvents(monitor);
   const driftRepos = [...new Set(openDrift.map((d) => d.workspaceId))];
   const inSync = repos.filter((r) => r.status === 'synced').length;
   const handEdited = repos.filter((r) => r.status === 'drift').length;
