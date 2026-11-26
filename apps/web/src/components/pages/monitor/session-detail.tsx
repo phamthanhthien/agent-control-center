@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useMemo, useState } from 'react';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { Tip } from '@/components/acc/tip';
 import { BackLink } from '@/components/acc/back-link';
@@ -8,6 +9,7 @@ import { HintLine, L } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { S } from '@/lib/dict/sessions';
 import type { SessionDetailData, TimelineEvent, TimelineKind } from '@/lib/sessions';
+import { CallContent, TurnReply, TurnTexts, eventText, turnText } from './session-content';
 import { Clock, RulesChip, StatusChip, fmtDur, toolInfo, useS } from './sessions-common';
 
 const ICON: Record<TimelineKind, IconName> = { tool: 'wrench', mcp: 'plug', file: 'pencil', shell: 'term', sub: 'bot', compact: 'layers' };
@@ -109,6 +111,7 @@ function Row({ e }: { e: TimelineEvent }) {
           <OkChip e={e} />
         )}
       </div>
+      <CallContent e={e} />
     </div>
   );
 }
@@ -141,11 +144,25 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
   const s = useS();
   const [toolLabel, toolIcon] = toolInfo(data.tool);
   const surface = data.surface === 'ide' ? 'IDE' : data.surface === 'cli' ? 'CLI' : '';
-  const reason = data.endReason ? (['user', 'exit', 'idle'].includes(data.endReason) ? s(`d.end.${data.endReason}`) : data.endReason) : null;
+  const reason = data.endReason ? (['user', 'exit', 'idle', 'no-stop-event'].includes(data.endReason) ? s(`d.end.${data.endReason}`) : data.endReason) : null;
   const running = data.status === 'running';
   const none = <span className="text-muted-foreground">{s('d.none')}</span>;
   const nTurns = data.turns.length;
   const c = data.counters;
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  // Search keeps a turn when its prompt, reply or any call matches, and then shows only the matching calls.
+  const turns = useMemo(() => {
+    if (!q) return data.turns.map((t, i) => ({ t, i, events: t.events }));
+    return data.turns
+      .map((t, i) => {
+        const own = turnText(t).includes(q);
+        const events = t.events.filter((e) => eventText(e).includes(q));
+        return { t, i, events: own ? t.events : events, hit: own || events.length > 0 };
+      })
+      .filter((x) => x.hit);
+  }, [data.turns, q]);
+  const banner = data.content.state === 'off' ? 'c.ban.off' : data.content.expired ? 'c.ban.expired' : data.content.records === 0 ? 'c.ban.none' : null;
   return (
     <div data-page="session" className="mx-auto max-w-[1440px] space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -335,9 +352,29 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
           </div>
         </div>
         <div className="space-y-3 p-4 text-[13px]">
+          {banner ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" role="note">
+              <Icon n="lock" />
+              <L t={S[banner]!} />
+              <Link className="ml-auto text-primary hover:underline" href="/settings/privacy">
+                {s('c.ban.link')}
+              </Link>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">{s('c.noted')}</p>
+          )}
+          <input
+            type="search"
+            className="fld w-full max-w-md"
+            placeholder={s('c.search')}
+            aria-label={s('c.search')}
+            value={query}
+            onChange={(ev) => setQuery(ev.target.value)}
+          />
+          {q && turns.length === 0 ? <p className="text-xs text-muted-foreground">{s('c.nomatch')}</p> : null}
           {data.fileEventsOnly ? <L t={S['d.nocall']!} as="p" className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" /> : null}
-          {data.turns.map((t, i) => (
-            <details key={`${t.start}-${i}`} className="rounded-lg border" open={i === 0 || nTurns < 3 || i === nTurns - 1}>
+          {turns.map(({ t, i, events }) => (
+            <details key={`${t.start}-${i}`} className="rounded-lg border" open={q ? true : i === 0 || nTurns < 3 || i === nTurns - 1}>
               <summary className="flex cursor-pointer list-none items-center gap-2 bg-muted/40 px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                 <Icon n="chev" className="size-4 transition-transform [details[open]>summary_&]:rotate-90" />
                 <b className="text-[13px]">{s('d.turn', { n: i + 1 })}</b>
@@ -347,9 +384,11 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
                 <span className="ml-auto text-xs text-muted-foreground">{s('d.events', { n: t.events.length })}</span>
               </summary>
               <div className="space-y-2 p-3">
-                {t.events.map((e) => (
+                <TurnTexts turn={t} />
+                {events.map((e) => (
                   <Row key={e.seq} e={e} />
                 ))}
+                <TurnReply turn={t} />
               </div>
             </details>
           ))}

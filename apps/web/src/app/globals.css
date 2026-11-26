@@ -911,3 +911,23 @@ html,
     outline-offset: 2px;
   }
 }
+
+/* react-diff-view mapped to ACC tokens (session content diffs). */
+.acc-diff {
+  --diff-background-color: transparent;
+  --diff-text-color: var(--foreground);
+  --diff-font-family: var(--font-mono, ui-monospace, monospace);
+  --diff-selection-background-color: color-mix(in oklab, var(--primary) 20%, transparent);
+  --diff-gutter-insert-background-color: color-mix(in oklab, var(--diff-add) 22%, transparent);
+  --diff-gutter-insert-text-color: var(--diff-add);
+  --diff-gutter-delete-background-color: color-mix(in oklab, var(--diff-del) 22%, transparent);
+  --diff-gutter-delete-text-color: var(--diff-del);
+  --diff-code-insert-background-color: color-mix(in oklab, var(--diff-add) 13%, transparent);
+  --diff-code-insert-text-color: var(--foreground);
+  --diff-code-delete-background-color: color-mix(in oklab, var(--diff-del) 13%, transparent);
+  --diff-code-delete-text-color: var(--foreground);
+  --diff-omit-gutter-line-color: var(--muted-foreground);
+}
+.acc-diff .diff-gutter {
+  color: var(--muted-foreground);
+}

@@ -3,6 +3,7 @@ import { existsSync, openSync, readSync, closeSync, readFileSync, readdirSync, s
 import { arch, homedir } from 'node:os';
 import path from 'node:path';
 import { headers } from 'next/headers';
+import { contentStatus } from '@acc/cli';
 import { readCatalog } from '@/lib/catalog';
 import { readDashboard, readLocalMachine, searchEntries, type SearchEntry } from '@/lib/dashboard';
 
@@ -106,6 +107,9 @@ export interface SettingsData {
   spec: string | null;
   sample: { id: string; status: 'synced' | 'drift'; rulesVersion: string | null } | null;
   hostname: string | null;
+  /** Per-workspace session content switch and what is stored (PRIVACY: local only). */
+  content: { workspace: string; on: boolean; sessions: number; records: number; bytes: number }[];
+  contentDir: string;
 }
 
 function osLabel(p: string) {
@@ -186,6 +190,14 @@ export async function readSettingsData(): Promise<SettingsData> {
     spec,
     sample: first ? { id: first.id, status: first.drift > 0 ? 'drift' : 'synced', rulesVersion: first.rulesVersion } : null,
     hostname: machine?.hostname ?? null,
+    content: (() => {
+      try {
+        return contentStatus().map((row) => ({ workspace: row.workspace, on: row.state === 'on', ...row.summary }));
+      } catch {
+        return [];
+      }
+    })(),
+    contentDir: tildify(path.join(accHome(), 'content')),
   };
 }
 

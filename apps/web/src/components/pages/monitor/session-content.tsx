@@ -1,0 +1,182 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { Diff, Hunk, parseDiff } from 'react-diff-view';
+import 'react-diff-view/style/index.css';
+import { Icon } from '@/components/acc/icon';
+import { usePrefs } from '@/lib/prefs';
+import { renderMarkdown } from '@/lib/markdown';
+import type { ContentFile, TimelineEvent, TimelineTurn } from '@/lib/sessions';
+import { useS } from './sessions-common';
+
+/* PRIVACY: everything rendered here was recorded on this machine, redacted before it was written, and is never sent anywhere. */
+
+const PREVIEW_LINES = 14;
+
+/** With "Redact names" on, content text is replaced by a notice (decision 26/11/2026). */
+function useHidden(): boolean {
+  const [{ redact }] = usePrefs();
+  return redact;
+}
+
+/** Plain text, cut to the first lines with a "show more" control. */
+export function TextBlock({ text, label, markdown = false }: { text: string; label?: string; markdown?: boolean }) {
+  const s = useS();
+  const hidden = useHidden();
+  const [open, setOpen] = useState(false);
+  const lines = useMemo(() => text.split('\n'), [text]);
+  const long = lines.length > PREVIEW_LINES;
+  if (hidden) return <p className="text-xs text-muted-foreground italic">{s('c.hidden')}</p>;
+  const shown = open || !long ? text : lines.slice(0, PREVIEW_LINES).join('\n');
+  return (
+    <div>
+      {label ? <p className="lbl mb-1">{label}</p> : null}
+      {markdown ? (
+        <div
+          className="max-w-none text-[13px] leading-relaxed [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[12px] [&_h1]:text-[15px] [&_h1]:font-semibold [&_h2]:text-[14px] [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_p]:my-1.5 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-2.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0"
+          dangerouslySetInnerHTML={{ __html: renderMarkdown(shown) }}
+        />
+      ) : (
+        <pre className="mono max-h-[28rem] overflow-auto rounded-md bg-muted/60 p-2.5 text-xs break-words whitespace-pre-wrap">{shown}</pre>
+      )}
+      {long ? (
+        <button type="button" className="mt-1 text-xs text-primary hover:underline" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? s('c.less') : s('c.more', { n: lines.length - PREVIEW_LINES })}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** A section the reader can fold. Closed by default for long things (tool output, thoughts). */
+function Fold({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
+  return (
+    <details className="group rounded-md border" open={defaultOpen}>
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <Icon n="chev" className="size-3.5 transition-transform group-open:rotate-90" />
+        {title}
+      </summary>
+      <div className="space-y-2 border-t p-2.5">{children}</div>
+    </details>
+  );
+}
+
+function FileDiff({ file }: { file: ContentFile }) {
+  const s = useS();
+  const hidden = useHidden();
+  const parsed = useMemo(() => {
+    if (!file.diff) return [];
+    try {
+      return parseDiff(file.diff, { nearbySequences: 'zip' });
+    } catch {
+      return [];
+    }
+  }, [file.diff]);
+  return (
+    <div className="rounded-md border">
+      <div className="flex items-center gap-2 border-b bg-muted/40 px-2.5 py-1 text-xs">
+        <Icon n="pencil" className="text-muted-foreground" />
+        <span className="mono truncate">{file.path}</span>
+        <span className="mono ml-auto whitespace-nowrap">
+          <span className="text-diff-add">+{file.added}</span> <span className="text-diff-del">−{file.removed}</span>
+        </span>
+      </div>
+      {file.redacted ? (
+        <p className="px-2.5 py-2 text-xs text-muted-foreground italic">{s('c.secret')}</p>
+      ) : hidden ? (
+        <p className="px-2.5 py-2 text-xs text-muted-foreground italic">{s('c.hidden')}</p>
+      ) : parsed.length === 0 ? (
+        <pre className="mono overflow-auto p-2.5 text-xs">{file.diff ?? ''}</pre>
+      ) : (
+        <div className="acc-diff max-h-[28rem] overflow-auto text-xs">
+          {parsed.map((f, i) => (
+            <Diff key={`${f.oldRevision}-${i}`} viewType="unified" diffType={f.type} hunks={f.hunks} gutterType="default">
+              {(hunks) => hunks.map((hunk) => <Hunk key={hunk.content} hunk={hunk} />)}
+            </Diff>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Input, output, command and diffs of one tool call. Renders nothing when no content was recorded. */
+export function CallContent({ e }: { e: TimelineEvent }) {
+  const s = useS();
+  const c = e.content;
+  if (!c) return null;
+  return (
+    <div className="space-y-1.5 border-t p-2">
+      {c.command ? (
+        <Fold title={s('c.command')} defaultOpen>
+          <TextBlock text={c.command} />
+        </Fold>
+      ) : null}
+      {c.input && c.input !== c.command ? (
+        <Fold title={s('c.input')}>
+          <TextBlock text={c.input} />
+        </Fold>
+      ) : null}
+      {c.output ? (
+        <Fold title={s('c.output')}>
+          <TextBlock text={c.output} />
+        </Fold>
+      ) : null}
+      {c.files.map((f) => (
+        <FileDiff key={f.path + f.op} file={f} />
+      ))}
+    </div>
+  );
+}
+
+/** What was asked and what the agent answered, at the top of a turn. */
+export function TurnTexts({ turn }: { turn: TimelineTurn }) {
+  const s = useS();
+  if (!turn.prompt && !turn.reply && turn.thoughts.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      {turn.prompt ? (
+        <div className="rounded-md border border-primary/25 bg-primary/5 p-2.5">
+          <TextBlock text={turn.prompt} label={s('c.prompt')} />
+        </div>
+      ) : null}
+      {turn.thoughts.length ? (
+        <Fold title={s('c.thought')}>
+          {turn.thoughts.map((t, i) => (
+            <TextBlock key={i} text={t} />
+          ))}
+        </Fold>
+      ) : null}
+    </div>
+  );
+}
+
+export function TurnReply({ turn }: { turn: TimelineTurn }) {
+  const s = useS();
+  if (!turn.reply) return null;
+  return (
+    <Fold title={s('c.reply')} defaultOpen>
+      <TextBlock text={turn.reply} markdown />
+    </Fold>
+  );
+}
+
+/** Everything searchable in a call, lower-cased once. */
+export function eventText(e: TimelineEvent): string {
+  return [
+    e.name,
+    e.detail,
+    e.path,
+    e.content?.command,
+    e.content?.input,
+    e.content?.output,
+    ...(e.content?.files.map((f) => `${f.path} ${f.diff ?? ''}`) ?? []),
+  ]
+    .filter(Boolean)
+    .join('\n')
+    .toLowerCase();
+}
+
+export function turnText(t: TimelineTurn): string {
+  return [t.prompt, t.reply, ...t.thoughts].filter(Boolean).join('\n').toLowerCase();
+}

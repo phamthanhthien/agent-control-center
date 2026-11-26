@@ -2,7 +2,19 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { hooksStatus, ingestNow, listWorkspaces, workflowStatus } from '@acc/cli';
-import { closeDatabase, getSession, listMcpCalls, listSessionEvents, listSessionFiles, listSessions, openDatabase, type AccDatabase } from '@acc/db';
+import {
+  closeDatabase,
+  contentExpired,
+  contentStateOf,
+  getSession,
+  listMcpCalls,
+  listSessionEvents,
+  listSessionFiles,
+  listSessions,
+  openDatabase,
+  readSessionContent,
+  type AccDatabase,
+} from '@acc/db';
 
 import type { Stage } from '@/lib/stages';
 
@@ -185,12 +197,41 @@ export interface TimelineEvent {
   calls: number | null;
   files: number | null;
   pct: number | null;
+  /** Session content of the call (already redacted when it was recorded). Null when content is off or not recorded. */
+  content: EventContent | null;
+}
+
+/** PRIVACY: this text comes from `~/.acc/content/` and stays on this machine. It is never sent anywhere. */
+export interface EventContent {
+  input: string | null;
+  output: string | null;
+  command: string | null;
+  files: ContentFile[];
+}
+
+export interface ContentFile {
+  path: string;
+  op: string;
+  added: number;
+  removed: number;
+  diff: string | null;
+  redacted: boolean;
 }
 
 export interface TimelineTurn {
   start: string;
   end: string | null;
   events: TimelineEvent[];
+  prompt: string | null;
+  reply: string | null;
+  thoughts: string[];
+}
+
+/** `off`: the repo records metadata only. `expired`: the session is older than the 30 days content is kept. */
+export interface ContentState {
+  state: 'on' | 'off';
+  expired: boolean;
+  records: number;
 }
 
 export interface DebugEvent {
@@ -241,6 +282,7 @@ export interface SessionDetailData {
   events: DebugEvent[];
   /** Kiro IDE sends no tool events: the page shows a note instead of an empty timeline. */
   fileEventsOnly: boolean;
+  content: ContentState;
   nowMs: number;
 }
 
@@ -304,14 +346,36 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       ok: e.ok,
       ms: e.durationMs,
     }));
+    const stored = readSessionContent(db, home(), s.id);
+    const tlById = new Map<string, TimelineEvent>();
+    const turnById = new Map<string, TimelineTurn>();
+    const blank = (at: string): TimelineTurn => ({ start: at, end: null, events: [], prompt: null, reply: null, thoughts: [] });
     for (const e of events) {
       const meta = parseMeta(e.metaJson);
-      if (KIND[e.type]) {
+      if (e.type === 'turn.start') {
+        // A prompt always opens a turn, even when the previous one never got a stop event.
+        let key = str(meta.turn);
+        if (!key) {
+          anon += 1;
+          key = `t${anon}`;
+        }
+        lastKey.v = key;
+        let turn = byKey.get(key);
+        if (!turn) {
+          turn = blank(e.ts);
+          byKey.set(key, turn);
+          turns.push(turn);
+        }
+        turnById.set(e.id, turn);
+      } else if (e.type === 'agent.reply' || e.type === 'agent.thought') {
+        const turn = (str(meta.turn) ? byKey.get(str(meta.turn)!) : undefined) ?? turns[turns.length - 1];
+        if (turn) turnById.set(e.id, turn);
+      } else if (KIND[e.type]) {
         const key = str(meta.turn) ?? (lastKey.v || `t${anon}`);
         lastKey.v = key;
         let turn = byKey.get(key);
         if (!turn) {
-          turn = { start: e.ts, end: null, events: [] };
+          turn = blank(e.ts);
           byKey.set(key, turn);
           turns.push(turn);
         }
@@ -344,7 +408,10 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
           calls: num(sub.toolCalls),
           files: num(sub.files),
           pct: num(meta.pct),
+          content: null,
         });
+        tlById.set(e.id, turn.events[turn.events.length - 1]!);
+        turnById.set(e.id, turn);
         turn.end = e.ts;
       } else if (e.type === 'turn.stop' || e.type === 'turn.error') {
         const key = str(meta.turn);
@@ -353,9 +420,52 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
           lastKey.v = '';
         }
         const turn = (key ? byKey.get(key) : turns[turns.length - 1]) ?? null;
-        if (turn) turn.end = e.ts;
+        if (turn) {
+          turn.end = e.ts;
+          turnById.set(e.id, turn);
+        }
       }
     }
+
+    // Session content: prompts and replies go to the turn, tool input/output and diffs to the call that made them.
+    for (const record of stored) {
+      const turn = record.eid ? turnById.get(record.eid) : undefined;
+      if (!turn) continue;
+      if (record.kind === 'prompt' && record.text) turn.prompt = turn.prompt ? `${turn.prompt}\n\n${record.text}` : record.text;
+      else if (record.kind === 'reply' && record.text) turn.reply = turn.reply ? `${turn.reply}\n\n${record.text}` : record.text;
+      else if (record.kind === 'thought' && record.text) turn.thoughts.push(record.text);
+      else {
+        const tl = record.eid ? tlById.get(record.eid) : undefined;
+        if (!tl) continue;
+        const files: ContentFile[] = (record.files ?? []).map((f) => ({
+          path: f.path,
+          op: f.op,
+          added: f.added,
+          removed: f.removed,
+          diff: f.diff ?? null,
+          redacted: f.redacted === true,
+        }));
+        const prev = tl.content;
+        tl.content = {
+          input: record.input ?? prev?.input ?? null,
+          output: record.output ?? prev?.output ?? null,
+          command: record.command ?? prev?.command ?? null,
+          files: [...(prev?.files ?? []), ...files],
+        };
+      }
+    }
+    // The tool call and its file edits share one hook payload: show each diff on its own file row.
+    for (const turn of turns)
+      for (const tl of turn.events) {
+        if (tl.kind === 'file' || !tl.content?.files.length) continue;
+        const rest: ContentFile[] = [];
+        for (const f of tl.content.files) {
+          const row = turn.events.find((x) => x.kind === 'file' && !x.content && x.path && (f.path === x.path || f.path.endsWith(`/${x.path}`)));
+          if (row) row.content = { input: null, output: null, command: null, files: [f] };
+          else rest.push(f);
+        }
+        tl.content.files = rest;
+      }
 
     // Locked and managed flags come from the derived policy events and the per-file table.
     const lockedSet = new Set(files.filter((f) => f.locked).map((f) => f.path));
@@ -401,6 +511,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       turns,
       files: fileRows,
       events: debug,
+      content: { state: contentStateOf(db, s.workspaceId), expired: contentExpired(s.lastEventAt, nowMs), records: stored.length },
       fileEventsOnly: s.targetId === 'kiro' && s.surface === 'ide' && s.toolCalls === 0 && s.fileEdits > 0,
       nowMs,
     };

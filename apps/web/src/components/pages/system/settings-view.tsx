@@ -5,12 +5,50 @@ import { CopyButton } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
+import { L } from '@/components/acc/i18n';
+import { setContentRecording } from '@/lib/actions';
+import { S } from '@/lib/dict/sessions';
+import { useState, useTransition } from 'react';
 import { usePrefs } from '@/lib/prefs';
 import type { SettingsData } from '@/lib/data/system';
 
 const OPT =
   'inline-flex h-7 items-center gap-1.5 rounded-sm px-3 text-[13px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const OPT_PLAIN = 'h-7 rounded-sm px-3 text-[13px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+function ContentRow({ row }: { row: SettingsData['content'][number] }) {
+  const [on, setOn] = useState(row.on);
+  const [pending, start] = useTransition();
+  const kb = row.bytes / 1024;
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <span className="mono text-[13px]">
+        <R kind="repo">{row.workspace}</R>
+      </span>
+      <span className="text-xs text-muted-foreground">
+        {row.sessions} sessions · {row.records} records · {kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} KB`}
+      </span>
+      <button
+        type="button"
+        className="sw ml-auto"
+        role="switch"
+        aria-checked={on}
+        aria-label={`Session content for ${row.workspace}`}
+        disabled={pending}
+        onClick={() => {
+          const next = !on;
+          setOn(next);
+          start(async () => {
+            const result = await setContentRecording(row.workspace, next);
+            if (!result.ok) setOn(!next);
+          });
+        }}
+      >
+        <span />
+      </button>
+    </li>
+  );
+}
 
 export type SettingsPart = 'display' | 'privacy' | 'system' | 'about';
 
@@ -206,8 +244,8 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                 Telemetry
               </h2>
               <p className="text-xs text-muted-foreground">
-                Record agent sessions, MCP calls and drift events in the local database. Metadata only, never prompt or file content. Nothing leaves this
-                machine. Off means the Sessions page stays empty.
+                Record agent sessions, MCP calls and drift events in the local database. Prompts and code are recorded separately, see Session content below.
+                Nothing leaves this machine. Off means the Sessions page stays empty.
               </p>
             </div>
             <button
@@ -221,6 +259,42 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
             >
               <span />
             </button>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Session content (Privacy) */}
+      {part === 'privacy' ? (
+        <section className="card" aria-labelledby="h-content">
+          <div className="border-b px-4 py-3">
+            <h2 id="h-content" className="text-[15px] font-semibold">
+              <L t={{ en: 'Session content', vi: 'Nội dung phiên' }} />
+            </h2>
+            <p className="max-w-2xl text-xs text-muted-foreground">
+              <L
+                t={{
+                  en: 'ACC records prompts, agent replies, tool input and output, and code changes of each session, per repo. Secrets are redacted before anything is written. Content stays on this machine, is deleted after 30 days, and is never synced to a team server.',
+                  vi: 'ACC ghi lại prompt, câu trả lời của agent, đầu vào/đầu ra của tool và thay đổi code của từng phiên, theo từng repo. Secret được che trước khi ghi. Nội dung chỉ nằm trên máy này, tự xoá sau 30 ngày và không bao giờ được đồng bộ lên server của team.',
+                }}
+              />
+            </p>
+          </div>
+          {data.content.length === 0 ? (
+            <p className="px-4 py-3 text-xs text-muted-foreground">
+              <L t={S['c.none']!} />
+            </p>
+          ) : (
+            <ul className="divide-y">
+              {data.content.map((row) => (
+                <ContentRow key={row.workspace} row={row} />
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
+            <span className="mono">{data.contentDir}</span>
+            <span>·</span>
+            <span className="mono rounded-sm border bg-muted px-1.5 py-0.5 text-foreground">acc content purge --workspace &lt;id&gt; --yes</span>
+            <CopyButton text="acc content purge --workspace <id> --yes" />
           </div>
         </section>
       ) : null}

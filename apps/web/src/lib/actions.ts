@@ -15,6 +15,7 @@ import {
   initAcc,
   restoreRepo,
   setTargetEnabled,
+  setWorkspaceContent,
   speckitInstall,
   syncRepo,
   type WorkspaceSync,
@@ -158,5 +159,19 @@ export async function runDoctor(): Promise<DoctorResult> {
     return { ok: health.counts.fail === 0, message: `${health.counts.ok} ok, ${health.counts.warn} warnings, ${health.counts.fail} failed.`, health };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Doctor failed', health: null };
+  }
+}
+
+/** Turns session content recording on or off for one repo. Off keeps only metadata from now on; stored content stays until purged. */
+export async function setContentRecording(workspaceId: string, on: boolean): Promise<ActionResult> {
+  try {
+    assertLocalHost((await headers()).get('host'));
+    assertWorkspaceId(workspaceId);
+    setWorkspaceContent(workspaceId, on ? 'on' : 'off');
+    revalidatePath('/settings/privacy');
+    revalidatePath('/sessions');
+    return { ok: true, message: `Session content is ${on ? 'on' : 'off'} for ${workspaceId}.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not change the content switch' };
   }
 }

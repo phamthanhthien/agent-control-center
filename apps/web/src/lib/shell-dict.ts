@@ -417,12 +417,12 @@ export const CONFIRM = {
   installHooks: {
     en: [
       'Install session hooks?',
-      'Adds small telemetry hooks for Cursor and Kiro in every registered repo (per repo, or user scope when the repo already commits its own hook file). Claude Code and Codex stay off. Hooks never block your agent and store no prompts or code.',
+      'Adds small telemetry hooks for Cursor and Kiro in every registered repo (per repo, or user scope when the repo already commits its own hook file). Claude Code and Codex stay off. Hooks never block your agent. They record prompts, replies and code changes on this machine only, with secrets redacted; turn it off per repo in Settings › Privacy.',
       'Install hooks',
     ],
     vi: [
       'Cài hooks theo dõi phiên?',
-      'Thêm hook telemetry nhỏ cho Cursor và Kiro ở mọi repo đã đăng ký (theo từng repo, hoặc cấp máy khi repo đã commit file hook riêng). Claude Code và Codex vẫn tắt. Hook không bao giờ chặn agent và không lưu prompt hay code.',
+      'Thêm hook telemetry nhỏ cho Cursor và Kiro ở mọi repo đã đăng ký (theo từng repo, hoặc cấp máy khi repo đã commit file hook riêng). Claude Code và Codex vẫn tắt. Hook không bao giờ chặn agent. Hook ghi prompt, câu trả lời và thay đổi code chỉ trên máy này, đã che secret; tắt theo từng repo ở Cài đặt › Riêng tư.',
       'Cài hooks',
     ],
     cli: 'acc hooks install --all',
