@@ -5,7 +5,22 @@ import path from 'node:path';
 import { homedir } from 'node:os';
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
-import { assertLocalHost, assertManagedRoot, assertWorkspaceId, initAcc, restoreRepo, setTargetEnabled, speckitInstall, syncRepo } from '@acc/cli';
+import { z } from 'zod';
+import {
+  SwitchValidationError,
+  applySwitchChanges as applySwitchBatchToDb,
+  assertLocalHost,
+  assertManagedRoot,
+  assertWorkspaceId,
+  initAcc,
+  restoreRepo,
+  setTargetEnabled,
+  speckitInstall,
+  syncRepo,
+  type WorkspaceSync,
+} from '@acc/cli';
+import { kebabId } from '@acc/core';
+import { readHealth, type HealthData } from '@/lib/data/health';
 import { readDashboard } from '@/lib/dashboard';
 
 export interface ActionResult {
@@ -90,5 +105,59 @@ export async function runInit(): Promise<ActionResult> {
     return { ok: true, message: `Initialized machine ${machine.machineId} (${machine.platform}).` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'init failed' };
+  }
+}
+
+const switchChangeSchema = z.object({
+  kind: z.enum(['rule', 'skill']),
+  id: kebabId,
+  workspaceId: z.string().nullable(),
+  state: z.enum(['on', 'off', 'inherit']),
+});
+const switchBatchSchema = z.array(switchChangeSchema).min(1, 'No changes to apply').max(500, 'Too many changes in one batch');
+
+export type SwitchChangeInput = z.input<typeof switchChangeSchema>;
+
+export interface ApplySwitchResult extends ActionResult {
+  syncs: WorkspaceSync[];
+}
+
+/**
+ * Apply a staged batch: validate all of it, write it to acc.db in one transaction, then sync the affected workspaces.
+ * A rejected batch writes nothing. Resolution and validation rules live in @acc/cli and @acc/core.
+ */
+export async function applySwitchChanges(changes: SwitchChangeInput[]): Promise<ApplySwitchResult> {
+  try {
+    assertLocalHost((await headers()).get('host'));
+    const parsed = switchBatchSchema.safeParse(changes);
+    if (!parsed.success) return { ok: false, message: parsed.error.issues.map((issue) => issue.message).join('; '), syncs: [] };
+    const batch = parsed.data.map((change) => ({ ...change, workspaceId: change.workspaceId === null ? null : assertWorkspaceId(change.workspaceId) }));
+    const result = await applySwitchBatchToDb(batch, { source: 'api', start: process.cwd() });
+    for (const path of ['/', '/library', '/workspaces']) revalidatePath(path, 'layout');
+    const failed = result.syncs.filter((item) => !item.ok);
+    const message =
+      result.applied.length === 0
+        ? 'Nothing changed.'
+        : `Saved ${result.applied.length} change${result.applied.length === 1 ? '' : 's'} and synced ${result.syncs.length - failed.length} workspace${result.syncs.length - failed.length === 1 ? '' : 's'}${failed.length ? `, ${failed.length} failed` : ''}.`;
+    return { ok: failed.length === 0, message, syncs: result.syncs };
+  } catch (error) {
+    if (error instanceof SwitchValidationError) return { ok: false, message: error.errors.join(' '), syncs: [] };
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not apply the changes', syncs: [] };
+  }
+}
+
+export interface DoctorResult extends ActionResult {
+  health: HealthData | null;
+}
+
+/** Re-run the system checks behind Settings > Health. */
+export async function runDoctor(): Promise<DoctorResult> {
+  try {
+    assertLocalHost((await headers()).get('host'));
+    const health = readHealth();
+    revalidatePath('/settings/health');
+    return { ok: health.counts.fail === 0, message: `${health.counts.ok} ok, ${health.counts.warn} warnings, ${health.counts.fail} failed.`, health };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Doctor failed', health: null };
   }
 }

@@ -14,6 +14,7 @@ export {
   accConfigSchema,
   activationSchema,
   agentFrontmatterSchema,
+  kebabId,
   promptFrontmatterSchema,
   ruleFrontmatterSchema,
   skillFrontmatterSchema,
