@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { loadMcpServers } from '@acc/core';
+import { loadConfig, loadMcpServers } from '@acc/core';
 import { buildRuleBrief } from '@acc/core';
 import {
   databaseBackup,
@@ -34,6 +34,7 @@ import { formatScan, rulesScan, workspacePath } from './rulesScan.js';
 import { speckitRepoStatus } from './speckit.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks.js';
 import { formatIngest, ingestNow, pruneNow } from './sessions.js';
+import { backupContent, contentStatus, formatContentStatus, parseBefore, purgeNow, refreshContentRoots, setWorkspaceContent } from './content.js';
 import { sessionsCommand } from './sessionsView.js';
 import { workflowCommand } from './workflow.js';
 import { readTelemetryConfig, setTelemetry } from './telemetry.js';
@@ -67,6 +68,7 @@ export { formatScan, rulesScan, workspacePath, type ScanResult } from './rulesSc
 export { lintAll } from './commands.js';
 export { installHooks, planInstall, uninstallHooks, hooksStatus, selectWorkspaces, listWorkspaces, type WorkspaceRef } from './hooks.js';
 export { ingestNow, pruneNow, lockedPredicate } from './sessions.js';
+export { contentStatus, purgeNow, refreshContentRoots, setWorkspaceContent, type ContentStatusRow } from './content.js';
 export {
   formatSessionDetail,
   formatSessions,
@@ -84,14 +86,14 @@ export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
   acc init
-  acc sync [repo] [--dry-run] [--quiet]
+  acc sync [repo] [--dry-run] [--quiet] [--if-registered]
   acc status [repo]
   acc restore [repo]
   acc doctor
   acc lint
   acc mcp serve [--workspace <id>]
   acc mcp list
-  acc db path|migrate|backup|reset [--yes]
+  acc db path|migrate|backup [--with-content]|reset [--yes]
   acc rule new <id>
   acc rule on|off|inherit <id> [--workspace <id>]
   acc rule list [--workspace <id>]
@@ -111,9 +113,23 @@ Usage:
   acc sessions ingest|prune [--all --yes]
   acc workflow status [workspace] [--json]
   acc telemetry on|off
+  acc content on|off [--workspace <id>]
+  acc content status [--json]
+  acc content purge [--workspace <id>] [--before <date>] [--yes]
   acc release patch|minor|major
   acc --help
 `;
+
+/** Listed in acc.config.yaml `workspaces`, or already in acc.db. Folders such as a scratch dir or a git worktree are not. */
+export async function isRegisteredRepo(repo: string): Promise<boolean> {
+  const full = path.resolve(repo);
+  try {
+    if (loadConfig(path.join(resolveAccRoot(process.cwd()), 'acc.config.yaml')).workspaces.some((item) => item.id === path.basename(full))) return true;
+  } catch {
+    // No ACC checkout found: fall back to the database.
+  }
+  return (await listWorkspaces().catch(() => [])).some((item) => path.resolve(item.path) === full);
+}
 
 export async function run(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
@@ -137,7 +153,10 @@ export async function run(argv: string[]): Promise<void> {
       return;
     }
     if (sub === 'backup') {
-      process.stdout.write(`backup ${databaseBackup()}\n`);
+      const file = databaseBackup();
+      process.stdout.write(`backup ${file}\n`);
+      // Session content is not copied unless asked (owner decision 7).
+      if (rest.includes('--with-content')) process.stdout.write(`content ${backupContent(file) ?? 'none'}\n`);
       return;
     }
     if (sub === 'reset') {
@@ -269,6 +288,7 @@ export async function run(argv: string[]): Promise<void> {
       const dryRun = parsed.flags['dry-run'] === true;
       const result = installHooks({ workspaces: await selectWorkspaces(names, all, process.cwd()), targets, scope, dryRun, kiroAgent });
       if (kiroAgent && !dryRun) setKiroCliAgent(kiroAgent);
+      if (!dryRun) refreshContentRoots();
       process.stdout.write(`${describePlan(result)}\n`);
       return;
     }
@@ -313,6 +333,44 @@ export async function run(argv: string[]): Promise<void> {
     process.stdout.write(`telemetry ${readTelemetryConfig().enabled ? 'on' : 'off'}\n`);
     return;
   }
+  if (command === 'content') {
+    // PRIVACY: session content stays on this machine (spec-phase1 §8.5).
+    const parsed = parseArgs(rest, ['workspace', 'before']);
+    const sub = parsed.positional[0] ?? 'status';
+    const workspace = flagValues(parsed, 'workspace')[0];
+    if (sub === 'on' || sub === 'off') {
+      const id = workspace ?? (await selectWorkspaces([], false, process.cwd()))[0]?.id;
+      if (!id) throw new Error('Pass --workspace <id>');
+      setWorkspaceContent(id, sub);
+      process.stdout.write(
+        `content ${sub} for ${id}${sub === 'off' ? ' (only metadata is recorded from now on; run acc content purge to delete what is stored)' : ''}\n`
+      );
+      return;
+    }
+    if (sub === 'status') {
+      refreshContentRoots();
+      const rows = contentStatus();
+      process.stdout.write(parsed.flags.json === true ? `${JSON.stringify(rows, null, 2)}\n` : `${formatContentStatus(rows)}\n`);
+      return;
+    }
+    if (sub === 'purge') {
+      const before = parseBefore(flagValues(parsed, 'before')[0]);
+      const scope = `${workspace ? `workspace ${workspace}` : 'every workspace'}${before ? ` before ${before.slice(0, 10)}` : ''}`;
+      if (!yes) {
+        process.stderr.write(
+          `This deletes stored session content (prompts, replies, tool output, diffs) for ${scope}. Metadata stays. Re-run with --yes to confirm.\n`
+        );
+        process.exitCode = 1;
+        return;
+      }
+      const result = purgeNow({ workspaceId: workspace, before });
+      process.stdout.write(`purged content of ${result.sessions} sessions (${result.records} records) for ${scope}\n`);
+      return;
+    }
+    process.stderr.write('Usage: acc content on|off [--workspace <id>] | status [--json] | purge [--workspace <id>] [--before <date>] --yes\n');
+    process.exitCode = 1;
+    return;
+  }
   if (command === 'sessions') {
     const sub = positional[0];
     if (sub === 'ingest') {
@@ -322,13 +380,13 @@ export async function run(argv: string[]): Promise<void> {
     if (sub === 'prune') {
       const everything = rest.includes('--all');
       if (everything && !yes) {
-        process.stderr.write('This deletes every recorded session, event and MCP call. Re-run with --yes to confirm.\n');
+        process.stderr.write('This deletes every recorded session, event, MCP call and all stored session content. Re-run with --yes to confirm.\n');
         process.exitCode = 1;
         return;
       }
       const pruned = pruneNow({ all: everything });
       process.stdout.write(
-        `pruned ${pruned.sessions} sessions, ${pruned.events} events, ${pruned.files} files, ${pruned.mcpCalls} MCP calls, ${pruned.driftEvents} drift rows\n`
+        `pruned ${pruned.sessions} sessions, ${pruned.events} events, ${pruned.files} files, ${pruned.mcpCalls} MCP calls, ${pruned.driftEvents} drift rows, content of ${pruned.content.sessions} sessions (${pruned.content.records} records)\n`
       );
       return;
     }
@@ -356,6 +414,10 @@ export async function run(argv: string[]): Promise<void> {
     return;
   }
   if (command === 'sync') {
+    if (rest.includes('--if-registered') && !(await isRegisteredRepo(repo))) {
+      if (!quiet) process.stdout.write(`skipped ${repo}: not a registered workspace\n`);
+      return;
+    }
     try {
       const result = await syncRepo(repo, { dryRun });
       if (quiet) return;

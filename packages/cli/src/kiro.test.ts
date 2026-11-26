@@ -123,7 +123,7 @@ describe('kiro-cli agent hooks', () => {
     setKiroCliAgent('acc');
     installHooks(options);
     const agent = JSON.parse(readFileSync(path.join(env.home, '.kiro', 'agents', 'acc.json'), 'utf8')) as { hooks: Record<string, unknown[]> };
-    expect(Object.keys(agent.hooks).sort()).toEqual(['agentSpawn', 'postToolUse', 'stop']);
+    expect(Object.keys(agent.hooks).sort()).toEqual(['agentSpawn', 'postToolUse', 'stop', 'userPromptSubmit']);
     uninstallHooks({ workspaces: [env.workspace], targets: ['kiro'] });
     expect(existsSync(path.join(env.home, '.kiro', 'agents', 'acc.json'))).toBe(false);
   });

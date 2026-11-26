@@ -85,7 +85,8 @@ describe('acc hooks install', () => {
     expect(JSON.parse(read(file)).version).toBe(1);
     expect(hooks.sessionStart?.[0]).toEqual({ command: './.cursor/hooks/session-start.sh' });
     expect(hooks.sessionStart?.slice(1).map((entry) => entry.command.includes('resync.js') || entry.command.includes('acc-hook.mjs'))).toEqual([true, true]);
-    expect(hooks.beforeSubmitPrompt).toEqual([{ command: './.cursor/hooks/before-submit.sh' }]);
+    expect(hooks.beforeSubmitPrompt?.[0]).toEqual({ command: './.cursor/hooks/before-submit.sh' });
+    expect(hooks.beforeSubmitPrompt?.[1]?.command).toContain('cursor beforeSubmitPrompt');
     expect(hooks.preToolUse).toEqual([{ command: './.cursor/hooks/allowlist.sh', matcher: 'Shell' }]);
     expect(existsSync(path.join(env.acc, 'bin', 'acc-hook.mjs'))).toBe(true);
     expect(existsSync(path.join(env.repo, '.kiro', 'hooks', 'acc-telemetry.json'))).toBe(true);
@@ -169,7 +170,16 @@ describe('acc hooks install', () => {
     expect(claude.hooks.Stop).toHaveLength(2);
     expect(claude.hooks.SessionStart?.[0]?.hooks[0]).toMatchObject({ type: 'command' });
     const codex = JSON.parse(read(path.join(env.repo, '.codex', 'hooks.json'))) as { hooks: Record<string, unknown> };
-    expect(Object.keys(codex.hooks).sort()).toEqual(['PostToolUse', 'PreCompact', 'SessionEnd', 'SessionStart', 'Stop', 'SubagentStart', 'SubagentStop']);
+    expect(Object.keys(codex.hooks).sort()).toEqual([
+      'PostToolUse',
+      'PreCompact',
+      'SessionEnd',
+      'SessionStart',
+      'Stop',
+      'SubagentStart',
+      'SubagentStop',
+      'UserPromptSubmit',
+    ]);
     uninstallHooks({ workspaces: [env.workspace] });
     expect(JSON.parse(read(path.join(env.repo, '.claude', 'settings.local.json')))).toEqual(mine);
     expect(existsSync(path.join(env.repo, '.codex', 'hooks.json'))).toBe(false);
@@ -199,9 +209,9 @@ describe('acc hooks status, probe and sessions commands', () => {
     installHooks({ workspaces: [env.workspace], home: env.home, node: 'node', targets: ['cursor', 'codex'] });
     const warm = await hooksStatus({ workspaces: [env.workspace], home: env.home });
     const cursor = warm.rows.find((row) => row.target === 'cursor')!;
-    expect(cursor).toMatchObject({ installed: true, scope: 'workspace', entries: 9, expected: 9, lastSeenAt: null });
+    expect(cursor).toMatchObject({ installed: true, scope: 'workspace', entries: 13, expected: 13, lastSeenAt: null });
     expect(cursor.actions.join(' ')).toContain('trust the workspace');
-    expect(warm.rows.find((row) => row.target === 'codex')?.actions.join(' ')).toContain('open /hooks and trust 7 ACC hooks');
+    expect(warm.rows.find((row) => row.target === 'codex')?.actions.join(' ')).toContain('open /hooks and trust 8 ACC hooks');
 
     // A real hook run through the installed shim, then status ingests the spool.
     execFileSync(process.execPath, [path.join(env.acc, 'bin', 'acc-hook.mjs'), 'cursor', 'sessionStart'], {

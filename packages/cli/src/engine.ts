@@ -25,7 +25,7 @@ import {
   type McpServer,
   type OutputFile,
 } from '@acc/core';
-import { closeDatabase, driftEvents, managedFiles, openDatabase, readSwitches, replaceSpeckitIndex, syncRuns, workspaces } from '@acc/db';
+import { closeDatabase, driftEvents, managedFiles, openDatabase, readSwitches, replaceSpeckitIndex, syncRuns, workspaces, writeContentRoots } from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { hookNode, readTelemetryConfig } from './telemetry.js';
 import { planSpeckitCopies, SPECKIT_COPY_PATH, staleSpeckitCopies } from './speckitSync.js';
@@ -408,6 +408,12 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
         set: { path: repo, contentMode: mode, updatedAt: now },
       });
     replaceSpeckitIndex(db, workspaceId, speckit.install);
+    // A newly registered workspace records session content by default (owner decision 2, 26/11/2026).
+    try {
+      writeContentRoots(db, accHome());
+    } catch {
+      // Non-fatal: the next ingest rewrites it.
+    }
     await db.insert(syncRuns).values({
       id: runId,
       workspaceId,

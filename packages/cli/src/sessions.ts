@@ -1,7 +1,18 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { loadMcpServers, loadRegistry, parseRule } from '@acc/core';
-import { ingestSpool, openDatabase, pruneTelemetry, type IngestResult, type PruneResult } from '@acc/db';
+import {
+  ingestContent,
+  ingestSpool,
+  openDatabase,
+  pruneContent,
+  pruneTelemetry,
+  writeContentRoots,
+  type ContentIngestResult,
+  type IngestResult,
+  type PruneResult,
+  type PurgeResult,
+} from '@acc/db';
 import { readFileSync } from 'node:fs';
 import { detectMachine, accHome, findAccRoot, readMachine } from './engine.js';
 import { readTelemetryConfig, spoolDir } from './telemetry.js';
@@ -44,14 +55,20 @@ export function lockedPredicate(root: string | null): (workspaceId: string, relP
   };
 }
 
-export function ingestNow(options: { autoPrune?: boolean } = {}): IngestResult {
+export type FullIngestResult = IngestResult & { content: ContentIngestResult; contentPruned: PurgeResult | null };
+
+/**
+ * Metadata first (it creates the sessions), then session content, then the once-a-day retention for both
+ * (metadata 180 days, content 30 days).
+ */
+export function ingestNow(options: { autoPrune?: boolean } = {}): FullIngestResult {
   const home = accHome();
   const db = openDatabase(path.join(home, 'acc.db'));
   try {
     const root = accRootOrNull();
     const machine = readMachine() ?? detectMachine(root ?? process.cwd());
     const servers = root ? loadMcpServers(root).map((server) => server.id) : [];
-    return ingestSpool(db, {
+    const meta = ingestSpool(db, {
       spoolDir: spoolDir(),
       machineId: machine.machineId,
       memberId: machine.memberId,
@@ -61,26 +78,41 @@ export function ingestNow(options: { autoPrune?: boolean } = {}): IngestResult {
       autoPrune: options.autoPrune,
       stateDir: home,
     });
+    const content = ingestContent(db, { accHome: home, machineId: machine.machineId });
+    const contentPruned = meta.pruned ? pruneContent(db, home) : null;
+    // Keep the hot path's list of content roots current with registered workspaces and their switches.
+    try {
+      writeContentRoots(db, home);
+    } catch {
+      // A read-only ACC_HOME only means the list stays as it was.
+    }
+    return { ...meta, content, contentPruned };
   } finally {
     db.$sqlite.close();
   }
 }
 
-export function pruneNow(options: { all?: boolean } = {}): PruneResult {
+export function pruneNow(options: { all?: boolean } = {}): PruneResult & { content: PurgeResult } {
   const db = openDatabase(path.join(accHome(), 'acc.db'));
   try {
-    return pruneTelemetry(db, { all: options.all, days: readTelemetryConfig().retentionDays });
+    // Content first: its retention (30 days) is shorter, and `--all` must not leave content without metadata.
+    const content = pruneContent(db, accHome(), { all: options.all });
+    return { ...pruneTelemetry(db, { all: options.all, days: readTelemetryConfig().retentionDays }), content };
   } finally {
     db.$sqlite.close();
   }
 }
 
-export function formatIngest(result: IngestResult): string {
+export function formatIngest(result: IngestResult & { content?: ContentIngestResult }): string {
   const parts = [`${result.events} events`, `${result.sessions} new sessions`];
   if (result.duplicates) parts.push(`${result.duplicates} duplicates skipped`);
   if (result.malformed) parts.push(`${result.malformed} malformed lines skipped`);
   if (result.droppedUnregistered) parts.push(`${result.droppedUnregistered} events from unregistered folders dropped`);
   if (result.spoolOverflow) parts.push('spool overflow: oldest files removed');
   if (result.matchedMcpCalls) parts.push(`${result.matchedMcpCalls} MCP calls matched`);
+  if (result.content && (result.content.records || result.content.dropped))
+    parts.push(
+      `${result.content.records} content records in ${result.content.sessions} sessions${result.content.dropped ? ` (${result.content.dropped} dropped)` : ''}`
+    );
   return `ingested ${parts.join(', ')}`;
 }
