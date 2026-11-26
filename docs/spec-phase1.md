@@ -1,6 +1,6 @@
 # Agent Control Center (ACC) — Spec Phase 1: Dùng hằng ngày được thật + theo dõi phiên agent
 
-> Trạng thái: Draft v0.1 · 25/11/2026 · Owner: Thiên
+> Trạng thái: Draft v0.2 · 26/11/2026 (nội dung phiên, A5 thay mới) · Owner: Thiên
 > Phạm vi đã được anh duyệt (25/11/2026): (1) theo dõi phiên agent qua hooks, (2) trang Workflow cho Spec Kit, (3) dogfood 1–2 tuần trên `example-repo`, `example-repo`, `example-repo`. Phần "dashboard dễ dùng" (nhãn dễ hiểu, thẻ Next steps, checklist bắt đầu) **đã được anh hoãn ngày 25/11**, không thuộc Phase 1.
 > Dựa trên: `docs/spec-phase0.md` v0.5 (§7 adapter, §9.3 chống sửa tay, §13 DB, §14 canonical events). Phase 1 **kéo phần telemetry từ "Phase 2" của spec Phase 0 lên**, chỉ chạy local.
 > Effort: 1 người + Kiro làm UI. ~12 ngày code + 1–2 tuần dogfood (§17).
@@ -23,7 +23,7 @@
 ## 0. Tóm tắt
 
 1. **Mục tiêu Phase 1:** anh mở ACC mỗi ngày và trả lời được 2 câu: *"AI của tôi có đang theo đúng chuẩn không, nếu không thì bấm gì?"* và *"Các agent vừa làm gì trong repo của tôi?"*.
-2. **Theo dõi phiên agent bằng hooks chính thức** của Cursor, Kiro, Claude Code (và Codex, vì Codex cũng có hooks). Hook chỉ gọi một script Node nhỏ, ghi **metadata đã lọc** vào file spool, luôn exit 0. Không đọc transcript, không lưu prompt, không lưu nội dung code.
+2. **Theo dõi phiên agent bằng hooks chính thức** của Cursor, Kiro, Claude Code (và Codex, vì Codex cũng có hooks). Hook chỉ gọi một script Node nhỏ, ghi metadata và (từ 26/11, §8.5) **nội dung phiên đã che secret** vào file spool riêng, luôn exit 0. Nội dung không bao giờ rời máy.
 3. **Không tool nào cho token/cost một cách thống nhất qua hooks** (§5.3). Anh đã chốt (A12): **Phase 1 không hiện token hay chi phí**, không lưu số token. Chỉ giữ "context đỉnh %" của Cursor (`preCompact`) như một chỉ số phụ, không phải số token.
 4. **Biết agent có lấy rules không:** cả 4 tool đều đưa MCP tool call vào hook (tên dạng `MCP:<tool>` + `mcp_server_name`, `mcp__acc__get_rules`, `mcp_acc_get_rules`), nên nối được `get_rules` với đúng phiên. Claude Code còn có `InstructionsLoaded` cho biết file rule nào được nạp.
 5. **Lỗi Phase 0 phát hiện khi kiểm chứng:** hooks đang render sai format cho Kiro, Claude Code, Codex, và merge `.cursor/hooks.json` theo kiểu **ghi đè** mảng hook của anh (§6). Phải sửa trước khi dogfood, nhất là `example-repo` đang có hook riêng.
@@ -45,8 +45,9 @@
 - Team Center, gửi dữ liệu ra khỏi máy (Phase 2).
 - MCP qua HTTP.
 - Soạn/sửa rules trên UI.
-- Đọc transcript (`transcript_path`), DB nội bộ của Cursor/Kiro, hay log riêng của tool. Chỉ dùng hook có trong docs.
-- Hook chặn hành động (permission hooks). Phase 1 **chỉ quan sát**.
+- Đọc DB nội bộ của Cursor/Kiro hay log riêng của tool. Chỉ dùng hook có trong docs. Từ 26/11 được đọc `transcript_path` của Claude Code/Codex **sau lượt**, ở bước ingest, để lấy câu trả lời khi hook không mang text (§8.5).
+- Gửi nội dung phiên ra khỏi máy. Team Center (Phase 2) phải loại `~/.acc/content/` và bảng `agent_content` khỏi mọi đồng bộ.
+- Hook chặn hành động (permission hooks). Phase 1 **chỉ quan sát**. Ngoại lệ duy nhất là `beforeSubmitPrompt` của Cursor (cần để lấy prompt): luôn exit 0 và in `{"continue":true}`.
 - Token/cost cho mọi tool (không có nguồn chung, §5.3).
 - **Dashboard dễ hiểu** (nhãn bằng lời thường, thẻ "Next steps" ở đầu Overview, checklist bắt đầu tự tick): *deferred by owner 25/11*, để sau. Spec Phase 1 không phụ thuộc phần này.
 
@@ -61,7 +62,7 @@
 | A2 | Phase 1 gồm: theo dõi phiên agent, trang Workflow Spec Kit, dogfood 3 repo (ban đầu có cả "dashboard dễ dùng", đã hoãn theo A10) | Anh trả lời "đồng ý" |
 | A3 | Trang theo dõi phiên agent làm **trước** Team Center. Team Center là Phase 2 | Như trên |
 | A4 | Ngoài phạm vi: chạy agent từ dashboard, Team Center, MCP HTTP, soạn rules trên UI | Như trên |
-| A5 | Dữ liệu phiên **chỉ nằm trên máy**, không lưu prompt hay code | Đề xuất Phase 1 đã được duyệt |
+| A5 | ~~Không lưu prompt hay code~~ **Thay mới 26/11/2026:** ACC ghi **nội dung đầy đủ của phiên** (prompt, câu trả lời và suy nghĩ của agent khi tool cho, input/output của tool, thay đổi code). Mặc định **bật** cho cả 3 repo; công tắc tắt/bật theo từng workspace (`acc content on|off`, và toggle ở Settings › Privacy). Secret được che **trước khi ghi**, kể cả vào spool; nội dung `.env*`, `~/.ssh`, `~/.aws` không bao giờ được lưu. Lưu ở `~/.acc/content/` dạng NDJSON nén gzip, giữ **30 ngày**; metadata vẫn 180 ngày (A13). Nội dung **không bao giờ rời máy**; không mã hoá thêm (FileVault đã bật); `acc db backup` không chép nội dung trừ khi có `--with-content`. Chi tiết ở §8.5 | Anh Thiên chốt 26/11/2026 |
 | A6 | Phần dựng lại UI giao cho **Kiro CLI**; bám mockup `docs/design/`; palette Thủy/Kim, không màu Thổ; EN/VI; redact names; theme theo OS | Trao đổi 25/11 |
 | A7 | Nhãn dễ hiểu: Drift → "Edited by hand"/"File bị sửa tay"; Hybrid → "Lean"/"Gọn"; Full → "Complete"/"Đầy đủ"; Registry → "Rules & Skills library"/"Thư viện rules & skills"; Target/Adapter → "AI tools"/"Công cụ AI". Chỉ đổi chữ trên UI, giữ tên trong CLI/config. **Hoãn cùng A10**, giữ lại để dùng khi làm tiếp | Như trên |
 | A8 | Drift là tab trong Workspaces; trang chi tiết chỉ mở bằng drill-down | Phase 0 |
@@ -84,7 +85,7 @@
 Viết bằng tiếng Anh đơn giản để dùng thẳng làm acceptance criteria.
 
 - **US1 — Daily glance.** As Thiên, I open *Agent sessions* in the morning and filter "Locked file edited" or "No rules". If an agent edited a locked rule file yesterday, that session is at the top and I can open it.
-- **US2 — What did the agent do?** As Thiên, I open *Agent sessions*, pick yesterday's Kiro session in `example-repo`, and see a timeline: when it started, which tools it called, which files it changed, when it stopped. No prompt text and no code appear anywhere.
+- **US2 — What did the agent do?** As Thiên, I open *Agent sessions*, pick yesterday's Kiro session in `example-repo`, and see a timeline: when it started, which tools it called, which files it changed, when it stopped. Opening a turn shows the prompt, the agent's reply, each tool call with its input and output, and the code changes as a diff (content is on by default and can be turned off per repo).
 - **US3 — Did it follow our rules?** As Thiên, every session shows one clear badge: "Got rules (MCP)", "Rules in repo only", or "No rules". I can filter the sessions that got no rules.
 - **US4 — Locked files.** As Thiên, when an agent edits a file that ACC manages as locked or critical, the session is flagged and the file shows up in the Drift tab of that workspace.
 - **US5 — Spec Kit progress.** As Thiên, I open *Workflow* for `example-repo` and see that feature `005-…` is at "Implement, 12/20 tasks done", and which sessions worked on it.
@@ -193,8 +194,8 @@ Ký hiệu: ✓ có trong docs · ◐ có nhưng thiếu/khác · ✗ không có
 
 ### 5.2 Còn thiếu gì
 - **Kiro IDE** là chỗ mù nhất: không có SessionEnd, chưa rõ có `session_id` và tên field đường dẫn file. Kế hoạch: bật **probe** 1 ngày (§11) để ghi *tên key* (không ghi giá trị) rồi mới viết normalizer Kiro IDE. Nếu thiếu `session_id`, ACC suy ra phiên theo (workspace, tool, khoảng lặng 30 phút) và đánh dấu `inferred`.
-- **Lượt/prompt:** ACC **không đăng ký** `beforeSubmitPrompt`/`UserPromptSubmit` vì chứa prompt và có thể chặn. Số lượt suy ra từ `generation_id` / `prompt_id` / `turn_id`; Kiro thì đếm `Stop`.
-- **Nội dung code** có trong `edits`, `tool_input.content`, `tool_output`, `result_json`… ACC bỏ hết, chỉ giữ số dòng thêm/bớt (Cursor) và đường dẫn.
+- **Lượt/prompt:** từ 26/11 ACC đăng ký `userPromptSubmit` (Kiro CLI), `UserPromptSubmit` (Kiro IDE, Claude Code, Codex) và `beforeSubmitPrompt` (Cursor) để lấy prompt (§8.5). Hook này **không được in gì ra stdout** với Kiro (stdout vào context của agent), và với Cursor phải luôn exit 0 và in `{"continue":true}` vì Cursor chặn prompt nếu output sai. Số lượt vẫn suy ra từ `generation_id` / `prompt_id` / `turn_id`; Kiro đếm `Stop`.
+- **Nội dung code** có trong `edits`, `tool_input.content`, `tool_output`, `result_json`… Từ 26/11 ACC giữ chúng trong **kho nội dung** (§8.5) sau khi che secret; bảng metadata vẫn chỉ có đường dẫn và số dòng thêm/bớt.
 
 ### 5.3 Token và chi phí (A12: không hiện trong Phase 1)
 | Tool | Có gì | Phase 1 |
@@ -292,7 +293,7 @@ export interface AgentEvent {
 | rules.loaded | — | — | `InstructionsLoaded` (async) | — |
 | spec.task | — | `PostTaskExec` | — | — |
 
-**Không đăng ký:** `preToolUse`, `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, `subagentStart` của Cursor (permission hook), `beforeSubmitPrompt`/`UserPromptSubmit` (chứa prompt), `afterAgentResponse`/`afterAgentThought` (chứa text), Tab hooks, `PermissionRequest`, `Notification`, `MessageDisplay`.
+**Không đăng ký:** `preToolUse`, `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, `subagentStart` của Cursor (permission hook), Tab hooks, `PermissionRequest`, `Notification`, `MessageDisplay`. **Đăng ký từ 26/11 để ghi nội dung:** `beforeSubmitPrompt`, `afterAgentResponse`, `afterAgentThought`, `afterFileEdit`, `afterShellExecution` (Cursor); `userPromptSubmit` (Kiro CLI); `UserPromptSubmit`, `Stop`, `PostToolUse`, `PostFileSave/Create/Delete` (Kiro IDE); `UserPromptSubmit` + transcript (Claude Code, Codex).
 
 ### 7.3 Interface trong adapter (thay `hooks?: HooksCapability // Phase 2` của §7.1 Phase 0)
 ```ts
@@ -441,7 +442,9 @@ telemetry:
 - `acc sessions prune` tự chạy trong ingest, tối đa 1 lần/ngày: xoá theo lô 5.000 dòng (không khoá DB lâu) mọi dòng cũ hơn 180 ngày, xoá `agent_session_files`/`agent_events` của phiên bị xoá, rồi `PRAGMA incremental_vacuum` (hoặc `VACUUM` mỗi tuần khi DB > 200 MB) để trả lại dung lượng.
 
 ### 8.4 Cam kết riêng tư và redaction
-**Không bao giờ ghi** (kể cả vào spool): prompt (`prompt`, `USER_PROMPT`), `tool_input` nguyên vẹn, `tool_output`, `tool_response`, `result_json`, `edits[].old_string/new_string`, `content`, `last_assistant_message`, `summary`, `task`, `text`, `user_email`, nội dung hay đường dẫn `transcript_path`, `model_params`, biến môi trường.
+**Bảng metadata (`agent_events`, spool metadata) không bao giờ chứa:** prompt, `tool_input` nguyên vẹn, `tool_output`, `tool_response`, `result_json`, `edits[].old_string/new_string`, `content`, `last_assistant_message`, `summary`, `task`, `text`, `user_email`, `transcript_path`, `model_params`, biến môi trường. (Cập nhật 26/11: các trường nội dung đi vào **kho nội dung riêng** ở §8.5, đã che secret, và chỉ khi công tắc nội dung của repo đang bật.)
+
+**Không bao giờ ghi, ở bất kỳ kho nào:** `user_email`, `model_params`, biến môi trường, nội dung file `.env*`, mọi thứ dưới `~/.ssh` và `~/.aws` (chỉ giữ đường dẫn và chữ `redacted`).
 
 **Được ghi (allowlist):**
 | Dữ liệu | Cách ghi |
@@ -452,9 +455,26 @@ telemetry:
 | Số liệu | số dòng thêm/bớt (tính từ `edits` trong bộ nhớ rồi bỏ), thời gian, status, failure type |
 | Định danh | session id gốc, `generation_id`/`prompt_id`/`turn_id`, model, mode, subagent type |
 
-**Thời gian giữ:** mọi metadata ở trên chỉ nằm trên máy anh và tự xoá sau **180 ngày** (A13, §8.3); `acc sessions prune --all` xoá ngay toàn bộ, `acc telemetry off` dừng ghi.
+**Thời gian giữ:** metadata chỉ nằm trên máy anh và tự xoá sau **180 ngày** (A13, §8.3); nội dung tự xoá sau **30 ngày** (§8.5). `acc sessions prune --all` xoá ngay toàn bộ cả hai, `acc telemetry off` dừng ghi.
 
-**Bảo đảm bằng code:** normalizer chỉ đọc field có trong allowlist; test "sentinel" bơm chuỗi `ACC_SECRET_SENTINEL` vào mọi field cấm của payload mẫu rồi kiểm tra spool + DB không chứa chuỗi đó (§18). Dashboard giữ toggle **Redact names** để che tên repo/file khi chia sẻ màn hình.
+**Bảo đảm bằng code:** normalizer chỉ đọc field có trong allowlist; test "sentinel" bơm chuỗi `ACC_SECRET_SENTINEL` vào mọi field cấm của payload mẫu rồi kiểm tra spool + DB không chứa chuỗi đó (§18). Dashboard giữ toggle **Redact names** để che tên repo/file khi chia sẻ màn hình; từ 26/11 toggle này cũng ẩn mọi đoạn nội dung (prompt, câu trả lời, input/output, diff).
+
+### 8.5 Nội dung phiên (A5 mới, 26/11/2026)
+**Ghi gì.** Prompt, câu trả lời (và suy nghĩ khi tool đưa ra), input và output của từng tool call, lệnh shell đầy đủ, thay đổi code (diff hoặc nội dung file mới). Mỗi event metadata có `cid`; bản ghi nội dung cùng `cid` nối với nó.
+
+**Đường nóng (hook).** Chỉ che secret rồi **append** một dòng JSON vào spool riêng `~/.acc/content-spool/`. Không diff, không nén, không index ở đây. Luôn fail-open. Chỉ ghi khi `~/.acc/content.json` (do `acc` sinh, danh sách repo đang bật) có repo đó; thiếu file thì coi như tắt. Kiro CLI/IDE: hook `userPromptSubmit`/`UserPromptSubmit` **không in gì** ra stdout; Cursor `beforeSubmitPrompt` in `{"continue":true}`.
+
+**Ingest (`acc sessions ingest`).** Đọc spool, dựng diff, đọc `transcript_path` của Claude Code/Codex để lấy câu trả lời cuối (chỉ đọc đuôi file, sau lượt, không chặn agent), nén, ghi và lập chỉ mục.
+
+**Che secret.** Trước khi ghi, kể cả vào spool: khoá API (`sk-…`, Stripe, Slack, GCP, AWS), bearer/basic, JWT, token GitHub/npm, khối private key, `password=`/`secret=`/`token=`/`api_key=`…, connection string có mật khẩu, header kiểu `authorization:`/`x-*-secret:`. Nội dung `.env*` và mọi thứ dưới `~/.ssh`, `~/.aws` không bao giờ được lưu (giữ đường dẫn + `redacted`). Mỗi mẫu có unit test; có thêm test bơm secret mẫu và kiểm tra không có byte nào xuống đĩa.
+
+**Lưu trữ.** `~/.acc/content/<yyyy-mm>/<session-id>/content.ndjson.gz` (tôn trọng `ACC_HOME`). Mỗi lần ingest nối thêm **một gzip member** vào file của phiên (gzip nối được, đọc lại bằng offset, không phải giải nén cả file; zstd cần native module nên bỏ). `acc.db` chỉ giữ chỉ mục `agent_content` (session, event, file, offset, độ dài, dòng, kích thước, kind, tool) và `workspace_content` (công tắc). Thư mục 0700, file 0600. Không mã hoá thêm. `acc db backup` không chép `content/` trừ khi có `--with-content`.
+
+**Giữ bao lâu.** Nội dung 30 ngày; metadata 180 ngày (A13). `acc sessions prune` xoá cả hai.
+
+**Không rời máy.** Không có code path nào gửi nội dung đi đâu; code ghi chú `PRIVACY` ở mọi chỗ chạm vào nó. **Team Center (Phase 2) phải loại `~/.acc/content/`, `~/.acc/content-spool/` và bảng `agent_content` khỏi đồng bộ.**
+
+**Ghi chú riêng tư (cho người dùng).** *Lưu gì:* prompt, câu trả lời, input/output tool, diff, sau khi che secret. *Ở đâu:* `~/.acc/content/` trên máy này. *Bao lâu:* 30 ngày. *Tắt:* `acc content off --workspace <id>` hoặc Settings › Privacy (tắt thì chỉ còn metadata từ lúc đó; dữ liệu đã lưu vẫn còn tới khi xoá hoặc hết hạn). *Xoá:* `acc content purge [--workspace <id>] [--before <date>] --yes`, hoặc `acc sessions prune --all --yes`. *Xem:* `acc content status`.
 
 ---
 
@@ -611,8 +631,10 @@ Format như Claude nhưng `command` là chuỗi (`args` với Codex **[chưa ki�
 | `acc hook <target> <native>` | Chạy logic hot path qua CLI, để test tay |
 | `acc sessions [--ws] [--target] [--since 7d] [--status] [--no-rules] [--locked] [--json]` | Danh sách phiên |
 | `acc sessions show <id> [--json]` | Timeline một phiên |
-| `acc sessions ingest` / `acc sessions prune [--all]` | Đẩy spool vào DB / xoá dữ liệu cũ hơn 180 ngày (`--all`: xoá hết) |
+| `acc sessions ingest` / `acc sessions prune [--all]` | Đẩy spool vào DB / xoá metadata cũ hơn 180 ngày và nội dung cũ hơn 30 ngày (`--all`: xoá hết) |
 | `acc workflow status [ws] [--json]` | Stage các feature Spec Kit (lệnh này đã xuất hiện trong mockup `workflow.html`) |
+| `acc content on\|off [--workspace <id>]` / `status [--json]` / `purge [--workspace <id>] [--before <date>] --yes` | Công tắc nội dung phiên theo repo, thống kê, xoá nội dung (§8.5) |
+| `acc db backup [--with-content]` | Sao lưu DB; chỉ chép `content/` khi có cờ |
 | `acc telemetry on\|off` | Bật/tắt nhanh (tạo/xoá `~/.acc/telemetry.on`); hook vẫn cài nhưng không ghi gì |
 
 `acc doctor` thêm: Node có `node:sqlite`; shim đúng phiên bản; hook trùng Cursor ↔ Claude; cảnh báo khi Cursor chỉ cài ở user scope (lỗi Cursor CLI 2026.11.05).
