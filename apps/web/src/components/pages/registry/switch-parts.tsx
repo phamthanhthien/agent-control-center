@@ -4,6 +4,7 @@ import type { ArtifactState } from '@acc/core';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { useStaging, type Choice, type SwitchKind } from '@/components/acc/staging';
+import type { SpeckitSkillInfo } from '@/lib/data/switches';
 
 /* Shared pieces of the Library and Workspace switch UIs. Resolution itself is done on the server by @acc/core;
    the data layer ships a 3x3 table (global choice x repo choice -> result) per artifact and this code only looks it up. */
@@ -26,6 +27,10 @@ export interface SwitchItem {
   table: ResolveTable;
   workspaces: SwitchWorkspace[];
   sourcePath: string;
+  /** Project rule: the only repo it can be on in. */
+  projectWorkspace?: string;
+  /** Spec Kit skill: source and the repos that have it. */
+  speckit?: SpeckitSkillInfo;
 }
 
 /** Stored choice, replaced by the staged one when there is one. */
@@ -58,13 +63,15 @@ export function DecidedBy({ by, kind }: { by: ArtifactState['decidedBy']; kind: 
     <>
       {by === 'locked'
         ? v('sw_by_locked')
-        : by === 'workspace'
-          ? v('sw_by_workspace')
-          : by === 'global'
-            ? v('sw_by_global')
-            : kind === 'rule'
-              ? v('sw_by_default')
-              : v('sw_by_default_skill')}
+        : by === 'scope'
+          ? v('sw_by_scope')
+          : by === 'workspace'
+            ? v('sw_by_workspace')
+            : by === 'global'
+              ? v('sw_by_global')
+              : kind === 'rule'
+                ? v('sw_by_default')
+                : v('sw_by_default_skill')}
     </>
   );
 }
@@ -97,6 +104,30 @@ export function GlobalSwitch({ item }: { item: SwitchItem }) {
         event.stopPropagation();
         const next = !result.on;
         stage({ kind: item.kind, id: item.id, workspaceId: null, state: next === item.defaultOn ? 'inherit' : next ? 'on' : 'off' }, item.global);
+      }}
+    >
+      <span />
+    </button>
+  );
+}
+
+/** On/off switch of a project rule. It belongs to one repo, so the switch is that repo's choice and there is no global one. */
+export function RepoSwitch({ item, workspaceId }: { item: SwitchItem; workspaceId: string }) {
+  const v = useV();
+  const { stage } = useStaging();
+  const result = useResult(item, workspaceId);
+  return (
+    <button
+      type="button"
+      className="sw"
+      role="switch"
+      aria-checked={result.on}
+      aria-label={v('lr_repo_switch_aria', { id: item.id })}
+      data-switch={item.id}
+      onClick={(event) => {
+        event.stopPropagation();
+        const next = !result.on;
+        stage({ kind: item.kind, id: item.id, workspaceId, state: next === item.defaultOn ? 'inherit' : next ? 'on' : 'off' }, storedChoice(item, workspaceId));
       }}
     >
       <span />

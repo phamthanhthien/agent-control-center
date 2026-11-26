@@ -49,6 +49,7 @@ export {
   lintStoredSwitches,
   loadSwitchCatalog,
   readAllSwitches,
+  readSpeckitState,
   stateOf,
   storedWorkspaces,
   switchHistory,

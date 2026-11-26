@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { lintRegistry, ruleAppliesTo, type CanonicalAgent, type CanonicalPrompt, type CanonicalRule, type CanonicalSkill, type OutputFile } from '@acc/core';
+import { ruleAppliesTo, type CanonicalAgent, type CanonicalPrompt, type CanonicalRule, type CanonicalSkill, type OutputFile } from '@acc/core';
+import { lintAll } from '@acc/cli';
 import { readCatalog } from '@/lib/catalog';
 import { readDashboard } from '@/lib/dashboard';
 import { renderMarkdown } from '@/lib/markdown';
@@ -300,7 +301,7 @@ export async function readRuleDetail(id: string): Promise<RuleDetail | null> {
     const status: RuleWorkspace['status'] = !latest ? 'none' : latest.result !== 'ok' ? 'error' : repo.drift > 0 ? 'drift' : 'synced';
     return { id: repo.id, via: receives ? via : null, status, drift: repo.drift };
   });
-  const issues = lintRegistry(root).filter((issue) => issue.file === rule.path);
+  const issues = lintAll(root).filter((issue) => issue.file === rule.path);
   const checks: RuleCheck[] = [{ ok: true, text: 'Frontmatter matches schema' }];
   if (rule.activation === 'glob') {
     const repo = data.repos.find((r) => globCount(r.path, rule.globs) !== null);

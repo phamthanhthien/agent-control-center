@@ -6,7 +6,7 @@ import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/data/switches';
-import { DecidedBy, GlobalSwitch, LockIcon, ResultChip, storedChoice, useChoice, useResult, type SwitchItem } from './switch-parts';
+import { DecidedBy, GlobalSwitch, LockIcon, RepoSwitch, ResultChip, storedChoice, useChoice, useResult, type SwitchItem } from './switch-parts';
 
 /** Library › Rules and Library › Skills: one global switch per row, filter, and a drawer with the state per repo. */
 
@@ -24,6 +24,8 @@ function asItem(entry: SwitchRule | SwitchSkill): SwitchItem {
     table: entry.table,
     workspaces: entry.workspaces.map((w) => ({ id: w.id, choice: w.choice })),
     sourcePath: entry.sourcePath,
+    ...(entry.projectWorkspace ? { projectWorkspace: entry.projectWorkspace } : {}),
+    ...('speckit' in entry && entry.speckit ? { speckit: entry.speckit } : {}),
   };
 }
 
@@ -95,6 +97,14 @@ export function RulesList({ data }: { data: SwitchData }) {
         name,
         v('lr_g_repo_h'),
         items.filter(({ rule }) => rule.group.kind === 'repo' && rule.group.name === name)
+      );
+    const repos = [...new Set(items.flatMap(({ rule }) => (rule.group.kind === 'workspace' ? [rule.group.id] : [])))].sort();
+    for (const id of repos)
+      add(
+        `ws:${id}`,
+        id,
+        v('lr_g_ws_h'),
+        items.filter(({ rule }) => rule.group.kind === 'workspace' && rule.group.id === id)
       );
     return out;
   }, [items, v]);
@@ -227,9 +237,7 @@ function RuleRow({ rule, item, selected, onOpen }: { rule: SwitchRule; item: Swi
   const global = useChoice(item, null);
   return (
     <tr className={`cursor-pointer hover:bg-accent/40 ${selected ? 'bg-accent/40' : ''}`} onClick={onOpen} data-row={item.id}>
-      <td className="td">
-        <GlobalSwitch item={item} />
-      </td>
+      <td className="td">{item.projectWorkspace ? <RepoSwitch item={item} workspaceId={item.projectWorkspace} /> : <GlobalSwitch item={item} />}</td>
       <td className="td">
         <p className="font-medium">{item.title}</p>
         <p className="mono text-xs text-muted-foreground">{item.id}</p>
@@ -252,9 +260,13 @@ export function SkillsList({ data }: { data: SwitchData }) {
   const v = useV();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
+  const [source, setSource] = useState<string>('all');
   const [open, setOpen] = useState<string | null>(null);
   const items = useMemo(() => data.skills.map((skill) => ({ skill, item: asItem(skill) })), [data.skills]);
-  const shown = items.filter(({ item }) => matches(item, filter, query));
+  const own = items.filter(({ skill }) => !skill.speckit);
+  const speckit = items.filter(({ skill }) => skill.speckit);
+  const shownOwn = own.filter(({ item }) => matches(item, filter, query));
+  const shownKit = speckit.filter(({ skill, item }) => (source === 'all' || skill.speckit?.source === source) && matches(item, filter, query));
   const detail = items.find(({ item }) => item.id === open);
   return (
     <div data-page="library-skills">
@@ -262,29 +274,146 @@ export function SkillsList({ data }: { data: SwitchData }) {
       <p className="mt-1 text-[13px] text-muted-foreground">{v('ls_sub')}</p>
       <Toolbar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} />
       <div className="card mt-4 overflow-hidden">
-        {items.length === 0 ? (
-          <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">{v('ls_empty')}</p>
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              <th className="th w-16">{v('lr_col_on')}</th>
+              <th className="th">{v('ls_col_skill')}</th>
+              <th className="th">{v('ls_col_invocation')}</th>
+              <th className="th">{v('lr_col_repos')}</th>
+              <th className="th w-40" />
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td colSpan={5} className="border-t bg-muted/40 px-3 py-1.5">
+                <span className="lbl">{v('ls_g_own')}</span>
+              </td>
+            </tr>
+            {own.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-[13px] text-muted-foreground">
+                  {v('ls_empty')}
+                </td>
+              </tr>
+            ) : (
+              shownOwn.map(({ skill, item }) => (
+                <SkillRow key={item.id} skill={skill} item={item} selected={open === item.id} onOpen={() => setOpen(item.id)} />
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      {own.length > 0 && shownOwn.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
+      <div className="card mt-6 overflow-hidden" data-group="speckit">
+        <div className="border-b bg-muted/40 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p>
+              <span className="lbl">{v('ls_g_speckit')}</span> <span className="ml-2 text-xs text-muted-foreground">{v('ls_g_speckit_h')}</span>
+            </p>
+            {speckit.length > 0 ? <SourceFilter sources={data.speckit.extensions} value={source} onChange={setSource} /> : null}
+          </div>
+        </div>
+        {speckit.length === 0 ? (
+          <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{v('ls_sk_none_here')}</p>
         ) : (
           <table className="w-full border-collapse">
             <thead>
               <tr>
                 <th className="th w-16">{v('lr_col_on')}</th>
                 <th className="th">{v('ls_col_skill')}</th>
-                <th className="th">{v('ls_col_invocation')}</th>
+                <th className="th">{v('ls_col_source')}</th>
                 <th className="th">{v('lr_col_repos')}</th>
-                <th className="th w-40" />
+                <th className="th">{v('ls_col_version')}</th>
               </tr>
             </thead>
             <tbody>
-              {shown.map(({ skill, item }) => (
-                <SkillRow key={item.id} skill={skill} item={item} selected={open === item.id} onOpen={() => setOpen(item.id)} />
+              {shownKit.map(({ skill, item }) => (
+                <tr
+                  key={item.id}
+                  className={`cursor-pointer hover:bg-accent/40 ${open === item.id ? 'bg-accent/40' : ''}`}
+                  onClick={() => setOpen(item.id)}
+                  data-row={item.id}
+                >
+                  <td className="td">
+                    <GlobalSwitch item={item} />
+                  </td>
+                  <td className="td">
+                    <p className="font-medium">{item.id}</p>
+                    <p className="text-xs text-muted-foreground">{item.description}</p>
+                  </td>
+                  <td className="td">
+                    <span className="tag">{skill.speckit?.source}</span>
+                  </td>
+                  <td className="td mono text-xs">
+                    {skill.speckit?.repos.map((repo, i) => (
+                      <span key={repo.id}>
+                        {i ? ', ' : ''}
+                        <R kind="repo">{repo.id}</R>
+                      </span>
+                    ))}
+                  </td>
+                  <td className="td mono text-xs">{[...new Set(skill.speckit?.repos.map((repo) => repo.version ?? '?'))].join(', ')}</td>
+                </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
-      {items.length > 0 && shown.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
+      {speckit.length > 0 && shownKit.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
+      <p className="mt-3 text-xs text-muted-foreground">{v('ls_sk_switch_hint')}</p>
       {detail ? <Drawer entry={detail.skill} item={detail.item} onClose={() => setOpen(null)} /> : null}
+    </div>
+  );
+}
+
+function SourceFilter({ sources, value, onChange }: { sources: string[]; value: string; onChange: (value: string) => void }) {
+  const v = useV();
+  return (
+    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span>{v('ls_col_source')}</span>
+      <select className="inp" value={value} onChange={(e) => onChange(e.target.value)} aria-label={v('ls_col_source')}>
+        <option value="all">{v('ls_ext_all')}</option>
+        <option value="core">{v('ls_ext_core')}</option>
+        {sources.map((id) => (
+          <option key={id} value={id}>
+            {id}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Per repo: Spec Kit's version there and how each AI tool receives the skill. Read only. */
+function SpeckitDetail({ item }: { item: SwitchItem }) {
+  const v = useV();
+  const info = item.speckit;
+  if (!info) return null;
+  return (
+    <div className="mt-4" data-speckit-detail>
+      <h3 className="lbl">{v('ls_sk_receives')}</h3>
+      <ul className="mt-2 divide-y rounded-md border text-[13px]">
+        {info.repos.map((repo) => (
+          <li key={repo.id} className="px-3 py-2">
+            <p className="flex items-center justify-between gap-2">
+              <span className="mono">
+                <R kind="repo">{repo.id}</R>
+              </span>
+              <span className="mono text-xs text-muted-foreground">{repo.version ?? '?'}</span>
+            </p>
+            <p className="mt-1 flex flex-wrap gap-1">
+              {repo.tools.map((tool) => (
+                <span key={tool.tool} className="tag">
+                  {tool.tool}: {tool.how}
+                </span>
+              ))}
+              <span className="tag">all: MCP</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-muted-foreground">{v('ls_sk_switch_hint')}</p>
     </div>
   );
 }
@@ -337,7 +466,9 @@ function Drawer({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; ite
         </dd>
         <dt className="text-muted-foreground">{v('dr_global')}</dt>
         <dd>
-          {item.locked ? (
+          {item.projectWorkspace ? (
+            '—'
+          ) : item.locked ? (
             v('dr_on_locked')
           ) : global === 'inherit' ? (
             v('dr_follows_default')
@@ -359,6 +490,8 @@ function Drawer({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; ite
         <dt className="text-muted-foreground">{v('dr_source')}</dt>
         <dd className="mono text-xs break-all">{item.sourcePath}</dd>
       </dl>
+      {item.projectWorkspace ? <p className="mt-4 text-[13px] text-muted-foreground">{v('dr_project_note', { ws: item.projectWorkspace })}</p> : null}
+      {item.speckit ? <SpeckitDetail item={item} /> : null}
       <h3 className="lbl mt-6">{v('dr_per_repo')}</h3>
       {item.workspaces.length === 0 ? (
         <p className="mt-2 text-[13px] text-muted-foreground">{v('sw_no_workspaces')}</p>

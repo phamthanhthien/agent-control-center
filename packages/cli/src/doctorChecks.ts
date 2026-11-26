@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { hooksFileEntryCount } from '@acc/core';
+import { hooksFileEntryCount, readSpeckitInstall, SPECKIT_NOT_SET_UP } from '@acc/core';
 import { kiroCliAgent } from './engine.js';
 import { hooksStatus, listWorkspaces, type WorkspaceRef } from './hooks.js';
 
@@ -75,6 +75,18 @@ function mcpChecks(workspaces: WorkspaceRef[], pathEnv: string): string[] {
   return lines;
 }
 
+/** Spec Kit per repo: skills indexed, or the way to set it up without installing it for one tool. */
+function speckitChecks(workspaces: WorkspaceRef[]): string[] {
+  return workspaces.flatMap((workspace) => {
+    if (!existsSync(workspace.path)) return [];
+    const install = readSpeckitInstall(workspace.path);
+    if (!install) return [`warn speckit ${workspace.id}: ${SPECKIT_NOT_SET_UP}. Run: acc speckit install ${workspace.path}`];
+    return [
+      `ok speckit ${workspace.id}: ${install.skills.length} skills, Spec Kit ${install.version ?? '?'}, integrations ${install.integrations.join(', ') || 'none'}`,
+    ];
+  });
+}
+
 function kiroChecks(workspaces: WorkspaceRef[], home: string, version: string | null): string[] {
   const lines: string[] = [];
   const major = version ? Number(/(\d+)\.\d+/.exec(version)?.[1]) : NaN;
@@ -122,7 +134,7 @@ export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<st
   const home = options.home ?? homedir();
   const pathEnv = options.pathEnv ?? process.env.PATH ?? '';
   const version = options.kiroVersion === undefined ? detectKiroCliVersion() : options.kiroVersion;
-  const lines = [...mcpChecks(workspaces, pathEnv), ...kiroChecks(workspaces, home, version)];
+  const lines = [...mcpChecks(workspaces, pathEnv), ...kiroChecks(workspaces, home, version), ...speckitChecks(workspaces)];
   if (!onPath('acc', pathEnv)) lines.push('warn acc is not on PATH (configs written by acc sync use absolute paths, so agents still work)');
   lines.push(...(await silenceChecks(workspaces, home, options.now ?? Date.now())));
   return lines;

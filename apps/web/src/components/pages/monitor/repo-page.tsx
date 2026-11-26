@@ -143,6 +143,8 @@ function itemOf(entry: SwitchRule | SwitchSkill): SwitchItem {
     table: entry.table,
     workspaces: entry.workspaces.map((w) => ({ id: w.id, choice: w.choice })),
     sourcePath: entry.sourcePath,
+    ...(entry.projectWorkspace ? { projectWorkspace: entry.projectWorkspace } : {}),
+    ...('speckit' in entry && entry.speckit ? { speckit: entry.speckit } : {}),
   };
 }
 
@@ -151,7 +153,11 @@ function RulesTab({ data }: { data: RepoPageData }) {
   const { staged } = useStaging();
   const [show, setShow] = useState<Show>('all');
   const repoId = data.repo.id;
-  const rows = [...data.switches.rules.map(itemOf), ...data.switches.skills.map(itemOf)];
+  // This repo's own project rules and Spec Kit skills only: another repo's are never on here.
+  const rows = [...data.switches.rules.map(itemOf), ...data.switches.skills.map(itemOf)].filter(
+    (item) => (!item.projectWorkspace || item.projectWorkspace === repoId) && (!item.speckit || item.speckit.repos.some((repo) => repo.id === repoId))
+  );
+  const kit = data.switches.speckit.repos.find((repo) => repo.id === repoId);
   // Counts follow the stored state; the pending bar already shows what is staged.
   const results = rows.map((item) => item.table[item.global][storedChoice(item, repoId)]);
   const on = results.filter((r) => r.on).length;
@@ -170,6 +176,11 @@ function RulesTab({ data }: { data: RepoPageData }) {
             <b>{v('ws_sum_on', { n: on })}</b> · {v('ws_sum_off', { n: rows.length - on })} · {v('ws_sum_set', { n: set })}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">{v('ws_rules_hint', { ws: repoId })}</p>
+          <p className="mt-1 text-xs text-muted-foreground" data-speckit-state>
+            {kit?.installed
+              ? v('ws_sk_installed', { version: kit.version ?? '?', n: kit.skills, integrations: kit.integrations.join(', ') || '—' })
+              : v('ws_sk_not_set_up', { path: data.repo.path })}
+          </p>
         </div>
         <div className="seg" role="group">
           {options.map(([key, label]) => (
@@ -223,10 +234,17 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
         <p className="mono text-xs text-muted-foreground">
           {item.id}
           {item.kind === 'skill' ? ' · skill' : ''}
+          {item.projectWorkspace ? <span className="tag ml-2">{v('sw_project_rule')}</span> : null}
+          {item.speckit ? (
+            <span className="tag ml-2" title={v('ls_sk_switch_hint')}>
+              Spec Kit · {item.speckit.source}
+            </span>
+          ) : null}
         </p>
       </td>
       <td className="td text-xs">
-        {globalResult.on ? v('sw_on') : v('sw_off')} {global !== 'inherit' && !item.locked ? <span className="tag">{v('sw_changed')}</span> : null}
+        {item.projectWorkspace ? '—' : globalResult.on ? v('sw_on') : v('sw_off')}{' '}
+        {global !== 'inherit' && !item.locked ? <span className="tag">{v('sw_changed')}</span> : null}
       </td>
       <td className="td">
         {item.locked ? (

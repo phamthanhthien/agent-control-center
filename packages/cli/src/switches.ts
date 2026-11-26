@@ -17,9 +17,12 @@ import {
   listSwitchChanges,
   openDatabase,
   readSpeckitIndex,
+  readSpeckitInstalls,
   readSwitches,
   type AccDatabase,
   type SwitchChange,
+  type IndexedSpeckitInstall,
+  type IndexedSpeckitSkill,
   type SwitchChangeRow,
 } from '@acc/db';
 import { accHome, detectMachine, doctor, loadBootstrap, readMachine, resolveAccRoot, syncRepo } from './engine.js';
@@ -129,6 +132,12 @@ export function loadSwitchCatalog(start: string): SwitchCatalog {
 export function readAllSwitches(): ArtifactSwitch[] {
   if (!existsSync(databaseFile())) return [];
   return withDatabase((db) => readSwitches(db));
+}
+
+/** The Spec Kit index kept by `acc sync` and `acc speckit status`. Empty before the first sync. */
+export function readSpeckitState(): { skills: IndexedSpeckitSkill[]; installs: IndexedSpeckitInstall[] } {
+  if (!existsSync(databaseFile())) return { skills: [], installs: [] };
+  return withDatabase((db) => ({ skills: readSpeckitIndex(db), installs: readSpeckitInstalls(db) }));
 }
 
 export function switchHistory(limit = 50): SwitchChangeRow[] {
@@ -252,6 +261,8 @@ export interface ArtifactRow {
   locked: boolean;
   /** The artifact default (`enabled` frontmatter). */
   defaultOn: boolean;
+  /** Set for a project rule: the only workspace it can be on in. Its global choice is always inherit. */
+  projectWorkspace?: string;
   /** Global choice, or inherit. */
   global: 'on' | 'off' | 'inherit';
   /** Result with no repo (global view). */
@@ -266,8 +277,9 @@ export interface ArtifactRow {
 
 type Pick3 = 'inherit' | 'on' | 'off';
 
-function resolutionTable(subject: { kind: ArtifactKind; id: string; enabled?: boolean; locked?: boolean }): ArtifactRow['table'] {
-  const probe = '\0repo';
+function resolutionTable(subject: { kind: ArtifactKind; id: string; enabled?: boolean; locked?: boolean; projectWorkspace?: string }): ArtifactRow['table'] {
+  // A project rule is only ever on in its own workspace, so the table must be computed there.
+  const probe = (subject as { projectWorkspace?: string }).projectWorkspace ?? '\0repo';
   const entry = (global: Pick3, repo: Pick3): ArtifactState => {
     const switches: ArtifactSwitch[] = [];
     if (global !== 'inherit') switches.push({ kind: subject.kind, artifactId: subject.id, workspaceId: null, state: global });
@@ -296,11 +308,14 @@ export function artifactRows(kind: ArtifactKind, catalog: SwitchCatalog, switche
       global: choiceOf(item.id, null),
       state: resolveArtifactState(subject, null, switches),
       table: resolutionTable(subject),
-      workspaces: catalog.workspaces.map((workspace) => ({
-        id: workspace.id,
-        choice: choiceOf(item.id, workspace.id),
-        state: resolveArtifactState(subject, workspace.id, switches),
-      })),
+      ...(subject.projectWorkspace ? { projectWorkspace: subject.projectWorkspace } : {}),
+      workspaces: catalog.workspaces
+        .filter((workspace) => !subject.projectWorkspace || workspace.id === subject.projectWorkspace)
+        .map((workspace) => ({
+          id: workspace.id,
+          choice: choiceOf(item.id, workspace.id),
+          state: resolveArtifactState(subject, workspace.id, switches),
+        })),
     };
   });
 }
