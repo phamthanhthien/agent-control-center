@@ -55,3 +55,6 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      - name: Hook hot path benchmark
+        run: pnpm --filter @acc/hooks-runtime exec node scripts/bench.mjs 100 --enforce

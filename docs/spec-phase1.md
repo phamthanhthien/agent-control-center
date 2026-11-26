@@ -10,15 +10,15 @@
 
 ## Trạng thái triển khai
 
-- [ ] M0 Sửa lỗi render hooks của Phase 0 (§6): **làm trước mọi thứ, chặn dogfood**
-- [ ] M1 Event model chuẩn hoá + hot path `acc-hook` (spool)
-- [ ] M2 Bảng `agent_sessions`, `agent_events`, `agent_session_files`, `mcp_calls`, `hook_health`, `spec_features` + ingest/prune
-- [ ] M3 `acc hooks install/uninstall/status/probe` cho 4 adapter
-- [ ] M4 MCP: ghi `mcp_calls`, nối `get_rules` với phiên, tool `workflow_status`
-- [ ] M5 CLI `acc sessions`, `acc workflow status`
-- [ ] M6 Parser Spec Kit `specs/*` → stage
-- [ ] M7 Web: Agent sessions (list + detail), Workflow
-- [ ] M8 Dogfood 3 repo, sửa chỗ vướng
+- [x] M0 Sửa lỗi render hooks của Phase 0 (§6): **làm trước mọi thứ, chặn dogfood**
+- [x] M1 Event model chuẩn hoá + hot path `acc-hook` (spool) (benchmark đã vào CI; trên Mac của anh p95 ≈ 66 ms với baseline `node -e 0` p95 ≈ 40 ms, overhead p50 ≈ 15 ms, xem lại mốc 50 ms ở M8)
+- [x] M2 Bảng `agent_sessions`, `agent_events`, `agent_session_files`, `mcp_calls`, `hook_health`, `spec_features` + ingest/prune
+- [x] M3 `acc hooks install/uninstall/status/probe` cho 4 adapter
+- [x] M4 MCP: ghi `mcp_calls`, nối `get_rules` với phiên, tool `workflow_status`
+- [x] M5 CLI `acc sessions`, `acc workflow status`
+- [x] M6 Parser Spec Kit `specs/*` → stage
+- [x] M7 Web: Agent sessions (list + detail), Workflow (chờ anh duyệt mockup `sessions.html`/`session-detail.html`)
+- [ ] M8 Dogfood 3 repo, sửa chỗ vướng (việc của anh trên máy thật, §16)
 
 ## 0. Tóm tắt
 

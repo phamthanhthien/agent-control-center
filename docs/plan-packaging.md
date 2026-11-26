@@ -1,0 +1,61 @@
+# Kế hoạch đóng gói ACC để chạy bằng `npx`
+
+> Trạng thái: Draft v0.1 · 26/11/2026 · Owner: Thiên
+> Ngoài phạm vi Phase 1 (`docs/spec-phase1.md`). Bắt đầu sau khi xong M8 (dogfood).
+
+## Quyết định đã chốt (26/11/2026)
+
+| # | Quyết định |
+|---|---|
+| Q1 | Publish lên **GitHub Packages (private)** |
+| Q2 | Registry **nằm chung repo**, đóng gói trong package |
+| Q3 | Scope `@phamthanhthien`; package CLI là `@phamthanhthien/acc` (scope GitHub phải viết thường) |
+| Q4 | Dashboard phân phối bằng `npx` hoặc chung gói; quyết định sau bước 1 (đo kích thước standalone) |
+
+## Hiện trạng ảnh hưởng đến đóng gói
+
+- `@acc/cli` là `private`, phụ thuộc `workspace:*` vào 9 package nội bộ, bin trỏ vào `dist/bin.js` của bản build cục bộ.
+- Mọi lệnh cần `acc.config.yaml` và `registry/`. `findAccRoot` tìm ngược lên từ thư mục hiện tại; `~/.acc/machine.yaml` lưu `accPath`.
+- `acc.config.yaml` chứa danh sách `workspaces` theo từng người (5 repo `example-*`).
+- `registry/` nặng khoảng 76 KB.
+- Shim hook đã là một file độc lập (`bundleHook()` trong `packages/hooks-runtime/src/bundle.ts`), đọc nguồn từ `src/hot` lúc chạy.
+- Dashboard là Next.js 16.4.6 (`cacheComponents`, `partialPrefetching`); `catalog.ts` và `dashboard.ts` gọi `findAccRoot(process.cwd())`.
+- Cần Node >= 22.13 (`node:sqlite`).
+
+## Các bước
+
+1. **Thử Next standalone (nửa ngày).** Bật `output: 'standalone'` cho `apps/web`, chạy bằng `node server.js`, đo kích thước, kiểm tra `cacheComponents` và `partialPrefetching` chạy ổn. Kết quả quyết định gộp chung gói hay tách `@phamthanhthien/acc-dashboard`.
+2. **Tìm registry không phụ thuộc `process.cwd()`.** Thứ tự: cờ `--registry` hoặc `ACC_REGISTRY`, `accPath` trong `machine.yaml`, thư mục registry đóng gói cùng package, rồi mới tìm ngược từ cwd. Áp dụng cho CLI (`engine.ts`, `hooks.ts`, `sessions.ts`) và web (`catalog.ts`, `dashboard.ts`, `actions.ts`).
+3. **Tách `acc.config.yaml`.** Phần chung (targets, profiles, speckit, defaults) đóng gói cùng registry. Phần `workspaces` chuyển sang `~/.acc/machine.yaml` hoặc DB; `acc sync <repo>` đã tự đăng ký repo.
+4. **Bundle CLI thành một file.** Gộp các package `@acc/*` bằng `tsup` hoặc `esbuild`; `drizzle-orm` và `yaml` giữ làm dependency. Đóng gói kèm migration, template, nguồn `src/hot` của shim (hoặc nhúng thành chuỗi), và thư mục `registry/`.
+5. **Chuẩn hoá `package.json`.** Bỏ `private`, `name: @phamthanhthien/acc`, `bin`, `files`, `engines.node >= 22.13`, `publishConfig.registry: https://npm.pkg.github.com`. Kiểm tra phiên bản Node ở đầu `bin`, báo lỗi rõ ràng.
+6. **Dashboard.** Thêm `acc dashboard [--port 3000]`: chạy server standalone, bind `127.0.0.1`, mở trình duyệt. Đóng gói theo kết quả bước 1.
+7. **Kiểm tra bản đóng gói.** `npm pack`, cài vào thư mục sạch, chạy `init`, `sync`, `hooks install`, `sessions`, `dashboard`. Thêm vào CI (macOS, Windows), có test đường dẫn chứa dấu cách. Có chế độ ghi đè registry (`--registry <đường-dẫn>`) để vẫn sửa registry trực tiếp khi phát triển.
+8. **Phát hành.** Dùng `acc release` để tăng version; job publish khi có tag, token trong secret của CI.
+9. **Tài liệu cho team.** README: cấu hình `.npmrc` (`@phamthanhthien:registry=https://npm.pkg.github.com` và token GitHub có `read:packages`), rồi `npx @phamthanhthien/acc init`, `npx @phamthanhthien/acc sync .`, `npx @phamthanhthien/acc hooks install`. Sau khi nâng cấp phải chạy lại `hooks install`; `acc doctor` cảnh báo khi shim cũ.
+
+## Thứ tự và ước lượng
+
+Thứ tự: 1 → 2 → 3 → 4 → 5 → 7 → 6 → 8 → 9.
+
+Khoảng 4–5 ngày cho CLI, thêm 1–2 ngày cho dashboard nếu bước 1 cho kết quả tốt. Chưa đo.
+
+## Đánh đổi của Q2 (registry trong package)
+
+- Mỗi lần sửa rule phải release package. Với team nhỏ thì chấp nhận được.
+- Registry luôn khớp phiên bản CLI, không cần `acc registry pull`, không có xung đột khi pull.
+
+## Rủi ro
+
+| Rủi ro | Giảm thiểu |
+|---|---|
+| Bước 2 đụng `engine.ts` và nhiều test dùng `findAccRoot` | Đổi qua một hàm resolve duy nhất, giữ hành vi cũ làm bước cuối |
+| Next standalone không chạy với `cacheComponents` | Thử ở bước 1, nếu lỗi thì dashboard vẫn chạy từ source |
+| Nguồn `src/hot` không có trong bản bundle | Nhúng thành chuỗi lúc build, test bằng `npm pack` ở bước 7 |
+| Token GitHub Packages của từng máy | README hướng dẫn `.npmrc`; không đặt token trong repo |
+
+## Không làm
+
+- Phân phối dashboard bằng Docker.
+- Tự cập nhật CLI.
+- Đồng bộ dữ liệu giữa các máy (Phase 2).
