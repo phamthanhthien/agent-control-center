@@ -6,6 +6,7 @@ import {
   type HooksCapability,
   type McpServer,
   type OutputFile,
+  type SpeckitSkillCopy,
   type TelemetryHookOptions,
 } from '@acc/core';
 import { normalizeCodex, shimCommand, stdoutFor } from '@acc/hooks-runtime';
@@ -97,4 +98,14 @@ export function renderCodexHooks(hooks: HookPolicy[], options: HookRenderOptions
       content: JSON.stringify({ hooks: patch }),
     },
   ];
+}
+
+/** Spec Kit skills for a repo where Spec Kit did not install this tool. Content is Spec Kit's, unchanged. */
+export function renderCodexSpeckitSkills(skills: SpeckitSkillCopy[]): OutputFile[] {
+  return skills.map((skill) => ({
+    path: `.agents/skills/${skill.name}/SKILL.md`,
+    scope: 'workspace',
+    targetId: adapterId,
+    content: skill.markdown,
+  }));
 }

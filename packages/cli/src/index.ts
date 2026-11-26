@@ -1,10 +1,13 @@
-import { lintRegistry, loadMcpServers } from '@acc/core';
+import path from 'node:path';
+import { loadMcpServers } from '@acc/core';
+import { buildRuleBrief } from '@acc/core';
 import {
   databaseBackup,
   databaseMigrate,
   databasePath,
   databaseReset,
   lintAfterScaffold,
+  lintAll,
   printSpeckit,
   printTargets,
   releaseRegistry,
@@ -27,6 +30,8 @@ import { findAccRoot, initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, sta
 import { doctorChecks } from './doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
+import { formatScan, rulesScan, workspacePath } from './rulesScan.js';
+import { speckitRepoStatus } from './speckit.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks.js';
 import { formatIngest, ingestNow, pruneNow } from './sessions.js';
 import { sessionsCommand } from './sessionsView.js';
@@ -56,7 +61,9 @@ export {
   type WorkspaceSync,
 } from './switches.js';
 export { listTargets, setTargetEnabled, type TargetState } from './targets.js';
-export { speckitInstall, speckitStatus } from './speckit.js';
+export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatus } from './speckit.js';
+export { formatScan, rulesScan, workspacePath, type ScanResult } from './rulesScan.js';
+export { lintAll } from './commands.js';
 export { installHooks, planInstall, uninstallHooks, hooksStatus, selectWorkspaces, listWorkspaces, type WorkspaceRef } from './hooks.js';
 export { ingestNow, pruneNow, lockedPredicate } from './sessions.js';
 export {
@@ -92,7 +99,7 @@ Usage:
   acc skill list [--workspace <id>]
   acc agent new <id>
   acc target list|enable <id>|disable <id>
-  acc speckit status|install [repo]
+  acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>
   acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--dry-run]
   acc hooks uninstall [ws...|--all] [--target t]
   acc hooks status [--json]
@@ -212,6 +219,12 @@ export async function run(argv: string[]): Promise<void> {
     const sub = positional[0] ?? 'status';
     if (sub === 'status') {
       printSpeckit(process.cwd());
+      const parsed = parseArgs(rest);
+      const targets =
+        parsed.flags.all === true
+          ? await listWorkspaces()
+          : [{ id: path.basename(path.resolve(positional[1] ?? process.cwd())), path: path.resolve(positional[1] ?? process.cwd()) }];
+      for (const target of targets) process.stdout.write(`${speckitRepoStatus(target.path, target.id).message}\n`);
       return;
     }
     if (sub === 'install') {
@@ -219,7 +232,25 @@ export async function run(argv: string[]): Promise<void> {
       process.stdout.write(`${speckitInstall(workspace, process.cwd())}\n`);
       return;
     }
-    process.stderr.write('Usage: acc speckit status|install [repo]\n');
+    process.stderr.write('Usage: acc speckit status [repo] [--all] | install [repo]\n');
+    process.exitCode = 1;
+    return;
+  }
+  if (command === 'rules') {
+    const parsed = parseArgs(rest);
+    if (parsed.positional[0] === 'scan' && parsed.positional[1]) {
+      const result = rulesScan(process.cwd(), parsed.positional[1]);
+      process.stdout.write(parsed.flags.json === true ? `${JSON.stringify(result.facts, null, 2)}\n` : `${formatScan(result)}\n`);
+      return;
+    }
+    if (parsed.positional[0] === 'brief' && parsed.positional[1]) {
+      // Same brief as the MCP tool `generate_repo_rules`, for reading it without an agent.
+      process.stdout.write(
+        `${JSON.stringify(buildRuleBrief(findAccRoot(process.cwd()), parsed.positional[1], workspacePath(process.cwd(), parsed.positional[1])), null, 2)}\n`
+      );
+      return;
+    }
+    process.stderr.write('Usage: acc rules scan <workspace> [--json] | brief <workspace>\n');
     process.exitCode = 1;
     return;
   }
@@ -347,13 +378,11 @@ export async function run(argv: string[]): Promise<void> {
     return;
   }
   if (command === 'lint') {
-    const issues = [...lintRegistry(findAccRoot(process.cwd())), ...lintStoredSwitches(process.cwd())];
-    if (issues.length === 0) {
-      process.stdout.write('ok registry\n');
-      return;
-    }
-    for (const issue of issues) process.stdout.write(`${issue.file}: ${issue.message}\n`);
-    process.exitCode = 1;
+    const issues = [...lintAll(process.cwd()), ...lintStoredSwitches(process.cwd())];
+    const errors = issues.filter((issue) => issue.severity !== 'warn');
+    for (const issue of issues) process.stdout.write(`${issue.severity === 'warn' ? 'warn ' : ''}${issue.file}: ${issue.message}\n`);
+    if (errors.length === 0) process.stdout.write('ok registry\n');
+    else process.exitCode = 1;
     return;
   }
   if (command === 'mcp') {

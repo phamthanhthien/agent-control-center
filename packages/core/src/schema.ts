@@ -120,6 +120,8 @@ export type AccConfig = z.infer<typeof accConfigSchema>;
 export type ContentMode = AccConfig['defaults']['contentMode'];
 
 export interface CanonicalRule extends RuleFrontmatter {
+  /** Set for project rules (`registry/project/<workspace-id>/*.md`): the rule applies to this workspace only. */
+  workspaceId?: string;
   body: string;
   sourcePath: string;
   contentHash: string;

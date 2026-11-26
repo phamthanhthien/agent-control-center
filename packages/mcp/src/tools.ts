@@ -6,15 +6,27 @@ import {
   classifyDisk,
   loadConfig,
   loadRegistry,
+  buildRuleBrief,
   readSpecFeatures,
+  readSpeckitSkillFile,
   resolveArtifactState,
   ruleAppliesTo,
+  ruleSubject,
   type ArtifactSwitch,
   type CanonicalRule,
-  type CanonicalSkill,
   type SpecFeature,
 } from '@acc/core';
-import { closeDatabase, managedFiles, mapWorkspace, openDatabase, readSwitches, replaceRegistryIndex, searchRegistryIndex, workspaces } from '@acc/db';
+import {
+  closeDatabase,
+  managedFiles,
+  mapWorkspace,
+  openDatabase,
+  readSwitches,
+  readWorkspaceSpeckitSkills,
+  replaceRegistryIndex,
+  searchRegistryIndex,
+  workspaces,
+} from '@acc/db';
 
 const BODY_LIMIT = 800;
 
@@ -38,20 +50,74 @@ function storedSwitches(): ArtifactSwitch[] {
   }
 }
 
+/** A skill the server hands out. Registry skills and the Spec Kit skills of the scoped repo look the same to a client. */
+export interface ServedSkill {
+  name: string;
+  description: string;
+  /** Full text, read when asked for. */
+  read: () => string;
+  speckit?: { source: string; version: string | null; sourcePath: string };
+}
+
+function repoPathOf(workspaceId: string): string | null {
+  const file = accDbFile();
+  if (!existsSync(file)) return null;
+  const db = openDatabase(file);
+  try {
+    const row = db.$sqlite.prepare('SELECT path FROM workspaces WHERE id = ?').get(workspaceId) as { path: string } | undefined;
+    return row?.path ?? null;
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/**
+ * Spec Kit skills of one repo, from the index `acc sync` and `acc speckit status` keep in acc.db. Spec Kit owns the
+ * files; they are read from the repo at call time, so an upgrade shows up without a restart.
+ */
+function speckitSkills(workspaceId: string, switches: ArtifactSwitch[]): ServedSkill[] {
+  const file = accDbFile();
+  const repo = repoPathOf(workspaceId);
+  if (!repo || !existsSync(file)) return [];
+  const db = openDatabase(file);
+  let rows;
+  try {
+    rows = readWorkspaceSpeckitSkills(db, workspaceId);
+  } finally {
+    closeDatabase(db);
+  }
+  return rows
+    .filter((row) => resolveArtifactState({ kind: 'skill', id: row.name }, workspaceId, switches).on)
+    .map((row) => ({
+      name: row.name,
+      description: row.description,
+      speckit: { source: row.source, version: row.version, sourcePath: row.sourcePath },
+      read: () => readSpeckitSkillFile(repo, row)?.body.trim() ?? `Source file ${row.sourcePath} is missing. Run acc sync.`,
+    }));
+}
+
 /** Rules and skills that are on for the scoped workspace. Reads the switches on every call so a change applies without a restart. */
 function scopedRegistry(root: string, scope: Scope) {
   const registry = loadRegistry(root);
   const workspaceId = scope.workspaceId;
-  if (!workspaceId) return registry;
+  const own: ServedSkill[] = registry.skills.map((skill) => ({ name: skill.name, description: skill.description, read: () => skill.body.trim() }));
+  if (!workspaceId) return { ...registry, skills: own };
   const switches = storedSwitches();
+  const known = new Set(own.map((skill) => skill.name));
   return {
     ...registry,
-    rules: registry.rules.filter(
-      (rule: CanonicalRule) => resolveArtifactState({ kind: 'rule', id: rule.id, enabled: rule.enabled, locked: rule.locked }, workspaceId, switches).on
-    ),
-    skills: registry.skills.filter(
-      (skill: CanonicalSkill) => resolveArtifactState({ kind: 'skill', id: skill.name, enabled: skill.enabled }, workspaceId, switches).on
-    ),
+    rules: registry.rules.filter((rule: CanonicalRule) => resolveArtifactState(ruleSubject(rule), workspaceId, switches).on),
+    skills: [
+      ...own.filter(
+        (skill) =>
+          resolveArtifactState(
+            { kind: 'skill', id: skill.name, enabled: registry.skills.find((item) => item.name === skill.name)?.enabled },
+            workspaceId,
+            switches
+          ).on
+      ),
+      ...speckitSkills(workspaceId, switches).filter((skill) => !known.has(skill.name)),
+    ],
   };
 }
 
@@ -106,6 +172,7 @@ export function getRules(root: string, query: RuleQuery = {}, scope: Scope = {})
       id: rule.id,
       title: rule.title,
       activation: rule.activation,
+      ...(rule.workspaceId ? { project: rule.workspaceId } : {}),
       ...(rule.activation === 'always' || !query.path ? {} : { body: clip(rule.body) }),
     }));
   return { rulesVersion: config.rulesVersion, rules };
@@ -115,7 +182,14 @@ export function getSkill(root: string, id: string, scope: Scope = {}) {
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
   const skill = scopedRegistry(root, scope).skills.find((item) => item.name === id);
   if (!skill) return { rulesVersion: config.rulesVersion, error: `unknown skill ${id}` };
-  return { rulesVersion: config.rulesVersion, name: skill.name, description: skill.description, body: clip(skill.body) };
+  // A single item is returned whole. Only lists and search results are clipped.
+  return {
+    rulesVersion: config.rulesVersion,
+    name: skill.name,
+    description: skill.description,
+    ...(skill.speckit ? { speckit: skill.speckit } : {}),
+    body: skill.read(),
+  };
 }
 
 export function listPrompts(root: string, scope: Scope = {}) {
@@ -123,7 +197,12 @@ export function listPrompts(root: string, scope: Scope = {}) {
   return {
     prompts: [
       ...registry.prompts.map((prompt) => ({ id: prompt.id, title: prompt.title, description: prompt.description })),
-      ...registry.skills.map((skill) => ({ id: skill.name, title: skill.name, description: skill.description })),
+      ...registry.skills.map((skill) => ({
+        id: skill.name,
+        title: skill.name,
+        description: skill.description,
+        ...(skill.speckit ? { source: `speckit:${skill.speckit.source}` } : {}),
+      })),
     ],
   };
 }
@@ -131,16 +210,25 @@ export function listPrompts(root: string, scope: Scope = {}) {
 export function getPrompt(root: string, id: string, scope: Scope = {}) {
   const registry = scopedRegistry(root, scope);
   const prompt = registry.prompts.find((item) => item.id === id);
-  if (prompt) return { id: prompt.id, title: prompt.title, body: clip(prompt.body) };
+  if (prompt) return { id: prompt.id, title: prompt.title, body: prompt.body.trim() };
   const skill = registry.skills.find((item) => item.name === id);
-  if (skill) return { id: skill.name, title: skill.name, body: clip(skill.body) };
+  if (skill) return { id: skill.name, title: skill.name, body: skill.read() };
   return { error: `unknown prompt ${id}` };
+}
+
+/** `generate_repo_rules`: facts, constitution headings, existing project rules, template and instructions for one workspace. */
+export function generateRepoRules(root: string, workspaceId: string) {
+  const repo = repoPathOf(workspaceId);
+  const config = loadConfig(path.join(root, 'acc.config.yaml'));
+  if (!config.workspaces.some((item) => item.id === workspaceId)) return { error: `unknown workspace ${workspaceId}` };
+  if (!repo || !existsSync(repo)) return { error: `${workspaceId} has not been synced on this machine. Run acc sync in that repo first.` };
+  return buildRuleBrief(root, workspaceId, repo);
 }
 
 export function getConstitution(root: string): { path: string; body: string } | { error: string } {
   const file = path.join(root, 'registry', 'speckit', 'preset', 'constitution-template.md');
   if (!existsSync(file)) return { error: 'constitution template is missing' };
-  return { path: 'registry/speckit/preset/constitution-template.md', body: clip(readFileSync(file, 'utf8')) };
+  return { path: 'registry/speckit/preset/constitution-template.md', body: readFileSync(file, 'utf8').trim() };
 }
 
 export function getWorkflow(root: string) {
@@ -161,12 +249,12 @@ export function readResource(root: string, uri: string, scope: Scope = {}): { ur
   const ruleId = uri.startsWith('acc://rules/') ? uri.slice('acc://rules/'.length) : '';
   if (ruleId) {
     const rule = scopedRegistry(root, scope).rules.find((item) => item.id === ruleId);
-    return rule ? { uri, text: `# ${rule.title}\n\n${clip(rule.body)}` } : { error: `unknown rule ${ruleId}` };
+    return rule ? { uri, text: `# ${rule.title}\n\n${rule.body.trim()}` } : { error: `unknown rule ${ruleId}` };
   }
   const skillId = uri.startsWith('acc://skills/') ? uri.slice('acc://skills/'.length) : '';
   if (skillId) {
     const skill = scopedRegistry(root, scope).skills.find((item) => item.name === skillId);
-    return skill ? { uri, text: `# ${skill.name}\n\n${clip(skill.body)}` } : { error: `unknown skill ${skillId}` };
+    return skill ? { uri, text: `# ${skill.name}\n\n${skill.read()}` } : { error: `unknown skill ${skillId}` };
   }
   return { error: `unknown resource ${uri}` };
 }
@@ -196,7 +284,7 @@ export function searchContent(root: string, query: string, kind?: string, scope:
   const registry = scopedRegistry(root, scope);
   const docs = [
     ...registry.rules.map((rule) => ({ id: rule.id, kind: 'rule', title: rule.title, body: rule.body })),
-    ...registry.skills.map((skill) => ({ id: skill.name, kind: 'skill', title: skill.name, body: skill.body })),
+    ...registry.skills.map((skill) => ({ id: skill.name, kind: 'skill', title: skill.name, body: `${skill.description}\n${skill.read()}` })),
     ...registry.prompts.map((prompt) => ({ id: prompt.id, kind: 'prompt', title: prompt.title, body: prompt.body })),
   ].filter((doc) => !kind || doc.kind === kind);
   const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');

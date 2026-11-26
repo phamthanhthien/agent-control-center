@@ -5,6 +5,7 @@ import {
   loadConfig,
   loadRegistry,
   resolveArtifactState,
+  ruleSubject,
   type ArtifactKind,
   type ArtifactState,
   type ArtifactSwitch,
@@ -15,6 +16,7 @@ import {
   closeDatabase,
   listSwitchChanges,
   openDatabase,
+  readSpeckitIndex,
   readSwitches,
   type AccDatabase,
   type SwitchChange,
@@ -33,6 +35,8 @@ export interface CatalogRule {
   tags: string[];
   sourcePath: string;
   description?: string;
+  /** Set for a project rule: the only workspace it applies to. */
+  workspaceId?: string;
 }
 
 export interface CatalogSkill {
@@ -41,6 +45,8 @@ export interface CatalogSkill {
   enabled: boolean;
   tags: string[];
   sourcePath: string;
+  /** Spec Kit skills are indexed per repo and owned by Spec Kit. The switch hides ACC's copy and the MCP entry, nothing else. */
+  speckit?: { workspaces: string[] };
 }
 
 export interface SwitchCatalog {
@@ -68,6 +74,25 @@ export function storedWorkspaces(): { id: string; path: string }[] {
   return withDatabase((db) => db.$sqlite.prepare('SELECT id, path FROM workspaces ORDER BY id').all() as unknown as { id: string; path: string }[]);
 }
 
+/** Spec Kit skills found in any synced repo, one entry per name. */
+function speckitCatalogSkills(): CatalogSkill[] {
+  if (!existsSync(databaseFile())) return [];
+  const byName = new Map<string, CatalogSkill>();
+  for (const skill of withDatabase((db) => readSpeckitIndex(db))) {
+    const entry = byName.get(skill.name) ?? {
+      id: skill.name,
+      description: skill.description,
+      enabled: true,
+      tags: ['speckit', skill.source],
+      sourcePath: skill.sourcePath,
+      speckit: { workspaces: [] },
+    };
+    entry.speckit?.workspaces.push(skill.workspaceId);
+    byName.set(skill.name, entry);
+  }
+  return [...byName.values()];
+}
+
 export function loadSwitchCatalog(start: string): SwitchCatalog {
   const root = resolveAccRoot(start);
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
@@ -85,14 +110,18 @@ export function loadSwitchCatalog(start: string): SwitchCatalog {
       tags: rule.tags,
       sourcePath: rule.sourcePath,
       ...(rule.description ? { description: rule.description } : {}),
+      ...(rule.workspaceId ? { workspaceId: rule.workspaceId } : {}),
     })),
-    skills: registry.skills.map((skill) => ({
-      id: skill.name,
-      description: skill.description,
-      enabled: skill.enabled,
-      tags: skill.tags,
-      sourcePath: skill.sourcePath,
-    })),
+    skills: [
+      ...registry.skills.map((skill) => ({
+        id: skill.name,
+        description: skill.description,
+        enabled: skill.enabled,
+        tags: skill.tags,
+        sourcePath: skill.sourcePath,
+      })),
+      ...speckitCatalogSkills(),
+    ],
     workspaces: [...ids].sort().map((id) => ({ id, path: stored.find((item) => item.id === id)?.path ?? null })),
   };
 }
@@ -110,7 +139,7 @@ export function switchHistory(limit = 50): SwitchChangeRow[] {
 function subjectOf(catalog: SwitchCatalog, kind: ArtifactKind, id: string) {
   if (kind === 'rule') {
     const rule = catalog.rules.find((item) => item.id === id);
-    return rule ? { kind, id, enabled: rule.enabled, locked: rule.locked } : undefined;
+    return rule ? ruleSubject({ id, enabled: rule.enabled, locked: rule.locked, workspaceId: rule.workspaceId }) : undefined;
   }
   const skill = catalog.skills.find((item) => item.id === id);
   return skill ? { kind, id, enabled: skill.enabled, locked: false } : undefined;
@@ -145,6 +174,8 @@ export function validateSwitchChanges(catalog: SwitchCatalog, changes: readonly 
     if (!subject) {
       // An orphaned switch can still be removed, which is what the lint message tells the user to do.
       if (!(change.state === 'inherit' && hasRow)) errors.push(`Unknown ${change.kind} ${change.id}`);
+    } else if (subject.kind === 'rule' && subject.projectWorkspace && change.state !== 'inherit' && change.workspaceId !== subject.projectWorkspace) {
+      errors.push(`${label} is a project rule of ${subject.projectWorkspace}. Use --workspace ${subject.projectWorkspace}.`);
     } else if (subject.locked && change.state !== 'inherit') {
       errors.push(`${label} is locked and always on. It cannot be switched ${change.state}.`);
     }
@@ -279,19 +310,29 @@ export function lintStoredSwitches(start: string): LintIssue[] {
   if (!existsSync(databaseFile())) return [];
   const catalog = loadSwitchCatalog(start);
   return lintSwitches(readAllSwitches(), {
-    rules: catalog.rules.map((rule) => ({ id: rule.id, locked: rule.locked })),
+    rules: catalog.rules.map((rule) => ({ id: rule.id, locked: rule.locked, ...(rule.workspaceId ? { projectWorkspace: rule.workspaceId } : {}) })),
     skills: catalog.skills.map((skill) => ({ id: skill.id })),
     workspaceIds: catalog.workspaces.map((item) => item.id),
   });
 }
 
 export function formatArtifactList(kind: ArtifactKind, catalog: SwitchCatalog, switches: ArtifactSwitch[], workspaceId: string | null): string {
-  const rows = artifactRows(kind, catalog, switches);
+  const owner = (id: string): string | undefined => (kind === 'rule' ? catalog.rules.find((rule) => rule.id === id)?.workspaceId : undefined);
+  const speckitOf = (id: string) => (kind === 'skill' ? catalog.skills.find((skill) => skill.id === id)?.speckit : undefined);
+  // A repo list shows the shared rules and that repo's own project rules, nothing else.
+  const rows = artifactRows(kind, catalog, switches).filter((row) => {
+    const project = owner(row.id);
+    if (workspaceId !== null && project && project !== workspaceId) return false;
+    const speckit = speckitOf(row.id);
+    return !(workspaceId !== null && speckit && !speckit.workspaces.includes(workspaceId));
+  });
   if (rows.length === 0) return `no ${kind}s`;
   return rows
     .map((row) => {
       const state = workspaceId === null ? row.state : (row.workspaces.find((item) => item.id === workspaceId)?.state ?? row.state);
-      return `${state.on ? 'on ' : 'off'} ${row.id} decidedBy: ${state.decidedBy}`;
+      const project = owner(row.id);
+      const note = project ? ` [project rule: ${project}]` : speckitOf(row.id) ? ' [Spec Kit]' : '';
+      return `${state.on ? 'on ' : 'off'} ${row.id} decidedBy: ${state.decidedBy}${note}`;
     })
     .join('\n');
 }

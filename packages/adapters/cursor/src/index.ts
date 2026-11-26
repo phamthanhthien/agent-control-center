@@ -6,6 +6,7 @@ import {
   type HooksCapability,
   type McpServer,
   type OutputFile,
+  type SpeckitSkillCopy,
   type TelemetryHookOptions,
 } from '@acc/core';
 import { normalizeCursor, shimCommand, stdoutFor } from '@acc/hooks-runtime';
@@ -101,4 +102,14 @@ export function renderCursorHooks(hooks: HookPolicy[], options: HookRenderOption
       content: JSON.stringify({ hooks: grouped }),
     },
   ];
+}
+
+/** Spec Kit skills for a repo where Spec Kit did not install this tool. Content is Spec Kit's, unchanged. */
+export function renderCursorSpeckitSkills(skills: SpeckitSkillCopy[]): OutputFile[] {
+  return skills.map((skill) => ({
+    path: `.cursor/skills/${skill.name}/SKILL.md`,
+    scope: 'workspace',
+    targetId: adapterId,
+    content: skill.markdown,
+  }));
 }

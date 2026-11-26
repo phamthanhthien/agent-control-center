@@ -203,3 +203,31 @@ export const artifactSwitchChanges = sqliteTable(
   },
   (table) => [index('artifact_switch_changes_at').on(table.at)]
 );
+
+// ---- Spec Kit index. Spec Kit owns the source files; these rows only describe them.
+
+export const speckitInstalls = sqliteTable('speckit_installs', {
+  workspaceId: text('workspace_id').primaryKey(),
+  version: text('version'),
+  integrationsJson: text('integrations_json').notNull(),
+  defaultIntegration: text('default_integration'),
+  extensionsJson: text('extensions_json').notNull(),
+  indexedAt: text('indexed_at').notNull(),
+});
+
+export const speckitSkills = sqliteTable(
+  'speckit_skills',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    source: text('source').notNull(),
+    version: text('version'),
+    sourcePath: text('source_path').notNull(),
+    contentHash: text('content_hash').notNull(),
+    integration: text('integration').notNull(),
+    format: text('format').notNull(),
+    indexedAt: text('indexed_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.name] })]
+);

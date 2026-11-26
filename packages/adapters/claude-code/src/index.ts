@@ -6,6 +6,7 @@ import {
   type HooksCapability,
   type McpServer,
   type OutputFile,
+  type SpeckitSkillCopy,
   type TelemetryHookOptions,
 } from '@acc/core';
 import { normalizeClaude, shimExec, stdoutFor } from '@acc/hooks-runtime';
@@ -114,4 +115,14 @@ export function renderClaudeHooks(hooks: HookPolicy[], delivery: 'local' | 'comm
       content: JSON.stringify({ hooks: patch }),
     },
   ];
+}
+
+/** Spec Kit skills for a repo where Spec Kit did not install this tool. Content is Spec Kit's, unchanged. */
+export function renderClaudeSpeckitSkills(skills: SpeckitSkillCopy[]): OutputFile[] {
+  return skills.map((skill) => ({
+    path: `.claude/skills/${skill.name}/SKILL.md`,
+    scope: 'workspace',
+    targetId: adapterId,
+    content: skill.markdown,
+  }));
 }

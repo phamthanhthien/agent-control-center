@@ -76,6 +76,29 @@ export function parseAgent(source: string, sourcePath: string): CanonicalAgent {
   return { ...parsed.data, body: normalizeNewlines(document.body).replace(/^\n/, ''), sourcePath };
 }
 
+/** Project rules live in `registry/project/<workspace-id>/*.md`; the folder name is the workspace id. */
+export function projectRuleFiles(root: string): { workspaceId: string; file: string }[] {
+  const base = path.join(root, 'registry', 'project');
+  let folders: string[] = [];
+  try {
+    folders = readdirSync(base).filter((name) => statSync(path.join(base, name)).isDirectory());
+  } catch {
+    return [];
+  }
+  return folders.sort().flatMap((workspaceId) =>
+    walk(path.join(base, workspaceId), (file) => file.endsWith('.md'))
+      .sort()
+      .map((file) => ({ workspaceId, file }))
+  );
+}
+
+export function loadProjectRules(root: string): CanonicalRule[] {
+  return projectRuleFiles(root).map(({ workspaceId, file }) => ({
+    ...parseRule(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/')),
+    workspaceId,
+  }));
+}
+
 export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: CanonicalSkill[]; prompts: CanonicalPrompt[]; agents: CanonicalAgent[] } {
   const registry = path.join(root, 'registry');
   const rules = walk(path.join(registry, 'rules'), (file) => file.endsWith('.md')).map((file) =>
@@ -90,6 +113,7 @@ export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: Ca
   const agents = walk(path.join(registry, 'agents'), (file) => file.endsWith('.md')).map((file) =>
     parseAgent(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
   );
+  rules.push(...loadProjectRules(root));
   rules.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
   skills.sort((left, right) => left.name.localeCompare(right.name));
   prompts.sort((left, right) => left.id.localeCompare(right.id));

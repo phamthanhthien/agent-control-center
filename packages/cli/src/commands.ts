@@ -6,6 +6,7 @@ import { lintRegistry, parseAgent, parseRule, parseSkill, type LintIssue } from 
 import { openDatabase } from '@acc/db';
 import { accHome, findAccRoot } from './engine.js';
 import { speckitInstall, speckitStatus } from './speckit.js';
+import { storedWorkspaces } from './switches.js';
 import { listTargets, setTargetEnabled } from './targets.js';
 
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -117,8 +118,15 @@ Describe ${name}.
   return relative;
 }
 
+/** Registry lint with each repo's constitution available for the overlap warning. */
+export function lintAll(start: string): LintIssue[] {
+  const workspacePaths: Record<string, string> = {};
+  for (const item of storedWorkspaces()) workspacePaths[item.id] = item.path;
+  return lintRegistry(findAccRoot(start), { workspacePaths });
+}
+
 export function lintAfterScaffold(start: string): LintIssue[] {
-  return lintRegistry(findAccRoot(start));
+  return lintAll(start).filter((issue) => issue.severity !== 'warn');
 }
 
 function bumpVersion(current: string, level: 'patch' | 'minor' | 'major'): string {

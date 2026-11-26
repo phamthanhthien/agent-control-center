@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ import {
   materialize,
   parseRule,
   resolveArtifactState,
+  ruleSubject,
   rulesForMode,
   skillsForMode,
   updateExcludeBlock,
@@ -24,9 +25,10 @@ import {
   type McpServer,
   type OutputFile,
 } from '@acc/core';
-import { closeDatabase, driftEvents, managedFiles, openDatabase, readSwitches, syncRuns, workspaces } from '@acc/db';
+import { closeDatabase, driftEvents, managedFiles, openDatabase, readSwitches, replaceSpeckitIndex, syncRuns, workspaces } from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { hookNode, readTelemetryConfig } from './telemetry.js';
+import { planSpeckitCopies, SPECKIT_COPY_PATH, staleSpeckitCopies } from './speckitSync.js';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
 import { renderCodex, renderCodexHooks, renderCodexMcp, renderCodexSkills } from '@acc/adapters-codex';
@@ -205,7 +207,7 @@ export function mcpServersFor(servers: McpServer[], workspaceId: string): McpSer
 }
 
 export function ruleSwitchedOn(rule: CanonicalRule, workspaceId: string, switches: ArtifactSwitch[]): boolean {
-  return resolveArtifactState({ kind: 'rule', id: rule.id, enabled: rule.enabled, locked: rule.locked }, workspaceId, switches).on;
+  return resolveArtifactState(ruleSubject(rule), workspaceId, switches).on;
 }
 
 export function skillSwitchedOn(skill: CanonicalSkill, workspaceId: string, switches: ArtifactSwitch[]): boolean {
@@ -277,6 +279,19 @@ async function planRemovals(candidates: OutputFile[], workspaceId: string, repo:
   }
 }
 
+/** Managed files that were Spec Kit copies and are not in this render any more. */
+async function staleSpeckitFiles(workspaceId: string, keep: Set<string>, repo: string): Promise<OutputFile[]> {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return [];
+  const db = openDatabase(file);
+  try {
+    const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
+    return staleSpeckitCopies(rows, keep, repo);
+  } finally {
+    db.$sqlite.close();
+  }
+}
+
 export async function syncRepo(repoInput: string, options: { dryRun?: boolean; accRoot?: string; delivery?: 'local' | 'commit' } = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
   const accRoot = options.accRoot ?? resolveAccRoot(repo);
@@ -285,7 +300,8 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const mode = config.defaults.contentMode;
   const workspaceId = config.workspaces.find((item) => item.id === path.basename(repo))?.id ?? path.basename(repo);
   const switches = readStoredSwitches();
-  const allRules = withBootstrap(accRoot, rulesForMode(registry.rules, mode), mode);
+  const scopedRules = registry.rules.filter((rule) => !rule.workspaceId || rule.workspaceId === workspaceId);
+  const allRules = withBootstrap(accRoot, rulesForMode(scopedRules, mode), mode);
   const allSkills = skillsForMode(registry.skills, mode);
   const selected = allRules.filter((rule) => ruleSwitchedOn(rule, workspaceId, switches));
   const skills = allSkills.filter((skill) => skillSwitchedOn(skill, workspaceId, switches));
@@ -315,7 +331,14 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     }
     return out;
   };
-  const files = renderAll(selected, skills);
+  const speckit = planSpeckitCopies(
+    repo,
+    workspaceId,
+    enabled.map((target) => (target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id)),
+    switches,
+    mode
+  );
+  const files = [...renderAll(selected, skills), ...speckit.files];
   // Files a switched-off rule or skill used to produce: in the full render but not in this one.
   const keptPaths = new Set(files.map((file) => `${file.scope}:${file.path}`));
   const switchedOffFiles =
@@ -335,11 +358,21 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     return { file: { ...file, content }, hash, actual, drifted, status: tracked ? 'tracked-skipped' : 'managed' };
   });
 
-  const removals = await planRemovals(switchedOffFiles, workspaceId, repo);
+  const stale = await staleSpeckitFiles(workspaceId, new Set(files.map((file) => file.path)), repo);
+  const removals = await planRemovals([...switchedOffFiles, ...stale], workspaceId, repo);
 
   if (!options.dryRun) {
     for (const item of removals) {
-      if (item.status === 'remove') rmSync(item.destination, { force: true });
+      if (item.status !== 'remove') continue;
+      rmSync(item.destination, { force: true });
+      // A Spec Kit copy lives in its own folder; drop the folder when ACC emptied it.
+      if (SPECKIT_COPY_PATH.test(item.file.path)) {
+        try {
+          rmdirSync(path.dirname(item.destination));
+        } catch {
+          // Not empty or already gone.
+        }
+      }
     }
     const writable = planned.filter((item) => item.status === 'managed');
     for (const item of writable) writeAtomic(destinationFor(item.file, repo), item.file.content);
@@ -374,6 +407,7 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
         target: workspaces.id,
         set: { path: repo, contentMode: mode, updatedAt: now },
       });
+    replaceSpeckitIndex(db, workspaceId, speckit.install);
     await db.insert(syncRuns).values({
       id: runId,
       workspaceId,

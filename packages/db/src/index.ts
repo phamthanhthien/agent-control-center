@@ -2,7 +2,15 @@ export { closeDatabase, openDatabase, type AccDatabase } from './client.js';
 export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './search.js';
 export { driftEvents, managedFiles, syncRuns, workspaces } from './schema.js';
 export { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls, specFeatures } from './schema.js';
-export { artifactSwitchChanges, artifactSwitches } from './schema.js';
+export { artifactSwitchChanges, artifactSwitches, speckitInstalls, speckitSkills } from './schema.js';
+export {
+  readSpeckitIndex,
+  readSpeckitInstalls,
+  readWorkspaceSpeckitSkills,
+  replaceSpeckitIndex,
+  type IndexedSpeckitInstall,
+  type IndexedSpeckitSkill,
+} from './speckit.js';
 export {
   applySwitchBatch,
   listSwitchChanges,

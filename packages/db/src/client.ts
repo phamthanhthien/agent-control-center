@@ -160,6 +160,28 @@ CREATE TABLE IF NOT EXISTS spec_features (
   updated_at text NOT NULL,
   PRIMARY KEY (workspace_id, feature_id)
 );
+CREATE TABLE IF NOT EXISTS speckit_installs (
+  workspace_id text PRIMARY KEY NOT NULL,
+  version text,
+  integrations_json text NOT NULL,
+  default_integration text,
+  extensions_json text NOT NULL,
+  indexed_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS speckit_skills (
+  workspace_id text NOT NULL,
+  name text NOT NULL,
+  description text NOT NULL,
+  source text NOT NULL,
+  version text,
+  source_path text NOT NULL,
+  content_hash text NOT NULL,
+  integration text NOT NULL,
+  format text NOT NULL,
+  indexed_at text NOT NULL,
+  PRIMARY KEY (workspace_id, name)
+);
+CREATE INDEX IF NOT EXISTS speckit_skills_name ON speckit_skills (name);
 `;
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */

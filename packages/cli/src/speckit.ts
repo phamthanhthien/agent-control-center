@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
+import { readSpeckitInstall, SPECKIT_NOT_SET_UP, type SpeckitInstall } from '@acc/core';
+import { closeDatabase, openDatabase, replaceSpeckitIndex } from '@acc/db';
 import path from 'node:path';
-import { findAccRoot } from './engine.js';
+import { accHome, findAccRoot } from './engine.js';
 import { assertManagedRoot } from './guard.js';
 
 export interface SpeckitStatus {
@@ -35,6 +37,18 @@ export function speckitStatus(start: string): SpeckitStatus {
   return { specifyVersion, presetPath, extensionPath, presetFiles, instructions: INSTRUCTIONS };
 }
 
+/** Tool-neutral setup: Spec Kit's `generic` integration writes its commands to `.specify/commands/`, not into one tool's folder. */
+export const SPECIFY_INIT_ARGS = [
+  'init',
+  '--here',
+  '--force',
+  '--non-interactive',
+  '--ignore-agent-tools',
+  '--integration',
+  'generic',
+  '--integration-options=--commands-dir .specify/commands/',
+];
+
 export function speckitInstall(workspacePath: string, start: string): string {
   const status = speckitStatus(start);
   if (!status.specifyVersion) return status.instructions;
@@ -42,16 +56,49 @@ export function speckitInstall(workspacePath: string, start: string): string {
   const preset = path.resolve(/* turbopackIgnore: true */ status.presetPath);
   const extension = path.resolve(/* turbopackIgnore: true */ status.extensionPath);
   const lines: string[] = [];
-  for (const args of [
-    ['preset', 'add', '--dev', preset, '--priority', '10'],
-    ['extension', 'add', '--dev', extension],
-  ]) {
+  const steps: string[][] = [];
+  if (existsSync(path.join(workspace, '.specify', 'integration.json'))) {
+    lines.push('Spec Kit is already set up here; its own integrations are left alone. `acc sync` copies the skills to the tools it did not install.');
+  } else {
+    steps.push(SPECIFY_INIT_ARGS);
+  }
+  steps.push(['preset', 'add', '--dev', preset, '--priority', '10'], ['extension', 'add', '--dev', extension]);
+  for (const args of steps) {
     try {
-      lines.push(execFileSync('specify', args, { cwd: workspace, encoding: 'utf8', timeout: 20000 }).trim());
+      lines.push(execFileSync('specify', args, { cwd: workspace, encoding: 'utf8', timeout: 120000 }).trim());
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       lines.push(message);
     }
   }
   return lines.filter(Boolean).join('\n') || 'specify finished with no output';
+}
+
+export interface SpeckitRepoStatus {
+  workspaceId: string;
+  path: string;
+  install: SpeckitInstall | null;
+  message: string;
+}
+
+/** Index one repo's Spec Kit skills into acc.db and describe the result. Reads the repo, never writes to it. */
+export function speckitRepoStatus(repoPath: string, workspaceId = path.basename(path.resolve(repoPath))): SpeckitRepoStatus {
+  const repo = path.resolve(repoPath);
+  const install = readSpeckitInstall(repo);
+  const db = openDatabase(path.join(accHome(), 'acc.db'));
+  try {
+    replaceSpeckitIndex(db, workspaceId, install);
+  } finally {
+    closeDatabase(db);
+  }
+  if (!install) return { workspaceId, path: repo, install, message: `${workspaceId}: ${SPECKIT_NOT_SET_UP}. Run: acc speckit install ${repo}` };
+  const sources = new Map<string, number>();
+  for (const skill of install.skills) sources.set(skill.source, (sources.get(skill.source) ?? 0) + 1);
+  const bySource = [...sources.entries()].map(([source, count]) => `${source} ${count}`).join(', ');
+  return {
+    workspaceId,
+    path: repo,
+    install,
+    message: `${workspaceId}: Spec Kit ${install.version ?? '?'}, integrations ${install.integrations.join(', ') || 'none'}, ${install.skills.length} skills (${bySource})`,
+  };
 }

@@ -1,7 +1,27 @@
-export { lintRegistry, type LintIssue } from './lint.js';
+export { lintRegistry, type LintIssue, type LintOptions } from './lint.js';
+export {
+  CONSTITUTION_PATH,
+  constitutionOverlaps,
+  markdownHeadings,
+  readConstitution,
+  type ConstitutionHeading,
+  type ConstitutionOverlap,
+} from './constitution.js';
+export {
+  scanWorkspace,
+  redactCommand,
+  parseJsonc,
+  type RepoFacts,
+  type GuidanceFacts,
+  type PackageFacts,
+  type TsconfigFacts,
+  type ToolConfigFacts,
+} from './scan.js';
+export { buildRuleBrief, RULE_TEMPLATE, RULE_WRITING_INSTRUCTIONS, type RuleBrief } from './rulegen.js';
 export {
   lintSwitches,
   resolveArtifactState,
+  ruleSubject,
   type ArtifactKind,
   type ArtifactState,
   type ArtifactSwitch,
@@ -32,7 +52,9 @@ export {
   loadConfig,
   loadHooks,
   loadMcpServers,
+  loadProjectRules,
   loadRegistry,
+  projectRuleFiles,
   parseAgent,
   parsePrompt,
   parseRule,

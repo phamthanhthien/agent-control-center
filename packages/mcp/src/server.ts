@@ -4,6 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import {
   findRoot,
+  generateRepoRules,
   getConstitution,
   getPrompt,
   getRules,
@@ -79,6 +80,15 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     { description: 'Spec Kit stage of each feature in this repo and the one the git branch points at.', inputSchema: {} },
     async () => text(workflowStatus(cwd))
   );
+  server.registerTool(
+    'generate_repo_rules',
+    {
+      description:
+        'Facts, constitution headings, existing project rules, a rule template and writing instructions for one workspace. Use it to draft registry/project/<workspace>/*.md rules.',
+      inputSchema: { workspace: z.string() },
+    },
+    async (args) => text(generateRepoRules(root, String(args.workspace)))
+  );
   server.registerTool('get_constitution', { description: 'Spec Kit constitution template.', inputSchema: {} }, async () => text(getConstitution(root)));
   const registry = scopedRegistry(root, scope);
   for (const rule of registry.rules) {
@@ -99,6 +109,11 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     const body = readResource(root, 'acc://constitution');
     return { contents: [{ uri: resourceUri.href, mimeType: 'text/markdown', text: 'text' in body ? body.text : body.error }] };
   });
+  server.registerPrompt(
+    'generate_repo_rules',
+    { description: 'Draft repo-specific rules for one workspace from scanned facts.', argsSchema: { workspace: z.string() } },
+    async (args) => ({ messages: [{ role: 'user', content: { type: 'text', text: JSON.stringify(generateRepoRules(root, String(args.workspace))) } }] })
+  );
   for (const prompt of listPrompts(root, scope).prompts) {
     server.registerPrompt(prompt.id, { description: prompt.description || prompt.title }, async () => ({
       messages: [{ role: 'user', content: { type: 'text', text: JSON.stringify(getPrompt(root, prompt.id, scope)) } }],
