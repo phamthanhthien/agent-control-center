@@ -17,9 +17,9 @@ import { hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { claudeHooks, renderClaudeHooks } from '@acc/adapters-claude-code';
 import { codexHooks, renderCodexHooks } from '@acc/adapters-codex';
 import { cursorHooks, renderCursorHooks } from '@acc/adapters-cursor';
-import { kiroHooks, renderKiroHooks } from '@acc/adapters-kiro';
+import { kiroCliHooks, kiroHooks, renderKiroHooks } from '@acc/adapters-kiro';
 import { openDatabase, listHookHealth, workspaces as workspacesTable } from '@acc/db';
-import { accHome, destinationFor, findAccRoot, isTracked, readMachine, writeAtomic } from './engine.js';
+import { accHome, destinationFor, findAccRoot, isTracked, kiroCliAgent, readMachine, writeAtomic } from './engine.js';
 import { hookNode, probeActive, probeFlagPath, setProbe, setTelemetry } from './telemetry.js';
 import { ingestNow } from './sessions.js';
 
@@ -44,6 +44,8 @@ export interface InstallOptions {
   /** Override for tests; defaults to the real home directory. */
   home?: string;
   node?: string;
+  /** kiro-cli agent for the hooks. Defaults to the one saved in machine.yaml; none means kiro-cli hooks are skipped. */
+  kiroAgent?: string;
 }
 
 export interface PlanItem {
@@ -148,7 +150,7 @@ function resyncPolicies(target: string): HookPolicy[] {
   return loadHooks(accRoot()).map((hook) => (hook.event === 'sessionStart' ? { ...hook, command: hookCommand(target) } : hook));
 }
 
-function render(target: HookTarget, workspace: WorkspaceRef, scope: 'workspace' | 'user', node: string, shim: string): OutputFile[] {
+function render(target: HookTarget, workspace: WorkspaceRef, scope: 'workspace' | 'user', node: string, shim: string, cliAgent?: string): OutputFile[] {
   const telemetry = { node, shim };
   // A user-level re-sync hook would run `acc sync` in whatever folder the agent opens, so it only goes into the workspace file.
   const hooks = scope === 'workspace' ? resyncPolicies(target) : [];
@@ -156,7 +158,7 @@ function render(target: HookTarget, workspace: WorkspaceRef, scope: 'workspace' 
     case 'cursor':
       return renderCursorHooks(hooks, { telemetry, scope });
     case 'kiro':
-      return renderKiroHooks(hooks, { telemetry, scope });
+      return renderKiroHooks(hooks, { telemetry, scope, cliAgent });
     case 'claude-code':
       return renderClaudeHooks(hooks, workspace.delivery, { telemetry, scope });
     case 'codex':
@@ -177,18 +179,19 @@ export function planInstall(options: InstallOptions): PlanItem[] {
   const home = options.home ?? homedir();
   const node = hookNode(options.node);
   const shim = shimPath(accHome());
+  const cliAgent = options.kiroAgent ?? kiroCliAgent();
   const items = new Map<string, PlanItem>();
   for (const workspace of options.workspaces) {
     for (const target of normalizeTargets(options.targets)) {
       let scope: 'workspace' | 'user' = options.scope ?? 'workspace';
       let reason: string | undefined;
-      let files = render(target, workspace, scope, node, shim);
+      let files = render(target, workspace, scope, node, shim, cliAgent);
       if (scope === 'workspace') {
         const tracked = files.find((file) => isTracked(workspace.path, file.path));
         if (tracked) {
           scope = 'user';
           reason = `${tracked.path} is tracked by git, so ACC leaves it alone and installs for ${target} at user level`;
-          files = render(target, workspace, 'user', node, shim);
+          files = render(target, workspace, 'user', node, shim, cliAgent);
         }
       }
       for (const file of files) {
@@ -202,7 +205,7 @@ export function planInstall(options: InstallOptions): PlanItem[] {
         const after = materialize(existing ?? '', file);
         items.set(dest, {
           target,
-          scope,
+          scope: file.scope === 'user' ? 'user' : scope,
           reason,
           workspaces: [workspace.id],
           dest,
@@ -328,6 +331,8 @@ export function uninstallHooks(options: { workspaces: WorkspaceRef[]; all?: bool
 export interface HookStatusRow {
   workspace: string;
   target: string;
+  /** Kiro only: the IDE and kiro-cli read different files, so they are reported apart. */
+  surface?: 'ide' | 'cli';
   installed: boolean;
   scope: 'workspace' | 'user' | null;
   path: string | null;
@@ -338,6 +343,24 @@ export interface HookStatusRow {
   p95Ms: number | null;
   problems: string[];
   actions: string[];
+}
+
+/** Last event per workspace and Kiro surface. `hook_health` has no surface column, sessions do. */
+function kiroLastSeen(dbFile: string): Map<string, string> {
+  const seen = new Map<string, string>();
+  if (!existsSync(dbFile)) return seen;
+  const db = openDatabase(dbFile);
+  try {
+    const rows = db.$sqlite
+      .prepare(
+        "SELECT workspace_id AS ws, surface, MAX(last_event_at) AS last FROM agent_sessions WHERE target_id = 'kiro' AND workspace_id IS NOT NULL GROUP BY workspace_id, surface"
+      )
+      .all() as unknown as { ws: string; surface: string; last: string | null }[];
+    for (const row of rows) if (row.last) seen.set(`${row.ws}|${row.surface}`, row.last);
+  } finally {
+    db.$sqlite.close();
+  }
+  return seen;
 }
 
 export async function hooksStatus(options: {
@@ -373,28 +396,41 @@ export async function hooksStatus(options: {
     }
   }
   const telemetryOn = existsSync(path.join(accHome(), 'telemetry.on'));
+  const kiroSeen = kiroLastSeen(dbFile);
   const rows: HookStatusRow[] = [];
   for (const workspace of options.workspaces) {
     const targets = new Set<string>(DEFAULT_HOOK_TARGETS);
     for (const entry of Object.values(state.files)) if (entry.workspaces.includes(workspace.id)) targets.add(entry.target);
+    const units: { target: HookTarget; surface?: 'ide' | 'cli' }[] = [];
     for (const target of targets as Set<HookTarget>) {
-      const capability = CAPABILITIES[target];
+      if (target === 'kiro') units.push({ target, surface: 'ide' }, { target, surface: 'cli' });
+      else units.push({ target });
+    }
+    for (const { target, surface } of units) {
+      const cliAgent = kiroCliAgent();
+      const capability = surface === 'cli' ? kiroCliHooks : CAPABILITIES[target];
+      const cliPath = cliAgent ? `.kiro/agents/${cliAgent}.json` : undefined;
       const expected = capability.events.filter((event) => event.canonical !== 'resync').length;
-      const candidates = [
-        {
-          scope: 'workspace' as const,
-          dest: path.join(
-            workspace.path,
-            ...(target === 'claude-code'
-              ? workspace.delivery === 'commit'
-                ? '.claude/settings.json'
-                : '.claude/settings.local.json'
-              : capability.paths.workspace
-            ).split('/')
-          ),
-        },
-        { scope: 'user' as const, dest: path.join(home, ...(capability.paths.user ?? capability.paths.workspace).split('/')) },
-      ];
+      const candidates =
+        surface === 'cli'
+          ? cliPath
+            ? [{ scope: 'user' as const, dest: path.join(home, ...cliPath.split('/')) }]
+            : []
+          : [
+              {
+                scope: 'workspace' as const,
+                dest: path.join(
+                  workspace.path,
+                  ...(target === 'claude-code'
+                    ? workspace.delivery === 'commit'
+                      ? '.claude/settings.json'
+                      : '.claude/settings.local.json'
+                    : capability.paths.workspace
+                  ).split('/')
+                ),
+              },
+              { scope: 'user' as const, dest: path.join(home, ...(capability.paths.user ?? capability.paths.workspace).split('/')) },
+            ];
       let best: { scope: 'workspace' | 'user'; dest: string; entries: number } | null = null;
       for (const candidate of candidates) {
         const text = readIfExists(candidate.dest);
@@ -402,16 +438,19 @@ export async function hooksStatus(options: {
         if (entries > 0 && (!best || candidate.scope === 'workspace')) best = { ...candidate, entries };
       }
       const mine = health.filter((row) => row.targetId === target && (row.workspaceId === workspace.id || row.workspaceId === '*'));
-      const lastSeen =
-        mine
-          .map((row) => row.lastSeenAt)
-          .filter((value): value is string => Boolean(value))
-          .sort()
-          .at(-1) ?? null;
+      const lastSeen = surface
+        ? (kiroSeen.get(`${workspace.id}|${surface}`) ?? null)
+        : (mine
+            .map((row) => row.lastSeenAt)
+            .filter((value): value is string => Boolean(value))
+            .sort()
+            .at(-1) ?? null);
       const p95s = mine.map((row) => row.p95Ms).filter((value): value is number => typeof value === 'number');
       const problems = [...new Set(mine.map((row) => row.lastProblem).filter((value): value is string => Boolean(value)))];
       const actions: string[] = [];
-      if (!best) actions.push(`Run: acc hooks install ${workspace.id} --target ${target}`);
+      if (surface === 'cli' && !cliAgent)
+        actions.push('Pick the agent that gets the hooks: acc hooks install --target kiro --kiro-agent <name> (a new name creates a dedicated agent)');
+      else if (!best) actions.push(`Run: acc hooks install ${workspace.id} --target ${target}`);
       else {
         if (best.entries < expected) actions.push(`Only ${best.entries} of ${expected} hooks found: run acc hooks install ${workspace.id} --target ${target}`);
         if (!telemetryOn) actions.push('Telemetry is off: run acc telemetry on');
@@ -420,7 +459,8 @@ export async function hooksStatus(options: {
         if (target === 'cursor' && !lastSeen) actions.push('Open a chat in Cursor in this repo; Cursor only runs project hooks after you trust the workspace');
         if (target === 'cursor' && best.scope === 'user')
           actions.push('Cursor CLI 2026.11.05 does not read user-level hooks.json: use the project file or update Cursor');
-        if (target === 'kiro' && !lastSeen) actions.push('Open a chat in Kiro in this repo');
+        if (surface === 'ide' && !lastSeen) actions.push('Open a new chat in Kiro IDE in this repo. The IDE runs no hooks until the workspace is trusted');
+        if (surface === 'cli' && !lastSeen) actions.push(`Start kiro-cli in this repo with --agent ${cliAgent ?? '<name>'}; only that agent runs the hooks`);
         if (target === 'claude-code' && !lastSeen) actions.push('Start a Claude Code session in this repo');
         const entry = Object.values(state.files).find((item) => item.target === target && item.workspaces.includes(workspace.id));
         if (entry && entry.node !== 'node' && !existsSync(entry.node))
@@ -429,6 +469,7 @@ export async function hooksStatus(options: {
       rows.push({
         workspace: workspace.id,
         target,
+        ...(surface ? { surface } : {}),
         installed: Boolean(best),
         scope: best?.scope ?? null,
         path: best?.dest ?? null,
@@ -451,7 +492,8 @@ export function formatStatus(status: Awaited<ReturnType<typeof hooksStatus>>): s
     const state = !row.installed ? 'not installed' : row.lastSeenAt ? 'Hooks working' : 'installed, no events yet';
     const where = row.installed ? ` (${row.scope}, ${row.entries}/${row.expected} hooks)` : '';
     const seen = row.lastSeenAt ? ` · last event ${row.lastSeenAt}${row.p95Ms === null ? '' : ` · p95 ${row.p95Ms} ms`}` : '';
-    lines.push(`${row.workspace} ${row.target}: ${state}${where}${seen}`);
+    const name = row.surface ? `kiro ${row.surface === 'ide' ? 'IDE' : 'CLI'}` : row.target;
+    lines.push(`${row.workspace} ${name}: ${state}${where}${seen}`);
     for (const problem of row.problems) lines.push(`  ! ${problem}`);
     for (const action of row.actions) lines.push(`  -> ${action}`);
   }

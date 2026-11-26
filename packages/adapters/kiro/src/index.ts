@@ -52,19 +52,35 @@ export function renderKiroMcp(servers: McpServer[]): OutputFile[] {
   ];
 }
 
-/** Kiro triggers are PascalCase. Not registered: PreToolUse, UserPromptSubmit, PreTaskExec (they can block). */
-const KIRO_EVENTS: (HooksCapability['events'][number] & { name: string })[] = [
+/**
+ * Kiro IDE 1.x reads `.kiro/hooks/*.json` (v1 schema, PascalCase triggers). Checked on IDE 1.4.154 (26/11/2026): the
+ * agent registers these files and runs them in-process, but only in a trusted workspace
+ * (`hooks.v2.executionDisabledUntrustedWorkspace` in the IDE log otherwise). `SubagentStop` is not a trigger there
+ * ("Hook trigger is not a recognized name"), so it is not registered.
+ * Not registered: PreToolUse, UserPromptSubmit, PreTaskExec (they can block).
+ */
+const KIRO_EVENTS: (HooksCapability['events'][number] & { name: string; matcher?: string })[] = [
   { canonical: 'session.start', native: 'SessionStart', name: 'acc-session-start' },
   { canonical: 'turn.stop', native: 'Stop', name: 'acc-stop' },
-  { canonical: 'tool.call', native: 'PostToolUse', name: 'acc-post-tool' },
+  // `*` states "every tool" explicitly; without it the IDE logs a warning per load.
+  { canonical: 'tool.call', native: 'PostToolUse', name: 'acc-post-tool', matcher: '*' },
   { canonical: 'file.edit', native: 'PostFileCreate', name: 'acc-file-create' },
   { canonical: 'file.edit', native: 'PostFileSave', name: 'acc-file-save' },
   { canonical: 'file.edit', native: 'PostFileDelete', name: 'acc-file-delete' },
   { canonical: 'spec.task', native: 'PostTaskExec', name: 'acc-task-done' },
   { canonical: 'context.compact', native: 'PreCompact', name: 'acc-pre-compact' },
-  // CLI V3 only. [chưa kiểm chứng] whether the IDE rejects triggers it does not know.
   { canonical: 'session.end', native: 'SessionEnd', name: 'acc-session-end' },
-  { canonical: 'subagent.stop', native: 'SubagentStop', name: 'acc-subagent-stop' },
+];
+
+/**
+ * kiro-cli 2.x keeps hooks in the agent config: `"hooks": { "<camelCase>": [{ "matcher"?, "command" }] }`.
+ * Payload on 2.27.1: `cwd`, `hook_event_name`, `session_id`; tool events add `tool_name`, `tool_input`
+ * (`tool_response` after the call); `stop` adds `assistant_response`. Only these three are registered.
+ */
+const KIRO_CLI_EVENTS: (HooksCapability['events'][number] & { cliName: string })[] = [
+  { canonical: 'session.start', native: 'agentSpawn', cliName: 'agentSpawn' },
+  { canonical: 'tool.call', native: 'postToolUse', cliName: 'postToolUse' },
+  { canonical: 'turn.stop', native: 'stop', cliName: 'stop' },
 ];
 
 export const kiroHooks: HooksCapability = {
@@ -75,14 +91,39 @@ export const kiroHooks: HooksCapability = {
   normalize: normalizeKiro,
 };
 
+export const KIRO_CLI_DEFAULT_AGENT = 'acc';
+
+/** Same normalizer; the file is an agent config, so the path depends on the agent name. */
+export const kiroCliHooks: HooksCapability = {
+  format: 'kiro-agent',
+  events: KIRO_CLI_EVENTS.map((event) => ({ canonical: event.canonical, native: event.native })),
+  stdout: (native) => stdoutFor(adapterId, native),
+  paths: { workspace: `.kiro/agents/${KIRO_CLI_DEFAULT_AGENT}.json`, user: `.kiro/agents/${KIRO_CLI_DEFAULT_AGENT}.json` },
+  normalize: normalizeKiro,
+};
+
+/** Agent names ACC may write into. `kirocrew-*` agents belong to Kiro Crew and are never touched. */
+export function validKiroAgentName(name: string): boolean {
+  return /^[A-Za-z0-9][\w.-]{0,60}$/.test(name) && !name.startsWith('kirocrew-');
+}
+
+export function kiroCliAgentPath(agent: string): string {
+  return `.kiro/agents/${agent}.json`;
+}
+
 export interface HookRenderOptions {
   telemetry?: TelemetryHookOptions;
   scope?: 'workspace' | 'user';
+  /**
+   * kiro-cli agent that receives the hooks (written to `~/.kiro/agents/<name>.json`). Unset means kiro-cli hooks are
+   * not rendered at all: ACC does not guess which of the owner's agents to touch.
+   */
+  cliAgent?: string;
 }
 
 const RESYNC_TRIGGER: Record<string, string> = { sessionStart: 'SessionStart' };
 
-/** `.kiro/hooks/acc-resync.json` (re-sync) and `.kiro/hooks/acc-telemetry.json` (telemetry), spec-phase1 §10.3. */
+/** `.kiro/hooks/acc-resync.json`, `.kiro/hooks/acc-telemetry.json` (IDE) and `~/.kiro/agents/<agent>.json` (kiro-cli 2.x). */
 export function renderKiroHooks(hooks: HookPolicy[], options: HookRenderOptions = {}): OutputFile[] {
   const scope = options.scope ?? 'workspace';
   const files: OutputFile[] = [];
@@ -104,6 +145,7 @@ export function renderKiroHooks(hooks: HookPolicy[], options: HookRenderOptions 
     const entries = KIRO_EVENTS.map((event) => ({
       name: event.name,
       trigger: event.native,
+      ...(event.matcher ? { matcher: event.matcher } : {}),
       action: { type: 'command', command: shimCommand(node, shim, adapterId, event.native) },
       timeout: event.timeout ?? 5,
     }));
@@ -115,6 +157,31 @@ export function renderKiroHooks(hooks: HookPolicy[], options: HookRenderOptions 
       hooksFormat: 'kiro-v1',
       content: JSON.stringify({ hooks: entries }),
     });
+  }
+  if (options.cliAgent && validKiroAgentName(options.cliAgent)) {
+    const map: Record<string, { command: string }[]> = {};
+    if (options.telemetry) {
+      const { node, shim } = options.telemetry;
+      for (const event of KIRO_CLI_EVENTS) map[event.cliName] = [{ command: shimCommand(node, shim, adapterId, event.native) }];
+    }
+    for (const hook of hooks.filter((item) => item.event === 'sessionStart')) (map.agentSpawn ??= []).push({ command: hook.command });
+    if (Object.keys(map).length > 0) {
+      files.push({
+        path: kiroCliAgentPath(options.cliAgent),
+        // Agent configs are global (`~/.kiro/agents`): a per-workspace copy would shadow the user's agent of the same name.
+        scope: 'user',
+        targetId: adapterId,
+        format: 'hooks-merge',
+        hooksFormat: 'kiro-agent',
+        content: JSON.stringify({
+          name: options.cliAgent,
+          description: 'Default Kiro tools plus ACC telemetry hooks',
+          tools: ['*'],
+          includeMcpJson: true,
+          hooks: map,
+        }),
+      });
+    }
   }
   return files;
 }

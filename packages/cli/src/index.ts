@@ -14,7 +14,9 @@ import {
   setTargetEnabled,
   speckitInstall,
 } from './commands.js';
-import { doctor, findAccRoot, initAcc, restoreRepo, statusRepo, syncRepo } from './engine.js';
+import { doctor, findAccRoot, initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './engine.js';
+import { doctorChecks } from './doctorChecks.js';
+import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks.js';
 import { formatIngest, ingestNow, pruneNow } from './sessions.js';
@@ -58,7 +60,7 @@ Usage:
   acc agent new <id>
   acc target list|enable <id>|disable <id>
   acc speckit status|install [repo]
-  acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--dry-run]
+  acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--dry-run]
   acc hooks uninstall [ws...|--all] [--target t]
   acc hooks status [--json]
   acc hooks probe on|off
@@ -160,7 +162,7 @@ export async function run(argv: string[]): Promise<void> {
     return;
   }
   if (command === 'hooks') {
-    const parsed = parseArgs(rest, ['target', 'scope']);
+    const parsed = parseArgs(rest, ['target', 'scope', 'kiro-agent']);
     const sub = parsed.positional[0] ?? 'status';
     const names = parsed.positional.slice(1);
     const targets = flagValues(parsed, 'target');
@@ -168,7 +170,11 @@ export async function run(argv: string[]): Promise<void> {
     if (sub === 'install') {
       const scope = flagValues(parsed, 'scope')[0];
       if (scope !== undefined && scope !== 'workspace' && scope !== 'user') throw new Error('--scope must be workspace or user');
-      const result = installHooks({ workspaces: await selectWorkspaces(names, all, process.cwd()), targets, scope, dryRun: parsed.flags['dry-run'] === true });
+      const kiroAgent = flagValues(parsed, 'kiro-agent')[0];
+      if (kiroAgent !== undefined && !validKiroAgentName(kiroAgent)) throw new Error('--kiro-agent must be a plain agent name and cannot start with kirocrew-');
+      const dryRun = parsed.flags['dry-run'] === true;
+      const result = installHooks({ workspaces: await selectWorkspaces(names, all, process.cwd()), targets, scope, dryRun, kiroAgent });
+      if (kiroAgent && !dryRun) setKiroCliAgent(kiroAgent);
       process.stdout.write(`${describePlan(result)}\n`);
       return;
     }
@@ -297,7 +303,8 @@ export async function run(argv: string[]): Promise<void> {
     }
     if (sub === 'serve') {
       const { serveStdio } = await import('@acc/mcp');
-      await serveStdio(process.cwd());
+      // Agents start this process in the workspace, which is rarely the ACC checkout: fall back to the path saved by `acc init`.
+      await serveStdio(resolveAccRoot(process.cwd()));
       return;
     }
     process.stderr.write(`Unknown mcp command: ${sub}\n`);
@@ -305,7 +312,8 @@ export async function run(argv: string[]): Promise<void> {
     return;
   }
   if (command === 'doctor') {
-    process.stdout.write(`${doctor(process.cwd()).join('\n')}\n`);
+    const extra = await doctorChecks().catch((error: unknown) => [`warn extra checks failed: ${error instanceof Error ? error.message : String(error)}`]);
+    process.stdout.write(`${[...doctor(process.cwd()), ...extra].join('\n')}\n`);
     return;
   }
   process.stderr.write(`Unknown command: ${command}\n\n${CLI_HELP}`);

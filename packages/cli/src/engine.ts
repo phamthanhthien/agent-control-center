@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   classifyDisk,
   contentHash,
@@ -17,6 +18,7 @@ import {
   skillsForMode,
   updateExcludeBlock,
   type CanonicalRule,
+  type McpServer,
   type OutputFile,
 } from '@acc/core';
 import { driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
@@ -38,6 +40,8 @@ export interface MachineInfo {
   accPath: string;
   /** Optional settings kept as the user wrote them (spec-phase1 §8.3). */
   telemetry?: Record<string, unknown>;
+  /** kiro-cli agent that receives ACC's hooks (`~/.kiro/agents/<name>.json`). Unset: no kiro-cli hooks are written. */
+  kiroCliAgent?: string;
 }
 
 const BUILTIN: Record<string, (rules: ReturnType<typeof rulesForMode>, version: string) => OutputFile[]> = {
@@ -71,6 +75,7 @@ export function readMachine(): MachineInfo | null {
     hostname: raw.hostname ?? hostname(),
     accPath: raw.accPath,
     ...(raw.telemetry && typeof raw.telemetry === 'object' ? { telemetry: raw.telemetry as Record<string, unknown> } : {}),
+    ...(typeof raw.kiroCliAgent === 'string' && raw.kiroCliAgent ? { kiroCliAgent: raw.kiroCliAgent } : {}),
   };
 }
 
@@ -80,14 +85,41 @@ export function writeMachine(info: MachineInfo): void {
   writeFileSync(path.join(dir, 'machine.yaml'), stringifyYaml(info));
 }
 
+export function kiroCliAgent(): string | undefined {
+  return readMachine()?.kiroCliAgent;
+}
+
+/** Remember which kiro-cli agent gets the hooks. Pass undefined to stop writing kiro-cli hooks. */
+export function setKiroCliAgent(name: string | undefined): void {
+  const current = readMachine();
+  if (!current) throw new Error('Run `acc init` first.');
+  const next: MachineInfo = { ...current };
+  if (name) next.kiroCliAgent = name;
+  else delete next.kiroCliAgent;
+  writeMachine(next);
+}
+
 export function initAcc(start: string): MachineInfo {
   const root = findAccRoot(start);
   const current = readMachine();
-  const info = detectMachine(root, current?.machineId, current?.telemetry);
+  const info = { ...detectMachine(root, current?.machineId, current?.telemetry), ...(current?.kiroCliAgent ? { kiroCliAgent: current.kiroCliAgent } : {}) };
   writeMachine(info);
   const db = openDatabase(path.join(accHome(), 'acc.db'));
   db.$sqlite.close();
   return info;
+}
+
+/** Absolute path of `packages/cli/bin/acc.js`, the entry that runs wherever `acc` is not on PATH. */
+export function accBinPath(): string {
+  return fileURLToPath(new URL('../bin/acc.js', import.meta.url));
+}
+
+/**
+ * `registry/mcp/servers.yaml` says `command: acc`. Agents start MCP servers with their own PATH, where `acc` is
+ * usually missing, so the rendered config uses the node binary that runs this sync plus the absolute `acc.js`.
+ */
+export function resolveMcpServers(servers: McpServer[], node = process.execPath, bin = accBinPath()): McpServer[] {
+  return servers.map((server) => (server.command === 'acc' ? { ...server, command: node, args: [bin, ...(server.args ?? [])] } : server));
 }
 
 export function findAccRoot(start: string): string {
@@ -160,6 +192,23 @@ function installShimOnce(): string {
   return file;
 }
 
+/** Phase 0 wrote `.kiro/hooks/acc-sessionStart.json` with a lowercase trigger Kiro never fired. Remove it when ACC wrote it. */
+export function removeLegacyKiroHooks(repo: string): string[] {
+  const removed: string[] = [];
+  for (const name of ['acc-sessionStart.json']) {
+    const file = path.join(repo, '.kiro', 'hooks', name);
+    try {
+      const text = readFileSync(file, 'utf8');
+      if (!text.includes('resync.js') && !text.includes('acc sync') && !text.includes('acc-hook.mjs')) continue;
+      rmSync(file, { force: true });
+      removed.push(file);
+    } catch {
+      // Not there: nothing to remove.
+    }
+  }
+  return removed;
+}
+
 export async function syncRepo(repoInput: string, options: { dryRun?: boolean; accRoot?: string; delivery?: 'local' | 'commit' } = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
   const accRoot = options.accRoot ?? resolveAccRoot(repo);
@@ -168,7 +217,7 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const mode = config.defaults.contentMode;
   const selected = withBootstrap(accRoot, rulesForMode(registry.rules, mode), mode);
   const skills = skillsForMode(registry.skills, mode);
-  const servers = loadMcpServers(accRoot);
+  const servers = resolveMcpServers(loadMcpServers(accRoot));
   const hooks = loadHooks(accRoot);
   const enabled = config.targets.filter((target) => target.enabled);
   const files: OutputFile[] = [];
@@ -182,7 +231,9 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     const rendered = [
       ...render(selected, config.rulesVersion),
       ...(builtin === 'cursor' ? [...renderCursorSkills(skills), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks, { telemetry })] : []),
-      ...(builtin === 'kiro' ? [...renderKiroSkills(skills), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry })] : []),
+      ...(builtin === 'kiro'
+        ? [...renderKiroSkills(skills), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry, cliAgent: kiroCliAgent() })]
+        : []),
       ...(builtin === 'claude-code'
         ? [...renderClaudeSkills(skills), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry })]
         : []),
@@ -207,6 +258,7 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   if (!options.dryRun) {
     const writable = planned.filter((item) => item.status === 'managed');
     for (const item of writable) writeAtomic(destinationFor(item.file, repo), item.file.content);
+    removeLegacyKiroHooks(repo);
     const gitDir = path.join(repo, '.git');
     if (existsSync(gitDir) && delivery === 'local') {
       const excludePath = path.join(gitDir, 'info', 'exclude');

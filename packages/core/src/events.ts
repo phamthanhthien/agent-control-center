@@ -55,7 +55,8 @@ export interface AgentEvent {
   probeKeys?: string[];
 }
 
-export type HooksFormat = 'cursor-v1' | 'claude-settings' | 'codex-hooks' | 'kiro-v1';
+/** `kiro-v1`: `.kiro/hooks/*.json` (IDE 1.x, CLI V3). `kiro-agent`: `hooks` map inside a kiro-cli 2.x agent config. */
+export type HooksFormat = 'cursor-v1' | 'claude-settings' | 'codex-hooks' | 'kiro-v1' | 'kiro-agent';
 
 export interface HookEventMapping {
   canonical: AgentEventType | 'resync';

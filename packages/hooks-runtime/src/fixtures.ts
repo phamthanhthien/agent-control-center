@@ -235,3 +235,33 @@ export const kiroFixtures: Record<string, Record<string, unknown>> = {
     last_assistant_message: SENTINEL,
   },
 };
+
+/**
+ * kiro-cli 2.27.1, captured 26/11/2026 with a logging hook on a scratch agent (values replaced; the session id and
+ * paths are made up). Event names are camelCase; `tool_name` is `shell`, not `execute_bash`.
+ */
+export const kiroCliFixtures: Record<string, Record<string, unknown>> = {
+  agentSpawn: { hook_event_name: 'agentSpawn', cwd: '/Users/thien/code/app', session_id: '11111111-2222-3333-4444-555555555555' },
+  stop: {
+    hook_event_name: 'stop',
+    cwd: '/Users/thien/code/app',
+    session_id: '11111111-2222-3333-4444-555555555555',
+    assistant_response: SENTINEL,
+  },
+  postToolUseShell: {
+    hook_event_name: 'postToolUse',
+    cwd: '/Users/thien/code/app',
+    session_id: '11111111-2222-3333-4444-555555555555',
+    tool_name: 'shell',
+    tool_input: { command: `echo ${SENTINEL}` },
+    tool_response: { items: [SENTINEL] },
+  },
+  postToolUseMcp: {
+    hook_event_name: 'postToolUse',
+    cwd: '/Users/thien/code/app',
+    session_id: '11111111-2222-3333-4444-555555555555',
+    tool_name: '@acc/get_rules',
+    tool_input: { paths: [SENTINEL] },
+    tool_response: { items: [SENTINEL] },
+  },
+};

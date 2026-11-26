@@ -74,6 +74,14 @@ function stripAccFromGroup(group: unknown, kinds: readonly HookKind[]): unknown 
   return kept.length === 0 ? null : { ...group, hooks: kept };
 }
 
+/** Event maps whose entries sit directly in the list (Cursor, kiro-cli agent). Claude and Codex nest them one level deeper. */
+function isFlat(format: HooksFormat): boolean {
+  return format === 'cursor-v1' || format === 'kiro-agent';
+}
+
+/** Keys ACC puts in a dedicated agent file it creates itself. A file with nothing else left is ACC's alone. */
+const AGENT_SKELETON = ['name', 'description', 'tools', 'allowedTools', 'includeMcpJson', 'prompt'];
+
 function stripEventMap(format: HooksFormat, map: Json, kinds: readonly HookKind[]): Json {
   const out: Json = {};
   for (const [event, list] of Object.entries(map)) {
@@ -81,10 +89,9 @@ function stripEventMap(format: HooksFormat, map: Json, kinds: readonly HookKind[
       out[event] = list;
       continue;
     }
-    const kept =
-      format === 'cursor-v1'
-        ? list.filter((entry) => !owned(entry, kinds))
-        : list.map((group) => stripAccFromGroup(group, kinds)).filter((group) => group !== null);
+    const kept = isFlat(format)
+      ? list.filter((entry) => !owned(entry, kinds))
+      : list.map((group) => stripAccFromGroup(group, kinds)).filter((group) => group !== null);
     if (kept.length > 0 || list.length === 0) out[event] = kept;
   }
   return out;
@@ -123,6 +130,8 @@ export function mergeHooksFile(existing: string, format: HooksFormat, fragment: 
   }
   const rest = withoutKeys(parsed, ['version', 'hooks']);
   if (format === 'cursor-v1') return stringify({ version: parsed.version ?? 1, ...rest, hooks: stripped });
+  // Agent file: a new file gets ACC's skeleton (name, tools, …); an existing one keeps every key the user set.
+  if (format === 'kiro-agent') return stringify({ ...(existing.trim() ? {} : withoutKeys(fragment, ['hooks'])), ...rest, hooks: stripped });
   return stringify({ ...rest, hooks: stripped });
 }
 
@@ -136,7 +145,8 @@ export function removeAccHooks(existing: string, format: HooksFormat, kinds: rea
     return stringify({ ...(version === undefined ? {} : { version }), ...rest, hooks: kept });
   }
   const kept = stripEventMap(format, isObject(hooks) ? hooks : {}, kinds);
-  if (Object.keys(kept).length === 0 && Object.keys(rest).length === 0) return null;
+  const onlySkeleton = format === 'kiro-agent' && Object.keys(rest).every((key) => AGENT_SKELETON.includes(key));
+  if (Object.keys(kept).length === 0 && (Object.keys(rest).length === 0 || onlySkeleton)) return null;
   const head = version === undefined ? {} : { version };
   return stringify({ ...head, ...rest, ...(hooks === undefined && Object.keys(kept).length === 0 ? {} : { hooks: kept }) });
 }
@@ -153,7 +163,7 @@ export function hooksFileEntryCount(existing: string, format: HooksFormat, kinds
   let count = 0;
   for (const list of Object.values(isObject(parsed.hooks) ? parsed.hooks : {})) {
     if (!Array.isArray(list)) continue;
-    if (format === 'cursor-v1') count += list.filter((entry) => owned(entry, kinds)).length;
+    if (isFlat(format)) count += list.filter((entry) => owned(entry, kinds)).length;
     else for (const group of list) if (isObject(group) && Array.isArray(group.hooks)) count += group.hooks.filter((entry) => owned(entry, kinds)).length;
   }
   return count;

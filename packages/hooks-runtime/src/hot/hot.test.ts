@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@acc/core';
 import { bundleHook } from '../bundle.js';
-import { SENTINEL, claudeFixtures, codexFixtures, cursorFixtures, kiroFixtures } from '../fixtures.js';
+import { SENTINEL, claudeFixtures, codexFixtures, cursorFixtures, kiroCliFixtures, kiroFixtures } from '../fixtures.js';
 import { normalizeClaude, normalizeCodex } from './claude.js';
 import { normalizeCursor } from './cursor.js';
 import { normalizeKiro } from './kiro.js';
@@ -84,12 +84,31 @@ describe('Claude Code and Codex normalizers', () => {
 describe('Kiro normalizer', () => {
   it('maps CLI payloads and mcp_<server>_<tool> names', () => {
     expect(first(normalizeKiro('SessionStart', kiroFixtures.SessionStart, env))).toMatchObject({ type: 'session.start', sessionKey: 'k-1' });
-    expect(first(normalizeKiro('SessionEnd', kiroFixtures.SessionStart, env)).surface).toBe('cli');
+    expect(first(normalizeKiro('SessionEnd', kiroFixtures.SessionStart, env)).surface).toBe('unknown');
+    expect(first(normalizeKiro('SessionEnd', kiroFixtures.SessionStart, { ...env, KIRO_CLI_ACP_CLIENT_NAME: 'kiro-cli' })).surface).toBe('cli');
+    expect(first(normalizeKiro('SessionEnd', kiroFixtures.SessionStart, { ...env, KIRO_CLI_ACP_CLIENT_NAME: 'kiro-ide' })).surface).toBe('ide');
     const shell = normalizeKiro('PostToolUse', kiroFixtures.PostToolUseShell, env);
     expect(shell[1]?.shell).toEqual({ program: 'npm', sub: 'run' });
     expect(first(normalizeKiro('PostToolUse', kiroFixtures.PostToolUseMcp, env)).mcp).toMatchObject({ server: 'acc', tool: 'get_rules' });
     expect(first(normalizeKiro('PostFileSave', kiroFixtures.PostFileSave, env)).file).toEqual({ path: 'src/s.ts', op: 'edit' });
     expect(first(normalizeKiro('PostTaskExec', kiroFixtures.PostTaskExec, env)).type).toBe('spec.task');
+  });
+
+  it('maps kiro-cli 2.x camelCase events captured on a real machine', () => {
+    const sid = '11111111-2222-3333-4444-555555555555';
+    expect(first(normalizeKiro('agentSpawn', kiroCliFixtures.agentSpawn, env))).toMatchObject({
+      type: 'session.start',
+      surface: 'cli',
+      sessionKey: sid,
+      root: '/Users/thien/code/app',
+    });
+    expect(first(normalizeKiro('stop', kiroCliFixtures.stop, env))).toMatchObject({ type: 'turn.stop', surface: 'cli', sessionKey: sid });
+    const shell = normalizeKiro('postToolUse', kiroCliFixtures.postToolUseShell, env);
+    expect(shell[0]).toMatchObject({ type: 'tool.call', tool: { name: 'shell', category: 'shell' } });
+    expect(shell[1]?.shell).toEqual({ program: 'echo' });
+    const mcp = first(normalizeKiro('postToolUse', kiroCliFixtures.postToolUseMcp, env));
+    expect(mcp).toMatchObject({ type: 'mcp.call', surface: 'cli', mcp: { server: 'acc', tool: 'get_rules', argKeys: ['paths'] } });
+    expect(JSON.stringify([shell, mcp])).not.toContain(SENTINEL);
   });
 
   it('tolerates a missing session id', () => {
@@ -140,6 +159,7 @@ describe('hook run (in process)', () => {
       ...Object.entries(cursorFixtures).map(([native, payload]) => ['cursor', native.replace('Mcp', ''), payload] as [string, string, Record<string, unknown>]),
       ...Object.values(claudeFixtures).map((payload) => ['claude-code', String(payload.hook_event_name), payload] as [string, string, Record<string, unknown>]),
       ...Object.values(codexFixtures).map((payload) => ['codex', String(payload.hook_event_name), payload] as [string, string, Record<string, unknown>]),
+      ...Object.values(kiroCliFixtures).map((payload) => ['kiro', String(payload.hook_event_name), payload] as [string, string, Record<string, unknown>]),
       ...Object.values(kiroFixtures).map((payload) => ['kiro', String(payload.hook_event_name), payload] as [string, string, Record<string, unknown>]),
     ];
     let written = 0;

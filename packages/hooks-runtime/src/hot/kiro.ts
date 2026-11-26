@@ -1,13 +1,31 @@
 import type { AgentEvent, AgentEventType } from '@acc/core';
 import { argKeys, categoryOf, ident, parseShell, rec, relPath, str, type Json, type ShellMode } from './util.js';
 
+/**
+ * kiro-cli 2.x names events in camelCase (`postToolUse`, `agentSpawn`), the IDE and CLI V3 in PascalCase (`PostToolUse`,
+ * `SessionStart`). Both reach the same switch below through the PascalCase name.
+ */
+const CANONICAL_NATIVE: Record<string, string> = { agentspawn: 'SessionStart' };
+
+function pascal(native: string): string {
+  return CANONICAL_NATIVE[native.toLowerCase()] ?? `${native.charAt(0).toUpperCase()}${native.slice(1)}`;
+}
+
+/** camelCase natives only come from kiro-cli 2.x agent hooks. PascalCase ones need the ACP client name to tell the CLI from the IDE. */
+function surfaceOf(native: string, env: Record<string, string | undefined>): AgentEvent['surface'] {
+  if (/^[a-z]/.test(native)) return 'cli';
+  const client = env.KIRO_CLI_ACP_CLIENT_NAME;
+  if (!client) return 'unknown';
+  return client.startsWith('kiro-cli') ? 'cli' : 'ide';
+}
+
 function kiroBase(native: string, type: AgentEventType, p: Json, env: Record<string, string | undefined>): AgentEvent {
-  // [chưa kiểm chứng] Kiro IDE may not send cwd; hooks run in the workspace folder, so the process cwd is the fallback.
+  // Observed on kiro-cli 2.27.1 and in the IDE 1.4.154 source: every payload carries `cwd` and `session_id`.
   const root = str(p.cwd, 400) ?? str(env.ACC_CWD, 400);
   const event: AgentEvent = {
     v: 1,
     target: 'kiro',
-    surface: native === 'SessionEnd' || native === 'SubagentStop' ? 'cli' : 'unknown',
+    surface: surfaceOf(native, env),
     native,
     type,
     ts: Date.now(),
@@ -19,21 +37,26 @@ function kiroBase(native: string, type: AgentEventType, p: Json, env: Record<str
   return event;
 }
 
-/** `mcp_<server>_<tool>`: the first underscore after the prefix splits server and tool. */
+/**
+ * MCP tool names: `mcp_<server>_<tool>` (CLI V3 docs), `@<server>/<tool>` (kiro-cli 2.x agent config and matcher
+ * syntax). The first separator after the server name splits server and tool.
+ */
 function kiroMcp(name: string): { server: string; tool: string } | undefined {
-  const match = /^mcp_([^_]+)_(.+)$/.exec(name);
+  const match = /^mcp_([^_]+)_(.+)$/.exec(name) ?? /^@([^/]+)\/(.+)$/.exec(name);
   return match ? { server: match[1] ?? 'unknown', tool: match[2] ?? 'unknown' } : undefined;
 }
 
-// [chưa kiểm chứng] Kiro docs do not name the path field of PostFile* payloads. Try the likely ones; a probe confirms.
+// The IDE 1.4.154 source builds PostFile* payloads with `file_path`; the other names stay as a fallback.
 function filePathOf(p: Json): string | undefined {
   return str(p.file_path, 1000) ?? str(p.filePath, 1000) ?? str(p.path, 1000) ?? str(p.file, 1000);
 }
 
-export function normalizeKiro(native: string, payload: unknown, env: Record<string, string | undefined>): AgentEvent[] {
+export function normalizeKiro(rawNative: string, payload: unknown, env: Record<string, string | undefined>): AgentEvent[] {
   const p = rec(payload);
+  const native = rawNative;
+  const name = pascal(rawNative);
   const shellMode = (env.ACC_SHELL_MODE ?? 'program+sub') as ShellMode;
-  switch (native) {
+  switch (name) {
     case 'SessionStart':
       return [kiroBase(native, 'session.start', p, env)];
     case 'SessionEnd':
@@ -41,24 +64,24 @@ export function normalizeKiro(native: string, payload: unknown, env: Record<stri
     case 'Stop':
       return [kiroBase(native, 'turn.stop', p, env)];
     case 'PostToolUse': {
-      const name = ident(p.tool_name) ?? 'unknown';
-      const mcp = kiroMcp(name);
+      const toolName = ident(p.tool_name) ?? 'unknown';
+      const mcp = kiroMcp(toolName);
       if (mcp) {
         const event = kiroBase(native, 'mcp.call', p, env);
         event.mcp = { ...mcp, argKeys: argKeys(p.tool_input) };
         event.tool = { name: mcp.tool, category: 'mcp', ok: true };
         return [event];
       }
-      const category = categoryOf(name);
+      const category = categoryOf(toolName);
       const event = kiroBase(native, 'tool.call', p, env);
-      event.tool = { name, category, ok: true };
+      event.tool = { name: toolName, category, ok: true };
       const out = [event];
       if (category === 'shell') {
         const shell = parseShell(rec(p.tool_input).command, shellMode);
         if (shell) {
           const exec = kiroBase(native, 'shell.exec', p, env);
           exec.shell = shell;
-          exec.tool = { name, category };
+          exec.tool = { name: toolName, category };
           out.push(exec);
         }
       }
@@ -70,7 +93,7 @@ export function normalizeKiro(native: string, payload: unknown, env: Record<stri
       const file = filePathOf(p);
       if (!file) return [];
       const event = kiroBase(native, 'file.edit', p, env);
-      event.file = { path: relPath(event.root, file), op: native === 'PostFileCreate' ? 'create' : native === 'PostFileDelete' ? 'delete' : 'edit' };
+      event.file = { path: relPath(event.root, file), op: name === 'PostFileCreate' ? 'create' : name === 'PostFileDelete' ? 'delete' : 'edit' };
       return [event];
     }
     case 'PostTaskExec':

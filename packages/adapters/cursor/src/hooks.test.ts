@@ -36,20 +36,25 @@ describe('hook files match the documented formats', () => {
   it('Kiro: PascalCase triggers in a v1 file, one entry per trigger', () => {
     const files = renderKiroHooks([], { telemetry });
     expect(files.map((file) => file.path)).toEqual(['.kiro/hooks/acc-telemetry.json']);
-    const entry = (name: string, trigger: string) => ({ name, trigger, action: { type: 'command', command: run('kiro', trigger) }, timeout: 5 });
+    const entry = (name: string, trigger: string, matcher?: string) => ({
+      name,
+      trigger,
+      ...(matcher ? { matcher } : {}),
+      action: { type: 'command', command: run('kiro', trigger) },
+      timeout: 5,
+    });
     expect(JSON.parse(materialize('', files[0]!))).toEqual({
       version: 'v1',
       hooks: [
         entry('acc-session-start', 'SessionStart'),
         entry('acc-stop', 'Stop'),
-        entry('acc-post-tool', 'PostToolUse'),
+        entry('acc-post-tool', 'PostToolUse', '*'),
         entry('acc-file-create', 'PostFileCreate'),
         entry('acc-file-save', 'PostFileSave'),
         entry('acc-file-delete', 'PostFileDelete'),
         entry('acc-task-done', 'PostTaskExec'),
         entry('acc-pre-compact', 'PreCompact'),
         entry('acc-session-end', 'SessionEnd'),
-        entry('acc-subagent-stop', 'SubagentStop'),
       ],
     });
   });
