@@ -22,13 +22,15 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "drizzle-orm": "catalog:",
-    "@acc/core": "workspace:*"
+    "@acc/core": "workspace:*",
+    "@acc/hooks-runtime": "workspace:*",
+    "diff": "^9.0.0",
+    "drizzle-orm": "catalog:"
   },
   "devDependencies": {
     "@acc/config": "workspace:*",
+    "@types/node": "catalog:",
     "eslint": "catalog:",
-    "typescript": "catalog:",
-    "@types/node": "catalog:"
+    "typescript": "catalog:"
   }
 }

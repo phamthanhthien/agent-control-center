@@ -182,6 +182,27 @@ CREATE TABLE IF NOT EXISTS speckit_skills (
   PRIMARY KEY (workspace_id, name)
 );
 CREATE INDEX IF NOT EXISTS speckit_skills_name ON speckit_skills (name);
+CREATE TABLE IF NOT EXISTS agent_content (
+  id text PRIMARY KEY NOT NULL,
+  session_id text NOT NULL,
+  event_id text,
+  ts text NOT NULL,
+  kind text NOT NULL,
+  file text NOT NULL,
+  member_offset integer NOT NULL,
+  member_length integer NOT NULL,
+  line integer NOT NULL,
+  size integer NOT NULL,
+  tool text,
+  use_id text
+);
+CREATE INDEX IF NOT EXISTS agent_content_session ON agent_content (session_id, ts);
+CREATE INDEX IF NOT EXISTS agent_content_event ON agent_content (event_id);
+CREATE TABLE IF NOT EXISTS workspace_content (
+  workspace_id text PRIMARY KEY NOT NULL,
+  state text NOT NULL CHECK (state IN ('on', 'off')),
+  updated_at text NOT NULL
+);
 `;
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */

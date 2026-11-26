@@ -7,15 +7,37 @@ import { ulid } from './ids.js';
 import { matchMcpCalls } from './mcp.js';
 import { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneResult } from './prune.js';
 
-export const IDLE_AFTER_MS = 10 * 60_000;
-export const END_AFTER_IDLE_MS = 30 * 60_000;
+/** A session with no event for 30 minutes is idle (26/11/2026: was 10 minutes). */
+export const IDLE_AFTER_MS = 30 * 60_000;
+/**
+ * Default for "ended without a stop event". A killed process never sends `session.end`, so a session that stays
+ * silent past its tool's own idle rule is closed with `end_reason = 'no-stop-event'`.
+ */
+export const END_AFTER_IDLE_MS = 60 * 60_000;
+/**
+ * Per tool: Kiro (CLI 2.x and IDE) has no session-end event at all, Codex ends idle sessions itself after 30 minutes, so
+ * one hour of silence means the process is gone. Cursor and Claude Code send `sessionEnd`/`SessionEnd` when a window or
+ * process closes normally, so we wait a day before assuming it was lost.
+ */
+export const END_AFTER_BY_TARGET: Record<string, number> = {
+  kiro: 60 * 60_000,
+  codex: 60 * 60_000,
+  cursor: 24 * 3600_000,
+  'claude-code': 24 * 3600_000,
+};
+export const NO_STOP_REASON = 'no-stop-event';
+/** Kiro IDE sends both PostToolUse (write tool) and PostFileSave for one edit. Within this window they are one edit. */
+const SAME_EDIT_MS = 5000;
 export const INFER_GAP_MS = 30 * 60_000;
 export const SPOOL_MAX_BYTES = 50 * 1024 * 1024;
 const RULE_TOOLS = new Set(['get_rules', 'get_skill', 'search']);
 const KNOWN_TYPES = new Set([
   'session.start',
   'session.end',
+  'turn.start',
   'turn.stop',
+  'agent.reply',
+  'agent.thought',
   'turn.error',
   'tool.call',
   'tool.failed',
@@ -132,6 +154,13 @@ export function mapWorkspace(root: string, workspaces: Workspace[]): { workspace
   return null;
 }
 
+/** Kiro names MCP tools `@server/tool` (kiro-cli 2.x) or `mcp_server_tool` (V3); show them that way. */
+function kiroToolName(event: AgentEvent): string {
+  if (!event.mcp) return event.tool?.name ?? 'unknown';
+  if (event.target === 'kiro') return /^[a-z]/.test(event.native) ? `@${event.mcp.server}/${event.mcp.tool}` : `mcp_${event.mcp.server}_${event.mcp.tool}`;
+  return event.tool?.name ?? event.mcp.tool;
+}
+
 function percentile95(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -236,6 +265,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
   const touched = new Set<string>();
   const health = new Map<string, { target: string; ws: string; native: string; count: number; last: number; ms: number[]; problem: string | null }>();
   const seenUse = new Set<string>();
+  const lastEdit = new Map<string, { ts: number; fromTool: boolean }>();
   const accNames = new Set(accServers);
 
   const insertEvent = sqlite.prepare(
@@ -424,6 +454,18 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
         continue;
       }
 
+      // Kiro IDE reports one agent edit twice: PostToolUse on the write tool and PostFile* on the file.
+      if (event.type === 'file.edit' && event.target === 'kiro' && eventPath) {
+        const fromTool = !event.native.startsWith('PostFile');
+        const key = `${state.id}|${eventPath}`;
+        const prev = lastEdit.get(key);
+        lastEdit.set(key, { ts: event.ts, fromTool });
+        if (prev && prev.fromTool !== fromTool && Math.abs(event.ts - prev.ts) <= SAME_EDIT_MS) {
+          result.duplicates += 1;
+          continue;
+        }
+      }
+
       touched.add(state.id);
       result.events += 1;
       state.lastMs = Math.max(state.lastMs, event.ts);
@@ -432,6 +474,9 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
 
       const meta: Record<string, unknown> = {};
       if (useId) meta.useId = useId;
+      if (event.cid) meta.cid = event.cid;
+      // The tool name as the agent shows it (`@acc/get_rules`, `fs_write`); `tool` keeps the short MCP tool name.
+      if (event.mcp) meta.rawTool = kiroToolName(event);
       if (event.turnKey) meta.turn = event.turnKey;
       if (typeof event.hookMs === 'number') meta.hookMs = event.hookMs;
       if (event.tool?.failure) meta.failure = event.tool.failure;
@@ -561,6 +606,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
         SUM(type = 'tool.call') AS toolCalls, SUM(type = 'tool.failed') AS toolFailures, SUM(type = 'file.edit') AS fileEdits,
         SUM(type = 'mcp.call') AS mcpCalls, SUM(type = 'subagent.stop') AS subagents, SUM(type = 'policy.locked_edit') AS locked,
         SUM(type = 'policy.managed_edit') AS managed, SUM(type = 'turn.stop') AS stops, SUM(type = 'turn.error') AS errors,
+        SUM(type = 'turn.start') AS starts,
         COUNT(DISTINCT json_extract(meta_json, '$.turn')) AS turnKeys
        FROM agent_events WHERE session_id = ?`
     );
@@ -575,8 +621,10 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
         git_branch: string | null;
       };
       const c = counts.get(id) as Record<string, number | null>;
-      const stops = c.stops ?? 0;
-      const turns = row.target_id === 'kiro' ? stops : (c.turnKeys ?? 0) > 0 ? (c.turnKeys ?? 0) : stops;
+      // Kiro has no turn id: a turn is a prompt (turn.start) or, when the prompt hook is missing, a stop.
+      const stops = (c.stops ?? 0) + (c.errors ?? 0);
+      const byEvents = Math.max(stops, c.starts ?? 0);
+      const turns = row.target_id === 'kiro' ? byEvents : (c.turnKeys ?? 0) > 0 ? (c.turnKeys ?? 0) : byEvents;
       let rulesSource = 'none';
       if (mcpFetch.get(id)) rulesSource = 'mcp';
       else if (loadedRules.get(id) || ((managedCount.get(row.workspace_id, row.target_id) as { n: number }).n ?? 0) > 0) rulesSource = 'files';
@@ -611,10 +659,11 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
     // Status of every open session, not just the ones that got events: idle and ended depend on the clock.
     const open = sqlite
       .prepare(
-        "SELECT id, last_event_at AS last, ended_at AS ended, end_reason AS reason FROM agent_sessions WHERE status IN ('running', 'idle') OR id IN (SELECT value FROM json_each(?))"
+        "SELECT id, target_id AS target, last_event_at AS last, ended_at AS ended, end_reason AS reason FROM agent_sessions WHERE status IN ('running', 'idle') OR id IN (SELECT value FROM json_each(?))"
       )
       .all(JSON.stringify([...touched])) as {
       id: string;
+      target: string;
       last: string;
       ended: string | null;
       reason: string | null;
@@ -628,10 +677,10 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       let reason = session.reason;
       if (failed) status = 'error';
       else if (session.ended) status = 'ended';
-      else if (age >= END_AFTER_IDLE_MS) {
+      else if (age >= (END_AFTER_BY_TARGET[session.target] ?? END_AFTER_IDLE_MS)) {
         status = 'ended';
         ended = session.last;
-        reason = 'idle';
+        reason = NO_STOP_REASON;
       } else status = age >= IDLE_AFTER_MS ? 'idle' : 'running';
       sqlite.prepare('UPDATE agent_sessions SET status = ?, ended_at = ?, end_reason = ? WHERE id = ?').run(status, ended, reason, session.id);
     }

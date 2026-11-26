@@ -23,7 +23,43 @@ export {
   type SwitchContext,
 } from './switches.js';
 export { ulid } from './ids.js';
-export { IDLE_AFTER_MS, END_AFTER_IDLE_MS, INFER_GAP_MS, SPOOL_MAX_BYTES, ingestSpool, mapWorkspace, type IngestOptions, type IngestResult } from './ingest.js';
+export { agentContent, workspaceContent } from './schema.js';
+export {
+  CONTENT_DIR,
+  CONTENT_SPOOL_DIR,
+  contentExpired,
+  contentIndex,
+  contentOffWorkspaces,
+  contentStateOf,
+  contentSummary,
+  editDiff,
+  ingestContent,
+  lastAssistantText,
+  pruneContent,
+  purgeContent,
+  readSessionContent,
+  setContentState,
+  toStored,
+  writeContentRoots,
+  type ContentIndexRow,
+  type ContentIngestOptions,
+  type ContentIngestResult,
+  type ContentSummary,
+  type PurgeOptions,
+  type PurgeResult,
+} from './content.js';
+export {
+  IDLE_AFTER_MS,
+  END_AFTER_IDLE_MS,
+  END_AFTER_BY_TARGET,
+  NO_STOP_REASON,
+  INFER_GAP_MS,
+  SPOOL_MAX_BYTES,
+  ingestSpool,
+  mapWorkspace,
+  type IngestOptions,
+  type IngestResult,
+} from './ingest.js';
 export { MATCH_WINDOW_MS, logMcpCall, matchMcpCalls, type McpCallInput } from './mcp.js';
 export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './prune.js';
 export {

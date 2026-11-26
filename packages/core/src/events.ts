@@ -3,8 +3,11 @@
 export type AgentEventType =
   | 'session.start'
   | 'session.end'
+  | 'turn.start'
   | 'turn.stop'
   | 'turn.error'
+  | 'agent.reply'
+  | 'agent.thought'
   | 'tool.call'
   | 'tool.failed'
   | 'mcp.call'
@@ -53,6 +56,8 @@ export interface AgentEvent {
   rules?: { file: string; reason: string };
   /** Only when probe mode is on: payload key names, never values. */
   probeKeys?: string[];
+  /** Id of the content record written for this event (session content, spec-phase1 §8.5). Absent when content is off. */
+  cid?: string;
 }
 
 /** `kiro-v1`: `.kiro/hooks/*.json` (IDE 1.x, CLI V3). `kiro-agent`: `hooks` map inside a kiro-cli 2.x agent config. */
@@ -71,7 +76,7 @@ export interface HookEventMapping {
 export interface HooksCapability {
   format: HooksFormat;
   events: HookEventMapping[];
-  stdout(native: string): '' | '{}\n';
+  stdout(native: string): '' | '{}\n' | '{"continue":true}\n';
   paths: { workspace: string; user?: string };
   needsTrust?: 'codex-hooks' | 'workspace-trust';
   /** Pure function that runs inside the hot path. Reads allowlisted fields only. */

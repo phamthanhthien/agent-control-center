@@ -231,3 +231,35 @@ export const speckitSkills = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.name] })]
 );
+
+/**
+ * Index of session content (spec-phase1 §8.5). The content itself lives in `~/.acc/content/<yyyy-mm>/<session>/`
+ * as gzip members of NDJSON; this table only says where each record is. PRIVACY: content never leaves the machine.
+ */
+export const agentContent = sqliteTable(
+  'agent_content',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id').notNull(),
+    eventId: text('event_id'),
+    ts: text('ts').notNull(),
+    kind: text('kind').notNull(),
+    /** Path relative to the content root, POSIX. */
+    file: text('file').notNull(),
+    memberOffset: integer('member_offset').notNull(),
+    memberLength: integer('member_length').notNull(),
+    line: integer('line').notNull(),
+    /** Uncompressed bytes of the record. */
+    size: integer('size').notNull(),
+    tool: text('tool'),
+    useId: text('use_id'),
+  },
+  (t) => [index('agent_content_session').on(t.sessionId, t.ts), index('agent_content_event').on(t.eventId)]
+);
+
+/** Per-workspace content switch. No row means on (owner decision 2, 26/11/2026). */
+export const workspaceContent = sqliteTable('workspace_content', {
+  workspaceId: text('workspace_id').primaryKey(),
+  state: text('state').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});

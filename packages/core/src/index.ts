@@ -79,5 +79,6 @@ export {
   type OutputFile,
 } from './delivery.js';
 export type { AgentEvent, AgentEventType, HookEventMapping, HooksCapability, HooksFormat, TelemetryHookOptions, ToolCategory } from './events.js';
+export { CONTENT_RETENTION_DAYS, type ContentEdit, type ContentKind, type ContentRecord, type StoredContent } from './content.js';
 export { hooksFileEntryCount, isAccHookCommand, mergeHooksFile, removeAccHooks, type HookKind, type HooksFragment } from './hookfiles.js';
 export * from './speckit/index.js';

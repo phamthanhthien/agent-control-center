@@ -169,7 +169,8 @@ describe('ingestSpool', () => {
     const sessions = await listSessions(f.db);
     expect(sessions).toHaveLength(2);
     expect(sessions.every((s) => s.inferred && s.nativeId === null)).toBe(true);
-    expect(sessions.every((s) => s.status === 'ended' && s.endReason === 'idle')).toBe(true);
+    // Kiro has no session-end event: an hour of silence closes the session as "ended (no stop event)".
+    expect(sessions.every((s) => s.status === 'ended' && s.endReason === 'no-stop-event')).toBe(true);
     expect((await listHookHealth(f.db))[0]?.lastProblem).toBe('missing session_id');
     // A new event 5 minutes later continues the latest inferred session instead of opening a third.
     writeSpool(f, [kiro(t + 66 * 60_000, 'tool.call')], '20261125-kiro.ndjson');
@@ -183,7 +184,7 @@ describe('ingestSpool', () => {
 
   it('moves a session from running to idle to ended with the clock, and honours session.end and errors', async () => {
     const f = fixture();
-    const t = NOW - 11 * 60_000;
+    const t = NOW - 31 * 60_000;
     writeSpool(f, [
       ev({ type: 'tool.call', ts: t, sessionKey: 'idle-one' }, f.repo),
       ev({ type: 'session.end', ts: NOW - 1000, sessionKey: 'done-one', end: { reason: 'completed' } }, f.repo),
@@ -192,8 +193,11 @@ describe('ingestSpool', () => {
     ingestSpool(f.db, { ...base, spoolDir: f.spool });
     const status = Object.fromEntries((await listSessions(f.db)).map((s) => [s.nativeId, s.status]));
     expect(status).toEqual({ 'idle-one': 'idle', 'done-one': 'ended', 'bad-one': 'error' });
-    ingestSpool(f.db, { ...base, spoolDir: f.spool, now: NOW + 25 * 60_000 });
-    expect((await listSessions(f.db)).find((s) => s.nativeId === 'idle-one')?.status).toBe('ended');
+    // Cursor sends sessionEnd on a normal close, so a lost one is assumed only after a day of silence.
+    ingestSpool(f.db, { ...base, spoolDir: f.spool, now: NOW + 3 * 3600_000 });
+    expect((await listSessions(f.db)).find((s) => s.nativeId === 'idle-one')?.status).toBe('idle');
+    ingestSpool(f.db, { ...base, spoolDir: f.spool, now: NOW + 25 * 3600_000 });
+    expect((await listSessions(f.db)).find((s) => s.nativeId === 'idle-one')).toMatchObject({ status: 'ended', endReason: 'no-stop-event' });
     closeDatabase(f.db);
   });
 
