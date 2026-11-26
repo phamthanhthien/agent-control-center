@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACC v4 · Overview (mockup)</title>
+<script src="shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body>
+<main id="main" class="mx-auto max-w-6xl px-8 py-8">
+  <div class="flex items-end justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight">Overview</h1>
+      <p class="mt-1 text-[13px] text-muted-foreground">6 workspaces on this machine · last full check 4 h ago</p>
+    </div>
+    <button class="btn btn-p" title="acc sync --all"><span data-ic="refresh"></span>Sync all</button>
+  </div>
+
+  <!-- One "needs you" list replaces the drift banner + drift alerts card + hook health banner -->
+  <section class="card mt-6">
+    <div class="flex items-center justify-between px-5 pt-4">
+      <h2 class="text-[15px] font-semibold">Needs you</h2>
+      <span class="text-xs text-muted-foreground">2 items</span>
+    </div>
+    <ul class="mt-2 divide-y">
+      <li class="flex items-center gap-3 px-5 py-3">
+        <span class="chip st-drift">Edited by hand</span>
+        <p class="flex-1 text-[13px]"><b>4 managed files</b> changed in agent-control-center, example-repo, example-repo</p>
+        <a class="btn" href="workspace.html#example-repo/drift">Review</a>
+      </li>
+      <li class="flex items-center gap-3 px-5 py-3">
+        <span class="chip st-error">Hooks silent</span>
+        <p class="flex-1 text-[13px]"><b>Kiro</b> has not reported from 4 repos. Open one chat in Kiro in any of them.</p>
+        <a class="btn" href="settings.html#health">Check</a>
+      </li>
+    </ul>
+  </section>
+
+  <!-- 3 KPIs instead of 4; each one answers a Phase 1 question -->
+  <section class="mt-6 grid grid-cols-3 gap-4">
+    <a href="workspace.html" class="card block p-5 hover:bg-accent/40">
+      <p class="lbl">Workspaces in sync</p>
+      <p class="mt-2 text-3xl font-semibold">3<span class="text-lg text-muted-foreground"> / 6</span></p>
+      <p class="mt-1 text-xs text-muted-foreground">3 with hand edits</p>
+    </a>
+    <a href="../sessions.html" class="card block p-5 hover:bg-accent/40">
+      <p class="lbl">Sessions that got rules</p>
+      <p class="mt-2 text-3xl font-semibold">62<span class="text-lg text-muted-foreground">%</span></p>
+      <p class="mt-1 text-xs text-muted-foreground">18 of 29 today · 0 edited locked files</p>
+    </a>
+    <a href="library.html#rules" class="card block p-5 hover:bg-accent/40">
+      <p class="lbl">Rules</p>
+      <p class="mt-2 text-3xl font-semibold">12</p>
+      <p class="mt-1 text-xs text-muted-foreground">5 shared · 7 repo-only · rules@1.3.0</p>
+    </a>
+  </section>
+
+  <section class="mt-6 grid grid-cols-5 gap-4">
+    <div class="card col-span-3 overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4">
+        <h2 class="text-[15px] font-semibold">Workspaces</h2>
+        <a class="text-[13px] text-primary hover:underline" href="workspace.html">All</a>
+      </div>
+      <table class="w-full">
+        <thead><tr><th class="th">Workspace</th><th class="th">Status</th><th class="th text-right">Rules on</th><th class="th text-right">Last sync</th></tr></thead>
+        <tbody id="ws"></tbody>
+      </table>
+    </div>
+    <div class="card col-span-2">
+      <div class="flex items-center justify-between px-5 py-4">
+        <h2 class="text-[15px] font-semibold">Recent activity</h2>
+        <span class="text-xs text-muted-foreground">sync · drift · sessions</span>
+      </div>
+      <ol class="space-y-4 px-5 pb-5 text-[13px]">
+        <li class="flex gap-3"><span data-ic="sessions" class="mt-0.5 text-running"></span><div><p>Kiro session in <b>example-repo</b> got rules via MCP</p><p class="text-xs text-muted-foreground">12 min ago · 14 tool calls · 3 files</p></div></li>
+        <li class="flex gap-3"><span data-ic="alert" class="mt-0.5 text-drift"></span><div><p><span class="mono">.cursor/hooks.json</span> edited by hand in <b>example-repo</b></p><p class="text-xs text-muted-foreground">2 h ago · detected by sync</p></div></li>
+        <li class="flex gap-3"><span data-ic="checkc" class="mt-0.5 text-synced"></span><div><p>Sync ok in <b>example-repo</b>, 9 files</p><p class="text-xs text-muted-foreground">4 h ago · rules@1.3.0</p></div></li>
+        <li class="flex gap-3"><span data-ic="sessions" class="mt-0.5 text-muted-foreground"></span><div><p>Cursor session in <b>example-repo</b>, no rules</p><p class="text-xs text-muted-foreground">5 h ago · 6 tool calls</p></div></li>
+      </ol>
+    </div>
+  </section>
+</main>
+<script>
+ACC4.shell('overview', { crumbs: [['Overview']] });
+var rows = [
+  ['example-repo', 'synced', '7', '12 min ago'],
+  ['example-repo', 'drift', '6', '4 h ago'],
+  ['example-repo', 'drift', '6', '4 h ago'],
+  ['agent-control-center', 'drift', '5', '4 h ago'],
+  ['example-repo', 'synced', '5', '1 d ago'],
+  ['example-repo', 'synced', '5', '1 d ago']
+];
+document.getElementById('ws').innerHTML = rows.map(function (r) {
+  var chip = r[1] === 'synced' ? '<span class="chip st-synced">Synced</span>' : '<span class="chip st-drift">Edited by hand</span>';
+  return '<tr class="cursor-pointer hover:bg-accent/40" onclick="location.href=\'workspace.html#' + r[0] + '\'"><td class="td mono">' + r[0] + '</td><td class="td">' + chip + '</td><td class="td text-right">' + ACC4.RULES.filter(function (x) { return ACC4.effective(x, r[0]).on; }).length + '</td><td class="td text-right text-muted-foreground">' + r[3] + '</td></tr>';
+}).join('');
+document.querySelectorAll('[data-ic]').forEach(function (e) { e.outerHTML = ACC4.ic(e.dataset.ic, e.className); });
+</script>
+</body>
+</html>
