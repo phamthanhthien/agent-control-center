@@ -197,12 +197,12 @@ export const S: Dict = {
   'd.priv.1': { en: 'Event types, tool names and timing.', vi: 'Loại event, tên tool và thời gian.' },
   'd.priv.2': { en: 'File paths relative to the repo, and +N −M line counts.', vi: 'Đường dẫn file tương đối theo repo, và số dòng +N −M.' },
   'd.priv.3': {
-    en: 'Shell commands as program + allowed subcommand only (for example <code class="mono">pnpm test</code>), never arguments.',
-    vi: 'Lệnh shell chỉ gồm chương trình + subcommand cho phép (ví dụ <code class="mono">pnpm test</code>), không lưu tham số.',
+    en: 'Shell commands: one entry per program (for example <code class="mono">pnpm test</code>); the full command line is kept with the content.',
+    vi: 'Lệnh shell: mỗi chương trình một dòng (ví dụ <code class="mono">pnpm test</code>); cả dòng lệnh được giữ cùng nội dung.',
   },
   'd.priv.4': {
-    en: 'Never stored: prompts, agent text, code, diffs, tokens or cost.',
-    vi: 'Không bao giờ lưu: prompt, lời của agent, code, diff, token hay chi phí.',
+    en: 'Prompts, replies, tool output and diffs are stored on this machine for 30 days (secrets redacted; off per repo in Settings › Privacy). Never stored: .env files, ~/.ssh, ~/.aws, tokens or cost.',
+    vi: 'Prompt, câu trả lời, kết quả tool và diff được lưu trên máy này 30 ngày (đã che secret; tắt theo repo ở Cài đặt › Riêng tư). Không bao giờ lưu: file .env, ~/.ssh, ~/.aws, token hay chi phí.',
   },
   'd.nocall': {
     en: 'Kiro IDE sends no tool events, so this session shows file events only.',
