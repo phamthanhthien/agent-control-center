@@ -114,12 +114,15 @@ export async function searchEntries(): Promise<SearchEntry[]> {
   const data = await readDashboard();
   const drift = data.repos.reduce((sum, repo) => sum + repo.drift, 0);
   const pages: SearchEntry[] = [
-    { group: 'k_page', icon: 'home', label: 'overview', href: '/', meta: '' },
-    { group: 'k_page', icon: 'messages', label: 'sessions', href: '/sessions', meta: '' },
-    { group: 'k_page', icon: 'folder', label: 'workspaces', href: '/workspaces', meta: '' },
+    { group: 'k_page', icon: 'home', label: 'nav_overview', href: '/', meta: '' },
+    { group: 'k_page', icon: 'messages', label: 'nav_sessions', href: '/sessions', meta: '' },
+    { group: 'k_page', icon: 'folder', label: 'nav_workspaces', href: '/workspaces', meta: '' },
     { group: 'k_page', icon: 'gitcompare', label: 'pal_drift', href: '/workspaces#drift', meta: drift ? `${drift} open` : '' },
-    { group: 'k_page', icon: 'settings', label: 'settings', href: '/settings', meta: '' },
-    { group: 'k_page', icon: 'laptop', label: 'machines', href: '/machines', meta: '' },
+    { group: 'k_page', icon: 'book', label: 'pal_rules', href: '/library/rules', meta: '' },
+    { group: 'k_page', icon: 'wand', label: 'pal_skills', href: '/library/skills', meta: '' },
+    { group: 'k_page', icon: 'settings', label: 'pal_health', href: '/settings/health', meta: '' },
+    { group: 'k_page', icon: 'settings', label: 'pal_display', href: '/settings/display', meta: '' },
+    { group: 'k_page', icon: 'laptop', label: 'set_machines', href: '/settings/machines', meta: '' },
   ];
   let registry: SearchEntry[] = [];
   try {
@@ -143,10 +146,16 @@ export async function searchEntries(): Promise<SearchEntry[]> {
         group: 'k_prompt' as const,
         icon: 'term' as const,
         label: prompt.id,
-        href: `/prompts#${prompt.id}`,
+        href: `/library/prompts#${prompt.id}`,
         meta: `/acc:${prompt.id}`,
       })),
-      ...reg.agents.map((agent) => ({ group: 'k_agent' as const, icon: 'bot' as const, label: agent.name, href: `/agents#${agent.name}`, meta: 'subagent' })),
+      ...reg.agents.map((agent) => ({
+        group: 'k_agent' as const,
+        icon: 'bot' as const,
+        label: agent.name,
+        href: `/library/agents#${agent.name}`,
+        meta: 'subagent',
+      })),
     ];
   } catch {
     registry = [];

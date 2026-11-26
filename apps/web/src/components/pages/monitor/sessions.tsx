@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { Icon } from '@/components/acc/icon';
 import { Tip } from '@/components/acc/tip';
 import { Confirm, CopyButton } from '@/components/acc/confirm';
-import { HintLine, L } from '@/components/acc/i18n';
+import { HintLine, L, useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { useHash } from '@/components/shell';
 import { S } from '@/lib/dict/sessions';
@@ -154,6 +154,7 @@ function CodeBox({ cmd }: { cmd: string }) {
 
 export function SessionsView({ data }: { data: SessionsData }) {
   const s = useS();
+  const v = useV();
   const rich = useSRich();
   const router = useRouter();
   const hash = useHash();
@@ -162,6 +163,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
   const range = Number(p.get('range') ?? 30);
   const repo = p.get('repo') ?? '';
   const tool = p.get('tool') ?? '';
+  const feature = p.get('feature') ?? '';
   const status = p.get('status') ?? '';
   const noRules = p.get('norules') === '1';
   const locked = p.get('locked') === '1';
@@ -170,10 +172,12 @@ export function SessionsView({ data }: { data: SessionsData }) {
       x.d <= range &&
       (!repo || x.repo === repo) &&
       (!tool || x.tool === tool) &&
+      (!feature || x.feature === feature) &&
       (!status || x.status === status) &&
       (!noRules || x.rules === 'none') &&
       (!locked || x.locked > 0)
   );
+  const features = useMemo(() => [...new Set(sessions.flatMap((x) => (x.feature ? [x.feature] : [])))].sort(), [sessions]);
   const bad = health.filter((h) => h.status === 'bad');
   const first = bad[0];
   const tools = useMemo(() => [...new Set([...Object.keys(TOOLS), ...sessions.map((x) => x.tool)])], [sessions]);
@@ -256,7 +260,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
                 </button>
               }
             />
-            <Link className="btn" href="/mcp">
+            <Link className="btn" href="/library/hooks">
               <L t={S['s.nh.l']!} />
             </Link>
           </div>
@@ -289,6 +293,12 @@ export function SessionsView({ data }: { data: SessionsData }) {
               </h2>
               {sel('f-repo', s('s.f.repo'), repo, 'repo', [['', s('s.all.repo')], ...data.repos.map((r): [string, string] => [r, r])])}
               {sel('f-tool', s('s.f.tool'), tool, 'tool', [['', s('s.all.tool')], ...tools.map((k): [string, string] => [k, toolInfo(k)[0]])])}
+              {features.length || feature
+                ? sel('f-feature', v('se_feature'), feature, 'feature', [
+                    ['', v('se_feature_all')],
+                    ...[...new Set([...features, ...(feature ? [feature] : [])])].map((f): [string, string] => [f, f]),
+                  ])
+                : null}
               {sel('f-status', s('s.f.status'), status, 'status', [['', s('s.all.status')], ...STATUSES.map((k): [string, string] => [k, s(`s.st.${k}`)])])}
               {sel('f-range', s('s.f.range'), String(range), 'range', [
                 ['0', s('s.r.today')],

@@ -57,7 +57,7 @@ export function StatesView() {
             text="Add the first repo that should receive rules. ACC detects its stack and picks a profile."
             cli="acc workspace add ~/work/vnm/my-repo"
             action={
-              <Link href="/onboarding" className="btn btn-p">
+              <Link href="/settings/onboarding" className="btn btn-p">
                 Start onboarding
               </Link>
             }
@@ -98,7 +98,7 @@ export function StatesView() {
             }
             cli="acc mcp --check"
             action={
-              <Link href="/mcp" className="btn">
+              <Link href="/library/mcp" className="btn">
                 Open MCP &amp; Hooks
               </Link>
             }
@@ -158,7 +158,7 @@ export function StatesView() {
             cli="acc lint framework/nextjs-app-router"
             action={
               <>
-                <Link href="/library" className="btn">
+                <Link href="/library/rules" className="btn">
                   View rule
                 </Link>
                 <button type="button" className="btn">
@@ -180,7 +180,7 @@ export function StatesView() {
             cli="acc mcp --check"
             action={
               <>
-                <Link href="/mcp" className="btn">
+                <Link href="/library/mcp" className="btn">
                   Open MCP &amp; Hooks
                 </Link>
                 <button type="button" className="btn">

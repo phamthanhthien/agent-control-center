@@ -175,7 +175,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 </h2>
                 <HintLine t={REGISTRY_DICT['sk.del']} />
               </div>
-              <Link href="/targets" className="shrink-0 text-xs text-primary hover:underline">
+              <Link href="/settings/ai-tools" className="shrink-0 text-xs text-primary hover:underline">
                 Targets
               </Link>
             </div>
@@ -233,8 +233,8 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
               </div>
               <p className="text-xs text-muted-foreground">
                 Last used {detail.usage.lastUsed ?? '—'}. Counts come from <span className="mono">mcp_calls</span> (metadata only).{' '}
-                <Link href="/activity" className="text-primary hover:underline">
-                  Open Activity
+                <Link href="/sessions" className="text-primary hover:underline">
+                  Open Sessions
                 </Link>
               </p>
             </div>

@@ -2,11 +2,27 @@
 
 import { useState, useTransition } from 'react';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from '@acc/ui/components/alert-dialog';
-import { CONFIRM, type ConfirmKey } from '@/lib/shell-dict';
+import { CONFIRM as BASE_CONFIRM, type ConfirmKey as BaseConfirmKey } from '@/lib/shell-dict';
+import { V } from '@/lib/dict/v4';
 import type { ActionResult } from '@/lib/actions';
 import { useLocale } from '@/lib/prefs';
 import { useT } from './i18n';
 import { Icon } from './icon';
+
+export type ConfirmKey = BaseConfirmKey | 'applySwitches' | 'applySwitch';
+type ConfirmEntry = { en: readonly string[]; vi: readonly string[]; cli: string; danger?: boolean };
+
+const switchConfirm = (title: 'cf_title' | 'cf_title_one'): ConfirmEntry => ({
+  en: [V[title].en, V.cf_body.en, V.cf_ok.en],
+  vi: [V[title].vi, V.cf_body.vi, V.cf_ok.vi],
+  cli: '',
+});
+
+const CONFIRM: Record<ConfirmKey, ConfirmEntry> = {
+  ...(BASE_CONFIRM as Record<BaseConfirmKey, ConfirmEntry>),
+  applySwitches: switchConfirm('cf_title'),
+  applySwitch: switchConfirm('cf_title_one'),
+};
 
 /** Real values for the sample numbers and names in the shell.js CONFIRM copy. */
 export type ConfirmVars = {
@@ -18,6 +34,8 @@ export type ConfirmVars = {
   preset?: string;
   /** null removes the sample version ("to 1.3.0") when the target version is unknown. */
   presetVersion?: string | null;
+  /** Replaces `{n}` in the switch confirm copy. */
+  count?: number;
 };
 
 /**
@@ -26,6 +44,7 @@ export type ConfirmVars = {
  */
 function sub(text: string, repo?: string, vars: ConfirmVars = {}) {
   let out = repo ? text.split('example-repo').join(repo) : text;
+  if (vars.count !== undefined) out = out.split('{n}').join(String(vars.count));
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   if (vars.files !== undefined) out = out.replace(/\b3 files\b/g, plural(vars.files, 'file')).replace(/\b3 file\b/g, `${vars.files} file`);
   if (vars.workspaces !== undefined) {

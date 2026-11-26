@@ -1,0 +1,18 @@
+import { Suspense } from 'react';
+import { connection } from 'next/server';
+import { ListFallback } from '@/components/page-fallback';
+import { SkillsList } from '@/components/pages/registry/switch-list';
+import { readSwitchData } from '@/lib/data/switches';
+
+export default function LibrarySkillsPage() {
+  return (
+    <Suspense fallback={<ListFallback rows={4} />}>
+      <SkillsData />
+    </Suspense>
+  );
+}
+
+async function SkillsData() {
+  await connection();
+  return <SkillsList data={await readSwitchData()} />;
+}

@@ -1,5 +1,10 @@
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
 import { doctorReport } from '@acc/cli';
+import { closeDatabase, openDatabase } from '@acc/db';
 import { accRoot } from '@/lib/catalog';
+import { readDashboard } from '@/lib/dashboard';
 
 export type HealthLevel = 'ok' | 'warn' | 'fail';
 
@@ -8,10 +13,18 @@ export interface HealthCheck {
   text: string;
 }
 
+export interface HealthFacts {
+  workspaces: number;
+  sessionsToday: number;
+  mcpCallsToday: number;
+  openDrift: number;
+}
+
 export interface HealthData {
   checks: HealthCheck[];
   counts: Record<HealthLevel, number>;
   ranAt: string;
+  facts: HealthFacts;
 }
 
 /** `acc doctor` lines are `ok|warn|fail <text>`. Anything else is kept as a warning so nothing is hidden. */
@@ -24,7 +37,33 @@ export function parseDoctorLines(lines: string[]): HealthCheck[] {
     });
 }
 
-export function readHealth(now = new Date()): HealthData {
+/** Sessions and MCP calls since local midnight, straight from the telemetry tables. Zero when there is no database. */
+export function readTelemetryToday(now = new Date()): { sessionsToday: number; mcpCallsToday: number } {
+  const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+  if (!existsSync(file)) return { sessionsToday: 0, mcpCallsToday: 0 };
+  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  const db = openDatabase(file);
+  try {
+    const one = (sql: string) => Number((db.$sqlite.prepare(sql).get(since) as { n: number }).n);
+    return {
+      sessionsToday: one('SELECT count(*) AS n FROM agent_sessions WHERE started_at >= ?'),
+      mcpCallsToday: one('SELECT count(*) AS n FROM mcp_calls WHERE ts >= ?'),
+    };
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+export async function readHealthFacts(now = new Date()): Promise<HealthFacts> {
+  const dash = await readDashboard();
+  return {
+    workspaces: dash.repos.length,
+    openDrift: dash.events.filter((event) => !event.resolvedAt && event.detectedBy !== 'restored').length,
+    ...readTelemetryToday(now),
+  };
+}
+
+export async function readHealth(now = new Date()): Promise<HealthData> {
   let lines: string[];
   try {
     lines = doctorReport(accRoot());
@@ -34,5 +73,5 @@ export function readHealth(now = new Date()): HealthData {
   const checks = parseDoctorLines(lines);
   const counts = { ok: 0, warn: 0, fail: 0 };
   for (const check of checks) counts[check.level] += 1;
-  return { checks, counts, ranAt: now.toISOString() };
+  return { checks, counts, ranAt: now.toISOString(), facts: await readHealthFacts(now) };
 }

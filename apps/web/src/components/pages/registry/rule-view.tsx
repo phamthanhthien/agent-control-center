@@ -354,7 +354,7 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                 </h2>
                 <HintLine t={REGISTRY_DICT['rl.hist']} />
               </div>
-              <Link href="/versions" className="shrink-0 text-xs text-primary hover:underline">
+              <Link href="/library/versions" className="shrink-0 text-xs text-primary hover:underline">
                 All releases
               </Link>
             </div>

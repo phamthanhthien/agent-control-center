@@ -1,6 +1,7 @@
 'use client';
 
 import { T, type ShellKey } from '@/lib/shell-dict';
+import { V, type V4Key } from '@/lib/dict/v4';
 import { useLocale } from '@/lib/prefs';
 import type { Locale } from '@/lib/i18n';
 
@@ -10,7 +11,17 @@ export type Dict = Record<string, Text>;
 /** Shell string (shell.js `t()`), falls back to English then the key. */
 export function useT() {
   const lang = useLocale();
-  return (k: ShellKey | string) => (T[lang] as Record<string, string>)[k] ?? (T.en as Record<string, string>)[k] ?? k;
+  return (k: ShellKey | V4Key | string) => {
+    const extra = (V as Record<string, Text>)[k];
+    return (T[lang] as Record<string, string>)[k] ?? extra?.[lang] ?? (T.en as Record<string, string>)[k] ?? extra?.en ?? k;
+  };
+}
+
+/** New copy from lib/dict/v4.ts with `{x}` placeholders. A missing key is a type error. */
+export function useV() {
+  const lang = useLocale();
+  return (k: V4Key, vars: Record<string, string | number> = {}) =>
+    (V[k][lang] ?? V[k].en).replace(/\{(\w+)\}/g, (_m, name: string) => String(vars[name] ?? `{${name}}`));
 }
 
 export function pick(text: Text | undefined, lang: Locale, fallback = ''): string {

@@ -221,6 +221,25 @@ export interface ArtifactRow {
   /** Result with no repo (global view). */
   state: ArtifactState;
   workspaces: { id: string; choice: 'on' | 'off' | 'inherit'; state: ArtifactState }[];
+  /**
+   * What the resolver returns for every combination of global choice and repo choice, indexed `table[global][repo]`.
+   * It does not depend on the repo, so a UI can preview a staged change by looking it up instead of re-implementing the rules.
+   */
+  table: Record<'inherit' | 'on' | 'off', Record<'inherit' | 'on' | 'off', ArtifactState>>;
+}
+
+type Pick3 = 'inherit' | 'on' | 'off';
+
+function resolutionTable(subject: { kind: ArtifactKind; id: string; enabled?: boolean; locked?: boolean }): ArtifactRow['table'] {
+  const probe = '\0repo';
+  const entry = (global: Pick3, repo: Pick3): ArtifactState => {
+    const switches: ArtifactSwitch[] = [];
+    if (global !== 'inherit') switches.push({ kind: subject.kind, artifactId: subject.id, workspaceId: null, state: global });
+    if (repo !== 'inherit') switches.push({ kind: subject.kind, artifactId: subject.id, workspaceId: probe, state: repo });
+    return resolveArtifactState(subject, probe, switches);
+  };
+  const row = (global: Pick3) => ({ inherit: entry(global, 'inherit'), on: entry(global, 'on'), off: entry(global, 'off') });
+  return { inherit: row('inherit'), on: row('on'), off: row('off') };
 }
 
 /** Rules or skills with default, global choice, per-repo choice, result and `decidedBy`. */
@@ -240,6 +259,7 @@ export function artifactRows(kind: ArtifactKind, catalog: SwitchCatalog, switche
       defaultOn: subject.enabled !== false,
       global: choiceOf(item.id, null),
       state: resolveArtifactState(subject, null, switches),
+      table: resolutionTable(subject),
       workspaces: catalog.workspaces.map((workspace) => ({
         id: workspace.id,
         choice: choiceOf(item.id, workspace.id),

@@ -132,7 +132,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
       </div>
       <p className="border-t bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
         The machine id lets ACC tell your laptops apart in{' '}
-        <Link href="/machines" className="text-primary hover:underline">
+        <Link href="/settings/machines" className="text-primary hover:underline">
           Machines
         </Link>
         . It is stored only in <span className="mono">~/.acc/acc.db</span>.
@@ -295,7 +295,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         <h2 className="text-[15px] font-semibold">5. Targets</h2>
         <p className="text-xs text-muted-foreground">
           Which agents get files in this workspace. Tools found in step 2 are pre-selected. Change them later on the{' '}
-          <Link href="/targets" className="text-primary hover:underline">
+          <Link href="/settings/ai-tools" className="text-primary hover:underline">
             Targets page
           </Link>
           .

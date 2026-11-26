@@ -206,7 +206,7 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
             <Dd k="d.h.feature">
               {data.feature ? (
                 <>
-                  <Link className="mono hover:underline" href={`/workflow?ws=${encodeURIComponent(data.repo)}#${encodeURIComponent(data.feature)}`}>
+                  <Link className="mono hover:underline" href={`/workspaces/${encodeURIComponent(data.repo)}?tab=speckit`}>
                     {data.feature}
                   </Link>
                   <Icon n="ext" className="ml-1 inline text-muted-foreground" />

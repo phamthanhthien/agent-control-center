@@ -7,7 +7,7 @@ import { closeDatabase, openDatabase } from '@acc/db';
 import { databaseBackup } from './commands.js';
 import { initAcc, syncRepo } from './engine.js';
 import { run } from './index.js';
-import { SwitchValidationError, applySwitchChanges, doctorReport, lintStoredSwitches, loadSwitchCatalog, readAllSwitches } from './switches.js';
+import { SwitchValidationError, applySwitchChanges, artifactRows, doctorReport, lintStoredSwitches, loadSwitchCatalog, readAllSwitches } from './switches.js';
 
 const previous = process.env.ACC_HOME;
 const cwd = process.cwd();
@@ -154,6 +154,21 @@ describe('acc rule and acc skill commands', () => {
   it('rejects unknown ids and workspaces', async () => {
     expect((await capture(['rule', 'off', 'nope'])).err).toContain('Unknown rule nope');
     expect((await capture(['rule', 'off', 'docs-english', '--workspace', 'ghost'])).err).toContain('Unknown workspace ghost');
+  });
+});
+
+describe('resolution table', () => {
+  it('previews every global and repo choice with the same resolver', () => {
+    const catalog = loadSwitchCatalog(root);
+    const [docs] = artifactRows('rule', catalog, []).filter((row) => row.id === 'docs-english');
+    expect(docs?.table.inherit.inherit).toEqual({ on: true, decidedBy: 'default' });
+    expect(docs?.table.off.inherit).toEqual({ on: false, decidedBy: 'global' });
+    expect(docs?.table.off.on).toEqual({ on: true, decidedBy: 'workspace' });
+    expect(docs?.table.on.off).toEqual({ on: false, decidedBy: 'workspace' });
+    const boot = artifactRows('rule', catalog, []).find((row) => row.id === 'acc-bootstrap');
+    expect(boot?.table.off.off).toEqual({ on: true, decidedBy: 'locked' });
+    const seller = artifactRows('rule', catalog, []).find((row) => row.id === 'seller-only');
+    expect(seller?.table.inherit.inherit).toEqual({ on: false, decidedBy: 'default' });
   });
 });
 

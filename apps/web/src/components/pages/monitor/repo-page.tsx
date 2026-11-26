@@ -1,0 +1,453 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Confirm } from '@/components/acc/confirm';
+import { Icon } from '@/components/acc/icon';
+import { useV } from '@/components/acc/i18n';
+import { R } from '@/components/acc/redact';
+import { Tip } from '@/components/acc/tip';
+import { useStaging, type Choice } from '@/components/acc/staging';
+import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
+import type { MonitorData, MRepo } from '@/lib/data/monitor';
+import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/data/switches';
+import type { HookHealthRow, SessionRow, WorkflowFeature } from '@/lib/sessions';
+import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, deliveryLabel, modeLabel } from './common';
+import { RulesChip, ToolCell } from './sessions-common';
+import { DecidedBy, ResultChip, LockIcon, storedChoice, useChoice, useResult, type SwitchItem } from '@/components/pages/registry/switch-parts';
+import type { V4Key } from '@/lib/dict/v4';
+
+export type RepoTab = 'rules' | 'tools' | 'drift' | 'sessions' | 'speckit';
+
+export const REPO_TABS: { id: RepoTab; key: V4Key }[] = [
+  { id: 'rules', key: 'ws_tab_rules' },
+  { id: 'tools', key: 'ws_tab_tools' },
+  { id: 'drift', key: 'ws_tab_drift' },
+  { id: 'sessions', key: 'ws_tab_sessions' },
+  { id: 'speckit', key: 'ws_tab_speckit' },
+];
+
+export interface RepoPageData {
+  monitor: MonitorData;
+  repo: MRepo;
+  repoIds: string[];
+  tab: RepoTab;
+  switches: SwitchData;
+  sessions: SessionRow[];
+  health: HookHealthRow[];
+  features: WorkflowFeature[];
+}
+
+export function RepoPage({ data }: { data: RepoPageData }) {
+  const v = useV();
+  const router = useRouter();
+  const { monitor, repo, tab } = data;
+  const open = monitor.drift.filter((d) => d.workspaceId === repo.id && !d.resolvedAt);
+  const counts: Partial<Record<RepoTab, number>> = { drift: open.length, sessions: data.sessions.length };
+  const sync = `acc sync ${repo.id}`;
+  return (
+    <div data-page="repo" className="mx-auto max-w-6xl pb-28">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-3">
+            <label className="sr-only" htmlFor="repo-switcher">
+              {v('ws_switcher')}
+            </label>
+            <select
+              id="repo-switcher"
+              className="mono -ml-1 max-w-full rounded-md bg-transparent px-1 text-xl font-semibold hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              value={repo.id}
+              onChange={(e) => router.push(`/workspaces/${encodeURIComponent(e.target.value)}?tab=${tab}`)}
+            >
+              {data.repoIds.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+            <StatusChip status={repo.status} drift={repo.drift} />
+          </div>
+          <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] text-muted-foreground">
+            <span className="mono">
+              <R kind="repo">{repo.displayPath}</R>
+            </span>
+            {repo.branch ? (
+              <span>
+                {v('ws_branch')} <span className="mono">{repo.branch}</span>
+              </span>
+            ) : null}
+            <span>
+              {deliveryLabel(repo.delivery)} · {modeLabel(repo.contentMode)}
+            </span>
+            <span>{repo.lastSyncAt ? <SyncedAgo iso={repo.lastSyncAt} nowMs={monitor.nowMs} /> : v('ws_never')}</span>
+          </p>
+        </div>
+        <Confirm
+          k="syncRepo"
+          repo={repo.id}
+          vars={{ adapters: monitor.targets.filter((t) => t.enabled).map((t) => ADAPTERS.find((a) => a.id === t.id)?.name ?? t.id) }}
+          action={syncWorkspace.bind(null, repo.id)}
+          trigger={
+            <button type="button" className="btn btn-p shrink-0">
+              <Tip raw={sync}>
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon n="refresh" />
+                  {v('ws_sync')}
+                </span>
+              </Tip>
+            </button>
+          }
+        />
+      </div>
+
+      <div className="mt-5 flex gap-6 border-b" role="tablist" aria-label={repo.id}>
+        {REPO_TABS.map((item) => (
+          <Link
+            key={item.id}
+            role="tab"
+            className="tab"
+            href={`/workspaces/${encodeURIComponent(repo.id)}?tab=${item.id}`}
+            aria-selected={item.id === tab}
+            scroll={false}
+          >
+            {v(item.key)}
+            {counts[item.id] ? <span className="tag">{counts[item.id]}</span> : null}
+          </Link>
+        ))}
+      </div>
+      <section className="pt-5" role="tabpanel">
+        {tab === 'rules' ? <RulesTab data={data} /> : null}
+        {tab === 'tools' ? <ToolsTab data={data} /> : null}
+        {tab === 'drift' ? <DriftTab data={data} /> : null}
+        {tab === 'sessions' ? <SessionsTab data={data} /> : null}
+        {tab === 'speckit' ? <SpeckitTab data={data} /> : null}
+      </section>
+    </div>
+  );
+}
+
+function SyncedAgo({ iso, nowMs }: { iso: string; nowMs: number }) {
+  const v = useV();
+  return (
+    <>
+      {v('ws_synced')} <Ago iso={iso} nowMs={nowMs} />
+    </>
+  );
+}
+
+/* ---- Rules ---- */
+
+type Show = 'all' | 'on' | 'set';
+
+function itemOf(entry: SwitchRule | SwitchSkill): SwitchItem {
+  return {
+    kind: entry.kind,
+    id: entry.id,
+    title: entry.title,
+    description: entry.description,
+    locked: entry.locked,
+    defaultOn: entry.defaultOn,
+    global: entry.global,
+    table: entry.table,
+    workspaces: entry.workspaces.map((w) => ({ id: w.id, choice: w.choice })),
+    sourcePath: entry.sourcePath,
+  };
+}
+
+function RulesTab({ data }: { data: RepoPageData }) {
+  const v = useV();
+  const { staged } = useStaging();
+  const [show, setShow] = useState<Show>('all');
+  const repoId = data.repo.id;
+  const rows = [...data.switches.rules.map(itemOf), ...data.switches.skills.map(itemOf)];
+  // Counts follow the stored state; the pending bar already shows what is staged.
+  const results = rows.map((item) => item.table[item.global][storedChoice(item, repoId)]);
+  const on = results.filter((r) => r.on).length;
+  const set = rows.filter((item) => storedChoice(item, repoId) !== 'inherit').length;
+  const stagedHere = new Set(staged.filter((s) => s.workspaceId === repoId).map((s) => `${s.kind}:${s.id}`));
+  const options: [Show, string][] = [
+    ['all', v('ws_show_all')],
+    ['on', v('ws_show_on')],
+    ['set', v('ws_show_set')],
+  ];
+  return (
+    <>
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <p className="text-[13px]">
+            <b>{v('ws_sum_on', { n: on })}</b> · {v('ws_sum_off', { n: rows.length - on })} · {v('ws_sum_set', { n: set })}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">{v('ws_rules_hint', { ws: repoId })}</p>
+        </div>
+        <div className="seg" role="group">
+          {options.map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={show === key} onClick={() => setShow(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="card mt-4 overflow-hidden">
+        {rows.length === 0 ? (
+          <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">{v('lr_empty')}</p>
+        ) : (
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
+                <th className="th">{v('ws_col_rule')}</th>
+                <th className="th">{v('ws_col_global')}</th>
+                <th className="th">{v('ws_col_repo')}</th>
+                <th className="th">{v('ws_col_result')}</th>
+                <th className="th">{v('ws_col_by')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((item) => (
+                <RuleLine key={`${item.kind}:${item.id}`} item={item} repoId={repoId} show={show} pending={stagedHere.has(`${item.kind}:${item.id}`)} />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}
+
+function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: string; show: Show; pending: boolean }) {
+  const v = useV();
+  const { stage } = useStaging();
+  const result = useResult(item, repoId);
+  const own = useChoice(item, repoId);
+  const global = useChoice(item, null);
+  const globalResult = item.table[global].inherit;
+  if (show === 'on' && !result.on) return null;
+  if (show === 'set' && own === 'inherit') return null;
+  const stored = storedChoice(item, repoId);
+  const label: Record<Choice, string> = { inherit: v('sw_inherit'), on: v('sw_on'), off: v('sw_off') };
+  return (
+    <tr className={result.on ? '' : 'text-muted-foreground'} data-rule={item.id}>
+      <td className="td">
+        <p className={`font-medium ${result.on ? 'text-foreground' : ''}`}>{item.kind === 'rule' ? item.title : item.id}</p>
+        <p className="mono text-xs text-muted-foreground">
+          {item.id}
+          {item.kind === 'skill' ? ' · skill' : ''}
+        </p>
+      </td>
+      <td className="td text-xs">
+        {globalResult.on ? v('sw_on') : v('sw_off')} {global !== 'inherit' && !item.locked ? <span className="tag">{v('sw_changed')}</span> : null}
+      </td>
+      <td className="td">
+        {item.locked ? (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <LockIcon />
+            {v('sw_locked')}
+          </span>
+        ) : (
+          <div className="seg" role="group" aria-label={item.id}>
+            {(['inherit', 'on', 'off'] as const).map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                aria-pressed={own === choice}
+                onClick={() => stage({ kind: item.kind, id: item.id, workspaceId: repoId, state: choice }, stored)}
+              >
+                {label[choice]}
+              </button>
+            ))}
+          </div>
+        )}
+      </td>
+      <td className="td">
+        <ResultChip on={result.on} />
+      </td>
+      <td className="td text-xs">
+        {pending ? <span className="chip st-primary">{v('sw_pending')}</span> : <DecidedBy by={result.decidedBy} kind={item.kind} />}
+      </td>
+    </tr>
+  );
+}
+
+/* ---- AI tools ---- */
+
+function ToolsTab({ data }: { data: RepoPageData }) {
+  const v = useV();
+  const { monitor, repo, health } = data;
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">{v('ws_tools_hint')}</p>
+      <div className="card mt-4 overflow-hidden">
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              <th className="th">{v('ws_tools_col_tool')}</th>
+              <th className="th">{v('ws_tools_state')}</th>
+              <th className="th">{v('ws_tools_col_writes')}</th>
+              <th className="th">{v('ws_tools_col_hooks')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ADAPTERS.map((adapter) => {
+              const target = monitor.targets.find((t) => t.id === adapter.id);
+              const enabled = target?.enabled ?? false;
+              const wrote = repo.adapters.includes(adapter.id);
+              const rows = health.filter((h) => h.tool === adapter.id && h.repo === repo.id);
+              const hook = rows.some((h) => h.status === 'ok') ? 'ok' : rows.some((h) => h.status === 'bad') ? 'bad' : 'off';
+              return (
+                <tr key={adapter.id}>
+                  <td className="td">
+                    <span className="inline-flex items-center gap-2 font-medium">
+                      <span className={`grid size-5 place-items-center rounded-md text-[10px] font-semibold ${ADAPTER_BADGE[adapter.chart]}`}>
+                        {adapter.letter}
+                      </span>
+                      {adapter.name}
+                    </span>
+                  </td>
+                  <td className="td">
+                    <span className={`chip ${enabled ? (wrote ? 'st-synced' : 'st-drift') : 'st-disabled'}`}>{enabled ? v('sw_on') : v('sw_off')}</span>
+                  </td>
+                  <td className="td mono text-xs text-muted-foreground">{adapter.out}</td>
+                  <td className="td">
+                    {!enabled ? (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    ) : hook === 'ok' ? (
+                      <span className="chip st-synced">{v('ws_hooks_reporting')}</span>
+                    ) : hook === 'bad' ? (
+                      <span className="chip st-error">{v('ws_hooks_silent')}</span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">{v('ws_hooks_none')}</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/* ---- Drift ---- */
+
+function DriftTab({ data }: { data: RepoPageData }) {
+  const v = useV();
+  const { monitor, repo } = data;
+  const open = monitor.drift.filter((d) => d.workspaceId === repo.id && !d.resolvedAt);
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">{v('ws_drift_hint')}</p>
+        {open.length ? (
+          <Confirm
+            k="restore"
+            repo={repo.id}
+            vars={{ files: open.length, rulesVersion: monitor.rulesVersion ?? undefined }}
+            action={restoreWorkspace.bind(null, repo.id)}
+            trigger={
+              <button type="button" className="btn">
+                {v('ws_drift_restore')}
+              </button>
+            }
+          />
+        ) : null}
+      </div>
+      {open.length === 0 ? (
+        <div className="card mt-4 px-4 py-10 text-center">
+          <Icon n="check" className="mx-auto size-8 text-synced" />
+          <p className="mt-2 text-[13px]">{v('ws_drift_none')}</p>
+        </div>
+      ) : (
+        <div className="card mt-4 divide-y">
+          {open.map((d) => (
+            <div key={d.id} className="flex items-center gap-3 px-4 py-3">
+              <span className="chip st-drift">{v('ws_edited')}</span>
+              <span className="mono flex-1 truncate text-[13px]">{d.path}</span>
+              <span className="mono text-xs text-muted-foreground">
+                {v('ws_drift_expected')} {d.expected.slice(0, 7)} · {v('ws_drift_actual')} {(d.actual ?? '—').slice(0, 7)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ---- Sessions ---- */
+
+function SessionsTab({ data }: { data: RepoPageData }) {
+  const v = useV();
+  const rows = data.sessions.slice(0, 20);
+  if (rows.length === 0) return <div className="card px-4 py-10 text-center text-[13px] text-muted-foreground">{v('ws_sessions_none')}</div>;
+  return (
+    <>
+      <div className="card overflow-hidden">
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              <th className="th">{v('ws_sessions_col_tool')}</th>
+              <th className="th">{v('ws_sessions_col_started')}</th>
+              <th className="th">{v('ws_sessions_col_rules')}</th>
+              <th className="th text-right">{v('ws_sessions_col_calls')}</th>
+              <th className="th text-right">{v('ws_sessions_col_files')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((s) => (
+              <tr key={s.id} className="hover:bg-accent/40">
+                <td className="td">
+                  <Link href={`/sessions/${encodeURIComponent(s.id)}`} className="hover:underline">
+                    <ToolCell tool={s.tool} />
+                  </Link>
+                </td>
+                <td className="td text-muted-foreground">
+                  <Ago iso={s.startedAt} nowMs={data.monitor.nowMs} />
+                </td>
+                <td className="td">
+                  <RulesChip source={s.rules} />
+                </td>
+                <td className="td text-right tabular-nums">{s.calls}</td>
+                <td className="td text-right tabular-nums">{s.files}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Link className="mt-3 inline-block text-[13px] text-primary hover:underline" href={`/sessions#repo=${encodeURIComponent(data.repo.id)}`}>
+        {v('ws_sessions_all')}
+      </Link>
+    </>
+  );
+}
+
+/* ---- Spec Kit ---- */
+
+function SpeckitTab({ data }: { data: RepoPageData }) {
+  const v = useV();
+  const features = data.features;
+  if (features.length === 0) return <div className="card px-4 py-10 text-center text-[13px] text-muted-foreground">{v('ws_speckit_none')}</div>;
+  return (
+    <div className="card divide-y">
+      {features.map((f) => {
+        const pct = f.tasksTotal ? Math.round((f.tasksDone / f.tasksTotal) * 100) : 0;
+        return (
+          <div key={f.id} className="flex items-center gap-4 px-4 py-3">
+            <span className="mono flex-1 truncate text-[13px]">{f.id}</span>
+            <span className="tag">{f.stage}</span>
+            <div className="h-1.5 w-40 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
+            </div>
+            <span className="w-14 text-right text-xs text-muted-foreground">{f.tasksTotal ? `${f.tasksDone}/${f.tasksTotal}` : '—'}</span>
+            <Link
+              className="text-xs text-primary hover:underline"
+              href={`/sessions#repo=${encodeURIComponent(data.repo.id)}&feature=${encodeURIComponent(f.id)}`}
+            >
+              {v('ws_speckit_open')}
+            </Link>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

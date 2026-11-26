@@ -4,7 +4,7 @@ import { DetailFallback } from '@/components/page-fallback';
 import { SettingsView } from '@/components/pages/system/settings-view';
 import { readSettingsData } from '@/lib/data/system';
 
-export default function SettingsPage() {
+export default function SettingsSystemPage() {
   return (
     <Suspense fallback={<DetailFallback />}>
       <SettingsContent />
@@ -14,5 +14,5 @@ export default function SettingsPage() {
 
 async function SettingsContent() {
   await connection();
-  return <SettingsView data={await readSettingsData()} />;
+  return <SettingsView part="system" data={await readSettingsData()} />;
 }

@@ -2,23 +2,40 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
-import { RepoView } from '@/components/pages/monitor/repo';
-import { readMonitor, ruleVia } from '@/lib/data/monitor';
+import { RepoPage, REPO_TABS, type RepoTab } from '@/components/pages/monitor/repo-page';
+import { readMonitor } from '@/lib/data/monitor';
+import { readSwitchData } from '@/lib/data/switches';
+import { readSessions, readWorkflowPage } from '@/lib/sessions';
 
-export default function RepoPage({ params }: { params: Promise<{ id: string }> }) {
+export default function RepoRoute({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   return (
     <Suspense fallback={<DetailFallback />}>
-      <Repo params={params} />
+      <Repo params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Repo({ params }: { params: Promise<{ id: string }> }) {
+async function Repo({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   await connection();
   const id = decodeURIComponent((await params).id);
-  const data = await readMonitor();
-  const repo = data.repos.find((item) => item.id === id);
+  const { tab: tabParam } = await searchParams;
+  const tab: RepoTab = REPO_TABS.find((item) => item.id === tabParam)?.id ?? 'rules';
+  const monitor = await readMonitor();
+  const repo = monitor.repos.find((item) => item.id === id);
   if (!repo) notFound();
-  const rules = data.rules.map((rule) => ({ ...rule, via: ruleVia(rule, repo.contentMode) }));
-  return <RepoView data={data} repo={repo} rules={rules} />;
+  const [switches, sessions, workflow] = await Promise.all([readSwitchData(), readSessions(), tab === 'speckit' ? readWorkflowPage(id) : null]);
+  return (
+    <RepoPage
+      data={{
+        monitor,
+        repo,
+        repoIds: monitor.repos.map((item) => item.id),
+        tab,
+        switches,
+        sessions: sessions.sessions.filter((item) => item.repo === id),
+        health: sessions.health,
+        features: workflow?.features ?? [],
+      }}
+    />
+  );
 }

@@ -27,14 +27,14 @@ export function AgentsView({ data }: { data: AgentsData }) {
           <p className="text-[13px] text-muted-foreground">
             Subagent profiles from <span className="mono">registry/agents/</span>. ACC renders each one into the format of every enabled adapter. To turn
             adapters on or off, use{' '}
-            <Link href="/targets" className="text-primary hover:underline">
+            <Link href="/settings/ai-tools" className="text-primary hover:underline">
               Targets
             </Link>
             .
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/targets" className="btn">
+          <Link href="/settings/ai-tools" className="btn">
             <Icon n="plug" />
             Manage adapters
           </Link>
@@ -165,7 +165,7 @@ export function AgentsView({ data }: { data: AgentsData }) {
           <h2 id="h-sup" className="text-[15px] font-semibold">
             Support per adapter
           </h2>
-          <Link href="/targets" className="text-xs text-primary hover:underline">
+          <Link href="/settings/ai-tools" className="text-xs text-primary hover:underline">
             Targets
           </Link>
         </div>

@@ -1,0 +1,104 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { Icon } from '@/components/acc/icon';
+import { useV } from '@/components/acc/i18n';
+import { Tip } from '@/components/acc/tip';
+import { R } from '@/components/acc/redact';
+import { Ago } from '@/components/pages/monitor/common';
+import { runDoctor } from '@/lib/actions';
+import type { HealthData, HealthLevel } from '@/lib/data/health';
+
+const MARK: Record<HealthLevel, { icon: 'check' | 'alert' | 'x'; cls: string }> = {
+  ok: { icon: 'check', cls: 'text-synced' },
+  warn: { icon: 'alert', cls: 'text-drift' },
+  fail: { icon: 'x', cls: 'text-error' },
+};
+
+/** Settings › Health: the checks of `acc doctor`, plus four counters. */
+export function HealthView({ initial, nowMs, machine }: { initial: HealthData; nowMs: number; machine: string }) {
+  const v = useV();
+  const [health, setHealth] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const bad = health.counts.warn + health.counts.fail;
+  return (
+    <div data-page="health" className="max-w-4xl">
+      <h1 className="text-xl font-semibold">{v('he_title')}</h1>
+      <p className="mt-1 text-[13px] text-muted-foreground">{v('he_sub')}</p>
+
+      <div className="card mt-6 flex items-center gap-4 p-5">
+        <span className={`grid size-10 place-items-center rounded-full ${bad ? 'bg-error/15 text-error' : 'bg-synced/15 text-synced'}`}>
+          <Icon n={bad ? 'alert' : 'check'} />
+        </span>
+        <div className="flex-1">
+          <p className="font-medium">{bad === 0 ? v('he_ok') : bad === 1 ? v('he_warn_one') : v('he_warn_n', { n: bad })}</p>
+          <p className="text-[13px] text-muted-foreground">
+            <span className="mono">
+              <R kind="machine">{machine}</R>
+            </span>{' '}
+            · {v('he_ran', { ago: '' }).trim()} <Ago iso={health.ranAt} nowMs={nowMs} />
+          </p>
+        </div>
+        <Tip raw="acc doctor">
+          <button
+            type="button"
+            className="btn"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const result = await runDoctor();
+                if (result.health) {
+                  setHealth(result.health);
+                  setError(null);
+                } else setError(result.message);
+              })
+            }
+          >
+            <Icon n="refresh" className={pending ? 'animate-spin' : ''} />
+            {v('he_run')}
+          </button>
+        </Tip>
+      </div>
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-error">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="mt-4 grid grid-cols-4 gap-4">
+        {(
+          [
+            ['he_k_ws', health.facts.workspaces],
+            ['he_k_sess', health.facts.sessionsToday],
+            ['he_k_mcp', health.facts.mcpCallsToday],
+            ['he_k_drift', health.facts.openDrift],
+          ] as const
+        ).map(([key, value]) => (
+          <div key={key} className="card p-4">
+            <p className="lbl">{v(key)}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="card mt-4 divide-y">
+        {health.checks.length === 0 ? (
+          <p className="px-5 py-6 text-center text-[13px] text-muted-foreground">{v('he_none')}</p>
+        ) : (
+          health.checks.map((check, index) => (
+            <div key={`${index}:${check.text}`} className="flex items-start gap-3 px-5 py-3">
+              <span className={`mt-0.5 ${MARK[check.level].cls}`}>
+                <Icon n={MARK[check.level].icon} />
+              </span>
+              <span className="sr-only">{v(check.level === 'ok' ? 'he_level_ok' : check.level === 'warn' ? 'he_level_warn' : 'he_level_fail')}</span>
+              <p className="flex-1 text-[13px] break-words">
+                <R>{check.text}</R>
+              </p>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

@@ -178,7 +178,7 @@ export function VersionsView({ data }: { data: VersionsData }) {
               <h2 id="h-mx" className="text-[15px] font-semibold">
                 Workspace × machine
               </h2>
-              <Link href="/machines" className="text-xs text-primary hover:underline">
+              <Link href="/settings/machines" className="text-xs text-primary hover:underline">
                 Machines
               </Link>
             </div>

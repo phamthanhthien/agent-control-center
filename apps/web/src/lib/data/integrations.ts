@@ -561,3 +561,25 @@ export async function readConsoleData(): Promise<ConsoleData> {
   }
   return { repos: dash.repos.map((repo) => repo.id), prompts };
 }
+
+export interface SpeckitExtension {
+  id: string;
+  /** First heading of extension.md, when there is one. */
+  title: string | null;
+  files: string[];
+}
+
+/** Spec Kit extensions kept in registry/speckit/extensions/<id>/. */
+export async function readSpeckitExtensions(): Promise<SpeckitExtension[]> {
+  const dir = path.join(findAccRoot(process.cwd()), 'registry', 'speckit', 'extensions');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => statSync(path.join(dir, name)).isDirectory())
+    .sort()
+    .map((id) => {
+      const files = readdirSync(path.join(dir, id)).filter((name) => !name.startsWith('.'));
+      const main = path.join(dir, id, 'extension.md');
+      const title = existsSync(main) ? (/^#\s+(.+)$/m.exec(readFileSync(main, 'utf8'))?.[1] ?? null) : null;
+      return { id, title, files };
+    });
+}

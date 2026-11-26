@@ -32,6 +32,8 @@ export interface SessionRow {
   files: number;
   rules: RulesSource;
   locked: number;
+  /** Spec Kit feature the session worked on (`005-account-address`), when known. */
+  feature: string | null;
 }
 
 export type HookRowStatus = 'ok' | 'bad' | 'off';
@@ -104,6 +106,7 @@ function toRow(s: DbSession, nowMs: number): SessionRow {
     files: s.fileEdits,
     rules: (['mcp', 'mcp_est', 'files', 'none'].includes(s.rulesSource) ? s.rulesSource : 'none') as RulesSource,
     locked: s.lockedEdits,
+    feature: s.specFeature,
   };
 }
 

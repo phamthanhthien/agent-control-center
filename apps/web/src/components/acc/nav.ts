@@ -1,104 +1,120 @@
+import type { V4Key } from '@/lib/dict/v4';
 import type { IconName } from './icon-paths';
 
-/** shell.js NAV, with mockup files mapped to app routes (design-system.md §11). */
-export const NAV: [string, [key: string, href: string, icon: IconName][]][] = [
-  [
-    'monitor',
-    [
-      ['overview', '/', 'home'],
-      ['sessions', '/sessions', 'messages'],
-      ['workspaces', '/workspaces', 'folder'],
-      ['machines', '/machines', 'laptop'],
-      ['activity', '/activity', 'activity'],
-    ],
-  ],
-  [
-    'registry',
-    [
-      ['library', '/library', 'book'],
-      ['prompts', '/prompts', 'term'],
-      ['agents', '/agents', 'bot'],
-      ['versions', '/versions', 'tag'],
-    ],
-  ],
-  [
-    'integrate',
-    [
-      ['targets', '/targets', 'plug'],
-      ['mcp', '/mcp', 'server'],
-      ['speckit', '/speckit', 'layers'],
-      ['workflow', '/workflow', 'zap'],
-      ['console', '/console', 'play'],
-    ],
-  ],
-  [
-    'system',
-    [
-      ['search', '/search', 'search'],
-      ['settings', '/settings', 'settings'],
-      ['onboarding', '/onboarding', 'flag'],
-      ['states', '/states', 'info'],
-    ],
-  ],
+/** The v4 sidebar: five destinations (docs/design/mockups/v4/index.html). */
+export const NAV: { key: V4Key; id: string; href: string; icon: IconName }[] = [
+  { key: 'nav_overview', id: 'overview', href: '/', icon: 'home' },
+  { key: 'nav_sessions', id: 'sessions', href: '/sessions', icon: 'messages' },
+  { key: 'nav_workspaces', id: 'workspaces', href: '/workspaces', icon: 'folder' },
+  { key: 'nav_library', id: 'library', href: '/library/rules', icon: 'book' },
+  { key: 'nav_settings', id: 'settings', href: '/settings/health', icon: 'settings' },
 ];
 
-export type Crumb = [labelKey: string, href: string];
+export type SubItem = { slug: string; key: V4Key; href: string; icon: IconName };
+export type SubGroup = { key: V4Key | null; items: SubItem[] };
 
-export type RouteMeta = { active: string; parent: string; trail: Crumb[]; title: string; titleIsKey: boolean; back?: [string, string]; redactTitle?: boolean };
+export const LIBRARY_NAV: SubGroup[] = [
+  {
+    key: 'lib_g_content',
+    items: [
+      { slug: 'rules', key: 'lib_rules', href: '/library/rules', icon: 'file' },
+      { slug: 'skills', key: 'lib_skills', href: '/library/skills', icon: 'sparkles' },
+      { slug: 'prompts', key: 'lib_prompts', href: '/library/prompts', icon: 'term' },
+      { slug: 'agents', key: 'lib_agents', href: '/library/agents', icon: 'bot' },
+    ],
+  },
+  {
+    key: 'lib_g_wiring',
+    items: [
+      { slug: 'mcp', key: 'lib_mcp', href: '/library/mcp', icon: 'plug' },
+      { slug: 'hooks', key: 'lib_hooks', href: '/library/hooks', icon: 'zap' },
+    ],
+  },
+  {
+    key: 'lib_g_speckit',
+    items: [
+      { slug: 'speckit/preset', key: 'lib_preset', href: '/library/speckit/preset', icon: 'layers' },
+      { slug: 'speckit/extensions', key: 'lib_extensions', href: '/library/speckit/extensions', icon: 'layers' },
+    ],
+  },
+  { key: 'lib_g_release', items: [{ slug: 'versions', key: 'lib_versions', href: '/library/versions', icon: 'tag' }] },
+];
 
-/** Resolve the sidebar item, breadcrumb trail and back link for a pathname (shell.js DETAIL). */
-export function routeMeta(pathname: string, hash = ''): RouteMeta {
+export const SETTINGS_NAV: SubGroup[] = [
+  { key: null, items: [{ slug: 'health', key: 'set_health', href: '/settings/health', icon: 'activity' }] },
+  {
+    key: 'set_g_setup',
+    items: [
+      { slug: 'ai-tools', key: 'set_ai_tools', href: '/settings/ai-tools', icon: 'plug' },
+      { slug: 'machines', key: 'set_machines', href: '/settings/machines', icon: 'laptop' },
+      { slug: 'onboarding', key: 'set_onboarding', href: '/settings/onboarding', icon: 'flag' },
+    ],
+  },
+  {
+    key: 'set_g_prefs',
+    items: [
+      { slug: 'display', key: 'set_display', href: '/settings/display', icon: 'monitor' },
+      { slug: 'privacy', key: 'set_privacy', href: '/settings/privacy', icon: 'shield' },
+    ],
+  },
+  {
+    key: 'set_g_system',
+    items: [
+      { slug: 'system', key: 'set_system', href: '/settings/system', icon: 'file' },
+      { slug: 'about', key: 'set_about', href: '/settings/about', icon: 'info' },
+    ],
+  },
+];
+
+export type Crumb = [labelKey: V4Key, href: string];
+
+export type RouteMeta = {
+  /** Sidebar item id highlighted for this route, or '' for pages that have no sidebar item. */
+  parent: string;
+  trail: Crumb[];
+  title: string;
+  titleIsKey: boolean;
+  redactTitle?: boolean;
+  /** "← Back to …" link of detail pages. */
+  back?: [labelKey: V4Key, href: string];
+};
+
+/** Sidebar item, breadcrumb trail and title for a pathname. */
+export function routeMeta(pathname: string): RouteMeta {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const [first, second, third] = parts;
-  if (!first) return { active: 'overview', parent: 'overview', trail: [], title: 'overview', titleIsKey: true };
-  if (first === 'sessions' && second) {
-    return {
-      active: 'session',
-      parent: 'sessions',
-      trail: [['sessions', '/sessions']],
-      title: second,
-      titleIsKey: false,
-      back: ['back_sessions', '/sessions'],
-    };
+  if (!first) return { parent: 'overview', trail: [], title: 'nav_overview', titleIsKey: true };
+  if (first === 'sessions') {
+    return second
+      ? { parent: 'sessions', trail: [['nav_sessions', '/sessions']], title: second, titleIsKey: false, back: ['back_to_sessions', '/sessions'] }
+      : { parent: 'sessions', trail: [], title: 'nav_sessions', titleIsKey: true };
   }
-  if (first === 'workspaces' && second) {
-    return {
-      active: 'repo',
-      parent: 'workspaces',
-      trail: [['workspaces', '/workspaces']],
-      title: second,
-      titleIsKey: false,
-      back: ['back_ws', '/workspaces'],
-      redactTitle: true,
-    };
+  if (first === 'workspaces') {
+    return second
+      ? { parent: 'workspaces', trail: [['nav_workspaces', '/workspaces']], title: second, titleIsKey: false, redactTitle: true }
+      : { parent: 'workspaces', trail: [], title: 'nav_workspaces', titleIsKey: true };
   }
-  if (first === 'workspaces' && hash === '#drift')
-    return { active: 'workspaces', parent: 'workspaces', trail: [['workspaces', '/workspaces']], title: 'drift', titleIsKey: true };
-  if (first === 'library' && second === 'rules' && third) {
-    return {
-      active: 'rule',
-      parent: 'library',
-      trail: [
-        ['g_registry', '/library'],
-        ['library', '/library'],
-      ],
-      title: third,
-      titleIsKey: false,
-      back: ['back_lib', '/library'],
-    };
+  if (first === 'library') {
+    const trail: Crumb[] = [['nav_library', '/library/rules']];
+    if ((second === 'rules' || second === 'skills') && third) {
+      return {
+        parent: 'library',
+        trail: [...trail, second === 'rules' ? ['lib_rules', '/library/rules'] : ['lib_skills', '/library/skills']],
+        title: third,
+        titleIsKey: false,
+        back: second === 'rules' ? ['back_to_rules', '/library/rules'] : ['back_to_skills', '/library/skills'],
+      };
+    }
+    const slug = second === 'speckit' && third ? `speckit/${third}` : second;
+    const item = LIBRARY_NAV.flatMap((g) => g.items).find((i) => i.slug === slug);
+    return { parent: 'library', trail, title: item?.key ?? 'lib_rules', titleIsKey: true };
   }
-  if (first === 'library' && second === 'skills' && third) {
-    return {
-      active: 'skill',
-      parent: 'library',
-      trail: [
-        ['g_registry', '/library'],
-        ['library', '/library#skills'],
-      ],
-      title: third,
-      titleIsKey: false,
-      back: ['back_lib', '/library#skills'],
-    };
+  if (first === 'settings') {
+    const item = SETTINGS_NAV.flatMap((g) => g.items).find((i) => i.slug === second);
+    return { parent: 'settings', trail: [['nav_settings', '/settings/health']], title: item?.key ?? 'set_health', titleIsKey: true };
   }
-  return { active: first, parent: first, trail: [], title: first, titleIsKey: true };
+  if (first === 'search') return { parent: '', trail: [], title: 'page_search', titleIsKey: true };
+  if (first === 'console') return { parent: '', trail: [], title: 'page_console', titleIsKey: true };
+  if (first === 'states') return { parent: '', trail: [], title: 'page_states', titleIsKey: true };
+  return { parent: '', trail: [], title: first, titleIsKey: false };
 }

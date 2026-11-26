@@ -23,11 +23,11 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
     <div data-page="speckit" className="mx-auto max-w-[1440px] space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Spec Kit</h1>
+          <h1 className="text-xl font-semibold">Preset</h1>
           <p className="text-[13px] text-muted-foreground">
             Spec-driven development status across workspaces. Spec Kit owns its files; ACC installs, tracks versions and shows progress. See also{' '}
-            <Link href="/workflow" className="text-primary hover:underline">
-              Workflow
+            <Link href="/sessions" className="text-primary hover:underline">
+              Sessions
             </Link>
             .
           </p>
@@ -277,10 +277,7 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
                     <R>{spec.workspace}</R>
                   </td>
                   <td className="td">
-                    <Link
-                      href={`/workflow?ws=${encodeURIComponent(spec.workspace)}&spec=${encodeURIComponent(spec.name)}`}
-                      className="mono text-xs text-primary hover:underline"
-                    >
+                    <Link href={`/workspaces/${encodeURIComponent(spec.workspace)}?tab=speckit`} className="mono text-xs text-primary hover:underline">
                       specs/{spec.name}
                     </Link>
                   </td>

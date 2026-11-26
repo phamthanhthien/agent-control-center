@@ -40,7 +40,6 @@ async function run(id: string, kind: 'sync' | 'restore'): Promise<ActionResult> 
     revalidatePath('/');
     revalidatePath('/workspaces');
     revalidatePath(`/workspaces/${workspaceId}`);
-    revalidatePath('/activity');
     const drifted = result.files.filter((file) => file.status === 'drift').length;
     return {
       ok: true,
@@ -79,8 +78,8 @@ export async function toggleTarget(id: string, enabled: boolean): Promise<Action
     assertLocalHost((await headers()).get('host'));
     assertWorkspaceId(id);
     setTargetEnabled(process.cwd(), id, enabled);
-    revalidatePath('/agents');
-    revalidatePath('/targets');
+    revalidatePath('/library/agents');
+    revalidatePath('/settings/ai-tools');
     return { ok: true, message: `${enabled ? 'Enabled' : 'Disabled'} ${id} in acc.config.yaml.` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not update the target' };
@@ -101,7 +100,7 @@ export async function runInit(): Promise<ActionResult> {
   try {
     assertLocalHost((await headers()).get('host'));
     const machine = initAcc(process.cwd());
-    revalidatePath('/machines');
+    revalidatePath('/settings/machines');
     return { ok: true, message: `Initialized machine ${machine.machineId} (${machine.platform}).` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'init failed' };
@@ -154,7 +153,7 @@ export interface DoctorResult extends ActionResult {
 export async function runDoctor(): Promise<DoctorResult> {
   try {
     assertLocalHost((await headers()).get('host'));
-    const health = readHealth();
+    const health = await readHealth();
     revalidatePath('/settings/health');
     return { ok: health.counts.fail === 0, message: `${health.counts.ok} ok, ${health.counts.warn} warnings, ${health.counts.fail} failed.`, health };
   } catch (error) {
