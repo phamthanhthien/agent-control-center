@@ -98,14 +98,17 @@ export const S: Dict = {
   's.hh.scope.ws': { en: 'repo', vi: 'repo' },
   's.hh.scope.user': { en: 'user', vi: 'user' },
   'hint.d.sub': {
-    en: 'What the agent did in this chat: tools, files and time. No prompt text, no agent text and no code diffs are stored.',
-    vi: 'AI đã làm gì trong chat này: tool, file và thời gian. Không lưu prompt, lời của agent hay diff code.',
+    en: 'What the agent did in this chat: prompts, replies, tools, files and time. Content stays on this machine for 30 days.',
+    vi: 'AI đã làm gì trong chat này: prompt, câu trả lời, tool, file và thời gian. Nội dung chỉ nằm trên máy này, giữ 30 ngày.',
   },
   'hint.d.comp': {
     en: 'Did the agent get your rules, and did it touch files ACC protects?',
     vi: 'Agent có nhận rules của mình không, và có đụng vào file ACC bảo vệ không?',
   },
-  'hint.d.tl': { en: 'Grouped by turn. File edits show only +added −removed line counts.', vi: 'Nhóm theo lượt. File sửa chỉ hiện số dòng +thêm −xoá.' },
+  'hint.d.tl': {
+    en: 'Grouped by turn: the prompt, each tool call with its input and output, file changes as diffs, then the reply.',
+    vi: 'Nhóm theo lượt: prompt, từng tool call kèm đầu vào/kết quả, thay đổi file dạng diff, rồi câu trả lời.',
+  },
   'hint.d.files': { en: 'Paths are relative to the repo root.', vi: 'Đường dẫn tính từ thư mục gốc của repo.' },
   'd.sample': { en: 'Example session (mockup only)', vi: 'Phiên ví dụ (chỉ trong mockup)' },
   'd.s1': { en: 'Cursor · locked file edited', vi: 'Cursor · sửa file bị khoá' },
