@@ -58,10 +58,13 @@ export function renderKiroMcp(servers: McpServer[]): OutputFile[] {
  * agent registers these files and runs them in-process, but only in a trusted workspace
  * (`hooks.v2.executionDisabledUntrustedWorkspace` in the IDE log otherwise). `SubagentStop` is not a trigger there
  * ("Hook trigger is not a recognized name"), so it is not registered.
- * Not registered: PreToolUse, UserPromptSubmit, PreTaskExec (they can block).
+ * Not registered: PreToolUse, PreTaskExec (they can block). UserPromptSubmit is registered for session content; the hook
+ * prints nothing and always exits 0, so it never blocks and never adds to the agent context.
  */
 const KIRO_EVENTS: (HooksCapability['events'][number] & { name: string; matcher?: string })[] = [
   { canonical: 'session.start', native: 'SessionStart', name: 'acc-session-start' },
+  // Session content: the prompt. The hook prints nothing, because UserPromptSubmit stdout enters the agent context.
+  { canonical: 'turn.start', native: 'UserPromptSubmit', name: 'acc-prompt' },
   { canonical: 'turn.stop', native: 'Stop', name: 'acc-stop' },
   // `*` states "every tool" explicitly; without it the IDE logs a warning per load.
   { canonical: 'tool.call', native: 'PostToolUse', name: 'acc-post-tool', matcher: '*' },
@@ -76,10 +79,12 @@ const KIRO_EVENTS: (HooksCapability['events'][number] & { name: string; matcher?
 /**
  * kiro-cli 2.x keeps hooks in the agent config: `"hooks": { "<camelCase>": [{ "matcher"?, "command" }] }`.
  * Payload on 2.27.1: `cwd`, `hook_event_name`, `session_id`; tool events add `tool_name`, `tool_input`
- * (`tool_response` after the call); `stop` adds `assistant_response`. Only these three are registered.
+ * (`tool_response` after the call); `userPromptSubmit` adds `prompt`; `stop` adds `assistant_response`. Only these four
+ * are registered.
  */
 const KIRO_CLI_EVENTS: (HooksCapability['events'][number] & { cliName: string })[] = [
   { canonical: 'session.start', native: 'agentSpawn', cliName: 'agentSpawn' },
+  { canonical: 'turn.start', native: 'userPromptSubmit', cliName: 'userPromptSubmit' },
   { canonical: 'tool.call', native: 'postToolUse', cliName: 'postToolUse' },
   { canonical: 'turn.stop', native: 'stop', cliName: 'stop' },
 ];

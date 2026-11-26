@@ -8,7 +8,18 @@ const telemetry = { node: 'node', shim: SHIM };
 const resync: HookPolicy[] = [{ event: 'sessionStart', command: 'node "/opt/acc/resync.js" kiro "/opt/acc/acc.js"' }];
 const run = (native: string) => `node "${SHIM}" kiro ${native}`;
 
-const TRIGGERS = ['SessionStart', 'Stop', 'PostToolUse', 'PostFileCreate', 'PostFileSave', 'PostFileDelete', 'PostTaskExec', 'PreCompact', 'SessionEnd'];
+const TRIGGERS = [
+  'SessionStart',
+  'UserPromptSubmit',
+  'Stop',
+  'PostToolUse',
+  'PostFileCreate',
+  'PostFileSave',
+  'PostFileDelete',
+  'PostTaskExec',
+  'PreCompact',
+  'SessionEnd',
+];
 
 interface Entry {
   name: string;
@@ -115,7 +126,7 @@ describe('kiro-cli 2.x agent config', () => {
     };
     expect(created).toMatchObject({ name: 'acc', tools: ['*'], includeMcpJson: true });
     expect(created.resources).toEqual(expect.arrayContaining(['file://.kiro/steering/**/*.md', 'skill://.kiro/skills/*/SKILL.md']));
-    expect(Object.keys(created.hooks).sort()).toEqual(['agentSpawn', 'postToolUse', 'stop']);
+    expect(Object.keys(created.hooks).sort()).toEqual(['agentSpawn', 'postToolUse', 'stop', 'userPromptSubmit']);
     expect(created.hooks.postToolUse).toEqual([{ command: run2('postToolUse') }]);
     expect(created.hooks.agentSpawn).toEqual([{ command: run2('agentSpawn') }, { command: resync[0]!.command }]);
   });

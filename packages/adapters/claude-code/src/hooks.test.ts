@@ -14,6 +14,7 @@ const EVENTS = [
   'PostToolUseFailure',
   'SubagentStart',
   'SubagentStop',
+  'UserPromptSubmit',
   'Stop',
   'StopFailure',
   'PreCompact',
@@ -65,7 +66,8 @@ describe('claude code merge keeps what the user wrote', () => {
     const merged = materialize(user, file!);
     const map = hooksOf(merged);
     expect((JSON.parse(merged) as { permissions: unknown }).permissions).toEqual({ allow: ['Bash(ls)'] });
-    expect(map.UserPromptSubmit).toEqual([{ hooks: [mine] }]);
+    expect(map.UserPromptSubmit![0]).toEqual({ hooks: [mine] });
+    expect(map.UserPromptSubmit!.filter(acc)).toHaveLength(1);
     expect(map.SessionStart![0]).toEqual({ hooks: [mine] });
     expect(map.SessionStart!.filter(acc)).toHaveLength(2);
     expect(map.Stop!.filter(acc)).toHaveLength(1);

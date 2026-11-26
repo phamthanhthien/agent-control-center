@@ -65,6 +65,8 @@ const CLAUDE_EVENTS: HooksCapability['events'] = [
   { canonical: 'tool.failed', native: 'PostToolUseFailure', matcher: '*', async: true },
   { canonical: 'subagent.start', native: 'SubagentStart', async: true },
   { canonical: 'subagent.stop', native: 'SubagentStop' },
+  // Session content. Async: Claude never waits for it, and it prints nothing (stdout would enter the context).
+  { canonical: 'turn.start', native: 'UserPromptSubmit', async: true },
   { canonical: 'turn.stop', native: 'Stop' },
   { canonical: 'turn.error', native: 'StopFailure' },
   { canonical: 'context.compact', native: 'PreCompact' },

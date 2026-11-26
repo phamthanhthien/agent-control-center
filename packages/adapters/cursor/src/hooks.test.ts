@@ -29,6 +29,10 @@ describe('hook files match the documented formats', () => {
       'subagentStop',
       'preCompact',
       'stop',
+      'beforeSubmitPrompt',
+      'afterAgentResponse',
+      'afterAgentThought',
+      'afterShellExecution',
     ];
     expect(file).toEqual({ version: 1, hooks: Object.fromEntries(events.map((event) => [event, [{ command: run('cursor', event), timeout: 5 }]])) });
   });
@@ -47,6 +51,7 @@ describe('hook files match the documented formats', () => {
       version: 'v1',
       hooks: [
         entry('acc-session-start', 'SessionStart'),
+        entry('acc-prompt', 'UserPromptSubmit'),
         entry('acc-stop', 'Stop'),
         entry('acc-post-tool', 'PostToolUse', '*'),
         entry('acc-file-create', 'PostFileCreate'),
@@ -86,6 +91,7 @@ describe('hook files match the documented formats', () => {
         PostToolUseFailure: group(exec('PostToolUseFailure', { async: true }), '*'),
         SubagentStart: group(exec('SubagentStart', { async: true })),
         SubagentStop: group(exec('SubagentStop')),
+        UserPromptSubmit: group(exec('UserPromptSubmit', { async: true })),
         Stop: group(exec('Stop')),
         StopFailure: group(exec('StopFailure')),
         PreCompact: group(exec('PreCompact')),
@@ -103,7 +109,7 @@ describe('hook files match the documented formats', () => {
     expect(JSON.parse(materialize('', local!))).toEqual({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: resync[0]!.command }] }] } });
   });
 
-  it('Codex: same shape as Claude, string commands, PostToolUse async, seven events', () => {
+  it('Codex: same shape as Claude, string commands, PostToolUse async, eight events', () => {
     const hook = (native: string, extra: Record<string, unknown> = {}) => [
       { hooks: [{ type: 'command', command: run('codex', native), timeout: 5, ...extra }] },
     ];
@@ -115,13 +121,14 @@ describe('hook files match the documented formats', () => {
         PostToolUse: hook('PostToolUse', { async: true }),
         SubagentStart: hook('SubagentStart'),
         SubagentStop: hook('SubagentStop'),
+        UserPromptSubmit: hook('UserPromptSubmit'),
         Stop: hook('Stop'),
         PreCompact: hook('PreCompact'),
       },
     });
   });
 
-  it('never registers the hooks that can block an agent or carry prompts', () => {
+  it('never registers the hooks that can block an agent, except the prompt hooks for session content', () => {
     const text = [
       JSON.stringify(render(renderCursorHooks([], { telemetry }))),
       JSON.stringify(JSON.parse(materialize('', renderKiroHooks([], { telemetry })[0]!))),
@@ -134,9 +141,7 @@ describe('hook files match the documented formats', () => {
       'beforeShellExecution',
       'beforeMCPExecution',
       'beforeReadFile',
-      'beforeSubmitPrompt',
-      'UserPromptSubmit',
-      'afterAgentResponse',
+      'subagentStart"',
       'PermissionRequest',
       'PostModelRequest',
       'PreTaskExec',
@@ -173,7 +178,7 @@ describe('merge keeps what the user wrote', () => {
     expect(twice).toBe(once);
     const hooks = (JSON.parse(once) as { hooks: Record<string, { command: string }[]> }).hooks;
     expect(hooks.sessionStart?.map((entry) => entry.command)).toEqual(['./hooks/mine.sh', resync[0]!.command, run('cursor', 'sessionStart')]);
-    expect(hooks.beforeSubmitPrompt).toEqual([{ command: './hooks/prompt.sh' }]);
+    expect(hooks.beforeSubmitPrompt).toEqual([{ command: './hooks/prompt.sh' }, { command: run('cursor', 'beforeSubmitPrompt'), timeout: 5 }]);
     expect(hooks.preToolUse).toEqual([{ command: './hooks/allow.sh', matcher: 'Shell' }]);
   });
 

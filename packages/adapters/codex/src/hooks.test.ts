@@ -8,7 +8,7 @@ const telemetry = { node: 'node', shim: SHIM };
 const resync: HookPolicy[] = [{ event: 'sessionStart', command: 'node "/opt/acc/resync.js" codex "/opt/acc/acc.js"' }];
 const run = (native: string) => `node "${SHIM}" codex ${native}`;
 
-const EVENTS = ['SessionStart', 'SessionEnd', 'PostToolUse', 'SubagentStart', 'SubagentStop', 'Stop', 'PreCompact'];
+const EVENTS = ['SessionStart', 'SessionEnd', 'PostToolUse', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit', 'Stop', 'PreCompact'];
 
 type Group = { matcher?: string; hooks: { type: string; command: string; timeout?: number; async?: boolean }[] };
 const hooksOf = (text: string): Record<string, Group[]> => (JSON.parse(text) as { hooks: Record<string, Group[]> }).hooks;

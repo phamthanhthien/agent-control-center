@@ -52,6 +52,7 @@ const CODEX_EVENTS: HooksCapability['events'] = [
   { canonical: 'tool.call', native: 'PostToolUse', async: true },
   { canonical: 'subagent.start', native: 'SubagentStart' },
   { canonical: 'subagent.stop', native: 'SubagentStop' },
+  { canonical: 'turn.start', native: 'UserPromptSubmit' },
   { canonical: 'turn.stop', native: 'Stop' },
   { canonical: 'context.compact', native: 'PreCompact' },
 ];

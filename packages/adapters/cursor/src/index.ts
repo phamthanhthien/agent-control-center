@@ -52,7 +52,10 @@ export function renderCursorMcp(servers: McpServer[]): OutputFile[] {
   return [{ path: '.cursor/mcp.json', scope: 'workspace', targetId: adapterId, format: 'json-merge', mergeKey: 'mcpServers', content: JSON.stringify(patch) }];
 }
 
-/** Cursor hook events ACC registers. No permission hooks: a bad answer from those would block the agent. */
+/**
+ * Cursor hook events ACC registers. No permission hooks except `beforeSubmitPrompt` (needed for the prompt text): it
+ * always exits 0 and prints exactly `{"continue":true}`, so a bad answer cannot block the prompt.
+ */
 const CURSOR_EVENTS: HooksCapability['events'] = [
   { canonical: 'resync', native: 'sessionStart' },
   { canonical: 'session.start', native: 'sessionStart' },
@@ -64,6 +67,11 @@ const CURSOR_EVENTS: HooksCapability['events'] = [
   { canonical: 'subagent.stop', native: 'subagentStop' },
   { canonical: 'context.compact', native: 'preCompact' },
   { canonical: 'turn.stop', native: 'stop' },
+  // Session content. `beforeSubmitPrompt` can block a prompt, so the hook always prints `{"continue":true}`.
+  { canonical: 'turn.start', native: 'beforeSubmitPrompt' },
+  { canonical: 'agent.reply', native: 'afterAgentResponse' },
+  { canonical: 'agent.thought', native: 'afterAgentThought' },
+  { canonical: 'shell.exec', native: 'afterShellExecution' },
 ];
 
 export const cursorHooks: HooksCapability = {
