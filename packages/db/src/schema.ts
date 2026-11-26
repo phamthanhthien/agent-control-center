@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const workspaces = sqliteTable('workspaces', {
@@ -160,4 +161,45 @@ export const specFeatures = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.featureId] })]
+);
+
+// ---- Rule and skill switches. "Inherit" is the absence of a row; history is append-only.
+
+export const artifactSwitches = sqliteTable(
+  'artifact_switches',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    /** rule | skill */
+    kind: text('kind').notNull(),
+    artifactId: text('artifact_id').notNull(),
+    /** NULL is the global switch. SQLite treats NULLs as distinct, so the global row has its own partial unique index. */
+    workspaceId: text('workspace_id'),
+    /** on | off */
+    state: text('state').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('artifact_switches_workspace').on(table.kind, table.artifactId, table.workspaceId),
+    uniqueIndex('artifact_switches_global')
+      .on(table.kind, table.artifactId)
+      .where(sql`${table.workspaceId} IS NULL`),
+  ]
+);
+
+export const artifactSwitchChanges = sqliteTable(
+  'artifact_switch_changes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    kind: text('kind').notNull(),
+    artifactId: text('artifact_id').notNull(),
+    workspaceId: text('workspace_id'),
+    /** on | off | inherit */
+    fromState: text('from_state').notNull(),
+    toState: text('to_state').notNull(),
+    /** cli | api */
+    source: text('source').notNull(),
+    machineId: text('machine_id').notNull(),
+    at: text('at').notNull(),
+  },
+  (table) => [index('artifact_switch_changes_at').on(table.at)]
 );

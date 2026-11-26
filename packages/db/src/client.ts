@@ -127,6 +127,28 @@ CREATE TABLE IF NOT EXISTS hook_health (
   last_problem text,
   PRIMARY KEY (target_id, workspace_id, native)
 );
+CREATE TABLE IF NOT EXISTS artifact_switches (
+  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('rule', 'skill')),
+  artifact_id text NOT NULL,
+  workspace_id text,
+  state text NOT NULL CHECK (state IN ('on', 'off')),
+  updated_at text NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS artifact_switches_workspace ON artifact_switches (kind, artifact_id, workspace_id);
+CREATE UNIQUE INDEX IF NOT EXISTS artifact_switches_global ON artifact_switches (kind, artifact_id) WHERE workspace_id IS NULL;
+CREATE TABLE IF NOT EXISTS artifact_switch_changes (
+  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  kind text NOT NULL,
+  artifact_id text NOT NULL,
+  workspace_id text,
+  from_state text NOT NULL,
+  to_state text NOT NULL,
+  source text NOT NULL,
+  machine_id text NOT NULL,
+  at text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS artifact_switch_changes_at ON artifact_switch_changes (at);
 CREATE TABLE IF NOT EXISTS spec_features (
   workspace_id text NOT NULL,
   feature_id text NOT NULL,
