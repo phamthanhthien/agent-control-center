@@ -2,7 +2,7 @@
   "name": "@acc/adapters-claude-code",
   "version": "0.0.0",
   "private": true,
-  "description": "Claude Code target adapter — stub",
+  "description": "Claude Code target adapter \u2014 stub",
   "type": "module",
   "exports": {
     ".": {
@@ -28,6 +28,7 @@
     "@types/node": "catalog:"
   },
   "dependencies": {
-    "@acc/core": "workspace:*"
+    "@acc/core": "workspace:*",
+    "@acc/hooks-runtime": "workspace:*"
   }
 }

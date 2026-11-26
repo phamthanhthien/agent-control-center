@@ -2,7 +2,7 @@
   "name": "@acc/adapters-codex",
   "version": "0.0.0",
   "private": true,
-  "description": "Codex target adapter — stub",
+  "description": "Codex target adapter \u2014 stub",
   "type": "module",
   "exports": {
     ".": {
@@ -28,6 +28,7 @@
     "@types/node": "catalog:"
   },
   "dependencies": {
-    "@acc/core": "workspace:*"
+    "@acc/core": "workspace:*",
+    "@acc/hooks-runtime": "workspace:*"
   }
 }

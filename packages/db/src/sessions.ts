@@ -1,0 +1,115 @@
+import { and, asc, desc, eq, gte, ne, or, sql, type SQL } from 'drizzle-orm';
+import type { InferSelectModel } from 'drizzle-orm';
+import type { AccDatabase } from './client.js';
+import { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls } from './schema.js';
+
+export type AgentSessionRow = InferSelectModel<typeof agentSessions>;
+export type AgentEventRow = InferSelectModel<typeof agentEvents>;
+export type AgentSessionFileRow = InferSelectModel<typeof agentSessionFiles>;
+export type McpCallRow = InferSelectModel<typeof mcpCalls>;
+export type HookHealthRow = InferSelectModel<typeof hookHealth>;
+
+export interface SessionFilter {
+  workspaceId?: string;
+  targetId?: string;
+  status?: string;
+  /** ISO string or Date. Sessions with activity at or after this moment. */
+  since?: string | Date;
+  /** Only sessions that never got rules (rules_source = 'none'). */
+  noRules?: boolean;
+  /** Only sessions that edited a locked file. */
+  locked?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+function iso(value: string | Date): string {
+  return typeof value === 'string' ? value : value.toISOString();
+}
+
+export async function listSessions(db: AccDatabase, filter: SessionFilter = {}): Promise<AgentSessionRow[]> {
+  const where: SQL[] = [];
+  if (filter.workspaceId) where.push(eq(agentSessions.workspaceId, filter.workspaceId));
+  if (filter.targetId) where.push(eq(agentSessions.targetId, filter.targetId));
+  if (filter.status) where.push(eq(agentSessions.status, filter.status));
+  if (filter.since) where.push(gte(agentSessions.lastEventAt, iso(filter.since)));
+  if (filter.noRules) where.push(eq(agentSessions.rulesSource, 'none'));
+  if (filter.locked) where.push(sql`${agentSessions.lockedEdits} > 0`);
+  return db
+    .select()
+    .from(agentSessions)
+    .where(where.length > 0 ? and(...where) : undefined)
+    .orderBy(desc(agentSessions.startedAt))
+    .limit(filter.limit ?? 200)
+    .offset(filter.offset ?? 0);
+}
+
+export async function getSession(db: AccDatabase, id: string): Promise<AgentSessionRow | null> {
+  const rows = await db.select().from(agentSessions).where(eq(agentSessions.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+/** Events of one session in order. Derived events (rules.fetched, policy.*) are included. */
+export async function listSessionEvents(db: AccDatabase, sessionId: string, options: { limit?: number } = {}): Promise<AgentEventRow[]> {
+  return db
+    .select()
+    .from(agentEvents)
+    .where(eq(agentEvents.sessionId, sessionId))
+    .orderBy(asc(agentEvents.seq))
+    .limit(options.limit ?? 5000);
+}
+
+export async function listSessionFiles(db: AccDatabase, sessionId: string): Promise<AgentSessionFileRow[]> {
+  return db.select().from(agentSessionFiles).where(eq(agentSessionFiles.sessionId, sessionId)).orderBy(asc(agentSessionFiles.firstAt));
+}
+
+export async function listMcpCalls(
+  db: AccDatabase,
+  filter: { sessionId?: string; workspaceId?: string; since?: string | Date; limit?: number } = {}
+): Promise<McpCallRow[]> {
+  const where: SQL[] = [];
+  if (filter.sessionId) where.push(eq(mcpCalls.sessionId, filter.sessionId));
+  if (filter.workspaceId) where.push(eq(mcpCalls.workspaceId, filter.workspaceId));
+  if (filter.since) where.push(gte(mcpCalls.ts, iso(filter.since)));
+  return db
+    .select()
+    .from(mcpCalls)
+    .where(where.length > 0 ? and(...where) : undefined)
+    .orderBy(desc(mcpCalls.ts))
+    .limit(filter.limit ?? 500);
+}
+
+export async function listHookHealth(db: AccDatabase): Promise<HookHealthRow[]> {
+  return db
+    .select()
+    .from(hookHealth)
+    .where(ne(hookHealth.native, '(unregistered)'))
+    .orderBy(asc(hookHealth.targetId), asc(hookHealth.workspaceId), asc(hookHealth.native));
+}
+
+export interface SessionKpis {
+  sessions: number;
+  withRules: number;
+  lockedEdits: number;
+  toolFailures: number;
+}
+
+/** Numbers for the KPI strip of the Agent sessions page. */
+export async function sessionKpis(db: AccDatabase, since: string | Date): Promise<SessionKpis> {
+  const rows = await db
+    .select({
+      sessions: sql<number>`count(*)`,
+      withRules: sql<number>`coalesce(sum(case when ${agentSessions.rulesSource} != 'none' then 1 else 0 end), 0)`,
+      lockedEdits: sql<number>`coalesce(sum(case when ${agentSessions.lockedEdits} > 0 then 1 else 0 end), 0)`,
+      toolFailures: sql<number>`coalesce(sum(${agentSessions.toolFailures}), 0)`,
+    })
+    .from(agentSessions)
+    .where(or(gte(agentSessions.startedAt, iso(since)), gte(agentSessions.lastEventAt, iso(since))));
+  const row = rows[0];
+  return {
+    sessions: Number(row?.sessions ?? 0),
+    withRules: Number(row?.withRules ?? 0),
+    lockedEdits: Number(row?.lockedEdits ?? 0),
+    toolFailures: Number(row?.toolFailures ?? 0),
+  };
+}

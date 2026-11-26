@@ -22,7 +22,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "@acc/core": "workspace:*"
   },
   "devDependencies": {
     "@acc/config": "workspace:*",

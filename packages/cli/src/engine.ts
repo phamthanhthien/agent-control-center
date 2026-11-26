@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   classifyDisk,
   contentHash,
+  hooksFileEntryCount,
   loadConfig,
   loadHooks,
   loadMcpServers,
@@ -19,7 +20,8 @@ import {
   type OutputFile,
 } from '@acc/core';
 import { driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
-import { hookCommand } from '@acc/hooks-runtime';
+import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
+import { hookNode, readTelemetryConfig } from './telemetry.js';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
 import { renderCodex, renderCodexHooks, renderCodexMcp, renderCodexSkills } from '@acc/adapters-codex';
@@ -34,6 +36,8 @@ export interface MachineInfo {
   platform: string;
   hostname: string;
   accPath: string;
+  /** Optional settings kept as the user wrote them (spec-phase1 §8.3). */
+  telemetry?: Record<string, unknown>;
 }
 
 const BUILTIN: Record<string, (rules: ReturnType<typeof rulesForMode>, version: string) => OutputFile[]> = {
@@ -48,11 +52,11 @@ export function accHome(): string {
   return process.env.ACC_HOME ?? path.join(homedir(), '.acc');
 }
 
-export function detectMachine(accPath: string, existingId?: string): MachineInfo {
+export function detectMachine(accPath: string, existingId?: string, telemetry?: Record<string, unknown>): MachineInfo {
   const host = hostname();
   const os = platform();
   const machineId = existingId ?? createHash('sha256').update(`${host}\n${os}\n${homedir()}`).digest('hex').slice(0, 12);
-  return { machineId, memberId: 'me', platform: os, hostname: host, accPath };
+  return { machineId, memberId: 'me', platform: os, hostname: host, accPath, ...(telemetry ? { telemetry } : {}) };
 }
 
 export function readMachine(): MachineInfo | null {
@@ -66,6 +70,7 @@ export function readMachine(): MachineInfo | null {
     platform: raw.platform ?? platform(),
     hostname: raw.hostname ?? hostname(),
     accPath: raw.accPath,
+    ...(raw.telemetry && typeof raw.telemetry === 'object' ? { telemetry: raw.telemetry as Record<string, unknown> } : {}),
   };
 }
 
@@ -78,7 +83,7 @@ export function writeMachine(info: MachineInfo): void {
 export function initAcc(start: string): MachineInfo {
   const root = findAccRoot(start);
   const current = readMachine();
-  const info = detectMachine(root, current?.machineId);
+  const info = detectMachine(root, current?.machineId, current?.telemetry);
   writeMachine(info);
   const db = openDatabase(path.join(accHome(), 'acc.db'));
   db.$sqlite.close();
@@ -95,7 +100,18 @@ export function findAccRoot(start: string): string {
   }
 }
 
-function isTracked(repo: string, relativePath: string): boolean {
+/** Find the registry from a repo folder; repos outside the ACC checkout fall back to the path saved by `acc init`. */
+export function resolveAccRoot(start: string): string {
+  try {
+    return findAccRoot(start);
+  } catch (error) {
+    const known = readMachine()?.accPath;
+    if (known && existsSync(path.join(known, 'acc.config.yaml'))) return known;
+    throw error;
+  }
+}
+
+export function isTracked(repo: string, relativePath: string): boolean {
   try {
     const output = execFileSync('git', ['ls-files', '--', relativePath], { cwd: repo, encoding: 'utf8' });
     return output.trim().length > 0;
@@ -104,7 +120,7 @@ function isTracked(repo: string, relativePath: string): boolean {
   }
 }
 
-function writeAtomic(file: string, content: string): void {
+export function writeAtomic(file: string, content: string): void {
   mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.acc-tmp`;
   writeFileSync(temporary, content);
@@ -137,9 +153,16 @@ export function destinationFor(file: OutputFile, repo: string, home = homedir())
   return path.join(home, ...parts);
 }
 
+/** Make sure the hot-path shim exists at its fixed location and return its path. */
+function installShimOnce(): string {
+  const file = shimPath(accHome());
+  if (!existsSync(file)) installShim(accHome());
+  return file;
+}
+
 export async function syncRepo(repoInput: string, options: { dryRun?: boolean; accRoot?: string; delivery?: 'local' | 'commit' } = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
-  const accRoot = options.accRoot ?? findAccRoot(repo);
+  const accRoot = options.accRoot ?? resolveAccRoot(repo);
   const config = loadConfig(path.join(accRoot, 'acc.config.yaml'));
   const registry = loadRegistry(accRoot);
   const mode = config.defaults.contentMode;
@@ -149,6 +172,8 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const hooks = loadHooks(accRoot);
   const enabled = config.targets.filter((target) => target.enabled);
   const files: OutputFile[] = [];
+  // Telemetry hooks follow the machine switch: `acc hooks install` / `acc telemetry on` turn it on.
+  const telemetry = readTelemetryConfig().enabled ? { node: hookNode(), shim: installShimOnce() } : undefined;
   for (const target of enabled) {
     const builtin = target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id;
     const targetHooks = hooks.map((hook) => (hook.event === 'sessionStart' ? { ...hook, command: hookCommand(builtin) } : hook));
@@ -156,12 +181,12 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     if (!render) continue;
     const rendered = [
       ...render(selected, config.rulesVersion),
-      ...(builtin === 'cursor' ? [...renderCursorSkills(skills), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks)] : []),
-      ...(builtin === 'kiro' ? [...renderKiroSkills(skills), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks)] : []),
+      ...(builtin === 'cursor' ? [...renderCursorSkills(skills), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks, { telemetry })] : []),
+      ...(builtin === 'kiro' ? [...renderKiroSkills(skills), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry })] : []),
       ...(builtin === 'claude-code'
-        ? [...renderClaudeSkills(skills), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery)]
+        ? [...renderClaudeSkills(skills), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry })]
         : []),
-      ...(builtin === 'codex' ? [...renderCodexSkills(skills), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks)] : []),
+      ...(builtin === 'codex' ? [...renderCodexSkills(skills), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks, { telemetry })] : []),
     ];
     files.push(...rendered);
   }
@@ -306,5 +331,80 @@ export function doctor(start: string): string[] {
     lines.push(`fail ${error instanceof Error ? error.message : String(error)}`);
   }
   lines.push(readMachine() ? `ok machine ${readMachine()?.machineId}` : 'warn machine not initialized (acc init)');
+  lines.push(...doctorHooks());
+  return lines;
+}
+
+interface DoctorWorkspace {
+  id: string;
+  path: string;
+  delivery: string;
+}
+
+function doctorWorkspaces(): DoctorWorkspace[] {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return [];
+  try {
+    const db = openDatabase(file);
+    try {
+      return db.$sqlite.prepare('SELECT id, path, delivery FROM workspaces').all() as unknown as DoctorWorkspace[];
+    } finally {
+      db.$sqlite.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
+function accEntries(file: string, format: 'cursor-v1' | 'claude-settings'): number {
+  try {
+    return existsSync(file) ? hooksFileEntryCount(readFileSync(file, 'utf8'), format) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Hook checks of spec-phase1 §11: shim version, Cursor and Claude both firing, Cursor user scope only. */
+function doctorHooks(): string[] {
+  const lines: string[] = [];
+  const installed = shimPath(accHome());
+  if (!existsSync(installed)) {
+    lines.push('warn hook script not installed (acc hooks install)');
+  } else {
+    try {
+      const same = readFileSync(builtShimSource(), 'utf8') === readFileSync(installed, 'utf8');
+      lines.push(same ? 'ok hook script matches this CLI' : 'warn hook script is outdated (acc hooks install)');
+    } catch {
+      lines.push('warn hook script version could not be compared');
+    }
+  }
+  const home = homedir();
+  const userCursor = accEntries(path.join(home, '.cursor', 'hooks.json'), 'cursor-v1') > 0;
+  const userClaude = accEntries(path.join(home, '.claude', 'settings.json'), 'claude-settings') > 0;
+  const workspaces = doctorWorkspaces();
+  let duplicates = 0;
+  let userOnly = 0;
+  for (const workspace of workspaces) {
+    const projectCursor = accEntries(path.join(workspace.path, '.cursor', 'hooks.json'), 'cursor-v1') > 0;
+    const projectClaude = ['settings.json', 'settings.local.json'].some(
+      (name) => accEntries(path.join(workspace.path, '.claude', name), 'claude-settings') > 0
+    );
+    if ((projectCursor || userCursor) && (projectClaude || userClaude)) {
+      duplicates += 1;
+      lines.push(
+        `warn ${workspace.id}: ACC hooks are installed for Cursor and Claude Code, and Cursor also reads Claude hook files, so events and re-sync run twice (acc hooks uninstall ${workspace.id} --target claude-code)`
+      );
+    }
+    if (userCursor && !projectCursor) {
+      userOnly += 1;
+      lines.push(
+        `warn ${workspace.id}: Cursor hooks are only in ~/.cursor/hooks.json; Cursor CLI 2026.11.05 does not read user-level hooks (acc hooks install ${workspace.id} --target cursor)`
+      );
+    }
+  }
+  if (workspaces.length === 0 && userCursor)
+    lines.push('warn Cursor hooks are only in ~/.cursor/hooks.json; Cursor CLI 2026.11.05 does not read user-level hooks');
+  if (duplicates === 0) lines.push('ok no duplicate Cursor and Claude Code hooks');
+  if (userOnly === 0 && !(workspaces.length === 0 && userCursor)) lines.push('ok Cursor hooks are not user-scope only');
   return lines;
 }

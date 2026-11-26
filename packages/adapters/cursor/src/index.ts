@@ -1,4 +1,14 @@
-import { ruleAppliesTo, type CanonicalRule, type CanonicalSkill, type HookPolicy, type McpServer, type OutputFile } from '@acc/core';
+import {
+  ruleAppliesTo,
+  type CanonicalRule,
+  type CanonicalSkill,
+  type HookPolicy,
+  type HooksCapability,
+  type McpServer,
+  type OutputFile,
+  type TelemetryHookOptions,
+} from '@acc/core';
+import { normalizeCursor, shimCommand, stdoutFor } from '@acc/hooks-runtime';
 
 export const adapterId = 'cursor' as const;
 
@@ -41,8 +51,54 @@ export function renderCursorMcp(servers: McpServer[]): OutputFile[] {
   return [{ path: '.cursor/mcp.json', scope: 'workspace', targetId: adapterId, format: 'json-merge', mergeKey: 'mcpServers', content: JSON.stringify(patch) }];
 }
 
-export function renderCursorHooks(hooks: HookPolicy[]): OutputFile[] {
-  const grouped: Record<string, { command: string }[]> = {};
+/** Cursor hook events ACC registers. No permission hooks: a bad answer from those would block the agent. */
+const CURSOR_EVENTS: HooksCapability['events'] = [
+  { canonical: 'resync', native: 'sessionStart' },
+  { canonical: 'session.start', native: 'sessionStart' },
+  { canonical: 'session.end', native: 'sessionEnd' },
+  { canonical: 'tool.call', native: 'postToolUse' },
+  { canonical: 'tool.failed', native: 'postToolUseFailure' },
+  { canonical: 'mcp.call', native: 'afterMCPExecution' },
+  { canonical: 'file.edit', native: 'afterFileEdit' },
+  { canonical: 'subagent.stop', native: 'subagentStop' },
+  { canonical: 'context.compact', native: 'preCompact' },
+  { canonical: 'turn.stop', native: 'stop' },
+];
+
+export const cursorHooks: HooksCapability = {
+  format: 'cursor-v1',
+  events: CURSOR_EVENTS,
+  stdout: (native) => stdoutFor(adapterId, native),
+  paths: { workspace: '.cursor/hooks.json', user: '.cursor/hooks.json' },
+  needsTrust: 'workspace-trust',
+  normalize: normalizeCursor,
+};
+
+export interface HookRenderOptions {
+  telemetry?: TelemetryHookOptions;
+  /** `user` writes to the home directory instead of the workspace. */
+  scope?: 'workspace' | 'user';
+}
+
+/** Cursor `.cursor/hooks.json`: `version: 1`, and ACC entries are appended after the user's (spec-phase1 §10.2). */
+export function renderCursorHooks(hooks: HookPolicy[], options: HookRenderOptions = {}): OutputFile[] {
+  const grouped: Record<string, Record<string, unknown>[]> = {};
   for (const hook of hooks) grouped[hook.event] = [...(grouped[hook.event] ?? []), { command: hook.command }];
-  return [{ path: '.cursor/hooks.json', scope: 'workspace', targetId: adapterId, format: 'json-merge', mergeKey: 'hooks', content: JSON.stringify(grouped) }];
+  if (options.telemetry) {
+    const { node, shim } = options.telemetry;
+    for (const event of CURSOR_EVENTS.filter((item) => item.canonical !== 'resync')) {
+      grouped[event.native] = [...(grouped[event.native] ?? []), { command: shimCommand(node, shim, adapterId, event.native), timeout: event.timeout ?? 5 }];
+    }
+  }
+  if (Object.keys(grouped).length === 0) return [];
+  return [
+    {
+      path: cursorHooks.paths.workspace,
+      scope: options.scope ?? 'workspace',
+      targetId: adapterId,
+      format: 'hooks-merge',
+      hooksFormat: 'cursor-v1',
+      content: JSON.stringify({ hooks: grouped }),
+    },
+  ];
 }

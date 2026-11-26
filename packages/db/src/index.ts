@@ -1,3 +1,19 @@
 export { closeDatabase, openDatabase, type AccDatabase } from './client.js';
 export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './search.js';
 export { driftEvents, managedFiles, syncRuns, workspaces } from './schema.js';
+export { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls, specFeatures } from './schema.js';
+export { ulid } from './ids.js';
+export { IDLE_AFTER_MS, END_AFTER_IDLE_MS, INFER_GAP_MS, SPOOL_MAX_BYTES, ingestSpool, mapWorkspace, type IngestOptions, type IngestResult } from './ingest.js';
+export { MATCH_WINDOW_MS, logMcpCall, matchMcpCalls, type McpCallInput } from './mcp.js';
+export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './prune.js';
+export {
+  getSession,
+  listHookHealth,
+  listMcpCalls,
+  listSessionEvents,
+  listSessionFiles,
+  listSessions,
+  sessionKpis,
+  type SessionFilter,
+  type SessionKpis,
+} from './sessions.js';

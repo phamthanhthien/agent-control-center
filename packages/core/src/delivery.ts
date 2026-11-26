@@ -1,4 +1,6 @@
 import { contentHash } from './hash.js';
+import type { HooksFormat } from './events.js';
+import { mergeHooksFile } from './hookfiles.js';
 
 export const EXCLUDE_BEGIN = '# >>> agent-control-center';
 export const EXCLUDE_END = '# <<< agent-control-center';
@@ -8,8 +10,10 @@ export interface OutputFile {
   scope: 'workspace' | 'user';
   content: string;
   targetId: string;
-  format?: 'text' | 'json-merge' | 'toml-region';
+  format?: 'text' | 'json-merge' | 'toml-region' | 'hooks-merge';
   mergeKey?: string;
+  /** For `hooks-merge`: how to append ACC hook entries without touching the user's. */
+  hooksFormat?: HooksFormat;
 }
 
 export interface ManagedRecord {
@@ -55,6 +59,9 @@ export function mergeMarkedRegion(existing: string, begin: string, end: string, 
 }
 
 export function materialize(existing: string, file: OutputFile): string {
+  if (file.format === 'hooks-merge' && file.hooksFormat) {
+    return mergeHooksFile(existing, file.hooksFormat, JSON.parse(file.content) as Record<string, unknown>);
+  }
   if (file.format === 'json-merge' && file.mergeKey) {
     return mergeJsonRecords(existing, file.mergeKey, JSON.parse(file.content) as Record<string, unknown>);
   }

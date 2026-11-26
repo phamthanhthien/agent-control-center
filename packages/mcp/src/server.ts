@@ -3,14 +3,56 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { loadRegistry } from '@acc/core';
-import { findRoot, getConstitution, getPrompt, getRules, getSkill, getWorkflow, listPrompts, readResource, searchContent, syncStatus } from './tools.js';
+import {
+  findRoot,
+  getConstitution,
+  getPrompt,
+  getRules,
+  getSkill,
+  getWorkflow,
+  listPrompts,
+  readResource,
+  searchContent,
+  syncStatus,
+  workflowStatus,
+} from './tools.js';
+import { recordCall } from './telemetry.js';
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }] };
 }
 
-export function createServer(root: string): McpServer {
+export function createServer(root: string, cwd: string = process.cwd()): McpServer {
   const server = new McpServer({ name: 'acc', version: '0.0.0' });
+  const baseRegister = server.registerTool.bind(server) as (
+    name: string,
+    config: unknown,
+    handler: (args: Record<string, unknown>) => Promise<unknown>
+  ) => unknown;
+  // Every ACC tool is logged to mcp_calls with the client from `initialize` (spec-phase1 §12).
+  (server as unknown as { registerTool: typeof baseRegister }).registerTool = (name, config, handler) =>
+    baseRegister(name, config, async (args: Record<string, unknown>) => {
+      const started = Date.now();
+      const result = await handler(args);
+      const client = server.server.getClientVersion();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse((result as { content: { text: string }[] }).content[0]?.text ?? 'null');
+      } catch {
+        parsed = null;
+      }
+      recordCall({
+        tool: name,
+        args,
+        result: parsed,
+        clientName: client?.name,
+        clientVersion: client?.version,
+        cwd,
+        durationMs: Date.now() - started,
+        ts: started,
+      });
+      return result;
+    });
   server.registerTool(
     'get_rules',
     {
@@ -31,6 +73,11 @@ export function createServer(root: string): McpServer {
     text(await syncStatus(root))
   );
   server.registerTool('get_workflow', { description: 'Workflow steps and skills.', inputSchema: {} }, async () => text(getWorkflow(root)));
+  server.registerTool(
+    'workflow_status',
+    { description: 'Spec Kit stage of each feature in this repo and the one the git branch points at.', inputSchema: {} },
+    async () => text(workflowStatus(cwd))
+  );
   server.registerTool('get_constitution', { description: 'Spec Kit constitution template.', inputSchema: {} }, async () => text(getConstitution(root)));
   const registry = loadRegistry(root);
   for (const rule of registry.rules) {
@@ -60,7 +107,7 @@ export function createServer(root: string): McpServer {
 }
 
 export async function serveStdio(start = process.cwd()): Promise<void> {
-  const server = createServer(findRoot(start));
+  const server = createServer(findRoot(start), process.cwd());
   await server.connect(new StdioServerTransport());
 }
 

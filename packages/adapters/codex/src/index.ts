@@ -1,4 +1,14 @@
-import { ruleAppliesTo, type CanonicalRule, type CanonicalSkill, type HookPolicy, type McpServer, type OutputFile } from '@acc/core';
+import {
+  ruleAppliesTo,
+  type CanonicalRule,
+  type CanonicalSkill,
+  type HookPolicy,
+  type HooksCapability,
+  type McpServer,
+  type OutputFile,
+  type TelemetryHookOptions,
+} from '@acc/core';
+import { normalizeCodex, shimCommand, stdoutFor } from '@acc/hooks-runtime';
 
 export const adapterId = 'codex' as const;
 const LIMIT = 32 * 1024;
@@ -33,15 +43,58 @@ export function renderCodexMcp(servers: McpServer[]): OutputFile[] {
   return [{ path: '.codex/config.toml', scope: 'workspace', targetId: adapterId, format: 'toml-region', content: body }];
 }
 
-export function renderCodexHooks(hooks: HookPolicy[]): OutputFile[] {
+/** Not registered: PostModelRequest (token usage, A12) and the permission events. */
+const CODEX_EVENTS: HooksCapability['events'] = [
+  { canonical: 'resync', native: 'SessionStart' },
+  { canonical: 'session.start', native: 'SessionStart' },
+  { canonical: 'session.end', native: 'SessionEnd' },
+  { canonical: 'tool.call', native: 'PostToolUse', async: true },
+  { canonical: 'subagent.start', native: 'SubagentStart' },
+  { canonical: 'subagent.stop', native: 'SubagentStop' },
+  { canonical: 'turn.stop', native: 'Stop' },
+  { canonical: 'context.compact', native: 'PreCompact' },
+];
+
+export const codexHooks: HooksCapability = {
+  format: 'codex-hooks',
+  events: CODEX_EVENTS,
+  stdout: (native) => stdoutFor(adapterId, native),
+  paths: { workspace: '.codex/hooks.json', user: '.codex/hooks.json' },
+  needsTrust: 'codex-hooks',
+  normalize: normalizeCodex,
+};
+
+export interface HookRenderOptions {
+  telemetry?: TelemetryHookOptions;
+  scope?: 'workspace' | 'user';
+}
+
+const RESYNC_EVENT: Record<string, string> = { sessionStart: 'SessionStart' };
+
+/** Codex `hooks.json`: same three-level shape as Claude, but `command` is a plain string (spec-phase1 §10.5). */
+export function renderCodexHooks(hooks: HookPolicy[], options: HookRenderOptions = {}): OutputFile[] {
+  const patch: Record<string, unknown[]> = {};
+  for (const hook of hooks) {
+    const event = RESYNC_EVENT[hook.event];
+    if (event) patch[event] = [...(patch[event] ?? []), { hooks: [{ type: 'command', command: hook.command }] }];
+  }
+  if (options.telemetry) {
+    const { node, shim } = options.telemetry;
+    for (const event of CODEX_EVENTS.filter((item) => item.canonical !== 'resync')) {
+      const entry: Record<string, unknown> = { type: 'command', command: shimCommand(node, shim, adapterId, event.native), timeout: event.timeout ?? 5 };
+      if (event.async) entry.async = true;
+      patch[event.native] = [...(patch[event.native] ?? []), { hooks: [entry] }];
+    }
+  }
+  if (Object.keys(patch).length === 0) return [];
   return [
     {
-      path: '.codex/hooks.json',
-      scope: 'workspace',
+      path: codexHooks.paths.workspace,
+      scope: options.scope ?? 'workspace',
       targetId: adapterId,
-      format: 'json-merge',
-      mergeKey: 'hooks',
-      content: JSON.stringify(Object.fromEntries(hooks.map((hook) => [hook.event, [{ command: hook.command }]]))),
+      format: 'hooks-merge',
+      hooksFormat: 'codex-hooks',
+      content: JSON.stringify({ hooks: patch }),
     },
   ];
 }

@@ -190,6 +190,9 @@ importers:
       '@acc/core':
         specifier: workspace:*
         version: link:../../core
+      '@acc/hooks-runtime':
+        specifier: workspace:*
+        version: link:../../hooks-runtime
     devDependencies:
       '@acc/config':
         specifier: workspace:*
@@ -209,6 +212,9 @@ importers:
       '@acc/core':
         specifier: workspace:*
         version: link:../../core
+      '@acc/hooks-runtime':
+        specifier: workspace:*
+        version: link:../../hooks-runtime
     devDependencies:
       '@acc/config':
         specifier: workspace:*
@@ -228,6 +234,9 @@ importers:
       '@acc/core':
         specifier: workspace:*
         version: link:../../core
+      '@acc/hooks-runtime':
+        specifier: workspace:*
+        version: link:../../hooks-runtime
     devDependencies:
       '@acc/config':
         specifier: workspace:*
@@ -247,6 +256,9 @@ importers:
       '@acc/core':
         specifier: workspace:*
         version: link:../../core
+      '@acc/hooks-runtime':
+        specifier: workspace:*
+        version: link:../../hooks-runtime
     devDependencies:
       '@acc/config':
         specifier: workspace:*
@@ -359,6 +371,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../core
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4
@@ -377,6 +392,10 @@ importers:
         version: 5.9.3
 
   packages/hooks-runtime:
+    dependencies:
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@acc/config':
         specifier: workspace:*

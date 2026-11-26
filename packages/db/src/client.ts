@@ -41,17 +41,128 @@ CREATE TABLE IF NOT EXISTS drift_events (
   expected_hash text NOT NULL,
   actual_hash text,
   detected_by text NOT NULL,
-  resolved_at text
+  resolved_at text,
+  session_id text
+);
+CREATE TABLE IF NOT EXISTS agent_sessions (
+  id text PRIMARY KEY NOT NULL,
+  target_id text NOT NULL,
+  native_id text,
+  inferred integer NOT NULL DEFAULT 0,
+  surface text NOT NULL DEFAULT 'unknown',
+  workspace_id text NOT NULL,
+  machine_id text NOT NULL,
+  member_id text NOT NULL DEFAULT 'me',
+  mode text,
+  model text,
+  git_branch text,
+  rules_version text,
+  started_at text NOT NULL,
+  last_event_at text NOT NULL,
+  ended_at text,
+  end_reason text,
+  status text NOT NULL,
+  turns integer NOT NULL DEFAULT 0,
+  tool_calls integer NOT NULL DEFAULT 0,
+  tool_failures integer NOT NULL DEFAULT 0,
+  file_edits integer NOT NULL DEFAULT 0,
+  mcp_calls integer NOT NULL DEFAULT 0,
+  rules_source text NOT NULL DEFAULT 'none',
+  locked_edits integer NOT NULL DEFAULT 0,
+  managed_edits integer NOT NULL DEFAULT 0,
+  subagents integer NOT NULL DEFAULT 0,
+  context_peak_pct integer,
+  spec_feature text
+);
+CREATE UNIQUE INDEX IF NOT EXISTS agent_sessions_native ON agent_sessions (target_id, machine_id, native_id);
+CREATE INDEX IF NOT EXISTS agent_sessions_ws_started ON agent_sessions (workspace_id, started_at);
+CREATE TABLE IF NOT EXISTS agent_events (
+  id text PRIMARY KEY NOT NULL,
+  session_id text NOT NULL,
+  seq integer NOT NULL,
+  ts text NOT NULL,
+  type text NOT NULL,
+  native text NOT NULL,
+  tool text,
+  category text,
+  path text,
+  ok integer,
+  duration_ms integer,
+  meta_json text
+);
+CREATE INDEX IF NOT EXISTS agent_events_session ON agent_events (session_id, seq);
+CREATE INDEX IF NOT EXISTS agent_events_ts ON agent_events (ts);
+CREATE TABLE IF NOT EXISTS agent_session_files (
+  session_id text NOT NULL,
+  path text NOT NULL,
+  edits integer NOT NULL,
+  added integer,
+  removed integer,
+  managed integer NOT NULL DEFAULT 0,
+  locked integer NOT NULL DEFAULT 0,
+  first_at text NOT NULL,
+  last_at text NOT NULL,
+  PRIMARY KEY (session_id, path)
+);
+CREATE TABLE IF NOT EXISTS mcp_calls (
+  id text PRIMARY KEY NOT NULL,
+  ts text NOT NULL,
+  tool text NOT NULL,
+  arg_keys_json text,
+  artifact_ids_json text,
+  client_name text,
+  client_version text,
+  workspace_id text,
+  session_id text,
+  duration_ms integer
+);
+CREATE INDEX IF NOT EXISTS mcp_calls_ts ON mcp_calls (ts);
+CREATE TABLE IF NOT EXISTS hook_health (
+  target_id text NOT NULL,
+  workspace_id text NOT NULL,
+  native text NOT NULL,
+  last_seen_at text,
+  count integer NOT NULL DEFAULT 0,
+  p95_ms integer,
+  last_problem text,
+  PRIMARY KEY (target_id, workspace_id, native)
+);
+CREATE TABLE IF NOT EXISTS spec_features (
+  workspace_id text NOT NULL,
+  feature_id text NOT NULL,
+  stage text NOT NULL,
+  tasks_total integer NOT NULL DEFAULT 0,
+  tasks_done integer NOT NULL DEFAULT 0,
+  artifacts_json text NOT NULL,
+  last_session_id text,
+  updated_at text NOT NULL,
+  PRIMARY KEY (workspace_id, feature_id)
 );
 `;
+
+/** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */
+const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
+  { table: 'drift_events', column: 'session_id', ddl: 'ALTER TABLE drift_events ADD COLUMN session_id text' },
+];
+
+function upgradeColumns(sqlite: DatabaseSync): void {
+  for (const upgrade of COLUMN_UPGRADES) {
+    const columns = sqlite.prepare(`PRAGMA table_info(${upgrade.table})`).all() as { name: string }[];
+    if (!columns.some((column) => column.name === upgrade.column)) sqlite.exec(upgrade.ddl);
+  }
+}
 
 export type AccDatabase = SqliteRemoteDatabase<typeof schema> & { $sqlite: DatabaseSync };
 
 export function openDatabase(file: string): AccDatabase {
   if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
   const sqlite = new DatabaseSync(file);
+  // Only takes effect on a new file; lets prune hand space back with incremental_vacuum (spec-phase1 §8.3).
+  sqlite.exec('PRAGMA auto_vacuum = INCREMENTAL;');
   sqlite.exec('PRAGMA journal_mode = WAL;');
+  sqlite.exec('PRAGMA busy_timeout = 3000;');
   sqlite.exec(MIGRATION);
+  upgradeColumns(sqlite);
   const db = drizzle(
     async (sql, params, method) => {
       const statement = sqlite.prepare(sql);

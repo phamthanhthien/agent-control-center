@@ -15,11 +15,31 @@ import {
   speckitInstall,
 } from './commands.js';
 import { doctor, findAccRoot, initAcc, restoreRepo, statusRepo, syncRepo } from './engine.js';
+import { flagValues, parseArgs } from './args.js';
+import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks.js';
+import { formatIngest, ingestNow, pruneNow } from './sessions.js';
+import { sessionsCommand } from './sessionsView.js';
+import { workflowCommand } from './workflow.js';
+import { readTelemetryConfig, setTelemetry } from './telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './guard.js';
 export { findAccRoot, initAcc, restoreRepo, syncRepo } from './engine.js';
 export { listTargets, setTargetEnabled, type TargetState } from './targets.js';
 export { speckitInstall, speckitStatus } from './speckit.js';
+export { installHooks, planInstall, uninstallHooks, hooksStatus, selectWorkspaces, listWorkspaces, type WorkspaceRef } from './hooks.js';
+export { ingestNow, pruneNow, lockedPredicate } from './sessions.js';
+export {
+  formatSessionDetail,
+  formatSessions,
+  parseSince,
+  sessionDetail,
+  sessionsCommand,
+  sessionsList,
+  type SessionDetail,
+  type SessionsListOptions,
+} from './sessionsView.js';
+export { formatWorkflow, workflowCommand, workflowStatus, type WorkflowWorkspace } from './workflow.js';
+export { readTelemetryConfig, setTelemetry, spoolDir } from './telemetry.js';
 
 export const CLI_HELP = `acc — Agent Control Center
 
@@ -38,6 +58,16 @@ Usage:
   acc agent new <id>
   acc target list|enable <id>|disable <id>
   acc speckit status|install [repo]
+  acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--dry-run]
+  acc hooks uninstall [ws...|--all] [--target t]
+  acc hooks status [--json]
+  acc hooks probe on|off
+  acc hook <target> <native>
+  acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]
+  acc sessions show <id> [--json]
+  acc sessions ingest|prune [--all --yes]
+  acc workflow status [workspace] [--json]
+  acc telemetry on|off
   acc release patch|minor|major
   acc --help
 `;
@@ -127,6 +157,86 @@ export async function run(argv: string[]): Promise<void> {
     }
     process.stderr.write('Usage: acc speckit status|install [repo]\n');
     process.exitCode = 1;
+    return;
+  }
+  if (command === 'hooks') {
+    const parsed = parseArgs(rest, ['target', 'scope']);
+    const sub = parsed.positional[0] ?? 'status';
+    const names = parsed.positional.slice(1);
+    const targets = flagValues(parsed, 'target');
+    const all = parsed.flags.all === true;
+    if (sub === 'install') {
+      const scope = flagValues(parsed, 'scope')[0];
+      if (scope !== undefined && scope !== 'workspace' && scope !== 'user') throw new Error('--scope must be workspace or user');
+      const result = installHooks({ workspaces: await selectWorkspaces(names, all, process.cwd()), targets, scope, dryRun: parsed.flags['dry-run'] === true });
+      process.stdout.write(`${describePlan(result)}\n`);
+      return;
+    }
+    if (sub === 'uninstall') {
+      const actions = uninstallHooks({ workspaces: all ? [] : await selectWorkspaces(names, false, process.cwd()), all, targets });
+      for (const action of actions) process.stdout.write(`${action.result} ${action.target} ${action.dest}\n`);
+      if (actions.length === 0) process.stdout.write('nothing to uninstall\n');
+      return;
+    }
+    if (sub === 'status') {
+      const workspaces =
+        names.length > 0 || !all ? await selectWorkspaces(names, false, process.cwd()).catch(async () => listWorkspaces()) : await listWorkspaces();
+      const status = await hooksStatus({ workspaces: all ? await listWorkspaces() : workspaces });
+      process.stdout.write(parsed.flags.json === true ? `${JSON.stringify(status, null, 2)}\n` : `${formatStatus(status)}\n`);
+      return;
+    }
+    if (sub === 'probe') {
+      const mode = names[0];
+      process.stdout.write(`${await probeCommand(mode === 'on' || mode === 'off' ? mode : 'status')}\n`);
+      return;
+    }
+    process.stderr.write('Usage: acc hooks install|uninstall|status|probe\n');
+    process.exitCode = 1;
+    return;
+  }
+  if (command === 'hook') {
+    // Same logic as the shim, through the full CLI, for trying a payload by hand. Never fails the caller.
+    const { runHook, stdoutFor } = await import('@acc/hooks-runtime');
+    const target = positional[0] ?? '';
+    const native = positional[1] ?? '';
+    await runHook([target, native], process.env, process.stdin);
+    process.stdout.write(stdoutFor(target, native));
+    return;
+  }
+  if (command === 'telemetry') {
+    const sub = positional[0];
+    if (sub === 'on' || sub === 'off') {
+      setTelemetry(sub === 'on');
+      process.stdout.write(`telemetry ${sub}\n`);
+      return;
+    }
+    process.stdout.write(`telemetry ${readTelemetryConfig().enabled ? 'on' : 'off'}\n`);
+    return;
+  }
+  if (command === 'sessions') {
+    const sub = positional[0];
+    if (sub === 'ingest') {
+      process.stdout.write(`${formatIngest(ingestNow())}\n`);
+      return;
+    }
+    if (sub === 'prune') {
+      const everything = rest.includes('--all');
+      if (everything && !yes) {
+        process.stderr.write('This deletes every recorded session, event and MCP call. Re-run with --yes to confirm.\n');
+        process.exitCode = 1;
+        return;
+      }
+      const pruned = pruneNow({ all: everything });
+      process.stdout.write(
+        `pruned ${pruned.sessions} sessions, ${pruned.events} events, ${pruned.files} files, ${pruned.mcpCalls} MCP calls, ${pruned.driftEvents} drift rows\n`
+      );
+      return;
+    }
+    process.stdout.write(`${await sessionsCommand(rest)}\n`);
+    return;
+  }
+  if (command === 'workflow') {
+    process.stdout.write(`${await workflowCommand(rest)}\n`);
     return;
   }
   if (command === 'release') {

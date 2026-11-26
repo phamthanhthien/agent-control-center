@@ -1,0 +1,86 @@
+/** Canonical agent telemetry events (docs/spec-phase1.md §7). Types only; no runtime code. */
+
+export type AgentEventType =
+  | 'session.start'
+  | 'session.end'
+  | 'turn.stop'
+  | 'turn.error'
+  | 'tool.call'
+  | 'tool.failed'
+  | 'mcp.call'
+  | 'file.edit'
+  | 'shell.exec'
+  | 'subagent.start'
+  | 'subagent.stop'
+  | 'context.compact'
+  | 'model.switch'
+  | 'rules.loaded'
+  | 'spec.task'
+  // Derived at ingest time, never sent by a hook:
+  | 'rules.fetched'
+  | 'policy.locked_edit'
+  | 'policy.managed_edit';
+
+export type ToolCategory = 'read' | 'write' | 'shell' | 'search' | 'web' | 'mcp' | 'task' | 'other';
+
+export interface AgentEvent {
+  /** Spool schema version. */
+  v: 1;
+  target: 'cursor' | 'kiro' | 'claude-code' | 'codex' | (string & {});
+  surface: 'ide' | 'cli' | 'unknown';
+  /** Native hook event name, for example `afterFileEdit`. */
+  native: string;
+  type: AgentEventType;
+  /** Epoch milliseconds at hook time. */
+  ts: number;
+  hookMs?: number;
+  /** conversation_id or session_id. Null means ingest infers the session. */
+  sessionKey: string | null;
+  /** generation_id, prompt_id or turn_id. */
+  turnKey?: string;
+  /** Absolute workspace root. Used to map the event to a workspace and never stored in the database. */
+  root?: string;
+  tool?: { name: string; category: ToolCategory; durationMs?: number; ok?: boolean; failure?: string; useId?: string };
+  mcp?: { server: string; tool: string; argKeys?: string[] };
+  file?: { path: string; op: 'create' | 'edit' | 'delete'; added?: number; removed?: number };
+  shell?: { program: string; sub?: string };
+  subagent?: { type?: string; status?: string; toolCalls?: number; files?: number; durationMs?: number };
+  /** Percentage only. Token counts are never stored (A12). */
+  context?: { pct?: number };
+  model?: string;
+  mode?: string;
+  end?: { reason?: string; status?: string; durationMs?: number };
+  rules?: { file: string; reason: string };
+  /** Only when probe mode is on: payload key names, never values. */
+  probeKeys?: string[];
+}
+
+export type HooksFormat = 'cursor-v1' | 'claude-settings' | 'codex-hooks' | 'kiro-v1';
+
+export interface HookEventMapping {
+  canonical: AgentEventType | 'resync';
+  native: string;
+  matcher?: string;
+  async?: boolean;
+  /** Seconds. Defaults to 5. */
+  timeout?: number;
+}
+
+/** Replaces `hooks?: HooksCapability // Phase 2` of spec-phase0 §7.1. */
+export interface HooksCapability {
+  format: HooksFormat;
+  events: HookEventMapping[];
+  stdout(native: string): '' | '{}\n';
+  paths: { workspace: string; user?: string };
+  needsTrust?: 'codex-hooks' | 'workspace-trust';
+  /** Pure function that runs inside the hot path. Reads allowlisted fields only. */
+  normalize(native: string, payload: unknown, env: Record<string, string | undefined>): AgentEvent[];
+}
+
+/** How a rendered hook command reaches the shim. */
+export interface TelemetryHookOptions {
+  /** Absolute path to node (or the literal `node`). */
+  node: string;
+  /** Absolute path to `acc-hook.mjs`. */
+  shim: string;
+}

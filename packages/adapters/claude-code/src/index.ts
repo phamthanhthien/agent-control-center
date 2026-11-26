@@ -1,4 +1,14 @@
-import { ruleAppliesTo, type CanonicalRule, type CanonicalSkill, type HookPolicy, type McpServer, type OutputFile } from '@acc/core';
+import {
+  ruleAppliesTo,
+  type CanonicalRule,
+  type CanonicalSkill,
+  type HookPolicy,
+  type HooksCapability,
+  type McpServer,
+  type OutputFile,
+  type TelemetryHookOptions,
+} from '@acc/core';
+import { normalizeClaude, shimExec, stdoutFor } from '@acc/hooks-runtime';
 
 export const adapterId = 'claude-code' as const;
 
@@ -46,17 +56,62 @@ export function renderClaudeMcp(servers: McpServer[]): OutputFile[] {
   return [{ path: '.mcp.json', scope: 'workspace', targetId: adapterId, format: 'json-merge', mergeKey: 'mcpServers', content: JSON.stringify(patch) }];
 }
 
-export function renderClaudeHooks(hooks: HookPolicy[], delivery: 'local' | 'commit'): OutputFile[] {
-  const patch: Record<string, { command: string }[]> = {};
-  for (const hook of hooks) patch[hook.event] = [{ command: hook.command }];
+const CLAUDE_EVENTS: HooksCapability['events'] = [
+  { canonical: 'resync', native: 'SessionStart' },
+  { canonical: 'session.start', native: 'SessionStart' },
+  { canonical: 'session.end', native: 'SessionEnd', timeout: 1 },
+  { canonical: 'tool.call', native: 'PostToolUse', matcher: '*', async: true },
+  { canonical: 'tool.failed', native: 'PostToolUseFailure', matcher: '*', async: true },
+  { canonical: 'subagent.start', native: 'SubagentStart', async: true },
+  { canonical: 'subagent.stop', native: 'SubagentStop' },
+  { canonical: 'turn.stop', native: 'Stop' },
+  { canonical: 'turn.error', native: 'StopFailure' },
+  { canonical: 'context.compact', native: 'PreCompact' },
+  { canonical: 'rules.loaded', native: 'InstructionsLoaded', async: true },
+  { canonical: 'model.switch', native: 'PostModelSwitch', async: true },
+];
+
+export const claudeHooks: HooksCapability = {
+  format: 'claude-settings',
+  events: CLAUDE_EVENTS,
+  stdout: (native) => stdoutFor(adapterId, native),
+  paths: { workspace: '.claude/settings.local.json', user: '.claude/settings.json' },
+  normalize: normalizeClaude,
+};
+
+export interface HookRenderOptions {
+  telemetry?: TelemetryHookOptions;
+  scope?: 'workspace' | 'user';
+}
+
+const RESYNC_EVENT: Record<string, string> = { sessionStart: 'SessionStart' };
+
+/** Claude Code `settings.json`: `hooks.<Event>[{ matcher?, hooks: [{ type, command }] }]` (spec-phase1 §10.4). */
+export function renderClaudeHooks(hooks: HookPolicy[], delivery: 'local' | 'commit', options: HookRenderOptions = {}): OutputFile[] {
+  const scope = options.scope ?? 'workspace';
+  const patch: Record<string, unknown[]> = {};
+  for (const hook of hooks) {
+    const event = RESYNC_EVENT[hook.event];
+    if (event) patch[event] = [...(patch[event] ?? []), { hooks: [{ type: 'command', command: hook.command }] }];
+  }
+  if (options.telemetry) {
+    const { node, shim } = options.telemetry;
+    for (const event of CLAUDE_EVENTS.filter((item) => item.canonical !== 'resync')) {
+      const entry: Record<string, unknown> = { type: 'command', ...shimExec(node, shim, adapterId, event.native) };
+      if (event.async) entry.async = true;
+      entry.timeout = event.timeout ?? 5;
+      patch[event.native] = [...(patch[event.native] ?? []), { ...(event.matcher ? { matcher: event.matcher } : {}), hooks: [entry] }];
+    }
+  }
+  if (Object.keys(patch).length === 0) return [];
   return [
     {
-      path: delivery === 'commit' ? '.claude/settings.json' : '.claude/settings.local.json',
-      scope: 'workspace',
+      path: scope === 'user' ? claudeHooks.paths.user! : delivery === 'commit' ? '.claude/settings.json' : '.claude/settings.local.json',
+      scope,
       targetId: adapterId,
-      format: 'json-merge',
-      mergeKey: 'hooks',
-      content: JSON.stringify(patch),
+      format: 'hooks-merge',
+      hooksFormat: 'claude-settings',
+      content: JSON.stringify({ hooks: patch }),
     },
   ];
 }

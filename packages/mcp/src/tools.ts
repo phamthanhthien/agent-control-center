@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { classifyDisk, loadConfig, loadRegistry, ruleAppliesTo, type CanonicalRule } from '@acc/core';
-import { closeDatabase, managedFiles, openDatabase, replaceRegistryIndex, searchRegistryIndex, workspaces } from '@acc/db';
+import { execFileSync } from 'node:child_process';
+import { classifyDisk, loadConfig, loadRegistry, readSpecFeatures, ruleAppliesTo, type CanonicalRule, type SpecFeature } from '@acc/core';
+import { closeDatabase, managedFiles, mapWorkspace, openDatabase, replaceRegistryIndex, searchRegistryIndex, workspaces } from '@acc/db';
 
 const BODY_LIMIT = 800;
 
@@ -151,4 +152,52 @@ export function searchContent(root: string, query: string, kind?: string) {
   const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
   replaceRegistryIndex(file, docs);
   return { hits: searchRegistryIndex(file, query) };
+}
+
+export interface WorkflowStatus {
+  workspace: string | null;
+  branch: string | null;
+  /** The feature the branch points at (`005-account-address` or a branch ending in it), when there is one. */
+  current: string | null;
+  features: Pick<SpecFeature, 'featureId' | 'name' | 'stage' | 'tasksDone' | 'tasksTotal' | 'updatedAt'>[];
+}
+
+function git(cwd: string, args: string[]): string | null {
+  try {
+    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Spec Kit stage per feature of the workspace around `cwd` (spec-phase1 §12-§13). Read-only. */
+export function workflowStatus(cwd: string): WorkflowStatus {
+  let id: string | null = null;
+  let root = git(cwd, ['rev-parse', '--show-toplevel']) ?? cwd;
+  const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+  if (existsSync(file)) {
+    const db = openDatabase(file);
+    try {
+      const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[];
+      const mapped = mapWorkspace(cwd, rows);
+      if (mapped) {
+        id = mapped.workspace.id;
+        root = mapped.workspace.path;
+      }
+    } finally {
+      closeDatabase(db);
+    }
+  }
+  const branch = git(cwd, ['symbolic-ref', '--short', 'HEAD']);
+  const features = readSpecFeatures(root).map((feature) => ({
+    featureId: feature.featureId,
+    name: feature.name,
+    stage: feature.stage,
+    tasksDone: feature.tasksDone,
+    tasksTotal: feature.tasksTotal,
+    updatedAt: feature.updatedAt,
+  }));
+  const tail = branch?.split('/').pop() ?? '';
+  const current = features.find((feature) => feature.featureId === tail)?.featureId ?? null;
+  return { workspace: id, branch, current, features };
 }

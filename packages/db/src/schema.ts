@@ -1,4 +1,4 @@
-import { primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const workspaces = sqliteTable('workspaces', {
   id: text('id').primaryKey(),
@@ -27,8 +27,11 @@ export const driftEvents = sqliteTable('drift_events', {
   path: text('path').notNull(),
   expectedHash: text('expected_hash').notNull(),
   actualHash: text('actual_hash'),
+  /** detected | restored | agent-session */
   detectedBy: text('detected_by').notNull(),
   resolvedAt: text('resolved_at'),
+  /** Set when detected_by is 'agent-session' (spec-phase1 §15). */
+  sessionId: text('session_id'),
 });
 
 export const managedFiles = sqliteTable(
@@ -43,4 +46,118 @@ export const managedFiles = sqliteTable(
     status: text('status').notNull(),
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.path] })]
+);
+
+// ---- Phase 1 telemetry (docs/spec-phase1.md §8.1). Everything here stays on the machine and is pruned after 180 days.
+
+export const agentSessions = sqliteTable(
+  'agent_sessions',
+  {
+    id: text('id').primaryKey(),
+    targetId: text('target_id').notNull(),
+    nativeId: text('native_id'),
+    inferred: integer('inferred', { mode: 'boolean' }).notNull().default(false),
+    surface: text('surface').notNull().default('unknown'),
+    workspaceId: text('workspace_id').notNull(),
+    machineId: text('machine_id').notNull(),
+    memberId: text('member_id').notNull().default('me'),
+    mode: text('mode'),
+    model: text('model'),
+    gitBranch: text('git_branch'),
+    rulesVersion: text('rules_version'),
+    startedAt: text('started_at').notNull(),
+    lastEventAt: text('last_event_at').notNull(),
+    endedAt: text('ended_at'),
+    endReason: text('end_reason'),
+    status: text('status').notNull(),
+    turns: integer('turns').notNull().default(0),
+    toolCalls: integer('tool_calls').notNull().default(0),
+    toolFailures: integer('tool_failures').notNull().default(0),
+    fileEdits: integer('file_edits').notNull().default(0),
+    mcpCalls: integer('mcp_calls').notNull().default(0),
+    rulesSource: text('rules_source').notNull().default('none'),
+    lockedEdits: integer('locked_edits').notNull().default(0),
+    managedEdits: integer('managed_edits').notNull().default(0),
+    subagents: integer('subagents').notNull().default(0),
+    contextPeakPct: integer('context_peak_pct'),
+    specFeature: text('spec_feature'),
+  },
+  (t) => [uniqueIndex('agent_sessions_native').on(t.targetId, t.machineId, t.nativeId), index('agent_sessions_ws_started').on(t.workspaceId, t.startedAt)]
+);
+
+export const agentEvents = sqliteTable(
+  'agent_events',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id').notNull(),
+    seq: integer('seq').notNull(),
+    ts: text('ts').notNull(),
+    type: text('type').notNull(),
+    native: text('native').notNull(),
+    tool: text('tool'),
+    category: text('category'),
+    path: text('path'),
+    ok: integer('ok', { mode: 'boolean' }),
+    durationMs: integer('duration_ms'),
+    metaJson: text('meta_json'),
+  },
+  (t) => [index('agent_events_session').on(t.sessionId, t.seq)]
+);
+
+export const agentSessionFiles = sqliteTable(
+  'agent_session_files',
+  {
+    sessionId: text('session_id').notNull(),
+    path: text('path').notNull(),
+    edits: integer('edits').notNull(),
+    added: integer('added'),
+    removed: integer('removed'),
+    managed: integer('managed', { mode: 'boolean' }).notNull().default(false),
+    locked: integer('locked', { mode: 'boolean' }).notNull().default(false),
+    firstAt: text('first_at').notNull(),
+    lastAt: text('last_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.path] })]
+);
+
+export const mcpCalls = sqliteTable('mcp_calls', {
+  id: text('id').primaryKey(),
+  ts: text('ts').notNull(),
+  tool: text('tool').notNull(),
+  argKeysJson: text('arg_keys_json'),
+  artifactIdsJson: text('artifact_ids_json'),
+  clientName: text('client_name'),
+  clientVersion: text('client_version'),
+  workspaceId: text('workspace_id'),
+  sessionId: text('session_id'),
+  durationMs: integer('duration_ms'),
+});
+
+export const hookHealth = sqliteTable(
+  'hook_health',
+  {
+    targetId: text('target_id').notNull(),
+    workspaceId: text('workspace_id').notNull(),
+    native: text('native').notNull(),
+    lastSeenAt: text('last_seen_at'),
+    count: integer('count').notNull().default(0),
+    p95Ms: integer('p95_ms'),
+    lastProblem: text('last_problem'),
+  },
+  (t) => [primaryKey({ columns: [t.targetId, t.workspaceId, t.native] })]
+);
+
+export const specFeatures = sqliteTable(
+  'spec_features',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    featureId: text('feature_id').notNull(),
+    stage: text('stage').notNull(),
+    tasksTotal: integer('tasks_total').notNull().default(0),
+    tasksDone: integer('tasks_done').notNull().default(0),
+    artifactsJson: text('artifacts_json').notNull(),
+    lastSessionId: text('last_session_id'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.featureId] })]
 );
