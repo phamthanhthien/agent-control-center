@@ -15,6 +15,8 @@ export const ruleFrontmatterSchema = z
     scope: scopeSchema.default('workspace'),
     critical: z.boolean().default(false),
     locked: z.boolean().default(false),
+    /** Default state when no switch says otherwise. Repo-specific rules ship with `enabled: false`. */
+    enabled: z.boolean().default(true),
     targets: z
       .object({
         include: z.array(z.string()).default(['*']),
@@ -58,6 +60,7 @@ export const skillFrontmatterSchema = z
     tags: z.array(z.string()).default([]),
     scope: scopeSchema.default('workspace'),
     invocation: z.enum(['auto', 'manual']).default('auto'),
+    enabled: z.boolean().default(true),
     targets: z
       .object({
         include: z.array(z.string()).default(['*']),

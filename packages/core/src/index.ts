@@ -1,4 +1,13 @@
 export { lintRegistry, type LintIssue } from './lint.js';
+export {
+  lintSwitches,
+  resolveArtifactState,
+  type ArtifactKind,
+  type ArtifactState,
+  type ArtifactSwitch,
+  type SwitchChoice,
+  type SwitchSubject,
+} from './switches.js';
 export { contentHash, normalizeNewlines } from './hash.js';
 export { splitFrontmatter } from './frontmatter.js';
 export {
