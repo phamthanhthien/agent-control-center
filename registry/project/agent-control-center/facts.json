@@ -1,0 +1,385 @@
+{
+  "schema": 1,
+  "workspaceId": "agent-control-center",
+  "packageManager": "pnpm@10.33.4",
+  "monorepo": {
+    "tool": "pnpm+turborepo",
+    "globs": ["apps/*", "packages/*", "packages/adapters/*"]
+  },
+  "root": {
+    "name": "agent-control-center",
+    "frameworks": [],
+    "tooling": ["vitest", "eslint", "prettier", "turborepo"],
+    "scripts": {
+      "build": "turbo run build",
+      "check:cycles": "node scripts/check-workspace-cycles.mjs",
+      "dev": "turbo run dev",
+      "format": "prettier --write --ignore-unknown .",
+      "format:check": "prettier --check --ignore-unknown .",
+      "lint": "turbo run lint",
+      "prepare": "husky",
+      "test": "vitest run",
+      "typecheck": "turbo run typecheck"
+    }
+  },
+  "packages": [
+    {
+      "path": "apps/web",
+      "name": "@acc/web",
+      "frameworks": ["next", "react"],
+      "tooling": ["typescript", "tailwind", "eslint", "zod"],
+      "scripts": {
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "lint": "eslint .",
+        "typecheck": "next typegen && tsc --noEmit"
+      }
+    },
+    {
+      "path": "packages/adapters/agents-md",
+      "name": "@acc/adapters-agents-md",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/adapters/claude-code",
+      "name": "@acc/adapters-claude-code",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/adapters/codex",
+      "name": "@acc/adapters-codex",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/adapters/cursor",
+      "name": "@acc/adapters-cursor",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/adapters/kiro",
+      "name": "@acc/adapters-kiro",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/cli",
+      "name": "@acc/cli",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/config",
+      "name": "@acc/config",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint", "prettier"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/core",
+      "name": "@acc/core",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint", "zod"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/db",
+      "name": "@acc/db",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/hooks-runtime",
+      "name": "@acc/hooks-runtime",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json && node scripts/write-bundle.mjs",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "bench": "node scripts/bench.mjs"
+      }
+    },
+    {
+      "path": "packages/mcp",
+      "name": "@acc/mcp",
+      "frameworks": [],
+      "tooling": ["typescript", "eslint", "zod"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    },
+    {
+      "path": "packages/ui",
+      "name": "@acc/ui",
+      "frameworks": ["react"],
+      "tooling": ["typescript", "eslint"],
+      "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+      }
+    }
+  ],
+  "tsconfigs": [
+    {
+      "file": "apps/web/tsconfig.json",
+      "extends": "@acc/config/tsconfig/next.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {
+        "@/*": ["./src/*"]
+      }
+    },
+    {
+      "file": "packages/adapters/agents-md/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/adapters/claude-code/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/adapters/codex/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/adapters/cursor/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/adapters/kiro/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/cli/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/config/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/core/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/db/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/hooks-runtime/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/mcp/tsconfig.json",
+      "extends": "@acc/config/tsconfig/base.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": null,
+      "paths": {}
+    },
+    {
+      "file": "packages/ui/tsconfig.json",
+      "extends": "@acc/config/tsconfig/react-library.json",
+      "baseUrl": null,
+      "strict": null,
+      "jsx": "react-jsx",
+      "paths": {}
+    }
+  ],
+  "prettier": {
+    "files": ["prettier.config.mjs"],
+    "options": {}
+  },
+  "eslint": {
+    "files": ["eslint.config.mjs"],
+    "options": {}
+  },
+  "layout": [
+    {
+      "dir": "apps/web/src",
+      "children": [
+        "app",
+        "app/console",
+        "app/library",
+        "app/search",
+        "app/sessions",
+        "app/settings",
+        "app/states",
+        "app/workspaces",
+        "components",
+        "components/acc",
+        "components/animate-ui",
+        "components/pages",
+        "lib",
+        "lib/data",
+        "lib/dict"
+      ]
+    },
+    {
+      "dir": "packages/adapters",
+      "children": ["agents-md", "agents-md/src", "claude-code", "claude-code/src", "codex", "codex/src", "cursor", "cursor/src", "kiro", "kiro/src"]
+    },
+    {
+      "dir": "packages/adapters/agents-md/src",
+      "children": []
+    },
+    {
+      "dir": "packages/adapters/claude-code/src",
+      "children": []
+    },
+    {
+      "dir": "packages/adapters/codex/src",
+      "children": []
+    },
+    {
+      "dir": "packages/adapters/cursor/src",
+      "children": []
+    },
+    {
+      "dir": "packages/adapters/kiro/src",
+      "children": []
+    },
+    {
+      "dir": "packages/cli/src",
+      "children": []
+    },
+    {
+      "dir": "packages/config/src",
+      "children": []
+    },
+    {
+      "dir": "packages/core/src",
+      "children": ["speckit"]
+    },
+    {
+      "dir": "packages/db/src",
+      "children": []
+    },
+    {
+      "dir": "packages/hooks-runtime/src",
+      "children": ["hot"]
+    },
+    {
+      "dir": "packages/mcp/src",
+      "children": []
+    },
+    {
+      "dir": "packages/ui/src",
+      "children": ["components", "lib"]
+    }
+  ],
+  "existingGuidance": [
+    {
+      "path": ".cursor/rules/agentmemory.mdc",
+      "kind": "cursor-rule",
+      "bytes": 687,
+      "title": "Agent memory (agentmemory)",
+      "applies": {
+        "alwaysApply": true
+      }
+    },
+    {
+      "path": "AGENTS.md",
+      "kind": "agents-md",
+      "bytes": 169,
+      "title": "ACC",
+      "applies": {}
+    }
+  ],
+  "specKit": {
+    "present": false,
+    "constitutionHeadings": []
+  }
+}

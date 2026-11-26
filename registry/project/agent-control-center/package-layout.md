@@ -1,0 +1,20 @@
+---
+id: acc-package-layout
+title: ACC package layout
+description: Which workspace package owns which part of Agent Control Center, and the dependency direction between them.
+activation: auto
+tags: [monorepo, typescript]
+enabled: false
+priority: 50
+owner: me
+---
+# Package layout
+
+Draft from `acc rules scan` facts. Review before turning it on.
+
+- pnpm workspace plus Turborepo: `apps/web` (Next.js dashboard), `packages/*` (libraries), `packages/adapters/*` (one package per AI tool). Content that agents read lives in `registry/`, not in a package.
+- `@acc/core`: schemas, loaders, resolver (`resolveArtifactState`), scan and Spec Kit readers. No database and no process spawning beyond reading files.
+- `@acc/db`: `acc.db` access. `@acc/adapters-<tool>`: render canonical rules and skills into one tool's files. `@acc/cli`: commands and `syncRepo`. `@acc/mcp`: the stdio server. `@acc/hooks-runtime`: the hook shim. `@acc/ui`: shared components. `@acc/config`: eslint, prettier and tsconfig presets.
+- Dependencies point from `cli`, `mcp` and `apps/web` down to `core` and `db`. `pnpm check:cycles` fails on a cycle between workspaces; fix the direction instead of adding an exception.
+- `apps/web` reads through `@acc/cli`, `@acc/core` and the helpers exported by `@acc/db`. Switch and delivery logic stays in `@acc/core`; the dashboard does not re-implement it.
+- Tests sit next to the code as `*.test.ts` and run from the repo root with Vitest (`packages/**` and `apps/web/src/**`).

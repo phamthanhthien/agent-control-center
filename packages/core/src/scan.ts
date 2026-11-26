@@ -166,10 +166,13 @@ function packageFacts(pkg: Record<string, unknown>): PackageFacts {
   return { name: typeof pkg.name === 'string' ? pkg.name : null, frameworks, tooling, scripts };
 }
 
+/** Build output and dependency folders say nothing about how the code is organised. */
+const IGNORED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', 'target', '__fixtures__']);
+
 function listDirs(dir: string): string[] {
   try {
     return readdirSync(dir)
-      .filter((name) => !name.startsWith('.') && name !== 'node_modules')
+      .filter((name) => !name.startsWith('.') && !IGNORED_DIRS.has(name))
       .filter((name) => statSync(path.join(dir, name)).isDirectory())
       .sort();
   } catch {
@@ -329,7 +332,9 @@ function guidanceFacts(repo: string): GuidanceFacts[] {
     if (text === null) return;
     out.push({ path: relative, kind, bytes: Buffer.byteLength(text), ...titleOf(text) });
   };
-  for (const name of findFiles(path.join(repo, '.kiro', 'steering'), (item) => item.endsWith('.md'))) add(`.kiro/steering/${name}`, 'kiro-steering');
+  // Files ACC itself rendered (`acc-*.md`) are not the repo's own guidance.
+  for (const name of findFiles(path.join(repo, '.kiro', 'steering'), (item) => item.endsWith('.md') && !item.startsWith('acc-')))
+    add(`.kiro/steering/${name}`, 'kiro-steering');
   for (const name of findFiles(path.join(repo, '.cursor', 'rules'), (item) => /\.(md|mdc)$/.test(item))) add(`.cursor/rules/${name}`, 'cursor-rule');
   add('AGENTS.md', 'agents-md');
   add('CLAUDE.md', 'claude-md');

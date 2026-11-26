@@ -15,7 +15,7 @@ import {
   scaffoldSkill,
 } from './commands.js';
 import { listTargets, setTargetEnabled } from './targets.js';
-import { speckitInstall, speckitStatus } from './speckit.js';
+import { SPECIFY_INIT_ARGS, speckitInstall, speckitStatus } from './speckit.js';
 
 const previous = process.env.ACC_HOME;
 
@@ -76,6 +76,12 @@ describe('acc commands', () => {
     const status = speckitStatus(root);
     expect(status.specifyVersion === null || status.specifyVersion.length > 0).toBe(true);
     if (!status.specifyVersion) expect(speckitInstall(root, root)).toContain('specify');
+  });
+
+  it('sets Spec Kit up without a per-tool integration', () => {
+    expect(SPECIFY_INIT_ARGS).toEqual(expect.arrayContaining(['--integration', 'generic', '--integration-options=--commands-dir .specify/commands/']));
+    expect(SPECIFY_INIT_ARGS).not.toContain('none');
+    for (const tool of ['cursor-agent', 'kiro-cli', 'claude', 'codex']) expect(SPECIFY_INIT_ARGS).not.toContain(tool);
   });
 
   it('bumps rulesVersion and tags the git repository', () => {
