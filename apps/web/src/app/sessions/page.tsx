@@ -1,0 +1,18 @@
+import { Suspense } from 'react';
+import { connection } from 'next/server';
+import { ListFallback } from '@/components/page-fallback';
+import { SessionsView } from '@/components/pages/monitor/sessions';
+import { readSessions } from '@/lib/sessions';
+
+export default function SessionsPage() {
+  return (
+    <Suspense fallback={<ListFallback rows={8} />}>
+      <Sessions />
+    </Suspense>
+  );
+}
+
+async function Sessions() {
+  await connection();
+  return <SessionsView data={await readSessions()} />;
+}

@@ -6,6 +6,8 @@ export const T = {
     g_integrate: 'Integrations',
     g_system: 'System',
     overview: 'Overview',
+    sessions: 'Agent sessions',
+    session: 'Session detail',
     workspaces: 'Workspaces',
     repo: 'Repo detail',
     drift: 'Drift',
@@ -61,6 +63,8 @@ export const T = {
     later: 'Coming later',
     back_ws: 'Back to Workspaces',
     back_lib: 'Back to Rules & Skills',
+    back_sessions: 'Back to Agent sessions',
+    k_session: 'Sessions',
     info: 'More info',
     pal_drift: 'Workspaces › Drift',
   },
@@ -70,6 +74,8 @@ export const T = {
     g_integrate: 'Tích hợp',
     g_system: 'Hệ thống',
     overview: 'Tổng quan',
+    sessions: 'Phiên làm việc của AI',
+    session: 'Chi tiết phiên',
     workspaces: 'Workspace',
     repo: 'Chi tiết repo',
     drift: 'Drift (lệch)',
@@ -125,6 +131,8 @@ export const T = {
     later: 'Sẽ có sau',
     back_ws: 'Quay lại Workspace',
     back_lib: 'Quay lại Rules & Skills',
+    back_sessions: 'Quay lại Phiên làm việc của AI',
+    k_session: 'Phiên',
     info: 'Thông tin thêm',
     pal_drift: 'Workspace › Drift',
   },
@@ -289,6 +297,46 @@ export const GL: Record<string, { en: string; vi: string }> = {
     en: '<b>Last sync</b>: when ACC last wrote or verified this repo’s generated files, and on which machine.',
     vi: '<b>Last sync</b>: lần gần nhất ACC ghi hoặc xác minh file sinh của repo này, và trên máy nào.',
   },
+  'tip.sessions': {
+    en: '<b>Agent sessions</b>: each time you open a chat with an AI tool in a repo. ACC keeps only metadata (tools, files, counts). No prompt text and no code.',
+    vi: '<b>Phiên làm việc của AI</b>: mỗi lần anh mở một chat với AI trong một repo. ACC chỉ giữ metadata (tool, file, số đếm). Không lưu prompt hay code.',
+  },
+  'tip.rules_source': {
+    en: '<b>Rules source</b>: how the agent got your rules in this session. <b>MCP</b>: it called <code>get_rules</code> on the ACC MCP server. <b>In repo</b>: only the rule files written in the repo were available. <b>None</b>: no rules reached it.',
+    vi: '<b>Nguồn rules</b>: agent nhận rules bằng cách nào trong phiên này. <b>MCP</b>: đã gọi <code>get_rules</code> trên ACC MCP server. <b>Trong repo</b>: chỉ có các file rule ghi sẵn trong repo. <b>Không</b>: không có rule nào tới agent.',
+  },
+  'tip.rules_mcp': {
+    en: '<b>Got rules (MCP)</b>: the agent called <code>get_rules</code> in this session. “estimate” means ACC matched it from MCP server logs by time.',
+    vi: '<b>Got rules (MCP)</b>: agent đã gọi <code>get_rules</code> trong phiên này. “ước lượng” nghĩa là ACC ghép từ log MCP server theo thời gian.',
+  },
+  'tip.rules_files': {
+    en: '<b>Rules in repo only</b>: the agent never called <code>get_rules</code>, but always-on rule files exist in the repo, so it had at least those.',
+    vi: '<b>Rules in repo only</b>: agent không gọi <code>get_rules</code>, nhưng repo có sẵn các file rule always-on nên ít nhất nó có những rule đó.',
+  },
+  'tip.rules_none': {
+    en: '<b>No rules</b>: no <code>get_rules</code> call and no ACC rule file in the repo. Run <code>acc sync</code> and check MCP.',
+    vi: '<b>No rules</b>: không có lời gọi <code>get_rules</code> và repo không có file rule ACC. Chạy <code>acc sync</code> và kiểm tra MCP.',
+  },
+  'tip.locked_edit': {
+    en: '<b>Locked file edited</b>: the agent changed a file ACC marks locked or critical. The file also shows in the Drift tab of that workspace.',
+    vi: '<b>File bị khoá đã bị sửa</b>: agent đã sửa một file ACC đánh dấu locked hoặc critical. File cũng hiện ở tab Drift của workspace đó.',
+  },
+  'tip.managed_edit': {
+    en: '<b>Managed file edited</b>: the agent changed a file that ACC generated (not locked). It may drift from the registry.',
+    vi: '<b>File managed bị sửa</b>: agent đã sửa file do ACC sinh ra (không khoá). File có thể lệch khỏi registry.',
+  },
+  'tip.inferred_session': {
+    en: '<b>Inferred session</b>: the tool sent no session id, so ACC grouped events by repo, tool and time gap. Counts may be slightly off.',
+    vi: '<b>Phiên suy ra</b>: công cụ không gửi session id nên ACC gom event theo repo, công cụ và khoảng cách thời gian. Số đếm có thể lệch nhẹ.',
+  },
+  'tip.hook_health': {
+    en: '<b>Hook health</b>: when ACC last received an event from each AI tool and repo. “Not reporting” means hooks are installed but nothing arrived yet.',
+    vi: '<b>Sức khoẻ hooks</b>: lần gần nhất ACC nhận event từ từng công cụ AI và repo. “Chưa báo” nghĩa là hooks đã cài nhưng chưa có event nào.',
+  },
+  'tip.spec_stage': {
+    en: '<b>Stage</b>: where the feature is in the Spec Kit flow, read from files in <code>specs/&lt;feature&gt;/</code>.',
+    vi: '<b>Stage</b>: feature đang ở bước nào trong quy trình Spec Kit, đọc từ file trong <code>specs/&lt;feature&gt;/</code>.',
+  },
   'tip.machine': {
     en: '<b>Machine</b>: the computer that ran the action. Detected automatically at <code>acc init</code>.',
     vi: '<b>Machine</b>: máy tính đã chạy thao tác. Tự phát hiện khi chạy <code>acc init</code>.',
@@ -364,6 +412,20 @@ export const CONFIRM = {
       'Cập nhật preset',
     ],
     cli: 'acc speckit preset update example-repo',
+    danger: false,
+  },
+  installHooks: {
+    en: [
+      'Install session hooks?',
+      'Adds small telemetry hooks for Cursor and Kiro in every registered repo (per repo, or user scope when the repo already commits its own hook file). Claude Code and Codex stay off. Hooks never block your agent and store no prompts or code.',
+      'Install hooks',
+    ],
+    vi: [
+      'Cài hooks theo dõi phiên?',
+      'Thêm hook telemetry nhỏ cho Cursor và Kiro ở mọi repo đã đăng ký (theo từng repo, hoặc cấp máy khi repo đã commit file hook riêng). Claude Code và Codex vẫn tắt. Hook không bao giờ chặn agent và không lưu prompt hay code.',
+      'Cài hooks',
+    ],
+    cli: 'acc hooks install --all',
     danger: false,
   },
   removeAdapter: {

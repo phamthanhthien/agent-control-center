@@ -120,3 +120,13 @@ Mockup dùng Tailwind CDN nên cần mạng khi mở, và nạp `../tokens.css` 
 6. **Agent console (phase sau)**: tiến trình con hay MCP/ACP, và quyền chạy ở chế độ `agent`. Chưa chốt.
 7. **Kho ảnh chụp**: có cần xuất ảnh chụp mockup (light/dark, vi/en) để review không? Cần trình duyệt.
 8. **Số lượng prompt/agent trong ví dụ**: mockup dùng 5 prompt, 3 agent, 14 rule, 9 skill cho nhất quán giữa các trang. Số thật sẽ lấy từ `registry/`.
+
+## Phase 1 mockups (25/11/2026)
+
+Nguồn: `docs/spec-phase1.md` §14.2–§14.5. Dữ liệu vẫn là ví dụ.
+
+- `mockups/sessions.html` (`/sessions`, nhóm Monitor, ngay dưới Overview): dải KPI, bộ lọc lưu trong URL hash, badge Rules (`Got rules (MCP)` / `Rules in repo only` / `No rules`), cờ file bị khoá, trạng thái `Running` màu cyan, khối Hook health. Có bốn trạng thái xem thử (nút "Preview state" chỉ có trong mockup): có dữ liệu, chưa cài hooks, đã cài chưa có event, hooks chưa báo.
+- `mockups/session-detail.html` (`/sessions/[id]`, chỉ mở bằng drill-down): header, thẻ Compliance, timeline theo lượt (không có lời agent, không có diff, chỉ `+N −M`), file đã đụng, bảng event thu gọn, badge "Inferred session". Ba phiên mẫu chọn bằng hash (`#ses_01J9X2M8RC`, `#ses_01J9X4KQ7A`, `#ses_01J9W7P3ZD`).
+- `mockups/workflow.html` (sửa): bỏ nút chạy, pipeline 7 stage theo §13, thanh tiến độ task, cột Sessions, panel artifact và phiên liên quan. Ghi chú "Read from specs/* and agent sessions".
+- `mockups/shell.js`: mục sidebar `sessions`, `DETAIL.session`, mục palette, hộp xác nhận `installHooks`, tooltip `rules_source`, `rules_mcp`, `rules_files`, `rules_none`, `locked_edit`, `managed_edit`, `inferred_session`, `hook_health`, `spec_stage`, `sessions` (EN/VI).
+- `agents.html` và `agent-console.html` giữ nguyên, ngoài phạm vi Phase 1.

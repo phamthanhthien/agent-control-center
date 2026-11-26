@@ -30,7 +30,7 @@
   var T = {
     en: {
       g_monitor: 'Monitor', g_registry: 'Registry', g_integrate: 'Integrations', g_system: 'System',
-      overview: 'Overview', workspaces: 'Workspaces', repo: 'Repo detail', drift: 'Drift', machines: 'Machines', activity: 'Activity',
+      overview: 'Overview', sessions: 'Agent sessions', session: 'Session detail', workspaces: 'Workspaces', repo: 'Repo detail', drift: 'Drift', machines: 'Machines', activity: 'Activity',
       library: 'Rules & Skills', rule: 'Rule detail', skill: 'Skill detail', prompts: 'Prompts', agents: 'Agents', versions: 'Versions',
       targets: 'Targets', mcp: 'MCP & Hooks', speckit: 'Spec Kit', workflow: 'Workflow', console: 'Agent console',
       search: 'Search', settings: 'Settings', onboarding: 'Onboarding', states: 'UI states',
@@ -42,11 +42,11 @@
       pal_ph: 'Type a command or search…', pal_empty: 'No results', pal_hint: '↑↓ to move · Enter to open · Esc to close',
       k_page: 'Pages', k_rule: 'Rules', k_skill: 'Skills', k_prompt: 'Prompts', k_agent: 'Agents', k_ws: 'Workspaces',
       phase1: 'Phase 1 is read-only here', soon: 'soon', later: 'Coming later',
-      back_ws: 'Back to Workspaces', back_lib: 'Back to Rules & Skills', info: 'More info', pal_drift: 'Workspaces › Drift'
+      back_ws: 'Back to Workspaces', back_lib: 'Back to Rules & Skills', back_sessions: 'Back to Agent sessions', k_session: 'Sessions', info: 'More info', pal_drift: 'Workspaces › Drift'
     },
     vi: {
       g_monitor: 'Giám sát', g_registry: 'Registry', g_integrate: 'Tích hợp', g_system: 'Hệ thống',
-      overview: 'Tổng quan', workspaces: 'Workspace', repo: 'Chi tiết repo', drift: 'Drift (lệch)', machines: 'Máy', activity: 'Hoạt động',
+      overview: 'Tổng quan', sessions: 'Phiên làm việc của AI', session: 'Chi tiết phiên', workspaces: 'Workspace', repo: 'Chi tiết repo', drift: 'Drift (lệch)', machines: 'Máy', activity: 'Hoạt động',
       library: 'Rules & Skills', rule: 'Chi tiết rule', skill: 'Chi tiết skill', prompts: 'Prompt', agents: 'Agent', versions: 'Phiên bản',
       targets: 'Adapter', mcp: 'MCP & Hooks', speckit: 'Spec Kit', workflow: 'Quy trình', console: 'Console agent',
       search: 'Tìm kiếm', settings: 'Cài đặt', onboarding: 'Thiết lập lần đầu', states: 'Trạng thái giao diện',
@@ -58,7 +58,7 @@
       pal_ph: 'Gõ lệnh hoặc tìm kiếm…', pal_empty: 'Không có kết quả', pal_hint: '↑↓ di chuyển · Enter mở · Esc đóng',
       k_page: 'Trang', k_rule: 'Rule', k_skill: 'Skill', k_prompt: 'Prompt', k_agent: 'Agent', k_ws: 'Workspace',
       phase1: 'Phase 1 chỉ xem', soon: 'sắp có', later: 'Sẽ có sau',
-      back_ws: 'Quay lại Workspace', back_lib: 'Quay lại Rules & Skills', info: 'Thông tin thêm', pal_drift: 'Workspace › Drift'
+      back_ws: 'Quay lại Workspace', back_lib: 'Quay lại Rules & Skills', back_sessions: 'Quay lại Phiên làm việc của AI', k_session: 'Phiên', info: 'Thông tin thêm', pal_drift: 'Workspace › Drift'
     }
   };
   var full = root.hasAttribute('data-i18n-full');
@@ -127,7 +127,13 @@
     download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
     arrow: '<path d="M5 12h14M12 5l7 7-7 7"/>',
     flag: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
-    xs2: '<path d="M18 6 6 18M6 6l12 12"/>'
+    xs2: '<path d="M18 6 6 18M6 6l12 12"/>',
+    messages: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
+    pointer: '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>',
+    pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105a6 6 0 0 1-7.94 7.94L6.9 20.1a2.12 2.12 0 0 1-3-3l6.46-6.46a6 6 0 0 1 7.94-7.94z"/>',
+    gitbranch: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+    bug: '<path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6M12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"/>'
   };
   function ic(n, c) {
     return '<svg class="i ' + (c || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (I[n] || '') + '</svg>';
@@ -142,7 +148,7 @@
 
   /* ---------- navigation model ---------- */
   var NAV = [
-    ['monitor', [['overview', 'overview.html', 'home'], ['workspaces', 'workspaces-drift.html', 'folder', '3'], ['machines', 'machines.html', 'laptop'], ['activity', 'activity.html', 'activity']]],
+    ['monitor', [['overview', 'overview.html', 'home'], ['sessions', 'sessions.html', 'messages'], ['workspaces', 'workspaces-drift.html', 'folder', '3'], ['machines', 'machines.html', 'laptop'], ['activity', 'activity.html', 'activity']]],
     ['registry', [['library', 'library.html', 'book'], ['prompts', 'prompts.html', 'term'], ['agents', 'agents.html', 'bot'], ['versions', 'versions.html', 'tag']]],
     ['integrate', [['targets', 'targets.html', 'plug'], ['mcp', 'mcp-hooks.html', 'server'], ['speckit', 'speckit.html', 'layers'], ['workflow', 'workflow.html', 'zap'], ['console', 'agent-console.html', 'play']]],
     ['system', [['search', 'search.html', 'search'], ['settings', 'settings.html', 'settings'], ['onboarding', 'onboarding.html', 'flag'], ['states', 'states.html', 'info']]]
@@ -153,7 +159,8 @@
   var DETAIL = {
     repo: { parent: 'workspaces', trail: [['workspaces', 'workspaces-drift.html']], back: ['back_ws', 'workspaces-drift.html'] },
     rule: { parent: 'library', trail: [['g_registry', 'library.html'], ['library', 'library.html']], back: ['back_lib', 'library.html'] },
-    skill: { parent: 'library', trail: [['g_registry', 'library.html'], ['library', 'library.html#skills']], back: ['back_lib', 'library.html#skills'] }
+    skill: { parent: 'library', trail: [['g_registry', 'library.html'], ['library', 'library.html#skills']], back: ['back_lib', 'library.html#skills'] },
+    session: { parent: 'sessions', trail: [['sessions', 'sessions.html']], back: ['back_sessions', 'sessions.html'] }
   };
   var MACHINES = [['my-machine-01', 'darwin', true], ['thien-win-01', 'win32', false]];
 
@@ -298,6 +305,7 @@
     syncRepo: { en: ['Sync example-repo?', 'Writes generated files for the enabled adapters (Cursor, Kiro, AGENTS.md). Run the dry run first to see the file list.', 'Sync repo'], vi: ['Đồng bộ example-repo?', 'Ghi các file sinh cho adapter đang bật (Cursor, Kiro, AGENTS.md). Nên chạy dry run trước để xem danh sách file.', 'Đồng bộ repo'], cli: 'acc sync example-repo', danger: false },
     disableTarget: { en: ['Disable this adapter?', 'ACC stops updating its generated files in this workspace. Files already on disk stay where they are. You can enable it again at any time.', 'Disable adapter'], vi: ['Tắt adapter này?', 'ACC ngừng cập nhật các file đã sinh của adapter trong workspace này. File đã có trên đĩa vẫn giữ nguyên. Có thể bật lại bất cứ lúc nào.', 'Tắt adapter'], cli: 'acc target disable cursor --workspace example-repo', danger: false },
     speckitUpdate: { en: ['Update preset example-repo to 1.3.0?', 'Re-applies the preset in 4 workspaces. Files owned by Spec Kit (.specify/, command files) are rewritten by Spec Kit itself; ACC only records the new version.', 'Update preset'], vi: ['Cập nhật preset example-repo lên 1.3.0?', 'Áp dụng lại preset cho 4 workspace. File do Spec Kit quản lý (.specify/, file lệnh) do chính Spec Kit ghi lại; ACC chỉ ghi nhận phiên bản mới.', 'Cập nhật preset'], cli: 'acc speckit preset update example-repo', danger: false },
+    installHooks: { en: ['Install session hooks?', 'Adds small telemetry hooks for Cursor and Kiro in every registered repo (per repo, or user scope when the repo already commits its own hook file). Claude Code and Codex stay off. Hooks never block your agent and store no prompts or code.', 'Install hooks'], vi: ['Cài hooks theo dõi phiên?', 'Thêm hook telemetry nhỏ cho Cursor và Kiro ở mọi repo đã đăng ký (theo từng repo, hoặc cấp máy khi repo đã commit file hook riêng). Claude Code và Codex vẫn tắt. Hook không bao giờ chặn agent và không lưu prompt hay code.', 'Cài hooks'], cli: 'acc hooks install --all', danger: false },
     removeAdapter: { en: ['Remove this adapter?', 'Removes the adapter from the registry config. Generated files are not deleted from your repos.', 'Remove adapter'], vi: ['Gỡ adapter này?', 'Gỡ adapter khỏi cấu hình registry. File đã sinh trong repo không bị xoá.', 'Gỡ adapter'], cli: 'acc target remove <id>', danger: true }
   };
   function dlg() {
@@ -324,11 +332,12 @@
 
   /* ---------- command palette (⌘K) ---------- */
   var PAL = [
-    ['k_page', 'home', 'Overview', 'overview.html', ''], ['k_page', 'folder', 'Workspaces', 'workspaces-drift.html', ''], ['k_page', 'gitcompare', 'Drift', 'workspaces-drift.html#drift', '3 open'], ['k_page', 'settings', 'Settings', 'settings.html', ''], ['k_page', 'laptop', 'Machines', 'machines.html', ''],
+    ['k_page', 'home', 'Overview', 'overview.html', ''], ['k_page', 'messages', 'Agent sessions', 'sessions.html', '2 running'], ['k_page', 'folder', 'Workspaces', 'workspaces-drift.html', ''], ['k_page', 'gitcompare', 'Drift', 'workspaces-drift.html#drift', '3 open'], ['k_page', 'settings', 'Settings', 'settings.html', ''], ['k_page', 'laptop', 'Machines', 'machines.html', ''],
     ['k_rule', 'book', 'core/security-baseline', 'rule-detail.html', 'always · locked · critical'], ['k_rule', 'book', 'framework/nextjs-app-router', 'rule-detail.html', 'glob'], ['k_rule', 'book', 'framework/graphql-apollo', 'rule-detail.html', 'glob'], ['k_rule', 'book', 'ui/tailwind-shadcn', 'rule-detail.html', 'glob'],
     ['k_skill', 'wand', 'speckit-plan', 'skill-detail.html', 'auto'], ['k_skill', 'wand', 'frontend-testing', 'skill-detail.html', 'auto'], ['k_skill', 'wand', 'review-pr', 'skill-detail.html', 'manual'],
     ['k_prompt', 'term', 'daily-report', 'prompts.html', '/acc:daily-report'], ['k_prompt', 'term', 'speckit-specify', 'prompts.html', '/acc:speckit-specify'],
     ['k_agent', 'bot', 'reviewer', 'agents.html', 'subagent'], ['k_agent', 'bot', 'planner', 'agents.html', 'subagent'],
+    ['k_session', 'messages', 'ses_01J9X4KQ7A', 'session-detail.html', 'kiro · example-repo'], ['k_session', 'messages', 'ses_01J9X2M8RC', 'session-detail.html', 'cursor · example-repo'],
     ['k_ws', 'folder', 'example-repo', 'repo-detail.html', 'drift 3'], ['k_ws', 'folder', 'example-repo', 'repo-detail.html', 'synced'], ['k_ws', 'folder', 'example-repo', 'repo-detail.html', 'synced'], ['k_ws', 'folder', 'example-repo', 'repo-detail.html', 'syncing']
   ];
   function paletteMarkup(q, sel) {
@@ -337,7 +346,7 @@
     var out = '', last = '', i = 0;
     rows.forEach(function (r) {
       if (r[0] !== last) { out += '<p class="lbl px-3 pb-1 pt-3">' + t(r[0]) + '</p>'; last = r[0]; }
-      out += '<a href="' + r[3] + '" role="option" aria-selected="' + (i === (sel || 0)) + '" class="flex items-center gap-2 px-3 py-1.5 text-[13px] hover:bg-accent aria-selected:bg-accent">' + ic(r[1], 'text-muted-foreground') + '<span class="' + (r[0] === 'k_page' ? '' : 'mono') + ' flex-1 truncate">' + (r[0] === 'k_page' ? t(({ Overview: 'overview', Workspaces: 'workspaces', Drift: 'pal_drift', Settings: 'settings', Machines: 'machines' })[r[2]]) : r[2]) + '</span><span class="text-xs text-muted-foreground">' + r[4] + '</span></a>';
+      out += '<a href="' + r[3] + '" role="option" aria-selected="' + (i === (sel || 0)) + '" class="flex items-center gap-2 px-3 py-1.5 text-[13px] hover:bg-accent aria-selected:bg-accent">' + ic(r[1], 'text-muted-foreground') + '<span class="' + (r[0] === 'k_page' ? '' : 'mono') + ' flex-1 truncate">' + (r[0] === 'k_page' ? t(({ Overview: 'overview', 'Agent sessions': 'sessions', Workspaces: 'workspaces', Drift: 'pal_drift', Settings: 'settings', Machines: 'machines' })[r[2]]) : r[2]) + '</span><span class="text-xs text-muted-foreground">' + r[4] + '</span></a>';
       i++;
     });
     return rows.length ? out : '<p class="px-3 py-6 text-center text-[13px] text-muted-foreground">' + t('pal_empty') + '</p>';
@@ -421,6 +430,16 @@
     'tip.adapter': { en: '<b>Adapter</b>: the generator for one AI tool (Cursor, Kiro, AGENTS.md…). It turns registry content into that tool’s files.', vi: '<b>Adapter</b>: bộ sinh file cho một công cụ AI (Cursor, Kiro, AGENTS.md…). Nó biến nội dung registry thành file của công cụ đó.' },
     'tip.adapters_count': { en: '<b>Adapters</b>: enabled adapters out of all available ones for this repo. Hover the icons to see which.', vi: '<b>Adapters</b>: số adapter đang bật trên tổng số adapter khả dụng cho repo này. Rê chuột lên icon để xem cụ thể.' },
     'tip.last_sync': { en: '<b>Last sync</b>: when ACC last wrote or verified this repo’s generated files, and on which machine.', vi: '<b>Last sync</b>: lần gần nhất ACC ghi hoặc xác minh file sinh của repo này, và trên máy nào.' },
+    'tip.sessions': { en: '<b>Agent sessions</b>: each time you open a chat with an AI tool in a repo. ACC keeps only metadata (tools, files, counts). No prompt text and no code.', vi: '<b>Phiên làm việc của AI</b>: mỗi lần anh mở một chat với AI trong một repo. ACC chỉ giữ metadata (tool, file, số đếm). Không lưu prompt hay code.' },
+    'tip.rules_source': { en: '<b>Rules source</b>: how the agent got your rules in this session. <b>MCP</b>: it called <code>get_rules</code> on the ACC MCP server. <b>In repo</b>: only the rule files written in the repo were available. <b>None</b>: no rules reached it.', vi: '<b>Nguồn rules</b>: agent nhận rules bằng cách nào trong phiên này. <b>MCP</b>: đã gọi <code>get_rules</code> trên ACC MCP server. <b>Trong repo</b>: chỉ có các file rule ghi sẵn trong repo. <b>Không</b>: không có rule nào tới agent.' },
+    'tip.rules_mcp': { en: '<b>Got rules (MCP)</b>: the agent called <code>get_rules</code> in this session. “estimate” means ACC matched it from MCP server logs by time.', vi: '<b>Got rules (MCP)</b>: agent đã gọi <code>get_rules</code> trong phiên này. “ước lượng” nghĩa là ACC ghép từ log MCP server theo thời gian.' },
+    'tip.rules_files': { en: '<b>Rules in repo only</b>: the agent never called <code>get_rules</code>, but always-on rule files exist in the repo, so it had at least those.', vi: '<b>Rules in repo only</b>: agent không gọi <code>get_rules</code>, nhưng repo có sẵn các file rule always-on nên ít nhất nó có những rule đó.' },
+    'tip.rules_none': { en: '<b>No rules</b>: no <code>get_rules</code> call and no ACC rule file in the repo. Run <code>acc sync</code> and check MCP.', vi: '<b>No rules</b>: không có lời gọi <code>get_rules</code> và repo không có file rule ACC. Chạy <code>acc sync</code> và kiểm tra MCP.' },
+    'tip.locked_edit': { en: '<b>Locked file edited</b>: the agent changed a file ACC marks locked or critical. The file also shows in the Drift tab of that workspace.', vi: '<b>File bị khoá đã bị sửa</b>: agent đã sửa một file ACC đánh dấu locked hoặc critical. File cũng hiện ở tab Drift của workspace đó.' },
+    'tip.managed_edit': { en: '<b>Managed file edited</b>: the agent changed a file that ACC generated (not locked). It may drift from the registry.', vi: '<b>File managed bị sửa</b>: agent đã sửa file do ACC sinh ra (không khoá). File có thể lệch khỏi registry.' },
+    'tip.inferred_session': { en: '<b>Inferred session</b>: the tool sent no session id, so ACC grouped events by repo, tool and time gap. Counts may be slightly off.', vi: '<b>Phiên suy ra</b>: công cụ không gửi session id nên ACC gom event theo repo, công cụ và khoảng cách thời gian. Số đếm có thể lệch nhẹ.' },
+    'tip.hook_health': { en: '<b>Hook health</b>: when ACC last received an event from each AI tool and repo. “Not reporting” means hooks are installed but nothing arrived yet.', vi: '<b>Sức khoẻ hooks</b>: lần gần nhất ACC nhận event từ từng công cụ AI và repo. “Chưa báo” nghĩa là hooks đã cài nhưng chưa có event nào.' },
+    'tip.spec_stage': { en: '<b>Stage</b>: where the feature is in the Spec Kit flow, read from files in <code>specs/&lt;feature&gt;/</code>.', vi: '<b>Stage</b>: feature đang ở bước nào trong quy trình Spec Kit, đọc từ file trong <code>specs/&lt;feature&gt;/</code>.' },
     'tip.machine': { en: '<b>Machine</b>: the computer that ran the action. Detected automatically at <code>acc init</code>.', vi: '<b>Machine</b>: máy tính đã chạy thao tác. Tự phát hiện khi chạy <code>acc init</code>.' }
   };
   var DICT = {};

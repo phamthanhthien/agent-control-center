@@ -1,0 +1,491 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { hooksStatus, ingestNow, listWorkspaces, workflowStatus } from '@acc/cli';
+import { closeDatabase, getSession, listMcpCalls, listSessionEvents, listSessionFiles, listSessions, openDatabase, type AccDatabase } from '@acc/db';
+
+import type { Stage } from '@/lib/stages';
+
+/* Read helpers for the Agent sessions, Session detail and Workflow pages (spec-phase1 §14). Server only. */
+
+export type RulesSource = 'mcp' | 'mcp_est' | 'files' | 'none';
+export type SessionStatus = 'running' | 'idle' | 'ended' | 'error';
+
+export interface SessionRow {
+  id: string;
+  tool: string;
+  repo: string;
+  inferred: boolean;
+  surface: string;
+  startedAt: string;
+  endedAt: string | null;
+  lastEventAt: string;
+  durationMs: number;
+  /** Calendar days between the local day of the start and today (0 = today). */
+  d: number;
+  status: SessionStatus;
+  mode: string | null;
+  model: string | null;
+  turns: number;
+  calls: number;
+  fail: number;
+  files: number;
+  rules: RulesSource;
+  locked: number;
+}
+
+export type HookRowStatus = 'ok' | 'bad' | 'off';
+
+export interface HookHealthRow {
+  tool: string;
+  repo: string;
+  scope: 'workspace' | 'user' | null;
+  lastSeenAt: string | null;
+  p95Ms: number | null;
+  status: HookRowStatus;
+  /** Dictionary key suffix for the "what to do" cell, plus the optional raw text from `acc hooks status`. */
+  todo: 'none' | 't1' | 't2' | 't3' | 't4' | 't5';
+  problem: string | null;
+}
+
+export type SessionsState = 'data' | 'nohooks' | 'noevents' | 'silent';
+
+export interface SessionsData {
+  nowMs: number;
+  state: SessionsState;
+  sessions: SessionRow[];
+  repos: string[];
+  health: HookHealthRow[];
+}
+
+const home = () => process.env.ACC_HOME ?? path.join(homedir(), '.acc');
+const dbFile = () => path.join(home(), 'acc.db');
+const DAY = 86_400_000;
+
+function localDay(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function daysAgo(iso: string, nowMs: number): number {
+  return Math.max(0, Math.round((localDay(nowMs) - localDay(new Date(iso).getTime())) / DAY));
+}
+
+function safeIngest() {
+  try {
+    ingestNow({ autoPrune: false });
+  } catch {
+    // The spool may not exist yet, or ingest may be locked by a CLI run. Read what is in the database.
+  }
+}
+
+type DbSession = Awaited<ReturnType<typeof listSessions>>[number];
+
+function toRow(s: DbSession, nowMs: number): SessionRow {
+  const end = new Date(s.endedAt ?? s.lastEventAt).getTime();
+  const start = new Date(s.startedAt).getTime();
+  return {
+    id: s.id,
+    tool: s.targetId,
+    repo: s.workspaceId,
+    inferred: s.inferred,
+    surface: s.surface,
+    startedAt: s.startedAt,
+    endedAt: s.endedAt,
+    lastEventAt: s.lastEventAt,
+    durationMs: Math.max(0, end - start),
+    d: daysAgo(s.startedAt, nowMs),
+    status: (['running', 'idle', 'ended', 'error'].includes(s.status) ? s.status : 'ended') as SessionStatus,
+    mode: s.mode,
+    model: s.model,
+    turns: s.turns,
+    calls: s.toolCalls,
+    fail: s.toolFailures,
+    files: s.fileEdits,
+    rules: (['mcp', 'mcp_est', 'files', 'none'].includes(s.rulesSource) ? s.rulesSource : 'none') as RulesSource,
+    locked: s.lockedEdits,
+  };
+}
+
+async function withDb<T>(fn: (db: AccDatabase) => Promise<T>, fallback: T): Promise<T> {
+  if (!existsSync(dbFile())) return fallback;
+  const db = openDatabase(dbFile());
+  try {
+    return await fn(db);
+  } catch {
+    return fallback;
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/** Hook health rows for the table, from `acc hooks status` (spec §10). */
+async function readHealth(): Promise<HookHealthRow[]> {
+  try {
+    const status = await hooksStatus({ workspaces: await listWorkspaces() });
+    return status.rows.map((row) => {
+      const health: HookRowStatus = !row.installed ? 'off' : row.lastSeenAt ? 'ok' : 'bad';
+      const manual = row.target === 'claude-code' || row.target === 'codex';
+      const todo: HookHealthRow['todo'] =
+        health === 'off' ? (manual ? 't3' : 't5') : health === 'ok' ? (row.scope === 'user' ? 't4' : 'none') : row.target === 'codex' ? 't2' : 't1';
+      return {
+        tool: row.target,
+        repo: row.workspace,
+        scope: row.scope,
+        lastSeenAt: row.lastSeenAt,
+        p95Ms: row.p95Ms,
+        status: health,
+        todo,
+        problem: row.problems[0] ?? null,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function readSessions(): Promise<SessionsData> {
+  const nowMs = Date.now();
+  safeIngest();
+  const since = new Date(nowMs - 180 * DAY);
+  const [rows, health] = await Promise.all([withDb((db) => listSessions(db, { since, limit: 1000 }), [] as DbSession[]), readHealth()]);
+  const sessions = rows.map((row) => toRow(row, nowMs));
+  const installed = health.some((row) => row.status !== 'off');
+  let state: SessionsState = 'data';
+  if (sessions.length === 0) {
+    if (!installed) state = 'nohooks';
+    else state = health.some((row) => row.status === 'bad' && (row.tool === 'codex' || row.problem)) ? 'silent' : 'noevents';
+  }
+  const repos = [...new Set([...health.map((row) => row.repo), ...sessions.map((row) => row.repo)])].sort();
+  return { nowMs, state, sessions, repos, health };
+}
+
+/* ------------------------------------------------------------------ detail */
+
+export type TimelineKind = 'tool' | 'mcp' | 'file' | 'shell' | 'sub' | 'compact';
+
+export interface TimelineEvent {
+  seq: number;
+  kind: TimelineKind;
+  at: string;
+  name: string;
+  detail: string;
+  ok: boolean | null;
+  running: boolean;
+  ms: number | null;
+  path: string | null;
+  op: string | null;
+  added: number | null;
+  removed: number | null;
+  locked: boolean;
+  managed: boolean;
+  calls: number | null;
+  files: number | null;
+  pct: number | null;
+}
+
+export interface TimelineTurn {
+  start: string;
+  end: string | null;
+  events: TimelineEvent[];
+}
+
+export interface DebugEvent {
+  seq: number;
+  at: string;
+  type: string;
+  native: string;
+  tool: string | null;
+  path: string | null;
+  ok: boolean | null;
+  ms: number | null;
+}
+
+export interface SessionFile {
+  path: string;
+  edits: number;
+  added: number | null;
+  removed: number | null;
+  managed: boolean;
+  locked: boolean;
+  lastAt: string;
+}
+
+export interface SessionDetailData {
+  id: string;
+  tool: string;
+  surface: string;
+  repo: string;
+  machine: string;
+  branch: string | null;
+  feature: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  durationMs: number;
+  endReason: string | null;
+  model: string | null;
+  mode: string | null;
+  rulesVersion: string | null;
+  status: SessionStatus;
+  inferred: boolean;
+  rules: RulesSource;
+  ruleIds: string[];
+  lockedFiles: { path: string; n: number }[];
+  managedFiles: { path: string; n: number }[];
+  counters: { turns: number; calls: number; fail: number; files: number; mcp: number; sub: number; ctx: number | null };
+  turns: TimelineTurn[];
+  files: SessionFile[];
+  events: DebugEvent[];
+  /** Kiro IDE sends no tool events: the page shows a note instead of an empty timeline. */
+  fileEventsOnly: boolean;
+  nowMs: number;
+}
+
+function parseMeta(json: string | null): Record<string, unknown> {
+  if (!json) return {};
+  try {
+    const value: unknown = JSON.parse(json);
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+const KIND: Record<string, TimelineKind> = {
+  'tool.call': 'tool',
+  'tool.failed': 'tool',
+  'mcp.call': 'mcp',
+  'file.edit': 'file',
+  'shell.exec': 'shell',
+  'subagent.stop': 'sub',
+  'context.compact': 'compact',
+};
+
+function artifactIds(json: unknown): string[] {
+  if (typeof json === 'string') {
+    try {
+      return artifactIds(JSON.parse(json));
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(json) ? json.filter((x): x is string => typeof x === 'string') : [];
+}
+
+export async function readSessionDetail(id: string): Promise<SessionDetailData | null> {
+  const nowMs = Date.now();
+  safeIngest();
+  return withDb(async (db) => {
+    const s = await getSession(db, id);
+    if (!s) return null;
+    const [events, files, calls] = await Promise.all([listSessionEvents(db, s.id), listSessionFiles(db, s.id), listMcpCalls(db, { sessionId: s.id })]);
+
+    const ruleIds = new Set<string>();
+    for (const call of calls) if (call.tool === 'get_rules') for (const rid of artifactIds(call.artifactIdsJson)) ruleIds.add(rid);
+    for (const e of events) if (e.type === 'rules.fetched') for (const rid of artifactIds(parseMeta(e.metaJson).artifactIds)) ruleIds.add(rid);
+
+    const turns: TimelineTurn[] = [];
+    const byKey = new Map<string, TimelineTurn>();
+    let anon = 0;
+    const lastKey = { v: '' };
+    const debug: DebugEvent[] = events.map((e) => ({
+      seq: e.seq,
+      at: e.ts,
+      type: e.type,
+      native: e.native,
+      tool: e.tool,
+      path: e.path,
+      ok: e.ok,
+      ms: e.durationMs,
+    }));
+    for (const e of events) {
+      const meta = parseMeta(e.metaJson);
+      if (KIND[e.type]) {
+        const key = str(meta.turn) ?? (lastKey.v || `t${anon}`);
+        lastKey.v = key;
+        let turn = byKey.get(key);
+        if (!turn) {
+          turn = { start: e.ts, end: null, events: [] };
+          byKey.set(key, turn);
+          turns.push(turn);
+        }
+        const kind = KIND[e.type] as TimelineKind;
+        const sub = meta.subagent && typeof meta.subagent === 'object' ? (meta.subagent as Record<string, unknown>) : {};
+        const program = str(meta.program);
+        const name =
+          kind === 'shell'
+            ? [program, str(meta.sub)].filter(Boolean).join(' ') || (e.tool ?? 'shell')
+            : kind === 'mcp'
+              ? [str(meta.server), e.tool].filter(Boolean).join('.')
+              : kind === 'sub'
+                ? (str(sub.type) ?? 'subagent')
+                : (e.tool ?? e.type);
+        turn.events.push({
+          seq: e.seq,
+          kind,
+          at: e.ts,
+          name,
+          detail: kind === 'mcp' ? (e.tool ?? '') : '',
+          ok: e.type === 'tool.failed' ? false : e.ok,
+          running: false,
+          ms: e.durationMs,
+          path: e.path,
+          op: str(meta.op),
+          added: num(meta.added),
+          removed: num(meta.removed),
+          locked: false,
+          managed: false,
+          calls: num(sub.toolCalls),
+          files: num(sub.files),
+          pct: num(meta.pct),
+        });
+        turn.end = e.ts;
+      } else if (e.type === 'turn.stop' || e.type === 'turn.error') {
+        const key = str(meta.turn);
+        if (!key) {
+          anon += 1;
+          lastKey.v = '';
+        }
+        const turn = (key ? byKey.get(key) : turns[turns.length - 1]) ?? null;
+        if (turn) turn.end = e.ts;
+      }
+    }
+
+    // Locked and managed flags come from the derived policy events and the per-file table.
+    const lockedSet = new Set(files.filter((f) => f.locked).map((f) => f.path));
+    const managedSet = new Set(files.filter((f) => f.managed).map((f) => f.path));
+    for (const turn of turns)
+      for (const ev of turn.events)
+        if (ev.kind === 'file' && ev.path) Object.assign(ev, { locked: lockedSet.has(ev.path), managed: managedSet.has(ev.path) && !lockedSet.has(ev.path) });
+    // A turn still open at the end of a running session has no end time.
+    const lastTurn = turns[turns.length - 1];
+    const status = (['running', 'idle', 'ended', 'error'].includes(s.status) ? s.status : 'ended') as SessionStatus;
+    if (status === 'running' && lastTurn) {
+      lastTurn.end = null;
+      const lastEv = lastTurn.events[lastTurn.events.length - 1];
+      if (lastEv && lastEv.kind === 'tool' && lastEv.ok === null) lastEv.running = true;
+    }
+
+    const fileRows: SessionFile[] = files
+      .map((f) => ({ path: f.path, edits: f.edits, added: f.added, removed: f.removed, managed: f.managed, locked: f.locked, lastAt: f.lastAt }))
+      .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+    const end = new Date(s.endedAt ?? s.lastEventAt).getTime();
+    return {
+      id: s.id,
+      tool: s.targetId,
+      surface: s.surface,
+      repo: s.workspaceId,
+      machine: s.machineId,
+      branch: s.gitBranch,
+      feature: s.specFeature,
+      startedAt: s.startedAt,
+      endedAt: s.endedAt,
+      durationMs: Math.max(0, end - new Date(s.startedAt).getTime()),
+      endReason: s.endReason,
+      model: s.model,
+      mode: s.mode,
+      rulesVersion: s.rulesVersion,
+      status,
+      inferred: s.inferred,
+      rules: (['mcp', 'mcp_est', 'files', 'none'].includes(s.rulesSource) ? s.rulesSource : 'none') as RulesSource,
+      ruleIds: [...ruleIds],
+      lockedFiles: files.filter((f) => f.locked).map((f) => ({ path: f.path, n: f.edits })),
+      managedFiles: files.filter((f) => f.managed && !f.locked).map((f) => ({ path: f.path, n: f.edits })),
+      counters: { turns: s.turns, calls: s.toolCalls, fail: s.toolFailures, files: s.fileEdits, mcp: s.mcpCalls, sub: s.subagents, ctx: s.contextPeakPct },
+      turns,
+      files: fileRows,
+      events: debug,
+      fileEventsOnly: s.targetId === 'kiro' && s.surface === 'ide' && s.toolCalls === 0 && s.fileEdits > 0,
+      nowMs,
+    };
+  }, null);
+}
+
+/* ---------------------------------------------------------------- workflow */
+
+export interface WorkflowSession {
+  id: string;
+  tool: string;
+  startedAt: string;
+  d: number;
+  status: SessionStatus;
+}
+
+export interface WorkflowFeature {
+  id: string;
+  name: string;
+  stage: Stage;
+  tasksDone: number;
+  tasksTotal: number;
+  updatedAt: string;
+  d: number;
+  artifacts: string[];
+  /** The Spec Kit flow went past clarify without a Clarifications section. */
+  skipClarify: boolean;
+  live: boolean;
+  sessions: WorkflowSession[];
+}
+
+export interface WorkflowPageData {
+  nowMs: number;
+  repos: string[];
+  repo: string | null;
+  features: WorkflowFeature[];
+}
+
+const CLARIFICATIONS = /^#{2,3}\s+Clarifications?\b/im;
+
+/** Features of one repo (default: the repo with the most recent session, else the first registered one). */
+export async function readWorkflowPage(wsParam?: string): Promise<WorkflowPageData> {
+  const nowMs = Date.now();
+  safeIngest();
+  const refs = await listWorkspaces().catch(() => []);
+  const recent = await withDb(async (db) => {
+    const rows = await listSessions(db, { limit: 1000 });
+    return rows;
+  }, [] as DbSession[]);
+  const lastSeen = new Map<string, string>();
+  for (const row of recent) if (!lastSeen.has(row.workspaceId)) lastSeen.set(row.workspaceId, row.startedAt);
+  const repos = refs.map((r) => r.id).sort();
+  const byRecent = [...repos].sort((a, b) => (lastSeen.get(b) ?? '').localeCompare(lastSeen.get(a) ?? '') || a.localeCompare(b));
+  const repo = (wsParam && repos.includes(wsParam) ? wsParam : byRecent[0]) ?? null;
+  if (!repo) return { nowMs, repos, repo: null, features: [] };
+  const ref = refs.find((r) => r.id === repo);
+  const rows = ref ? await workflowStatus(ref.id).catch(() => []) : [];
+  const found = rows.find((r) => r.workspaceId === repo)?.features ?? [];
+  const sessions = recent.filter((s) => s.workspaceId === repo);
+  const features: WorkflowFeature[] = found.map((f) => {
+    const related = sessions.filter((s) => s.specFeature === f.featureId);
+    let skipClarify = false;
+    if (ref && ['plan', 'tasks', 'implement', 'converge', 'done'].includes(f.stage)) {
+      try {
+        skipClarify = !CLARIFICATIONS.test(readFileSync(path.join(ref.path, 'specs', f.featureId, 'spec.md'), 'utf8'));
+      } catch {
+        skipClarify = false;
+      }
+    }
+    return {
+      id: f.featureId,
+      name: f.name,
+      stage: f.stage,
+      tasksDone: f.tasksDone,
+      tasksTotal: f.tasksTotal,
+      updatedAt: f.updatedAt,
+      d: daysAgo(f.updatedAt, nowMs),
+      artifacts: f.artifacts,
+      skipClarify,
+      live: related.some((s) => s.status === 'running'),
+      sessions: related.map((s) => ({ id: s.id, tool: s.targetId, startedAt: s.startedAt, d: daysAgo(s.startedAt, nowMs), status: toRow(s, nowMs).status })),
+    };
+  });
+  features.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return { nowMs, repos, repo, features };
+}
+
+/** Recent sessions for the ⌘K palette (shell.js PAL `k_session`). */
+export async function recentSessionEntries(limit = 5): Promise<{ id: string; tool: string }[]> {
+  return withDb(async (db) => (await listSessions(db, { limit })).map((s) => ({ id: s.id, tool: s.targetId })), [] as { id: string; tool: string }[]);
+}

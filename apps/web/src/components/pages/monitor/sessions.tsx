@@ -1,0 +1,425 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useMemo } from 'react';
+import { Icon } from '@/components/acc/icon';
+import { Tip } from '@/components/acc/tip';
+import { Confirm, CopyButton } from '@/components/acc/confirm';
+import { HintLine, L } from '@/components/acc/i18n';
+import { R } from '@/components/acc/redact';
+import { useHash } from '@/components/shell';
+import { S } from '@/lib/dict/sessions';
+import type { HookHealthRow, SessionRow, SessionsData } from '@/lib/sessions';
+import { DayClock, RulesChip, StatusChip, ToolCell, TOOLS, fmtDur, toolInfo, useS, useSRich } from './sessions-common';
+
+const STATUSES = ['running', 'idle', 'ended', 'error'] as const;
+
+function setParam(key: string, value: string | null) {
+  const q = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  if (!value || value === '0') q.delete(key);
+  else q.set(key, value);
+  const h = q.toString();
+  history.replaceState(null, '', h ? `#${h}` : window.location.pathname + window.location.search);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+function clearParams() {
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+function Kpi({ label, value, sub, href, tone, tip }: { label: string; value: string | number; sub: string; href: string; tone?: string; tip?: string }) {
+  return (
+    <a href={href} className="card block p-4 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+      <p className="lbl">
+        {label}
+        {tip ? <Tip k={tip} /> : null}
+      </p>
+      <p className={`mono mt-1 text-2xl font-semibold ${tone ?? ''}`}>{value}</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
+    </a>
+  );
+}
+
+function Kpis({ sessions }: { sessions: SessionRow[] }) {
+  const s = useS();
+  const today = sessions.filter((x) => x.d === 0);
+  const n = today.length;
+  const got = today.filter((x) => x.rules === 'mcp' || x.rules === 'mcp_est').length;
+  const lock = today.filter((x) => x.locked > 0).length;
+  const fail = today.reduce((sum, x) => sum + x.fail, 0);
+  const run = today.filter((x) => x.status === 'running').length;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Summary">
+      <Kpi label={s('s.k.today')} value={n} sub={s('s.k.run', { n: run })} href="#range=0" />
+      <Kpi
+        label={s('s.k.rules')}
+        value={n ? `${Math.round((got / n) * 100)}%` : '—'}
+        sub={`${got} ${s('s.k.of', { n })}`}
+        href="#range=0&norules=1"
+        tip="rules_source"
+      />
+      <Kpi label={s('s.k.locked')} value={lock} sub={s('s.k.open')} href="#locked=1&range=0" tone={lock ? 'text-error' : ''} tip="locked_edit" />
+      <Kpi label={s('s.k.fail')} value={fail} sub={s('s.k.across', { n })} href="#range=0" />
+    </div>
+  );
+}
+
+function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) {
+  const s = useS();
+  const ago = (iso: string | null) => {
+    if (!iso) return s('s.hh.never');
+    const mins = Math.max(0, Math.round((nowMs - new Date(iso).getTime()) / 60000));
+    const x = mins < 1 ? '<1m' : mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.round(mins / 60)}h` : `${Math.round(mins / 1440)}d`;
+    return s('s.hh.ago', { x });
+  };
+  return (
+    <details id="health" className="card" open>
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <Icon n="chev" className="size-4 transition-transform [details[open]>summary_&]:rotate-90" />
+        <L t={S['s.hh.t']!} as="h2" className="text-[15px] font-semibold" />
+        <Tip k="hook_health" />
+        <span className="mono ml-auto text-xs text-muted-foreground">acc hooks status</span>
+      </summary>
+      <div className="overflow-x-auto border-t">
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              <L t={S['s.c.tool']!} as="th" className="th" />
+              <L t={S['s.c.repo']!} as="th" className="th" />
+              <L t={S['s.hh.scope']!} as="th" className="th" />
+              <L t={S['s.hh.last']!} as="th" className="th" />
+              <th className="th text-right">p95</th>
+              <L t={S['s.c.status']!} as="th" className="th" />
+              <L t={S['s.hh.todo']!} as="th" className="th" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((h) => (
+              <tr key={`${h.tool}/${h.repo}`}>
+                <td className="td">
+                  <ToolCell tool={h.tool} />
+                </td>
+                <td className="td mono text-xs">
+                  <R kind="repo">{h.repo}</R>
+                </td>
+                <td className="td text-muted-foreground">{h.scope ? s(`s.hh.scope.${h.scope === 'user' ? 'user' : 'ws'}`) : '—'}</td>
+                <td className="td text-muted-foreground">{ago(h.lastSeenAt)}</td>
+                <td className="td mono text-right text-xs">{h.p95Ms === null ? '—' : `${h.p95Ms} ms`}</td>
+                <td className="td">
+                  {h.status === 'ok' ? (
+                    <span className="chip st-synced">
+                      <Icon n="check" />
+                      {s('s.hh.ok')}
+                    </span>
+                  ) : h.status === 'bad' ? (
+                    <span className="chip st-drift">
+                      <Icon n="alert" />
+                      {s('s.hh.bad')}
+                    </span>
+                  ) : (
+                    <span className="chip st-disabled">
+                      <Icon n="minus" />
+                      {s('s.hh.off')}
+                    </span>
+                  )}
+                </td>
+                <td className="td text-[13px] text-muted-foreground">
+                  {h.todo === 'none' ? s('s.hh.none') : s(`s.hh.${h.todo}`, { t: h.tool })}
+                  {h.problem ? <span className="mono ml-1 text-xs">({h.problem})</span> : null}
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 ? (
+              <tr>
+                <L t={S['s.hh.empty']!} as="td" className="td text-center text-[13px] text-muted-foreground" />
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function CodeBox({ cmd }: { cmd: string }) {
+  return (
+    <div className="mx-auto mt-4 flex max-w-md items-center gap-2 rounded-md border bg-muted px-3 py-2 text-left">
+      <code className="mono flex-1 truncate text-xs">{cmd}</code>
+      <CopyButton text={cmd} />
+    </div>
+  );
+}
+
+export function SessionsView({ data }: { data: SessionsData }) {
+  const s = useS();
+  const rich = useSRich();
+  const router = useRouter();
+  const hash = useHash();
+  const p = useMemo(() => new URLSearchParams(hash.replace(/^#/, '')), [hash]);
+  const { state, sessions, health } = data;
+  const range = Number(p.get('range') ?? 30);
+  const repo = p.get('repo') ?? '';
+  const tool = p.get('tool') ?? '';
+  const status = p.get('status') ?? '';
+  const noRules = p.get('norules') === '1';
+  const locked = p.get('locked') === '1';
+  const rows = sessions.filter(
+    (x) =>
+      x.d <= range &&
+      (!repo || x.repo === repo) &&
+      (!tool || x.tool === tool) &&
+      (!status || x.status === status) &&
+      (!noRules || x.rules === 'none') &&
+      (!locked || x.locked > 0)
+  );
+  const bad = health.filter((h) => h.status === 'bad');
+  const first = bad[0];
+  const tools = useMemo(() => [...new Set([...Object.keys(TOOLS), ...sessions.map((x) => x.tool)])], [sessions]);
+
+  const sel = (id: string, label: string, value: string, key: string, items: [string, string][]) => (
+    <>
+      <label className="sr-only" htmlFor={id}>
+        {label}
+      </label>
+      <select id={id} className="inp" value={value} onChange={(e) => setParam(key, e.target.value === '30' && key === 'range' ? null : e.target.value)}>
+        {items.map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+
+  return (
+    <div data-page="sessions" className="mx-auto max-w-[1440px] space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">
+            <L t={S['s.title']!} />
+            <Tip k="sessions" />
+          </h1>
+          <HintLine t={S['hint.s.sub']!} className="text-[13px] text-muted-foreground" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sessions list</span>
+          <button className="btn" type="button" onClick={() => router.refresh()}>
+            <Icon n="refresh" />
+            <L t={S['s.refresh']!} />
+          </button>
+        </div>
+      </div>
+
+      {state === 'data' && first ? (
+        <div
+          className="flex items-start gap-3 rounded-lg border px-4 py-3"
+          style={{ borderColor: 'color-mix(in oklab,var(--drift) 40%,transparent)', background: 'color-mix(in oklab,var(--drift) 10%,transparent)' }}
+          role="status"
+        >
+          <Icon n="alert" className="mt-0.5 text-drift" />
+          <div className="min-w-0 flex-1 text-[13px]">
+            <p>
+              <b>
+                {rich('s.ban.t', { tool: toolInfo(first.tool)[0], repo: <R kind="repo">{first.repo}</R> })}
+                {bad.length > 1 ? s('s.ban.more', { n: bad.length - 1 }) : ''}
+              </b>
+              <Tip k="hook_health" />
+            </p>
+            <p className="text-muted-foreground">{first.tool === 'codex' ? <L t={S['s.ban.d']!} /> : s('s.ban.d2', { tool: toolInfo(first.tool)[0] })}</p>
+          </div>
+          <a href="#health" className="btn h-7 shrink-0 text-xs">
+            <L t={S['s.ban.a']!} />
+          </a>
+        </div>
+      ) : null}
+
+      {state === 'nohooks' ? (
+        <section className="card px-6 py-10 text-center" aria-labelledby="h-nohooks">
+          <span className="mx-auto grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
+            <Icon n="plug" />
+          </span>
+          <h2 id="h-nohooks" className="mt-3 text-[15px] font-semibold">
+            <L t={S['s.nh.t']!} />
+          </h2>
+          <L t={S['s.nh.d']!} as="p" className="mx-auto mt-1 max-w-lg text-[13px] text-muted-foreground" />
+          <CodeBox cmd="acc hooks install --all" />
+          <div className="mt-4 flex justify-center gap-2">
+            <Confirm
+              k="installHooks"
+              cli="acc hooks install --all"
+              trigger={
+                <button type="button" className="btn btn-p">
+                  <Icon n="plug" />
+                  <L t={S['s.nh.b']!} />
+                </button>
+              }
+            />
+            <Link className="btn" href="/mcp">
+              <L t={S['s.nh.l']!} />
+            </Link>
+          </div>
+        </section>
+      ) : null}
+
+      {state === 'noevents' || state === 'silent' ? (
+        <section className="card px-6 py-10 text-center" aria-labelledby="h-noev">
+          <span
+            className={`mx-auto grid size-10 place-items-center rounded-full ${state === 'silent' ? 'text-drift' : 'bg-primary/15 text-primary'}`}
+            style={state === 'silent' ? { background: 'color-mix(in oklab,var(--drift) 14%,transparent)' } : undefined}
+          >
+            <Icon n="messages" />
+          </span>
+          <h2 id="h-noev" className="mt-3 text-[15px] font-semibold">
+            <L t={S[state === 'silent' ? 's.v.silent' : 's.ne.t']!} />
+          </h2>
+          <L t={S[state === 'silent' ? 's.ban.d' : 's.ne.d']!} as="p" className="mx-auto mt-1 max-w-lg text-[13px] text-muted-foreground" />
+          <CodeBox cmd="acc hooks status" />
+        </section>
+      ) : null}
+
+      {state === 'data' ? (
+        <div className="space-y-4">
+          <Kpis sessions={sessions} />
+          <section className="card overflow-hidden" aria-labelledby="h-list">
+            <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+              <h2 id="h-list" className="mr-auto text-[15px] font-semibold">
+                <L t={S['s.list']!} />
+              </h2>
+              {sel('f-repo', s('s.f.repo'), repo, 'repo', [['', s('s.all.repo')], ...data.repos.map((r): [string, string] => [r, r])])}
+              {sel('f-tool', s('s.f.tool'), tool, 'tool', [['', s('s.all.tool')], ...tools.map((k): [string, string] => [k, toolInfo(k)[0]])])}
+              {sel('f-status', s('s.f.status'), status, 'status', [['', s('s.all.status')], ...STATUSES.map((k): [string, string] => [k, s(`s.st.${k}`)])])}
+              {sel('f-range', s('s.f.range'), String(range), 'range', [
+                ['0', s('s.r.today')],
+                ['7', s('s.r.7')],
+                ['30', s('s.r.30')],
+                ['180', s('s.r.180')],
+              ])}
+              <button
+                type="button"
+                className={`btn ${noRules ? 'btn-p' : ''}`}
+                aria-pressed={noRules}
+                onClick={() => setParam('norules', noRules ? null : '1')}
+              >
+                <Icon n="alert" />
+                <L t={S['s.f.norules']!} />
+              </button>
+              <button type="button" className={`btn ${locked ? 'btn-p' : ''}`} aria-pressed={locked} onClick={() => setParam('locked', locked ? null : '1')}>
+                <Icon n="lock" />
+                <L t={S['s.f.locked']!} />
+              </button>
+              <button type="button" className="btn btn-g" onClick={clearParams}>
+                <L t={S['s.f.clear']!} />
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr>
+                    <L t={S['s.c.tool']!} as="th" className="th" />
+                    <L t={S['s.c.repo']!} as="th" className="th" />
+                    <L t={S['s.c.start']!} as="th" className="th" />
+                    <L t={S['s.c.dur']!} as="th" className="th" />
+                    <L t={S['s.c.mode']!} as="th" className="th" />
+                    <L t={S['s.c.turns']!} as="th" className="th text-right" />
+                    <L t={S['s.c.calls']!} as="th" className="th text-right" />
+                    <L t={S['s.c.files']!} as="th" className="th text-right" />
+                    <th className="th">
+                      <L t={S['s.c.rules']!} />
+                      <Tip k="rules_source" />
+                    </th>
+                    <th className="th">
+                      <L t={S['s.c.locked']!} />
+                      <Tip k="locked_edit" />
+                    </th>
+                    <L t={S['s.c.status']!} as="th" className="th" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((x) => (
+                    <tr
+                      key={x.id}
+                      className="cursor-pointer hover:bg-accent/50"
+                      onClick={(e) => {
+                        if (!(e.target as HTMLElement).closest('a')) router.push(`/sessions/${encodeURIComponent(x.id)}`);
+                      }}
+                    >
+                      <td className="td">
+                        <Link
+                          className="inline-flex items-center gap-1.5 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                          href={`/sessions/${encodeURIComponent(x.id)}`}
+                        >
+                          <ToolCell tool={x.tool} />
+                        </Link>
+                        {x.inferred ? (
+                          <Tip k="inferred_session" className="tag ml-1.5">
+                            {s('s.inferred')}
+                          </Tip>
+                        ) : null}
+                      </td>
+                      <td className="td mono text-xs whitespace-nowrap">
+                        <R kind="repo">{x.repo}</R>
+                      </td>
+                      <td className="td whitespace-nowrap text-muted-foreground">
+                        <DayClock iso={x.startedAt} d={x.d} />
+                      </td>
+                      <td className="td mono text-xs">
+                        {fmtDur(x.durationMs)}
+                        {x.status === 'running' ? '…' : ''}
+                      </td>
+                      <td className="td mono text-xs whitespace-nowrap text-muted-foreground">{[x.mode, x.model].filter(Boolean).join(' · ') || '—'}</td>
+                      <td className="td mono text-right text-xs">{x.turns}</td>
+                      <td className="td mono text-right text-xs">
+                        {x.calls}
+                        {x.fail ? (
+                          <>
+                            {' '}
+                            <span className="text-error" title={`${x.fail} failed`}>
+                              ({x.fail})
+                            </span>
+                          </>
+                        ) : null}
+                      </td>
+                      <td className="td mono text-right text-xs">{x.files}</td>
+                      <td className="td">
+                        <RulesChip source={x.rules} />
+                      </td>
+                      <td className="td">
+                        {x.locked ? (
+                          <Tip k="locked_edit" className="chip st-error">
+                            <Icon n="lock" />
+                            {s('s.lockedn', { n: x.locked })}
+                          </Tip>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="td">
+                        <StatusChip status={x.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {rows.length === 0 ? (
+              <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">
+                <L t={S['s.none']!} />{' '}
+                <button type="button" className="underline" onClick={clearParams}>
+                  <L t={S['s.f.clear']!} />
+                </button>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs text-muted-foreground">
+              <span>{s('s.show', { a: rows.length, b: sessions.length })}</span>
+              <L t={S['s.foot']!} />
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {state !== 'nohooks' ? <HealthTable rows={health} nowMs={data.nowMs} /> : null}
+    </div>
+  );
+}

@@ -5,11 +5,12 @@ import { eq } from 'drizzle-orm';
 import { findAccRoot } from '@acc/cli';
 import { loadRegistry } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+import { recentSessionEntries } from '@/lib/sessions';
 
 /** One ⌘K row (shell.js PAL): group key, icon, label, href, meta. */
 export interface SearchEntry {
-  group: 'k_page' | 'k_rule' | 'k_skill' | 'k_prompt' | 'k_agent' | 'k_ws';
-  icon: 'home' | 'folder' | 'gitcompare' | 'settings' | 'laptop' | 'book' | 'wand' | 'term' | 'bot';
+  group: 'k_page' | 'k_rule' | 'k_skill' | 'k_prompt' | 'k_agent' | 'k_ws' | 'k_session';
+  icon: 'home' | 'messages' | 'folder' | 'gitcompare' | 'settings' | 'laptop' | 'book' | 'wand' | 'term' | 'bot';
   label: string;
   href: string;
   meta: string;
@@ -114,6 +115,7 @@ export async function searchEntries(): Promise<SearchEntry[]> {
   const drift = data.repos.reduce((sum, repo) => sum + repo.drift, 0);
   const pages: SearchEntry[] = [
     { group: 'k_page', icon: 'home', label: 'overview', href: '/', meta: '' },
+    { group: 'k_page', icon: 'messages', label: 'sessions', href: '/sessions', meta: '' },
     { group: 'k_page', icon: 'folder', label: 'workspaces', href: '/workspaces', meta: '' },
     { group: 'k_page', icon: 'gitcompare', label: 'pal_drift', href: '/workspaces#drift', meta: drift ? `${drift} open` : '' },
     { group: 'k_page', icon: 'settings', label: 'settings', href: '/settings', meta: '' },
@@ -156,7 +158,14 @@ export async function searchEntries(): Promise<SearchEntry[]> {
     href: `/workspaces/${encodeURIComponent(repo.id)}`,
     meta: repo.drift > 0 ? `drift ${repo.drift}` : 'synced',
   }));
-  return [...pages, ...registry, ...repos];
+  const sessions = (await recentSessionEntries(5)).map((session) => ({
+    group: 'k_session' as const,
+    icon: 'messages' as const,
+    label: session.id,
+    href: `/sessions/${encodeURIComponent(session.id)}`,
+    meta: session.tool,
+  }));
+  return [...pages, ...sessions, ...registry, ...repos];
 }
 
 function listRules(root: string): { id: string; title: string; activation: string; critical: boolean; locked: boolean }[] {

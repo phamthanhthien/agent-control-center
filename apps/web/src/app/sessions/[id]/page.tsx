@@ -1,0 +1,22 @@
+import { Suspense } from 'react';
+import { notFound } from 'next/navigation';
+import { connection } from 'next/server';
+import { DetailFallback } from '@/components/page-fallback';
+import { SessionDetailView } from '@/components/pages/monitor/session-detail';
+import { readSessionDetail } from '@/lib/sessions';
+
+export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <Suspense fallback={<DetailFallback />}>
+      <SessionContent params={params} />
+    </Suspense>
+  );
+}
+
+async function SessionContent({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
+  const { id } = await params;
+  const data = await readSessionDetail(decodeURIComponent(id));
+  if (!data) notFound();
+  return <SessionDetailView data={data} />;
+}

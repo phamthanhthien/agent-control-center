@@ -6,6 +6,7 @@ export const NAV: [string, [key: string, href: string, icon: IconName][]][] = [
     'monitor',
     [
       ['overview', '/', 'home'],
+      ['sessions', '/sessions', 'messages'],
       ['workspaces', '/workspaces', 'folder'],
       ['machines', '/machines', 'laptop'],
       ['activity', '/activity', 'activity'],
@@ -50,6 +51,16 @@ export function routeMeta(pathname: string, hash = ''): RouteMeta {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const [first, second, third] = parts;
   if (!first) return { active: 'overview', parent: 'overview', trail: [], title: 'overview', titleIsKey: true };
+  if (first === 'sessions' && second) {
+    return {
+      active: 'session',
+      parent: 'sessions',
+      trail: [['sessions', '/sessions']],
+      title: second,
+      titleIsKey: false,
+      back: ['back_sessions', '/sessions'],
+    };
+  }
   if (first === 'workspaces' && second) {
     return {
       active: 'repo',

@@ -307,6 +307,8 @@ Target: WCAG 2.2 AA.
 | Screen | Route | Mockup |
 |---|---|---|
 | Overview | `/` | `mockups/overview.html` (Vietnamese: `overview.vi.html`) |
+| Agent sessions (Phase 1) | `/sessions` | `mockups/sessions.html` |
+| Session detail (Phase 1, drill-down) | `/sessions/[id]` | `mockups/session-detail.html` |
 | Rules & Skills library | `/library` | `mockups/library.html` |
 | Rule detail (v3) | `/library/rules/[id]` | `mockups/rule-detail.html` |
 | Skill detail (v3) | `/library/skills/[id]` | `mockups/skill-detail.html` |
@@ -318,7 +320,7 @@ Target: WCAG 2.2 AA.
 | Repo detail (v2) | `/workspaces/[id]` | `mockups/repo-detail.html` |
 | Machines (v3) | `/machines` | `mockups/machines.html` |
 | Spec Kit (v3) | `/speckit` | `mockups/speckit.html` |
-| Multi-agent workflow (v2) | `/workflow` | `mockups/workflow.html` |
+| Workflow (Phase 1: Spec Kit stages and sessions, no run button) | `/workflow` | `mockups/workflow.html` |
 | Agent console (v2, later phase) | `/console` | `mockups/agent-console.html` |
 | MCP & Hooks | `/mcp` | `mockups/mcp-hooks.html` |
 | Telemetry / Activity | `/activity` | `mockups/activity.html` |
@@ -327,7 +329,7 @@ Target: WCAG 2.2 AA.
 | Onboarding (v3) | `/onboarding` | `mockups/onboarding.html` |
 | UI states (v3, reference) | none | `mockups/states.html` |
 
-Sidebar groups: **Monitor** (Overview, Workspaces, Machines, Activity), **Registry** (Rules & Skills, Prompts, Agents, Versions), **Integrations** (Targets, MCP & Hooks, Spec Kit, Workflow, Agent console), **System** (Search, Settings, Onboarding, UI states). Detail pages (repo, rule, skill) and Drift (a tab of Workspaces) are not sidebar items; see "Navigation model".
+Sidebar groups: **Monitor** (Overview, Agent sessions, Workspaces, Machines, Activity), **Registry** (Rules & Skills, Prompts, Agents, Versions), **Integrations** (Targets, MCP & Hooks, Spec Kit, Workflow, Agent console), **System** (Search, Settings, Onboarding, UI states). Detail pages (repo, rule, skill, session) and Drift (a tab of Workspaces) are not sidebar items; see "Navigation model".
 
 Global top bar: breadcrumb, ⌘K search, "Example data" tag (mockups only), machine menu (read-only list of detected machines, §16), `rules@version` pill, language switcher (EN / VI), redact-names button (eye), theme toggle (Light / Dark / System). Phase 2 telemetry and Team Center views are marked "Phase 2" / "Phase 3" and rendered disabled until data exists.
 
@@ -458,6 +460,10 @@ The Animate UI tooltip is not used. If the animation is wanted later, add only `
 | postToolUse | Runs after the agent uses a tool, such as editing a file. ACC records any drift it caused. | Chạy sau khi agent dùng một tool. ACC ghi nhận drift do thao tác đó gây ra. |
 | preToolUse | Runs before the agent uses a tool. Can warn or block a change to a locked file. | Chạy trước khi agent dùng tool. Có thể cảnh báo hoặc chặn sửa file locked. |
 | stop | Runs when the agent finishes its turn. ACC does a final drift check. | Chạy khi agent kết thúc lượt. ACC kiểm tra drift lần cuối. |
+| Rules source | How the agent got your rules in a session. **MCP**: it called `get_rules` on ACC MCP. **In repo**: only rule files in the repo were available. **None**: no rules reached it. Badges: "Got rules (MCP)", "Rules in repo only", "No rules". | Agent nhận rules bằng cách nào trong phiên. **MCP**: đã gọi `get_rules`. **Trong repo**: chỉ có file rule trong repo. **Không**: không có rule nào. Badge: "Có rules (MCP)", "Rules chỉ trong repo", "Không có rules". |
+| Locked file edited | The agent changed a file ACC marks locked or critical. It also shows in the Drift tab. | Agent đã sửa file ACC đánh dấu locked hoặc critical. File cũng hiện ở tab Drift. |
+| Inferred session | The tool sent no session id, so ACC grouped events by repo, tool and time gap. | Công cụ không gửi session id nên ACC gom event theo repo, công cụ và khoảng thời gian. |
+| Hook health | When ACC last got an event per AI tool and repo. "Not reporting" = installed but nothing arrived. | Lần gần nhất ACC nhận event theo công cụ AI và repo. "Chưa báo" = đã cài nhưng chưa có event. |
 | Adapter | The generator for one AI tool (Cursor, Kiro, AGENTS.md…). Turns registry content into that tool’s files. | Bộ sinh file cho một công cụ AI (Cursor, Kiro, AGENTS.md…). |
 | Last sync | When ACC last wrote or verified the repo’s generated files, and on which machine. | Lần gần nhất ACC ghi hoặc xác minh file sinh của repo, và trên máy nào. |
 | Machine | The computer that ran the action. Detected automatically at `acc init`. | Máy tính đã chạy thao tác. Tự phát hiện khi chạy `acc init`. |
@@ -466,13 +472,15 @@ The glossary text lives in `mockups/shell.js` (`GL`). Keep this table and `GL` i
 
 ## Navigation model (Task 4)
 
-- **Sidebar = top-level lists only.** Monitor: Overview, Workspaces (count badge for open drift, currently 3), Machines, Activity. There is no standalone Drift item. Registry: Rules & Skills, Prompts, Agents, Versions. Integrations and System as before.
+- **Sidebar = top-level lists only.** Monitor: Overview, Agent sessions, Workspaces (count badge for open drift, currently 3), Machines, Activity. There is no standalone Drift item. Registry: Rules & Skills, Prompts, Agents, Versions. Integrations and System as before.
 - **Drift lives under Workspaces.** `workspaces-drift.html` has two tabs (shadcn Tabs: `role=tablist/tab/tabpanel`, roving `tabindex`, Left/Right/Home/End keys): **All repos** (default, the repo list) and **Drift** (cross-repo drifted files, diff, bulk Restore). The tab syncs with the URL hash: `#drift` opens Drift, no hash or `#repos` opens All repos. The Drift tab label carries the count badge. Breadcrumb on the Drift tab: `ACC › Workspaces › Drift` (set with `ACC.setCrumbs`). The sidebar highlights Workspaces on both tabs. Per-repo drift stays on repo-detail. All links to drift point to `workspaces-drift.html#drift`; the ⌘K entry is labelled "Workspaces › Drift".
 - **Detail pages are not in the sidebar.** They are reached by drill-down: Workspaces (the list of all repos) → `repo-detail.html`; Rules & Skills → `rule-detail.html` or `skill-detail.html`. Other pages link repo names to the repo detail page, and ⌘K lists repos, rules and skills.
 - **Breadcrumb** is built by `ACC.shell(key, { title, crumbs, parent, back })`. Defaults for `repo`, `rule`, `skill` live in `DETAIL` in `shell.js`. Examples: `ACC › Workspaces › example-repo`, `ACC › Registry › Rules & Skills › framework/nextjs-app-router`. Intermediate crumbs are links, the last one has `aria-current="page"`. Labels follow the EN/VI switch.
 - **Parent highlight.** On a detail page the sidebar item of the parent list gets `aria-current="page"` (repo → Workspaces, rule/skill → Rules & Skills).
 - **Back link.** A small "← Back to Workspaces" or "← Back to Rules & Skills" link sits above the page title.
-- `index.html` lists the three detail pages in their own group "Detail pages (reached by drill-down)".
+- **Agent sessions (Phase 1).** `/sessions` sits right below Overview in Monitor (icon `messages`, label "Agent sessions" / "Phiên làm việc của AI"). Its filters (repo, AI tool, status, range, "No rules", "Locked file edited") live in the URL hash, for example `#tool=kiro&norules=1&range=7`. `/sessions/[id]` (`session-detail.html#<id>`) is drill-down only: row click, or a related session in a Workflow feature panel. Breadcrumb `ACC › Agent sessions › ses_…`, sidebar highlights Agent sessions, back link "← Back to Agent sessions". `DETAIL.session` in `shell.js` holds the defaults. The Session detail links to Workflow (`workflow.html#<feature>`), Repo detail and the Drift tab (`workspaces-drift.html#drift`).
+- **Workflow (Phase 1).** `/workflow` has no run button. A repo picker, a 7-stage pipeline (specify → clarify → plan → tasks → implement → converge → done, spec §13), a features table (stage, task bar, Sessions, AI tools, updated) and a side panel with artifacts and related sessions. The selected feature is kept in the URL hash.
+- `index.html` lists the detail pages (repo, rule, skill, session) in their own group "Detail pages (reached by drill-down)".
 
 ## Scrollbars (Task 4 addendum)
 

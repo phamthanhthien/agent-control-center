@@ -24,7 +24,7 @@ export function L({
   className,
 }: {
   t: Text;
-  as?: 'span' | 'p' | 'h1' | 'h2' | 'h3' | 'b' | 'dt' | 'dd' | 'label' | 'div';
+  as?: 'span' | 'p' | 'th' | 'td' | 'h1' | 'h2' | 'h3' | 'b' | 'dt' | 'dd' | 'li' | 'label' | 'div';
   className?: string;
 }) {
   const lang = useLocale();

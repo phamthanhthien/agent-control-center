@@ -37,7 +37,9 @@ export function PaletteList({ entries, query, sel, onPick }: { entries: SearchEn
               <span className={`${r.group === 'k_page' ? '' : 'mono'} flex-1 truncate`}>
                 {r.group === 'k_page' ? t(r.label) : r.group === 'k_ws' ? <R kind="repo">{r.label}</R> : r.label}
               </span>
-              <span className="text-xs text-muted-foreground">{r.meta}</span>
+              <span className="text-xs text-muted-foreground">
+                <R>{r.meta}</R>
+              </span>
             </a>
           </span>
         );
