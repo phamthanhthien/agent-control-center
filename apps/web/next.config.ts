@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@acc/ui'],
   serverExternalPackages: ['@acc/cli', '@acc/core', '@acc/db'],
   partialPrefetching: true,
+  // The dashboard is opened on 127.0.0.1 (its actions only accept that host). Without this Next 16 blocks the HMR
+  // websocket from 127.0.0.1 and the dev overlay reports the failed connections as issues.
+  allowedDevOrigins: ['127.0.0.1'],
   // The default bottom-left indicator sat on top of the sidebar footer.
   devIndicators: { position: 'bottom-right' },
   // Every URL of the v3 sidebar keeps working: old links, bookmarks and palette entries land on their new home.
