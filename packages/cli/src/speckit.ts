@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { readSpeckitInstall, SPECKIT_NOT_SET_UP, type SpeckitInstall } from '@acc/core';
 import { closeDatabase, openDatabase, replaceSpeckitIndex } from '@acc/db';
 import path from 'node:path';
-import { accHome, findAccRoot } from './engine.js';
+import { accHome, resolveAccRoot } from './engine.js';
 import { assertManagedRoot } from './guard.js';
 
 export interface SpeckitStatus {
@@ -24,7 +24,7 @@ const INSTRUCTIONS = [
 ].join('\n');
 
 export function speckitStatus(start: string): SpeckitStatus {
-  const root = findAccRoot(start);
+  const root = resolveAccRoot(start);
   let specifyVersion: string | null = null;
   try {
     specifyVersion = execFileSync('specify', ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();

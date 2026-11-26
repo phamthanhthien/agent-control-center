@@ -1,6 +1,7 @@
 export { createServer, serveStdio } from './server.js';
 export {
   findRoot,
+  generateRepoRules,
   getConstitution,
   getPrompt,
   getRules,
