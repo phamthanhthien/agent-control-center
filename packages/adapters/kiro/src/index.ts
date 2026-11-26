@@ -179,6 +179,8 @@ export function renderKiroHooks(hooks: HookPolicy[], options: HookRenderOptions 
           description: 'Default Kiro tools plus ACC telemetry hooks',
           tools: ['*'],
           includeMcpJson: true,
+          // Custom agents load nothing from the workspace unless listed here: steering (where the ACC bootstrap rule lives), AGENTS.md and skills.
+          resources: KIRO_AGENT_RESOURCES,
           hooks: map,
         }),
       });
@@ -186,6 +188,15 @@ export function renderKiroHooks(hooks: HookPolicy[], options: HookRenderOptions 
   }
   return files;
 }
+
+/** What Kiro's default agent loads from a workspace; a dedicated ACC agent needs the same or it misses the bootstrap rule and skills. */
+export const KIRO_AGENT_RESOURCES = [
+  'file://AGENTS.md',
+  'file://README.md',
+  'file://.kiro/steering/**/*.md',
+  'skill://.kiro/skills/*/SKILL.md',
+  'skill://~/.kiro/skills/*/SKILL.md',
+];
 
 /** Spec Kit skills for a repo where Spec Kit did not install this tool. Content is Spec Kit's, unchanged. */
 export function renderKiroSpeckitSkills(skills: SpeckitSkillCopy[]): OutputFile[] {

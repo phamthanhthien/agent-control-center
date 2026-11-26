@@ -80,7 +80,7 @@ function isFlat(format: HooksFormat): boolean {
 }
 
 /** Keys ACC puts in a dedicated agent file it creates itself. A file with nothing else left is ACC's alone. */
-const AGENT_SKELETON = ['name', 'description', 'tools', 'allowedTools', 'includeMcpJson', 'prompt'];
+const AGENT_SKELETON = ['name', 'description', 'tools', 'allowedTools', 'includeMcpJson', 'resources', 'prompt'];
 
 function stripEventMap(format: HooksFormat, map: Json, kinds: readonly HookKind[]): Json {
   const out: Json = {};

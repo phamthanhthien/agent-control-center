@@ -110,9 +110,11 @@ describe('kiro-cli 2.x agent config', () => {
       name: string;
       tools: string[];
       includeMcpJson: boolean;
+      resources: string[];
       hooks: Record<string, { command: string }[]>;
     };
     expect(created).toMatchObject({ name: 'acc', tools: ['*'], includeMcpJson: true });
+    expect(created.resources).toEqual(expect.arrayContaining(['file://.kiro/steering/**/*.md', 'skill://.kiro/skills/*/SKILL.md']));
     expect(Object.keys(created.hooks).sort()).toEqual(['agentSpawn', 'postToolUse', 'stop']);
     expect(created.hooks.postToolUse).toEqual([{ command: run2('postToolUse') }]);
     expect(created.hooks.agentSpawn).toEqual([{ command: run2('agentSpawn') }, { command: resync[0]!.command }]);
