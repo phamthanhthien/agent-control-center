@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AgentEvent } from '@acc/core';
+import type { AgentEvent, ContentRecord } from '@acc/core';
 import type { ShellMode } from './util.js';
 
 export const MAX_LINE = 3900;
@@ -71,5 +71,51 @@ export function appendEvents(file: string, events: AgentEvent[]): void {
     // The spool directory does not exist yet on the first event of a machine.
     mkdirSync(path.dirname(file), { recursive: true });
     appendFileSync(file, data);
+  }
+}
+
+/**
+ * `content.json` lists the registered workspace roots whose session content is recorded: `{ "roots": ["/abs/repo"] }`.
+ * `acc` writes it from the database, so the hot path never opens SQLite. Missing file or empty list means content is off.
+ */
+export function readContentRoots(home: string): string[] {
+  try {
+    const parsed = JSON.parse(readFileSync(path.join(home, 'content.json'), 'utf8')) as { roots?: unknown };
+    return Array.isArray(parsed.roots) ? parsed.roots.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function foldPath(value: string): string {
+  const posix = value.replace(/\\/g, '/').replace(/\/+$/, '');
+  return process.platform === 'win32' || process.platform === 'darwin' ? posix.toLowerCase() : posix;
+}
+
+/** True when `root` is inside a workspace with content on. */
+export function contentEnabledFor(home: string, root: string | undefined): boolean {
+  if (!root) return false;
+  const target = foldPath(root);
+  return readContentRoots(home).some((item) => {
+    const base = foldPath(item);
+    return base.length > 0 && (target === base || target.startsWith(`${base}/`));
+  });
+}
+
+/** Content spool: separate from the metadata spool, owner-only permissions (PRIVACY: never leaves this machine). */
+export function contentSpoolFile(home: string, target: string, now: Date, platform: string, pid: number): string {
+  const day = now.toISOString().slice(0, 10).replace(/-/g, '');
+  const safe = target.replace(/[^\w-]/g, '_').slice(0, 30);
+  const suffix = platform === 'win32' ? `-${pid}` : '';
+  return path.join(home, 'content-spool', `${day}-${safe}${suffix}.ndjson`);
+}
+
+export function appendContent(file: string, record: ContentRecord): void {
+  const data = `${JSON.stringify(record)}\n`;
+  try {
+    appendFileSync(file, data, { mode: 0o600 });
+  } catch {
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    appendFileSync(file, data, { mode: 0o600 });
   }
 }

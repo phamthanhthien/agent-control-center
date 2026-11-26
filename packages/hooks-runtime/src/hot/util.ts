@@ -107,6 +107,59 @@ export function parseShell(command: unknown, mode: ShellMode): { program: string
   return { program };
 }
 
+/** Split `a && b | c; d` into its segments, ignoring operators inside quotes. At most 12 segments. */
+export function splitCommandChain(command: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let quote = '';
+  const text = command.slice(0, 4000);
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charAt(i);
+    if (quote) {
+      if (ch === '\\' && quote === '"') {
+        current += ch + text.charAt(i + 1);
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = '';
+      current += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      current += ch;
+    } else if (ch === '&' || ch === '|' || ch === ';' || ch === '\n') {
+      if ((ch === '&' || ch === '|') && text.charAt(i + 1) === ch) i += 1;
+      else if (ch === '&' && (text.charAt(i - 1) === '>' || text.charAt(i + 1) === '>')) {
+        current += ch;
+        continue;
+      }
+      parts.push(current);
+      current = '';
+    } else current += ch;
+  }
+  parts.push(current);
+  return parts
+    .map((part) =>
+      part
+        .trim()
+        .replace(/^[({]+\s*/, '')
+        .replace(/\s*[)}]+$/, '')
+    )
+    .filter((part) => part.length > 0)
+    .slice(0, 12);
+}
+
+/** One entry per command of a chain: `cd /tmp && pnpm test | tee out` gives cd, pnpm test, tee. */
+export function parseShells(command: unknown, mode: ShellMode): { program: string; sub?: string }[] {
+  if (mode === 'off' || typeof command !== 'string') return [];
+  const all = splitCommandChain(command)
+    .map((part) => parseShell(part, mode))
+    .filter((item): item is { program: string; sub?: string } => item !== undefined);
+  const known = all.filter((item) => item.program !== 'unknown');
+  return known.length > 0 ? known : all.slice(0, 1);
+}
+
 const CATEGORIES: Record<string, ToolCategory> = {};
 const GROUPS: Record<ToolCategory, string[]> = {
   shell: ['bash', 'executebash', 'shell', 'powershell', 'runterminalcmd', 'terminal', 'executepowershell'],

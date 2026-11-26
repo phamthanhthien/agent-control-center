@@ -2,8 +2,9 @@ import type { AgentEvent } from '@acc/core';
 import { normalizeClaude, normalizeCodex } from './claude.js';
 import { normalizeCursor } from './cursor.js';
 import { normalizeKiro } from './kiro.js';
-import { accHomeDir, appendEvents, probeActive, readTelemetryFlag, spoolFile } from './spool.js';
-import { probeKeysOf } from './util.js';
+import { buildContent, linkContent, rootOf } from './content.js';
+import { accHomeDir, appendContent, appendEvents, contentEnabledFor, contentSpoolFile, probeActive, readTelemetryFlag, spoolFile } from './spool.js';
+import { probeKeysOf, rec } from './util.js';
 
 export const MAX_STDIN = 1 << 20;
 export const HARD_TIMEOUT_MS = 300;
@@ -17,9 +18,13 @@ export const NORMALIZERS: Record<string, Normalizer> = {
   kiro: normalizeKiro,
 };
 
-/** What the tool expects on stdout (spec-phase1 §9.1, §18). Cursor wants `{}`, Codex wants it only for `Stop`. */
-export function stdoutFor(target: string, native: string): '' | '{}\n' {
-  if (target === 'cursor') return '{}\n';
+/**
+ * What the tool expects on stdout (spec-phase1 §9.1, §18). Cursor wants `{}`; its `beforeSubmitPrompt` hook can block
+ * the prompt, so it gets `{"continue":true}`. Codex wants `{}` only for `Stop`. Kiro and Claude get nothing: stdout of
+ * `userPromptSubmit`, `agentSpawn` and `SessionStart` would enter the agent context.
+ */
+export function stdoutFor(target: string, native: string): '' | '{}\n' | '{"continue":true}\n' {
+  if (target === 'cursor') return native === 'beforeSubmitPrompt' ? '{"continue":true}\n' : '{}\n';
   if (target === 'codex' && native === 'Stop') return '{}\n';
   return '';
 }
@@ -80,16 +85,21 @@ export async function runHook(argv: string[], env: Record<string, string | undef
     if (!normalize) return [];
     const raw = await readStdin(stream);
     const payload: unknown = raw.trim() ? JSON.parse(raw) : {};
-    const events = normalize(native, payload, { ...env, ACC_SHELL_MODE: flag.shell, ACC_CWD: process.cwd() });
-    if (events.length === 0) return [];
+    const hookEnv = { ...env, ACC_SHELL_MODE: flag.shell, ACC_CWD: process.cwd() };
+    const events = normalize(native, payload, hookEnv);
+    // Session content: only for workspaces with content on. Redacted here, so no secret reaches the spool.
     const now = Date.now();
+    const content = contentEnabledFor(home, rootOf(target, rec(payload), hookEnv)) ? buildContent(target, native, payload, hookEnv, now) : null;
+    if (content) linkContent(events, content);
+    if (events.length === 0 && !content) return [];
     const probe = probeActive(home, now) ? probeKeysOf(payload) : undefined;
     const hookMs = Math.round(clock());
     for (const event of events) {
       event.hookMs = hookMs;
       if (probe) event.probeKeys = probe;
     }
-    appendEvents(spoolFile(home, target, new Date(now), options.platform ?? process.platform, options.pid ?? process.pid), events);
+    if (events.length > 0) appendEvents(spoolFile(home, target, new Date(now), options.platform ?? process.platform, options.pid ?? process.pid), events);
+    if (content) appendContent(contentSpoolFile(home, target, new Date(now), options.platform ?? process.platform, options.pid ?? process.pid), content);
     return events;
   } catch {
     return [];

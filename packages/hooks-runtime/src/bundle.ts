@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Source order matters: each module may only use names from the ones before it. */
-const MODULES = ['util', 'cursor', 'claude', 'kiro', 'spool', 'run', 'main'];
+const MODULES = ['util', 'redact', 'content', 'cursor', 'claude', 'kiro', 'spool', 'run', 'main'];
 
 function hotDir(): string {
   // Works from src/ and from dist/: the package ships both, and the hot sources live in src/hot.

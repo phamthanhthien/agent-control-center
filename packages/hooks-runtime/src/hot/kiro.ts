@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentEventType } from '@acc/core';
-import { argKeys, categoryOf, ident, parseShell, rec, relPath, str, type Json, type ShellMode } from './util.js';
+import { argKeys, categoryOf, countLines, ident, parseShells, rec, relPath, str, type Json, type ShellMode } from './util.js';
 
 /**
  * kiro-cli 2.x names events in camelCase (`postToolUse`, `agentSpawn`), the IDE and CLI V3 in PascalCase (`PostToolUse`,
@@ -51,6 +51,17 @@ function filePathOf(p: Json): string | undefined {
   return str(p.file_path, 1000) ?? str(p.filePath, 1000) ?? str(p.path, 1000) ?? str(p.file, 1000);
 }
 
+/** Kiro file tool (`write` on kiro-cli 2.27.1, `fs_write` on older builds): path plus line counts from the edit arguments. */
+export function kiroWriteEdit(input: Json): { path: string; op: 'create' | 'edit'; added: number; removed: number } | undefined {
+  const file = str(input.path, 1000) ?? str(input.file_path, 1000);
+  if (!file) return undefined;
+  const command = str(input.command, 40) ?? 'edit';
+  const created = command === 'create';
+  const added = countLines(input.content ?? input.file_text ?? input.newStr ?? input.new_str ?? input.new_text);
+  const removed = countLines(input.oldStr ?? input.old_str ?? input.old_text);
+  return { path: file, op: created ? 'create' : 'edit', added, removed };
+}
+
 export function normalizeKiro(rawNative: string, payload: unknown, env: Record<string, string | undefined>): AgentEvent[] {
   const p = rec(payload);
   const native = rawNative;
@@ -61,6 +72,8 @@ export function normalizeKiro(rawNative: string, payload: unknown, env: Record<s
       return [kiroBase(native, 'session.start', p, env)];
     case 'SessionEnd':
       return [kiroBase(native, 'session.end', p, env)];
+    case 'UserPromptSubmit':
+      return [kiroBase(native, 'turn.start', p, env)];
     case 'Stop':
       return [kiroBase(native, 'turn.stop', p, env)];
     case 'PostToolUse': {
@@ -77,12 +90,18 @@ export function normalizeKiro(rawNative: string, payload: unknown, env: Record<s
       event.tool = { name: toolName, category, ok: true };
       const out = [event];
       if (category === 'shell') {
-        const shell = parseShell(rec(p.tool_input).command, shellMode);
-        if (shell) {
+        for (const shell of parseShells(rec(p.tool_input).command, shellMode)) {
           const exec = kiroBase(native, 'shell.exec', p, env);
           exec.shell = shell;
           exec.tool = { name: toolName, category };
           out.push(exec);
+        }
+      } else if (category === 'write') {
+        const edit = kiroWriteEdit(rec(p.tool_input));
+        if (edit) {
+          const fileEvent = kiroBase(native, 'file.edit', p, env);
+          fileEvent.file = { path: relPath(fileEvent.root, edit.path), op: edit.op, added: edit.added, removed: edit.removed };
+          out.push(fileEvent);
         }
       }
       return out;

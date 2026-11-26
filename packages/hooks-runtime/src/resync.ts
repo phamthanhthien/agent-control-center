@@ -6,9 +6,10 @@ const acc = process.argv[3];
 
 try {
   if (acc && existsSync(acc)) {
-    execFileSync(process.execPath, [acc, 'sync', '--quiet'], { stdio: 'ignore' });
+    // `--if-registered`: a user-scope hook (kiro-cli agent, ~/.cursor) starts in any folder; only sync known workspaces.
+    execFileSync(process.execPath, [acc, 'sync', '--quiet', '--if-registered'], { stdio: 'ignore' });
   } else {
-    execFileSync('acc', ['sync', '--quiet'], { stdio: 'ignore' });
+    execFileSync('acc', ['sync', '--quiet', '--if-registered'], { stdio: 'ignore' });
   }
 } catch {
   // Hooks must not fail the agent session.

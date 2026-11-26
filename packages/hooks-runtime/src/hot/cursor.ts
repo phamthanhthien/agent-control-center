@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentEventType } from '@acc/core';
-import { argKeys, categoryOf, countLines, ident, num, parseShell, rec, relPath, str, type Json, type ShellMode } from './util.js';
+import { argKeys, categoryOf, countLines, ident, num, parseShells, rec, relPath, str, type Json, type ShellMode } from './util.js';
 
 function base(native: string, type: AgentEventType, p: Json, env: Record<string, string | undefined>): AgentEvent {
   const roots = Array.isArray(p.workspace_roots) ? p.workspace_roots : [];
@@ -54,8 +54,7 @@ export function normalizeCursor(native: string, payload: unknown, env: Record<st
       event.tool = { name: toolName, category: categoryOf(toolName), durationMs: num(p.duration), ok: true, useId: ident(p.tool_use_id) };
       const out = [event];
       if (event.tool.category === 'shell') {
-        const shell = parseShell(rec(p.tool_input).command, shellMode);
-        if (shell) {
+        for (const shell of parseShells(rec(p.tool_input).command, shellMode)) {
           const exec = base(native, 'shell.exec', p, env);
           exec.shell = shell;
           exec.tool = { name: toolName, category: 'shell', useId: event.tool.useId };
@@ -104,6 +103,17 @@ export function normalizeCursor(native: string, payload: unknown, env: Record<st
     case 'preCompact': {
       const event = base(native, 'context.compact', p, env);
       event.context = { pct: num(p.context_usage_percent) };
+      return [event];
+    }
+    case 'beforeSubmitPrompt':
+      // The prompt text never goes into the event; it reaches the content spool only when content is on.
+      return [base(native, 'turn.start', p, env)];
+    case 'afterAgentResponse':
+      return [base(native, 'agent.reply', p, env)];
+    case 'afterAgentThought': {
+      const event = base(native, 'agent.thought', p, env);
+      const ms = num(p.duration_ms);
+      if (ms !== undefined) event.end = { durationMs: ms };
       return [event];
     }
     case 'stop': {

@@ -265,3 +265,74 @@ export const kiroCliFixtures: Record<string, Record<string, unknown>> = {
     tool_response: { items: [SENTINEL] },
   },
 };
+
+/** A fake GitHub token: `ghp_` plus 36 characters. Planted in content fixtures to prove it never reaches disk. */
+export const FAKE_GH_TOKEN = `ghp_${'x'.repeat(36)}`;
+
+/**
+ * kiro-cli 2.27.1 payloads with content, captured on 26/11/2026 with a logging hook in a scratch folder (values shortened,
+ * secrets planted). Tool names are `read`, `write`, `shell`; `write` carries `command: create|strReplace`.
+ */
+const KIRO_SESSION = '2bcbc5d0-cd13-4b48-88a8-ef66f3ccb267';
+export const kiroCliContentFixtures: Record<string, Record<string, unknown>> = {
+  userPromptSubmit: {
+    hook_event_name: 'userPromptSubmit',
+    cwd: '/Users/thien/code/app',
+    session_id: KIRO_SESSION,
+    prompt: `Read a.txt and use the token ${FAKE_GH_TOKEN} to call the API`,
+  },
+  postToolUseRead: {
+    hook_event_name: 'postToolUse',
+    cwd: '/Users/thien/code/app',
+    session_id: KIRO_SESSION,
+    tool_name: 'read',
+    tool_input: { operations: [{ mode: 'Line', path: 'a.txt' }] },
+    tool_response: { items: [{ Text: 'hello' }] },
+  },
+  postToolUseReadEnv: {
+    hook_event_name: 'postToolUse',
+    cwd: '/Users/thien/code/app',
+    session_id: KIRO_SESSION,
+    tool_name: 'read',
+    tool_input: { operations: [{ mode: 'Line', path: '.env.local' }] },
+    tool_response: { items: [{ Text: `DATABASE_URL=postgres://app:${SENTINEL}@db/app` }] },
+  },
+  postToolUseStrReplace: {
+    hook_event_name: 'postToolUse',
+    cwd: '/Users/thien/code/app',
+    session_id: KIRO_SESSION,
+    tool_name: 'write',
+    tool_input: { command: 'strReplace', path: 'a.txt', oldStr: 'hello', newStr: 'hi' },
+    tool_response: { items: [{ Text: 'Successfully replaced 1 occurrence(s) in /Users/thien/code/app/a.txt.' }] },
+  },
+  postToolUseCreate: {
+    hook_event_name: 'postToolUse',
+    cwd: '/Users/thien/code/app',
+    session_id: KIRO_SESSION,
+    tool_name: 'write',
+    tool_input: { command: 'create', path: 'b.txt', content: `First line.\nSecond line.\napi_key = "${SENTINEL}"\n` },
+    tool_response: { items: [{ Text: 'Successfully created /Users/thien/code/app/b.txt (3 lines).' }] },
+  },
+  postToolUseShell: {
+    hook_event_name: 'postToolUse',
+    cwd: '/Users/thien/code/app',
+    session_id: KIRO_SESSION,
+    tool_name: 'shell',
+    tool_input: { command: `cd /tmp && GITHUB_TOKEN=${FAKE_GH_TOKEN} pnpm test && git commit -m x` },
+    tool_response: { items: [{ Json: { exit_status: 'exit status: 0', stdout: `done\nAuthorization: Bearer ${SENTINEL}abcdefgh\n`, stderr: '' } }] },
+  },
+  postToolUseMcp: {
+    hook_event_name: 'postToolUse',
+    cwd: '/Users/thien/code/app',
+    session_id: KIRO_SESSION,
+    tool_name: '@acc/get_rules',
+    tool_input: { paths: ['src/a.ts'] },
+    tool_response: { items: [{ Text: '# Rules\n- line endings' }] },
+  },
+  stop: {
+    hook_event_name: 'stop',
+    cwd: '/Users/thien/code/app',
+    session_id: KIRO_SESSION,
+    assistant_response: `Done. I used password=${SENTINEL} and **bold** text.`,
+  },
+};
