@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { lintRegistry, parseAgent, parseRule, parseSkill, type LintIssue } from '@acc/core';
@@ -42,6 +42,8 @@ export function databaseBackup(): string {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const destination = `${file}.${stamp}.bak`;
   copyFileSync(file, destination);
+  // A copy of the database holds the same data as the database: owner only.
+  chmodSync(destination, 0o600);
   return destination;
 }
 
