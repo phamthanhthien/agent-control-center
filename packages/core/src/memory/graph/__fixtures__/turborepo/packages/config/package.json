@@ -1,0 +1,6 @@
+{
+  "name": "@fixture/config",
+  "scripts": {
+    "build": "echo ok"
+  }
+}

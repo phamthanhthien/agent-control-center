@@ -82,3 +82,18 @@ export type { AgentEvent, AgentEventType, HookEventMapping, HooksCapability, Hoo
 export { CONTENT_RETENTION_DAYS, type ContentEdit, type ContentKind, type ContentRecord, type StoredContent } from './content.js';
 export { hooksFileEntryCount, isAccHookCommand, mergeHooksFile, removeAccHooks, type HookKind, type HooksFragment } from './hookfiles.js';
 export * from './speckit/index.js';
+export {
+  PROFILE_MAX_BYTES,
+  buildProfile,
+  linkRepos,
+  matchEntities,
+  renderProfile,
+  scanRepo,
+  type BuildProfileOptions,
+  type EdgeKind,
+  type EntityKind,
+  type GraphEdge,
+  type GraphEntity,
+  type ProjectProfileAuto,
+  type RepoGraph,
+} from './memory/graph/index.js';
