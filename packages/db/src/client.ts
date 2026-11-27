@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
+import { runDataMigrations, tightenPermissions } from './migrations.js';
 import * as schema from './schema.js';
 
 const MIGRATION = `
@@ -260,6 +261,10 @@ export function openDatabase(file: string): AccDatabase {
   sqlite.exec('PRAGMA busy_timeout = 3000;');
   sqlite.exec(MIGRATION);
   upgradeColumns(sqlite);
+  if (file !== ':memory:') {
+    runDataMigrations(sqlite);
+    tightenPermissions(file);
+  }
   const db = drizzle(
     async (sql, params, method) => {
       const statement = sqlite.prepare(sql);

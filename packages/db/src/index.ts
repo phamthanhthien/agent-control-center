@@ -1,4 +1,13 @@
 export { closeDatabase, openDatabase, type AccDatabase } from './client.js';
+export {
+  DATA_MIGRATIONS,
+  GHOST_MAX_MS,
+  GHOST_PREDICATE,
+  backupBeforeRewrite,
+  runDataMigrations,
+  tightenPermissions,
+  type DataMigrationResult,
+} from './migrations.js';
 export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './search.js';
 export { driftEvents, managedFiles, syncRuns, workspaces } from './schema.js';
 export { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls, specFeatures } from './schema.js';

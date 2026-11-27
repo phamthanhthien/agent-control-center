@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 import type { AccDatabase } from './client.js';
+import { GHOST_PREDICATE } from './migrations.js';
 import { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls } from './schema.js';
 
 export type AgentSessionRow = InferSelectModel<typeof agentSessions>;
@@ -19,6 +20,8 @@ export interface SessionFilter {
   noRules?: boolean;
   /** Only sessions that edited a locked file. */
   locked?: boolean;
+  /** Keep sessions that opened and closed in under 2 s with no events (Cursor empty chat tabs). Hidden by default. */
+  includeGhosts?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -35,6 +38,7 @@ export async function listSessions(db: AccDatabase, filter: SessionFilter = {}):
   if (filter.since) where.push(gte(agentSessions.lastEventAt, iso(filter.since)));
   if (filter.noRules) where.push(eq(agentSessions.rulesSource, 'none'));
   if (filter.locked) where.push(sql`${agentSessions.lockedEdits} > 0`);
+  if (!filter.includeGhosts) where.push(sql`NOT ${sql.raw(GHOST_PREDICATE)}`);
   return db
     .select()
     .from(agentSessions)
@@ -137,7 +141,7 @@ export async function sessionKpis(db: AccDatabase, since: string | Date): Promis
       toolFailures: sql<number>`coalesce(sum(${agentSessions.toolFailures}), 0)`,
     })
     .from(agentSessions)
-    .where(or(gte(agentSessions.startedAt, iso(since)), gte(agentSessions.lastEventAt, iso(since))));
+    .where(and(or(gte(agentSessions.startedAt, iso(since)), gte(agentSessions.lastEventAt, iso(since))), sql`NOT ${sql.raw(GHOST_PREDICATE)}`));
   const row = rows[0];
   return {
     sessions: Number(row?.sessions ?? 0),

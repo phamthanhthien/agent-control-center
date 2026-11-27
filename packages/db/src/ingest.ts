@@ -5,6 +5,7 @@ import type { AgentEvent } from '@acc/core';
 import type { AccDatabase } from './client.js';
 import { ulid } from './ids.js';
 import { matchMcpCalls } from './mcp.js';
+import { GHOST_MAX_MS } from './migrations.js';
 import { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneResult } from './prune.js';
 
 /** A session with no event for 30 minutes is idle (26/11/2026: was 10 minutes). */
@@ -80,6 +81,8 @@ export interface IngestResult {
   malformed: number;
   /** Events from folders that are not a registered workspace. Counted and dropped, nothing about them is stored. */
   droppedUnregistered: number;
+  /** `session.end` events for sessions that never started and lasted under 2 s. Counted and dropped. */
+  ignoredGhosts: number;
   spoolOverflow: boolean;
   matchedMcpCalls: number;
   pruned: PruneResult | null;
@@ -236,6 +239,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
     duplicates: 0,
     malformed: 0,
     droppedUnregistered: 0,
+    ignoredGhosts: 0,
     spoolOverflow: false,
     matchedMcpCalls: 0,
     pruned: null,
@@ -398,6 +402,15 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
     return state;
   };
 
+  const knownSession = sqlite.prepare('SELECT 1 AS hit FROM agent_sessions WHERE target_id = ? AND machine_id = ? AND native_id = ? LIMIT 1');
+  const isOrphanEnd = (event: AgentEvent): boolean => {
+    if (event.type !== 'session.end' || !event.sessionKey) return false;
+    const lasted = event.end?.durationMs;
+    if (lasted === undefined || lasted >= GHOST_MAX_MS) return false;
+    if (sessions.has(`${event.target}|${event.sessionKey}`)) return false;
+    return !knownSession.get(event.target, options.machineId, event.sessionKey);
+  };
+
   const addEvent = (
     state: SessionState,
     ts: number,
@@ -443,6 +456,11 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
         continue;
       }
       const { workspace, offset } = mapped;
+      // Cursor sends `sessionEnd` for an empty chat tab it never started: no session, no events, 0 ms. Not a session.
+      if (isOrphanEnd(event)) {
+        result.ignoredGhosts += 1;
+        continue;
+      }
       const state = resolveSession(event, workspace);
       const eventPath = event.file?.path && !event.file.path.startsWith('<outside>/') && offset ? `${offset}/${event.file.path}` : event.file?.path;
       const rulesPath = event.rules?.file && !event.rules.file.startsWith('<outside>/') && offset ? `${offset}/${event.rules.file}` : event.rules?.file;
@@ -618,7 +636,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
         SUM(type = 'mcp.call') AS mcpCalls, SUM(type = 'subagent.stop') AS subagents, SUM(type = 'policy.locked_edit') AS locked,
         SUM(type = 'policy.managed_edit') AS managed, SUM(type = 'turn.stop') AS stops, SUM(type = 'turn.error') AS errors,
         SUM(type = 'turn.start') AS starts,
-        COUNT(DISTINCT json_extract(meta_json, '$.turn')) AS turnKeys
+        COUNT(DISTINCT CASE WHEN type != 'session.end' THEN json_extract(meta_json, '$.turn') END) AS turnKeys
        FROM agent_events WHERE session_id = ?`
     );
     const loadedRules = sqlite.prepare(
@@ -740,6 +758,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
     result.sessions += again.sessions;
     result.duplicates += again.duplicates;
     result.droppedUnregistered += again.droppedUnregistered;
+    result.ignoredGhosts += again.ignoredGhosts;
   }
   result.malformed = stats.malformed;
 

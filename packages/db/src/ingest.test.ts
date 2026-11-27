@@ -271,6 +271,7 @@ describe('ingestSpool', () => {
     const t = NOW - 31 * 60_000;
     writeSpool(f, [
       ev({ type: 'tool.call', ts: t, sessionKey: 'idle-one' }, f.repo),
+      ev({ type: 'tool.call', ts: NOW - 5000, sessionKey: 'done-one' }, f.repo),
       ev({ type: 'session.end', ts: NOW - 1000, sessionKey: 'done-one', end: { reason: 'completed' } }, f.repo),
       ev({ type: 'turn.error', ts: NOW - 2000, sessionKey: 'bad-one' }, f.repo),
     ]);
