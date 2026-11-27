@@ -1,45 +1,46 @@
 'use client';
 
 import Link from 'next/link';
+import { Tag } from '@acc/ui/components/tag';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
-import { Tip } from '@/components/acc/tip';
 import { KpiNumber } from '@/components/kpi-number';
 import type { MatrixCell, VersionsData } from '@/lib/data/registry';
 
 function Cell({ c, latest }: { c: MatrixCell; latest: string }) {
   if (c.state === 'none')
     return (
-      <span className="chip st-disabled">
+      <StatusBadge kind="disabled">
         <Icon n="minus" />
         Not cloned
-      </span>
+      </StatusBadge>
     );
   const behind = c.version !== latest;
   return (
     <>
       <span className="mono text-xs">{c.version}</span>{' '}
       {c.state === 'error' ? (
-        <Tip k="st_error" className="chip st-error ml-1">
+        <StatusBadge kind="error" tip="st_error" className="ml-1">
           <Icon n="x" />
           Error
-        </Tip>
+        </StatusBadge>
       ) : c.state === 'drift' ? (
-        <Tip k="st_drift" className="chip st-drift ml-1">
+        <StatusBadge kind="drift" tip="st_drift" className="ml-1">
           <Icon n="alert" />
           Drift {c.drift}
-        </Tip>
+        </StatusBadge>
       ) : behind ? (
-        <Tip k="st_drift" className="chip st-drift ml-1">
+        <StatusBadge kind="drift" tip="st_drift" className="ml-1">
           <Icon n="alert" />
           Behind
-        </Tip>
+        </StatusBadge>
       ) : (
-        <Tip k="st_synced" className="chip st-synced ml-1">
+        <StatusBadge kind="synced" tip="st_synced" className="ml-1">
           <Icon n="check" />
           Synced
-        </Tip>
+        </StatusBadge>
       )}
     </>
   );
@@ -65,7 +66,7 @@ export function VersionsView({ data }: { data: VersionsData }) {
           <span className="mono hidden text-xs text-muted-foreground lg:inline">git tag rules@{nextMinor(data.latest)} &amp;&amp; acc sync --all</span>
           <SoonButton hint="Coming later: cut a release from the UI. Tag it in git for now.">
             <Icon n="tag" />
-            New release<span className="tag ml-1">Coming later</span>
+            New release<Tag className="ml-1">Coming later</Tag>
           </SoonButton>
         </div>
       </div>
@@ -119,10 +120,10 @@ export function VersionsView({ data }: { data: VersionsData }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <b className="mono text-[15px]">{r.tag}</b>
                   {r.latest ? (
-                    <span className="chip st-synced">
+                    <StatusBadge kind="synced">
                       <Icon n="check" />
                       Latest
-                    </span>
+                    </StatusBadge>
                   ) : null}
                   <span className="text-xs text-muted-foreground">
                     {r.ago} · <span className="mono">{r.hash}</span>
@@ -131,7 +132,7 @@ export function VersionsView({ data }: { data: VersionsData }) {
                 <ul className="space-y-1 text-[13px]">
                   {r.items.map((it, i) => (
                     <li key={i} className="flex gap-2">
-                      <span className={`tag ${it.kind === 'added' ? 'text-diff-add' : it.kind === 'removed' ? 'text-diff-del' : ''}`}>{it.kind}</span>
+                      <Tag className={it.kind === 'added' ? 'text-diff-add' : it.kind === 'removed' ? 'text-diff-del' : undefined}>{it.kind}</Tag>
                       {it.text}
                     </li>
                   ))}

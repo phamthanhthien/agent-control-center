@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { SoonButton } from '@/components/acc/soon-button';
@@ -66,8 +67,7 @@ function Tags({ item, flag }: { item: SwitchItem; flag: boolean }) {
   const n = overrideCount(item);
   return (
     <>
-      {flag ? <span className="tag">{v('sw_changed')}</span> : null}{' '}
-      {n ? <span className="tag">{n === 1 ? v('sw_override_one') : v('sw_override_n', { n })}</span> : null}
+      {flag ? <Tag>{v('sw_changed')}</Tag> : null} {n ? <Tag>{n === 1 ? v('sw_override_one') : v('sw_override_n', { n })}</Tag> : null}
     </>
   );
 }
@@ -120,7 +120,7 @@ export function RulesList({ data }: { data: SwitchData }) {
           <p className="mt-1 text-[13px] text-muted-foreground">{v('lr_sub')}</p>
         </div>
         <SoonButton hint={v('lr_new_hint')}>
-          {v('lr_new')} <span className="tag">{v('lr_later')}</span>
+          {v('lr_new')} <Tag>{v('lr_later')}</Tag>
         </SoonButton>
       </div>
       <Toolbar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} />
@@ -246,7 +246,7 @@ function RuleRow({ rule, item, selected, onOpen }: { rule: SwitchRule; item: Swi
         <p className="mono text-xs text-muted-foreground">{item.id}</p>
       </td>
       <td className="td">
-        <span className="tag">{rule.activation}</span>
+        <Tag>{rule.activation}</Tag>
         {rule.globs.length ? <span className="mono ml-1 text-xs text-muted-foreground">{rule.globs.join(', ')}</span> : null}
       </td>
       <td className="td">
@@ -346,7 +346,7 @@ export function SkillsList({ data }: { data: SwitchData }) {
                     <p className="text-xs text-muted-foreground">{item.description}</p>
                   </td>
                   <td className="td">
-                    <span className="tag">{skill.speckit?.source}</span>
+                    <Tag>{skill.speckit?.source}</Tag>
                   </td>
                   <td className="td mono text-xs">
                     {skill.speckit?.repos.map((repo, i) => (
@@ -407,11 +407,11 @@ function SpeckitDetail({ item }: { item: SwitchItem }) {
             </p>
             <p className="mt-1 flex flex-wrap gap-1">
               {repo.tools.map((tool) => (
-                <span key={tool.tool} className="tag">
+                <Tag key={tool.tool}>
                   {tool.tool}: {tool.how}
-                </span>
+                </Tag>
               ))}
-              <span className="tag">all: MCP</span>
+              <Tag>all: MCP</Tag>
             </p>
           </li>
         ))}
@@ -433,7 +433,7 @@ function SkillRow({ skill, item, selected, onOpen }: { skill: SwitchSkill; item:
         <p className="text-xs text-muted-foreground">{item.description}</p>
       </td>
       <td className="td">
-        <span className="tag">{skill.invocation}</span>
+        <Tag>{skill.invocation}</Tag>
       </td>
       <td className="td">
         <ReposCell item={item} />
@@ -477,7 +477,7 @@ function Drawer({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; ite
             v('dr_follows_default')
           ) : (
             <>
-              {globalResult.on ? v('sw_on') : v('sw_off')} <span className="tag">{v('sw_changed')}</span>
+              {globalResult.on ? v('sw_on') : v('sw_off')} <Tag>{v('sw_changed')}</Tag>
             </>
           )}
         </dd>

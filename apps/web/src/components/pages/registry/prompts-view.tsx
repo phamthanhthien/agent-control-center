@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import type { PromptsData, TargetKey } from '@/lib/data/registry';
@@ -14,15 +16,6 @@ const COMMANDS: { id: TargetKey; cmd: (p: string) => string }[] = [
   { id: 'kiro', cmd: (p) => `@acc ${p}` },
   { id: 'claude-code', cmd: (p) => `/mcp__acc__${p}` },
 ];
-
-function Chip({ ok, text }: { ok: boolean; text: string }) {
-  return (
-    <span className={`chip st-${ok ? 'synced' : 'disabled'}`}>
-      <Icon n={ok ? 'check' : 'minus'} />
-      {text}
-    </span>
-  );
-}
 
 export function PromptsView({ data }: { data: PromptsData }) {
   const [q, setQ] = useState('');
@@ -39,7 +32,7 @@ export function PromptsView({ data }: { data: PromptsData }) {
             <h1 className="text-xl font-semibold">Prompts</h1>
             <SoonButton hint="Coming later: create prompts as files in registry/prompts/">
               <Icon n="plus" />
-              New prompt<span className="tag ml-1">Coming later</span>
+              New prompt<Tag className="ml-1">Coming later</Tag>
             </SoonButton>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -84,7 +77,7 @@ export function PromptsView({ data }: { data: PromptsData }) {
                 <div className="flex flex-wrap gap-2">
                   <SoonButton hint="Coming later: prompt authoring in the UI">
                     <Icon n="file" />
-                    Edit prompt<span className="tag ml-1">Coming later</span>
+                    Edit prompt<Tag className="ml-1">Coming later</Tag>
                   </SoonButton>
                   <Button variant="default" render={<Link href="/console" />} nativeButton={false}>
                     <Icon n="play" />
@@ -155,7 +148,19 @@ export function PromptsView({ data }: { data: PromptsData }) {
                           </span>
                         </td>
                         <td className="td mono text-xs">{c.cmd(p.id)}</td>
-                        <td className="td">{on(c.id) ? <Chip ok text="Available" /> : <Chip ok={false} text="Adapter off" />}</td>
+                        <td className="td">
+                          {on(c.id) ? (
+                            <StatusBadge kind="synced">
+                              <Icon n="check" />
+                              Available
+                            </StatusBadge>
+                          ) : (
+                            <StatusBadge kind="disabled">
+                              <Icon n="minus" />
+                              Adapter off
+                            </StatusBadge>
+                          )}
+                        </td>
                       </tr>
                     ))}
                     <tr>
@@ -168,7 +173,19 @@ export function PromptsView({ data }: { data: PromptsData }) {
                       <td className="td text-xs text-muted-foreground">
                         No MCP prompt support. Use tool <span className="mono">acc.get_prompt</span>
                       </td>
-                      <td className="td">{on('codex') ? <Chip ok text="Available" /> : <Chip ok={false} text="Adapter off" />}</td>
+                      <td className="td">
+                        {on('codex') ? (
+                          <StatusBadge kind="synced">
+                            <Icon n="check" />
+                            Available
+                          </StatusBadge>
+                        ) : (
+                          <StatusBadge kind="disabled">
+                            <Icon n="minus" />
+                            Adapter off
+                          </StatusBadge>
+                        )}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
