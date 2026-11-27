@@ -1,0 +1,126 @@
+import type { StreamRow, TimelineEvent, TimelineTurn } from './sessions';
+
+/* Client-side timeline model. The page renders the turns once on the server; rows that arrive over SSE are folded into
+ * them here, with the same rules `readSessionDetail` uses, so the page never has to be re-rendered to show a new event. */
+
+/** Highest event seq the server render already contains. Streamed rows at or below it are dropped. */
+export function maxSeq(turns: TimelineTurn[]): number {
+  return turns.reduce((m, t) => t.events.reduce((n, e) => Math.max(n, e.seq), m), 0);
+}
+
+/**
+ * Folds streamed rows into the turns of the page. Pure: turns that no row touches keep their object identity, so memoised
+ * rows do not render again. Rows are expected in seq order; duplicates and rows the page already has are skipped.
+ */
+export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = maxSeq(turns)): TimelineTurn[] {
+  const fresh = rows.filter((r) => r.seq > known);
+  if (fresh.length === 0) return turns;
+  const out = [...turns];
+  const copied = new Set<number>();
+  const edit = (i: number): TimelineTurn => {
+    if (!copied.has(i)) {
+      out[i] = { ...out[i]!, events: [...out[i]!.events], thoughts: [...out[i]!.thoughts] };
+      copied.add(i);
+    }
+    return out[i]!;
+  };
+  // A known key finds its turn; an unknown key is a new turn for rows and falls back to the last turn for replies.
+  const find = (key: string | null, orLast: boolean): number => {
+    if (key) for (let i = out.length - 1; i >= 0; i--) if (out[i]!.key === key) return i;
+    return key && !orLast ? -1 : out.length - 1;
+  };
+  const open = (at: string, key: string | null): number => {
+    out.push({ start: at, end: null, key, events: [], prompt: null, reply: null, thoughts: [] });
+    copied.add(out.length - 1);
+    return out.length - 1;
+  };
+  let last = known;
+  for (const r of fresh) {
+    if (r.seq <= last) continue;
+    last = r.seq;
+    if (r.row) {
+      let i = find(r.row.turn, false);
+      if (i < 0) i = open(r.row.at, r.row.turn);
+      const turn = edit(i);
+      turn.events.push(r.row);
+      turn.end = null;
+    } else if (r.turn) {
+      const t = r.turn;
+      if (t.type === 'turn.start') {
+        const existing = t.key ? out.findIndex((x) => x.key === t.key) : -1;
+        const i = existing >= 0 ? existing : open(t.at, t.key);
+        if (t.text) {
+          const turn = edit(i);
+          turn.prompt = turn.prompt ? `${turn.prompt}\n\n${t.text}` : t.text;
+        }
+      } else {
+        const i = find(t.key, true);
+        if (i < 0) continue;
+        const turn = edit(i);
+        if (t.type === 'turn.stop' || t.type === 'turn.error') turn.end = t.at;
+        else if (t.text && t.type === 'agent.reply') turn.reply = turn.reply ? `${turn.reply}\n\n${t.text}` : t.text;
+        else if (t.text) turn.thoughts.push(t.text);
+      }
+    }
+  }
+  return out;
+}
+
+/** Shell words that old chained-command rows recorded as programs. They say nothing about what ran. */
+const NOISE = new Set(['do', 'done', 'for', 'while', 'until', 'then', 'fi', 'if', 'else', 'elif', 'esac', 'case', 'in', 'true', 'false', 'cd']);
+/** Shell rows within this window of their tool call belong to it when neither side has a tool use id. */
+const SAME_CALL_MS = 2000;
+
+/** One timeline step: a tool call or file edit, with the shell rows that belong to it folded in. */
+export interface Step {
+  e: TimelineEvent;
+  /** Shell rows of this call (old data stored one per program of a chain). Empty for other steps. */
+  shells: TimelineEvent[];
+  /** Distinct programs of the call, in order, without shell keywords: `sed`, `grep`, `head`. */
+  programs: string[];
+  /** The command to show: from the call, else from the first shell row. */
+  command: string | null;
+}
+
+const belongs = (parent: TimelineEvent, shell: TimelineEvent): boolean => {
+  if (parent.kind !== 'tool') return false;
+  if (shell.useId || parent.useId) return shell.useId === parent.useId;
+  return Math.abs(Date.parse(shell.at) - Date.parse(parent.at)) <= SAME_CALL_MS;
+};
+
+/**
+ * One row per tool call. `shell.exec` rows that follow a `tool.call` of the same call (same tool use id, or the same
+ * moment when the tool sends none) are nested under it. Handles rows stored before 35463d7, which wrote one shell row per
+ * program of a chain, and newer rows with a single shell row per call.
+ */
+export function groupSteps(events: TimelineEvent[]): Step[] {
+  const steps: Step[] = [];
+  const byUse = new Map<string, Step>();
+  for (const e of events) {
+    const prev = steps[steps.length - 1];
+    const owner = e.kind === 'shell' ? ((e.useId ? byUse.get(e.useId) : undefined) ?? (prev && belongs(prev.e, e) ? prev : undefined)) : undefined;
+    if (owner) {
+      owner.shells.push(e);
+      continue;
+    }
+    const step: Step = { e, shells: [], programs: [], command: null };
+    steps.push(step);
+    if (e.kind === 'tool' && e.useId) byUse.set(e.useId, step);
+  }
+  for (const step of steps) {
+    const names = step.shells.map((s) => s.name);
+    const kept = names.filter((n) => !NOISE.has(n.split(' ')[0]!));
+    const list = kept.length > 0 ? kept : names;
+    step.programs = [...new Set(list)];
+    step.command = step.e.content?.command ?? step.shells.find((s) => s.content?.command)?.content?.command ?? null;
+  }
+  return steps;
+}
+
+/** Last row of a step decides whether it is still running; failed if any part failed. */
+export function stepStatus(step: Step): 'running' | 'failed' | 'ok' | 'unknown' {
+  if (step.e.running) return 'running';
+  if (step.e.ok === false) return 'failed';
+  if (step.e.ok === true || step.e.ms !== null) return 'ok';
+  return 'unknown';
+}

@@ -9,115 +9,17 @@ import { BackLink } from '@/components/acc/back-link';
 import { HintLine, L } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { S } from '@/lib/dict/sessions';
-import type { SessionDetailData, StreamRow, TimelineEvent, TimelineKind, TimelineTurn } from '@/lib/sessions';
-import { CallContent, TurnReply, TurnTexts, eventText, turnText } from './session-content';
+import { applyStream } from '@/lib/timeline';
+import type { SessionDetailData, SessionLive, StreamRow } from '@/lib/sessions';
+import { eventText, turnText } from './session-content';
 import { TimelineViewer } from './session-timeline';
 import { Clock, RulesChip, StatusChip, fmtDur, toolInfo, useS } from './sessions-common';
-
-const ICON: Record<TimelineKind, IconName> = { tool: 'wrench', mcp: 'plug', file: 'pencil', shell: 'term', sub: 'bot', compact: 'layers' };
 
 function Dd({ k, children }: { k: string; children: React.ReactNode }) {
   return (
     <div>
       <L t={S[k]!} as="dt" className="lbl" />
       <dd className="mt-1">{children}</dd>
-    </div>
-  );
-}
-
-function OkChip({ e }: { e: TimelineEvent }) {
-  const s = useS();
-  const secs = e.ms === null ? '' : ` · ${(e.ms / 1000).toFixed(1)}s`;
-  if (e.running)
-    return (
-      <span className="chip st-running">
-        <Icon n="loader" className="pulse" />
-        {s('d.running')}
-      </span>
-    );
-  if (e.ok === false)
-    return (
-      <span className="chip st-error">
-        <Icon n="x" />
-        {s('d.failed')}
-        {secs}
-      </span>
-    );
-  if (e.ok === true || e.ms !== null)
-    return (
-      <span className="chip st-synced">
-        <Icon n="check" />
-        {s('d.ok')}
-        {secs}
-      </span>
-    );
-  return (
-    <span className="mono text-muted-foreground" aria-label={s('d.unknown')}>
-      —
-    </span>
-  );
-}
-
-function Row({ e }: { e: TimelineEvent }) {
-  const s = useS();
-  return (
-    <div className="rounded-md border bg-muted/40">
-      <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
-        <Icon n={ICON[e.kind]} className="text-muted-foreground" />
-        <L t={S[`d.l.${e.kind}`]!} className="lbl" />
-        {e.kind === 'file' ? (
-          <>
-            <span className="mono truncate">{e.path}</span>
-            <span className="text-muted-foreground">{e.op ? s(`d.op.${e.op}`) : ''}</span>
-            {e.locked ? (
-              <Tip k="locked_edit" className="chip st-error">
-                <Icon n="lock" />
-                {s('d.fl.locked')}
-              </Tip>
-            ) : null}
-            {e.managed ? (
-              <Tip k="managed_edit" className="tag">
-                {s('d.fl.managed')}
-              </Tip>
-            ) : null}
-          </>
-        ) : e.kind === 'sub' ? (
-          <>
-            <span className="mono">{e.name}</span>
-            {e.calls !== null || e.files !== null ? (
-              <span className="mono truncate text-muted-foreground">{s('d.sub.d', { c: e.calls ?? 0, f: e.files ?? 0 })}</span>
-            ) : null}
-          </>
-        ) : e.kind === 'compact' ? (
-          <span className="mono truncate text-muted-foreground">{e.pct === null ? '' : s('d.compact.d', { p: e.pct })}</span>
-        ) : e.kind === 'shell' ? (
-          <span className="mono">{e.name}</span>
-        ) : (
-          <>
-            <span className="mono">{e.name}</span>
-            {e.detail && e.detail !== e.name ? <span className="mono truncate text-muted-foreground">{e.detail}</span> : null}
-          </>
-        )}
-        <span className="mono ml-auto shrink-0 text-muted-foreground">
-          <Clock iso={e.at} seconds />
-        </span>
-        {e.kind === 'file' ? (
-          e.added !== null || e.removed !== null ? (
-            <span className="mono whitespace-nowrap">
-              <span className="text-diff-add">+{e.added ?? 0}</span> <span className="text-diff-del">−{e.removed ?? 0}</span>
-            </span>
-          ) : null
-        ) : e.kind === 'sub' ? (
-          <span className="chip st-synced">
-            <Icon n="check" />
-            {s('d.ok')}
-            {e.ms === null ? '' : ` · ${Math.round(e.ms / 1000)}s`}
-          </span>
-        ) : e.kind === 'compact' ? null : (
-          <OkChip e={e} />
-        )}
-      </div>
-      <CallContent e={e} />
     </div>
   );
 }
@@ -146,35 +48,34 @@ function FileList({ items, icon, empty }: { items: { path: string; n: number }[]
   );
 }
 
-/** Page turns plus the rows streamed since: those newer than the page's own rows go to the end of the last turn. */
-function withStreamed(turns: TimelineTurn[], streamed: TimelineEvent[]): TimelineTurn[] {
-  if (streamed.length === 0) return turns;
-  const known = turns.reduce((m, t) => t.events.reduce((n, e) => Math.max(n, e.seq), m), 0);
-  const fresh = streamed.filter((e) => e.seq > known);
-  if (fresh.length === 0) return turns;
-  const last = turns[turns.length - 1];
-  if (!last) return [{ start: fresh[0]!.at, end: null, events: fresh, prompt: null, reply: null, thoughts: [] }];
-  return [...turns.slice(0, -1), { ...last, events: [...last.events, ...fresh] }];
-}
-
 export function SessionDetailView({ data }: { data: SessionDetailData }) {
   const s = useS();
   const [toolLabel, toolIcon] = toolInfo(data.tool);
   const surface = data.surface === 'ide' ? 'IDE' : data.surface === 'cli' ? 'CLI' : '';
   const reason = data.endReason ? (['user', 'exit', 'idle', 'no-stop-event'].includes(data.endReason) ? s(`d.end.${data.endReason}`) : data.endReason) : null;
-  const running = data.status === 'running';
-  // Running and idle sessions can still get events; an ended one stops polling.
-  // New rows arrive over SSE and are appended here; a refreshed page brings the same rows from the server, which wins.
-  const [streamed, setStreamed] = useState<TimelineEvent[]>([]);
-  const onRows = useCallback((rows: StreamRow[]) => {
-    setStreamed((prev) => [...prev, ...rows.flatMap((r) => (r.row ? [r.row] : []))]);
-  }, []);
+  // One client store: the page's own turns, plus every row and turn event that arrived over the stream, plus the live
+  // status and counters. Nothing here asks the server to render the page again; that happens once, when the session ends.
+  const [streamed, setStreamed] = useState<StreamRow[]>([]);
+  const [liveInfo, setLiveInfo] = useState<SessionLive | null>(null);
+  const onRows = useCallback((rows: StreamRow[]) => setStreamed((prev) => [...prev, ...rows]), []);
   const since = useMemo(() => data.events.reduce((m, e) => Math.max(m, e.seq), 0), [data.events]);
-  const live = useLiveRefresh({ enabled: running || data.status === 'idle', stamp: data.stamp, session: data.id, since, onRows });
-  const allTurns = useMemo(() => withStreamed(data.turns, streamed), [data.turns, streamed]);
+  const info = liveInfo && liveInfo.maxSeq >= since ? liveInfo : null;
+  const status = info?.status ?? data.status;
+  const running = status === 'running';
+  const live = useLiveRefresh({
+    enabled: data.status === 'running' || data.status === 'idle',
+    stamp: data.stamp,
+    session: data.id,
+    since,
+    onRows,
+    onSession: setLiveInfo,
+  });
+  const allTurns = useMemo(() => applyStream(data.turns, streamed, since), [data.turns, streamed, since]);
+  const endedAt = info ? info.endedAt : data.endedAt;
+  const durationMs = info ? Math.max(0, new Date(info.endedAt ?? info.lastEventAt).getTime() - new Date(data.startedAt).getTime()) : data.durationMs;
   const none = <span className="text-muted-foreground">{s('d.none')}</span>;
   const nTurns = allTurns.length;
-  const c = data.counters;
+  const c = info?.counters ?? data.counters;
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   // Search keeps a turn when its prompt, reply or any call matches, and then shows only the matching calls.
@@ -201,7 +102,7 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
             </span>
             <span className="mono text-base font-medium text-muted-foreground">{data.id}</span>
             <span>
-              <StatusChip status={data.status} prefix="d" />
+              <StatusChip status={status} prefix="d" />
             </span>
             <LiveBadge state={live} />
             {data.inferred ? (
@@ -262,10 +163,10 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
             <Dd k="d.h.start">
               <LocalDay iso={data.startedAt} nowMs={data.nowMs} />
             </Dd>
-            <Dd k="d.h.end">{data.endedAt ? <LocalDay iso={data.endedAt} nowMs={data.nowMs} /> : <span className="text-running">{s('d.still')}</span>}</Dd>
+            <Dd k="d.h.end">{endedAt ? <LocalDay iso={endedAt} nowMs={data.nowMs} /> : <span className="text-running">{s('d.still')}</span>}</Dd>
             <Dd k="d.h.dur">
               <span className="mono">
-                {fmtDur(data.durationMs)}
+                {fmtDur(durationMs)}
                 {running ? '…' : ''}
               </span>
             </Dd>
@@ -400,27 +301,27 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
           />
           {q && turns.length === 0 ? <p className="text-xs text-muted-foreground">{s('c.nomatch')}</p> : null}
           {data.fileEventsOnly ? <L t={S['d.nocall']!} as="p" className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" /> : null}
-          <TimelineViewer total={turns.reduce((n, x) => n + x.t.events.length, 0)} ended={!running && data.status !== 'idle'}>
-            {turns.map(({ t, i, events }) => (
-              <details key={`${t.start}-${i}`} className="rounded-lg border" open={q ? true : i === 0 || nTurns < 3 || i === nTurns - 1}>
-                <summary className="flex cursor-pointer list-none items-center gap-2 bg-muted/40 px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                  <Icon n="chev" className="size-4 transition-transform [details[open]>summary_&]:rotate-90" />
-                  <b className="text-[13px]">{s('d.turn', { n: i + 1 })}</b>
-                  <span className="mono text-xs text-muted-foreground">
-                    <Clock iso={t.start} seconds /> – {t.end ? <Clock iso={t.end} seconds /> : '…'}
-                  </span>
-                  <span className="ml-auto text-xs text-muted-foreground">{s('d.events', { n: t.events.length })}</span>
-                </summary>
-                <div className="space-y-2 p-3">
-                  <TurnTexts turn={t} />
-                  {events.map((e) => (
-                    <Row key={e.seq} e={e} />
-                  ))}
-                  <TurnReply turn={t} />
-                </div>
-              </details>
-            ))}
-          </TimelineViewer>
+          <TimelineViewer
+            turns={turns}
+            count={nTurns}
+            total={turns.reduce((n, x) => n + x.events.length, 0)}
+            ended={!running && status !== 'idle'}
+            searching={q !== ''}
+            head={
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon n={toolIcon} className="text-muted-foreground" />
+                  {toolLabel}
+                  {surface ? <span className="text-sm font-normal text-muted-foreground">{surface}</span> : null}
+                </span>
+                <span className="mono text-sm font-normal text-muted-foreground">
+                  <R kind="repo">{data.repo}</R>
+                </span>
+                <StatusChip status={status} prefix="d" />
+                <LiveBadge state={live} />
+              </>
+            }
+          />
         </div>
       </section>
 

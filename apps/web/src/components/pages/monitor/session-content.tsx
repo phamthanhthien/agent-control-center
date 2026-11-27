@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Diff, Hunk, parseDiff } from 'react-diff-view';
 import 'react-diff-view/style/index.css';
+import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/acc/icon';
 import { usePrefs } from '@/lib/prefs';
 import { renderMarkdown } from '@/lib/markdown';
@@ -37,13 +38,42 @@ export function TextBlock({ text, label, markdown = false }: { text: string; lab
           dangerouslySetInnerHTML={{ __html: renderMarkdown(shown) }}
         />
       ) : (
-        <pre className="mono max-h-[28rem] overflow-auto rounded-md bg-muted/60 p-2.5 text-xs break-words whitespace-pre-wrap">{shown}</pre>
+        <pre className="mono max-h-64 scrollbar-thin overflow-auto rounded-md bg-muted/60 p-2.5 text-xs break-words whitespace-pre-wrap">{shown}</pre>
       )}
       {long ? (
         <button type="button" className="mt-1 text-xs text-primary hover:underline" onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? s('c.less') : s('c.more', { n: lines.length - PREVIEW_LINES })}
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Code, a command or tool output in the design-system mono style: long lines wrap, tall text scrolls inside its own box
+ * (so it never stretches the timeline) and a button copies the whole text. Hidden while names are redacted.
+ */
+export function CodeBlock({ text, label }: { text: string; label: string }) {
+  const s = useS();
+  const hidden = useHidden();
+  const [copied, setCopied] = useState(false);
+  if (hidden) return <p className="text-xs text-muted-foreground italic">{s('c.hidden')}</p>;
+  const copy = () => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  return (
+    <div className="overflow-hidden rounded-md border bg-muted/40">
+      <div className="flex items-center justify-between gap-2 border-b px-2.5 py-1 text-xs text-muted-foreground">
+        <span>{label}</span>
+        <Button type="button" variant="ghost" size="xs" onClick={copy} aria-label={`${s('tl.copy')}: ${label}`}>
+          <Icon n={copied ? 'check' : 'copy'} />
+          {copied ? s('tl.copied') : s('tl.copy')}
+        </Button>
+      </div>
+      <pre className="mono max-h-64 scrollbar-thin overflow-auto p-2.5 text-xs leading-relaxed break-words whitespace-pre-wrap">{text}</pre>
     </div>
   );
 }
@@ -101,28 +131,20 @@ function FileDiff({ file }: { file: ContentFile }) {
 }
 
 /** Input, output, command and diffs of one tool call. Renders nothing when no content was recorded. */
-export function CallContent({ e }: { e: TimelineEvent }) {
+export function CallContent({ e, programs = [] }: { e: TimelineEvent; programs?: string[] }) {
   const s = useS();
   const c = e.content;
-  if (!c) return null;
+  if (!c && programs.length === 0) return null;
   return (
-    <div className="space-y-1.5 border-t p-2">
-      {c.command ? (
-        <Fold title={s('c.command')} defaultOpen>
-          <TextBlock text={c.command} />
-        </Fold>
+    <div className="space-y-2 border-t bg-muted/20 px-3 py-2.5">
+      {c?.command ? (
+        <CodeBlock text={c.command} label={s('c.command')} />
+      ) : programs.length > 0 ? (
+        <CodeBlock text={programs.join('\n')} label={s('tl.programs')} />
       ) : null}
-      {c.input && c.input !== c.command ? (
-        <Fold title={s('c.input')}>
-          <TextBlock text={c.input} />
-        </Fold>
-      ) : null}
-      {c.output ? (
-        <Fold title={s('c.output')}>
-          <TextBlock text={c.output} />
-        </Fold>
-      ) : null}
-      {c.files.map((f) => (
+      {c?.input && c.input !== c.command ? <CodeBlock text={c.input} label={s('c.input')} /> : null}
+      {c?.output ? <CodeBlock text={c.output} label={s('c.output')} /> : null}
+      {c?.files.map((f) => (
         <FileDiff key={f.path + f.op} file={f} />
       ))}
     </div>
