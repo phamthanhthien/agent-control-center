@@ -2,8 +2,11 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Textarea } from '@acc/ui/components/textarea';
 import { Icon } from '@/components/acc/icon';
 import { R, useRedact } from '@/components/acc/redact';
+import { SoonButton } from '@/components/acc/soon-button';
 import type { ConsoleData } from '@/lib/data/integrations';
 
 const AGENTS = ['Cursor', 'Kiro', 'Claude Code', 'Codex'];
@@ -32,15 +35,16 @@ function Seg({
       </p>
       <div className="seg flex" role="group" aria-labelledby={id}>
         {items.map((item) => (
-          <button
+          <Button
             key={item}
             type="button"
-            className={`btn flex-1 justify-center ${px ? 'px-2' : ''}`.trim()}
+            variant="secondary"
+            className={`flex-1 justify-center ${px ? 'px-2' : ''}`.trim()}
             aria-pressed={value === item}
             onClick={() => onChange(item)}
           >
             {item}
-          </button>
+          </Button>
         ))}
       </div>
     </div>
@@ -105,10 +109,10 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
               <p className="lbl mb-1.5">Context (attached rules and skills)</p>
               <ul className="flex flex-wrap items-center gap-1.5">
                 <li>
-                  <button type="button" className="btn h-7 px-2 text-xs" disabled title="Later phase">
+                  <SoonButton size="compact" hint="Later phase">
                     <Icon n="plus" />
                     Add rule or skill
-                  </button>
+                  </SoonButton>
                 </li>
               </ul>
             </div>
@@ -146,27 +150,21 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
               <label htmlFor="prompt" className="sr-only">
                 Prompt text
               </label>
-              <textarea
-                id="prompt"
-                rows={5}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                className="mono w-full rounded-md border border-input bg-transparent p-3 text-[12.5px] placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              />
+              <Textarea id="prompt" rows={5} value={prompt} onChange={(e) => setPrompt(e.target.value)} className="mono p-3 text-[12.5px]" />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
                   <span className="kbd">⌘</span> <span className="kbd">Enter</span> to run · tokens ≈ <span className="mono">{tokens}</span> (rules 0, prompt{' '}
                   {tokens})
                 </p>
                 <div className="flex items-center gap-2">
-                  <button type="button" className="btn" disabled title="Later phase">
+                  <SoonButton hint="Later phase">
                     <Icon n="stop" />
                     Stop
-                  </button>
-                  <button type="button" className="btn btn-p" disabled title="Later phase">
+                  </SoonButton>
+                  <SoonButton variant="default" hint="Later phase">
                     <Icon n="play" />
                     Run
-                  </button>
+                  </SoonButton>
                 </div>
               </div>
             </div>

@@ -2,6 +2,8 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
 import { Confirm } from '@/components/acc/confirm';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
@@ -104,18 +106,18 @@ function Card({ card, onRemove }: { card: TargetCard; onRemove: (card: TargetCar
         <Chip card={card} on={on} />
         <span className="ml-auto" />
         {card.custom ? (
-          <button type="button" className="btn btn-d" onClick={() => onRemove(card)}>
+          <Button type="button" variant="destructive" onClick={() => onRemove(card)}>
             <Icon n="trash" />
             Remove
-          </button>
+          </Button>
         ) : off ? (
           card.offByDefault ? (
             <span className="ml-auto text-xs text-muted-foreground">off by default (T3)</span>
           ) : null
         ) : (
-          <button type="button" className="btn btn-g px-2" aria-label="Configure">
+          <Button type="button" variant="ghost" className="px-2" aria-label="Configure">
             <Icon n="dots" />
-          </button>
+          </Button>
         )}
       </div>
     </article>
@@ -165,10 +167,10 @@ export function TargetsView({ data }: { data: TargetsData }) {
         </div>
         <div className="flex gap-2">
           <span className="mono hidden self-center text-xs text-muted-foreground lg:inline">acc target add &lt;id&gt;</span>
-          <button type="button" className="btn btn-p" onClick={() => add.current?.showModal()}>
+          <Button type="button" variant="default" onClick={() => add.current?.showModal()}>
             <Icon n="plus" />
             Add adapter
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -279,11 +281,11 @@ export function TargetsView({ data }: { data: TargetsData }) {
             </div>
             <label className="block text-xs font-medium">
               Adapter id
-              <input className="inp mono mt-1" defaultValue="copilot" />
+              <Input className="mono mt-1" defaultValue="copilot" />
             </label>
             <label className="block text-xs font-medium">
               Use
-              <input className="inp mono mt-1" defaultValue="./adapters/copilot.ts" />
+              <Input className="mono mt-1" defaultValue="./adapters/copilot.ts" />
             </label>
             <div className="flex items-start gap-2 rounded-md border border-drift/30 bg-drift/10 p-2.5 text-xs">
               <Icon n="alert" className="mt-0.5 text-drift" />
@@ -300,12 +302,12 @@ export function TargetsView({ data }: { data: TargetsData }) {
           <div className="flex items-center gap-2 border-t p-3">
             <span className="mono text-xs text-muted-foreground">acc target add copilot --scaffold</span>
             <span className="ml-auto" />
-            <button className="btn" value="cancel">
+            <Button variant="secondary" value="cancel">
               Cancel
-            </button>
-            <button className="btn btn-p" value="ok">
+            </Button>
+            <Button variant="default" value="ok">
               Add adapter
-            </button>
+            </Button>
           </div>
         </form>
       </dialog>
@@ -328,12 +330,12 @@ export function TargetsView({ data }: { data: TargetsData }) {
           <div className="flex items-center gap-2 border-t p-3">
             <span className="mono text-xs text-muted-foreground">acc target remove {removing?.id ?? ''} --clean</span>
             <span className="ml-auto" />
-            <button className="btn" value="cancel">
+            <Button variant="secondary" value="cancel">
               Cancel
-            </button>
-            <button className="btn btn-d" value="ok">
+            </Button>
+            <Button variant="destructive" value="ok">
               Remove
-            </button>
+            </Button>
           </div>
         </form>
       </dialog>

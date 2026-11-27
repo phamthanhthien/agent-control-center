@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Button } from '@acc/ui/components/button';
 import { Confirm } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
@@ -34,20 +35,20 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
         </div>
         <div className="flex items-center gap-2">
           <span className="mono hidden text-xs text-muted-foreground lg:inline">acc speckit status</span>
-          <button type="button" className="btn" onClick={() => router.refresh()}>
+          <Button type="button" variant="secondary" onClick={() => router.refresh()}>
             <Icon n="refresh" />
             Re-check
-          </button>
+          </Button>
           <Confirm
             k="speckitUpdate"
             vars={{ preset: `registry/speckit/${data.presetName}`, presetVersion: null, workspaces: installed.length }}
             cli="acc speckit install"
             action={update}
             trigger={
-              <button type="button" className="btn btn-p">
+              <Button type="button" variant="default">
                 <Icon n="download" />
                 Update preset
-              </button>
+              </Button>
             }
           />
         </div>

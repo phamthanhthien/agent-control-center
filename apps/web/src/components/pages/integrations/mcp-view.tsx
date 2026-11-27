@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
+import { SoonButton } from '@/components/acc/soon-button';
 import { Tip } from '@/components/acc/tip';
 import { HINTS } from '@/lib/dict/integrations';
 import type { McpData } from '@/lib/data/integrations';
@@ -33,14 +35,14 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
         </div>
         <div className="flex items-center gap-2">
           <span className="mono hidden text-xs text-muted-foreground lg:inline">acc mcp sync</span>
-          <button type="button" className="btn">
+          <Button type="button" variant="secondary">
             <Icon n="refresh" />
             Preview sync
-          </button>
-          <button type="button" className="btn" disabled aria-disabled="true" title="Coming later: servers are defined in registry/mcp/servers.yaml">
+          </Button>
+          <SoonButton hint="Coming later: servers are defined in registry/mcp/servers.yaml">
             <Icon n="plus" />
             Add server<span className="tag ml-1">Coming later</span>
-          </button>
+          </SoonButton>
         </div>
       </div>
 
@@ -65,9 +67,9 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
               ))}
             </ul>
           </div>
-          <button type="button" className="btn">
+          <Button type="button" variant="secondary">
             Show in lint
-          </button>
+          </Button>
         </div>
       ) : null}
 
