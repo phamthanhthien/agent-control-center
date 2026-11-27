@@ -49,6 +49,8 @@ export interface HandoffAuto {
   git: {
     branch: string;
     lastCommit: string | null;
+    /** ISO time of the last commit. Edits and failures older than this are already in history. */
+    lastCommitAt?: string | null;
     uncommitted: string[];
     /** For uncommitted lines whose file an agent session edited: who left it unfinished. Keyed by the line. */
     uncommittedBy?: Record<string, { by: string; session: string }>;
@@ -78,6 +80,8 @@ export interface HandoffRow {
 export interface GitFacts {
   branch: string | null;
   lastCommit: string | null;
+  /** ISO time of the last commit of the branch. Optional so probes in tests can leave it out. */
+  lastCommitAt?: string | null;
   uncommitted: string[];
   diffStat: string | null;
   files: { path: string; added: number; removed: number }[];
@@ -158,7 +162,9 @@ export const gitFacts: GitProbe = (repo, wanted) => {
   const current = git(repo, ['symbolic-ref', '--short', 'HEAD']);
   if (current === null) return null;
   const facts: GitFacts = { branch: current, lastCommit: null, uncommitted: [], diffStat: null, files: [] };
-  facts.lastCommit = git(repo, ['log', '-1', '--format=%h %s', current === wanted ? 'HEAD' : wanted]) || null;
+  const tip = current === wanted ? 'HEAD' : wanted;
+  facts.lastCommit = git(repo, ['log', '-1', '--format=%h %s', tip]) || null;
+  facts.lastCommitAt = git(repo, ['log', '-1', '--format=%cI', tip]) || null;
   // Working tree facts only describe the branch that is checked out now.
   if (current !== wanted) return facts;
   const porcelain = git(repo, ['status', '--porcelain']);
@@ -346,15 +352,23 @@ function computeThread(
   const marks = ids.map(() => '?').join(',');
   const fileRows = db.$sqlite
     .prepare(
-      `SELECT path, SUM(edits) AS edits, SUM(COALESCE(added, 0)) AS added, SUM(COALESCE(removed, 0)) AS removed FROM agent_session_files WHERE session_id IN (${marks}) GROUP BY path ORDER BY MAX(last_at) DESC LIMIT ${MAX_FILES}`
+      `SELECT path, SUM(edits) AS edits, SUM(COALESCE(added, 0)) AS added, SUM(COALESCE(removed, 0)) AS removed, MAX(last_at) AS lastAt FROM agent_session_files WHERE session_id IN (${marks}) GROUP BY path ORDER BY MAX(last_at) DESC LIMIT ${MAX_FILES}`
     )
-    .all(...ids) as unknown as { path: string; edits: number; added: number; removed: number }[];
-  const failRows = db.$sqlite
-    .prepare(
-      `SELECT json_extract(meta_json, '$.program') AS program, json_extract(meta_json, '$.sub') AS sub, COUNT(*) AS n, MAX(ts) AS at
-       FROM agent_events WHERE session_id IN (${marks}) AND type = 'shell.exec' AND ok = 0 GROUP BY program, sub ORDER BY MAX(ts) DESC LIMIT 8`
-    )
-    .all(...ids) as unknown as { program: string | null; sub: string | null; n: number; at: string }[];
+    .all(...ids) as unknown as { path: string; edits: number; added: number; removed: number; lastAt: string }[];
+  const facts = options.git(workspace.path, branch);
+  // Only what is not in history yet: edits and failures after the last commit (failures of the latest session always count).
+  const commitMs = facts?.lastCommitAt ? Date.parse(facts.lastCommitAt) : Number.NaN;
+  const sinceCommit = Number.isNaN(commitMs) ? null : commitMs;
+  const failRows = (
+    db.$sqlite
+      .prepare(
+        `SELECT json_extract(meta_json, '$.program') AS program, json_extract(meta_json, '$.sub') AS sub, COUNT(*) AS n, MAX(ts) AS at, MAX(CASE WHEN session_id = ? THEN 1 ELSE 0 END) AS latest
+         FROM agent_events WHERE session_id IN (${marks}) AND type = 'shell.exec' AND ok = 0 GROUP BY program, sub ORDER BY MAX(ts) DESC LIMIT 20`
+      )
+      .all(sessions.at(-1)?.id ?? '', ...ids) as unknown as { program: string | null; sub: string | null; n: number; at: string; latest: number }[]
+  )
+    .filter((row) => sinceCommit === null || row.latest === 1 || Date.parse(row.at) > sinceCommit)
+    .slice(0, 8);
 
   // Who edited what: the session with the newest edit of each file.
   const labelOf = new Map(sessions.map((session) => [session.id, toolLabel(session.target, session.surface)]));
@@ -381,17 +395,18 @@ function computeThread(
           branch)
     ) as { feature: string; stage: string; total: number; done: number } | undefined;
 
-  const facts = options.git(workspace.path, branch);
   const gitInfo: HandoffAuto['git'] = facts
     ? {
         branch: facts.branch ?? branch,
         lastCommit: cut(facts.lastCommit ?? undefined, 160) ?? null,
+        lastCommitAt: facts.lastCommitAt ?? null,
         uncommitted: facts.uncommitted.map((line) => redactText(line)),
         ...uncommittedBy(facts.uncommitted, lastEditor),
         diffStat: facts.diffStat,
       }
     : null;
-  const files = fileRows.map((row) => {
+  const pendingFile = (row: { path: string; lastAt: string }): boolean => sinceCommit === null || Date.parse(row.lastAt) > sinceCommit;
+  const files = fileRows.filter(pendingFile).map((row) => {
     const editor = lastEditor.get(row.path);
     return {
       path: redactText(row.path),
@@ -401,10 +416,12 @@ function computeThread(
       ...(editor ? { by: editor.by, session: editor.session } : {}),
     };
   });
-  // Files changed on the branch but not through an agent edit event (for example by hand or by a shell command).
-  for (const file of facts?.files ?? []) {
+  // Uncommitted files that no agent edit event explains (changed by hand or by a shell command). Files already committed are left out.
+  for (const line of facts?.uncommitted ?? []) {
     if (files.length >= MAX_FILES) break;
-    if (!files.some((item) => item.path === file.path)) files.push({ path: redactText(file.path), added: file.added, removed: file.removed, edits: 0 });
+    const target = porcelainPath(line);
+    if (files.some((item) => item.path === target || (target.endsWith('/') && item.path.startsWith(target)))) continue;
+    files.push({ path: redactText(target), added: 0, removed: 0, edits: 0 });
   }
 
   const auto: HandoffAuto = {
@@ -414,7 +431,7 @@ function computeThread(
     ...(lastPrompt ? { lastPrompt: cut(lastPrompt, PROMPT_CUT) } : {}),
     files,
     tools,
-    failedCommands: failRows.map((row) => ({ command: [row.program, row.sub].filter(Boolean).join(' ') || 'command', count: Number(row.n), at: row.at })),
+    failedCommands: failRows.map((row) => ({ command: failedLabel(row.program, row.sub), count: Number(row.n), at: row.at })),
     spec: feature
       ? {
           feature: feature.feature,
@@ -430,6 +447,15 @@ function computeThread(
     lastEventAt: latest.lastEventAt,
   };
   return { auto, latest, spec };
+}
+
+/** Programs that older rows stored as the head of a chain (`cd repo && pnpm test`); the real program was not kept. */
+const SETUP_PROGRAMS = new Set(['cd', 'echo', 'export', 'set', 'source', 'pushd', 'popd']);
+
+export function failedLabel(program: string | null, sub: string | null): string {
+  if (!program) return 'command';
+  if (SETUP_PROGRAMS.has(program)) return `lệnh sau ${program} (không rõ)`;
+  return [program, sub].filter(Boolean).join(' ');
 }
 
 function parseAuto(text: string): HandoffAuto {
@@ -710,6 +736,12 @@ function statusLine(row: HandoffRow): string {
   return base;
 }
 
+/** What replaces the file list when nothing is pending: say so, and name the last commit when git is known. */
+function noPendingLines(auto: HandoffAuto): string[] {
+  if (!auto.git) return ['(không có)'];
+  return ['không có thay đổi chưa commit', ...(auto.git.lastCommit ? [`Commit cuối: ${auto.git.lastCommit}`] : [])];
+}
+
 /** The full handoff, as written to `~/.acc/handoff/<workspace>/<branch>.md`. */
 export function renderHandoff(row: HandoffRow): string {
   const { auto, narrative } = row;
@@ -730,7 +762,7 @@ export function renderHandoff(row: HandoffRow): string {
   lines.push('', `## Việc tiếp theo${narrative?.next ? stale : ''}`, next ?? '(chưa ghi)');
   if (narrative?.notes) lines.push('', '## Ghi chú', narrative.notes);
   lines.push('', '## File đã đổi');
-  if (auto.files.length === 0) lines.push('(không có)');
+  if (auto.files.length === 0) lines.push(...noPendingLines(auto));
   const mixed = (auto.tools?.length ?? 0) > 1;
   for (const file of auto.files) {
     const who = mixed && file.by ? ` · ${file.by}${file.session ? ` (session ${file.session})` : ''}` : '';
@@ -790,7 +822,9 @@ export function renderInject(row: HandoffRow): string {
             .map((file) => file.path)
             .join(', ')}`,
         ]
-      : []),
+      : auto.git
+        ? [`File đã đổi: không có thay đổi chưa commit${auto.git.lastCommit ? ` (commit cuối: ${cut(auto.git.lastCommit, 100)})` : ''}`]
+        : []),
     ...unfinishedLine(auto),
     ...(auto.failedCommands.length > 0
       ? [

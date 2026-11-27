@@ -219,6 +219,82 @@ describe('computeHandoffs', () => {
     closeDatabase(f.db);
   });
 
+  it('lists only files edited after the last commit, and says so when nothing is pending', async () => {
+    const f = fixture();
+    await kiroTurn(f, { finish: true });
+    ingest(f);
+    const edited = Date.parse((f.db.$sqlite.prepare('SELECT MAX(last_at) AS at FROM agent_session_files').get() as { at: string }).at);
+    const facts = (commitAt: number, uncommitted: string[]) => () => ({
+      branch: 'feature/update',
+      lastCommit: 'abc1234 feat: Add export',
+      lastCommitAt: new Date(commitAt).toISOString(),
+      uncommitted,
+      diffStat: null,
+      files: [{ path: 'already/committed.ts', added: 5, removed: 0 }],
+    });
+    // The edit is older than the commit: it is in history, and branch diff files are not listed either.
+    computeHandoffs(f.db, { accHome: f.home, now: edited + MINUTE, git: facts(edited + 1000, []), force: true });
+    let row = getHandoff(f.db, 'app', 'feature/update')!;
+    expect(row.auto.files).toEqual([]);
+    let text = renderHandoff(row);
+    expect(text).toContain('không có thay đổi chưa commit');
+    expect(text).toContain('Commit cuối: abc1234 feat: Add export');
+    expect(text).not.toContain('src/orders.ts');
+    expect(renderInject(row)).toContain('File đã đổi: không có thay đổi chưa commit (commit cuối: abc1234 feat: Add export)');
+    // The failed `pnpm test` is older than the commit, but it belongs to the latest session, so it stays.
+    expect(row.auto.failedCommands.map((item) => item.command)).toEqual(['pnpm test']);
+
+    // Commit older than the edit: the file is pending. An uncommitted file nobody edited through an agent is added.
+    computeHandoffs(f.db, { accHome: f.home, now: edited + MINUTE, git: facts(edited - 60_000, ['?? notes.txt']), force: true });
+    row = getHandoff(f.db, 'app', 'feature/update')!;
+    expect(row.auto.files.map((file) => file.path)).toEqual(['src/orders.ts', 'notes.txt']);
+    text = renderHandoff(row);
+    expect(text).not.toContain('không có thay đổi chưa commit');
+    expect(text).not.toContain('already/committed.ts');
+    closeDatabase(f.db);
+  });
+
+  it('drops failed commands of older sessions that predate the last commit', async () => {
+    const f = fixture();
+    await kiroTurn(f, { finish: true, session: 'old' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const base = { cwd: f.repo, session_id: 'new' };
+    await hook(f, 'kiro', 'agentSpawn', { ...base, hook_event_name: 'agentSpawn' });
+    await hook(f, 'kiro', 'stop', { ...base, hook_event_name: 'stop', assistant_response: 'ok' });
+    ingest(f);
+    const last = (f.db.$sqlite.prepare("SELECT MAX(ts) AS at FROM agent_events WHERE type = 'shell.exec'").get() as { at: string }).at;
+    const git = (): ReturnType<GitProbe> => ({
+      branch: 'feature/update',
+      lastCommit: 'abc1234 fix: x',
+      lastCommitAt: new Date(Date.parse(last) + 1000).toISOString(),
+      uncommitted: [],
+      diffStat: null,
+      files: [],
+    });
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git, force: true });
+    const row = getHandoff(f.db, 'app', 'feature/update')!;
+    expect(row.auto.failedCommands).toEqual([]);
+    expect(renderHandoff(row)).toContain('(không có)');
+    closeDatabase(f.db);
+  });
+
+  it('records the real program of a failed chain, not cd', async () => {
+    const f = fixture();
+    const base = { cwd: f.repo, session_id: 'k-chain' };
+    await hook(f, 'kiro', 'agentSpawn', { ...base, hook_event_name: 'agentSpawn' });
+    await hook(f, 'kiro', 'postToolUse', {
+      ...base,
+      hook_event_name: 'postToolUse',
+      tool_name: 'shell',
+      tool_input: { command: 'cd repo && export A=1 && pnpm build' },
+      tool_response: { items: [{ Json: { exit_status: 'exit status: 2', stdout: '', stderr: 'x' } }] },
+    });
+    ingest(f);
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
+    expect(getHandoff(f.db, 'app', 'feature/update')?.auto.failedCommands.map((item) => item.command)).toEqual(['pnpm build']);
+    closeDatabase(f.db);
+  });
+
   it('mirrors files privately and prints at most 2 KB for a session start', async () => {
     const f = fixture('example-repo');
     await kiroTurn(f, { finish: false });

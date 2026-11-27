@@ -35,6 +35,8 @@ export interface HandoffCardData {
   /** When the turn that was cut off started, while it has not been followed by a finished turn. */
   interruptedAt: string | null;
   files: string[];
+  /** Subject of the last commit, shown when no change is pending. Null when git is unknown. */
+  cleanSince: string | null;
   failed: string[];
   sessions: number;
   turns: number;
@@ -87,6 +89,7 @@ export function toCard(row: HandoffRow): HandoffCardData {
     next: narrative?.next ?? (auto.interrupted?.prompt ? auto.interrupted.prompt : null),
     interruptedAt: auto.interrupted?.at ?? null,
     files: auto.files.slice(0, 8).map((file) => file.path),
+    cleanSince: auto.git && auto.files.length === 0 ? (auto.git.lastCommit ?? '') : null,
     failed: auto.failedCommands.slice(0, 4).map((item) => item.command),
     sessions: auto.sessions,
     turns: auto.turns,

@@ -25,6 +25,8 @@ export const H = {
   goal: { en: 'Goal', vi: 'Mục tiêu' },
   next: { en: 'Next step', vi: 'Việc tiếp theo' },
   files: { en: 'Changed files', vi: 'File đã đổi' },
+  clean: { en: 'No uncommitted changes', vi: 'Không có thay đổi chưa commit' },
+  lastCommit: { en: 'last commit', vi: 'commit cuối' },
   failed: { en: 'Failed commands', vi: 'Lệnh lỗi' },
   updated: { en: 'Updated', vi: 'Cập nhật' },
   by: { en: 'by', vi: 'bởi' },
@@ -195,6 +197,13 @@ function HandoffBody({ data, nowMs }: { data: HandoffCardData; nowMs: number }) 
                 ))}
               </span>
             </Hidden>
+          </Row>
+        ) : data.cleanSince !== null ? (
+          <Row label={h('files')}>
+            <span className="text-muted-foreground">
+              {h('clean')}
+              {data.cleanSince ? ` · ${h('lastCommit')}: ${data.cleanSince}` : ''}
+            </span>
           </Row>
         ) : null}
         {data.failed.length > 0 ? (

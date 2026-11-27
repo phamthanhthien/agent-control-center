@@ -199,14 +199,24 @@ export function splitCommandChain(command: string): string[] {
     .slice(0, 12);
 }
 
+/** Commands that only prepare the real work in a chain (`cd repo && pnpm test`). They are skipped when something else follows. */
+const SETUP_PROGRAMS = new Set(['cd', 'echo', 'export', 'set', 'source', 'pushd', 'popd', 'true', 'printf']);
+
 /**
- * One entry per tool call: only the first command of a chain counts (`cd /tmp && pnpm test | tee out` gives `cd`),
- * so a chained call is not counted once per segment (spec-phase1 §8.4).
+ * One entry per tool call: only the first meaningful command of a chain counts (`cd /tmp && pnpm test | tee out` gives
+ * `pnpm test`), so a chained call is not counted once per segment (spec-phase1 §8.4). `cd`, `echo` and `export` are
+ * skipped; when the chain has nothing else the first command is used.
  */
 export function firstShell(command: unknown, mode: ShellMode): { program: string; sub?: string } | undefined {
   if (mode === 'off' || typeof command !== 'string') return undefined;
-  const [head] = splitCommandChain(command);
-  return head === undefined ? undefined : parseShell(head, mode);
+  const parts = splitCommandChain(command);
+  const [head] = parts;
+  if (head === undefined) return undefined;
+  for (const part of parts) {
+    const parsed = parseShell(part.replace(/^[\s(]+/, ''), mode);
+    if (parsed && parsed.program !== 'unknown' && !SETUP_PROGRAMS.has(parsed.program)) return parsed;
+  }
+  return parseShell(head.replace(/^[\s(]+/, ''), mode);
 }
 
 const CATEGORIES: Record<string, ToolCategory> = {};

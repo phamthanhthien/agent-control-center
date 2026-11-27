@@ -117,9 +117,11 @@ describe('shell chains', () => {
   });
 
   it('records only the first command of a chain', () => {
-    expect(firstShell('cd /tmp && pnpm test && git commit -m "x && y"', 'program+sub')).toEqual({ program: 'cd' });
+    expect(firstShell('cd /tmp && pnpm test && git commit -m "x && y"', 'program+sub')).toEqual({ program: 'pnpm', sub: 'test' });
     expect(firstShell('git status | head -2; ls', 'program+sub')).toEqual({ program: 'git', sub: 'status' });
-    expect(firstShell('(cd a; make)', 'program')).toEqual({ program: 'cd' });
+    expect(firstShell('(cd a; make)', 'program')).toEqual({ program: 'make' });
+    expect(firstShell('cd a && echo done', 'program')).toEqual({ program: 'cd' });
+    expect(firstShell('export A=1 && cd x && git status', 'program+sub')).toEqual({ program: 'git', sub: 'status' });
     expect(firstShell('x', 'off')).toBeUndefined();
     expect(firstShell('   ', 'program')).toBeUndefined();
   });

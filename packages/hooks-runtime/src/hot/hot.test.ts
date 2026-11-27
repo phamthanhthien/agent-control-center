@@ -129,7 +129,7 @@ describe('chained shell commands', () => {
     expect(events.filter((event) => event.type === 'shell.exec')).toHaveLength(1);
     expect(events.find((event) => event.type === 'shell.exec')?.shell).toEqual({ program: 'git', sub: 'commit' });
     const cursor = normalizeCursor('postToolUse', { tool_name: 'Shell', tool_input: { command: 'cd a && make' } }, env);
-    expect(cursor.filter((event) => event.type === 'shell.exec').map((event) => event.shell)).toEqual([{ program: 'cd' }]);
+    expect(cursor.filter((event) => event.type === 'shell.exec').map((event) => event.shell)).toEqual([{ program: 'make' }]);
   });
 });
 
