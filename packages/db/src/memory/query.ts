@@ -1,0 +1,295 @@
+import type { AccDatabase } from '../client.js';
+import { ftsQuery } from './text.js';
+import { getMemory, listRecalls, listSources, listVersions, memoryEntities, resolveMemoryId, toMemory } from './store.js';
+import type {
+  MemoryEntityRow,
+  MemoryMethod,
+  MemoryRecallRow,
+  MemoryRow,
+  MemoryScope,
+  MemorySourceRow,
+  MemoryStatus,
+  MemoryType,
+  MemoryVersionRow,
+} from './types.js';
+
+export interface MemoryFilter {
+  /** Memories that came from this repo. */
+  workspace?: string;
+  /** Memories an agent working in this repo sees: global ones plus the ones of this repo (spec §8.1). */
+  visibleIn?: string;
+  scope?: MemoryScope;
+  type?: MemoryType | MemoryType[];
+  /** Defaults to `active` and `pending`. */
+  status?: MemoryStatus | MemoryStatus[];
+  method?: MemoryMethod;
+  /** Target of a session the memory came from (`kiro`, `cursor`, ...). */
+  tool?: string;
+  pinned?: boolean;
+  stale?: boolean;
+  conflict?: boolean;
+  /** Agent asked to delete this memory and a person has not answered. */
+  deleteProposed?: boolean;
+  since?: string;
+  until?: string;
+  /** Full-text query. */
+  q?: string;
+  sort?: 'updated' | 'created' | 'relevance';
+  limit?: number;
+  offset?: number;
+}
+
+export const DEFAULT_STATUSES: MemoryStatus[] = ['active', 'pending'];
+
+interface Where {
+  sql: string;
+  params: (string | number)[];
+}
+
+function list<T>(value: T | T[] | undefined): T[] {
+  return value === undefined ? [] : Array.isArray(value) ? value : [value];
+}
+
+function buildWhere(filter: MemoryFilter): Where | null {
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+  const statuses = list(filter.status);
+  const status = statuses.length ? statuses : DEFAULT_STATUSES;
+  clauses.push(`m.status IN (${status.map(() => '?').join(', ')})`);
+  params.push(...status);
+  if (filter.workspace) {
+    clauses.push('m.origin_workspace = ?');
+    params.push(filter.workspace);
+  }
+  if (filter.visibleIn) {
+    clauses.push("(m.scope = 'global' OR m.origin_workspace = ?)");
+    params.push(filter.visibleIn);
+  }
+  if (filter.scope) {
+    clauses.push('m.scope = ?');
+    params.push(filter.scope);
+  }
+  const types = list(filter.type);
+  if (types.length) {
+    clauses.push(`m.type IN (${types.map(() => '?').join(', ')})`);
+    params.push(...types);
+  }
+  if (filter.method) {
+    clauses.push('m.origin_method = ?');
+    params.push(filter.method);
+  }
+  if (filter.tool) {
+    clauses.push('EXISTS (SELECT 1 FROM memory_sources s JOIN agent_sessions a ON a.id = s.session_id WHERE s.memory_id = m.id AND a.target_id = ?)');
+    params.push(filter.tool);
+  }
+  if (filter.pinned !== undefined) clauses.push(filter.pinned ? 'm.pinned = 1' : 'm.pinned = 0');
+  if (filter.stale !== undefined) clauses.push(filter.stale ? 'm.stale = 1' : 'm.stale = 0');
+  if (filter.conflict !== undefined) clauses.push(filter.conflict ? 'm.conflict = 1' : 'm.conflict = 0');
+  if (filter.deleteProposed) clauses.push('m.delete_proposed_at IS NOT NULL');
+  if (filter.since) {
+    clauses.push('m.created_at >= ?');
+    params.push(filter.since);
+  }
+  if (filter.until) {
+    clauses.push('m.created_at <= ?');
+    params.push(filter.until);
+  }
+  if (filter.q?.trim()) {
+    const match = ftsQuery(filter.q);
+    if (!match) return null;
+    clauses.push('m.rowid IN (SELECT rowid FROM memory_fts WHERE memory_fts MATCH ?)');
+    params.push(match);
+  }
+  return { sql: clauses.join(' AND '), params };
+}
+
+export interface MemoryList {
+  rows: MemoryRow[];
+  total: number;
+}
+
+/** Filtered list for the dashboard and `acc memory list`. Pinned memories come first, then the most recently changed. */
+export function listMemories(db: AccDatabase, filter: MemoryFilter = {}): MemoryList {
+  const where = buildWhere(filter);
+  if (!where) return { rows: [], total: 0 };
+  const limit = Math.max(1, Math.min(filter.limit ?? 50, 500));
+  const offset = Math.max(0, filter.offset ?? 0);
+  const total = (db.$sqlite.prepare(`SELECT COUNT(*) AS n FROM memories m WHERE ${where.sql}`).get(...where.params) as { n: number }).n;
+  const order =
+    filter.sort === 'created'
+      ? 'm.created_at DESC'
+      : filter.sort === 'relevance' && filter.q?.trim()
+        ? 'm.updated_at DESC'
+        : 'm.pinned DESC, m.updated_at DESC';
+  const rows = db.$sqlite
+    .prepare(`SELECT m.* FROM memories m WHERE ${where.sql} ORDER BY ${order}, m.id DESC LIMIT ? OFFSET ?`)
+    .all(...where.params, limit, offset);
+  return { rows: (rows as never[]).map(toMemory), total };
+}
+
+export interface MemoryCounts {
+  all: number;
+  active: number;
+  pending: number;
+  archived: number;
+  superseded: number;
+  forgotten: number;
+  /** Pending, conflicting, stale or proposed for deletion: what needs a person to look. */
+  review: number;
+}
+
+export function memoryCounts(db: AccDatabase, workspace?: string): MemoryCounts {
+  const rows = db.$sqlite
+    .prepare(`SELECT status, COUNT(*) AS n FROM memories ${workspace ? "WHERE origin_workspace = ? OR scope = 'global'" : ''} GROUP BY status`)
+    .all(...(workspace ? [workspace] : [])) as { status: string; n: number }[];
+  const by = Object.fromEntries(rows.map((row) => [row.status, row.n])) as Record<string, number>;
+  const review = (
+    db.$sqlite
+      .prepare(
+        `SELECT COUNT(*) AS n FROM memories WHERE status IN ('active', 'pending') AND (status = 'pending' OR conflict = 1 OR stale = 1 OR delete_proposed_at IS NOT NULL)${
+          workspace ? " AND (origin_workspace = ? OR scope = 'global')" : ''
+        }`
+      )
+      .get(...(workspace ? [workspace] : [])) as { n: number }
+  ).n;
+  const get = (key: string) => by[key] ?? 0;
+  return {
+    all: get('active') + get('pending'),
+    active: get('active'),
+    pending: get('pending'),
+    archived: get('archived'),
+    superseded: get('superseded'),
+    forgotten: get('forgotten'),
+    review,
+  };
+}
+
+/** Repos that have memories, with their counts. Feeds the repo filter. */
+export function memoryWorkspaces(db: AccDatabase): { workspace: string | null; count: number }[] {
+  return (
+    db.$sqlite
+      .prepare(
+        "SELECT origin_workspace AS workspace, COUNT(*) AS count FROM memories WHERE status IN ('active', 'pending') GROUP BY origin_workspace ORDER BY count DESC"
+      )
+      .all() as { workspace: string | null; count: number }[]
+  ).map((row) => ({ workspace: row.workspace, count: row.count }));
+}
+
+/* ------------------------------------------------------------------ search */
+
+export interface SearchOptions {
+  query: string;
+  /** Repo the caller works in. Narrows to global + this repo, and ranks this repo first. */
+  workspace?: string;
+  type?: MemoryType;
+  status?: MemoryStatus[];
+  limit?: number;
+}
+
+export interface MemoryHit {
+  memory: MemoryRow;
+  /** 0 to about 1.75: BM25 relative to the best hit, times the same-repo boost and the pending discount, plus 0.5 when pinned. */
+  score: number;
+  rank: number;
+}
+
+const SAME_REPO_BOOST = 1.25;
+const PENDING_FACTOR = 0.7;
+const PINNED_BONUS = 0.5;
+
+/**
+ * Full-text search (FTS5 BM25 over the folded text and the linked entity names). Same-repo memories are boosted and
+ * pending ones discounted (spec §6.2, without the vector term that arrives in M5). Forgotten memories are not indexed.
+ */
+export function searchMemories(db: AccDatabase, options: SearchOptions): MemoryHit[] {
+  const match = ftsQuery(options.query);
+  if (!match) return [];
+  const statuses = options.status?.length ? options.status : DEFAULT_STATUSES;
+  const clauses = [`m.status IN (${statuses.map(() => '?').join(', ')})`];
+  const params: (string | number)[] = [...statuses];
+  if (options.workspace) {
+    clauses.push("(m.scope = 'global' OR m.origin_workspace = ?)");
+    params.push(options.workspace);
+  }
+  if (options.type) {
+    clauses.push('m.type = ?');
+    params.push(options.type);
+  }
+  const rows = db.$sqlite
+    .prepare(
+      `SELECT m.*, bm25(memory_fts, 1.0, 0.5) AS bm FROM memory_fts JOIN memories m ON m.rowid = memory_fts.rowid
+        WHERE memory_fts MATCH ? AND ${clauses.join(' AND ')} ORDER BY bm LIMIT 50`
+    )
+    .all(match, ...params) as unknown as (Parameters<typeof toMemory>[0] & { bm: number })[];
+  if (rows.length === 0) return [];
+  // bm25() is negative and smaller is better; make it positive and relative to the best hit of this query.
+  const best = Math.max(...rows.map((row) => -row.bm), Number.EPSILON);
+  const scored = rows.map((row) => {
+    const memory = toMemory(row);
+    const relevance = Math.max(0, -row.bm) / best;
+    const score =
+      relevance *
+        (options.workspace && memory.originWorkspace === options.workspace ? SAME_REPO_BOOST : 1) *
+        (memory.status === 'pending' ? PENDING_FACTOR : 1) +
+      (memory.pinned ? PINNED_BONUS : 0);
+    return { memory, score };
+  });
+  scored.sort((a, b) => b.score - a.score || b.memory.updatedAt.localeCompare(a.memory.updatedAt));
+  const limit = Math.max(1, Math.min(options.limit ?? 8, 50));
+  return scored.slice(0, limit).map((hit, index) => ({ ...hit, score: Math.round(hit.score * 1000) / 1000, rank: index + 1 }));
+}
+
+/* ------------------------------------------------------------------ detail */
+
+export interface MemoryDetail {
+  memory: MemoryRow;
+  versions: MemoryVersionRow[];
+  sources: MemorySourceRow[];
+  entities: MemoryEntityRow[];
+  recalls: MemoryRecallRow[];
+  recallCount: number;
+  /** Other memories that share an entity or read alike. */
+  related: MemoryRow[];
+  supersededByMemory: MemoryRow | null;
+}
+
+export function getMemoryDetail(db: AccDatabase, idOrPrefix: string): MemoryDetail | null {
+  let id: string;
+  try {
+    id = resolveMemoryId(db, idOrPrefix);
+  } catch {
+    return null;
+  }
+  const memory = getMemory(db, id);
+  if (!memory) return null;
+  const entities = memoryEntities(db, id);
+  const byEntity = entities.length
+    ? (db.$sqlite
+        .prepare(
+          `SELECT m.* FROM memory_entity_links l JOIN memories m ON m.id = l.memory_id
+            WHERE l.entity_id IN (${entities.map(() => '?').join(', ')}) AND l.memory_id != ? AND m.status IN ('active', 'pending') GROUP BY m.id ORDER BY COUNT(*) DESC, m.updated_at DESC LIMIT 5`
+        )
+        .all(...entities.map((entity) => entity.id), id) as never[])
+    : [];
+  const related = new Map<string, MemoryRow>();
+  for (const row of byEntity) {
+    const item = toMemory(row);
+    related.set(item.id, item);
+  }
+  if (related.size < 5 && memory.status !== 'forgotten') {
+    for (const hit of searchMemories(db, { query: memory.text, limit: 8 })) {
+      if (hit.memory.id !== id && related.size < 5) related.set(hit.memory.id, hit.memory);
+    }
+  }
+  const recallCount = (db.$sqlite.prepare('SELECT COUNT(*) AS n FROM memory_recalls WHERE memory_id = ?').get(id) as { n: number }).n;
+  return {
+    memory,
+    versions: listVersions(db, id),
+    sources: listSources(db, id),
+    entities,
+    recalls: listRecalls(db, id, 50),
+    recallCount,
+    related: [...related.values()],
+    supersededByMemory: memory.supersededBy ? getMemory(db, memory.supersededBy) : null,
+  };
+}

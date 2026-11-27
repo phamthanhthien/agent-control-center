@@ -123,3 +123,16 @@ export {
   type ResumeContext,
 } from './handoff.js';
 export { handoffSessions, handoffSettings as handoffSettingsTable, handoffs } from './schema.js';
+export * from './memory/index.js';
+export {
+  memories,
+  memoryEdges,
+  memoryEntities as memoryEntitiesTable,
+  memoryEntityLinks,
+  memoryExtractRuns,
+  memoryRecalls,
+  memorySettings as memorySettingsTable,
+  memorySources,
+  memoryVersions,
+  projectProfiles,
+} from './schema.js';
