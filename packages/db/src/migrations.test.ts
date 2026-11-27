@@ -77,9 +77,12 @@ describe('data migrations', () => {
     const backups = readdirSync(path.join(dir, 'backup'));
     expect(backups).toHaveLength(1);
     expect(backups[0]).toMatch(/^acc\.db\.before-data-hygiene-/);
-    expect(statSync(path.join(dir, 'backup', backups[0] as string)).mode & 0o777).toBe(0o600);
-    expect(statSync(path.join(dir, 'backup')).mode & 0o777).toBe(0o700);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    // Windows does not report POSIX permission bits.
+    if (process.platform !== 'win32') {
+      expect(statSync(path.join(dir, 'backup', backups[0] as string)).mode & 0o777).toBe(0o600);
+      expect(statSync(path.join(dir, 'backup')).mode & 0o777).toBe(0o700);
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+    }
     closeDatabase(reopened);
   });
 

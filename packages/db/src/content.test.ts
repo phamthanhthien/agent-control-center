@@ -115,7 +115,7 @@ describe('session content store', () => {
     // Layout: content/<yyyy-mm>/<session>/content.ndjson.gz, nothing secret inside, spool emptied.
     const onDisk = every(path.join(f.home, 'content'));
     expect(onDisk).toHaveLength(1);
-    expect(path.relative(f.home, onDisk[0]!)).toMatch(new RegExp(`^content/\\d{4}-\\d{2}/${session!.id}/content\\.ndjson\\.gz$`));
+    expect(path.relative(f.home, onDisk[0]!).split(path.sep).join('/')).toMatch(new RegExp(`^content/\\d{4}-\\d{2}/${session!.id}/content\\.ndjson\\.gz$`));
     const plain = gunzipSync(readFileSync(onDisk[0]!)).toString('utf8');
     expect(plain).not.toContain(SENTINEL);
     expect(plain).not.toContain(FAKE_GH);

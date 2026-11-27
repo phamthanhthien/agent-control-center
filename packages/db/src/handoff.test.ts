@@ -231,7 +231,10 @@ describe('computeHandoffs', () => {
     });
     const dir = path.join(handoffRoot(f.home), 'example-repo');
     expect(readdirSync(dir).sort()).toEqual(['feature__update.inject.txt', 'feature__update.md']);
-    for (const name of readdirSync(dir)) expect(statSync(path.join(dir, name)).mode & 0o777).toBe(0o600);
+    // Windows does not report POSIX permission bits.
+    if (process.platform !== 'win32') {
+      for (const name of readdirSync(dir)) expect(statSync(path.join(dir, name)).mode & 0o777).toBe(0o600);
+    }
     const roots = JSON.parse(readFileSync(path.join(f.home, 'handoff.json'), 'utf8')) as { roots: { root: string; id: string; inject: boolean }[] };
     expect(roots.roots).toEqual([{ root: f.repo, id: 'example-repo', inject: true }]);
 
