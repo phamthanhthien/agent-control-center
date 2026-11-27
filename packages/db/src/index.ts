@@ -126,6 +126,7 @@ export { handoffSessions, handoffSettings as handoffSettingsTable, handoffs } fr
 export * from './memory/index.js';
 export {
   memories,
+  memoryConflicts,
   memoryEdges,
   memoryEntities as memoryEntitiesTable,
   memoryEntityLinks,

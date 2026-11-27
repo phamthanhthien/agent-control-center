@@ -242,6 +242,13 @@ CREATE TABLE IF NOT EXISTS handoff_settings (
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */
 const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   { table: 'drift_events', column: 'session_id', ddl: 'ALTER TABLE drift_events ADD COLUMN session_id text' },
+  { table: 'memories', column: 'stale_ack_at', ddl: 'ALTER TABLE memories ADD COLUMN stale_ack_at text' },
+  { table: 'memory_extract_runs', column: 'tool', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN tool text' },
+  { table: 'memory_extract_runs', column: 'workspace_id', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN workspace_id text' },
+  { table: 'memory_extract_runs', column: 'items', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN items integer' },
+  { table: 'memory_extract_runs', column: 'input_bytes', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN input_bytes integer' },
+  { table: 'memory_extract_runs', column: 'duration_ms', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN duration_ms integer' },
+  { table: 'memory_extract_runs', column: 'trigger', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN trigger text' },
 ];
 
 function upgradeColumns(sqlite: DatabaseSync): void {

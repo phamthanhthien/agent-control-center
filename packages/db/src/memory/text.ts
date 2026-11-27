@@ -68,3 +68,12 @@ export function ftsQuery(query: string): string | null {
   if (words.length === 0) return null;
   return words.map((word) => (word.length >= 3 ? `"${word}"*` : `"${word}"`)).join(' OR ');
 }
+
+/** Negation markers. Matched on the raw text because folding makes `dùng` (use) and `đừng` (do not) the same word. */
+const NEGATION =
+  /(?<![\p{L}\p{N}])(?:not|no|never|cannot|without|avoid|stop|don'?t|doesn'?t|isn'?t|aren'?t|shouldn'?t|won'?t|can'?t|remove[sd]?|drop(?:ped)?|delete[sd]?|disable[sd]?|deprecated?|ban(?:ned)?|forbid(?:den)?|không|khong|chẳng|đừng|chớ|bỏ|ngừng|tránh|cấm|tắt|xoá|xóa|loại bỏ)(?![\p{L}\p{N}])/iu;
+
+/** True when the sentence says not to, or to stop, remove or disable something. */
+export function isNegative(text: string): boolean {
+  return NEGATION.test(text.replace(/\bno-op\b/gi, ' '));
+}

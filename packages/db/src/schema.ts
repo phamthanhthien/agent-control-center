@@ -346,6 +346,8 @@ export const memories = sqliteTable(
     supersededBy: text('superseded_by'),
     forgottenAt: text('forgotten_at'),
     deleteProposedAt: text('delete_proposed_at'),
+    /** When a person confirmed a stale memory is still true; the daily check leaves it alone until it is edited. */
+    staleAckAt: text('stale_ack_at'),
   },
   (t) => [
     index('memories_status_updated').on(t.status, t.updatedAt),
@@ -449,8 +451,30 @@ export const memoryExtractRuns = sqliteTable(
     status: text('status').notNull(),
     error: text('error'),
     createdAt: text('created_at').notNull(),
+    tool: text('tool'),
+    workspaceId: text('workspace_id'),
+    items: integer('items'),
+    inputBytes: integer('input_bytes'),
+    durationMs: integer('duration_ms'),
+    trigger: text('trigger'),
   },
   (t) => [index('memory_extract_runs_session').on(t.sessionId, t.id)]
+);
+
+export const memoryConflicts = sqliteTable(
+  'memory_conflicts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    newId: text('new_id').notNull(),
+    oldId: text('old_id').notNull(),
+    kind: text('kind').notNull(),
+    verdict: text('verdict'),
+    status: text('status').notNull().default('open'),
+    reason: text('reason'),
+    createdAt: text('created_at').notNull(),
+    resolvedAt: text('resolved_at'),
+  },
+  (t) => [uniqueIndex('memory_conflicts_pair').on(t.newId, t.oldId), index('memory_conflicts_status').on(t.status, t.createdAt)]
 );
 
 export const memorySettings = sqliteTable('memory_settings', {

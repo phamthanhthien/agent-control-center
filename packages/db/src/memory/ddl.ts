@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS memories (
   updated_at text NOT NULL,
   superseded_by text,
   forgotten_at text,
-  delete_proposed_at text
+  delete_proposed_at text,
+  stale_ack_at text
 );
 CREATE INDEX IF NOT EXISTS memories_status_updated ON memories (status, updated_at);
 CREATE INDEX IF NOT EXISTS memories_workspace ON memories (origin_workspace, status);
@@ -103,9 +104,28 @@ CREATE TABLE IF NOT EXISTS memory_extract_runs (
   method text NOT NULL,
   status text NOT NULL,
   error text,
-  created_at text NOT NULL
+  created_at text NOT NULL,
+  tool text,
+  workspace_id text,
+  items integer,
+  input_bytes integer,
+  duration_ms integer,
+  trigger text
 );
 CREATE INDEX IF NOT EXISTS memory_extract_runs_session ON memory_extract_runs (session_id, id);
+CREATE TABLE IF NOT EXISTS memory_conflicts (
+  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  new_id text NOT NULL,
+  old_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('contradiction', 'replace', 'review')),
+  verdict text,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+  reason text,
+  created_at text NOT NULL,
+  resolved_at text,
+  UNIQUE (new_id, old_id)
+);
+CREATE INDEX IF NOT EXISTS memory_conflicts_status ON memory_conflicts (status, created_at);
 CREATE TABLE IF NOT EXISTS memory_settings (
   workspace_id text PRIMARY KEY NOT NULL,
   enabled text CHECK (enabled IS NULL OR enabled IN ('on', 'off')),

@@ -2,7 +2,7 @@ import { matchEntities, type GraphEntity } from '@acc/core';
 import { diffWords } from 'diff';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
-import { cleanMemoryText, foldText, ftsQuery, normalizeForMatch, similarity, tokenize } from './text.js';
+import { cleanMemoryText, foldText, ftsQuery, isNegative, normalizeForMatch, similarity, tokenize } from './text.js';
 import {
   FORGET_RETENTION_DAYS,
   MemoryError,
@@ -364,6 +364,8 @@ export function findDuplicate(db: AccDatabase, text: string, type: MemoryType, s
     const memory = toMemory(row);
     if (!sameReach(memory, scope, workspace)) continue;
     const score = similarity(text, memory.text);
+    // "Use X" and "Do not use X" share almost every word and say opposite things.
+    if (isNegative(text) !== isNegative(memory.text)) continue;
     if (score >= DUPLICATE_SIMILARITY && (!best || score > best.score)) best = { memory, score };
   }
   return best?.memory ?? null;
@@ -419,23 +421,35 @@ export function addMemory(db: AccDatabase, input: AddMemoryInput): AddMemoryResu
 }
 
 function foldInto(db: AccDatabase, existing: MemoryRow, input: AddMemoryInput, method: MemoryMethod, now: string): MemoryRow {
+  const sessionId = input.source?.sessionId ?? null;
+  // The same evidence seen twice (an extraction run again over the same events) changes nothing.
+  if (sessionId && input.source?.eventId) {
+    const seen = db.$sqlite
+      .prepare('SELECT 1 AS hit FROM memory_sources WHERE memory_id = ? AND session_id = ? AND event_id = ? LIMIT 1')
+      .get(existing.id, sessionId, input.source.eventId);
+    if (seen) return existing;
+  }
   const known = new Set(
     (
       db.$sqlite.prepare('SELECT session_id FROM memory_sources WHERE memory_id = ? AND session_id IS NOT NULL').all(existing.id) as { session_id: string }[]
     ).map((row) => row.session_id)
   );
-  const newSession = Boolean(input.source?.sessionId) && !known.has(input.source!.sessionId!);
+  const newSession = Boolean(sessionId) && !known.has(sessionId!);
   let confidence = existing.confidence;
   if (newSession && existing.originMethod !== 'user') confidence = Math.min(CONFIDENCE_CAP, Math.max(existing.confidence, existing.confidence + 0.1));
   // A person or an agent saying it again brings an archived memory back.
   const revive = existing.status === 'archived' && (method === 'user' || method === 'agent');
+  // Seen in two different sessions: the memory has earned its place (spec §5.1). A conflicting memory still waits for a person.
+  const confirmed = existing.status === 'pending' && !existing.conflict && newSession && known.size >= 1;
+  const status = revive || confirmed ? 'active' : existing.status;
   db.$sqlite
     .prepare(
       'UPDATE memories SET count = count + 1, strength = MIN(1, strength + 0.1), confidence = ?, last_used_at = ?, updated_at = ?, status = ? WHERE id = ?'
     )
-    .run(confidence, now, now, revive ? 'active' : existing.status, existing.id);
+    .run(confidence, now, now, status, existing.id);
   if (input.source || method !== 'user') insertSource(db, existing.id, input.source ?? {}, method, now);
   if (input.entities?.length) linkMemoryEntities(db, existing.id, input.entities);
+  if (status !== existing.status) reindexMemory(db, existing.id);
   return mustGet(db, existing.id);
 }
 
@@ -540,12 +554,48 @@ export function approveMemory(db: AccDatabase, idOrPrefix: string, options: Chan
     if (memory.status === 'forgotten' || memory.status === 'superseded') throw new MemoryError('state', `This memory is ${memory.status}. Restore it first.`);
     db.$sqlite
       .prepare(
-        "UPDATE memories SET status = 'active', confidence = MAX(confidence, 0.9), conflict = 0, stale = 0, updated_at = ?, last_used_at = COALESCE(last_used_at, ?) WHERE id = ?"
+        "UPDATE memories SET status = 'active', confidence = MAX(confidence, 0.9), conflict = 0, stale = 0, stale_ack_at = ?, updated_at = ?, last_used_at = COALESCE(last_used_at, ?) WHERE id = ?"
       )
-      .run(now, now, id);
+      .run(now, now, now, id);
+    supersedeConflicts(db, id, now, options.by ?? 'user');
     reindexMemory(db, id);
     return mustGet(db, id);
   });
+}
+
+/**
+ * A person approved a memory that replaces or contradicts older ones: each older memory of an open conflict becomes
+ * `superseded` and points at the new one (the version chain stays). Nothing is overwritten before this point (spec §4.4).
+ * `review` pairs only need a look and are left to the person to merge or keep apart.
+ */
+function supersedeConflicts(db: AccDatabase, newId: string, now: string, by: ChangedBy): void {
+  const sqlite = db.$sqlite;
+  const open = sqlite
+    .prepare("SELECT id, old_id FROM memory_conflicts WHERE new_id = ? AND status = 'open' AND kind IN ('contradiction', 'replace')")
+    .all(newId) as {
+    id: number;
+    old_id: string;
+  }[];
+  for (const row of open) {
+    const old = getMemory(db, row.old_id);
+    if (old && (old.status === 'active' || old.status === 'pending' || old.status === 'archived')) {
+      sqlite
+        .prepare("UPDATE memories SET status = 'superseded', superseded_by = ?, pinned = 0, version = version + 1, updated_at = ? WHERE id = ?")
+        .run(newId, now, old.id);
+      writeVersion(db, mustGet(db, old.id), by, `replaced by ${newId}`, now);
+      reindexMemory(db, old.id);
+    }
+    sqlite.prepare("UPDATE memory_conflicts SET status = 'resolved', verdict = COALESCE(verdict, 'replace'), resolved_at = ? WHERE id = ?").run(now, row.id);
+  }
+}
+
+/** A person says a memory flagged as stale is still true. The daily check leaves it alone until the text is edited. */
+export function acknowledgeStale(db: AccDatabase, idOrPrefix: string, options: ChangeOptions = {}): MemoryRow {
+  const id = resolveMemoryId(db, idOrPrefix);
+  mustGet(db, id);
+  const now = new Date(options.now ?? Date.now()).toISOString();
+  db.$sqlite.prepare('UPDATE memories SET stale = 0, stale_ack_at = ?, updated_at = ? WHERE id = ?').run(now, now, id);
+  return mustGet(db, id);
 }
 
 /** Reject a pending memory. It is archived, not deleted, so it can come back. */
