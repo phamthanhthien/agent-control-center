@@ -537,8 +537,8 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
     if (id === 'register') {
       const folder = parsed.positional[2];
       if (!folder) return MEMORY_USAGE;
-      const result = run((db) => registerUnassignedFolder(db, path.resolve(cwd, folder)));
-      return `${result.created ? 'registered' : 'already registered'} ${result.workspace} (${result.path}): ${result.assigned} sessions assigned, ${result.queued} queued for extraction. Run \`acc memory extract\` to read them now.`;
+      const result = run((db) => registerUnassignedFolder(db, path.resolve(cwd, folder), { accHome: accHome() }));
+      return `${result.created ? 'registered' : 'already registered'} ${result.workspace} (${result.path}): ${result.assigned} sessions assigned; the rules read ${result.extracted?.sessions ?? 0} of them now (${result.extracted?.created ?? 0} new memories), the LLM pass is queued for \`acc memory extract\` and the daily limits.`;
     }
     return run((db) => {
       const folders = listUnassignedFolders(db);

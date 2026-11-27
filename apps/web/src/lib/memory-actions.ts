@@ -5,7 +5,7 @@ import path from 'node:path';
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { assertLocalHost, assertWorkspaceId } from '@acc/cli';
+import { assertLocalHost, assertWorkspaceId, promoteMemory } from '@acc/cli';
 import {
   MEMORY_TYPES,
   MemoryError,
@@ -17,6 +17,7 @@ import {
   clearDeletionProposal,
   closeDatabase,
   deleteMemory,
+  dismissPromotion,
   editMemory,
   forgetMemory,
   mergeMemories,
@@ -25,6 +26,7 @@ import {
   planImport,
   purgeForgotten,
   refreshMemoryInject,
+  registerUnassignedFolder,
   rejectMemory,
   restoreMemory,
   resolveConflict,
@@ -35,6 +37,7 @@ import {
   type AccDatabase,
   type ImportPlanItem,
 } from '@acc/db';
+import { findAccRoot } from '@acc/cli';
 import type { ActionResult } from '@/lib/actions';
 
 /* Memory actions of the dashboard. Every one checks the request is local, validates its input, and writes only to ~/.acc/acc.db. */
@@ -366,4 +369,53 @@ export async function setMemoryLimitAction(workspace: string, limit: number | nu
     revalidatePath('/settings/memory');
     return { ok: true, message: value === null ? 'Back to the default limit.' : `Up to ${value} LLM calls per tool per day.` };
   }, 'Could not change the limit');
+}
+
+/**
+ * Write a rule or skill draft from a memory seen in several sessions. The draft is switched off; the memory is archived and linked to it.
+ * The registry is the ACC checkout this dashboard runs from.
+ */
+export async function promoteMemoryAction(id: string, kind: 'rule' | 'skill'): Promise<ActionResult & { path?: string }> {
+  return guard(() => {
+    const memoryId = idSchema.parse(id);
+    const choice = z.enum(['rule', 'skill']).parse(kind);
+    const root = findAccRoot(process.cwd());
+    const result = withDb((db) => promoteMemory(db, memoryId, choice, { root }));
+    refresh(memoryId);
+    revalidatePath('/library', 'layout');
+    return {
+      ok: true,
+      path: result.path,
+      message: `Wrote ${result.path}. It is switched off: review it, then turn it on in the Library. The memory is archived and linked to it.`,
+    };
+  }, 'Could not write the draft');
+}
+
+/** "Not now" on a promotion suggestion: it is not suggested again. The memory stays as it is. */
+export async function dismissPromotionAction(id: string): Promise<ActionResult> {
+  return guard(() => {
+    const memoryId = idSchema.parse(id);
+    withDb((db) => dismissPromotion(db, memoryId));
+    refresh(memoryId);
+    return { ok: true, message: 'Not suggested again.' };
+  }, 'Could not dismiss the suggestion');
+}
+
+/**
+ * Register the repo around a folder that imported sessions ran in, give it those sessions, and read them with the rule tier now.
+ * The LLM tier waits for the normal tick and its daily limits. Nothing is written inside the folder.
+ */
+export async function registerUnassignedAction(folder: string): Promise<ActionResult> {
+  return guard(() => {
+    const target = z.string().min(1).max(1000).parse(folder);
+    const home = process.env.ACC_HOME ?? path.join(homedir(), '.acc');
+    const result = withDb((db) => registerUnassignedFolder(db, target, { accHome: home }));
+    refresh();
+    revalidatePath('/sessions');
+    revalidatePath('/workspaces', 'layout');
+    return {
+      ok: true,
+      message: `${result.created ? 'Registered' : 'Added to'} ${result.workspace}: ${result.assigned} sessions assigned. The rules read ${result.extracted?.sessions ?? 0} now (${result.extracted?.created ?? 0} new memories); the LLM pass is queued.`,
+    };
+  }, 'Could not register the folder');
 }

@@ -166,15 +166,15 @@ describe('unassigned sessions', () => {
     // The unassigned sessions are never read for memory.
     expect(pendingSessions(db).map((item) => item.workspaceId)).not.toContain('unassigned');
 
-    const result = registerUnassignedFolder(db, path.join(repo, 'apps', 'web'));
-    expect(result).toMatchObject({ workspace: 'family-expense', created: true, assigned: 2, queued: 1 });
+    const result = registerUnassignedFolder(db, path.join(repo, 'apps', 'web'), { accHome: path.join(dir, 'home') });
+    expect(result).toMatchObject({ workspace: 'family-expense', created: true, assigned: 2, queued: 1, extracted: { sessions: 1 } });
     expect(db.$sqlite.prepare('SELECT workspace_id FROM agent_sessions WHERE id IN (?, ?) ORDER BY id').all('a', 'b')).toEqual([
       { workspace_id: 'family-expense' },
       { workspace_id: 'family-expense' },
     ]);
     expect(db.$sqlite.prepare("SELECT workspace_id FROM agent_sessions WHERE id = 'c'").get()).toEqual({ workspace_id: 'unassigned' });
-    // The extraction tick now sees the session with enough turns.
-    expect(pendingSessions(db, { llm: false }).map((item) => item.sessionId)).toContain('a');
+    // The rule tier ran at once for the session with enough turns and left the short one alone.
+    expect(db.$sqlite.prepare("SELECT session_id FROM memory_extract_runs WHERE method = 'rule' ORDER BY session_id").all()).toEqual([{ session_id: 'a' }]);
     expect(() => registerUnassignedFolder(db, repo)).toThrow(/No unassigned session/);
     expect(() => registerUnassignedFolder(db, path.join(dir, 'nope'))).toThrow(/not found/);
   });

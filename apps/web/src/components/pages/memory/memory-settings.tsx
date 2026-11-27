@@ -14,7 +14,9 @@ import { Ago } from '@/components/pages/monitor/common';
 import { setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction } from '@/lib/memory-actions';
 import type { MemorySettingsData } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';
+import { MemoryDoctorCard } from './memory-doctor';
 import { RunnerMessage, useRunner } from './memory-parts';
+import { UnassignedPanel } from './memory-unassigned';
 
 /* Settings → Memory (docs/spec-memory.md §4.3, §13): which CLI reads sessions for each repo, the daily limits, and the extraction log. */
 
@@ -191,6 +193,8 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
         <p className="max-w-3xl text-[13px] text-muted-foreground">{t('sub')}</p>
       </div>
 
+      {data.doctor ? <MemoryDoctorCard doctor={data.doctor} /> : null}
+
       <section className="card" aria-labelledby="h-mem-llm">
         <div className="border-b px-4 py-3">
           <h2 id="h-mem-llm" className="text-[15px] font-semibold">
@@ -300,6 +304,8 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
           ))}
         </CardContent>
       </Card>
+
+      <UnassignedPanel folders={data.unassigned} nowMs={data.nowMs} />
 
       <section className="card" aria-labelledby="h-mem-log">
         <div className="border-b px-4 py-3">

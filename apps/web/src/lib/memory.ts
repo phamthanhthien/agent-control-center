@@ -6,10 +6,15 @@ import {
   MEMORY_TYPES,
   closeDatabase,
   diffVersions,
+  getMemory,
   getMemoryDetail,
   getProjectProfile,
+  getPromotion,
   injectUsage,
   listExtractRuns,
+  listPromotionSuggestions,
+  listPromotions,
+  listUnassignedFolders,
   listMemories,
   listMemorySettings,
   listOpenConflicts,
@@ -17,26 +22,33 @@ import {
   listRecentRecalls,
   listVersions,
   memoryCounts,
+  memoryDoctor,
   memorySettings,
   memoryWorkspaces,
   openDatabase,
   profileText,
   readGraph,
+  readGraphMap,
   type AccDatabase,
   type ConflictView,
   type DiffPart,
   type ExtractRunRow,
+  type GraphMap,
   type InjectUsageRow,
   type LlmUsage,
   type MemoryCounts,
+  type MemoryDoctor,
   type MemoryDetail,
   type MemoryFilter,
   type MemoryRow,
   type MemoryScope,
   type MemorySettings,
   type MemoryStatus,
+  type PromotionRow,
+  type PromotionSuggestion,
   type MemoryType,
   type RecallLogRow,
+  type UnassignedFolder,
 } from '@acc/db';
 
 import { MEMORY_TABS, type MemoryTab } from '@/lib/memory-shared';
@@ -69,6 +81,8 @@ export interface GraphRepoSummary {
 }
 
 export interface GraphTabData {
+  /** The picture: entities, memories that name them, edges. */
+  map: GraphMap;
   repos: GraphRepoSummary[];
   edges: number;
   links: { kind: string; src: string; dst: string }[];
@@ -95,6 +109,24 @@ export interface MemoryListData {
   conflicts: ConflictView[];
   /** To review tab: memories that name a file or package that is gone. */
   stale: MemoryRow[];
+  /** To review tab: convention, decision and lesson memories seen in 3 or more sessions, to promote to a rule or skill draft. */
+  promotions: PromotionSuggestion[];
+  /** To review tab: the drafts memories were promoted to, newest first. */
+  promoted: PromotedView[];
+}
+
+export interface PromotedView extends PromotionRow {
+  text: string;
+}
+
+function promotedViews(db: AccDatabase, workspace?: string): PromotedView[] {
+  const out: PromotedView[] = [];
+  for (const row of listPromotions(db, 20)) {
+    const memory = getMemory(db, row.memoryId);
+    if (workspace && memory?.originWorkspace !== workspace) continue;
+    out.push({ ...row, text: memory?.text ?? '' });
+  }
+  return out;
 }
 
 function accHome(): string {
@@ -125,7 +157,7 @@ function sinceOf(value: string | undefined): string | undefined {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : undefined;
 }
 
-function graphTab(db: AccDatabase): GraphTabData {
+function graphTab(db: AccDatabase, workspace?: string): GraphTabData {
   const view = readGraph(db);
   const byRepo = new Map<string, GraphRepoSummary>();
   const names = new Map(view.entities.map((entity) => [entity.id, entity]));
@@ -148,7 +180,12 @@ function graphTab(db: AccDatabase): GraphTabData {
       src: names.get(edge.src)?.name ?? edge.src,
       dst: `${names.get(edge.dst)?.workspace ?? ''} · ${names.get(edge.dst)?.name ?? edge.dst}`,
     }));
-  return { repos: [...byRepo.values()].sort((a, b) => a.workspace.localeCompare(b.workspace)), edges: view.edges.length, links };
+  return {
+    map: readGraphMap(db, { workspace }),
+    repos: [...byRepo.values()].sort((a, b) => a.workspace.localeCompare(b.workspace)),
+    edges: view.edges.length,
+    links,
+  };
 }
 
 /** The `/memory` page: one tab of memories, with the filters from the URL. */
@@ -183,6 +220,8 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
     proposedDeletes: 0,
     conflicts: [],
     stale: [],
+    promotions: [],
+    promoted: [],
   };
   return withDb((db) => {
     const filter: MemoryFilter = {
@@ -229,13 +268,15 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
       repos: memoryWorkspaces(db),
       allRepos: (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id),
       tools,
-      graph: tab === 'graph' ? graphTab(db) : null,
+      graph: tab === 'graph' ? graphTab(db, filters.repo || undefined) : null,
       recalls: tab === 'recalls' ? listRecentRecalls(db, { limit: 100, workspace: filters.repo || undefined }) : [],
       proposedDeletes: (
         db.$sqlite.prepare("SELECT COUNT(*) AS n FROM memories WHERE delete_proposed_at IS NOT NULL AND status IN ('active', 'pending')").get() as { n: number }
       ).n,
       conflicts,
       stale,
+      promotions: tab === 'review' ? listPromotionSuggestions(db, { workspace: filters.repo || undefined }) : [],
+      promoted: tab === 'review' ? promotedViews(db, filters.repo || undefined) : [],
     };
   }, fallback);
 }
@@ -256,6 +297,8 @@ export interface MemoryDetailData extends Omit<MemoryDetail, 'versions'> {
   nowMs: number;
   versions: VersionView[];
   repos: string[];
+  /** The rule or skill draft this memory was promoted to, or that it was dismissed from. */
+  promotion: PromotionRow | null;
 }
 
 /** One memory with its versions (and diffs), sources, entities, recalls and related memories. */
@@ -277,7 +320,7 @@ export function readMemoryDetail(id: string): MemoryDetailData | null {
       }))
       .reverse();
     const repos = (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id);
-    return { ...detail, nowMs: Date.now(), versions, repos };
+    return { ...detail, nowMs: Date.now(), versions, repos, promotion: getPromotion(db, detail.memory.id) };
   }, null);
 }
 
@@ -293,6 +336,8 @@ export interface RepoMemoryData {
   total: number;
   counts: MemoryCounts;
   recalls: RecallLogRow[];
+  /** This repo, with what it shares with other repos, and the memories that name its entities. */
+  graph: GraphMap;
 }
 
 export function readRepoMemory(workspace: string): RepoMemoryData {
@@ -306,6 +351,7 @@ export function readRepoMemory(workspace: string): RepoMemoryData {
     total: 0,
     counts: EMPTY_COUNTS,
     recalls: [],
+    graph: { nodes: [], links: [], omitted: 0 },
   };
   return withDb((db) => {
     const list = listMemories(db, { visibleIn: workspace, status: ['active', 'pending'], limit: 100 });
@@ -319,6 +365,7 @@ export function readRepoMemory(workspace: string): RepoMemoryData {
       total: list.total,
       counts: memoryCounts(db, workspace),
       recalls: listRecentRecalls(db, { limit: 15, workspace }),
+      graph: readGraphMap(db, { workspace }),
     };
   }, fallback);
 }
@@ -344,6 +391,9 @@ export interface MemorySettingsData {
   waiting: number;
   /** How much of the 4 KB session-start block each repo uses (handoff, profile, memory). */
   inject: InjectUsageRow[];
+  /** Folders of imported sessions that belong to no registered repo. */
+  unassigned: UnassignedFolder[];
+  doctor: MemoryDoctor | null;
 }
 
 /** Extraction switches, today's LLM calls against the limits, and the last runs. */
@@ -356,6 +406,8 @@ export function readMemorySettings(): MemorySettingsData {
     runs: [],
     waiting: 0,
     inject: [],
+    unassigned: [],
+    doctor: null,
   };
   return withDb((db) => {
     const global = memorySettings(db, '*');
@@ -381,6 +433,8 @@ export function readMemorySettings(): MemorySettingsData {
       runs: listExtractRuns(db, { limit: 60 }),
       waiting: memoryCounts(db).review + memoryCounts(db).pairs,
       inject: injectUsage(db, accHome()),
+      unassigned: listUnassignedFolders(db),
+      doctor: memoryDoctor(db),
     };
   }, fallback);
 }

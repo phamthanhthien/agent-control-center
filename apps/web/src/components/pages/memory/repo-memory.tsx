@@ -11,6 +11,7 @@ import { Ago } from '@/components/pages/monitor/common';
 import { scanGraphAction, setMemorySwitchAction, setProfileAction } from '@/lib/memory-actions';
 import type { RepoMemoryData } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';
+import { GraphPanel } from './memory-graph';
 import { RecallTable } from './memory-view';
 import { MemoryActions, MemoryLink, MemoryText, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner } from './memory-parts';
 
@@ -48,6 +49,11 @@ const T = {
   more: { en: 'Showing {n} of {total}.', vi: 'Hiện {n} trên {total}.' },
   recent: { en: 'Recently recalled', vi: 'Nạp gần đây' },
   review: { en: 'to review', vi: 'chờ duyệt' },
+  graph: { en: 'Graph', vi: 'Đồ thị' },
+  graphHint: {
+    en: 'This repo, what it shares with other repos, and the memories that name its packages and libraries.',
+    vi: 'Repo này, những gì nó dùng chung với repo khác và các mục trí nhớ nhắc tới package, thư viện của nó.',
+  },
 } satisfies Record<string, Pair>;
 
 type TKey = keyof typeof T;
@@ -220,6 +226,17 @@ export function RepoMemoryTab({ data }: { data: RepoMemoryData }) {
           </p>
         ) : null}
       </section>
+      {data.graph.nodes.length > 0 ? (
+        <section className="space-y-2" aria-labelledby="rm-graph">
+          <div>
+            <h2 id="rm-graph" className="text-[15px] font-semibold">
+              {t('graph')}
+            </h2>
+            <p className="text-xs text-muted-foreground">{t('graphHint')}</p>
+          </div>
+          <GraphPanel map={data.graph} />
+        </section>
+      ) : null}
       {data.recalls.length > 0 ? (
         <section className="space-y-2" aria-labelledby="rm-recent">
           <h2 id="rm-recent" className="text-[15px] font-semibold">

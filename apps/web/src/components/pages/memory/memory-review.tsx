@@ -8,7 +8,9 @@ import { StatusBadge } from '@/components/acc/status-badge';
 import { Ago } from '@/components/pages/monitor/common';
 import { memoryBulkAction, resolveConflictAction } from '@/lib/memory-actions';
 import { useLocale } from '@/lib/prefs';
-import type { ConflictView, MemoryRow } from '@acc/db';
+import type { ConflictView, MemoryRow, PromotionSuggestion } from '@acc/db';
+import type { PromotedView } from '@/lib/memory';
+import { PromotedSection, PromotionSection } from './memory-promote';
 import { MemoryText, RunnerMessage, ScopeCell, TypeTag, useRunner, type Runner } from './memory-parts';
 
 /* To review (docs/spec-memory.md §4.4, §5.3): pairs of memories side by side, pairs ACC could not compare without an LLM, and memories that may be out of date. */
@@ -196,12 +198,26 @@ function StaleSection({ rows, nowMs, runner }: { rows: MemoryRow[]; nowMs: numbe
   );
 }
 
-export function ReviewPanel({ conflicts, stale, nowMs, hasRows }: { conflicts: ConflictView[]; stale: MemoryRow[]; nowMs: number; hasRows: boolean }) {
+export function ReviewPanel({
+  conflicts,
+  stale,
+  promotions,
+  promoted,
+  nowMs,
+  hasRows,
+}: {
+  conflicts: ConflictView[];
+  stale: MemoryRow[];
+  promotions: PromotionSuggestion[];
+  promoted: PromotedView[];
+  nowMs: number;
+  hasRows: boolean;
+}) {
   const t = useT();
   const runner = useRunner();
   const clashes = conflicts.filter((pair) => pair.kind !== 'review');
   const compare = conflicts.filter((pair) => pair.kind === 'review');
-  if (conflicts.length === 0 && stale.length === 0) return null;
+  if (conflicts.length === 0 && stale.length === 0 && promotions.length === 0 && promoted.length === 0) return null;
   return (
     <div className="space-y-5">
       {runner.message ? (
@@ -212,6 +228,8 @@ export function ReviewPanel({ conflicts, stale, nowMs, hasRows }: { conflicts: C
       <PairSection id="review-conflicts" title={t('conflicts')} hint={t('conflictsHint')} pairs={clashes} nowMs={nowMs} runner={runner} />
       <PairSection id="review-compare" title={t('compare')} hint={t('compareHint')} pairs={compare} nowMs={nowMs} runner={runner} />
       <StaleSection rows={stale} nowMs={nowMs} runner={runner} />
+      <PromotionSection items={promotions} nowMs={nowMs} runner={runner} />
+      <PromotedSection items={promoted} nowMs={nowMs} />
       {hasRows ? <h2 className="text-[15px] font-semibold">{t('waiting')}</h2> : null}
     </div>
   );

@@ -231,7 +231,11 @@ export function readGraphMap(db: AccDatabase, options: { workspace?: string; cap
           WHERE l.entity_id = e.id AND m.status IN ('active', 'pending')) AS memories FROM memory_entities e`
     )
     .all() as { id: string; kind: string; name: string; workspace: string; memories: number }[];
-  const allEdges = sqlite.prepare('SELECT src, dst, kind FROM memory_edges').all() as unknown as GraphLinkView[];
+  const allEdges = (sqlite.prepare('SELECT src, dst, kind FROM memory_edges').all() as unknown as GraphLinkView[]).map((edge) => ({
+    src: edge.src,
+    dst: edge.dst,
+    kind: edge.kind,
+  }));
   const byId = new Map(entities.map((entity) => [entity.id, entity]));
   const keep = new Set<string>();
   if (options.workspace) {

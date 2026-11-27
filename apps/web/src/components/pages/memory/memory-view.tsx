@@ -9,12 +9,13 @@ import { Input } from '@acc/ui/components/input';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
-import { addMemoryAction, memoryBulkAction, purgeMemoryAction, scanGraphAction, type BulkOp } from '@/lib/memory-actions';
+import { addMemoryAction, memoryBulkAction, purgeMemoryAction, type BulkOp } from '@/lib/memory-actions';
 import type { GraphTabData, MemoryListData } from '@/lib/memory';
 import { MEMORY_TABS, type MemoryTab } from '@/lib/memory-shared';
 import { useLocale } from '@/lib/prefs';
 import { Ago } from '@/components/pages/monitor/common';
 import { ExportPanel, ImportPanel } from './memory-import';
+import { GraphPanel } from './memory-graph';
 import { ReviewPanel } from './memory-review';
 import { MemoryActions, MemoryLink, MemoryText, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner, type MKey } from './memory-parts';
 import type { RecallLogRow } from '@acc/db';
@@ -55,12 +56,6 @@ const T = {
   of: { en: 'of', vi: 'trên' },
   purge: { en: 'Purge forgotten now', vi: 'Dọn mục đã quên ngay' },
   purgeHint: { en: 'Forgotten memories are purged after 30 days.', vi: 'Mục đã quên bị xoá sau 30 ngày.' },
-  scan: { en: 'Scan repos', vi: 'Quét repo' },
-  scanHint: {
-    en: 'Reads the code of every registered repo (no LLM): packages, modules, libraries, shared dependencies and a short profile.',
-    vi: 'Đọc code của mọi repo đã đăng ký (không dùng LLM): package, module, thư viện, phụ thuộc chung và hồ sơ ngắn.',
-  },
-  noGraph: { en: 'No graph yet. Scan the repos to build it.', vi: 'Chưa có đồ thị. Quét repo để tạo.' },
   profile: { en: 'Profile', vi: 'Hồ sơ' },
   manual: { en: 'written by hand', vi: 'viết tay' },
   entities: { en: 'Entities', vi: 'Thực thể' },
@@ -93,7 +88,7 @@ const TAB_LABEL: Record<MemoryTab, MKey> = { all: 'tab.all', review: 'tab.review
 
 function tabCount(tab: MemoryTab, data: MemoryListData): number | null {
   if (tab === 'all') return data.counts.all;
-  if (tab === 'review') return data.counts.review + data.counts.pairs;
+  if (tab === 'review') return data.counts.review + data.counts.pairs + data.promotions.length;
   if (tab === 'archive') return data.counts.archived + data.counts.superseded + data.counts.forgotten;
   return null;
 }
@@ -435,22 +430,12 @@ function Pager({ data }: { data: MemoryListData }) {
   );
 }
 
-function GraphTab({ graph }: { graph: GraphTabData | null }) {
+function GraphTab({ graph, repo }: { graph: GraphTabData | null; repo: string }) {
   const t = useT();
-  const runner = useRunner();
   return (
     <div className="space-y-4">
-      <div className="card flex flex-wrap items-center gap-3 p-4">
-        <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">{t('scanHint')}</p>
-        <Button type="button" variant="default" disabled={runner.pending} onClick={() => runner.run(() => scanGraphAction())}>
-          <Icon n="refresh" />
-          {t('scan')}
-        </Button>
-        <RunnerMessage runner={runner} />
-      </div>
-      {!graph || graph.repos.length === 0 ? (
-        <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">{t('noGraph')}</p>
-      ) : (
+      <GraphPanel map={graph?.map ?? { nodes: [], links: [], omitted: 0 }} repos={graph?.repos.map((row) => row.workspace) ?? []} repo={repo} scan urlRepo />
+      {!graph || graph.repos.length === 0 ? null : (
         <>
           <div className="card overflow-x-auto">
             <table className="w-full border-collapse">
@@ -610,7 +595,7 @@ export function MemoryView({ data }: { data: MemoryListData }) {
         })}
       </div>
       <section className="space-y-3" role="tabpanel">
-        {data.tab === 'graph' ? <GraphTab graph={data.graph} /> : null}
+        {data.tab === 'graph' ? <GraphTab graph={data.graph} repo={data.filters.repo} /> : null}
         {data.tab === 'recalls' ? (
           <>
             <FilterBar data={data} />
@@ -623,9 +608,18 @@ export function MemoryView({ data }: { data: MemoryListData }) {
             {data.tab === 'review' && data.proposedDeletes > 0 ? (
               <p className="text-[13px] text-muted-foreground">{t('proposed').replace('{n}', String(data.proposedDeletes))}</p>
             ) : null}
-            {data.tab === 'review' ? <ReviewPanel conflicts={data.conflicts} stale={data.stale} nowMs={data.nowMs} hasRows={data.rows.length > 0} /> : null}
+            {data.tab === 'review' ? (
+              <ReviewPanel
+                conflicts={data.conflicts}
+                stale={data.stale}
+                promotions={data.promotions}
+                promoted={data.promoted}
+                nowMs={data.nowMs}
+                hasRows={data.rows.length > 0}
+              />
+            ) : null}
             {data.rows.length === 0 ? (
-              data.tab === 'review' && (data.conflicts.length > 0 || data.stale.length > 0) ? null : (
+              data.tab === 'review' && (data.conflicts.length > 0 || data.stale.length > 0 || data.promotions.length > 0 || data.promoted.length > 0) ? null : (
                 <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">
                   {filtered ? t('emptyFilter') : data.tab === 'review' ? t('emptyReview') : t('empty')}
                 </p>

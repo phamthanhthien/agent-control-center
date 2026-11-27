@@ -2,6 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { AccDatabase } from '../client.js';
+import { extractImported } from '../import/extract.js';
 import { UNASSIGNED_WORKSPACE } from '../import/write.js';
 import { ensureWorkspace, repoRootOf } from '../workspaceAuto.js';
 import { MIN_TURNS } from './extract/pipeline.js';
@@ -53,6 +54,8 @@ export interface RegisterResult {
   assigned: number;
   /** Of those, the sessions with enough turns: the next extraction tick reads them (or `acc memory extract`). */
   queued: number;
+  /** Rule tier run right away over the assigned sessions (when `accHome` was given); the LLM tier waits for the normal tick and its daily limits. */
+  extracted: { sessions: number; created: number; merged: number } | null;
 }
 
 function inside(child: string, root: string): boolean {
@@ -68,7 +71,8 @@ function inside(child: string, root: string): boolean {
  * Register the repo around `folder` (its git root, or the folder itself) and move every unassigned session that ran inside it
  * to that repo. Nothing is written into the folder. The folder has to exist and may not be the home folder.
  */
-export function registerUnassignedFolder(db: AccDatabase, folder: string, now: Date = new Date()): RegisterResult {
+export function registerUnassignedFolder(db: AccDatabase, folder: string, options: { now?: Date; accHome?: string } = {}): RegisterResult {
+  const now = options.now ?? new Date();
   const full = path.resolve(folder);
   if (!existsSync(full) || !statSync(full).isDirectory()) throw new MemoryError('invalid', `Folder not found on this machine: ${full}`);
   const root = repoRootOf(full) ?? full;
@@ -90,13 +94,17 @@ export function registerUnassignedFolder(db: AccDatabase, folder: string, now: D
     const update = db.$sqlite.prepare('UPDATE agent_sessions SET workspace_id = ? WHERE id = ? AND workspace_id = ?');
     for (const row of candidates) update.run(workspace.id, row.id, UNASSIGNED_WORKSPACE);
     db.$sqlite.exec('COMMIT');
-    return {
-      workspace: workspace.id,
-      path: workspace.path,
-      created: workspace.created,
-      assigned: candidates.length,
-      queued: candidates.filter((row) => row.turns >= MIN_TURNS).length,
-    };
+    const queued = candidates.filter((row) => row.turns >= MIN_TURNS);
+    let extracted: RegisterResult['extracted'] = null;
+    if (options.accHome && queued.length) {
+      const run = extractImported(
+        db,
+        queued.map((row) => row.id),
+        { accHome: options.accHome, llm: 'off', now: now.getTime() }
+      );
+      extracted = { sessions: run.sessions, created: run.rule.created, merged: run.rule.merged };
+    }
+    return { workspace: workspace.id, path: workspace.path, created: workspace.created, assigned: candidates.length, queued: queued.length, extracted };
   } catch (error) {
     db.$sqlite.exec('ROLLBACK');
     throw error;

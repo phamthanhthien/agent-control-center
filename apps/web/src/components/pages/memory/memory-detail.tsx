@@ -40,6 +40,12 @@ const T = {
   current: { en: 'current', vi: 'hiện tại' },
   restoreVersion: { en: 'Restore this version', vi: 'Khôi phục bản này' },
   entities: { en: 'Entities', vi: 'Thực thể' },
+  promotedTo: { en: 'Promoted to a {kind} draft', vi: 'Đã đưa lên bản nháp {kind}' },
+  promotedHint: {
+    en: 'Switched off until you turn it on in the Library. This memory is archived so it is not loaded twice.',
+    vi: 'Đang tắt cho tới khi anh bật trong Thư viện. Mục này được lưu trữ để không nạp hai lần.',
+  },
+  dismissedPromo: { en: 'Not suggested as a rule or skill again.', vi: 'Không được gợi ý thành rule hoặc skill nữa.' },
   noEntities: {
     en: 'None linked. Scan the repos on the Graph tab to link packages and modules.',
     vi: 'Chưa gắn. Quét repo ở tab Đồ thị để gắn package và module.',
@@ -228,6 +234,15 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
                   <span className="mono">{memory.supersededBy}</span>
                 </MemoryLink>
               </p>
+            ) : null}
+            {data.promotion?.status === 'promoted' ? (
+              <p className="text-[13px]">
+                <Icon n="check" /> {t('promotedTo').replace('{kind}', data.promotion.kind ?? '')}:{' '}
+                <span className="mono text-xs">{data.promotion.artifactPath}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{t('promotedHint')}</span>
+              </p>
+            ) : data.promotion?.status === 'dismissed' ? (
+              <p className="text-xs text-muted-foreground">{t('dismissedPromo')}</p>
             ) : null}
             {purgeAt ? (
               <p className="text-[13px] text-muted-foreground">
