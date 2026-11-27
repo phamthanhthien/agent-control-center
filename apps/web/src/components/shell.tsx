@@ -151,7 +151,7 @@ function SidebarBody({ driftCount, parent }: { driftCount: number; parent: strin
         <Link href="/settings/system" className="flex items-center gap-2 rounded-md px-1 py-1 hover:text-foreground">
           <span className="size-2 rounded-full bg-synced" aria-hidden />
           <span>
-            {t('side_local')} · <span className="mono">127.0.0.1:3737</span>
+            {t('side_local')} · <span className="mono">127.0.0.1:3456</span>
           </span>
         </Link>
       </div>

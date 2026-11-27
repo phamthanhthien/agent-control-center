@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initAcc, readAllSwitches, syncRepo } from '@acc/cli';
 
-const hostHeader = vi.hoisted(() => ({ value: '127.0.0.1:3737' as string | null }));
+const hostHeader = vi.hoisted(() => ({ value: '127.0.0.1:3456' as string | null }));
 vi.mock('next/headers', () => ({ headers: async () => ({ get: (name: string) => (name === 'host' ? hostHeader.value : null) }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
@@ -22,7 +22,7 @@ function put(file: string, text: string): void {
 }
 
 beforeEach(async () => {
-  hostHeader.value = '127.0.0.1:3737';
+  hostHeader.value = '127.0.0.1:3456';
   root = mkdtempSync(path.join(tmpdir(), 'acc-web-root-'));
   process.env.ACC_HOME = mkdtempSync(path.join(tmpdir(), 'acc-web-home-'));
   put(
