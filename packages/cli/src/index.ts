@@ -36,6 +36,7 @@ import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, 
 import { formatIngest, ingestNow, pruneNow } from './sessions.js';
 import { backupContent, contentStatus, formatContentStatus, parseBefore, purgeNow, refreshContentRoots, setWorkspaceContent } from './content.js';
 import { sessionsCommand } from './sessionsView.js';
+import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './handoff.js';
 import { workflowCommand } from './workflow.js';
 import { readTelemetryConfig, setTelemetry } from './telemetry.js';
 
@@ -81,6 +82,16 @@ export {
 } from './sessionsView.js';
 export { formatWorkflow, workflowCommand, workflowStatus, type WorkflowWorkspace } from './workflow.js';
 export { readTelemetryConfig, setTelemetry, spoolDir } from './telemetry.js';
+export {
+  agentStatus,
+  copyToClipboard,
+  ensureHandoff,
+  formatHandoffList,
+  handoffCommand,
+  installIngestAgent,
+  renderAgentPlist,
+  uninstallIngestAgent,
+} from './handoff.js';
 
 export const CLI_HELP = `acc — Agent Control Center
 
@@ -112,6 +123,9 @@ Usage:
   acc sessions show <id> [--json]
   acc sessions ingest|prune [--all --yes]
   acc workflow status [workspace] [--json]
+  acc handoff show|copy|list|write|clear|status [--workspace <id>] [--branch <name>]
+  acc handoff on|off|inject on|inject off [--workspace <id> | --all]
+  acc handoff agent on|off|status
   acc telemetry on|off
   acc content on|off [--workspace <id>]
   acc content status [--json]
@@ -288,7 +302,10 @@ export async function run(argv: string[]): Promise<void> {
       const dryRun = parsed.flags['dry-run'] === true;
       const result = installHooks({ workspaces: await selectWorkspaces(names, all, process.cwd()), targets, scope, dryRun, kiroAgent });
       if (kiroAgent && !dryRun) setKiroCliAgent(kiroAgent);
-      if (!dryRun) refreshContentRoots();
+      if (!dryRun) {
+        refreshContentRoots();
+        ensureHandoff();
+      }
       process.stdout.write(`${describePlan(result)}\n`);
       return;
     }
@@ -393,6 +410,17 @@ export async function run(argv: string[]): Promise<void> {
     process.stdout.write(`${await sessionsCommand(rest)}\n`);
     return;
   }
+  if (command === 'handoff') {
+    try {
+      const out = await handoffCommand(rest);
+      if (out) process.stdout.write(`${out}\n`);
+      if (out === HANDOFF_USAGE) process.exitCode = 1;
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (command === 'workflow') {
     process.stdout.write(`${await workflowCommand(rest)}\n`);
     return;
@@ -420,6 +448,7 @@ export async function run(argv: string[]): Promise<void> {
     }
     try {
       const result = await syncRepo(repo, { dryRun });
+      if (!dryRun) ensureHandoff();
       if (quiet) return;
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
       for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);

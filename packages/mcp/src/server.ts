@@ -12,6 +12,8 @@ import {
   getWorkflow,
   listPrompts,
   readResource,
+  resumeContextTool,
+  saveHandoffTool,
   scopedRegistry,
   searchContent,
   type Scope,
@@ -79,6 +81,30 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     'workflow_status',
     { description: 'Spec Kit stage of each feature in this repo and the one the git branch points at.', inputSchema: {} },
     async () => text(workflowStatus(cwd))
+  );
+  server.registerTool(
+    'resume_context',
+    {
+      description:
+        'Handoff of the current repo and git branch: goal, what was done, decisions, next step, changed files, failed commands and whether the last session was cut off. Call it first in a new session, before doing anything.',
+      inputSchema: { branch: z.string().optional(), spec: z.string().optional() },
+    },
+    async (args) => text(resumeContextTool(cwd, scope, args))
+  );
+  server.registerTool(
+    'save_handoff',
+    {
+      description:
+        'Save the handoff of the current repo and branch for the next session, which may be another account or tool. Call it when a task ends, or when the user says "bàn giao" or "handoff". Short plain text, no secrets.',
+      inputSchema: {
+        goal: z.string().optional(),
+        done: z.string().optional(),
+        decisions: z.string().optional(),
+        next: z.string().optional(),
+        notes: z.string().optional(),
+      },
+    },
+    async (args) => text(saveHandoffTool(cwd, scope, args, server.server.getClientVersion()?.name))
   );
   server.registerTool(
     'generate_repo_rules',

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { loadMcpServers, loadRegistry, parseRule } from '@acc/core';
 import {
+  computeHandoffs,
   ingestContent,
   ingestSpool,
   openDatabase,
@@ -55,13 +56,17 @@ export function lockedPredicate(root: string | null): (workspaceId: string, relP
   };
 }
 
-export type FullIngestResult = IngestResult & { content: ContentIngestResult; contentPruned: PurgeResult | null };
+export type FullIngestResult = IngestResult & {
+  content: ContentIngestResult;
+  contentPruned: PurgeResult | null;
+  handoffs: { updated: number; removed: number } | null;
+};
 
 /**
  * Metadata first (it creates the sessions), then session content, then the once-a-day retention for both
  * (metadata 180 days, content 30 days).
  */
-export function ingestNow(options: { autoPrune?: boolean } = {}): FullIngestResult {
+export function ingestNow(options: { autoPrune?: boolean; handoff?: 'auto' | 'always' | 'never' } = {}): FullIngestResult {
   const home = accHome();
   const db = openDatabase(path.join(home, 'acc.db'));
   try {
@@ -86,7 +91,17 @@ export function ingestNow(options: { autoPrune?: boolean } = {}): FullIngestResu
     } catch {
       // A read-only ACC_HOME only means the list stays as it was.
     }
-    return { ...meta, content, contentPruned };
+    // Handoffs follow the data: recomputed when new events came in, always on the periodic tick (a quiet turn turns into an interrupted one with the clock).
+    let handoffs: FullIngestResult['handoffs'] = null;
+    const mode = options.handoff ?? 'auto';
+    if (mode === 'always' || (mode === 'auto' && (meta.events > 0 || content.records > 0))) {
+      try {
+        handoffs = computeHandoffs(db, { accHome: home });
+      } catch {
+        // A handoff problem must not stop ingest.
+      }
+    }
+    return { ...meta, content, contentPruned, handoffs };
   } finally {
     db.$sqlite.close();
   }

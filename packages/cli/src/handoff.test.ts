@@ -1,0 +1,123 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { closeDatabase, openDatabase } from '@acc/db';
+import { runHook } from '@acc/hooks-runtime';
+import { initAcc } from './engine.js';
+import { agentPlistPath, agentStatus, handoffCommand, installIngestAgent, renderAgentPlist, uninstallIngestAgent } from './handoff.js';
+import { setTelemetry } from './telemetry.js';
+import { refreshContentRoots } from './content.js';
+
+const saved = { acc: process.env.ACC_HOME, home: process.env.HOME, clip: process.env.ACC_NO_CLIPBOARD };
+const FAKE_GH = `ghp_${'x'.repeat(36)}`;
+
+interface Env {
+  acc: string;
+  home: string;
+  repo: string;
+}
+
+function setup(id = 'example-repo'): Env {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-handoff-cli-')));
+  const acc = path.join(root, 'acc-home');
+  const home = path.join(root, 'home');
+  const repo = path.join(root, 'repo');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repo, { recursive: true });
+  process.env.ACC_HOME = acc;
+  process.env.HOME = home;
+  process.env.ACC_NO_CLIPBOARD = '1';
+  execFileSync('git', ['init', '-q', '-b', 'feature/update'], { cwd: repo });
+  initAcc(process.cwd());
+  const db = openDatabase(path.join(acc, 'acc.db'));
+  db.$sqlite
+    .prepare("INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES (?, ?, NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')")
+    .run(id, repo);
+  closeDatabase(db);
+  setTelemetry(true);
+  refreshContentRoots();
+  return { acc, home, repo };
+}
+
+async function hook(env: Env, native: string, payload: Record<string, unknown>): Promise<void> {
+  await runHook(['kiro', native], { ACC_HOME: env.acc }, Readable.from([JSON.stringify({ cwd: env.repo, session_id: 'k-1', ...payload })]));
+}
+
+beforeEach(() => {
+  delete process.env.VITEST_HANDOFF;
+});
+
+afterEach(() => {
+  for (const [key, value] of [
+    ['ACC_HOME', saved.acc],
+    ['HOME', saved.home],
+    ['ACC_NO_CLIPBOARD', saved.clip],
+  ] as const) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
+describe('acc handoff', () => {
+  it('shows, lists, copies, recomputes, switches and clears a handoff', async () => {
+    const env = setup();
+    await hook(env, 'userPromptSubmit', { prompt: `Add the export button, token ${FAKE_GH}` });
+    await hook(env, 'postToolUse', {
+      tool_name: 'write',
+      tool_input: { command: 'create', path: 'src/export.ts', content: 'a\nb' },
+      tool_response: { items: [] },
+    });
+    await hook(env, 'stop', { assistant_response: 'done' });
+
+    const shown = await handoffCommand(['show'], env.repo);
+    expect(shown).toContain('# Bàn giao · example-repo · feature/update');
+    expect(shown).toContain('Add the export button');
+    expect(shown).toContain('src/export.ts');
+    expect(shown).not.toContain(FAKE_GH);
+
+    expect(await handoffCommand(['list'], env.repo)).toContain('example-repo · feature/update');
+    const copied = await handoffCommand(['copy'], env.repo);
+    expect(copied).toContain('no clipboard tool found');
+    expect(copied).toContain('xác nhận lại mục tiêu');
+    expect(await handoffCommand(['write'], env.repo)).toContain('recomputed');
+    const mirror = path.join(env.acc, 'handoff', 'example-repo', 'feature__update.md');
+    expect(existsSync(mirror)).toBe(true);
+    // Nothing is written into the repo (spec §12 Q3).
+    expect(existsSync(path.join(env.repo, '.agents', 'handoff'))).toBe(false);
+
+    expect(await handoffCommand(['status'], env.repo)).toContain('example-repo: handoff on, inject on');
+    expect(await handoffCommand(['inject', 'off', '--workspace', 'example-repo'], env.repo)).toContain('inject off');
+    expect(JSON.parse(readFileSync(path.join(env.acc, 'handoff.json'), 'utf8'))).toEqual({ roots: [] });
+
+    expect(await handoffCommand(['off'], env.repo)).toContain('handoff off');
+    expect(await handoffCommand(['show'], env.repo)).toBe('handoff is off for example-repo');
+    expect(existsSync(mirror)).toBe(false);
+    expect(await handoffCommand(['on'], env.repo)).toContain('handoff on');
+    expect(await handoffCommand(['show'], env.repo)).toContain('Add the export button');
+    expect(await handoffCommand(['clear'], env.repo)).toContain('cleared 1 handoff');
+    expect(await handoffCommand(['show'], env.repo)).toContain('no handoff');
+    expect(await handoffCommand(['tick'], env.repo)).toBe('');
+  }, 30_000);
+
+  it('writes the LaunchAgent with the right command and respects an opt-out', () => {
+    const env = setup();
+    const text = renderAgentPlist({ node: '/usr/bin/node', acc: '/opt/acc/bin/acc.js', home: env.acc });
+    expect(text).toContain('<string>com.acc.ingest</string>');
+    expect(text).toContain('<string>handoff</string>');
+    expect(text).toContain('<string>tick</string>');
+    expect(text).toContain(`<string>${path.join(env.acc, 'spool')}</string>`);
+
+    expect(installIngestAgent({ home: env.home, load: false, node: '/usr/bin/node', acc: '/opt/acc/bin/acc.js' })).toBe(true);
+    expect(existsSync(agentPlistPath(env.home))).toBe(true);
+    expect(agentStatus(env.home).installed).toBe(true);
+    expect(uninstallIngestAgent({ home: env.home, load: false })).toBe(true);
+    expect(existsSync(agentPlistPath(env.home))).toBe(false);
+    // Opted out: a later sync does not bring it back.
+    expect(agentStatus(env.home).optedOut).toBe(true);
+    expect(installIngestAgent({ home: env.home, load: false })).toBe(false);
+    expect(installIngestAgent({ home: env.home, load: false, force: true })).toBe(true);
+  });
+});

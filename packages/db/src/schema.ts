@@ -263,3 +263,54 @@ export const workspaceContent = sqliteTable('workspace_content', {
   state: text('state').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
+
+// ---- Session handoff (docs/spec-handoff.md §7). A thread is one repo plus one branch (plus the active spec on main/develop).
+
+export const handoffs = sqliteTable(
+  'handoffs',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    branch: text('branch').notNull(),
+    /** Empty unless the branch is main, master or develop and a spec is active. */
+    spec: text('spec').notNull().default(''),
+    /** running | turn_done | interrupted | ended */
+    status: text('status').notNull(),
+    autoJson: text('auto_json').notNull(),
+    narrativeJson: text('narrative_json'),
+    narrativeAt: text('narrative_at'),
+    updatedAt: text('updated_at').notNull(),
+    lastSessionId: text('last_session_id'),
+    lastTool: text('last_tool'),
+    lastSurface: text('last_surface'),
+  },
+  (t) => [uniqueIndex('handoffs_thread').on(t.workspaceId, t.branch, t.spec)]
+);
+
+export const handoffSessions = sqliteTable(
+  'handoff_sessions',
+  {
+    handoffId: text('handoff_id').notNull(),
+    sessionId: text('session_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.handoffId, t.sessionId] })]
+);
+
+/** `workspace_id = '*'` is the global switch. A null column inherits from the global row, then from the built-in default. */
+export const handoffSettings = sqliteTable('handoff_settings', {
+  workspaceId: text('workspace_id').primaryKey(),
+  enabled: text('enabled'),
+  inject: text('inject'),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/** `acc handoff clear` leaves a mark so the same sessions do not bring the handoff back. `branch = '*'` is the whole workspace. */
+export const handoffCleared = sqliteTable(
+  'handoff_cleared',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    branch: text('branch').notNull(),
+    clearedAt: text('cleared_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.branch] })]
+);

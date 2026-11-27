@@ -203,6 +203,38 @@ CREATE TABLE IF NOT EXISTS workspace_content (
   state text NOT NULL CHECK (state IN ('on', 'off')),
   updated_at text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS handoffs (
+  id text PRIMARY KEY NOT NULL,
+  workspace_id text NOT NULL,
+  branch text NOT NULL,
+  spec text NOT NULL DEFAULT '',
+  status text NOT NULL,
+  auto_json text NOT NULL,
+  narrative_json text,
+  narrative_at text,
+  updated_at text NOT NULL,
+  last_session_id text,
+  last_tool text,
+  last_surface text
+);
+CREATE UNIQUE INDEX IF NOT EXISTS handoffs_thread ON handoffs (workspace_id, branch, spec);
+CREATE TABLE IF NOT EXISTS handoff_sessions (
+  handoff_id text NOT NULL,
+  session_id text NOT NULL,
+  PRIMARY KEY (handoff_id, session_id)
+);
+CREATE TABLE IF NOT EXISTS handoff_cleared (
+  workspace_id text NOT NULL,
+  branch text NOT NULL,
+  cleared_at text NOT NULL,
+  PRIMARY KEY (workspace_id, branch)
+);
+CREATE TABLE IF NOT EXISTS handoff_settings (
+  workspace_id text PRIMARY KEY NOT NULL,
+  enabled text CHECK (enabled IS NULL OR enabled IN ('on', 'off')),
+  inject text CHECK (inject IS NULL OR inject IN ('on', 'off')),
+  updated_at text NOT NULL
+);
 `;
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */

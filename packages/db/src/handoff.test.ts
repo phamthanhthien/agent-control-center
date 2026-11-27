@@ -1,0 +1,318 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { handoffStdout, runHook } from '@acc/hooks-runtime';
+import { closeDatabase, openDatabase, type AccDatabase } from './client.js';
+import { ingestContent, setContentState, writeContentRoots } from './content.js';
+import {
+  INJECT_DEFAULT_WORKSPACES,
+  INTERRUPT_AFTER_MS,
+  clearHandoffs,
+  computeHandoffs,
+  getHandoff,
+  handoffSettings,
+  handoffRoot,
+  listHandoffs,
+  renderHandoff,
+  renderInject,
+  resumeContext,
+  saveNarrative,
+  setHandoffSetting,
+  type GitProbe,
+} from './handoff.js';
+import { ingestSpool } from './ingest.js';
+
+const SENTINEL = 'ACC_SECRET_SENTINEL';
+const FAKE_GH = `ghp_${'x'.repeat(36)}`;
+const MINUTE = 60_000;
+
+interface Fixture {
+  home: string;
+  repo: string;
+  db: AccDatabase;
+}
+
+function fixture(id = 'app'): Fixture {
+  const home = mkdtempSync(path.join(tmpdir(), 'acc-handoff-'));
+  const repo = path.join(home, 'repo');
+  mkdirSync(path.join(repo, '.git'), { recursive: true });
+  writeFileSync(path.join(repo, '.git', 'HEAD'), 'ref: refs/heads/feature/update\n');
+  const db = openDatabase(':memory:');
+  db.$sqlite
+    .prepare("INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES (?, ?, NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')")
+    .run(id, repo);
+  writeFileSync(path.join(home, 'telemetry.on'), '{"shell":"program+sub"}');
+  writeContentRoots(db, home);
+  return { home, repo, db };
+}
+
+async function hook(f: Fixture, target: string, native: string, payload: Record<string, unknown>): Promise<void> {
+  await runHook([target, native], { ACC_HOME: f.home }, Readable.from([JSON.stringify(payload)]));
+}
+
+function ingest(f: Fixture): void {
+  ingestSpool(f.db, { spoolDir: path.join(f.home, 'spool'), machineId: 'm1', autoPrune: false });
+  ingestContent(f.db, { accHome: f.home, machineId: 'm1' });
+}
+
+const noGit: GitProbe = () => null;
+
+async function kiroTurn(f: Fixture, options: { finish: boolean; session?: string }): Promise<void> {
+  const base = { cwd: f.repo, session_id: options.session ?? 'k-1' };
+  await hook(f, 'kiro', 'agentSpawn', { ...base, hook_event_name: 'agentSpawn' });
+  await hook(f, 'kiro', 'userPromptSubmit', {
+    ...base,
+    hook_event_name: 'userPromptSubmit',
+    prompt: `Add the export button to the orders page, token ${FAKE_GH} and password=${SENTINEL}`,
+  });
+  await hook(f, 'kiro', 'postToolUse', {
+    ...base,
+    hook_event_name: 'postToolUse',
+    tool_name: 'write',
+    tool_input: { command: 'strReplace', path: 'src/orders.ts', oldStr: 'a', newStr: `b\nsecret=${SENTINEL}` },
+    tool_response: { items: [{ Text: 'ok' }] },
+  });
+  await hook(f, 'kiro', 'postToolUse', {
+    ...base,
+    hook_event_name: 'postToolUse',
+    tool_name: 'shell',
+    tool_input: { command: 'pnpm test' },
+    tool_response: { items: [{ Json: { exit_status: 'exit status: 1', stdout: '', stderr: 'fail' } }] },
+  });
+  if (options.finish) await hook(f, 'kiro', 'stop', { ...base, hook_event_name: 'stop', assistant_response: 'done' });
+}
+
+function everyFile(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? everyFile(path.join(dir, entry.name)) : [path.join(dir, entry.name)]
+  );
+}
+
+function expectNoSecret(f: Fixture): void {
+  const rows = JSON.stringify(f.db.$sqlite.prepare('SELECT * FROM handoffs').all());
+  expect(rows).not.toContain(SENTINEL);
+  expect(rows).not.toContain(FAKE_GH);
+  for (const file of everyFile(f.home)) {
+    if (file.endsWith('.db')) continue;
+    const raw = file.endsWith('.gz') ? gunzipSync(readFileSync(file)).toString('utf8') : readFileSync(file, 'utf8');
+    if (!file.includes(`${path.sep}handoff`)) continue;
+    expect(raw, file).not.toContain(SENTINEL);
+    expect(raw, file).not.toContain(FAKE_GH);
+  }
+}
+
+describe('computeHandoffs', () => {
+  it('marks a turn that started and went quiet for 10 minutes as interrupted, with the last prompt and no secret', async () => {
+    const f = fixture();
+    await kiroTurn(f, { finish: false });
+    ingest(f);
+    const soon = Date.now() + 2 * MINUTE;
+    computeHandoffs(f.db, { accHome: f.home, now: soon, git: noGit });
+    expect(getHandoff(f.db, 'app', 'feature/update')?.status).toBe('running');
+
+    const later = Date.now() + INTERRUPT_AFTER_MS + MINUTE;
+    computeHandoffs(f.db, { accHome: f.home, now: later, git: noGit });
+    const row = getHandoff(f.db, 'app', 'feature/update');
+    expect(row?.status).toBe('interrupted');
+    expect(row?.auto.interrupted?.prompt).toContain('Add the export button to the orders page');
+    expect(row?.auto.files.map((file) => file.path)).toContain('src/orders.ts');
+    expect(row?.auto.failedCommands.map((item) => item.command)).toEqual(['pnpm test']);
+    expect(renderHandoff(row!)).toContain('pnpm test');
+    const text = renderHandoff(row!);
+    expect(text).toContain('bị ngắt giữa lượt');
+    expect(text).toContain('## Prompt cuối');
+    expect(text).toContain('## Mục tiêu');
+    expect(text).not.toContain(SENTINEL);
+    expectNoSecret(f);
+    closeDatabase(f.db);
+  });
+
+  it('is done after a stop and keeps the interruption until a turn finishes', async () => {
+    const f = fixture();
+    await kiroTurn(f, { finish: true });
+    ingest(f);
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
+    expect(getHandoff(f.db, 'app', 'feature/update')?.status).toBe('turn_done');
+    closeDatabase(f.db);
+
+    const g = fixture();
+    await kiroTurn(g, { finish: false, session: 'old' });
+    ingest(g);
+    // The first session was cut off an hour ago.
+    g.db.$sqlite.exec(
+      "UPDATE agent_events SET ts = strftime('%Y-%m-%dT%H:%M:%fZ', ts, '-1 hour'); UPDATE agent_sessions SET started_at = strftime('%Y-%m-%dT%H:%M:%fZ', started_at, '-1 hour'), last_event_at = strftime('%Y-%m-%dT%H:%M:%fZ', last_event_at, '-1 hour')"
+    );
+    // A new session in the same thread starts a prompt but has not finished yet.
+    await hook(g, 'kiro', 'userPromptSubmit', { cwd: g.repo, session_id: 'new', hook_event_name: 'userPromptSubmit', prompt: 'làm tiếp' });
+    ingest(g);
+    computeHandoffs(g.db, { accHome: g.home, now: Date.now() + MINUTE, git: noGit });
+    const row = getHandoff(g.db, 'app', 'feature/update');
+    expect(row?.status).toBe('running');
+    expect(row?.auto.interrupted?.prompt).toContain('Add the export button');
+    expect(renderHandoff(row!)).toContain('đang làm tiếp việc đã bị ngắt');
+    await hook(g, 'kiro', 'stop', { cwd: g.repo, session_id: 'new', hook_event_name: 'stop', assistant_response: 'ok' });
+    ingest(g);
+    computeHandoffs(g.db, { accHome: g.home, now: Date.now() + MINUTE, git: noGit });
+    expect(getHandoff(g.db, 'app', 'feature/update')?.auto.interrupted).toBeNull();
+    closeDatabase(g.db);
+  });
+
+  it('treats a Cursor stop with status error as interrupted', async () => {
+    const f = fixture();
+    await hook(f, 'cursor', 'sessionStart', { session_id: 'c-1', workspace_roots: [f.repo] });
+    await hook(f, 'cursor', 'beforeSubmitPrompt', { session_id: 'c-1', workspace_roots: [f.repo], prompt: 'fix the cart' });
+    await hook(f, 'cursor', 'stop', { session_id: 'c-1', workspace_roots: [f.repo], status: 'error' });
+    ingest(f);
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
+    const row = getHandoff(f.db, 'app', 'feature/update');
+    expect(row).toMatchObject({ status: 'interrupted', lastTool: 'cursor' });
+    expect(row?.auto.interrupted?.prompt).toBe('fix the cart');
+    closeDatabase(f.db);
+  });
+
+  it('mirrors files privately and prints at most 2 KB for a session start', async () => {
+    const f = fixture('example-repo');
+    await kiroTurn(f, { finish: false });
+    ingest(f);
+    const now = Date.now() + 30 * MINUTE;
+    computeHandoffs(f.db, {
+      accHome: f.home,
+      now,
+      git: () => ({ branch: 'feature/update', lastCommit: 'abc123 feat: x', uncommitted: [' M src/a.ts'], diffStat: ' 1 file changed', files: [] }),
+    });
+    const dir = path.join(handoffRoot(f.home), 'example-repo');
+    expect(readdirSync(dir).sort()).toEqual(['feature__update.inject.txt', 'feature__update.md']);
+    for (const name of readdirSync(dir)) expect(statSync(path.join(dir, name)).mode & 0o777).toBe(0o600);
+    const roots = JSON.parse(readFileSync(path.join(f.home, 'handoff.json'), 'utf8')) as { roots: { root: string; id: string; inject: boolean }[] };
+    expect(roots.roots).toEqual([{ root: f.repo, id: 'example-repo', inject: true }]);
+
+    for (const [target, native] of [
+      ['kiro', 'agentSpawn'],
+      ['kiro', 'SessionStart'],
+      ['cursor', 'sessionStart'],
+    ] as const) {
+      const out = handoffStdout(target, native, f.home, f.repo, now);
+      expect(out.length).toBeGreaterThan(0);
+      expect(Buffer.byteLength(out)).toBeLessThanOrEqual(2048);
+      expect(out).toContain('feature/update');
+      expect(out).not.toContain(SENTINEL);
+      expect(out).not.toContain(FAKE_GH);
+    }
+    expect(JSON.parse(handoffStdout('cursor', 'sessionStart', f.home, f.repo, now))).toHaveProperty('additional_context');
+    // Older than seven days: nothing is printed.
+    expect(handoffStdout('kiro', 'agentSpawn', f.home, f.repo, now + 8 * 86_400_000)).toBe('');
+    // Other hook events print nothing.
+    expect(handoffStdout('kiro', 'userPromptSubmit', f.home, f.repo, now)).toBe('');
+    expectNoSecret(f);
+    closeDatabase(f.db);
+  });
+
+  it('keeps the inject text under 2 KB when the handoff is long', async () => {
+    const f = fixture('example-repo');
+    await kiroTurn(f, { finish: true });
+    ingest(f);
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
+    const long = 'x'.repeat(1900);
+    saveNarrative(f.db, f.home, {
+      workspaceId: 'example-repo',
+      branch: 'feature/update',
+      narrative: { goal: long, done: long, decisions: long, next: long, notes: long },
+    });
+    const row = getHandoff(f.db, 'example-repo', 'feature/update')!;
+    expect(Buffer.byteLength(renderInject(row))).toBeLessThanOrEqual(2048 + 64);
+    const out = handoffStdout('kiro', 'agentSpawn', f.home, f.repo, Date.now());
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(2048);
+    expect(out).toContain('xxx');
+    closeDatabase(f.db);
+  });
+});
+
+describe('narrative and settings', () => {
+  it('redacts what the agent saves and keeps sections it did not send', async () => {
+    const f = fixture();
+    await kiroTurn(f, { finish: true });
+    ingest(f);
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
+    saveNarrative(f.db, f.home, {
+      workspaceId: 'app',
+      branch: 'feature/update',
+      narrative: { goal: `Ship export, key ${FAKE_GH}`, next: `Write tests password=${SENTINEL}` },
+      tool: 'kiro',
+    });
+    saveNarrative(f.db, f.home, { workspaceId: 'app', branch: 'feature/update', narrative: { done: 'Button added' } });
+    const row = getHandoff(f.db, 'app', 'feature/update')!;
+    expect(row.narrative).toMatchObject({ done: 'Button added' });
+    expect(row.narrative?.goal).toContain('Ship export');
+    expect(row.narrative?.next).toContain('Write tests');
+    expectNoSecret(f);
+    const result = resumeContext(f.db, f.home, { workspaceId: 'app', branch: 'feature/update' });
+    expect(result.found).toBe(true);
+    expect(result.handoff).toContain('Button added');
+    expect(result.resumePrompt).toContain('xác nhận lại mục tiêu');
+    closeDatabase(f.db);
+  });
+
+  it('creates nothing and returns nothing for a workspace with handoff off', async () => {
+    const f = fixture('example-repo');
+    await kiroTurn(f, { finish: true });
+    ingest(f);
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
+    expect(listHandoffs(f.db)).toHaveLength(1);
+    setHandoffSetting(f.db, 'example-repo', 'enabled', 'off');
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
+    expect(listHandoffs(f.db)).toHaveLength(0);
+    expect(existsSync(path.join(handoffRoot(f.home), 'example-repo'))).toBe(false);
+    expect(JSON.parse(readFileSync(path.join(f.home, 'handoff.json'), 'utf8'))).toEqual({ roots: [] });
+    expect(resumeContext(f.db, f.home, { workspaceId: 'example-repo', branch: 'feature/update' })).toMatchObject({ found: false });
+    expect(saveNarrative(f.db, f.home, { workspaceId: 'example-repo', branch: 'feature/update', narrative: { goal: 'x' } })).toBeNull();
+    expect(handoffStdout('kiro', 'agentSpawn', f.home, f.repo, Date.now())).toBe('');
+    expect(everyFile(handoffRoot(f.home))).toEqual([]);
+    closeDatabase(f.db);
+  });
+
+  it('injects by default only for the four main repos, and the global switch overrides', () => {
+    const f = fixture();
+    expect(INJECT_DEFAULT_WORKSPACES).toEqual(['example-repo', 'example-repo', 'example-repo', 'agent-control-center']);
+    expect(handoffSettings(f.db, 'example-repo')).toEqual({ enabled: true, inject: true });
+    expect(handoffSettings(f.db, 'other')).toEqual({ enabled: true, inject: false });
+    setHandoffSetting(f.db, '*', 'inject', 'off');
+    expect(handoffSettings(f.db, 'example-repo').inject).toBe(false);
+    setHandoffSetting(f.db, 'example-repo', 'inject', 'on');
+    expect(handoffSettings(f.db, 'example-repo').inject).toBe(true);
+    setHandoffSetting(f.db, '*', 'enabled', 'off');
+    expect(handoffSettings(f.db, 'example-repo')).toEqual({ enabled: false, inject: false });
+    closeDatabase(f.db);
+  });
+
+  it('keeps only metadata when content is off: no prompt anywhere', async () => {
+    const f = fixture();
+    setContentState(f.db, 'app', 'off');
+    writeContentRoots(f.db, f.home);
+    await kiroTurn(f, { finish: false });
+    ingest(f);
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + 30 * MINUTE, git: noGit });
+    const row = getHandoff(f.db, 'app', 'feature/update')!;
+    expect(row.status).toBe('interrupted');
+    expect(row.auto.lastPrompt).toBeUndefined();
+    expect(row.auto.firstPrompt).toBeUndefined();
+    expect(renderHandoff(row)).not.toContain('export button');
+    expect(row.auto.files.map((file) => file.path)).toContain('src/orders.ts');
+    closeDatabase(f.db);
+  });
+
+  it('clear removes the rows and the files', async () => {
+    const f = fixture();
+    await kiroTurn(f, { finish: true });
+    ingest(f);
+    computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
+    expect(everyFile(handoffRoot(f.home)).length).toBeGreaterThan(0);
+    expect(clearHandoffs(f.db, f.home, 'app', 'feature/update')).toBe(1);
+    expect(listHandoffs(f.db)).toHaveLength(0);
+    expect(everyFile(handoffRoot(f.home))).toEqual([]);
+    closeDatabase(f.db);
+  });
+});

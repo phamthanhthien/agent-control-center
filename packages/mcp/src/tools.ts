@@ -18,7 +18,11 @@ import {
 } from '@acc/core';
 import {
   closeDatabase,
+  ingestContent,
+  ingestSpool,
   managedFiles,
+  resumeContext,
+  saveNarrative,
   mapWorkspace,
   openDatabase,
   readSwitches,
@@ -338,4 +342,85 @@ export function workflowStatus(cwd: string): WorkflowStatus {
   const tail = branch?.split('/').pop() ?? '';
   const current = features.find((feature) => feature.featureId === tail)?.featureId ?? null;
   return { workspace: id, branch, current, features };
+}
+
+/* ------------------------------------------------------------------ handoff (docs/spec-handoff.md §5.2, §6) */
+
+function accHomeDir(): string {
+  return process.env.ACC_HOME ?? path.join(homedir(), '.acc');
+}
+
+interface HandoffThread {
+  workspaceId: string;
+  branch: string;
+}
+
+function threadOf(db: ReturnType<typeof openDatabase>, cwd: string, scope: Scope, branch?: string): HandoffThread | { error: string } {
+  const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[];
+  const mapped = scope.workspaceId ? rows.find((row) => row.id === scope.workspaceId) : mapWorkspace(cwd, rows)?.workspace;
+  if (!mapped) return { error: 'This folder is not a registered ACC workspace.' };
+  const name = branch ?? git(mapped.path, ['symbolic-ref', '--short', 'HEAD']) ?? git(cwd, ['symbolic-ref', '--short', 'HEAD']);
+  if (!name) return { error: 'Cannot tell the git branch. Pass branch.' };
+  return { workspaceId: mapped.id, branch: name };
+}
+
+/** The hooks may have spooled events the dashboard or the periodic agent has not ingested yet. Best effort. */
+function freshen(db: ReturnType<typeof openDatabase>): void {
+  try {
+    const home = accHomeDir();
+    const machine = /^machineId:\s*(\S+)/m.exec(readFileSync(path.join(home, 'machine.yaml'), 'utf8'))?.[1] ?? 'local';
+    ingestSpool(db, { spoolDir: path.join(home, 'spool'), machineId: machine, autoPrune: false, stateDir: home });
+    ingestContent(db, { accHome: home, machineId: machine });
+  } catch {
+    // Reading a slightly older brief is better than failing.
+  }
+}
+
+function toolOf(client: string | undefined): { tool?: string; surface?: string } {
+  const name = (client ?? '').toLowerCase();
+  if (name.includes('kiro')) return { tool: 'kiro', surface: name.includes('cli') ? 'cli' : undefined };
+  if (name.includes('cursor')) return { tool: 'cursor' };
+  if (name.includes('claude')) return { tool: 'claude-code' };
+  if (name.includes('codex')) return { tool: 'codex' };
+  return {};
+}
+
+/** `resume_context`: the handoff of the current repo and branch plus what happened since the agent last wrote it. Empty when handoff is off. */
+export function resumeContextTool(cwd: string, scope: Scope, args: { branch?: string; spec?: string } = {}) {
+  const file = accDbFile();
+  if (!existsSync(file)) return { found: false, reason: 'ACC database not found. Run acc init.' };
+  const db = openDatabase(file);
+  try {
+    const thread = threadOf(db, cwd, scope, args.branch);
+    if ('error' in thread) return { found: false, reason: thread.error };
+    freshen(db);
+    return resumeContext(db, accHomeDir(), { workspaceId: thread.workspaceId, branch: thread.branch, spec: args.spec });
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+export interface SaveHandoffArgs {
+  goal?: string;
+  done?: string;
+  decisions?: string;
+  next?: string;
+  notes?: string;
+}
+
+/** `save_handoff`: the agent's own words for goal, done, decisions and next. The thread is the repo and branch the server runs in. */
+export function saveHandoffTool(cwd: string, scope: Scope, args: SaveHandoffArgs, client?: string) {
+  const file = accDbFile();
+  if (!existsSync(file)) return { saved: false, reason: 'ACC database not found. Run acc init.' };
+  const db = openDatabase(file);
+  try {
+    const thread = threadOf(db, cwd, scope);
+    if ('error' in thread) return { saved: false, reason: thread.error };
+    freshen(db);
+    const row = saveNarrative(db, accHomeDir(), { ...thread, narrative: { ...args }, ...toolOf(client) });
+    if (!row) return { saved: false, reason: 'handoff is off for this workspace' };
+    return { saved: true, workspace: row.workspaceId, branch: row.branch, updatedAt: row.updatedAt };
+  } finally {
+    closeDatabase(db);
+  }
 }

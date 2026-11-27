@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -150,5 +150,53 @@ describe('MCP --workspace', () => {
     expect(JSON.stringify(await plain.callTool({ name: 'get_rules', arguments: {} }))).toContain('docs-english');
     expect(JSON.stringify(await plain.callTool({ name: 'get_skill', arguments: { id: 'daily-report' } }))).toContain('Do it');
     await plain.close();
+  });
+});
+
+describe('handoff tools', () => {
+  it('save_handoff and resume_context round-trip through the server and redact secrets', async () => {
+    const accHome = mkdtempSync(path.join(tmpdir(), 'acc-mcp-handoff-'));
+    const repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-mcp-handoff-repo-')));
+    execFileSync('git', ['init', '-q', '-b', 'feature/update'], { cwd: repo });
+    writeFileSync(path.join(repo, 'acc.config.yaml'), 'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: me\nsource: { type: local, path: . }\n');
+    mkdirSync(path.join(repo, 'registry', 'rules'), { recursive: true });
+    const seed = openDatabase(path.join(accHome, 'acc.db'));
+    seed.$sqlite
+      .prepare(
+        "INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES ('app', ?, NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')"
+      )
+      .run(repo);
+    closeDatabase(seed);
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [server],
+      cwd: repo,
+      env: { ...getDefaultEnvironment(), ACC_HOME: accHome },
+      stderr: 'pipe',
+    });
+    client = new Client({ name: 'kiro-cli', version: '2.27.1' });
+    await client.connect(transport);
+    const call = async (name: string, args: Record<string, unknown> = {}) =>
+      JSON.parse(((await client!.callTool({ name, arguments: args })) as { content: { text: string }[] }).content[0]!.text) as Record<string, unknown>;
+    const tools = JSON.stringify(await client.listTools());
+    expect(tools).toContain('resume_context');
+    expect(tools).toContain('save_handoff');
+    expect(await call('resume_context')).toMatchObject({ found: false });
+    const secret = `ghp_${'x'.repeat(36)}`;
+    expect(
+      await call('save_handoff', { goal: `Ship the export button ${secret}`, next: 'Write the tests', decisions: 'Use the existing table' })
+    ).toMatchObject({ saved: true });
+    const resumed = JSON.stringify(await call('resume_context'));
+    expect(resumed).toContain('"found":true');
+    expect(resumed).toContain('Ship the export button');
+    expect(resumed).toContain('Write the tests');
+    expect(resumed).not.toContain(secret);
+    expect(resumed).toContain('feature/update');
+    // Handoff off for the workspace: nothing is saved, nothing is returned.
+    const db = openDatabase(path.join(accHome, 'acc.db'));
+    db.$sqlite.prepare("INSERT INTO handoff_settings (workspace_id, enabled, updated_at) VALUES ('app', 'off', '2026-11-27T00:00:00Z')").run();
+    closeDatabase(db);
+    expect(await call('resume_context')).toMatchObject({ found: false });
+    expect(await call('save_handoff', { goal: 'x' })).toMatchObject({ saved: false });
   });
 });
