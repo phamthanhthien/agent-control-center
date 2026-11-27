@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/acc/icon';
 import { Ago } from '@/components/pages/monitor/common';
 import { memoryBulkAction, resolveConflictAction } from '@/lib/memory-actions';
@@ -93,24 +94,24 @@ function PairCard({ pair, nowMs, runner }: { pair: ConflictView; nowMs: number; 
         <Side label={t('incoming')} memory={pair.newer} nowMs={nowMs} />
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-3 py-2">
-        <button type="button" className="btn btn-p h-7 px-2" disabled={runner.pending} onClick={act('replace')}>
+        <Button type="button" variant="default" size="compact" disabled={runner.pending} onClick={act('replace')}>
           <Icon n="check" />
           {t('replace')}
-        </button>
-        <button type="button" className="btn h-7 px-2" disabled={runner.pending} onClick={act('keep-both')}>
+        </Button>
+        <Button type="button" variant="secondary" size="compact" disabled={runner.pending} onClick={act('keep-both')}>
           <Icon n="layers" />
           {t('keepBoth')}
-        </button>
+        </Button>
         {review ? (
-          <button type="button" className="btn h-7 px-2" disabled={runner.pending} onClick={act('merge')}>
+          <Button type="button" variant="secondary" size="compact" disabled={runner.pending} onClick={act('merge')}>
             <Icon n="gitcompare" />
             {t('merge')}
-          </button>
+          </Button>
         ) : null}
-        <button type="button" className="btn btn-g h-7 px-2" disabled={runner.pending} onClick={act('keep-old')}>
+        <Button type="button" variant="ghost" size="compact" disabled={runner.pending} onClick={act('keep-old')}>
           <Icon n="x" />
           {t('keepOld')}
-        </button>
+        </Button>
         {pair.reason ? <span className="ml-auto max-w-md text-xs text-muted-foreground">{pair.reason}</span> : null}
       </div>
     </article>
@@ -173,18 +174,18 @@ function StaleSection({ rows, nowMs, runner }: { rows: MemoryRow[]; nowMs: numbe
               <ScopeCell memory={row} /> · <Ago iso={row.updatedAt} nowMs={nowMs} />
             </span>
             <span className="inline-flex items-center gap-1">
-              <button type="button" className="btn h-7 px-2" disabled={runner.pending} onClick={act('still-true', row.id)}>
+              <Button type="button" variant="secondary" size="compact" disabled={runner.pending} onClick={act('still-true', row.id)}>
                 <Icon n="check" />
                 {t('stillTrue')}
-              </button>
-              <Link className="btn btn-g h-7 px-2" href={`/memory/${encodeURIComponent(row.id)}`}>
+              </Button>
+              <Button render={<Link href={`/memory/${encodeURIComponent(row.id)}`} />} nativeButton={false} variant="ghost" size="compact">
                 <Icon n="pencil" />
                 {t('open')}
-              </Link>
-              <button type="button" className="btn btn-g h-7 px-2" disabled={runner.pending} onClick={act('archive', row.id)}>
+              </Button>
+              <Button type="button" variant="ghost" size="compact" disabled={runner.pending} onClick={act('archive', row.id)}>
                 <Icon n="minus" />
                 {t('archive')}
-              </button>
+              </Button>
             </span>
           </li>
         ))}

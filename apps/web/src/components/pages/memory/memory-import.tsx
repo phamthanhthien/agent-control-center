@@ -1,6 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
+import { Textarea } from '@acc/ui/components/textarea';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { commitImportAction, previewImportAction, type ImportPreview } from '@/lib/memory-actions';
@@ -84,7 +87,7 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
       <div className="flex flex-wrap items-end gap-3">
         <label className="space-y-1 text-xs">
           <span className="block text-muted-foreground">{t('file')}</span>
-          <input type="file" accept=".md,.markdown,.txt,.json" className="inp h-auto py-1" onChange={(e) => void onFile(e.target.files?.[0])} />
+          <Input type="file" accept=".md,.markdown,.txt,.json" className="h-auto py-1" onChange={(e) => void onFile(e.target.files?.[0])} />
         </label>
         <label className="space-y-1 text-xs">
           <span className="block text-muted-foreground">{t('format')}</span>
@@ -136,8 +139,8 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
       {format !== 'repo' ? (
         <label className="block space-y-1 text-xs">
           <span className="block text-muted-foreground">{t('paste')}</span>
-          <textarea
-            className="inp mono h-28 w-full py-2"
+          <Textarea
+            className="mono h-28"
             value={content}
             onChange={(e) => {
               setContent(e.target.value);
@@ -149,9 +152,9 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
         </label>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <button
+        <Button
           type="button"
-          className="btn"
+          variant="secondary"
           disabled={!ready || runner.pending}
           onClick={() =>
             runner.run(async () => {
@@ -164,10 +167,10 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
         >
           <Icon n="eye" />
           {t('preview')}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="btn btn-p"
+          variant="default"
           disabled={!importable || runner.pending}
           onClick={() =>
             runner.run(
@@ -184,7 +187,7 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
         >
           <Icon n="download" />
           {t('doImport')}
-        </button>
+        </Button>
         <RunnerMessage runner={runner} />
         {error ? <span className="text-xs text-destructive">{error}</span> : null}
       </div>
@@ -254,14 +257,14 @@ export function ExportPanel({ repos }: { repos: string[] }) {
           <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
           {t('withArchived')}
         </label>
-        <a className="btn" href={query('json')} download>
+        <Button render={<a href={query('json')} download />} nativeButton={false} variant="secondary">
           <Icon n="download" />
           JSON
-        </a>
-        <a className="btn" href={query('md')} download>
+        </Button>
+        <Button render={<a href={query('md')} download />} nativeButton={false} variant="secondary">
           <Icon n="download" />
           Markdown
-        </a>
+        </Button>
       </div>
     </div>
   );

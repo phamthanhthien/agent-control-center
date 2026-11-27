@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { Icon } from '@/components/acc/icon';
+import { Button } from '@acc/ui/components/button';
+import { Icon, type IconName } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import type { ActionResult } from '@/lib/actions';
 import { memoryBulkAction, type BulkOp } from '@/lib/memory-actions';
@@ -197,67 +198,52 @@ export function RunnerMessage({ runner }: { runner: Runner }) {
 /** Buttons that fit the state of one memory. `compact` is the row version. */
 export function MemoryActions({ memory, runner, compact = false }: { memory: MemoryRow; runner: Runner; compact?: boolean }) {
   const m = useMT();
-  const size = compact ? 'btn btn-g h-7 px-2' : 'btn';
   const act = (op: BulkOp, confirmText?: string) => () => {
     if (confirmText && !window.confirm(confirmText)) return;
     runner.run(() => memoryBulkAction(op, [memory.id]));
   };
   const live = memory.status === 'active' || memory.status === 'pending';
+  const variant = compact ? 'ghost' : 'secondary';
+  const size = compact ? 'compact' : 'default';
+  type Row = { key: string; label: string; icon?: IconName; onClick: () => void; pressed?: boolean; danger?: boolean };
+  const rows: Row[] = [];
+  if (memory.status === 'pending') {
+    rows.push({ key: 'approve', label: m('approve'), icon: 'check', onClick: act('approve') });
+    rows.push({ key: 'reject', label: m('reject'), icon: 'x', onClick: act('reject') });
+  }
+  if (memory.stale && live) rows.push({ key: 'still-true', label: m('stillTrue'), icon: 'check', onClick: act('still-true') });
+  if (memory.deleteProposedAt) rows.push({ key: 'keep', label: m('keep'), onClick: act('clear-proposal') });
+  if (live) {
+    rows.push({
+      key: 'pin',
+      label: memory.pinned ? m('unpin') : m('pin'),
+      icon: 'flag',
+      onClick: act(memory.pinned ? 'unpin' : 'pin'),
+      pressed: memory.pinned,
+    });
+  }
+  if (live && !compact) rows.push({ key: 'archive', label: m('archive'), icon: 'minus', onClick: act('archive') });
+  if (!live) rows.push({ key: 'restore', label: m('restore'), icon: 'history', onClick: act('restore') });
+  if (memory.status !== 'forgotten') rows.push({ key: 'forget', label: m('forget'), icon: 'trash', onClick: act('forget', m('confirmForget')) });
+  if (memory.status === 'forgotten' && !compact) {
+    rows.push({ key: 'delete', label: m('deleteNow'), icon: 'trash', onClick: act('delete', m('confirmDelete')), danger: true });
+  }
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
-      {memory.status === 'pending' ? (
-        <button type="button" className={size} disabled={runner.pending} onClick={act('approve')}>
-          <Icon n="check" />
-          {m('approve')}
-        </button>
-      ) : null}
-      {memory.status === 'pending' ? (
-        <button type="button" className={size} disabled={runner.pending} onClick={act('reject')}>
-          <Icon n="x" />
-          {m('reject')}
-        </button>
-      ) : null}
-      {memory.stale && live ? (
-        <button type="button" className={size} disabled={runner.pending} onClick={act('still-true')}>
-          <Icon n="check" />
-          {m('stillTrue')}
-        </button>
-      ) : null}
-      {memory.deleteProposedAt ? (
-        <button type="button" className={size} disabled={runner.pending} onClick={act('clear-proposal')}>
-          {m('keep')}
-        </button>
-      ) : null}
-      {live ? (
-        <button type="button" className={size} disabled={runner.pending} onClick={act(memory.pinned ? 'unpin' : 'pin')} aria-pressed={memory.pinned}>
-          <Icon n="flag" />
-          {memory.pinned ? m('unpin') : m('pin')}
-        </button>
-      ) : null}
-      {live && !compact ? (
-        <button type="button" className={size} disabled={runner.pending} onClick={act('archive')}>
-          <Icon n="minus" />
-          {m('archive')}
-        </button>
-      ) : null}
-      {!live ? (
-        <button type="button" className={size} disabled={runner.pending} onClick={act('restore')}>
-          <Icon n="history" />
-          {m('restore')}
-        </button>
-      ) : null}
-      {memory.status !== 'forgotten' ? (
-        <button type="button" className={size} disabled={runner.pending} onClick={act('forget', m('confirmForget'))}>
-          <Icon n="trash" />
-          {m('forget')}
-        </button>
-      ) : null}
-      {memory.status === 'forgotten' && !compact ? (
-        <button type="button" className="btn btn-d" disabled={runner.pending} onClick={act('delete', m('confirmDelete'))}>
-          <Icon n="trash" />
-          {m('deleteNow')}
-        </button>
-      ) : null}
+      {rows.map((row) => (
+        <Button
+          key={row.key}
+          type="button"
+          variant={row.danger ? 'destructive' : variant}
+          size={size}
+          disabled={runner.pending}
+          onClick={row.onClick}
+          aria-pressed={row.pressed}
+        >
+          {row.icon ? <Icon n={row.icon} /> : null}
+          {row.label}
+        </Button>
+      ))}
     </span>
   );
 }

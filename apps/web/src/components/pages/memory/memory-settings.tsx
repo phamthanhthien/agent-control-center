@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { Ago } from '@/components/pages/monitor/common';
@@ -119,17 +121,17 @@ function LimitInput({ workspace, value }: { workspace: string; value: number }) 
       <label className="sr-only" htmlFor={`limit-${workspace}`}>
         {t('limit')}
       </label>
-      <input
+      <Input
         id={`limit-${workspace}`}
-        className="inp w-20"
+        className="w-20"
         inputMode="numeric"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         aria-invalid={!valid}
       />
-      <button type="submit" className="btn" disabled={runner.pending || !valid || number === value}>
+      <Button type="submit" variant="secondary" disabled={runner.pending || !valid || number === value}>
         {t('save')}
-      </button>
+      </Button>
       <RunnerMessage runner={runner} />
     </form>
   );
