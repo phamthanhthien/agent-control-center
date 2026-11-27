@@ -3,7 +3,10 @@
 import { useRef, useState, useTransition } from 'react';
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
 import { Button } from '@acc/ui/components/button';
+import { Checkbox } from '@acc/ui/components/checkbox';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
+import { RadioGroup, RadioGroupItem } from '@acc/ui/components/radio-group';
 import { Confirm } from '@/components/acc/confirm';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
@@ -268,37 +271,36 @@ export function TargetsView({ data }: { data: TargetsData }) {
             </p>
           </div>
           <div className="space-y-3 p-4">
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Source">
+            <RadioGroup value={String(source)} onValueChange={(v) => setSource(Number(v))} className="grid grid-cols-3 gap-2" aria-label="Source">
               {SOURCES.map(([title, sub], index) => (
-                <label
+                <Label
                   key={title}
                   className={`cursor-pointer rounded-md border p-2.5 text-[13px] ${source === index ? 'border-primary bg-primary/10' : ''}`.trim()}
                 >
-                  <input type="radio" name="src" checked={source === index} onChange={() => setSource(index)} className="sr-only" />
+                  <RadioGroupItem value={String(index)} className="sr-only" />
                   <b>{title}</b>
                   <span className="block text-xs text-muted-foreground">{sub}</span>
-                </label>
+                </Label>
               ))}
-            </div>
-            <label className="block text-xs font-medium">
+            </RadioGroup>
+            <Label className="block text-xs font-medium">
               Adapter id
               <Input className="mono mt-1" defaultValue="copilot" />
-            </label>
-            <label className="block text-xs font-medium">
+            </Label>
+            <Label className="block text-xs font-medium">
               Use
               <Input className="mono mt-1" defaultValue="./adapters/copilot.ts" />
-            </label>
+            </Label>
             <div className="flex items-start gap-2 rounded-md border border-drift/30 bg-drift/10 p-2.5 text-xs">
               <Icon n="alert" className="mt-0.5 text-drift" />
               <p>Custom adapters run code with your user permissions. Only add adapters from this repo or a pinned package.</p>
             </div>
-            <label className="flex items-center gap-2 text-[13px]">
-              <input type="checkbox" className="size-4 accent-[var(--primary)]" /> Scaffold skeleton and snapshot test (<span className="mono">--scaffold</span>
-              )
-            </label>
-            <label className="flex items-center gap-2 text-[13px]">
-              <input type="checkbox" className="size-4 accent-[var(--primary)]" /> I understand this runs code (<span className="mono">--yes</span>)
-            </label>
+            <Label className="flex items-center gap-2 text-[13px]">
+              <Checkbox /> Scaffold skeleton and snapshot test (<span className="mono">--scaffold</span>)
+            </Label>
+            <Label className="flex items-center gap-2 text-[13px]">
+              <Checkbox /> I understand this runs code (<span className="mono">--yes</span>)
+            </Label>
           </div>
           <div className="flex items-center gap-2 border-t p-3">
             <span className="mono text-xs text-muted-foreground">acc target add copilot --scaffold</span>
@@ -324,9 +326,9 @@ export function TargetsView({ data }: { data: TargetsData }) {
               {removing?.files ?? 0} files it generated in {removing?.workspaces ?? 0} workspace
               {removing?.workspaces === 1 ? '' : 's'} and removes their <span className="mono">.git/info/exclude</span> lines. Tracked files are never deleted.
             </p>
-            <label className="mt-3 flex items-center gap-2 text-[13px]">
-              <input type="checkbox" defaultChecked className="size-4 accent-[var(--primary)]" /> Clean generated files (<span className="mono">--clean</span>)
-            </label>
+            <Label className="mt-3 flex items-center gap-2 text-[13px]">
+              <Checkbox defaultChecked /> Clean generated files (<span className="mono">--clean</span>)
+            </Label>
           </div>
           <div className="flex items-center gap-2 border-t p-3">
             <span className="mono text-xs text-muted-foreground">acc target remove {removing?.id ?? ''} --clean</span>

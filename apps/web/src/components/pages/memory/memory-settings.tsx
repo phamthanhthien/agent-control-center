@@ -7,6 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@acc/
 import { UsageMeter } from '@acc/ui/components/usage-meter';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
+import { FormSelect } from '@/components/acc/form-select';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
@@ -104,22 +106,21 @@ function ProviderSelect({ workspace, value, withInherit }: { workspace: string; 
   const current = value ?? (withInherit ? 'inherit' : 'auto');
   return (
     <span className="inline-flex items-center gap-2">
-      <select
-        className="inp"
+      <FormSelect
         aria-label={`${t('provider')}: ${workspace === '*' ? t('allRepos') : workspace}`}
         value={current}
         disabled={runner.pending}
-        onChange={(event) => {
-          const next = event.target.value;
+        onValueChange={(next) => {
           runner.run(() => setMemoryLlmAction(workspace, next === 'inherit' ? 'auto' : (next as 'auto' | 'kiro' | 'cursor' | 'off')));
         }}
-      >
-        {withInherit ? <option value="inherit">{t('inherit')}</option> : null}
-        <option value="auto">{t('auto')}</option>
-        <option value="kiro">{t('kiro')}</option>
-        <option value="cursor">{t('cursor')}</option>
-        <option value="off">{t('off')}</option>
-      </select>
+        options={[
+          ...(withInherit ? [{ value: 'inherit', label: t('inherit') }] : []),
+          { value: 'auto', label: t('auto') },
+          { value: 'kiro', label: t('kiro') },
+          { value: 'cursor', label: t('cursor') },
+          { value: 'off', label: t('off') },
+        ]}
+      />
       <RunnerMessage runner={runner} />
     </span>
   );
@@ -139,9 +140,9 @@ function LimitInput({ workspace, value }: { workspace: string; value: number }) 
         if (valid) runner.run(() => setMemoryLimitAction(workspace, number));
       }}
     >
-      <label className="sr-only" htmlFor={`limit-${workspace}`}>
+      <Label className="sr-only" htmlFor={`limit-${workspace}`}>
         {t('limit')}
-      </label>
+      </Label>
       <Input
         id={`limit-${workspace}`}
         className="w-20"

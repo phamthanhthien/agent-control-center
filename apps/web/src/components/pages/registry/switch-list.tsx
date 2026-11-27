@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
+import { FormSelect } from '@/components/acc/form-select';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
@@ -373,18 +375,16 @@ export function SkillsList({ data }: { data: SwitchData }) {
 function SourceFilter({ sources, value, onChange }: { sources: string[]; value: string; onChange: (value: string) => void }) {
   const v = useV();
   return (
-    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+    <Label className="flex items-center gap-2 text-xs text-muted-foreground">
       <span>{v('ls_col_source')}</span>
-      <select className="inp" value={value} onChange={(e) => onChange(e.target.value)} aria-label={v('ls_col_source')}>
-        <option value="all">{v('ls_ext_all')}</option>
-        <option value="core">{v('ls_ext_core')}</option>
-        {sources.map((id) => (
-          <option key={id} value={id}>
-            {id}
-          </option>
-        ))}
-      </select>
-    </label>
+      <FormSelect
+        value={value}
+        triggerClassName="inp"
+        aria-label={v('ls_col_source')}
+        onValueChange={onChange}
+        options={[{ value: 'all', label: v('ls_ext_all') }, { value: 'core', label: v('ls_ext_core') }, ...sources.map((id) => ({ value: id, label: id }))]}
+      />
+    </Label>
   );
 }
 

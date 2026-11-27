@@ -4,9 +4,12 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Checkbox } from '@acc/ui/components/checkbox';
 import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
+import { FormSelect } from '@/components/acc/form-select';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { addMemoryAction, memoryBulkAction, purgeMemoryAction, scanGraphAction, type BulkOp } from '@/lib/memory-actions';
@@ -16,7 +19,21 @@ import { useLocale } from '@/lib/prefs';
 import { Ago } from '@/components/pages/monitor/common';
 import { ExportPanel, ImportPanel } from './memory-import';
 import { ReviewPanel } from './memory-review';
-import { MemoryActions, MemoryLink, MemoryText, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner, type MKey } from './memory-parts';
+import {
+  MEMORY_TYPES,
+  MemoryActions,
+  MemoryFields,
+  MemoryLink,
+  MemoryText,
+  RunnerMessage,
+  ScopeCell,
+  StateChips,
+  TypeTag,
+  useMT,
+  useRunner,
+  type MKey,
+  type MemoryType,
+} from './memory-parts';
 import type { RecallLogRow } from '@acc/db';
 
 type Pair = { en: string; vi: string };
@@ -86,7 +103,6 @@ function useT() {
   return (k: TKey) => T[k][lang] ?? T[k].en;
 }
 
-const TYPES = ['decision', 'fix', 'convention', 'lesson', 'fact'] as const;
 const STATUSES = ['active', 'pending', 'archived', 'superseded', 'forgotten'] as const;
 const METHODS = ['user', 'agent', 'auto-rule', 'llm', 'import'] as const;
 const TAB_LABEL: Record<MemoryTab, MKey> = { all: 'tab.all', review: 'tab.review', archive: 'tab.archive', graph: 'tab.graph', recalls: 'tab.recalls' };
@@ -115,17 +131,18 @@ function FilterBar({ data }: { data: MemoryListData }) {
   const active = Object.values(f).some(Boolean);
   const sel = (id: string, label: string, key: string, value: string, any: string, items: [string, string][]) => (
     <>
-      <label className="sr-only" htmlFor={id}>
+      <Label className="sr-only" htmlFor={id}>
         {label}
-      </label>
-      <select id={id} className="inp" value={value} onChange={(e) => set(key, e.target.value || null)}>
-        <option value="">{any}</option>
-        {items.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
+      </Label>
+      <FormSelect
+        id={id}
+        value={value}
+        onValueChange={(v) => set(key, v || null)}
+        allowEmpty
+        emptyLabel={any}
+        aria-label={label}
+        options={items.map(([v, l]) => ({ value: v, label: l }))}
+      />
     </>
   );
   return (
@@ -158,7 +175,7 @@ function FilterBar({ data }: { data: MemoryListData }) {
         'type',
         f.type,
         t('anyType'),
-        TYPES.map((x) => [x, x])
+        MEMORY_TYPES.map((x) => [x, x])
       )}
       {data.tab === 'all' || data.tab === 'archive'
         ? sel(
@@ -188,14 +205,14 @@ function FilterBar({ data }: { data: MemoryListData }) {
             data.tools.map((x) => [x, x])
           )
         : null}
-      <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         {t('since')}
         <Input type="date" value={f.since} onChange={(e) => set('since', e.target.value || null)} />
-      </label>
-      <label className="inline-flex items-center gap-1.5 text-[13px]">
-        <input type="checkbox" checked={f.pinned === '1'} onChange={(e) => set('pinned', e.target.checked ? '1' : null)} />
+      </Label>
+      <Label className="inline-flex items-center gap-1.5 text-[13px]">
+        <Checkbox checked={f.pinned === '1'} onCheckedChange={(checked) => set('pinned', checked === true ? '1' : null)} />
         {t('pinnedOnly')}
-      </label>
+      </Label>
       {active ? (
         <Button render={<Link href={`${pathname}?tab=${data.tab}`} scroll={false} />} nativeButton={false} variant="ghost">
           {t('clear')}
@@ -210,7 +227,7 @@ function AddForm({ data, onDone }: { data: MemoryListData; onDone: () => void })
   const m = useMT();
   const runner = useRunner();
   const [text, setText] = useState('');
-  const [type, setType] = useState<(typeof TYPES)[number]>('fact');
+  const [type, setType] = useState<MemoryType>('fact');
   const [scope, setScope] = useState<'global' | 'repo'>('global');
   const [workspace, setWorkspace] = useState(data.filters.repo);
   const [pending, setPending] = useState(false);
@@ -231,52 +248,39 @@ function AddForm({ data, onDone }: { data: MemoryListData; onDone: () => void })
         );
       }}
     >
-      <label className="block space-y-1 text-xs">
+      <Label className="block space-y-1 text-xs">
         <span className="text-muted-foreground">{t('addText')}</span>
         <Textarea className="h-20" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} required />
         <span className="mono text-muted-foreground">{text.length}/300</span>
-      </label>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="text-xs">
-          <span className="sr-only">type</span>
-          <select className="inp" value={type} onChange={(e) => setType(e.target.value as typeof type)}>
-            {TYPES.map((x) => (
-              <option key={x} value={x}>
-                {m(`type.${x}` as MKey)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs">
-          <span className="sr-only">{t('scope')}</span>
-          <select className="inp" value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}>
-            <option value="global">{t('global')}</option>
-            <option value="repo">{t('thisRepo')}</option>
-          </select>
-        </label>
-        <label className="text-xs">
-          <span className="sr-only">{t('repo')}</span>
-          <select className="inp" value={workspace} onChange={(e) => setWorkspace(e.target.value)} required={scope === 'repo'}>
-            <option value="">—</option>
-            {data.allRepos.map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="inline-flex items-center gap-1.5 text-[13px]">
-          <input type="checkbox" checked={pending} onChange={(e) => setPending(e.target.checked)} />
-          {t('pending')}
-        </label>
-        <Button type="submit" variant="default" disabled={runner.pending || !text.trim() || needRepo}>
-          {t('save')}
-        </Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          {t('cancel')}
-        </Button>
-        <RunnerMessage runner={runner} />
-      </div>
+      </Label>
+      <MemoryFields
+        type={type}
+        onTypeChange={(v) => setType(v as MemoryType)}
+        scope={scope}
+        onScopeChange={setScope}
+        workspace={workspace}
+        onWorkspaceChange={setWorkspace}
+        repos={data.allRepos}
+        scopeGlobalLabel={t('global')}
+        scopeRepoLabel={t('thisRepo')}
+        typeLabels={(x) => m(`type.${x}` as MKey)}
+        repoRequired={scope === 'repo'}
+        trailing={
+          <>
+            <Label className="inline-flex items-center gap-1.5 text-[13px]">
+              <Checkbox checked={pending} onCheckedChange={(checked) => setPending(checked === true)} />
+              {t('pending')}
+            </Label>
+            <Button type="submit" variant="default" disabled={runner.pending || !text.trim() || needRepo}>
+              {t('save')}
+            </Button>
+            <Button type="button" variant="ghost" onClick={onDone}>
+              {t('cancel')}
+            </Button>
+            <RunnerMessage runner={runner} />
+          </>
+        }
+      />
     </form>
   );
 }
@@ -351,7 +355,7 @@ function MemoryTable({ data }: { data: MemoryListData }) {
           <thead>
             <tr>
               <th className="th w-8">
-                <input type="checkbox" aria-label={t('selectAll')} checked={all} onChange={() => setPicked(all ? new Set() : new Set(ids))} />
+                <Checkbox aria-label={t('selectAll')} checked={all} onCheckedChange={() => setPicked(all ? new Set() : new Set(ids))} />
               </th>
               <th className="th">{m('type')}</th>
               <th className="th">{m('text')}</th>
@@ -366,7 +370,7 @@ function MemoryTable({ data }: { data: MemoryListData }) {
             {data.rows.map((row) => (
               <tr key={row.id} className={picked.has(row.id) ? 'bg-accent/40' : undefined}>
                 <td className="td w-8">
-                  <input type="checkbox" aria-label={`${t('select')} ${row.id.slice(0, 8)}`} checked={picked.has(row.id)} onChange={() => toggle(row.id)} />
+                  <Checkbox aria-label={`${t('select')} ${row.id.slice(0, 8)}`} checked={picked.has(row.id)} onCheckedChange={() => toggle(row.id)} />
                 </td>
                 <td className="td">
                   <TypeTag type={row.type} />

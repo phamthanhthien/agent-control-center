@@ -819,11 +819,13 @@ html,
   padding: 0.7rem 0.8rem;
   font-size: 13px;
 }
-.opt:has(input:checked) {
+.opt:has(input:checked),
+.opt:has([data-checked]) {
   border-color: var(--primary);
   background: color-mix(in oklab, var(--primary) 8%, transparent);
 }
-.opt:has(input:focus-visible) {
+.opt:has(input:focus-visible),
+.opt:has([data-checked]:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }

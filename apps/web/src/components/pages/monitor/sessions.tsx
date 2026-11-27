@@ -12,7 +12,9 @@ import { Tip } from '@/components/acc/tip';
 import { Tag } from '@acc/ui/components/tag';
 import { badgeVariants } from '@acc/ui/components/badge';
 import { cn } from '@acc/ui/lib/utils';
+import { FormSelect } from '@/components/acc/form-select';
 import { Confirm, CopyButton } from '@/components/acc/confirm';
+import { Label } from '@acc/ui/components/label';
 import { HintLine, L, useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { useHash } from '@/components/shell';
@@ -192,20 +194,26 @@ export function SessionsView({ data }: { data: SessionsData }) {
   const first = bad[0];
   const tools = useMemo(() => [...new Set([...Object.keys(TOOLS), ...sessions.map((x) => x.tool)])], [sessions]);
 
-  const sel = (id: string, label: string, value: string, key: string, items: [string, string][]) => (
-    <>
-      <label className="sr-only" htmlFor={id}>
-        {label}
-      </label>
-      <select id={id} className="inp" value={value} onChange={(e) => setParam(key, e.target.value === '30' && key === 'range' ? null : e.target.value)}>
-        {items.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
-    </>
-  );
+  const sel = (id: string, label: string, value: string, key: string, items: [string, string][]) => {
+    const empty = items.find(([v]) => v === '');
+    const options = (empty ? items.filter(([v]) => v !== '') : items).map(([v, l]) => ({ value: v, label: l }));
+    return (
+      <>
+        <Label className="sr-only" htmlFor={id}>
+          {label}
+        </Label>
+        <FormSelect
+          id={id}
+          value={value}
+          triggerClassName="inp"
+          allowEmpty={Boolean(empty)}
+          emptyLabel={empty?.[1]}
+          onValueChange={(v) => setParam(key, v === '30' && key === 'range' ? null : v || null)}
+          options={options}
+        />
+      </>
+    );
+  };
 
   return (
     <div data-page="sessions" className="mx-auto max-w-[1440px] space-y-4">

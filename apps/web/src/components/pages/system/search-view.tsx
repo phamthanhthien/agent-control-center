@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
+import { FormSelect } from '@/components/acc/form-select';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
 import { Icon } from '@/components/acc/icon';
 import { useT } from '@/components/acc/i18n';
 import { useRedact } from '@/components/acc/redact';
@@ -26,6 +28,9 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
   const redactText = useRedact();
   const [q, setQ] = useState(initialQ);
   const [kind, setKind] = useState<Kind>('all');
+  const [refineMode, setRefineMode] = useState('any');
+  const [refineScope, setRefineScope] = useState('any');
+  const [refineAdapter, setRefineAdapter] = useState('any');
   const query = q.trim();
   const match = (r: SearchDoc) => `${r.id} ${r.desc}`.toLowerCase().includes(query.toLowerCase());
   const count = (k: Kind) => docs.filter((r) => (k === 'all' || r.kind === k) && match(r)).length;
@@ -77,33 +82,39 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>Refine:</span>
-          <label className="inline-flex items-center gap-1.5">
+          <Label className="inline-flex items-center gap-1.5">
             Mode
-            <select className="inp h-7 text-xs" aria-label="Mode">
-              <option>any</option>
-              <option>always</option>
-              <option>glob</option>
-              <option>auto</option>
-              <option>manual</option>
-            </select>
-          </label>
-          <label className="inline-flex items-center gap-1.5">
+            <FormSelect
+              value={refineMode}
+              size="sm"
+              triggerClassName="inp h-7 text-xs"
+              aria-label="Mode"
+              onValueChange={setRefineMode}
+              options={['any', 'always', 'glob', 'auto', 'manual'].map((x) => ({ value: x, label: x }))}
+            />
+          </Label>
+          <Label className="inline-flex items-center gap-1.5">
             Scope
-            <select className="inp h-7 text-xs" aria-label="Scope">
-              <option>any</option>
-              <option>workspace</option>
-              <option>user</option>
-            </select>
-          </label>
-          <label className="inline-flex items-center gap-1.5">
+            <FormSelect
+              value={refineScope}
+              size="sm"
+              triggerClassName="inp h-7 text-xs"
+              aria-label="Scope"
+              onValueChange={setRefineScope}
+              options={['any', 'workspace', 'user'].map((x) => ({ value: x, label: x }))}
+            />
+          </Label>
+          <Label className="inline-flex items-center gap-1.5">
             Adapter
-            <select className="inp h-7 text-xs" aria-label="Adapter">
-              <option>any</option>
-              <option>Cursor</option>
-              <option>Kiro</option>
-              <option>AGENTS.md</option>
-            </select>
-          </label>
+            <FormSelect
+              value={refineAdapter}
+              size="sm"
+              triggerClassName="inp h-7 text-xs"
+              aria-label="Adapter"
+              onValueChange={setRefineAdapter}
+              options={['any', 'Cursor', 'Kiro', 'AGENTS.md'].map((x) => ({ value: x, label: x }))}
+            />
+          </Label>
           <span className="ml-auto" id="count" aria-live="polite">
             {rows.length} result{rows.length === 1 ? '' : 's'}
           </span>

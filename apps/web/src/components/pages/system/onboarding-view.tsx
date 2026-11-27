@@ -5,7 +5,11 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
+import { FormSelect } from '@/components/acc/form-select';
+import { Checkbox } from '@acc/ui/components/checkbox';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
+import { RadioGroup, RadioGroupItem } from '@acc/ui/components/radio-group';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
@@ -175,45 +179,38 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         <p className="text-xs text-muted-foreground">The folder that holds rules, skills, prompts, agents and MCP config. It is a git repo you own.</p>
       </div>
       <div className="space-y-3 p-4">
-        <div className="grid gap-2 md:grid-cols-2" role="radiogroup" aria-label="Registry source">
-          <label className="opt">
-            <input
-              type="radio"
-              name="reg"
-              checked={regMode === 'existing'}
-              onChange={() => setRegMode('existing')}
-              className="mt-0.5 accent-[var(--primary)]"
-            />
+        <RadioGroup
+          value={regMode}
+          onValueChange={(v) => setRegMode(v as 'existing' | 'template')}
+          className="grid gap-2 md:grid-cols-2"
+          aria-label="Registry source"
+        >
+          <Label className="opt">
+            <RadioGroupItem value="existing" className="mt-0.5" />
             <span>
               <b>Use an existing registry</b>
               <span className="block text-xs text-muted-foreground">
                 Point to a folder that already has <span className="mono">rules/</span>
               </span>
             </span>
-          </label>
-          <label className="opt">
-            <input
-              type="radio"
-              name="reg"
-              checked={regMode === 'template'}
-              onChange={() => setRegMode('template')}
-              className="mt-0.5 accent-[var(--primary)]"
-            />
+          </Label>
+          <Label className="opt">
+            <RadioGroupItem value="template" className="mt-0.5" />
             <span>
               <b>Create from template</b>
               <span className="block text-xs text-muted-foreground">
                 Starter rules, 1 skill, bootstrap. Runs <span className="mono">git init</span>
               </span>
             </span>
-          </label>
-        </div>
-        <label className="block text-xs font-medium">
+          </Label>
+        </RadioGroup>
+        <Label className="block text-xs font-medium">
           Registry path
           <div className="mt-1 flex gap-2">
             <Input className="mono flex-1" value={regPath} onChange={(e) => setRegPath(e.target.value)} aria-describedby="reg-ok" />
             <SoonButton hint="A browser cannot open a folder picker. Type the path.">Browse…</SoonButton>
           </div>
-        </label>
+        </Label>
         <p id="reg-ok" className="flex items-center gap-2 text-xs">
           {data.registry.valid ? (
             <>
@@ -241,13 +238,13 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         <p className="text-xs text-muted-foreground">A workspace is one repo that receives rules. You can add more later.</p>
       </div>
       <div className="space-y-3 p-4">
-        <label className="block text-xs font-medium">
+        <Label className="block text-xs font-medium">
           Repo path
           <div className="mt-1 flex gap-2">
             <Input className="mono flex-1" value={wsPath} onChange={(e) => setWsPath(e.target.value)} placeholder="~/work/my-repo" />
             <SoonButton hint="A browser cannot open a folder picker. Type the path.">Browse…</SoonButton>
           </div>
-        </label>
+        </Label>
         <div className="rounded-md border p-3 text-[13px]">
           <p className="lbl mb-2">Detected</p>
           <div className="flex flex-wrap gap-1.5">
@@ -262,27 +259,42 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
           </p>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
-          <label className="block text-xs font-medium">
+          <Label className="block text-xs font-medium">
             Profile
-            <select className="inp mt-1 w-full" value={profile} onChange={(e) => setProfile(e.target.value)}>
-              {data.profiles.length ? data.profiles.map((p) => <option key={p}>{p}</option>) : <option value="">—</option>}
-            </select>
-          </label>
-          <label className="block text-xs font-medium">
+            <FormSelect
+              value={profile}
+              triggerClassName="inp mt-1 w-full"
+              allowEmpty={!data.profiles.length}
+              emptyLabel="—"
+              onValueChange={setProfile}
+              options={data.profiles.map((p) => ({ value: p, label: p }))}
+            />
+          </Label>
+          <Label className="block text-xs font-medium">
             Delivery
-            <select className="inp mt-1 w-full" value={delivery} onChange={(e) => setDelivery(e.target.value)}>
-              <option>local</option>
-              <option>commit</option>
-            </select>
-          </label>
-          <label className="block text-xs font-medium">
+            <FormSelect
+              value={delivery}
+              triggerClassName="inp mt-1 w-full"
+              onValueChange={setDelivery}
+              options={[
+                { value: 'local', label: 'local' },
+                { value: 'commit', label: 'commit' },
+              ]}
+            />
+          </Label>
+          <Label className="block text-xs font-medium">
             Content mode
-            <select className="inp mt-1 w-full" value={content} onChange={(e) => setContent(e.target.value)}>
-              <option>hybrid</option>
-              <option>files</option>
-              {content === 'mcp-only' ? <option>mcp-only</option> : null}
-            </select>
-          </label>
+            <FormSelect
+              value={content}
+              triggerClassName="inp mt-1 w-full"
+              onValueChange={setContent}
+              options={[
+                { value: 'hybrid', label: 'hybrid' },
+                { value: 'files', label: 'files' },
+                ...(content === 'mcp-only' ? [{ value: 'mcp-only', label: 'mcp-only' }] : []),
+              ]}
+            />
+          </Label>
         </div>
       </div>
     </>,
@@ -300,13 +312,8 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
       </div>
       <div className="grid gap-2 p-4 md:grid-cols-2">
         {TARGETS.map((t) => (
-          <label key={t.id} className="opt">
-            <input
-              type="checkbox"
-              checked={targets[t.id] ?? false}
-              onChange={(e) => setTargets({ ...targets, [t.id]: e.target.checked })}
-              className="mt-0.5 size-4 accent-[var(--primary)]"
-            />
+          <Label key={t.id} className="opt">
+            <Checkbox checked={targets[t.id] ?? false} onCheckedChange={(next) => setTargets({ ...targets, [t.id]: next === true })} className="mt-0.5" />
             <span className="flex-1">
               <b>{t.label}</b>
               {t.tool ? (
@@ -317,7 +324,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
               ) : null}
               <span className={`${t.pathMono ? 'mono' : ''} block text-xs text-muted-foreground`}>{t.path}</span>
             </span>
-          </label>
+          </Label>
         ))}
       </div>
     </>,
@@ -340,10 +347,10 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         <dd>{chosen.map((t) => t.label).join(', ') || '—'}</dd>
       </dl>
       <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-4 py-3">
-        <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" checked={dry} onChange={(e) => setDry(e.target.checked)} className="size-4 accent-[var(--primary)]" />
+        <Label className="flex items-center gap-2 text-[13px]">
+          <Checkbox checked={dry} onCheckedChange={(next) => setDry(next === true)} />
           Run a dry-run sync first
-        </label>
+        </Label>
         <span className="ml-auto"></span>
         {result && !result.ok ? (
           <span role="status" className="text-xs text-error">

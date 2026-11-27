@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { FormSelect } from '@/components/acc/form-select';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
 import { Icon } from '@/components/acc/icon';
 import { SoonButton } from '@/components/acc/soon-button';
 import { StatusBadge } from '@/components/acc/status-badge';
@@ -153,9 +155,9 @@ function ReposPanel({ data }: { data: MonitorData }) {
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5">
-        <label className="sr-only" htmlFor="q">
+        <Label className="sr-only" htmlFor="q">
           {m('ws.search')}
-        </label>
+        </Label>
         <Input
           id="q"
           type="search"
@@ -179,26 +181,31 @@ function ReposPanel({ data }: { data: MonitorData }) {
             </Button>
           ))}
         </div>
-        <label className="sr-only" htmlFor="fad">
+        <Label className="sr-only" htmlFor="fad">
           {m('ws.adapter')}
-        </label>
-        <select id="fad" className="fld" value={ad} onChange={(e) => setAd(e.target.value)}>
-          <option value="all">{m('ws.ad.all')}</option>
-          {ADAPTERS.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
+        </Label>
+        <FormSelect
+          id="fad"
+          value={ad}
+          triggerClassName="fld"
+          onValueChange={setAd}
+          options={[{ value: 'all', label: m('ws.ad.all') }, ...ADAPTERS.map((a) => ({ value: a.id, label: a.name }))]}
+        />
         <span className="ml-auto"></span>
-        <label className="text-xs text-muted-foreground" htmlFor="sort">
+        <Label className="text-xs text-muted-foreground" htmlFor="sort">
           {m('ws.sort')}
-        </label>
-        <select id="sort" className="fld" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-          <option value="drift">{m('ws.sort.drift')}</option>
-          <option value="name">{m('ws.sort.name')}</option>
-          <option value="sync">{m('ws.sort.sync')}</option>
-        </select>
+        </Label>
+        <FormSelect
+          id="sort"
+          value={sort}
+          triggerClassName="fld"
+          onValueChange={(v) => setSort(v as typeof sort)}
+          options={[
+            { value: 'drift', label: m('ws.sort.drift') },
+            { value: 'name', label: m('ws.sort.name') },
+            { value: 'sync', label: m('ws.sort.sync') },
+          ]}
+        />
       </div>
       <div className={`overflow-x-auto ${list.length ? '' : 'hidden'}`}>
         <table className="w-full border-collapse">

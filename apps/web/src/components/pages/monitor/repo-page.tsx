@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { FormSelect } from '@/components/acc/form-select';
 import { Button } from '@acc/ui/components/button';
+import { Label } from '@acc/ui/components/label';
 import { Confirm } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
@@ -52,21 +54,16 @@ export function RepoPage({ data }: { data: RepoPageData }) {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
-            <label className="sr-only" htmlFor="repo-switcher">
+            <Label className="sr-only" htmlFor="repo-switcher">
               {v('ws_switcher')}
-            </label>
-            <select
+            </Label>
+            <FormSelect
               id="repo-switcher"
-              className="mono -ml-1 max-w-full rounded-md bg-transparent px-1 text-xl font-semibold hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               value={repo.id}
-              onChange={(e) => router.push(`/workspaces/${encodeURIComponent(e.target.value)}?tab=${tab}`)}
-            >
-              {data.repoIds.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
+              triggerClassName="mono -ml-1 max-w-full h-auto border-0 bg-transparent px-1 text-xl font-semibold shadow-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              onValueChange={(id) => router.push(`/workspaces/${encodeURIComponent(id)}?tab=${tab}`)}
+              options={data.repoIds.map((id) => ({ value: id, label: id }))}
+            />
             <StatusChip status={repo.status} drift={repo.drift} />
           </div>
           <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] text-muted-foreground">
