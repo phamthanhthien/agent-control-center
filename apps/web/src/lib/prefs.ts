@@ -3,13 +3,16 @@
 import { useSyncExternalStore } from 'react';
 import type { Locale } from '@/lib/i18n';
 
-/** Preferences from shell.js: acc-theme (system|light|dark), acc-lang (en|vi), acc-density (default|compact), acc-redact (0|1), acc-telemetry (0|1). */
+/** Preferences from shell.js: acc-theme (system|light|dark), acc-lang (en|vi), acc-density (default|compact), acc-redact (0|1), acc-telemetry (0|1), plus acc-tl-follow and acc-tl-auto (0|1) for the session timeline. */
 export type Prefs = {
   theme: string;
   locale: Locale;
   redact: boolean;
   density: string;
   telemetry: boolean;
+  /** Session timeline viewer: keep the panel pinned to the newest event, and scroll to new events once. */
+  tlFollow: boolean;
+  tlAuto: boolean;
 };
 
 export const PREF_DEFAULTS: Prefs = {
@@ -18,6 +21,8 @@ export const PREF_DEFAULTS: Prefs = {
   redact: false,
   density: 'default',
   telemetry: true,
+  tlFollow: true,
+  tlAuto: false,
 };
 
 const listeners = new Set<() => void>();
@@ -44,6 +49,8 @@ function readPrefs(): Prefs {
       redact: localStorage.getItem('acc-redact') === '1',
       density: localStorage.getItem('acc-density') ?? PREF_DEFAULTS.density,
       telemetry: (localStorage.getItem('acc-telemetry') ?? '1') === '1',
+      tlFollow: (localStorage.getItem('acc-tl-follow') ?? '1') === '1',
+      tlAuto: localStorage.getItem('acc-tl-auto') === '1',
     };
   } catch {
     return PREF_DEFAULTS;
@@ -51,7 +58,15 @@ function readPrefs(): Prefs {
 }
 
 function same(a: Prefs, b: Prefs) {
-  return a.theme === b.theme && a.locale === b.locale && a.redact === b.redact && a.density === b.density && a.telemetry === b.telemetry;
+  return (
+    a.theme === b.theme &&
+    a.locale === b.locale &&
+    a.redact === b.redact &&
+    a.density === b.density &&
+    a.telemetry === b.telemetry &&
+    a.tlFollow === b.tlFollow &&
+    a.tlAuto === b.tlAuto
+  );
 }
 
 function getSnapshot(): Prefs {
@@ -85,6 +100,8 @@ export function usePrefs() {
     localStorage.setItem('acc-redact', next.redact ? '1' : '0');
     localStorage.setItem('acc-density', next.density);
     localStorage.setItem('acc-telemetry', next.telemetry ? '1' : '0');
+    localStorage.setItem('acc-tl-follow', next.tlFollow ? '1' : '0');
+    localStorage.setItem('acc-tl-auto', next.tlAuto ? '1' : '0');
     applyToDocument(next);
     snapshot = next;
     emit();

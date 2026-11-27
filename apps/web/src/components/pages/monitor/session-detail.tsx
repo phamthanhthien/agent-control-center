@@ -11,6 +11,7 @@ import { R } from '@/components/acc/redact';
 import { S } from '@/lib/dict/sessions';
 import type { SessionDetailData, TimelineEvent, TimelineKind } from '@/lib/sessions';
 import { CallContent, TurnReply, TurnTexts, eventText, turnText } from './session-content';
+import { TimelineViewer } from './session-timeline';
 import { Clock, RulesChip, StatusChip, fmtDur, toolInfo, useS } from './sessions-common';
 
 const ICON: Record<TimelineKind, IconName> = { tool: 'wrench', mcp: 'plug', file: 'pencil', shell: 'term', sub: 'bot', compact: 'layers' };
@@ -381,25 +382,27 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
           />
           {q && turns.length === 0 ? <p className="text-xs text-muted-foreground">{s('c.nomatch')}</p> : null}
           {data.fileEventsOnly ? <L t={S['d.nocall']!} as="p" className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" /> : null}
-          {turns.map(({ t, i, events }) => (
-            <details key={`${t.start}-${i}`} className="rounded-lg border" open={q ? true : i === 0 || nTurns < 3 || i === nTurns - 1}>
-              <summary className="flex cursor-pointer list-none items-center gap-2 bg-muted/40 px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                <Icon n="chev" className="size-4 transition-transform [details[open]>summary_&]:rotate-90" />
-                <b className="text-[13px]">{s('d.turn', { n: i + 1 })}</b>
-                <span className="mono text-xs text-muted-foreground">
-                  <Clock iso={t.start} seconds /> – {t.end ? <Clock iso={t.end} seconds /> : '…'}
-                </span>
-                <span className="ml-auto text-xs text-muted-foreground">{s('d.events', { n: t.events.length })}</span>
-              </summary>
-              <div className="space-y-2 p-3">
-                <TurnTexts turn={t} />
-                {events.map((e) => (
-                  <Row key={e.seq} e={e} />
-                ))}
-                <TurnReply turn={t} />
-              </div>
-            </details>
-          ))}
+          <TimelineViewer total={turns.reduce((n, x) => n + x.t.events.length, 0)} ended={!running && data.status !== 'idle'}>
+            {turns.map(({ t, i, events }) => (
+              <details key={`${t.start}-${i}`} className="rounded-lg border" open={q ? true : i === 0 || nTurns < 3 || i === nTurns - 1}>
+                <summary className="flex cursor-pointer list-none items-center gap-2 bg-muted/40 px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                  <Icon n="chev" className="size-4 transition-transform [details[open]>summary_&]:rotate-90" />
+                  <b className="text-[13px]">{s('d.turn', { n: i + 1 })}</b>
+                  <span className="mono text-xs text-muted-foreground">
+                    <Clock iso={t.start} seconds /> – {t.end ? <Clock iso={t.end} seconds /> : '…'}
+                  </span>
+                  <span className="ml-auto text-xs text-muted-foreground">{s('d.events', { n: t.events.length })}</span>
+                </summary>
+                <div className="space-y-2 p-3">
+                  <TurnTexts turn={t} />
+                  {events.map((e) => (
+                    <Row key={e.seq} e={e} />
+                  ))}
+                  <TurnReply turn={t} />
+                </div>
+              </details>
+            ))}
+          </TimelineViewer>
         </div>
       </section>
 
