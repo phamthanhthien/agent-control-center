@@ -1,0 +1,55 @@
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
+import path from 'node:path';
+
+/** Only one extraction process runs at a time (spec §4.3). The lock is a file; a crashed run leaves one that expires. */
+export const EXTRACT_LOCK = 'memory-extract.run';
+export const LOCK_STALE_MS = 15 * 60_000;
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+function lockHeld(file: string, now: number): boolean {
+  try {
+    const age = now - statSync(file).mtimeMs;
+    if (age >= LOCK_STALE_MS) return false;
+    const pid = Number(readFileSync(file, 'utf8').split('\n')[0]);
+    return Number.isFinite(pid) && pid > 0 ? alive(pid) : true;
+  } catch {
+    return false;
+  }
+}
+
+/** Run `fn` when no other extraction is running; otherwise return `null` without waiting. */
+export function withExtractLock<T>(accHome: string, fn: () => T, now: number = Date.now()): T | null {
+  const file = path.join(accHome, EXTRACT_LOCK);
+  mkdirSync(accHome, { recursive: true });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const fd = openSync(file, 'wx');
+      writeSync(fd, `${process.pid}\n${new Date(now).toISOString()}\n`);
+      closeSync(fd);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return null;
+      if (lockHeld(file, now)) return null;
+      rmSync(file, { force: true });
+      if (attempt === 1) return null;
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    rmSync(file, { force: true });
+  }
+}
+
+/** True while an extraction process holds the lock. */
+export function extractRunning(accHome: string, now: number = Date.now()): boolean {
+  return lockHeld(path.join(accHome, EXTRACT_LOCK), now);
+}

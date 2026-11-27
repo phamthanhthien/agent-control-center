@@ -6,4 +6,5 @@ export * from './export.js';
 export * from './import.js';
 export * from './graph.js';
 export * from './settings.js';
+export * from './extract/index.js';
 export { MEMORY_DDL, assertFts5, FTS5_ERROR } from './ddl.js';
