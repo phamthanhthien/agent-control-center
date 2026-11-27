@@ -187,3 +187,113 @@ export function readGraph(db: AccDatabase, workspace?: string): GraphView {
   );
   return { entities, edges };
 }
+
+export interface GraphNode {
+  id: string;
+  /** `repo`, `package`, `module`, `lib` for scanned entities; `memory` for a stored memory. */
+  kind: string;
+  label: string;
+  /** Repo the node belongs to (for a memory: the repo it came from, null for none). */
+  workspace: string | null;
+  /** Entities: how many memories name them. Memories: how many entities they name. */
+  memories: number;
+  memory?: { id: string; type: string; status: string; count: number; scope: string };
+}
+
+export interface GraphLinkView {
+  src: string;
+  dst: string;
+  /** `contains`, `uses`, `depends_on`, `shares_lib`, `shares_package` or `mentions` (memory to entity). */
+  kind: string;
+}
+
+export interface GraphMap {
+  nodes: GraphNode[];
+  links: GraphLinkView[];
+  /** Nodes left out to keep the picture readable. */
+  omitted: number;
+}
+
+export const GRAPH_NODE_CAP = 600;
+const GRAPH_MEMORY_CAP = 200;
+
+/**
+ * The graph the dashboard draws: repos, packages, modules, libs, the memories that name them, and the edges between them.
+ * With `workspace` it shows that repo and whatever it shares with other repos. When there are more than `GRAPH_NODE_CAP`
+ * nodes the ones with no memory and no cross-repo edge go first.
+ */
+export function readGraphMap(db: AccDatabase, options: { workspace?: string; cap?: number } = {}): GraphMap {
+  const cap = options.cap ?? GRAPH_NODE_CAP;
+  const sqlite = db.$sqlite;
+  const entities = sqlite
+    .prepare(
+      `SELECT e.id, e.kind, e.name, e.workspace, (SELECT COUNT(*) FROM memory_entity_links l JOIN memories m ON m.id = l.memory_id
+          WHERE l.entity_id = e.id AND m.status IN ('active', 'pending')) AS memories FROM memory_entities e`
+    )
+    .all() as { id: string; kind: string; name: string; workspace: string; memories: number }[];
+  const allEdges = sqlite.prepare('SELECT src, dst, kind FROM memory_edges').all() as unknown as GraphLinkView[];
+  const byId = new Map(entities.map((entity) => [entity.id, entity]));
+  const keep = new Set<string>();
+  if (options.workspace) {
+    for (const entity of entities) if (entity.workspace === options.workspace) keep.add(entity.id);
+    for (const edge of allEdges) {
+      if (!edge.kind.startsWith('shares_')) continue;
+      if (keep.has(edge.src) && byId.has(edge.dst)) keep.add(edge.dst);
+      if (keep.has(edge.dst) && byId.has(edge.src)) keep.add(edge.src);
+    }
+  } else for (const entity of entities) keep.add(entity.id);
+
+  const shared = new Set<string>();
+  for (const edge of allEdges) {
+    if (!edge.kind.startsWith('shares_')) continue;
+    shared.add(edge.src);
+    shared.add(edge.dst);
+  }
+  let chosen = entities.filter((entity) => keep.has(entity.id));
+  let omitted = 0;
+  if (chosen.length > cap) {
+    const rank = (entity: (typeof chosen)[number]): number =>
+      entity.kind === 'repo' ? 0 : entity.memories > 0 ? 1 : shared.has(entity.id) ? 2 : entity.kind === 'package' ? 3 : 4;
+    chosen = [...chosen].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id)).slice(0, cap);
+    omitted = keep.size - chosen.length;
+  }
+  const ids = new Set(chosen.map((entity) => entity.id));
+  const nodes: GraphNode[] = chosen.map((entity) => ({
+    id: entity.id,
+    kind: entity.kind,
+    label: entity.name,
+    workspace: entity.workspace,
+    memories: Number(entity.memories),
+  }));
+  const links: GraphLinkView[] = allEdges.filter((edge) => ids.has(edge.src) && ids.has(edge.dst));
+
+  const linked = sqlite
+    .prepare(
+      `SELECT m.id, m.text, m.type, m.status, m.count, m.scope, m.origin_workspace AS workspace, l.entity_id AS entityId FROM memory_entity_links l
+         JOIN memories m ON m.id = l.memory_id WHERE m.status IN ('active', 'pending') ORDER BY m.pinned DESC, m.count DESC, m.updated_at DESC`
+    )
+    .all() as { id: string; text: string; type: string; status: string; count: number; scope: string; workspace: string | null; entityId: string }[];
+  const memoryNodes = new Map<string, GraphNode>();
+  for (const row of linked) {
+    if (!ids.has(row.entityId)) continue;
+    let node = memoryNodes.get(row.id);
+    if (!node) {
+      if (memoryNodes.size >= GRAPH_MEMORY_CAP) {
+        omitted += 1;
+        continue;
+      }
+      node = {
+        id: `memory:${row.id}`,
+        kind: 'memory',
+        label: row.text.length > 140 ? `${row.text.slice(0, 139)}…` : row.text,
+        workspace: row.workspace,
+        memories: 0,
+        memory: { id: row.id, type: row.type, status: row.status, count: row.count, scope: row.scope },
+      };
+      memoryNodes.set(row.id, node);
+    }
+    node.memories += 1;
+    links.push({ src: node.id, dst: row.entityId, kind: 'mentions' });
+  }
+  return { nodes: [...nodes, ...memoryNodes.values()], links, omitted };
+}

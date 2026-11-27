@@ -126,6 +126,15 @@ CREATE TABLE IF NOT EXISTS memory_conflicts (
   UNIQUE (new_id, old_id)
 );
 CREATE INDEX IF NOT EXISTS memory_conflicts_status ON memory_conflicts (status, created_at);
+CREATE TABLE IF NOT EXISTS memory_promotions (
+  memory_id text PRIMARY KEY NOT NULL,
+  status text NOT NULL CHECK (status IN ('promoted', 'dismissed')),
+  kind text CHECK (kind IS NULL OR kind IN ('rule', 'skill')),
+  artifact_id text,
+  artifact_path text,
+  sessions integer,
+  created_at text NOT NULL
+);
 CREATE TABLE IF NOT EXISTS memory_settings (
   workspace_id text PRIMARY KEY NOT NULL,
   enabled text CHECK (enabled IS NULL OR enabled IN ('on', 'off')),

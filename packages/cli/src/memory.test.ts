@@ -244,3 +244,90 @@ describe('acc memory extract', () => {
     }
   });
 });
+
+describe('acc memory promote, unassigned and doctor', () => {
+  function seenIn(prefix: string, count: number): void {
+    const db = openDatabase(path.join(root, 'acc-home', 'acc.db'));
+    const memoryId = (db.$sqlite.prepare("SELECT id FROM memories WHERE id LIKE ? || '%'").get(prefix) as { id: string }).id;
+    for (let index = 0; index < count; index += 1) {
+      db.$sqlite
+        .prepare(
+          "INSERT INTO agent_sessions (id, target_id, native_id, workspace_id, machine_id, started_at, last_event_at, status, turns) VALUES (?, 'kiro', ?, 'eshop', 'm', '2026-11-27T00:00:00Z', '2026-11-27T00:30:00Z', 'ended', 4)"
+        )
+        .run(`${memoryId}-${index}`, `${memoryId}-${index}`);
+      db.$sqlite
+        .prepare("INSERT INTO memory_recalls (memory_id, session_id, path, created_at) VALUES (?, ?, 'mcp-search', '2026-11-27T00:10:00Z')")
+        .run(memoryId, `${memoryId}-${index}`);
+    }
+    closeDatabase(db);
+  }
+
+  it('suggests a memory seen in 3 sessions, writes a switched-off rule draft linked to it, and never twice', async () => {
+    writeFileSync(path.join(root, 'acc.config.yaml'), 'version: 1\n');
+    expect(await run(['promote'])).toMatch(/^nothing to promote/);
+    await run(['add', 'Always run pnpm lint before a commit', '--type', 'convention']);
+    const id = idOf(await run(['list']));
+    seenIn(id, 3);
+    expect(await run(['promote'])).toMatch(/convention[\s\S]*seen in 3 sessions · suggest: rule/);
+    const out = await run(['promote', id, '--rule'], root);
+    expect(out).toContain('registry/rules/base/run-pnpm-lint-before-commit.md');
+    const file = path.join(root, 'registry', 'rules', 'base', 'run-pnpm-lint-before-commit.md');
+    const text = readFileSync(file, 'utf8');
+    expect(text).toContain('enabled: false');
+    expect(text).toContain('activation: manual');
+    expect(text).toContain(`Promoted from memory ${id}`.slice(0, 20));
+    expect(await run(['list'])).toBe('no memories');
+    expect(await run(['list', '--status', 'archived'])).toContain('Always run pnpm lint');
+    expect(await run(['promote'])).toMatch(/^nothing to promote/);
+    await expect(run(['promote', id, '--skill'], root)).rejects.toThrow(/already promoted/);
+  });
+
+  it('writes a skill draft for a lesson and can dismiss a suggestion', async () => {
+    writeFileSync(path.join(root, 'acc.config.yaml'), 'version: 1\n');
+    await run(['add', 'Clear the .next folder when the build keeps a deleted page', '--type', 'lesson']);
+    await run(['add', 'Prefer small pull requests', '--type', 'convention']);
+    const list = await run(['list']);
+    const lesson = /^(\w{12})\s+lesson/m.exec(list)![1]!;
+    const convention = /^(\w{12})\s+convention/m.exec(list)![1]!;
+    seenIn(lesson, 3);
+    seenIn(convention, 3);
+    await expect(run(['promote', lesson], root)).rejects.toThrow(/--rule or --skill/);
+    const written = await run(['promote', lesson, '--skill'], root);
+    const skillPath = /wrote (registry\/skills\/\S+)/.exec(written)![1]!;
+    expect(skillPath).toMatch(/^registry\/skills\/clear-next-folder-when-build/);
+    const skill = readFileSync(path.join(root, skillPath), 'utf8');
+    expect(skill).toContain('invocation: manual');
+    expect(skill).toContain('enabled: false');
+    expect(await run(['promote', convention, '--dismiss'])).toContain('will not be suggested');
+    expect(await run(['promote'])).toMatch(/^nothing to promote/);
+    expect(await run(['list'])).toContain('Prefer small pull requests');
+  });
+
+  it('lists unassigned folders and registers one', async () => {
+    const folder = path.join(root, 'family-expense');
+    mkdirSync(path.join(folder, '.git'), { recursive: true });
+    const db = openDatabase(path.join(root, 'acc-home', 'acc.db'));
+    for (const id of ['U1', 'U2'])
+      db.$sqlite
+        .prepare(
+          "INSERT INTO agent_sessions (id, target_id, native_id, workspace_id, machine_id, started_at, last_event_at, status, turns, source, origin_path, imported_at) VALUES (?, 'cursor', ?, 'unassigned', 'm', '2026-11-27T00:00:00Z', '2026-11-27T00:30:00Z', 'ended', 5, 'import', ?, '2026-11-27T01:00:00Z')"
+        )
+        .run(id, id, folder);
+    closeDatabase(db);
+    expect(await run(['unassigned'])).toMatch(/^\s+2\s+.*family-expense$/);
+    expect(await run(['unassigned', 'register', folder])).toContain('registered family-expense');
+    expect(await run(['unassigned'])).toBe('no unassigned sessions');
+    expect(await run(['doctor'])).toContain('repos: 2/2 with memory on');
+  });
+
+  it('prints a doctor summary and the same as JSON', async () => {
+    await run(['add', 'Use TanStack Query for client state', '--type', 'decision']);
+    const text = await run(['doctor']);
+    expect(text).toMatch(/memories: 1 active/);
+    expect(text).toMatch(/LLM today: kiro 0\/20, cursor 0\/20/);
+    expect(text).toContain('last ok never');
+    const report = JSON.parse(await run(['doctor', '--json']));
+    expect(report.counts.active).toBe(1);
+    expect(report.queue).toHaveProperty('unassignedSessions', 0);
+  });
+});

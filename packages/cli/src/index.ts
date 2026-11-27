@@ -70,6 +70,7 @@ export { listTargets, setTargetEnabled, type TargetState } from './targets.js';
 export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatus } from './speckit.js';
 export { formatScan, rulesScan, workspacePath, type ScanResult } from './rulesScan.js';
 export { lintAll } from './commands.js';
+export { draftId, promoteMemory, type PromoteResult } from './memoryPromote.js';
 export { installHooks, planInstall, uninstallHooks, hooksStatus, selectWorkspaces, listWorkspaces, type WorkspaceRef } from './hooks.js';
 export { ingestNow, pruneNow, lockedPredicate } from './sessions.js';
 export { contentStatus, purgeNow, refreshContentRoots, setWorkspaceContent, type ContentStatusRow } from './content.js';
@@ -131,7 +132,7 @@ Usage:
   acc handoff show|copy|list|write|clear|status [--workspace <id>] [--branch <name>]
   acc handoff on|off|inject on|inject off [--workspace <id> | --all]
   acc handoff agent on|off|status
-  acc memory list|search|show|add|edit|approve|pin|forget|merge|import|export|on|off|graph|profile|status ...   (acc memory help)
+  acc memory list|search|show|add|edit|approve|pin|forget|merge|import|export|on|off|graph|profile|promote|unassigned|doctor|status ...   (acc memory help)
   acc telemetry on|off
   acc content on|off [--workspace <id>]
   acc content status [--json]

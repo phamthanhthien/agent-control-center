@@ -15,7 +15,12 @@ import {
   exportMarkdown,
   forgetMemory,
   getMemoryDetail,
+  dismissPromotion,
   getProjectProfile,
+  listPromotionSuggestions,
+  listUnassignedFolders,
+  memoryDoctor,
+  registerUnassignedFolder,
   listMemories,
   listMemorySettings,
   listVersions,
@@ -48,6 +53,7 @@ import { flagValues, parseArgs, type ParsedArgs } from './args.js';
 import { accHome } from './engine.js';
 import { selectWorkspaces } from './hooks.js';
 import { extractCommand } from './memoryExtract.js';
+import { promoteMemory } from './memoryPromote.js';
 
 /*
  * `acc memory` (docs/spec-memory.md §8.7). Everything is local: the memories live in ~/.acc/acc.db.
@@ -75,13 +81,19 @@ export const MEMORY_USAGE = `Usage:
   acc memory llm kiro|cursor|off [--repo <id> | --all]
   acc memory graph scan [--repo <id>]  |  acc memory graph show [--repo <id>]
   acc memory profile show|set "<text>"|clear [--repo <id>]
+  acc memory promote [--repo <id>]                         memories seen in 3+ sessions that could be a rule or a skill
+  acc memory promote <id> --rule|--skill [--id <draft-id>]   write a switched-off draft in registry/ and link it to the memory
+  acc memory promote <id> --dismiss                          stop suggesting it
+  acc memory unassigned [--json]                             folders of imported sessions that belong to no registered repo
+  acc memory unassigned register <folder>                    register that repo and give it those sessions (extraction picks them up)
+  acc memory doctor [--json]                                 counts, queue, today's LLM calls, last runs
   acc memory status  |  acc memory purge
   acc memory extract [--session <id>] [--no-llm] [--llm-cap kiro=n,cursor=n]    read the sessions that are due now
   acc memory extract --backfill [--days 30] [--no-llm] [--llm-cap cursor=5]      sessions of the last days, newest first
   acc memory runs [--limit n] [--json]  |  acc memory maintain                  extraction log; fading, stale, purge
 Import shows a preview and writes nothing until you add --yes.`;
 
-const VALUE_FLAGS = ['repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace', 'session', 'days', 'llm-cap'];
+const VALUE_FLAGS = ['id', 'repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace', 'session', 'days', 'llm-cap'];
 
 function withDb<T>(fn: (db: AccDatabase) => T): T {
   const db = openDatabase(path.join(accHome(), 'acc.db'));
@@ -233,6 +245,8 @@ const CHANGES_BLOCK = new Set([
   'purge',
   'maintain',
   'extract',
+  'promote',
+  'unassigned',
 ]);
 
 /** `acc memory …`. Throws on bad input; the caller prints the message. */
@@ -496,6 +510,69 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
         `${counts.active} active, ${counts.pending} pending, ${counts.archived} archived, ${counts.forgotten} forgotten, ${counts.review} to review, ${listOpenConflicts(db).length} pairs to compare`,
         ...rows,
       ].join('\n');
+    });
+  }
+
+  if (sub === 'promote') {
+    if (!id) {
+      const workspace = await repoOf(parsed, cwd);
+      return run((db) => {
+        const found = listPromotionSuggestions(db, { workspace: workspace ?? undefined });
+        if (json) return JSON.stringify(found, null, 2);
+        if (!found.length) return 'nothing to promote: no convention, decision or lesson was seen in 3 sessions yet';
+        return found.map((item) => `${line(item.memory)}\n    seen in ${item.sessions} sessions · suggest: ${item.suggested}`).join('\n');
+      });
+    }
+    if (parsed.flags.dismiss === true) {
+      run((db) => dismissPromotion(db, id));
+      return `${short(id)} will not be suggested again`;
+    }
+    const kind = parsed.flags.skill === true ? 'skill' : parsed.flags.rule === true ? 'rule' : null;
+    if (!kind) throw new Error('Choose --rule or --skill (or --dismiss).');
+    const result = run((db) => promoteMemory(db, id, kind, { start: cwd, id: one(parsed, 'id') }));
+    return `wrote ${result.path} (switched off, review it, then turn it on). The memory is archived and linked to it.`;
+  }
+
+  if (sub === 'unassigned') {
+    if (id === 'register') {
+      const folder = parsed.positional[2];
+      if (!folder) return MEMORY_USAGE;
+      const result = run((db) => registerUnassignedFolder(db, path.resolve(cwd, folder)));
+      return `${result.created ? 'registered' : 'already registered'} ${result.workspace} (${result.path}): ${result.assigned} sessions assigned, ${result.queued} queued for extraction. Run \`acc memory extract\` to read them now.`;
+    }
+    return run((db) => {
+      const folders = listUnassignedFolders(db);
+      if (json) return JSON.stringify(folders, null, 2);
+      if (!folders.length) return 'no unassigned sessions';
+      return folders
+        .map(
+          (item) =>
+            `${String(item.sessions).padStart(4)}  ${item.folder ?? '(no folder)'}${item.exists ? (item.root && item.root !== item.folder ? `  [repo root ${item.root}]` : '') : '  [folder not on this machine]'}`
+        )
+        .join('\n');
+    });
+  }
+
+  if (sub === 'doctor') {
+    return run((db) => {
+      const report = memoryDoctor(db);
+      if (json) return JSON.stringify(report, null, 2);
+      const c = report.counts;
+      const q = report.queue;
+      const lines = [
+        `memories: ${c.active} active, ${c.pending} unconfirmed, ${c.archived} archived, ${c.superseded} superseded, ${c.forgotten} forgotten`,
+        `repos: ${report.repos.memoryOn}/${report.repos.total} with memory on, ${report.repos.injectOn} with inject on`,
+        `queue: ${q.due} sessions due for extraction (${q.dueLlm} with an LLM pass), ${q.review} to review, ${q.pairs} pairs to compare, ${q.promotions} to promote, ${q.proposedDeletes} deletes proposed`,
+        `unassigned: ${q.unassignedSessions} sessions in ${q.unassignedFolders} folders (acc memory unassigned)`,
+        `LLM today: ${report.llm.map((item) => `${item.provider} ${item.used}/${item.limit}`).join(', ')}`,
+        `graph: ${report.graph.entities} entities, ${report.graph.edges} edges, ${report.graph.profiles} profiles, ${report.graph.links} memory links`,
+        `runs: ${report.runs.total} logged, last ok ${report.runs.lastOkAt ?? 'never'}, ${report.runs.errors24h} errors in 24 h`,
+      ];
+      for (const item of report.runs.last)
+        lines.push(
+          `  ${item.createdAt.slice(0, 19)}  ${item.method.padEnd(5)} ${item.status.padEnd(7)} ${item.workspaceId ?? '-'}${item.items === null ? '' : `  ${item.items} items`}${item.error ? `  ${clip(item.error, 60)}` : ''}`
+        );
+      return lines.join('\n');
     });
   }
 

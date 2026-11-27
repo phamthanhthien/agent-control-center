@@ -20,6 +20,7 @@ import {
   type Runner,
 } from './llm.js';
 import { detectExplicit, detectFixes, factsFromProfile, type Candidate } from './rules.js';
+import { UNASSIGNED_WORKSPACE } from '../../import/write.js';
 import { extractCursor, getSessionInfo, loadSlice, type SessionInfo, type SessionSlice } from './slice.js';
 
 /*
@@ -509,6 +510,7 @@ export function extractSession(db: AccDatabase, sessionId: string, ctx: ExtractC
   if (!session) return { sessionId, workspaceId: '', skipped: 'no such session', rule: null, llm: null };
   const base = { sessionId, workspaceId: session.workspaceId };
   if (session.turns < MIN_TURNS) return { ...base, skipped: `fewer than ${MIN_TURNS} turns`, rule: null, llm: null };
+  if (session.workspaceId === UNASSIGNED_WORKSPACE) return { ...base, skipped: 'not in a registered repo', rule: null, llm: null };
   if (!memorySettings(db, session.workspaceId).enabled) return { ...base, skipped: 'memory is off for this repo', rule: null, llm: null };
   const rule = ruleTier(db, ctx, session);
   const llm = llmTier(db, ctx, session);
@@ -554,7 +556,7 @@ export function pendingSessions(db: AccDatabase, options: { now?: number; days?:
     .all(MIN_TURNS, since, options.limit ?? 200) as unknown as SessionInfo[];
   const out: Pending[] = [];
   for (const session of sessions) {
-    if (!memorySettings(db, session.workspaceId).enabled) continue;
+    if (session.workspaceId === UNASSIGNED_WORKSPACE || !memorySettings(db, session.workspaceId).enabled) continue;
     const rule = dueFor(session, unprocessed(db, session.id, extractCursor(db, session.id, 'rule')), now);
     let llm: Trigger | null = null;
     const provider = providerFor(db, session);
