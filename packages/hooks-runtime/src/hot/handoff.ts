@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -135,21 +135,52 @@ export function handoffText(home: string, root: string | undefined, now: number,
 }
 
 /**
- * What the hook prints at session start. kiro-cli `agentSpawn` and the Kiro IDE `SessionStart` take plain stdout;
- * Cursor `sessionStart` takes `{"additional_context": "..."}`. Empty string means "print nothing special".
+ * Mark a Cursor conversation as already injected. Returns true on the first claim for that id so
+ * `sessionStart` and `beforeSubmitPrompt` cannot both print the handoff. Missing id → allow (sessionStart
+ * without an id still fires once per process).
  */
-export function handoffStdout(target: string, native: string, home: string, root: string | undefined, now: number): string {
+export function claimInject(home: string, conversationId: string | null | undefined): boolean {
+  if (!conversationId) return true;
+  try {
+    const safe = conversationId.replace(/[^\w.-]/g, '_').slice(0, 120) || '_';
+    const file = path.join(home, 'inject-seen', safe);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, `${Date.now()}\n`, { flag: 'wx' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What the hook prints to inject a handoff. kiro-cli `agentSpawn` and the Kiro IDE `SessionStart` take plain stdout;
+ * Cursor `sessionStart` takes `{"additional_context": "..."}`; Cursor IDE often runs `beforeSubmitPrompt` before
+ * `sessionStart` (Agents Window), so that hook returns `{"continue":true,"additional_context":"..."}` once per
+ * conversation. Empty string means "print nothing special" (caller falls back to `stdoutFor`).
+ */
+export function handoffStdout(target: string, native: string, home: string, root: string | undefined, now: number, conversationId?: string | null): string {
   const kiroStart = target === 'kiro' && (native === 'agentSpawn' || native === 'SessionStart');
   const cursorStart = target === 'cursor' && native === 'sessionStart';
-  if (!kiroStart && !cursorStart) return '';
+  const cursorPrompt = target === 'cursor' && native === 'beforeSubmitPrompt';
+  if (!kiroStart && !cursorStart && !cursorPrompt) return '';
+  // beforeSubmitPrompt runs on every turn: without a conversation id we cannot guard "once", so skip.
+  if (cursorPrompt && !conversationId) return '';
   let max = INJECT_MAX_BYTES;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const text = handoffText(home, root, now, max);
     if (!text) return '';
-    const out = cursorStart ? `${JSON.stringify({ additional_context: text })}\n` : text;
+    const out = cursorPrompt
+      ? `${JSON.stringify({ continue: true, additional_context: text })}\n`
+      : cursorStart
+        ? `${JSON.stringify({ additional_context: text })}\n`
+        : text;
     const size = Buffer.byteLength(out);
     // JSON escapes (newlines, quotes) add bytes: shrink the text until the whole output fits.
-    if (size <= INJECT_MAX_BYTES) return out;
+    if (size <= INJECT_MAX_BYTES) {
+      // Claim only when we actually inject, so a failed fit or missing file can still retry.
+      if ((cursorStart || cursorPrompt) && !claimInject(home, conversationId)) return '';
+      return out;
+    }
     max -= size - INJECT_MAX_BYTES + 8;
   }
   return '';

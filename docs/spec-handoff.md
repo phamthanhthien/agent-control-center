@@ -75,7 +75,7 @@ Ba đường, dùng song song; đường nào có trước dùng trước:
 2. **Hook khởi động phiên (tự động, opt-in theo repo):**
    - Kiro CLI: hook `agentSpawn` — stdout được đưa vào ngữ cảnh agent. In bản bàn giao rút gọn (≤ 2 KB), exit 0. **Thay đổi so với quyết định cũ "hook im lặng"**: chỉ in khi `handoff.inject = on` cho repo đó và có bản bàn giao < 7 ngày.
    - Kiro IDE: hook `SessionStart` (command) — mô tả hook trong chính Kiro IDE 1.4.x ghi "exit 0 — stdout forwarded for SessionStart/UserPromptSubmit/PreToolUse". Xác nhận từ mã nguồn, chưa chạy IDE thật. Dùng cùng lệnh in bản bàn giao rút gọn.
-   - Cursor: hook `sessionStart` trả JSON `{"additional_context": "..."}`; Cursor CLI (`cursor-agent`) đưa chuỗi đó vào ngữ cảnh (đã thử thật).
+   - Cursor: hook `sessionStart` trả JSON `{"additional_context": "..."}`; Cursor CLI (`cursor-agent`) đưa chuỗi đó vào ngữ cảnh (đã thử thật). Cursor IDE (Agents Window) thường chạy `beforeSubmitPrompt` *trước* `sessionStart`, nên bản bàn giao cũng được đưa qua `beforeSubmitPrompt` một lần/conversation: `{"continue":true,"additional_context":"..."}` (Cursor staff xác nhận field này được gắn vào prompt; docs công khai chưa liệt kê).
 
 **Kết quả H0 (27/11/2026, máy này, kiro-cli 2.27.1, cursor-agent 2026.11.22, Kiro IDE 1.4.x, Cursor IDE):**
 
@@ -86,9 +86,10 @@ Ba đường, dùng song song; đường nào có trước dùng trước:
 | kiro-cli `userPromptSubmit` | stdout vào ngữ cảnh ở mọi chế độ (nhưng chạy mỗi lượt) | `--no-interactive` |
 | Cursor CLI `sessionStart` | `additional_context` **vào ngữ cảnh** | repo tạm có `.cursor/hooks.json` |
 | Kiro IDE `SessionStart` | stdout được chuyển tiếp theo mô tả hook của IDE | đọc `extension.js` của kiro-agent; chưa chạy IDE |
-| Cursor IDE `sessionStart` | cùng trình kiểm tra phản hồi với CLI (`additional_context`), chưa chạy IDE | đọc mã nguồn |
+| Cursor IDE `sessionStart` | cùng `additional_context`, nhưng Agents Window tạo chat khi gửi prompt đầu → `sessionStart` tới *sau* lượt 1 và bị bỏ | hook_health + forum Cursor (3.24–3.25) |
+| Cursor IDE `beforeSubmitPrompt` | `additional_context` **vào ngữ cảnh lượt đầu** (một lần/conversation) | staff Cursor; ACC inject từ 27/11 |
 
-Hệ quả: tự đưa vào phiên chạy được ở kiro-cli tương tác, Cursor (CLI, IDE theo mã nguồn) và Kiro IDE (theo mô tả). Với `kiro-cli --no-interactive` chỉ còn đường MCP `resume_context`.
+Hệ quả: tự đưa vào phiên chạy được ở kiro-cli tương tác, Cursor CLI (`sessionStart`), Cursor IDE (`beforeSubmitPrompt` lần đầu), và Kiro IDE (theo mô tả). Với `kiro-cli --no-interactive` chỉ còn đường MCP `resume_context`.
 3. **Thủ công:** `acc handoff copy` (đưa *prompt làm tiếp* vào clipboard) và nút *Copy prompt làm tiếp* trên dashboard. Prompt dạng: "Đây là bản bàn giao của việc đang dở… Đọc, xác nhận lại mục tiêu và bước tiếp theo trong 3 dòng, rồi làm tiếp."
 
 (Không ghi file vào repo — Q3.)

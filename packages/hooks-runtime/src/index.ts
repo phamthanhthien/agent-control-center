@@ -16,6 +16,7 @@ export {
   INJECT_MAX_AGE_MS,
   INJECT_MAX_BYTES,
   branchSlug,
+  claimInject,
   cutBytes,
   handoffStdout,
   handoffText,

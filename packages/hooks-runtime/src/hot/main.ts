@@ -6,12 +6,12 @@ import { accHomeDir } from './spool.js';
 const argv = process.argv.slice(2);
 let finished = false;
 
-function finish(root?: string): void {
+function finish(root?: string, sessionKey?: string | null): void {
   if (finished) return;
   finished = true;
   try {
-    // A session start may print the repo's handoff (docs/spec-handoff.md §6); everything else prints what its tool expects.
-    const handoff = handoffStdout(argv[0] ?? '', argv[1] ?? '', accHomeDir(process.env), root ?? process.cwd(), Date.now());
+    // Session start / first Cursor prompt may print the repo handoff (docs/spec-handoff.md §6); else the tool's default.
+    const handoff = handoffStdout(argv[0] ?? '', argv[1] ?? '', accHomeDir(process.env), root ?? process.cwd(), Date.now(), sessionKey);
     const out = handoff || stdoutFor(argv[0] ?? '', argv[1] ?? '');
     if (out) writeSync(1, out);
     requestTick(argv[0] ?? '', argv[1] ?? '', accHomeDir(process.env), root ?? process.cwd(), Date.now());
@@ -23,6 +23,6 @@ function finish(root?: string): void {
 
 setTimeout(() => finish(), HARD_TIMEOUT_MS).unref();
 runHook(argv, process.env, process.stdin, { clock: () => performance.now() }).then(
-  (events) => finish(events[0]?.root),
+  (events) => finish(events[0]?.root, events[0]?.sessionKey),
   () => finish()
 );

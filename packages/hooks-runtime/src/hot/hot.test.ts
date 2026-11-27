@@ -324,6 +324,20 @@ describe('bundled acc-hook.mjs', () => {
     expect(Buffer.byteLength(cursor.stdout)).toBeLessThanOrEqual(2048);
     expect((JSON.parse(cursor.stdout) as { additional_context: string }).additional_context).toContain('feature/update');
 
+    // Cursor IDE: first beforeSubmitPrompt injects once; a later prompt (or sessionStart for the same id) does not.
+    const firstPrompt = run(['cursor', 'beforeSubmitPrompt'], JSON.stringify({ conversation_id: 'c-prompt-1', workspace_roots: [repo], prompt: 'hi' }));
+    expect(firstPrompt.status).toBe(0);
+    expect(Buffer.byteLength(firstPrompt.stdout)).toBeLessThanOrEqual(2048);
+    const firstBody = JSON.parse(firstPrompt.stdout) as { continue: boolean; additional_context: string };
+    expect(firstBody.continue).toBe(true);
+    expect(firstBody.additional_context).toContain('feature/update');
+    expect(run(['cursor', 'beforeSubmitPrompt'], JSON.stringify({ conversation_id: 'c-prompt-1', workspace_roots: [repo], prompt: 'again' })).stdout).toBe(
+      '{"continue":true}\n'
+    );
+    expect(run(['cursor', 'sessionStart'], JSON.stringify({ session_id: 'c-prompt-1', workspace_roots: [repo] })).stdout).toBe('{}\n');
+    // No conversation id → never inject from beforeSubmitPrompt (would repeat every turn).
+    expect(run(['cursor', 'beforeSubmitPrompt'], JSON.stringify({ workspace_roots: [repo], prompt: 'x' })).stdout).toBe('{"continue":true}\n');
+
     // Not a session start, not a listed repo, or a handoff older than seven days: nothing special is printed.
     expect(run(['kiro', 'userPromptSubmit'], JSON.stringify({ cwd: repo, session_id: 's1' })).stdout).toBe('');
     expect(run(['kiro', 'agentSpawn'], JSON.stringify({ cwd: home, session_id: 's2' })).stdout).toBe('');

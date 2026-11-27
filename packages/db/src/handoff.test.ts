@@ -319,18 +319,26 @@ describe('computeHandoffs', () => {
       ['kiro', 'SessionStart'],
       ['cursor', 'sessionStart'],
     ] as const) {
-      const out = handoffStdout(target, native, f.home, f.repo, now);
+      const out = handoffStdout(target, native, f.home, f.repo, now, `${target}-${native}`);
       expect(out.length).toBeGreaterThan(0);
       expect(Buffer.byteLength(out)).toBeLessThanOrEqual(2048);
       expect(out).toContain('feature/update');
       expect(out).not.toContain(SENTINEL);
       expect(out).not.toContain(FAKE_GH);
     }
-    expect(JSON.parse(handoffStdout('cursor', 'sessionStart', f.home, f.repo, now))).toHaveProperty('additional_context');
+    expect(JSON.parse(handoffStdout('cursor', 'sessionStart', f.home, f.repo, now, 'c-fresh'))).toHaveProperty('additional_context');
+    const promptOut = handoffStdout('cursor', 'beforeSubmitPrompt', f.home, f.repo, now, 'c-prompt');
+    expect(JSON.parse(promptOut)).toMatchObject({ continue: true });
+    expect(JSON.parse(promptOut).additional_context).toContain('feature/update');
+    expect(Buffer.byteLength(promptOut)).toBeLessThanOrEqual(2048);
+    // Same conversation: second inject is empty (caller falls back to {"continue":true}).
+    expect(handoffStdout('cursor', 'beforeSubmitPrompt', f.home, f.repo, now, 'c-prompt')).toBe('');
+    expect(handoffStdout('cursor', 'sessionStart', f.home, f.repo, now, 'c-prompt')).toBe('');
     // Older than seven days: nothing is printed.
     expect(handoffStdout('kiro', 'agentSpawn', f.home, f.repo, now + 8 * 86_400_000)).toBe('');
     // Other hook events print nothing.
     expect(handoffStdout('kiro', 'userPromptSubmit', f.home, f.repo, now)).toBe('');
+    expect(handoffStdout('cursor', 'beforeSubmitPrompt', f.home, f.repo, now)).toBe('');
     expectNoSecret(f);
     closeDatabase(f.db);
   });
