@@ -1,0 +1,437 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import {
+  MEMORY_STATUSES,
+  MEMORY_TYPES,
+  MemoryError,
+  addMemory,
+  applyImport,
+  approveMemory,
+  archiveMemory,
+  deleteMemory,
+  editMemory,
+  exportJson,
+  exportMarkdown,
+  forgetMemory,
+  getMemoryDetail,
+  getProjectProfile,
+  listMemories,
+  listMemorySettings,
+  listVersions,
+  memoryCounts,
+  mergeMemories,
+  openDatabase,
+  pinMemory,
+  planImport,
+  profileText,
+  purgeForgotten,
+  readGraph,
+  rejectMemory,
+  restoreMemory,
+  restoreVersion,
+  scanAndStoreGraph,
+  searchMemories,
+  setManualProfile,
+  setMemorySetting,
+  type AccDatabase,
+  type ImportFormat,
+  type MemoryRow,
+  type MemoryScope,
+  type MemoryStatus,
+  type MemoryType,
+} from '@acc/db';
+import { flagValues, parseArgs, type ParsedArgs } from './args.js';
+import { accHome } from './engine.js';
+import { selectWorkspaces } from './hooks.js';
+
+/*
+ * `acc memory` (docs/spec-memory.md §8.7). Everything is local: the memories live in ~/.acc/acc.db.
+ * Mutating commands print one line; list and search print one memory per line.
+ */
+
+export const MEMORY_USAGE = `Usage:
+  acc memory list [--repo <id>] [--scope global|repo] [--type t] [--status s|all] [--pinned] [--limit n] [--json]
+  acc memory search <query> [--repo <id>] [--all] [--type t] [--limit n] [--json]
+  acc memory show <id> [--json]
+  acc memory add "<text>" [--type decision|fix|convention|lesson|fact] [--scope global|repo] [--repo <id>] [--pending]
+  acc memory edit <id> [--text "<text>"] [--type t] [--scope s] [--repo <id>]
+  acc memory approve|reject|archive|restore|forget <id>      forget keeps it 30 days; add --now to delete for good
+  acc memory pin|unpin <id>
+  acc memory merge <keep-id> <fold-id> [--text "<text>"]
+  acc memory versions <id>  |  acc memory restore-version <id> <version>
+  acc memory import <file> [--format markdown|acc-json|agentmemory] [--scope s] [--type t] [--repo <id>] [--yes]
+  acc memory import --from-repo [<id>] [--yes]               AGENTS.md, rules and steering of a repo
+  acc memory export [--repo <id>] [--format json|md] [--all] [--output <file>]
+  acc memory on|off [--repo <id> | --all]
+  acc memory inject on|off [--repo <id> | --all]
+  acc memory llm kiro|cursor|off [--repo <id> | --all]
+  acc memory graph scan [--repo <id>]  |  acc memory graph show [--repo <id>]
+  acc memory profile show|set "<text>"|clear [--repo <id>]
+  acc memory status  |  acc memory purge  |  acc memory extract
+Import shows a preview and writes nothing until you add --yes.`;
+
+const VALUE_FLAGS = ['repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace'];
+
+function withDb<T>(fn: (db: AccDatabase) => T): T {
+  const db = openDatabase(path.join(accHome(), 'acc.db'));
+  try {
+    return fn(db);
+  } finally {
+    db.$sqlite.close();
+  }
+}
+
+function one(parsed: ParsedArgs, name: string): string | undefined {
+  return flagValues(parsed, name)[0];
+}
+
+function short(id: string): string {
+  return id.slice(0, 12);
+}
+
+function clip(text: string, max = 110): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function line(memory: MemoryRow): string {
+  const flags = [memory.pinned ? 'pinned' : '', memory.status !== 'active' ? memory.status : '', memory.conflict ? 'conflict' : '', memory.stale ? 'stale' : '']
+    .filter(Boolean)
+    .join(',');
+  const where = memory.scope === 'global' ? 'global' : (memory.originWorkspace ?? 'repo');
+  return `${short(memory.id)}  ${memory.type.padEnd(10)} ${where.padEnd(18)} ${memory.confidence.toFixed(2)}  ${clip(memory.text)}${flags ? `  [${flags}]` : ''}`;
+}
+
+function typeOf(value: string | undefined): MemoryType | undefined {
+  if (value === undefined) return undefined;
+  if (!(MEMORY_TYPES as readonly string[]).includes(value)) throw new Error(`Unknown type ${value}. Use ${MEMORY_TYPES.join(', ')}.`);
+  return value as MemoryType;
+}
+
+function scopeOf(value: string | undefined): MemoryScope | undefined {
+  if (value === undefined) return undefined;
+  if (value !== 'global' && value !== 'repo') throw new Error(`Unknown scope ${value}. Use global or repo.`);
+  return value;
+}
+
+/** Repo id from `--repo`, else the registered repo around `cwd`, else null. `--repo` must name a known repo. */
+async function repoOf(parsed: ParsedArgs, cwd: string, required = false): Promise<string | null> {
+  const named = one(parsed, 'repo') ?? one(parsed, 'workspace');
+  try {
+    return (await selectWorkspaces(named ? [named] : [], false, cwd))[0]?.id ?? null;
+  } catch (error) {
+    if (named || required) throw error;
+    return null;
+  }
+}
+
+function render(rows: MemoryRow[]): string {
+  return rows.length ? rows.map(line).join('\n') : 'no memories';
+}
+
+function describeDetail(id: string): string {
+  return withDb((db) => {
+    const detail = getMemoryDetail(db, id);
+    if (!detail) throw new Error(`No memory ${id}.`);
+    const { memory } = detail;
+    const out = [
+      `${memory.id}  v${memory.version}  ${memory.status}${memory.pinned ? '  pinned' : ''}`,
+      memory.text,
+      `type ${memory.type} · scope ${memory.scope}${memory.originWorkspace ? ` · repo ${memory.originWorkspace}` : ''} · confidence ${memory.confidence.toFixed(2)} · strength ${memory.strength.toFixed(2)} · seen ${memory.count}x · source ${memory.originMethod}`,
+    ];
+    if (detail.entities.length) out.push(`entities: ${detail.entities.map((entity) => entity.name).join(', ')}`);
+    if (detail.sources.length) {
+      out.push('sources:');
+      for (const source of detail.sources)
+        out.push(
+          `  ${source.createdAt}  ${source.method}${source.session ? `  ${source.session.targetId} session ${source.sessionId?.slice(0, 12)}${source.turnIndex === null ? '' : ` turn ${source.turnIndex}`}` : source.expired ? '  (session no longer kept)' : ''}`
+        );
+    }
+    out.push(`versions: ${detail.versions.map((version) => `v${version.version} ${version.changedBy}`).join(', ')}`);
+    out.push(`recalled ${detail.recallCount} time${detail.recallCount === 1 ? '' : 's'}`);
+    if (detail.related.length) out.push('related:', ...detail.related.map((item) => `  ${line(item)}`));
+    return out.join('\n');
+  });
+}
+
+async function importCommand(parsed: ParsedArgs, cwd: string): Promise<string> {
+  const yes = parsed.flags.yes === true;
+  const fromRepo = parsed.flags['from-repo'] === true;
+  const scope = scopeOf(one(parsed, 'scope'));
+  const type = typeOf(one(parsed, 'type'));
+  let content = '';
+  let fileName: string | undefined;
+  let format = one(parsed, 'format') as ImportFormat | undefined;
+  let repoPath: string | undefined;
+  let workspace: string | undefined;
+  if (fromRepo) {
+    const named = parsed.positional[1] ?? one(parsed, 'repo');
+    const found = (await selectWorkspaces(named ? [named] : [], false, cwd))[0];
+    if (!found) throw new Error('Pass a repo id, or run this inside a registered repo.');
+    workspace = found.id;
+    repoPath = found.path;
+    format = 'repo';
+  } else {
+    const file = parsed.positional[1];
+    if (!file) return MEMORY_USAGE;
+    const full = path.resolve(cwd, file);
+    if (!existsSync(full)) throw new Error(`File not found: ${file}`);
+    content = readFileSync(full, 'utf8');
+    fileName = path.basename(full);
+    workspace = (await repoOf(parsed, cwd)) ?? undefined;
+  }
+  if (format && !['markdown', 'acc-json', 'agentmemory', 'repo'].includes(format))
+    throw new Error(`Unknown format ${format}. Use markdown, acc-json or agentmemory.`);
+  return withDb((db) => {
+    const plan = planImport(db, content, { format, fileName, workspace, scope, type, repoPath });
+    const out = [`${plan.format}: ${plan.counts.create} to add, ${plan.counts.merge} already known, ${plan.counts.skip} skipped`];
+    for (const item of plan.items.slice(0, 40)) {
+      const mark = item.action === 'create' ? '+' : item.action === 'merge' ? '=' : '-';
+      out.push(`  ${mark} ${item.type.padEnd(10)} ${clip(item.text, 90)}${item.reason ? `  (${item.reason})` : ''}`);
+    }
+    if (plan.items.length > 40) out.push(`  … ${plan.items.length - 40} more`);
+    for (const warning of plan.warnings) out.push(`note: ${warning}`);
+    if (!yes) {
+      out.push(plan.counts.create + plan.counts.merge > 0 ? 'Nothing written. Add --yes to import.' : 'Nothing to import.');
+      return out.join('\n');
+    }
+    const result = applyImport(db, plan, { label: fileName });
+    out.push(`imported: ${result.created} added, ${result.merged} merged into existing, ${result.skipped} skipped`);
+    return out.join('\n');
+  });
+}
+
+/** `acc memory …`. Throws on bad input; the caller prints the message. */
+export async function memoryCommand(args: string[], cwd: string = process.cwd()): Promise<string> {
+  const parsed = parseArgs(args, VALUE_FLAGS);
+  const sub = parsed.positional[0] ?? 'list';
+  const json = parsed.flags.json === true;
+  const id = parsed.positional[1];
+  const run = <T>(fn: (db: AccDatabase) => T): T => {
+    try {
+      return withDb(fn);
+    } catch (error) {
+      if (error instanceof MemoryError) throw new Error(error.message);
+      throw error;
+    }
+  };
+
+  if (sub === 'help' || sub === '--help') return MEMORY_USAGE;
+
+  if (sub === 'list') {
+    const status = one(parsed, 'status');
+    if (status && status !== 'all' && !(MEMORY_STATUSES as readonly string[]).includes(status))
+      throw new Error(`Unknown status ${status}. Use ${MEMORY_STATUSES.join(', ')} or all.`);
+    const workspace = one(parsed, 'repo') ?? one(parsed, 'workspace');
+    return run((db) => {
+      const result = listMemories(db, {
+        workspace,
+        scope: scopeOf(one(parsed, 'scope')),
+        type: typeOf(one(parsed, 'type')),
+        status: status === 'all' ? [...MEMORY_STATUSES] : (status as MemoryStatus | undefined),
+        pinned: parsed.flags.pinned === true ? true : undefined,
+        limit: Number(one(parsed, 'limit')) || 100,
+      });
+      return json
+        ? JSON.stringify(result, null, 2)
+        : `${render(result.rows)}${result.total > result.rows.length ? `\n… ${result.total - result.rows.length} more (use --limit)` : ''}`;
+    });
+  }
+
+  if (sub === 'search') {
+    const query = parsed.positional.slice(1).join(' ').trim();
+    if (!query) return MEMORY_USAGE;
+    const workspace = parsed.flags.all === true ? undefined : ((await repoOf(parsed, cwd)) ?? undefined);
+    return run((db) => {
+      const hits = searchMemories(db, { query, workspace, type: typeOf(one(parsed, 'type')), limit: Number(one(parsed, 'limit')) || 8 });
+      if (json) return JSON.stringify(hits, null, 2);
+      return hits.length ? hits.map((hit) => `${hit.score.toFixed(2)}  ${line(hit.memory)}`).join('\n') : 'no matches';
+    });
+  }
+
+  if (sub === 'show') {
+    if (!id) return MEMORY_USAGE;
+    return json ? run((db) => JSON.stringify(getMemoryDetail(db, id), null, 2)) : describeDetail(id);
+  }
+
+  if (sub === 'add') {
+    const text = parsed.positional.slice(1).join(' ').trim();
+    if (!text) return MEMORY_USAGE;
+    const repo = await repoOf(parsed, cwd);
+    const scope = scopeOf(one(parsed, 'scope')) ?? (repo ? 'repo' : 'global');
+    if (scope === 'repo' && !repo) throw new Error('Scope repo needs a repo. Pass --repo <id> or run this inside a registered repo.');
+    return run((db) => {
+      const result = addMemory(db, {
+        text,
+        type: typeOf(one(parsed, 'type')) ?? 'fact',
+        scope,
+        workspace: repo,
+        method: 'user',
+        status: parsed.flags.pending === true ? 'pending' : 'active',
+      });
+      return `${result.action === 'created' ? 'added' : 'already known, merged into'} ${short(result.memory.id)}: ${clip(result.memory.text)}`;
+    });
+  }
+
+  if (sub === 'edit') {
+    if (!id) return MEMORY_USAGE;
+    const text = one(parsed, 'text');
+    const repo = one(parsed, 'repo');
+    return run((db) => {
+      const memory = editMemory(db, id, { text, type: typeOf(one(parsed, 'type')), scope: scopeOf(one(parsed, 'scope')), workspace: repo });
+      return `${short(memory.id)} is now version ${memory.version}: ${clip(memory.text)}`;
+    });
+  }
+
+  const simple: Record<string, (db: AccDatabase, target: string) => MemoryRow> = {
+    approve: (db, target) => approveMemory(db, target),
+    reject: (db, target) => rejectMemory(db, target),
+    archive: (db, target) => archiveMemory(db, target),
+    restore: (db, target) => restoreMemory(db, target),
+    pin: (db, target) => pinMemory(db, target, true),
+    unpin: (db, target) => pinMemory(db, target, false),
+  };
+  if (simple[sub]) {
+    if (!id) return MEMORY_USAGE;
+    return run((db) => {
+      const memory = simple[sub]!(db, id);
+      return `${short(memory.id)} ${memory.status}${memory.pinned ? ', pinned' : ''}: ${clip(memory.text, 80)}`;
+    });
+  }
+
+  if (sub === 'forget') {
+    if (!id) return MEMORY_USAGE;
+    return run((db) => {
+      if (parsed.flags.now === true) {
+        deleteMemory(db, id);
+        return `deleted ${id} for good`;
+      }
+      const memory = forgetMemory(db, id);
+      return `forgot ${short(memory.id)}. It is purged in 30 days; \`acc memory restore ${short(memory.id)}\` brings it back.`;
+    });
+  }
+
+  if (sub === 'merge') {
+    const fold = parsed.positional[2];
+    if (!id || !fold) return MEMORY_USAGE;
+    return run((db) => `merged ${short(fold)} into ${short(mergeMemories(db, id, fold, { text: one(parsed, 'text') }).id)}`);
+  }
+
+  if (sub === 'versions') {
+    if (!id) return MEMORY_USAGE;
+    return run((db) => {
+      const memory = getMemoryDetail(db, id);
+      if (!memory) throw new Error(`No memory ${id}.`);
+      return listVersions(db, memory.memory.id)
+        .map((version) => `v${version.version}  ${version.createdAt}  ${version.changedBy}${version.reason ? ` (${version.reason})` : ''}\n    ${version.text}`)
+        .join('\n');
+    });
+  }
+
+  if (sub === 'restore-version') {
+    const version = Number(parsed.positional[2]);
+    if (!id || !Number.isInteger(version)) return MEMORY_USAGE;
+    return run((db) => {
+      const memory = restoreVersion(db, id, version);
+      return `${short(memory.id)} is now version ${memory.version} (text of version ${version})`;
+    });
+  }
+
+  if (sub === 'import') return importCommand(parsed, cwd);
+
+  if (sub === 'export') {
+    const workspace = one(parsed, 'repo') ?? one(parsed, 'workspace');
+    const format = one(parsed, 'format') ?? 'json';
+    if (format !== 'json' && format !== 'md' && format !== 'markdown') throw new Error('Use --format json or --format md.');
+    const body = run((db) => {
+      const filter = { workspace, includeInactive: parsed.flags.all === true };
+      return format === 'json' ? `${JSON.stringify(exportJson(db, filter), null, 2)}\n` : exportMarkdown(db, filter);
+    });
+    const output = one(parsed, 'output');
+    if (!output) return body.trimEnd();
+    writeFileSync(path.resolve(cwd, output), body, { mode: 0o600 });
+    return `exported to ${output}`;
+  }
+
+  if (sub === 'on' || sub === 'off' || sub === 'inject') {
+    const value = sub === 'inject' ? parsed.positional[1] : sub;
+    if (value !== 'on' && value !== 'off') return MEMORY_USAGE;
+    const key = sub === 'inject' ? 'inject' : 'enabled';
+    const target = parsed.flags.all === true ? '*' : await repoOf(parsed, cwd, true);
+    if (!target) throw new Error('Pass --repo <id>, or run this inside a registered repo.');
+    run((db) => setMemorySetting(db, target, key, value));
+    return `memory ${key === 'inject' ? 'inject ' : ''}${value} for ${target === '*' ? 'every repo' : target}`;
+  }
+
+  if (sub === 'llm') {
+    const value = parsed.positional[1];
+    if (value !== 'kiro' && value !== 'cursor' && value !== 'off' && value !== 'auto') return MEMORY_USAGE;
+    const target = parsed.flags.all === true ? '*' : await repoOf(parsed, cwd, true);
+    if (!target) throw new Error('Pass --repo <id>, or run this inside a registered repo.');
+    run((db) => setMemorySetting(db, target, 'llm_provider', value === 'auto' ? null : value));
+    return `memory extraction by ${value === 'off' ? 'LLM is off' : value === 'auto' ? 'the tool of each session' : value} for ${target === '*' ? 'every repo' : target}`;
+  }
+
+  if (sub === 'graph') {
+    const action = parsed.positional[1] ?? 'show';
+    const repo = one(parsed, 'repo') ?? one(parsed, 'workspace');
+    if (action === 'scan') {
+      const result = run((db) => scanAndStoreGraph(db, { workspaces: repo ? [repo] : undefined }));
+      const skipped = result.skipped.map((item) => `\n  skipped ${item.workspace}: ${item.reason}`).join('');
+      return `scanned ${result.workspaces.length} repos: ${result.entities} entities, ${result.edges} edges, ${result.links} new memory links, ${result.profiles} profiles${skipped}`;
+    }
+    if (action === 'show') {
+      const view = run((db) => readGraph(db, repo));
+      if (json) return JSON.stringify(view, null, 2);
+      const byKind = new Map<string, number>();
+      for (const entity of view.entities) byKind.set(`${entity.workspace}/${entity.kind}`, (byKind.get(`${entity.workspace}/${entity.kind}`) ?? 0) + 1);
+      return (
+        [...byKind]
+          .map(([key, count]) => `${key}: ${count}`)
+          .concat(`${view.edges.length} edges`)
+          .join('\n') || 'no graph yet. Run `acc memory graph scan`.'
+      );
+    }
+    return MEMORY_USAGE;
+  }
+
+  if (sub === 'profile') {
+    const action = parsed.positional[1] ?? 'show';
+    const repo = await repoOf(parsed, cwd, true);
+    if (!repo) throw new Error('Pass --repo <id>, or run this inside a registered repo.');
+    if (action === 'show') return run((db) => profileText(getProjectProfile(db, repo))) || 'no profile yet. Run `acc memory graph scan`.';
+    if (action === 'clear') {
+      run((db) => setManualProfile(db, repo, null));
+      return `hand-written profile of ${repo} removed`;
+    }
+    if (action === 'set') {
+      const text = parsed.positional.slice(2).join(' ').trim();
+      if (!text) return MEMORY_USAGE;
+      run((db) => setManualProfile(db, repo, text));
+      return `profile of ${repo} set by hand (kept across scans)`;
+    }
+    return MEMORY_USAGE;
+  }
+
+  if (sub === 'status') {
+    return run((db) => {
+      const counts = memoryCounts(db);
+      const rows = listMemorySettings(db).map(
+        (row) => `${row.workspaceId}: memory ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}, llm ${row.llmProvider ?? 'auto'}`
+      );
+      return [
+        `${counts.active} active, ${counts.pending} pending, ${counts.archived} archived, ${counts.forgotten} forgotten, ${counts.review} to review`,
+        ...rows,
+      ].join('\n');
+    });
+  }
+
+  if (sub === 'purge') {
+    const result = run((db) => purgeForgotten(db));
+    return `purged ${result.memories} forgotten memories and ${result.recalls} old recall rows`;
+  }
+
+  if (sub === 'extract')
+    return 'Extraction from sessions arrives with milestone M2. Until then add memories with `acc memory add`, from an agent via memory_save, or `acc memory import`.';
+
+  return MEMORY_USAGE;
+}

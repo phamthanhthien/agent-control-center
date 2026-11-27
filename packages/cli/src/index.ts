@@ -38,6 +38,7 @@ import { formatIngest, ingestNow, pruneNow } from './sessions.js';
 import { backupContent, contentStatus, formatContentStatus, parseBefore, purgeNow, refreshContentRoots, setWorkspaceContent } from './content.js';
 import { sessionsCommand } from './sessionsView.js';
 import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './handoff.js';
+import { MEMORY_USAGE, memoryCommand } from './memory.js';
 import { workflowCommand } from './workflow.js';
 import { readTelemetryConfig, setTelemetry } from './telemetry.js';
 
@@ -128,6 +129,7 @@ Usage:
   acc handoff show|copy|list|write|clear|status [--workspace <id>] [--branch <name>]
   acc handoff on|off|inject on|inject off [--workspace <id> | --all]
   acc handoff agent on|off|status
+  acc memory list|search|show|add|edit|approve|pin|forget|merge|import|export|on|off|graph|profile|status ...   (acc memory help)
   acc telemetry on|off
   acc content on|off [--workspace <id>]
   acc content status [--json]
@@ -417,6 +419,17 @@ export async function run(argv: string[]): Promise<void> {
       const out = await handoffCommand(rest);
       if (out) process.stdout.write(`${out}\n`);
       if (out === HANDOFF_USAGE) process.exitCode = 1;
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (command === 'memory') {
+    try {
+      const out = await memoryCommand(rest);
+      if (out) process.stdout.write(`${out}\n`);
+      if (out === MEMORY_USAGE) process.exitCode = 1;
     } catch (error) {
       process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       process.exitCode = 1;
