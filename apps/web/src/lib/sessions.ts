@@ -33,6 +33,10 @@ export interface SessionRow {
   tool: string;
   repo: string;
   inferred: boolean;
+  /** Read from the agent's own chat history by `acc sessions import`, not captured by hooks. */
+  imported: boolean;
+  /** Folder an imported session ran in. The repo column shows it when the session belongs to no registered workspace. */
+  originPath: string | null;
   surface: string;
   startedAt: string;
   endedAt: string | null;
@@ -112,6 +116,8 @@ function toRow(s: DbSession, nowMs: number): SessionRow {
     tool: s.targetId,
     repo: s.workspaceId,
     inferred: s.inferred,
+    imported: s.source === 'import',
+    originPath: s.originPath,
     surface: s.surface,
     startedAt: s.startedAt,
     endedAt: s.endedAt,
@@ -318,6 +324,7 @@ export interface SessionDetailData {
   rulesVersion: string | null;
   status: SessionStatus;
   inferred: boolean;
+  imported: boolean;
   rules: RulesSource;
   ruleIds: string[];
   lockedFiles: { path: string; n: number }[];
@@ -579,6 +586,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       rulesVersion: s.rulesVersion,
       status,
       inferred: s.inferred,
+      imported: s.source === 'import',
       rules: (['mcp', 'mcp_est', 'files', 'none'].includes(s.rulesSource) ? s.rulesSource : 'none') as RulesSource,
       ruleIds: [...ruleIds],
       lockedFiles: files.filter((f) => f.locked).map((f) => ({ path: f.path, n: f.edits })),

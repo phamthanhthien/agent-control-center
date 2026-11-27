@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import { Icon } from '@/components/acc/icon';
+import { Badge } from '@acc/ui/components/badge';
 import { LiveBadge, useLiveRefresh } from '@/components/acc/live';
 import { Tip } from '@/components/acc/tip';
 import { Confirm, CopyButton } from '@/components/acc/confirm';
@@ -376,9 +377,20 @@ export function SessionsView({ data }: { data: SessionsData }) {
                             {s('s.inferred')}
                           </Tip>
                         ) : null}
+                        {x.imported ? (
+                          <Badge variant="secondary" className="ml-1.5">
+                            {s('s.imported')}
+                          </Badge>
+                        ) : null}
                       </td>
                       <td className="td mono text-xs whitespace-nowrap">
-                        <R kind="repo">{x.repo}</R>
+                        {x.originPath && x.repo === 'unassigned' ? (
+                          <span title={x.originPath}>
+                            <R kind="repo">{x.originPath.split('/').filter(Boolean).pop() ?? x.originPath}</R>
+                          </span>
+                        ) : (
+                          <R kind="repo">{x.repo}</R>
+                        )}
                       </td>
                       <td className="td whitespace-nowrap text-muted-foreground">
                         <DayClock iso={x.startedAt} d={x.d} />

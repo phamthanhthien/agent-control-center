@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
+import { Badge } from '@acc/ui/components/badge';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { LiveBadge, useLiveRefresh } from '@/components/acc/live';
 import { Tip } from '@/components/acc/tip';
@@ -113,6 +114,11 @@ export function SessionDetailView({ data, handoff }: { data: SessionDetailData; 
                   {s('d.inf')}
                 </Tip>
               </span>
+            ) : null}
+            {data.imported ? (
+              <Badge variant="secondary" title={s('d.importedHint')}>
+                {s('d.imported')}
+              </Badge>
             ) : null}
           </h1>
           <HintLine t={S['hint.d.sub']!} className="text-[13px] text-muted-foreground" />
