@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { Button } from '@acc/ui/components/button';
 import { Confirm, CopyButton } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
@@ -122,19 +123,19 @@ function PendingBar({
               </p>
             ) : null}
           </div>
-          <button type="button" className="btn btn-g" onClick={onDiscard}>
+          <Button type="button" variant="ghost" onClick={onDiscard}>
             {v('pb_discard')}
-          </button>
+          </Button>
           <Confirm
             k={staged.length === 1 ? 'applySwitch' : 'applySwitches'}
             cli={cli}
             vars={{ count: staged.length }}
             action={onApply}
             trigger={
-              <button type="button" className="btn btn-p">
+              <Button type="button" variant="default">
                 <Icon n="check" />
                 {v('pb_apply')}
-              </button>
+              </Button>
             }
           />
         </div>
@@ -154,9 +155,9 @@ function PendingBar({
                 </p>
               ))}
           </div>
-          <button type="button" className="btn btn-g -my-1 h-6 px-1.5" aria-label={v('pb_dismiss')} onClick={onDismiss}>
+          <Button type="button" variant="ghost" size="xs" className="-my-1" aria-label={v('pb_dismiss')} onClick={onDismiss}>
             <Icon n="x" />
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>

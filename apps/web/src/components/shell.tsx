@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { TooltipProvider } from '@acc/ui/components/tooltip';
+import { Button } from '@acc/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
+import { TooltipProvider } from '@acc/ui/components/tooltip';
 import { PageTransition } from '@/components/animate-ui/components/page-transition';
 import { Icon } from '@/components/acc/icon';
 import { useT } from '@/components/acc/i18n';
@@ -245,9 +246,9 @@ function Shortcuts() {
           ))}
         </dl>
         <div className="flex justify-end border-t bg-muted/40 px-5 py-3">
-          <button type="button" className="btn" onClick={() => setOpen(false)}>
+          <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
             {t('cancel')}
-          </button>
+          </Button>
         </div>
       </DialogContent>
     </Dialog>
