@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Input } from '@acc/ui/components/input';
 import { CopyButton } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
@@ -505,7 +506,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
               <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <dt className="w-40 text-muted-foreground">HTTP port</dt>
                 <dd className="flex flex-1 items-center gap-2">
-                  <input className="inp mono w-24" defaultValue="3738" disabled aria-label="HTTP port" />
+                  <Input className="mono w-24" defaultValue="3738" disabled aria-label="HTTP port" />
                   <span className="tag">Later</span>
                   <span className="text-xs text-muted-foreground">HTTP transport is not part of Phase 1. The port is reserved here for later.</span>
                 </dd>

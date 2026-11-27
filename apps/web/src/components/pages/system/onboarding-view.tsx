@@ -3,6 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
+import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import { R, useRedact } from '@/components/acc/redact';
 import { runInit } from '@/lib/actions';
@@ -205,10 +208,8 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         <label className="block text-xs font-medium">
           Registry path
           <div className="mt-1 flex gap-2">
-            <input className="inp mono flex-1" value={regPath} onChange={(e) => setRegPath(e.target.value)} aria-describedby="reg-ok" />
-            <button type="button" className="btn" disabled title="A browser cannot open a folder picker. Type the path.">
-              Browse…
-            </button>
+            <Input className="mono flex-1" value={regPath} onChange={(e) => setRegPath(e.target.value)} aria-describedby="reg-ok" />
+            <SoonButton hint="A browser cannot open a folder picker. Type the path.">Browse…</SoonButton>
           </div>
         </label>
         <p id="reg-ok" className="flex items-center gap-2 text-xs">
@@ -241,10 +242,8 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         <label className="block text-xs font-medium">
           Repo path
           <div className="mt-1 flex gap-2">
-            <input className="inp mono flex-1" value={wsPath} onChange={(e) => setWsPath(e.target.value)} placeholder="~/work/my-repo" />
-            <button type="button" className="btn" disabled title="A browser cannot open a folder picker. Type the path.">
-              Browse…
-            </button>
+            <Input className="mono flex-1" value={wsPath} onChange={(e) => setWsPath(e.target.value)} placeholder="~/work/my-repo" />
+            <SoonButton hint="A browser cannot open a folder picker. Type the path.">Browse…</SoonButton>
           </div>
         </label>
         <div className="rounded-md border p-3 text-[13px]">
@@ -353,9 +352,9 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
             {result.message}
           </span>
         ) : null}
-        <button
+        <Button
           type="button"
-          className="btn btn-p"
+          variant="default"
           disabled={pending}
           onClick={() =>
             start(async () => {
@@ -367,7 +366,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         >
           <Icon n="rocket" />
           Initialise and open Overview
-        </button>
+        </Button>
       </div>
     </>,
   ];
@@ -404,9 +403,9 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
           </section>
 
           <div className="flex items-center justify-between">
-            <button
+            <Button
               type="button"
-              className="btn"
+              variant="secondary"
               id="back"
               disabled={s === 0}
               style={{ opacity: s === 0 ? 0.5 : 1 }}
@@ -414,21 +413,21 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
             >
               <Icon n="chev" className="rotate-180" />
               Back
-            </button>
+            </Button>
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground" id="count">
                 Step {s + 1} of {STEPS.length}
               </span>
-              <button
+              <Button
                 type="button"
-                className="btn btn-p"
+                variant="default"
                 id="next"
                 style={{ display: s === STEPS.length - 1 ? 'none' : '' }}
                 onClick={() => setS((v) => Math.min(STEPS.length - 1, v + 1))}
               >
                 Continue
                 <Icon n="chev" />
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -443,9 +442,11 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
               <pre id="cli" className="mono min-w-0 flex-1 rounded-md border bg-muted px-3 py-2 text-xs leading-5 whitespace-pre-wrap">
                 {cliShown}
               </pre>
-              <button
+              <Button
                 type="button"
-                className="btn btn-g h-7 px-1.5"
+                variant="ghost"
+                size="compact"
+                className="px-1.5"
                 id="cp"
                 aria-label="Copy commands"
                 onClick={() => {
@@ -456,7 +457,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
                 }}
               >
                 <Icon n={copied ? 'tick' : 'copy'} />
-              </button>
+              </Button>
             </div>
           </section>
         </div>

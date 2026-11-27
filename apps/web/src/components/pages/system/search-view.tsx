@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
 import { Icon } from '@/components/acc/icon';
 import { useT } from '@/components/acc/i18n';
 import { useRedact } from '@/components/acc/redact';
@@ -49,20 +51,20 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <Icon n="search" className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
-            <input
+            <Input
               id="q"
               data-search
-              className="inp h-9 w-full pl-9"
+              className="h-9 w-full pl-9"
               value={q}
               onChange={(e) => onQuery(e.target.value)}
               aria-label="Search query"
               autoComplete="off"
             />
           </div>
-          <button type="button" className="btn h-9" id="live" onClick={() => document.getElementById('acc-pal-open')?.click()}>
+          <Button type="button" variant="secondary" size="lg" id="live" onClick={() => document.getElementById('acc-pal-open')?.click()}>
             <Icon n="command" />
             Open palette<span className="kbd ml-1">⌘K</span>
-          </button>
+          </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2" id="kinds" role="group" aria-label="Filter by type">
           {(Object.keys(KINDS) as Kind[]).map((k) => (
