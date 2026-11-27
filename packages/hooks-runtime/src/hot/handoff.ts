@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -134,16 +134,29 @@ export function handoffText(home: string, root: string | undefined, now: number,
   }
 }
 
+function injectSeenPath(home: string, conversationId: string): string {
+  const safe = conversationId.replace(/[^\w.-]/g, '_').slice(0, 120) || '_';
+  return path.join(home, 'inject-seen', safe);
+}
+
+/** True when `beforeSubmitPrompt` already claimed this conversation (file exists). */
+export function hasInjectClaim(home: string, conversationId: string | null | undefined): boolean {
+  if (!conversationId) return false;
+  try {
+    return existsSync(injectSeenPath(home, conversationId));
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Mark a Cursor conversation as already injected. Returns true on the first claim for that id so
- * `sessionStart` and `beforeSubmitPrompt` cannot both print the handoff. Missing id → allow (sessionStart
- * without an id still fires once per process).
+ * Mark a Cursor conversation as already injected by `beforeSubmitPrompt`. Returns true on the first claim.
+ * Missing id → allow (only `sessionStart` without an id still fires once per process).
  */
 export function claimInject(home: string, conversationId: string | null | undefined): boolean {
   if (!conversationId) return true;
   try {
-    const safe = conversationId.replace(/[^\w.-]/g, '_').slice(0, 120) || '_';
-    const file = path.join(home, 'inject-seen', safe);
+    const file = injectSeenPath(home, conversationId);
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, `${Date.now()}\n`, { flag: 'wx' });
     return true;
@@ -154,9 +167,10 @@ export function claimInject(home: string, conversationId: string | null | undefi
 
 /**
  * What the hook prints to inject a handoff. kiro-cli `agentSpawn` and the Kiro IDE `SessionStart` take plain stdout;
- * Cursor `sessionStart` takes `{"additional_context": "..."}`; Cursor IDE often runs `beforeSubmitPrompt` before
- * `sessionStart` (Agents Window), so that hook returns `{"continue":true,"additional_context":"..."}` once per
- * conversation. Empty string means "print nothing special" (caller falls back to `stdoutFor`).
+ * Cursor `sessionStart` takes `{"additional_context": "..."}` (CLI; IDE stores it racy/fire-and-forget on composer
+ * create). Cursor IDE attaches context on turn 1 via `beforeSubmitPrompt` → `{"continue":true,"additional_context":"..."}`.
+ * Only `beforeSubmitPrompt` claims `inject-seen`, so a prior `sessionStart` cannot suppress the IDE path. Empty string
+ * means "print nothing special" (caller falls back to `stdoutFor`).
  */
 export function handoffStdout(target: string, native: string, home: string, root: string | undefined, now: number, conversationId?: string | null): string {
   const kiroStart = target === 'kiro' && (native === 'agentSpawn' || native === 'SessionStart');
@@ -165,6 +179,8 @@ export function handoffStdout(target: string, native: string, home: string, root
   if (!kiroStart && !cursorStart && !cursorPrompt) return '';
   // beforeSubmitPrompt runs on every turn: without a conversation id we cannot guard "once", so skip.
   if (cursorPrompt && !conversationId) return '';
+  // sessionStart must not claim. If beforeSubmitPrompt already claimed, skip to avoid a second copy.
+  if (cursorStart && hasInjectClaim(home, conversationId)) return '';
   let max = INJECT_MAX_BYTES;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const text = handoffText(home, root, now, max);
@@ -177,8 +193,8 @@ export function handoffStdout(target: string, native: string, home: string, root
     const size = Buffer.byteLength(out);
     // JSON escapes (newlines, quotes) add bytes: shrink the text until the whole output fits.
     if (size <= INJECT_MAX_BYTES) {
-      // Claim only when we actually inject, so a failed fit or missing file can still retry.
-      if ((cursorStart || cursorPrompt) && !claimInject(home, conversationId)) return '';
+      // Claim only on the IDE turn-1 path. sessionStart stays unclaimed so it cannot block beforeSubmitPrompt.
+      if (cursorPrompt && !claimInject(home, conversationId)) return '';
       return out;
     }
     max -= size - INJECT_MAX_BYTES + 8;

@@ -324,17 +324,22 @@ describe('bundled acc-hook.mjs', () => {
     expect(Buffer.byteLength(cursor.stdout)).toBeLessThanOrEqual(2048);
     expect((JSON.parse(cursor.stdout) as { additional_context: string }).additional_context).toContain('feature/update');
 
-    // Cursor IDE: first beforeSubmitPrompt injects once; a later prompt (or sessionStart for the same id) does not.
-    const firstPrompt = run(['cursor', 'beforeSubmitPrompt'], JSON.stringify({ conversation_id: 'c-prompt-1', workspace_roots: [repo], prompt: 'hi' }));
+    // Cursor IDE: sessionStart often runs first but must not claim inject-seen (its additional_context is racy).
+    const earlyStart = run(['cursor', 'sessionStart'], JSON.stringify({ conversation_id: 'c-ide-1', workspace_roots: [repo] }));
+    expect(earlyStart.status).toBe(0);
+    expect((JSON.parse(earlyStart.stdout) as { additional_context: string }).additional_context).toContain('feature/update');
+    // beforeSubmitPrompt still injects after that sessionStart (claim happens only here).
+    const firstPrompt = run(['cursor', 'beforeSubmitPrompt'], JSON.stringify({ conversation_id: 'c-ide-1', workspace_roots: [repo], prompt: 'hi' }));
     expect(firstPrompt.status).toBe(0);
     expect(Buffer.byteLength(firstPrompt.stdout)).toBeLessThanOrEqual(2048);
     const firstBody = JSON.parse(firstPrompt.stdout) as { continue: boolean; additional_context: string };
     expect(firstBody.continue).toBe(true);
     expect(firstBody.additional_context).toContain('feature/update');
-    expect(run(['cursor', 'beforeSubmitPrompt'], JSON.stringify({ conversation_id: 'c-prompt-1', workspace_roots: [repo], prompt: 'again' })).stdout).toBe(
+    expect(run(['cursor', 'beforeSubmitPrompt'], JSON.stringify({ conversation_id: 'c-ide-1', workspace_roots: [repo], prompt: 'again' })).stdout).toBe(
       '{"continue":true}\n'
     );
-    expect(run(['cursor', 'sessionStart'], JSON.stringify({ session_id: 'c-prompt-1', workspace_roots: [repo] })).stdout).toBe('{}\n');
+    // After the prompt claimed, a later sessionStart for the same id stays quiet.
+    expect(run(['cursor', 'sessionStart'], JSON.stringify({ conversation_id: 'c-ide-1', workspace_roots: [repo] })).stdout).toBe('{}\n');
     // No conversation id → never inject from beforeSubmitPrompt (would repeat every turn).
     expect(run(['cursor', 'beforeSubmitPrompt'], JSON.stringify({ workspace_roots: [repo], prompt: 'x' })).stdout).toBe('{"continue":true}\n');
 

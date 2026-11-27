@@ -20,4 +20,5 @@ export {
   cutBytes,
   handoffStdout,
   handoffText,
+  hasInjectClaim,
 } from './hot/handoff.js';

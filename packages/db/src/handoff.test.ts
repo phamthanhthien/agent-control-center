@@ -327,11 +327,15 @@ describe('computeHandoffs', () => {
       expect(out).not.toContain(FAKE_GH);
     }
     expect(JSON.parse(handoffStdout('cursor', 'sessionStart', f.home, f.repo, now, 'c-fresh'))).toHaveProperty('additional_context');
+    // sessionStart does not claim: beforeSubmitPrompt for the same id still injects (IDE order).
+    const afterStart = handoffStdout('cursor', 'beforeSubmitPrompt', f.home, f.repo, now, 'c-fresh');
+    expect(JSON.parse(afterStart)).toMatchObject({ continue: true });
+    expect(JSON.parse(afterStart).additional_context).toContain('feature/update');
     const promptOut = handoffStdout('cursor', 'beforeSubmitPrompt', f.home, f.repo, now, 'c-prompt');
     expect(JSON.parse(promptOut)).toMatchObject({ continue: true });
     expect(JSON.parse(promptOut).additional_context).toContain('feature/update');
     expect(Buffer.byteLength(promptOut)).toBeLessThanOrEqual(2048);
-    // Same conversation: second inject is empty (caller falls back to {"continue":true}).
+    // Same conversation: second prompt inject is empty (caller falls back to {"continue":true}).
     expect(handoffStdout('cursor', 'beforeSubmitPrompt', f.home, f.repo, now, 'c-prompt')).toBe('');
     expect(handoffStdout('cursor', 'sessionStart', f.home, f.repo, now, 'c-prompt')).toBe('');
     // Older than seven days: nothing is printed.
