@@ -6,6 +6,7 @@ import { RepoPage } from '@/components/pages/monitor/repo-page';
 import { REPO_TABS, type RepoTab } from '@/components/pages/monitor/repo-tabs';
 import { readMonitor } from '@/lib/data/monitor';
 import { readSwitchData } from '@/lib/data/switches';
+import { readRepoHandoff } from '@/lib/handoff';
 import { readSessions, readWorkflowPage } from '@/lib/sessions';
 
 export default function RepoRoute({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
@@ -36,6 +37,7 @@ async function Repo({ params, searchParams }: { params: Promise<{ id: string }>;
         sessions: sessions.sessions.filter((item) => item.repo === id),
         health: sessions.health,
         features: workflow?.features ?? [],
+        handoff: readRepoHandoff(id),
       }}
     />
   );

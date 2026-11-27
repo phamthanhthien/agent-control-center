@@ -116,6 +116,7 @@ export async function searchEntries(): Promise<SearchEntry[]> {
   const pages: SearchEntry[] = [
     { group: 'k_page', icon: 'home', label: 'nav_overview', href: '/', meta: '' },
     { group: 'k_page', icon: 'messages', label: 'nav_sessions', href: '/sessions', meta: '' },
+    { group: 'k_page', icon: 'messages', label: 'page_threads', href: '/threads', meta: '' },
     { group: 'k_page', icon: 'folder', label: 'nav_workspaces', href: '/workspaces', meta: '' },
     { group: 'k_page', icon: 'gitcompare', label: 'pal_drift', href: '/workspaces#drift', meta: drift ? `${drift} open` : '' },
     { group: 'k_page', icon: 'book', label: 'pal_rules', href: '/library/rules', meta: '' },

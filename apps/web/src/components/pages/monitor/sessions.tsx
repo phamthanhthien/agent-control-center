@@ -214,6 +214,10 @@ export function SessionsView({ data }: { data: SessionsData }) {
         <div className="flex flex-wrap items-center gap-2">
           <LiveBadge state={live} />
           <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sessions list</span>
+          <Link className="btn" href="/threads">
+            <Icon n="gitbranch" />
+            {v('page_threads')}
+          </Link>
           <button className="btn" type="button" onClick={() => router.refresh()}>
             <Icon n="refresh" />
             <L t={S['s.refresh']!} />

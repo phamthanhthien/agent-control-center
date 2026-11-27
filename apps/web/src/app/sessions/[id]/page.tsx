@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
 import { SessionDetailView } from '@/components/pages/monitor/session-detail';
+import { readSessionHandoff } from '@/lib/handoff';
 import { readSessionDetail } from '@/lib/sessions';
 
 export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -18,5 +19,5 @@ async function SessionContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const data = await readSessionDetail(decodeURIComponent(id));
   if (!data) notFound();
-  return <SessionDetailView data={data} />;
+  return <SessionDetailView data={data} handoff={readSessionHandoff(data.id, data.repo)} />;
 }

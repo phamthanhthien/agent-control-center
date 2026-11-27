@@ -11,6 +11,8 @@ import { R } from '@/components/acc/redact';
 import { S } from '@/lib/dict/sessions';
 import { applyStream } from '@/lib/timeline';
 import type { SessionDetailData, SessionLive, StreamRow } from '@/lib/sessions';
+import type { HandoffCard } from '@/lib/handoff';
+import { HandoffCardView } from './handoff-card';
 import { eventText, turnText } from './session-content';
 import { TimelineViewer } from './session-timeline';
 import { Clock, RulesChip, StatusChip, fmtDur, toolInfo, useS } from './sessions-common';
@@ -48,7 +50,7 @@ function FileList({ items, icon, empty }: { items: { path: string; n: number }[]
   );
 }
 
-export function SessionDetailView({ data }: { data: SessionDetailData }) {
+export function SessionDetailView({ data, handoff }: { data: SessionDetailData; handoff?: HandoffCard }) {
   const s = useS();
   const [toolLabel, toolIcon] = toolInfo(data.tool);
   const surface = data.surface === 'ide' ? 'IDE' : data.surface === 'cli' ? 'CLI' : '';
@@ -245,6 +247,8 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
           </div>
         </section>
       </div>
+
+      {handoff ? <HandoffCardView card={handoff} /> : null}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7" aria-label="Counters">
         <Counter k="d.k.turns" v={c.turns} />

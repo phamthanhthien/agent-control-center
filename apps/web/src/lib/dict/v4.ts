@@ -47,6 +47,7 @@ export const V = {
   /* shell pages that are not in a sub-nav */
   page_search: { en: 'Search', vi: 'Tìm kiếm' },
   page_console: { en: 'Agent console', vi: 'Agent console' },
+  page_threads: { en: 'Threads', vi: 'Mạch việc' },
   page_states: { en: 'UI states', vi: 'Trạng thái giao diện' },
   back_to_sessions: { en: 'Back to Sessions', vi: 'Về Phiên làm việc' },
   back_to_rules: { en: 'Back to Rules', vi: 'Về Rule' },

@@ -13,7 +13,9 @@ import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
 import { openDrift as openDriftEvents } from '@/lib/drift';
 import type { MonitorData, MRepo } from '@/lib/data/monitor';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/data/switches';
+import type { HandoffCard } from '@/lib/handoff';
 import type { HookHealthRow, SessionRow, WorkflowFeature } from '@/lib/sessions';
+import { HandoffCardView } from './handoff-card';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, deliveryLabel, modeLabel } from './common';
 import { RulesChip, ToolCell } from './sessions-common';
 import { DecidedBy, ResultChip, LockIcon, storedChoice, useChoice, useResult, type SwitchItem } from '@/components/pages/registry/switch-parts';
@@ -28,6 +30,7 @@ export interface RepoPageData {
   sessions: SessionRow[];
   health: HookHealthRow[];
   features: WorkflowFeature[];
+  handoff: HandoffCard;
 }
 
 export function RepoPage({ data }: { data: RepoPageData }) {
@@ -90,6 +93,10 @@ export function RepoPage({ data }: { data: RepoPageData }) {
             </button>
           }
         />
+      </div>
+
+      <div className="mt-4">
+        <HandoffCardView card={data.handoff} />
       </div>
 
       <div className="mt-5 flex gap-6 border-b" role="tablist" aria-label={repo.id}>

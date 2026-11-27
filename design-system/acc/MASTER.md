@@ -114,6 +114,9 @@ restyled with tokens only and wrapped by the ACC components below.
 | Command palette | Dialog at 12vh, 36rem, grouped results (Pages, Rules, Skills, Prompts, Agents, Workspaces), ↑↓ Enter Esc |
 | Switch | `.sw` `role="switch"` `aria-checked`; disabling an adapter goes through the confirm dialog |
 | KPI number | Animate UI Counting Number with `initiallyStable`: real value on first render, counts only when the value changes |
+| Handoff card | `components/pages/monitor/handoff-card.tsx`. `.card` with title, status chip (icon + label: Running = cyan loader, Turn done = synced check, Cut off = error alert, Ended = disabled minus), goal, next step, updated time and tool, branch, changed files and failed commands as `.tag mono`. One primary button, "Copy resume prompt" (`.btn-p`), copies the real brief to the clipboard. With Redact names on, goal, next step and file names show `•••` (`<Hidden>`) and the repo name is masked by `<R>`. States: off (lock icon, link to Settings > Privacy), none (muted line). Used on the session page (under the header) and the repo page (above the tabs) |
+| Threads page | `/threads`, reached from the Sessions header button and the card, not from the sidebar (the sidebar highlights Sessions). Two `.card` tables, Open threads first, then Ended. Row actions: Last session link and Copy resume prompt, both `whitespace-nowrap` |
+| Handoff switches | Settings > Privacy, card "Session handoff": two global `.sw` (keep handoffs, print into new sessions) and a per-repo row with the same two switches. Global "on" means back to defaults; each switch applies at once, like the Session content switches |
 
 ---
 

@@ -7,6 +7,7 @@ import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
+  ingestNow,
   SwitchValidationError,
   applySwitchChanges as applySwitchBatchToDb,
   assertLocalHost,
@@ -21,6 +22,7 @@ import {
   type WorkspaceSync,
 } from '@acc/cli';
 import { kebabId } from '@acc/core';
+import { closeDatabase, openDatabase, setHandoffSetting } from '@acc/db';
 import { readHealth, type HealthData } from '@/lib/data/health';
 import { readDashboard } from '@/lib/dashboard';
 
@@ -173,5 +175,32 @@ export async function setContentRecording(workspaceId: string, on: boolean): Pro
     return { ok: true, message: `Session content is ${on ? 'on' : 'off'} for ${workspaceId}.` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the content switch' };
+  }
+}
+
+/**
+ * Handoff switches (Settings > Privacy). `workspaceId` is a repo id, or `*` for every repo. Off for a repo stops new handoffs
+ * and removes the stored one; the global inject switch off stops printing it into new sessions everywhere.
+ */
+export async function setHandoffSwitch(workspaceId: string, key: 'enabled' | 'inject', on: boolean): Promise<ActionResult> {
+  try {
+    assertLocalHost((await headers()).get('host'));
+    const global = workspaceId === '*';
+    if (!global) assertWorkspaceId(workspaceId);
+    // The global switch on means "back to the defaults", not "on for every repo".
+    const value = global ? (on ? 'inherit' : 'off') : on ? 'on' : 'off';
+    const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
+    try {
+      setHandoffSetting(db, workspaceId, key, value);
+    } finally {
+      closeDatabase(db);
+    }
+    ingestNow({ autoPrune: false, handoff: 'always' });
+    revalidatePath('/settings/privacy');
+    revalidatePath('/threads');
+    revalidatePath('/sessions');
+    return { ok: true, message: `Handoff ${key === 'inject' ? 'inject ' : ''}is ${on ? 'on' : 'off'} for ${global ? 'every repo' : workspaceId}.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not change the handoff switch' };
   }
 }

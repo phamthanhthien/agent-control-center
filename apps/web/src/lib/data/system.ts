@@ -5,6 +5,7 @@ import path from 'node:path';
 import { headers } from 'next/headers';
 import { contentStatus } from '@acc/cli';
 import { readCatalog } from '@/lib/catalog';
+import { readHandoffSwitches, type HandoffSwitches } from '@/lib/handoff';
 import { readDashboard, readLocalMachine, searchEntries, type SearchEntry } from '@/lib/dashboard';
 
 /* Read helpers for search, settings and onboarding. Server only (fs, child_process, headers). */
@@ -110,6 +111,8 @@ export interface SettingsData {
   /** Per-workspace session content switch and what is stored (PRIVACY: local only). */
   content: { workspace: string; on: boolean; sessions: number; records: number; bytes: number }[];
   contentDir: string;
+  /** Handoff switches (docs/spec-handoff.md §8): global and per repo. */
+  handoff: HandoffSwitches;
 }
 
 function osLabel(p: string) {
@@ -198,6 +201,7 @@ export async function readSettingsData(): Promise<SettingsData> {
       }
     })(),
     contentDir: tildify(path.join(accHome(), 'content')),
+    handoff: readHandoffSwitches(),
   };
 }
 

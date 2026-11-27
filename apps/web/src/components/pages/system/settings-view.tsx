@@ -6,7 +6,7 @@ import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { L } from '@/components/acc/i18n';
-import { setContentRecording } from '@/lib/actions';
+import { setContentRecording, setHandoffSwitch } from '@/lib/actions';
 import { S } from '@/lib/dict/sessions';
 import { useState, useTransition } from 'react';
 import { usePrefs } from '@/lib/prefs';
@@ -47,6 +47,113 @@ function ContentRow({ row }: { row: SettingsData['content'][number] }) {
         <span />
       </button>
     </li>
+  );
+}
+
+type HandoffSwitchProps = { workspace: string; field: 'enabled' | 'inject'; on: boolean; label: string };
+
+/** Keyed by the server value, so a change that moves other switches (the global one) resets them without an effect. */
+function HandoffSwitch(props: HandoffSwitchProps) {
+  return <HandoffSwitchInner key={props.on ? 'on' : 'off'} {...props} />;
+}
+
+function HandoffSwitchInner({ workspace, field, on: initial, label }: HandoffSwitchProps) {
+  const [on, setOn] = useState(initial);
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      className="sw"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      data-handoff-switch={`${workspace}:${field}`}
+      disabled={pending}
+      onClick={() => {
+        const next = !on;
+        setOn(next);
+        start(async () => {
+          const result = await setHandoffSwitch(workspace, field, next);
+          if (!result.ok) setOn(!next);
+        });
+      }}
+    >
+      <span />
+    </button>
+  );
+}
+
+const HF = {
+  title: { en: 'Session handoff', vi: 'Bàn giao phiên' },
+  hint: {
+    en: 'ACC keeps a short brief per repo and branch, so a new session on another account or tool can pick up unfinished work. It stays on this machine and secrets are redacted.',
+    vi: 'ACC giữ một bản tóm tắt ngắn cho từng repo và nhánh, để phiên mới ở tài khoản hay tool khác làm tiếp được việc đang dở. Chỉ nằm trên máy này, secret đã được che.',
+  },
+  on: { en: 'Keep handoffs', vi: 'Lưu bản bàn giao' },
+  onHint: {
+    en: 'Off stops new handoffs and deletes the stored ones.',
+    vi: 'Tắt sẽ dừng tạo bản bàn giao mới và xoá các bản đã lưu.',
+  },
+  inject: { en: 'Print the handoff into new sessions', vi: 'Đưa bản bàn giao vào phiên mới' },
+  injectHint: {
+    en: 'On by default for the four main repos. Needs the ACC hooks. Off means agents only see it when they call resume_context.',
+    vi: 'Bật sẵn cho bốn repo chính. Cần hook của ACC. Tắt thì agent chỉ thấy khi gọi resume_context.',
+  },
+  perRepo: { en: 'Per repo', vi: 'Theo repo' },
+  repoOn: { en: 'Handoff', vi: 'Bàn giao' },
+  repoInject: { en: 'Inject', vi: 'Đưa vào phiên' },
+};
+
+function HandoffSection({ data }: { data: SettingsData['handoff'] }) {
+  const lang = usePrefs()[0].locale;
+  const t = (k: keyof typeof HF) => HF[k][lang] ?? HF[k].en;
+  return (
+    <section className="card" aria-labelledby="h-handoff-pri">
+      <div className="border-b px-4 py-3">
+        <h2 id="h-handoff-pri" className="text-[15px] font-semibold">
+          {t('title')}
+        </h2>
+        <p className="max-w-2xl text-xs text-muted-foreground">{t('hint')}</p>
+      </div>
+      <div className="divide-y">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+          <div className="max-w-xl min-w-0">
+            <p className="text-[13px] font-medium">{t('on')}</p>
+            <p className="text-xs text-muted-foreground">{t('onHint')}</p>
+          </div>
+          <HandoffSwitch workspace="*" field="enabled" on={data.enabled} label={t('on')} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+          <div className="max-w-xl min-w-0">
+            <p className="text-[13px] font-medium">{t('inject')}</p>
+            <p className="text-xs text-muted-foreground">{t('injectHint')}</p>
+          </div>
+          <HandoffSwitch workspace="*" field="inject" on={data.inject} label={t('inject')} />
+        </div>
+      </div>
+      {data.repos.length > 0 ? (
+        <>
+          <p className="lbl border-t px-4 pt-3">{t('perRepo')}</p>
+          <ul className="divide-y">
+            {data.repos.map((repo) => (
+              <li key={repo.workspace} className="flex flex-wrap items-center gap-4 px-4 py-2.5">
+                <span className="mono text-[13px]">
+                  <R kind="repo">{repo.workspace}</R>
+                </span>
+                <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                  {t('repoOn')}
+                  <HandoffSwitch workspace={repo.workspace} field="enabled" on={repo.enabled} label={`${t('repoOn')} ${repo.workspace}`} />
+                </span>
+                <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                  {t('repoInject')}
+                  <HandoffSwitch workspace={repo.workspace} field="inject" on={repo.inject} label={`${t('repoInject')} ${repo.workspace}`} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </section>
   );
 }
 
@@ -298,6 +405,9 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
           </div>
         </section>
       ) : null}
+
+      {/* Session handoff (Privacy) */}
+      {part === 'privacy' ? <HandoffSection data={data.handoff} /> : null}
 
       {/* Paths */}
       {part === 'system' ? (

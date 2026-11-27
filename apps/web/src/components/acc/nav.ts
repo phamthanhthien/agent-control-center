@@ -89,6 +89,8 @@ export function routeMeta(pathname: string): RouteMeta {
       ? { parent: 'sessions', trail: [['nav_sessions', '/sessions']], title: second, titleIsKey: false, back: ['back_to_sessions', '/sessions'] }
       : { parent: 'sessions', trail: [], title: 'nav_sessions', titleIsKey: true };
   }
+  if (first === 'threads')
+    return { parent: 'sessions', trail: [['nav_sessions', '/sessions']], title: 'page_threads', titleIsKey: true, back: ['back_to_sessions', '/sessions'] };
   if (first === 'workspaces') {
     return second
       ? { parent: 'workspaces', trail: [['nav_workspaces', '/workspaces']], title: second, titleIsKey: false, redactTitle: true }
