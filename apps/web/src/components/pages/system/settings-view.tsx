@@ -9,6 +9,7 @@ import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { L } from '@/components/acc/i18n';
+import { StatusSwitch } from '@/components/acc/status-switch';
 import { setContentRecording, setHandoffSwitch } from '@/lib/actions';
 import { S } from '@/lib/dict/sessions';
 import { useState, useTransition } from 'react';
@@ -31,24 +32,19 @@ function ContentRow({ row }: { row: SettingsData['content'][number] }) {
       <span className="text-xs text-muted-foreground">
         {row.sessions} sessions · {row.records} records · {kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} KB`}
       </span>
-      <button
-        type="button"
-        className="sw ml-auto"
-        role="switch"
-        aria-checked={on}
+      <StatusSwitch
+        className="ml-auto"
+        checked={on}
         aria-label={`Session content for ${row.workspace}`}
         disabled={pending}
-        onClick={() => {
-          const next = !on;
+        onCheckedChange={(next) => {
           setOn(next);
           start(async () => {
             const result = await setContentRecording(row.workspace, next);
             if (!result.ok) setOn(!next);
           });
         }}
-      >
-        <span />
-      </button>
+      />
     </li>
   );
 }
@@ -64,25 +60,19 @@ function HandoffSwitchInner({ workspace, field, on: initial, label }: HandoffSwi
   const [on, setOn] = useState(initial);
   const [pending, start] = useTransition();
   return (
-    <button
-      type="button"
-      className="sw"
-      role="switch"
-      aria-checked={on}
+    <StatusSwitch
+      checked={on}
       aria-label={label}
       data-handoff-switch={`${workspace}:${field}`}
       disabled={pending}
-      onClick={() => {
-        const next = !on;
+      onCheckedChange={(next) => {
         setOn(next);
         start(async () => {
           const result = await setHandoffSwitch(workspace, field, next);
           if (!result.ok) setOn(!next);
         });
       }}
-    >
-      <span />
-    </button>
+    />
   );
 }
 
@@ -330,17 +320,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                 <span className="mono">{data.hostname ? <R kind="machine">{data.hostname}</R> : '—'}</span>
               </p>
             </div>
-            <button
-              type="button"
-              className="sw"
-              role="switch"
-              aria-checked={prefs.redact}
-              data-pref="redact"
-              aria-label={v('di_redact')}
-              onClick={() => setPrefs({ redact: !prefs.redact })}
-            >
-              <span />
-            </button>
+            <StatusSwitch checked={prefs.redact} data-pref="redact" aria-label={v('di_redact')} onCheckedChange={(next) => setPrefs({ redact: next })} />
           </div>
         </section>
       ) : null}
@@ -358,17 +338,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                 Nothing leaves this machine. Off means the Sessions page stays empty.
               </p>
             </div>
-            <button
-              type="button"
-              className="sw"
-              role="switch"
-              aria-checked={prefs.telemetry}
-              data-pref="telemetry"
-              aria-label="Telemetry"
-              onClick={() => setPrefs({ telemetry: !prefs.telemetry })}
-            >
-              <span />
-            </button>
+            <StatusSwitch checked={prefs.telemetry} data-pref="telemetry" aria-label="Telemetry" onCheckedChange={(next) => setPrefs({ telemetry: next })} />
           </div>
         </section>
       ) : null}

@@ -9,6 +9,7 @@ import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
+import { StatusSwitch } from '@/components/acc/status-switch';
 import { R } from '@/components/acc/redact';
 import { Ago } from '@/components/pages/monitor/common';
 import { setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction } from '@/lib/memory-actions';
@@ -160,17 +161,12 @@ function LimitInput({ workspace, value }: { workspace: string; value: number }) 
 function RepoSwitch({ workspace, on }: { workspace: string; on: boolean }) {
   const runner = useRunner();
   return (
-    <button
-      type="button"
-      className="sw"
-      role="switch"
-      aria-checked={on}
+    <StatusSwitch
+      checked={on}
       aria-label={`Memory for ${workspace}`}
       disabled={runner.pending}
-      onClick={() => runner.run(() => setMemorySwitchAction(workspace, 'enabled', !on))}
-    >
-      <span />
-    </button>
+      onCheckedChange={(next) => runner.run(() => setMemorySwitchAction(workspace, 'enabled', next))}
+    />
   );
 }
 

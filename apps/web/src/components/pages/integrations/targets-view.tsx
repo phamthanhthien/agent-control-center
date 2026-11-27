@@ -9,6 +9,7 @@ import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { StatusBadge } from '@/components/acc/status-badge';
+import { StatusSwitch } from '@/components/acc/status-switch';
 import { Tip } from '@/components/acc/tip';
 import { Tag } from '@acc/ui/components/tag';
 import { toggleTarget } from '@/lib/actions';
@@ -26,26 +27,24 @@ const CHART: Record<number, string> = {
 function Switch({ card, on, setOn }: { card: TargetCard; on: boolean; setOn: (on: boolean) => void }) {
   const [, start] = useTransition();
   const label = `Enable ${card.name}`;
-  const button = (
-    <button
-      type="button"
-      className="sw"
-      role="switch"
-      aria-checked={on}
+  const control = (
+    <StatusSwitch
+      checked={on}
       aria-label={label}
-      onClick={
+      onCheckedChange={
         on
           ? undefined
-          : () => {
+          : (next) => {
+              if (!next) return;
               setOn(true);
               start(async () => void (await toggleTarget(card.id, true)));
             }
       }
     />
   );
-  if (!on) return button;
+  if (!on) return control;
   return (
-    <Confirm k="disableTarget" cli={`acc target disable ${card.id}`} action={() => toggleTarget(card.id, false)} onOk={() => setOn(false)} trigger={button} />
+    <Confirm k="disableTarget" cli={`acc target disable ${card.id}`} action={() => toggleTarget(card.id, false)} onOk={() => setOn(false)} trigger={control} />
   );
 }
 

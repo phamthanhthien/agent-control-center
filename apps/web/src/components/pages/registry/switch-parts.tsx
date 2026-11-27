@@ -2,6 +2,7 @@
 
 import type { ArtifactState } from '@acc/core';
 import { StatusBadge } from '@/components/acc/status-badge';
+import { StatusSwitch } from '@/components/acc/status-switch';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { useStaging, type Choice, type SwitchKind } from '@/components/acc/staging';
@@ -94,21 +95,15 @@ export function GlobalSwitch({ item }: { item: SwitchItem }) {
   const result = useResult(item, null);
   if (item.locked) return <LockIcon />;
   return (
-    <button
-      type="button"
-      className="sw"
-      role="switch"
-      aria-checked={result.on}
+    <StatusSwitch
+      checked={result.on}
       aria-label={v('lr_switch_aria', { id: item.id })}
       data-switch={item.id}
-      onClick={(event) => {
-        event.stopPropagation();
-        const next = !result.on;
+      onClick={(event) => event.stopPropagation()}
+      onCheckedChange={(next) => {
         stage({ kind: item.kind, id: item.id, workspaceId: null, state: next === item.defaultOn ? 'inherit' : next ? 'on' : 'off' }, item.global);
       }}
-    >
-      <span />
-    </button>
+    />
   );
 }
 
@@ -118,20 +113,14 @@ export function RepoSwitch({ item, workspaceId }: { item: SwitchItem; workspaceI
   const { stage } = useStaging();
   const result = useResult(item, workspaceId);
   return (
-    <button
-      type="button"
-      className="sw"
-      role="switch"
-      aria-checked={result.on}
+    <StatusSwitch
+      checked={result.on}
       aria-label={v('lr_repo_switch_aria', { id: item.id })}
       data-switch={item.id}
-      onClick={(event) => {
-        event.stopPropagation();
-        const next = !result.on;
+      onClick={(event) => event.stopPropagation()}
+      onCheckedChange={(next) => {
         stage({ kind: item.kind, id: item.id, workspaceId, state: next === item.defaultOn ? 'inherit' : next ? 'on' : 'off' }, storedChoice(item, workspaceId));
       }}
-    >
-      <span />
-    </button>
+    />
   );
 }

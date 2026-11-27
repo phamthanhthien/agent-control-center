@@ -8,13 +8,14 @@ import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
 import { SoonButton } from '@/components/acc/soon-button';
 import { StatusBadge } from '@/components/acc/status-badge';
+import { StatusSwitch } from '@/components/acc/status-switch';
 import { Tip } from '@/components/acc/tip';
 import { HINTS } from '@/lib/dict/integrations';
 import type { McpData } from '@/lib/data/integrations';
 
 function Sw({ label, initial }: { label: string; initial: boolean }) {
   const [on, setOn] = useState(initial);
-  return <button type="button" className="sw" role="switch" aria-checked={on} aria-label={label} onClick={() => setOn(!on)} />;
+  return <StatusSwitch checked={on} aria-label={label} onCheckedChange={setOn} />;
 }
 
 const TABS = ['All', 'Policy', 'Telemetry · P2'];
