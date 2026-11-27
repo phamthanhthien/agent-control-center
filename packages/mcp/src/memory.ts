@@ -14,10 +14,12 @@ import {
   openDatabase,
   proposeDeletion,
   recordRecalls,
+  refreshMemoryInject,
+  resolveMemoryId,
   searchMemories,
   type MemoryType,
 } from '@acc/db';
-import { freshen, toolOf, type Scope } from './tools.js';
+import { accHomeDir, freshen, toolOf, type Scope } from './tools.js';
 
 /*
  * MCP tools of the memory layer (docs/spec-memory.md §6.3, §8.7). They answer from ~/.acc/acc.db and never throw: a missing
@@ -47,7 +49,7 @@ export interface MemorySearchArgs {
 }
 
 /** `memory_search`: what ACC remembers about a topic, for the repo the agent works in plus everything global. */
-export function memorySearchTool(scope: Scope, args: MemorySearchArgs) {
+export function memorySearchTool(scope: Scope, args: MemorySearchArgs, client?: string) {
   const reason = unavailable(scope);
   if (reason) return { memories: [], reason };
   const query = String(args.query ?? '').trim();
@@ -57,9 +59,15 @@ export function memorySearchTool(scope: Scope, args: MemorySearchArgs) {
     const workspace = args.repo || scope.workspaceId;
     if (workspace && !memorySettings(db, workspace).enabled) return { memories: [], reason: 'Memory is off for this repo.' };
     const hits = searchMemories(db, { query, workspace, type: parseType(args.type), limit: Math.min(Math.max(Number(args.limit) || 5, 1), 20) });
+    // The server does not know which session it serves: the log names the latest running session of this client's tool in the repo.
+    let sessionId: string | null = null;
+    if (workspace) {
+      freshen(db);
+      sessionId = latestActiveSession(db, workspace, toolOf(client).tool)?.sessionId ?? null;
+    }
     recordRecalls(
       db,
-      hits.map((hit) => ({ memoryId: hit.memory.id, path: 'mcp-search' as const, rank: hit.rank, score: hit.score }))
+      hits.map((hit) => ({ memoryId: hit.memory.id, sessionId, path: 'mcp-search' as const, rank: hit.rank, score: hit.score }))
     );
     return {
       memories: hits.map((hit) => ({
@@ -68,11 +76,13 @@ export function memorySearchTool(scope: Scope, args: MemorySearchArgs) {
         scope: hit.memory.scope,
         ...(hit.memory.originWorkspace ? { repo: hit.memory.originWorkspace } : {}),
         text: hit.memory.text,
+        status: hit.memory.status,
         confidence: hit.memory.confidence,
-        ...(hit.memory.status === 'pending' ? { unconfirmed: true } : {}),
+        ...(hit.unconfirmed ? { unconfirmed: true, label: 'chưa xác nhận' } : {}),
         ...(hit.memory.pinned ? { pinned: true } : {}),
         score: hit.score,
         seenIn: hit.memory.count,
+        source: hit.memory.originMethod,
         sources: listSources(db, hit.memory.id)
           .slice(0, 3)
           .map((source) => ({ method: source.method, ...(source.session ? { tool: source.session.targetId } : {}), at: source.createdAt })),
@@ -117,6 +127,7 @@ export function memorySaveTool(scope: Scope, args: MemorySaveArgs, created: Set<
       entities: Array.isArray(args.entities) ? args.entities.filter((item): item is string => typeof item === 'string').slice(0, 10) : undefined,
     });
     created.add(result.memory.id);
+    refreshMemoryInject(db, accHomeDir());
     return {
       saved: true,
       id: result.memory.id,
@@ -145,10 +156,19 @@ export function memoryForgetTool(scope: Scope, args: { id?: string }, created: S
   if (!id) return { forgotten: false, reason: 'Pass the memory id.' };
   const db = openDatabase(accDbFile());
   try {
-    const memory = getMemory(db, id);
+    // The block printed at session start names a memory by its first 12 characters; a full id works too.
+    let memory = getMemory(db, id);
+    if (!memory) {
+      try {
+        memory = getMemory(db, resolveMemoryId(db, id.replace(/^mem:/, '')));
+      } catch {
+        memory = null;
+      }
+    }
     if (!memory) return { forgotten: false, reason: `No memory ${id}.` };
     if (created.has(memory.id)) {
       forgetMemory(db, memory.id, { by: 'agent' });
+      refreshMemoryInject(db, accHomeDir());
       return { forgotten: true, id: memory.id };
     }
     proposeDeletion(db, memory.id);

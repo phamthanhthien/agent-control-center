@@ -19,8 +19,18 @@ import {
 import {
   closeDatabase,
   ingestContent,
+  ingestRecallSpool,
   ingestSpool,
+  getHandoff,
+  getProjectProfile,
+  latestActiveSession,
   managedFiles,
+  MEMORY_BLOCK_ITEMS,
+  memorySettings,
+  profileText,
+  rankMemories,
+  recordRecalls,
+  threadQuery,
   resumeContext,
   saveNarrative,
   mapWorkspace,
@@ -387,7 +397,7 @@ export function workflowStatus(cwd: string): WorkflowStatus {
 
 /* ------------------------------------------------------------------ handoff (docs/spec-handoff.md §5.2, §6) */
 
-function accHomeDir(): string {
+export function accHomeDir(): string {
   return process.env.ACC_HOME ?? path.join(homedir(), '.acc');
 }
 
@@ -412,6 +422,7 @@ export function freshen(db: ReturnType<typeof openDatabase>): void {
     const machine = /^machineId:\s*(\S+)/m.exec(readFileSync(path.join(home, 'machine.yaml'), 'utf8'))?.[1] ?? 'local';
     ingestSpool(db, { spoolDir: path.join(home, 'spool'), machineId: machine, autoPrune: false, stateDir: home });
     ingestContent(db, { accHome: home, machineId: machine });
+    ingestRecallSpool(db, home, { machineId: machine });
   } catch {
     // Reading a slightly older brief is better than failing.
   }
@@ -426,8 +437,11 @@ export function toolOf(client: string | undefined): { tool?: string; surface?: s
   return {};
 }
 
-/** `resume_context`: the handoff of the current repo and branch plus what happened since the agent last wrote it. Empty when handoff is off. */
-export function resumeContextTool(cwd: string, scope: Scope, args: { branch?: string; spec?: string } = {}) {
+/**
+ * `resume_context`: the handoff of the current repo and branch plus what happened since the agent last wrote it, the project
+ * profile and the best memories for the thread (the same ranker as the session-start block). Empty when handoff is off.
+ */
+export function resumeContextTool(cwd: string, scope: Scope, args: { branch?: string; spec?: string } = {}, client?: string) {
   if (scope.off) return { found: false, reason: 'ACC is off for this repo.' };
   if (scope.global && !scope.workspaceId) return { found: false, reason: 'No git repository here, so there is no repo handoff.' };
   const file = accDbFile();
@@ -437,9 +451,45 @@ export function resumeContextTool(cwd: string, scope: Scope, args: { branch?: st
     const thread = threadOf(db, cwd, scope, args.branch);
     if ('error' in thread) return { found: false, reason: thread.error };
     freshen(db);
-    return resumeContext(db, accHomeDir(), { workspaceId: thread.workspaceId, branch: thread.branch, spec: args.spec });
+    const handoff = resumeContext(db, accHomeDir(), { workspaceId: thread.workspaceId, branch: thread.branch, spec: args.spec });
+    return { ...handoff, ...memoryContext(db, thread, client) };
   } finally {
     closeDatabase(db);
+  }
+}
+
+/** Profile and top memories of a thread for `resume_context`; empty when memory is off for the repo. Logged as recalls of path `resume_context`. */
+function memoryContext(db: ReturnType<typeof openDatabase>, thread: HandoffThread, client?: string): { profile?: string; memories?: unknown[] } {
+  try {
+    if (!memorySettings(db, thread.workspaceId).enabled) return {};
+    const row = getHandoff(db, thread.workspaceId, thread.branch);
+    const hits = rankMemories(db, {
+      query: threadQuery(row, thread.branch),
+      workspace: thread.workspaceId,
+      fill: true,
+      skipProfileFacts: true,
+      limit: MEMORY_BLOCK_ITEMS,
+    });
+    const sessionId = latestActiveSession(db, thread.workspaceId, toolOf(client).tool)?.sessionId ?? null;
+    recordRecalls(
+      db,
+      hits.map((hit) => ({ memoryId: hit.memory.id, sessionId, path: 'resume_context' as const, rank: hit.rank, score: hit.score }))
+    );
+    const profile = profileText(getProjectProfile(db, thread.workspaceId)).trim();
+    return {
+      ...(profile ? { profile } : {}),
+      memories: hits.map((hit) => ({
+        id: hit.memory.id,
+        type: hit.memory.type,
+        text: hit.memory.text,
+        status: hit.memory.status,
+        ...(hit.unconfirmed ? { unconfirmed: true, label: 'chưa xác nhận' } : {}),
+        ...(hit.memory.originWorkspace ? { repo: hit.memory.originWorkspace } : {}),
+        source: hit.memory.originMethod,
+      })),
+    };
+  } catch {
+    return {};
   }
 }
 

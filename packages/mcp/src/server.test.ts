@@ -166,6 +166,12 @@ describe('handoff tools', () => {
         "INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES ('app', ?, NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')"
       )
       .run(repo);
+    seed.$sqlite
+      .prepare(
+        "INSERT INTO memories (id, text, text_norm, type, scope, origin_workspace, status, confidence, strength, count, pinned, stale, conflict, version, origin_method, created_at, updated_at) VALUES ('01EXPORT', 'The export button reuses the shared table component', 'x', 'decision', 'repo', 'app', 'pending', 0.7, 1, 1, 0, 0, 0, 1, 'llm', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z')"
+      )
+      .run();
+    seed.$sqlite.prepare("INSERT INTO memory_fts (rowid, text, entities) SELECT rowid, lower(text), '' FROM memories").run();
     closeDatabase(seed);
     const transport = new StdioClientTransport({
       command: process.execPath,
@@ -192,6 +198,12 @@ describe('handoff tools', () => {
     expect(resumed).toContain('Write the tests');
     expect(resumed).not.toContain(secret);
     expect(resumed).toContain('feature/update');
+    // The memories that fit the thread come with it, a pending one marked, and the call is logged as a recall.
+    const memories = (await call('resume_context')) as { memories?: { id: string; label?: string; status: string }[] };
+    expect(memories.memories).toEqual([expect.objectContaining({ id: '01EXPORT', status: 'pending', label: 'chưa xác nhận' })]);
+    const logged = openDatabase(path.join(accHome, 'acc.db'));
+    expect((logged.$sqlite.prepare("SELECT COUNT(*) AS n FROM memory_recalls WHERE path = 'resume_context'").get() as { n: number }).n).toBeGreaterThan(0);
+    closeDatabase(logged);
     // Handoff off for the workspace: nothing is saved, nothing is returned.
     const db = openDatabase(path.join(accHome, 'acc.db'));
     db.$sqlite.prepare("INSERT INTO handoff_settings (workspace_id, enabled, updated_at) VALUES ('app', 'off', '2026-11-27T00:00:00Z')").run();
@@ -249,7 +261,7 @@ describe('memory tools', () => {
       memories: { id: string; repo?: string; type: string; confidence: number }[];
     };
     expect(found.memories.map((item) => item.id).sort()).toEqual(['01GLOBAL', '01OLDOWN']);
-    expect(found.memories[0]).toMatchObject({ id: '01OLDOWN', type: 'fix', repo: 'app', confidence: 1 });
+    expect(found.memories[0]).toMatchObject({ id: '01OLDOWN', type: 'fix', repo: 'app', confidence: 1, status: 'active', source: 'user' });
 
     const secret = `ghp_${'z'.repeat(36)}`;
     const saved = await call('memory_save', { text: `Deploys fail when ${secret} is missing, set it in CI`, type: 'fix' });
@@ -270,6 +282,8 @@ describe('memory tools', () => {
     expect(await call('memory_forget', { id: String(saved.id) })).toMatchObject({ forgotten: true });
     expect(await call('memory_forget', { id: '01OLDOWN' })).toMatchObject({ forgotten: false, proposed: true });
     expect(await call('memory_forget', { id: 'nope' })).toMatchObject({ forgotten: false });
+    // The block printed at session start names a memory by its first characters: that flags it too.
+    expect(await call('memory_forget', { id: 'mem:01GLOBA' })).toMatchObject({ forgotten: false, proposed: true, id: '01GLOBAL' });
     expect(JSON.stringify(await call('memory_search', { query: 'deploys fail' }))).not.toContain(String(saved.id));
 
     const check = openDatabase(path.join(accHome, 'acc.db'));
@@ -278,6 +292,12 @@ describe('memory tools', () => {
       delete_proposed_at: string | null;
     };
     const recalls = check.$sqlite.prepare("SELECT COUNT(*) AS n FROM memory_recalls WHERE path = 'mcp-search'").get() as { n: number };
+    // The recall log names the running session of this client's tool, and the memory's last use moved.
+    const logged = check.$sqlite.prepare("SELECT DISTINCT session_id FROM memory_recalls WHERE path = 'mcp-search'").all() as { session_id: string | null }[];
+    expect(logged).toEqual([{ session_id: '01SESSIONKIRO' }]);
+    expect(
+      (check.$sqlite.prepare("SELECT last_used_at FROM memories WHERE id = '01OLDOWN'").get() as { last_used_at: string | null }).last_used_at
+    ).not.toBeNull();
     closeDatabase(check);
     expect(proposed).toMatchObject({ status: 'active' });
     expect(proposed.delete_proposed_at).not.toBeNull();

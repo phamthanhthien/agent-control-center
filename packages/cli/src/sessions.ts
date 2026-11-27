@@ -5,6 +5,7 @@ import { loadMcpServers, loadRegistry, parseRule } from '@acc/core';
 import {
   computeHandoffs,
   ingestContent,
+  ingestRecallSpool,
   ingestSpool,
   openDatabase,
   pruneContent,
@@ -93,6 +94,12 @@ export function ingestNow(
       stateDir: home,
     });
     const content = ingestContent(db, { accHome: home, machineId: machine.machineId });
+    // What the hooks printed from memory at session start becomes recall log rows (docs/spec-memory.md §6.4).
+    try {
+      ingestRecallSpool(db, home, { machineId: machine.machineId });
+    } catch {
+      // The recall log must not stop ingest.
+    }
     const contentPruned = meta.pruned ? pruneContent(db, home) : null;
     // Keep the hot path's list of content roots current with registered workspaces and their switches.
     try {

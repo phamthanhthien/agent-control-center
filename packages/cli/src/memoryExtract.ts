@@ -12,6 +12,7 @@ import {
   maintainIfDue,
   openDatabase,
   pendingSessions,
+  refreshMemoryInject,
   runMaintenance,
   runPending,
   stampMaintenance,
@@ -65,6 +66,7 @@ export function memoryHousekeeping(): void {
     const db = openDatabase(dbFile());
     try {
       maintainIfDue(db, accHome());
+      refreshMemoryInject(db, accHome());
     } finally {
       db.$sqlite.close();
     }

@@ -24,6 +24,8 @@ import {
   openDatabase,
   pinMemory,
   planImport,
+  previewInject,
+  refreshMemoryInject,
   profileText,
   purgeForgotten,
   readGraph,
@@ -36,6 +38,7 @@ import {
   setMemorySetting,
   type AccDatabase,
   type ImportFormat,
+  type InjectPreview,
   type MemoryRow,
   type MemoryScope,
   type MemoryStatus,
@@ -50,6 +53,8 @@ import { extractCommand } from './memoryExtract.js';
  * `acc memory` (docs/spec-memory.md §8.7). Everything is local: the memories live in ~/.acc/acc.db.
  * Mutating commands print one line; list and search print one memory per line.
  */
+
+const INJECT_BYTES = 4096;
 
 export const MEMORY_USAGE = `Usage:
   acc memory list [--repo <id>] [--scope global|repo] [--type t] [--status s|all] [--pinned] [--limit n] [--json]
@@ -66,6 +71,7 @@ export const MEMORY_USAGE = `Usage:
   acc memory export [--repo <id>] [--format json|md] [--all] [--output <file>]
   acc memory on|off [--repo <id> | --all]
   acc memory inject on|off [--repo <id> | --all]
+  acc memory inject show [--repo <id> | --all] [--branch <name>]      the block a session start prints, with sizes
   acc memory llm kiro|cursor|off [--repo <id> | --all]
   acc memory graph scan [--repo <id>]  |  acc memory graph show [--repo <id>]
   acc memory profile show|set "<text>"|clear [--repo <id>]
@@ -205,8 +211,53 @@ async function importCommand(parsed: ParsedArgs, cwd: string): Promise<string> {
   });
 }
 
+/** Subcommands that change what the session-start block would print: the block is rewritten after them. */
+const CHANGES_BLOCK = new Set([
+  'add',
+  'edit',
+  'approve',
+  'reject',
+  'archive',
+  'restore',
+  'pin',
+  'unpin',
+  'forget',
+  'merge',
+  'restore-version',
+  'import',
+  'on',
+  'off',
+  'inject',
+  'graph',
+  'profile',
+  'purge',
+  'maintain',
+  'extract',
+]);
+
 /** `acc memory …`. Throws on bad input; the caller prints the message. */
 export async function memoryCommand(args: string[], cwd: string = process.cwd()): Promise<string> {
+  const out = await runMemoryCommand(args, cwd);
+  const sub = parseArgs(args, VALUE_FLAGS).positional[0] ?? 'list';
+  if (CHANGES_BLOCK.has(sub) && existsSync(path.join(accHome(), 'acc.db'))) {
+    try {
+      withDb((db) => refreshMemoryInject(db, accHome()));
+    } catch {
+      // The block is refreshed again by the next tick.
+    }
+  }
+  return out;
+}
+
+function formatPreview(preview: InjectPreview): string {
+  const budget = (label: string, size: number, max: number): string => `${label} ${size}/${max} B`;
+  return [
+    `# ${preview.workspaceId}${preview.branch ? ` · ${preview.branch}` : ''}  (${budget('total', preview.totalBytes, INJECT_BYTES)}; ${budget('handoff', preview.handoffBytes, 2048)}, ${budget('profile', preview.profileBytes, 512)}, ${budget('memory', preview.memoryBytes, 1536)}, ${preview.ids.length} items)`,
+    preview.text || '(nothing to print)',
+  ].join('\n');
+}
+
+async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
   const parsed = parseArgs(args, VALUE_FLAGS);
   const sub = parsed.positional[0] ?? 'list';
   const json = parsed.flags.json === true;
@@ -360,6 +411,19 @@ export async function memoryCommand(args: string[], cwd: string = process.cwd())
     if (!output) return body.trimEnd();
     writeFileSync(path.resolve(cwd, output), body, { mode: 0o600 });
     return `exported to ${output}`;
+  }
+
+  if (sub === 'inject' && parsed.positional[1] === 'show') {
+    const branch = one(parsed, 'branch');
+    return run((db) => {
+      const ids =
+        parsed.flags.all === true
+          ? listMemorySettings(db)
+              .filter((row) => row.inject)
+              .map((row) => row.workspaceId)
+          : [one(parsed, 'repo') ?? one(parsed, 'workspace')].filter((value): value is string => Boolean(value));
+      return ids.length ? ids.map((workspace) => formatPreview(previewInject(db, workspace, { branch }))).join('\n\n') : 'Pass --repo <id> or --all.';
+    });
   }
 
   if (sub === 'on' || sub === 'off' || sub === 'inject') {

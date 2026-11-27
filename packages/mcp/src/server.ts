@@ -114,10 +114,10 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     'resume_context',
     {
       description:
-        'Handoff of the current repo and git branch: goal, what was done, decisions, next step, changed files, failed commands and whether the last session was cut off. Call it first in a new session, before doing anything.',
+        'Handoff of the current repo and git branch: goal, what was done, decisions, next step, changed files, failed commands and whether the last session was cut off, plus the project profile and the memories that fit this work. Call it first in a new session, before doing anything.',
       inputSchema: { branch: z.string().optional(), spec: z.string().optional() },
     },
-    async (args, ctx) => text(resumeContextTool(ctx.cwd, ctx.scope, args))
+    async (args, ctx) => text(resumeContextTool(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
   );
   tool(
     'save_handoff',
@@ -140,7 +140,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     'memory_search',
     {
       description:
-        'Search long-term memory: decisions, fixes, conventions and lessons from earlier sessions in any tool. Call it when you hit an error, before an architecture decision, or when working in unfamiliar code. Results carry id, type, confidence and source.',
+        'Search long-term memory: decisions, fixes, conventions and lessons from earlier sessions in any tool. Call it when you hit an error, before an architecture decision, or when working in unfamiliar code. Results carry id, type, status (a pending one is marked chưa xác nhận), confidence and source.',
       inputSchema: {
         query: z.string(),
         repo: z.string().optional(),
@@ -148,7 +148,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         limit: z.number().int().optional(),
       },
     },
-    async (args, ctx) => text(memorySearchTool(ctx.scope, args))
+    async (args, ctx) => text(memorySearchTool(ctx.scope, args, server.server.getClientVersion()?.name))
   );
   tool(
     'memory_save',
@@ -167,7 +167,8 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
   tool(
     'memory_forget',
     {
-      description: 'Forget a memory you saved in this session. For any other memory it only proposes the deletion, and a person decides.',
+      description:
+        'Forget a memory you saved in this session. For any other memory (also one printed at session start as [mem:<id>], or found by memory_search) it only flags it as wrong or outdated for a person to review. Pass the id or its first 12 characters.',
       inputSchema: { id: z.string() },
     },
     async (args, ctx) => text(memoryForgetTool(ctx.scope, args, savedByAgent))
