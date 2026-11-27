@@ -156,6 +156,35 @@ describe('ingestSpool', () => {
     closeDatabase(f.db);
   });
 
+  it('counts a Kiro create followed by a save of the same path as one create edit', async () => {
+    const f = fixture();
+    const t = NOW - 60_000;
+    const kiro = (partial: Partial<AgentEvent> & Pick<AgentEvent, 'type' | 'ts'>) => ev({ target: 'kiro', sessionKey: 'k-1', ...partial }, f.repo);
+    const file = (op: 'create' | 'edit', p = 'src/a.ts') => ({ path: p, op });
+    writeSpool(
+      f,
+      [
+        kiro({ type: 'file.edit', ts: t, native: 'PostFileSave', file: file('edit') }),
+        kiro({ type: 'file.edit', ts: t + 50, native: 'PostFileCreate', file: file('create') }),
+        kiro({ type: 'file.edit', ts: t + 120, native: 'PostToolUse', file: { ...file('edit'), added: 4, removed: 0 } }),
+        kiro({ type: 'file.edit', ts: t + 60_000, native: 'PostFileSave', file: file('edit') }),
+        kiro({ type: 'file.edit', ts: t + 60_030, native: 'PostFileSave', file: file('edit', 'src/b.ts') }),
+      ],
+      '20261125-kiro.ndjson'
+    );
+    expect(ingestSpool(f.db, { ...base, spoolDir: f.spool })).toMatchObject({ events: 3, duplicates: 2 });
+    const [session] = await listSessions(f.db);
+    expect(session?.fileEdits).toBe(3);
+    const edits = (await listSessionEvents(f.db, session!.id)).filter((event) => event.type === 'file.edit');
+    expect(edits.map((event) => [event.path, JSON.parse(event.metaJson ?? '{}').op])).toEqual([
+      ['src/a.ts', 'create'],
+      ['src/a.ts', 'edit'],
+      ['src/b.ts', 'edit'],
+    ]);
+    expect((await listSessionFiles(f.db, session!.id)).find((row) => row.path === 'src/a.ts')?.edits).toBe(2);
+    closeDatabase(f.db);
+  });
+
   it('infers sessions from a quiet gap when the tool sends no session id', async () => {
     const f = fixture();
     const t = NOW - 3 * 3600_000;

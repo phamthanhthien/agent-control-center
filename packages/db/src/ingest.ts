@@ -27,7 +27,10 @@ export const END_AFTER_BY_TARGET: Record<string, number> = {
 };
 export const NO_STOP_REASON = 'no-stop-event';
 /** Kiro IDE sends both PostToolUse (write tool) and PostFileSave for one edit. Within this window they are one edit. */
+// Kiro IDE reports one agent write as PostToolUse plus PostFile*, up to a few seconds apart.
 const SAME_EDIT_MS = 5000;
+// Two hooks that report the same file write (PostFileCreate then PostFileSave, Cursor and Claude hooks) land within this window.
+const DOUBLE_FIRE_MS = 2000;
 export const INFER_GAP_MS = 30 * 60_000;
 export const SPOOL_MAX_BYTES = 50 * 1024 * 1024;
 const RULE_TOOLS = new Set(['get_rules', 'get_skill', 'search']);
@@ -265,7 +268,6 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
   const touched = new Set<string>();
   const health = new Map<string, { target: string; ws: string; native: string; count: number; last: number; ms: number[]; problem: string | null }>();
   const seenUse = new Set<string>();
-  const lastEdit = new Map<string, { ts: number; fromTool: boolean }>();
   const accNames = new Set(accServers);
 
   const insertEvent = sqlite.prepare(
@@ -274,6 +276,10 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
   const findDup = sqlite.prepare(
     "SELECT 1 AS hit FROM agent_events WHERE session_id = ? AND ts = ? AND native = ? AND type = ? AND COALESCE(path, '') = ? AND COALESCE(tool, '') = ? LIMIT 1"
   );
+  const lastEditRow = sqlite.prepare(
+    "SELECT id, ts, native, meta_json AS metaJson FROM agent_events WHERE session_id = ? AND type = 'file.edit' AND path = ? ORDER BY seq DESC LIMIT 1"
+  );
+  const setEditOp = sqlite.prepare("UPDATE agent_events SET meta_json = json_set(COALESCE(meta_json, '{}'), '$.op', ?) WHERE id = ?");
   const findUse = sqlite.prepare(
     "SELECT 1 AS hit FROM agent_events WHERE session_id = ? AND type = ? AND COALESCE(path, '') = ? AND json_extract(meta_json, '$.useId') = ? LIMIT 1"
   );
@@ -398,11 +404,12 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
     type: string,
     native: string,
     cols: { tool?: string; category?: string; path?: string; ok?: boolean; durationMs?: number; meta?: Record<string, unknown> }
-  ): void => {
+  ): string => {
     state.seq += 1;
+    const id = ulid(ts);
     const meta = cols.meta && Object.keys(cols.meta).length > 0 ? JSON.stringify(cols.meta) : null;
     insertEvent.run(
-      ulid(ts),
+      id,
       state.id,
       state.seq,
       new Date(ts).toISOString(),
@@ -415,6 +422,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       cols.durationMs ?? null,
       meta
     );
+    return id;
   };
 
   const batches = loadBatches();
@@ -454,15 +462,18 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
         continue;
       }
 
-      // Kiro IDE reports one agent edit twice: PostToolUse on the write tool and PostFile* on the file.
-      if (event.type === 'file.edit' && event.target === 'kiro' && eventPath) {
-        const fromTool = !event.native.startsWith('PostFile');
-        const key = `${state.id}|${eventPath}`;
-        const prev = lastEdit.get(key);
-        lastEdit.set(key, { ts: event.ts, fromTool });
-        if (prev && prev.fromTool !== fromTool && Math.abs(event.ts - prev.ts) <= SAME_EDIT_MS) {
-          result.duplicates += 1;
-          continue;
+      // One write reported by two hooks: the same path in the same session, from a different hook, within a short window.
+      // The first row stays; a create wins over an edit, so PostFileCreate then PostFileSave is one create.
+      if (event.type === 'file.edit' && eventPath) {
+        const prev = lastEditRow.get(state.id, eventPath) as { id: string; ts: string; native: string; metaJson: string | null } | undefined;
+        if (prev && prev.native !== event.native) {
+          const fromTool = (name: string): boolean => !name.startsWith('PostFile');
+          const window = fromTool(prev.native) !== fromTool(event.native) && event.target === 'kiro' ? SAME_EDIT_MS : DOUBLE_FIRE_MS;
+          if (Math.abs(event.ts - Date.parse(prev.ts)) <= window) {
+            if (event.file?.op === 'create') setEditOp.run('create', prev.id);
+            result.duplicates += 1;
+            continue;
+          }
         }
       }
 
