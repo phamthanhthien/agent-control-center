@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Icon } from '@/components/acc/icon';
@@ -207,7 +208,7 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
                 <span className="mono w-4 text-muted-foreground" aria-label={item.action}>
                   {ACTION_MARK[item.action]}
                 </span>
-                <span className="tag">{item.type}</span>
+                <Tag>{item.type}</Tag>
                 <span className="min-w-0 flex-1">
                   <MemoryText>{item.text}</MemoryText>
                   {item.reason ? <span className="text-xs text-muted-foreground"> ({item.reason})</span> : null}

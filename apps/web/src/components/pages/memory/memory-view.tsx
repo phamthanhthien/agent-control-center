@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Icon } from '@/components/acc/icon';
@@ -481,7 +482,7 @@ function GraphTab({ graph }: { graph: GraphTabData | null }) {
                       ) : (
                         '—'
                       )}
-                      {row.manual ? <span className="tag mt-1">{t('manual')}</span> : null}
+                      {row.manual ? <Tag className="mt-1">{t('manual')}</Tag> : null}
                     </td>
                   </tr>
                 ))}
@@ -501,7 +502,7 @@ function GraphTab({ graph }: { graph: GraphTabData | null }) {
               <ul className="max-h-72 divide-y overflow-auto text-[13px]">
                 {graph.links.map((link, index) => (
                   <li key={index} className="flex gap-3 px-4 py-1.5">
-                    <span className="tag">{link.kind.replace('shares_', '')}</span>
+                    <Tag>{link.kind.replace('shares_', '')}</Tag>
                     <span className="mono text-xs">{link.src}</span>
                     <span className="mono text-xs text-muted-foreground">
                       <R kind="repo">{link.dst}</R>
@@ -603,7 +604,7 @@ export function MemoryView({ data }: { data: MemoryListData }) {
           return (
             <Link key={tab} role="tab" className="tab" href={`/memory?tab=${tab}`} aria-selected={tab === data.tab} scroll={false}>
               {m(TAB_LABEL[tab])}
-              {count ? <span className="tag">{count}</span> : null}
+              {count ? <Tag>{count}</Tag> : null}
             </Link>
           );
         })}

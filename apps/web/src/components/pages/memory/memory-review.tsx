@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { Button } from '@acc/ui/components/button';
+import { Tag } from '@acc/ui/components/tag';
 import { Icon } from '@/components/acc/icon';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Ago } from '@/components/pages/monitor/common';
 import { memoryBulkAction, resolveConflictAction } from '@/lib/memory-actions';
 import { useLocale } from '@/lib/prefs';
@@ -59,10 +61,10 @@ function Side({ label, memory, nowMs }: { label: string; memory: MemoryRow; nowM
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span className="lbl">{label}</span>
         <TypeTag type={memory.type} />
-        <span className={memory.status === 'pending' ? 'chip st-drift' : 'chip st-synced'}>
+        <StatusBadge kind={memory.status === 'pending' ? 'drift' : 'synced'}>
           <Icon n={memory.status === 'pending' ? 'alert' : 'check'} />
           {memory.status === 'pending' ? t('unconfirmed') : t('active')}
-        </span>
+        </StatusBadge>
       </div>
       <p className="text-[13px] leading-snug">
         <Link className="hover:underline" href={`/memory/${encodeURIComponent(memory.id)}`}>
@@ -138,7 +140,7 @@ function PairSection({
     <section className="space-y-2" aria-labelledby={id}>
       <div>
         <h2 id={id} className="text-[15px] font-semibold">
-          {title} <span className="tag">{pairs.length}</span>
+          {title} <Tag>{pairs.length}</Tag>
         </h2>
         <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
@@ -157,7 +159,7 @@ function StaleSection({ rows, nowMs, runner }: { rows: MemoryRow[]; nowMs: numbe
     <section className="space-y-2" aria-labelledby="review-stale">
       <div>
         <h2 id="review-stale" className="text-[15px] font-semibold">
-          {t('stale')} <span className="tag">{rows.length}</span>
+          {t('stale')} <Tag>{rows.length}</Tag>
         </h2>
         <p className="text-xs text-muted-foreground">{t('staleHint')}</p>
       </div>

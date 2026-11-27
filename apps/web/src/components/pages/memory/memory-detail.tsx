@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
 import { Textarea } from '@acc/ui/components/textarea';
 import { BackLink } from '@/components/acc/back-link';
@@ -259,7 +260,7 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
               <li key={version.version} className="space-y-1 px-4 py-3 text-[13px]">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span className="mono font-medium text-foreground">v{version.version}</span>
-                  {version.version === memory.version ? <span className="tag">{t('current')}</span> : null}
+                  {version.version === memory.version ? <Tag>{t('current')}</Tag> : null}
                   <span>{version.changedBy}</span>
                   <Stamp iso={version.createdAt} />
                   {version.reason ? <span>· {version.reason}</span> : null}
@@ -297,7 +298,7 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
               <ul className="divide-y text-[13px]">
                 {data.sources.map((source) => (
                   <li key={source.id} className="flex flex-wrap items-center gap-2 px-4 py-2">
-                    <span className="tag">{source.method}</span>
+                    <Tag>{source.method}</Tag>
                     {source.session && source.sessionId ? (
                       <Link className="mono text-xs hover:underline" href={`/sessions/${encodeURIComponent(source.sessionId)}`}>
                         {source.session.targetId} · {source.sessionId.slice(0, 8)}
@@ -326,9 +327,9 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
             ) : (
               <p className="flex flex-wrap gap-1.5 px-4 py-3">
                 {data.entities.map((entity) => (
-                  <span key={entity.id} className="tag" title={entity.kind}>
+                  <Tag key={entity.id} title={entity.kind}>
                     {entity.kind} · <span className="mono">{entity.name}</span>
-                  </span>
+                  </Tag>
                 ))}
               </p>
             )}
@@ -411,7 +412,7 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
             {data.recalls.map((recall) => (
               <li key={recall.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
                 <Ago iso={recall.createdAt} nowMs={data.nowMs} className="text-muted-foreground" />
-                <span className="tag">{recall.path}</span>
+                <Tag>{recall.path}</Tag>
                 {recall.rank !== null ? <span className="mono text-xs">#{recall.rank}</span> : null}
                 {recall.score !== null ? <span className="mono text-xs text-muted-foreground">{recall.score.toFixed(2)}</span> : null}
                 {recall.sessionId ? (

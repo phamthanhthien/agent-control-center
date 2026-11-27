@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Textarea } from '@acc/ui/components/textarea';
+import { Tag } from '@acc/ui/components/tag';
 import { Icon } from '@/components/acc/icon';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Ago } from '@/components/pages/monitor/common';
 import { scanGraphAction, setMemorySwitchAction, setProfileAction } from '@/lib/memory-actions';
 import type { RepoMemoryData } from '@/lib/memory';
@@ -90,7 +92,7 @@ function Profile({ data }: { data: RepoMemoryData }) {
         <h2 id="rm-profile" className="text-[15px] font-semibold">
           {t('profile')}
         </h2>
-        {data.profileManual ? <span className="tag">{t('manual')}</span> : null}
+        {data.profileManual ? <Tag>{t('manual')}</Tag> : null}
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <Button type="button" variant="secondary" disabled={runner.pending} onClick={() => runner.run(() => scanGraphAction())}>
             <Icon n="refresh" />
@@ -180,9 +182,9 @@ export function RepoMemoryTab({ data }: { data: RepoMemoryData }) {
             {t('memories')} <span className="mono text-xs font-normal text-muted-foreground">{data.total}</span>
           </h2>
           {data.counts.review > 0 ? (
-            <span className="chip st-drift">
+            <StatusBadge kind="drift">
               {data.counts.review} {t('review')}
-            </span>
+            </StatusBadge>
           ) : null}
           <RunnerMessage runner={runner} />
           <Button render={<Link href={`/memory?repo=${encodeURIComponent(data.workspace)}`} />} nativeButton={false} variant="secondary" className="ml-auto">

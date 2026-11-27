@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Tag } from '@acc/ui/components/tag';
 import { Icon, type IconName } from '@/components/acc/icon';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
 import type { ActionResult } from '@/lib/actions';
 import { memoryBulkAction, type BulkOp } from '@/lib/memory-actions';
@@ -89,7 +91,7 @@ export function MemoryText({ children }: { children: React.ReactNode }) {
 
 export function TypeTag({ type }: { type: MemoryRow['type'] }) {
   const m = useMT();
-  return <span className="tag">{m(`type.${type}` as MKey)}</span>;
+  return <Tag>{m(`type.${type}` as MKey)}</Tag>;
 }
 
 export function ScopeCell({ memory }: { memory: MemoryRow }) {
@@ -121,40 +123,40 @@ export function StateChips({ memory }: { memory: MemoryRow }) {
   return (
     <>
       {memory.pinned ? (
-        <span className="chip st-primary">
+        <StatusBadge kind="primary">
           <Icon n="flag" />
           {m('pinned')}
-        </span>
+        </StatusBadge>
       ) : null}
       {memory.status === 'pending' ? (
-        <span className="chip st-drift">
+        <StatusBadge kind="drift">
           <Icon n="alert" />
           {m('st.pending')}
-        </span>
+        </StatusBadge>
       ) : null}
       {memory.conflict ? (
-        <span className="chip st-error">
+        <StatusBadge kind="error">
           <Icon n="alert" />
           {m('st.conflict')}
-        </span>
+        </StatusBadge>
       ) : null}
       {memory.stale ? (
-        <span className="chip st-drift">
+        <StatusBadge kind="drift">
           <Icon n="clock" />
           {m('st.stale')}
-        </span>
+        </StatusBadge>
       ) : null}
       {memory.deleteProposedAt ? (
-        <span className="chip st-error">
+        <StatusBadge kind="error">
           <Icon n="trash" />
           {m('st.proposed')}
-        </span>
+        </StatusBadge>
       ) : null}
       {memory.status === 'archived' || memory.status === 'superseded' || memory.status === 'forgotten' ? (
-        <span className="chip st-disabled">
+        <StatusBadge kind="disabled">
           <Icon n="minus" />
           {m(`st.${memory.status}` as MKey)}
-        </span>
+        </StatusBadge>
       ) : null}
     </>
   );
