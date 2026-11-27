@@ -8,7 +8,7 @@ import { Button } from '@acc/ui/components/button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { BackLink } from '@/components/acc/back-link';
-import { CopyButton } from '@/components/acc/confirm';
+import { CopyButton } from '@/components/acc/copy-button';
 import { SoonButton } from '@/components/acc/soon-button';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';

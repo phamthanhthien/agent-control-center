@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/acc/icon';
 import { Badge } from '@acc/ui/components/badge';
@@ -13,7 +13,9 @@ import { Tag } from '@acc/ui/components/tag';
 import { badgeVariants } from '@acc/ui/components/badge';
 import { cn } from '@acc/ui/lib/utils';
 import { FormSelect } from '@/components/acc/form-select';
-import { Confirm, CopyButton } from '@/components/acc/confirm';
+import { CodeCopy } from '@/components/acc/code-copy';
+import { Confirm } from '@/components/acc/confirm';
+import { StatCard } from '@/components/acc/stat-card';
 import { Label } from '@acc/ui/components/label';
 import { HintLine, L, useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
@@ -21,6 +23,7 @@ import { useHash } from '@/components/shell';
 import { S } from '@/lib/dict/sessions';
 import type { HookHealthRow, SessionRow, SessionsData } from '@/lib/sessions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
 import { DayClock, RulesChip, StatusChip, ToolCell, TOOLS, fmtDur, toolInfo, useS, useSRich } from './sessions-common';
 
 const STATUSES = ['running', 'idle', 'ended', 'error'] as const;
@@ -39,19 +42,6 @@ function clearParams() {
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
-function Kpi({ label, value, sub, href, tone, tip }: { label: string; value: string | number; sub: string; href: string; tone?: string; tip?: string }) {
-  return (
-    <a href={href} className="card block p-4 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-      <p className="lbl">
-        {label}
-        {tip ? <Tip k={tip} /> : null}
-      </p>
-      <p className={`mono mt-1 text-2xl font-semibold ${tone ?? ''}`}>{value}</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
-    </a>
-  );
-}
-
 function Kpis({ sessions }: { sessions: SessionRow[] }) {
   const s = useS();
   const today = sessions.filter((x) => x.d === 0);
@@ -62,22 +52,23 @@ function Kpis({ sessions }: { sessions: SessionRow[] }) {
   const run = today.filter((x) => x.status === 'running').length;
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Summary">
-      <Kpi label={s('s.k.today')} value={n} sub={s('s.k.run', { n: run })} href="#range=0" />
-      <Kpi
+      <StatCard label={s('s.k.today')} value={n} sub={s('s.k.run', { n: run })} href="#range=0" />
+      <StatCard
         label={s('s.k.rules')}
         value={n ? `${Math.round((got / n) * 100)}%` : '—'}
         sub={`${got} ${s('s.k.of', { n })}`}
         href="#range=0&norules=1"
         tip="rules_source"
       />
-      <Kpi label={s('s.k.locked')} value={lock} sub={s('s.k.open')} href="#locked=1&range=0" tone={lock ? 'text-error' : ''} tip="locked_edit" />
-      <Kpi label={s('s.k.fail')} value={fail} sub={s('s.k.across', { n })} href="#range=0" />
+      <StatCard label={s('s.k.locked')} value={lock} sub={s('s.k.open')} href="#locked=1&range=0" tone={lock ? 'text-error' : ''} tip="locked_edit" />
+      <StatCard label={s('s.k.fail')} value={fail} sub={s('s.k.across', { n })} href="#range=0" />
     </div>
   );
 }
 
 function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) {
   const s = useS();
+  const [open, setOpen] = useState(true);
   const ago = (iso: string | null) => {
     if (!iso) return s('s.hh.never');
     const mins = Math.max(0, Math.round((nowMs - new Date(iso).getTime()) / 60000));
@@ -85,14 +76,14 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
     return s('s.hh.ago', { x });
   };
   return (
-    <details id="health" className="card" open>
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-        <Icon n="chev" className="size-4 transition-transform [details[open]>summary_&]:rotate-90" />
+    <Collapsible id="health" className="card" open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="flex w-full cursor-pointer list-none items-center gap-2 px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <Icon n="chev" className={cn('size-4 transition-transform', open && 'rotate-90')} />
         <L t={S['s.hh.t']!} as="h2" className="text-[15px] font-semibold" />
         <Tip k="hook_health" />
         <span className="mono ml-auto text-xs text-muted-foreground">acc hooks status</span>
-      </summary>
-      <div className="border-t">
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-t">
         <Table>
           <TableHeader>
             <TableRow>
@@ -163,17 +154,8 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
             ) : null}
           </TableBody>
         </Table>
-      </div>
-    </details>
-  );
-}
-
-function CodeBox({ cmd }: { cmd: string }) {
-  return (
-    <div className="mx-auto mt-4 flex max-w-md items-center gap-2 rounded-md border bg-muted px-3 py-2 text-left">
-      <code className="mono flex-1 truncate text-xs">{cmd}</code>
-      <CopyButton text={cmd} />
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -286,7 +268,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
             <L t={S['s.nh.t']!} />
           </h2>
           <L t={S['s.nh.d']!} as="p" className="mx-auto mt-1 max-w-lg text-[13px] text-muted-foreground" />
-          <CodeBox cmd="acc hooks install --all" />
+          <CodeCopy cmd="acc hooks install --all" className="mx-auto mt-4 max-w-md py-2 text-left" />
           <div className="mt-4 flex justify-center gap-2">
             <Confirm
               k="installHooks"
@@ -317,7 +299,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
             <L t={S[state === 'silent' ? 's.v.silent' : 's.ne.t']!} />
           </h2>
           <L t={S[state === 'silent' ? 's.ban.d' : 's.ne.d']!} as="p" className="mx-auto mt-1 max-w-lg text-[13px] text-muted-foreground" />
-          <CodeBox cmd="acc hooks status" />
+          <CodeCopy cmd="acc hooks status" className="mx-auto mt-4 max-w-md py-2 text-left" />
         </section>
       ) : null}
 

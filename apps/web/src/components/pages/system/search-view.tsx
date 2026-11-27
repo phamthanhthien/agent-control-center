@@ -7,6 +7,7 @@ import { Button } from '@acc/ui/components/button';
 import { FormSelect } from '@/components/acc/form-select';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
+import { EmptyState } from '@/components/acc/empty-state';
 import { Icon } from '@/components/acc/icon';
 import { useT } from '@/components/acc/i18n';
 import { useRedact } from '@/components/acc/redact';
@@ -151,11 +152,13 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
             </Link>
           ))
         ) : (
-          <div className="grid place-items-center gap-2 px-4 py-12 text-center">
-            <Icon n="search" className="size-6 text-muted-foreground" />
-            <p className="text-[13px]">No results for “{query}”.</p>
-            <p className="text-xs text-muted-foreground">Try a rule id, a tag or a workspace name.</p>
-          </div>
+          <EmptyState
+            icon="search"
+            tone="bg-muted text-muted-foreground"
+            title={`No results for “${query}”.`}
+            text="Try a rule id, a tag or a workspace name."
+            className="grid place-items-center gap-2 px-4 py-12 text-center"
+          />
         )}
       </section>
 

@@ -12,7 +12,8 @@ import { SoonButton } from '@/components/acc/soon-button';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
 import { Tag } from '@acc/ui/components/tag';
-import { Confirm, CopyButton } from '@/components/acc/confirm';
+import { Confirm } from '@/components/acc/confirm';
+import { EmptyState } from '@/components/acc/empty-state';
 import { HintLine, L } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { useHash } from '@/components/shell';
@@ -20,6 +21,7 @@ import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
 import { M } from '@/lib/dict/monitor';
 import type { MonitorData, MRepo } from '@/lib/data/monitor';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
+import { Segmented } from '@/components/acc/segmented';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, deliveryLabel, modeLabel, useM } from './common';
 
 const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
@@ -51,32 +53,36 @@ export function WorkspacesView({ data }: { data: MonitorData }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="seg" role="tablist" id="tabs" aria-label="Workspaces views" onKeyDown={onKey}>
-            <button
-              type="button"
-              role="tab"
-              id="tab-repos"
-              aria-controls="p-repos"
-              aria-selected={tab === 'repos'}
-              tabIndex={tab === 'repos' ? 0 : -1}
-              onClick={() => go('repos', false)}
-            >
-              <L t={M['ws.tab.repos']!} /> <span className="text-muted-foreground tabular-nums">{data.repos.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="tab-drift"
-              aria-controls="p-drift"
-              aria-selected={tab === 'drift'}
-              tabIndex={tab === 'drift' ? 0 : -1}
-              onClick={() => go('drift', false)}
-            >
-              <L t={M['ws.drift']!} />{' '}
-              <StatusBadge kind="drift" className="ml-1 py-0">
-                {open.length}
-              </StatusBadge>
-            </button>
+          <div id="tabs" onKeyDown={onKey}>
+            <Segmented
+              role="tablist"
+              aria-label="Workspaces views"
+              value={tab}
+              onValueChange={(next) => go(next as 'repos' | 'drift', false)}
+              options={[
+                {
+                  value: 'repos',
+                  id: 'tab-repos',
+                  label: (
+                    <>
+                      <L t={M['ws.tab.repos']!} /> <span className="text-muted-foreground tabular-nums">{data.repos.length}</span>
+                    </>
+                  ),
+                },
+                {
+                  value: 'drift',
+                  id: 'tab-drift',
+                  label: (
+                    <>
+                      <L t={M['ws.drift']!} />{' '}
+                      <StatusBadge kind="drift" className="ml-1 py-0">
+                        {open.length}
+                      </StatusBadge>
+                    </>
+                  ),
+                },
+              ]}
+            />
           </div>
         </div>
       </div>
@@ -430,14 +436,15 @@ function DriftPanel({ data }: { data: MonitorData }) {
                 </p>
               ) : null}
             </div>
-            <div className="seg" role="tablist">
-              <button type="button" role="tab" aria-selected={view === 'unified'} onClick={() => setView('unified')}>
-                Unified
-              </button>
-              <button type="button" role="tab" aria-selected={view === 'split'} onClick={() => setView('split')}>
-                Split
-              </button>
-            </div>
+            <Segmented
+              role="tablist"
+              value={view}
+              onValueChange={(next) => setView(next as 'unified' | 'split')}
+              options={[
+                { value: 'unified', label: 'Unified' },
+                { value: 'split', label: 'Split' },
+              ]}
+            />
           </div>
           <div className="flex items-start gap-2 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
             <Icon n="lock" className="mt-0.5 text-primary" />
@@ -493,21 +500,14 @@ function DriftPanel({ data }: { data: MonitorData }) {
         </div>
       ) : null}
       {cur ? null : (
-        <div className="card grid place-items-center content-center gap-2 px-6 py-8 text-center">
-          <span className="grid size-11 place-items-center rounded-full bg-synced/15 text-synced">
-            <Icon n="check" className="size-6" />
-          </span>
-          <h3 className="text-[15px] font-semibold">
-            {data.repos.length === 1 ? 'No drift, the workspace is synced' : `No drift, all ${data.repos.length} workspaces synced`}
-          </h3>
-          <p className="max-w-sm text-[13px] text-muted-foreground">
-            Every generated file matches rules@{data.rulesVersion ?? '—'}. Nothing to diff or restore.
-          </p>
-          <div className="mt-1 flex items-center gap-2 rounded-md border bg-muted px-3 py-1.5">
-            <code className="mono text-xs">acc sync --all --dry-run</code>
-            <CopyButton text="acc sync --all --dry-run" />
-          </div>
-        </div>
+        <EmptyState
+          icon="check"
+          tone="bg-synced/15 text-synced"
+          title={data.repos.length === 1 ? 'No drift, the workspace is synced' : `No drift, all ${data.repos.length} workspaces synced`}
+          text={`Every generated file matches rules@${data.rulesVersion ?? '—'}. Nothing to diff or restore.`}
+          cli="acc sync --all --dry-run"
+          className="card grid place-items-center content-center gap-2 px-6 py-8 text-center"
+        />
       )}
     </div>
   );

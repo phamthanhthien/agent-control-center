@@ -9,7 +9,7 @@ import { Button } from '@acc/ui/components/button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { BackLink } from '@/components/acc/back-link';
-import { CopyButton } from '@/components/acc/confirm';
+import { CopyButton } from '@/components/acc/copy-button';
 import { SoonButton } from '@/components/acc/soon-button';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
@@ -17,6 +17,7 @@ import { R } from '@/components/acc/redact';
 import { Tip } from '@/components/acc/tip';
 import type { RuleDetail } from '@/lib/data/registry';
 import { REGISTRY_DICT } from '@/lib/dict/registry';
+import { Segmented } from '@/components/acc/segmented';
 import { Markdown, ModeTag } from './parts';
 
 const SEG = [
@@ -205,23 +206,13 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                 </h2>
                 <HintLine t={REGISTRY_DICT['rl.out']} />
               </div>
-              <div className="seg" role="tablist" aria-label="Adapter">
-                {SEG.map(([id, label]) => (
-                  <button
-                    key={id}
-                    role="tab"
-                    aria-selected={k === id}
-                    onClick={() => setK(id)}
-                    onKeyDown={(e) => {
-                      const i = SEG.findIndex((s) => s[0] === k);
-                      if (e.key === 'ArrowRight') setK(SEG[(i + 1) % SEG.length]?.[0] ?? k);
-                      if (e.key === 'ArrowLeft') setK(SEG[(i + SEG.length - 1) % SEG.length]?.[0] ?? k);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                role="tablist"
+                aria-label="Adapter"
+                value={k}
+                onValueChange={(next) => setK(next as (typeof SEG)[number][0])}
+                options={SEG.map(([id, label]) => ({ value: id, label }))}
+              />
             </div>
             <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2">
               <Icon n="file" className="text-muted-foreground" />

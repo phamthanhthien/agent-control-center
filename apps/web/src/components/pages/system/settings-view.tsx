@@ -5,7 +5,7 @@ import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { CopyButton } from '@/components/acc/confirm';
+import { CopyButton } from '@/components/acc/copy-button';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';

@@ -4,9 +4,11 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { CopyButton, Confirm, ConfirmBody } from '@/components/acc/confirm';
+import { Confirm, ConfirmBody } from '@/components/acc/confirm';
+import { EmptyState } from '@/components/acc/empty-state';
 import { HintLine } from '@/components/acc/i18n';
-import { Icon, type IconName } from '@/components/acc/icon';
+import { Icon } from '@/components/acc/icon';
+import { Skel } from '@/components/page-fallback';
 import { R } from '@/components/acc/redact';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
@@ -15,25 +17,6 @@ import { SYSTEM_DICT } from '@/lib/dict/system';
 const neutral = 'bg-muted text-muted-foreground';
 const ok = 'bg-synced/15 text-synced';
 const bad = 'bg-error/15 text-error';
-
-function E({ icon, tone, title, text, cli, action }: { icon: IconName; tone: string; title: string; text: ReactNode; cli?: string; action?: ReactNode }) {
-  return (
-    <div className="card grid place-items-center gap-2 px-6 py-8 text-center">
-      <span className={`grid size-11 place-items-center rounded-full ${tone}`}>
-        <Icon n={icon} className="size-6" />
-      </span>
-      <h3 className="text-[15px] font-semibold">{title}</h3>
-      <p className="max-w-sm text-[13px] text-muted-foreground">{text}</p>
-      {cli ? (
-        <div className="mt-1 flex items-center gap-2 rounded-md border bg-muted px-3 py-1.5">
-          <code className="mono text-xs">{cli}</code>
-          <CopyButton text={cli} />
-        </div>
-      ) : null}
-      {action ? <div className="mt-1 flex gap-2">{action}</div> : null}
-    </div>
-  );
-}
 
 const M = ({ children }: { children: ReactNode }) => <span className="mono">{children}</span>;
 
@@ -53,7 +36,7 @@ export function StatesView() {
           Empty states
         </h2>
         <div className="grid gap-4 md:grid-cols-2" id="empty">
-          <E
+          <EmptyState
             icon="folder"
             tone={neutral}
             title="No workspaces yet"
@@ -65,7 +48,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="check"
             tone={ok}
             title="No drift, all 5 workspaces synced"
@@ -78,7 +61,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="activity"
             tone={neutral}
             title="No events yet"
@@ -90,7 +73,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="server"
             tone={neutral}
             title="MCP server is not running"
@@ -114,7 +97,7 @@ export function StatesView() {
           Error states
         </h2>
         <div className="grid gap-4 md:grid-cols-2" id="err">
-          <E
+          <EmptyState
             icon="db"
             tone={bad}
             title="Database is locked"
@@ -132,7 +115,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="folder"
             tone={bad}
             title="Registry not found"
@@ -148,7 +131,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="alert"
             tone={bad}
             title="Adapter failed to render"
@@ -170,7 +153,7 @@ export function StatesView() {
               </>
             }
           />
-          <E
+          <EmptyState
             icon="plug"
             tone={bad}
             title="MCP disconnected"
@@ -206,7 +189,7 @@ export function StatesView() {
               <i className="skel absolute inset-y-0 left-0 w-1/3" style={{ background: 'var(--primary)', borderRadius: 0 }} />
             </div>
             <div className="border-b px-4 py-3">
-              <div className="skel h-4 w-40" />
+              <Skel className="h-4 w-40" />
             </div>
             <Table aria-busy="true" aria-label="Loading workspaces">
               <TableHeader>
@@ -221,16 +204,16 @@ export function StatesView() {
                 {Array.from({ length: 5 }, (_, i) => (
                   <TableRow key={i}>
                     <TableCell>
-                      <div className="skel h-5 w-20" style={{ borderRadius: 9999 }} />
+                      <Skel className="h-5 w-20" style={{ borderRadius: 9999 }} />
                     </TableCell>
                     <TableCell>
-                      <div className="skel h-4" style={{ width: `${60 + ((i * 37) % 35)}%` }} />
+                      <Skel className="h-4" style={{ width: `${60 + ((i * 37) % 35)}%` }} />
                     </TableCell>
                     <TableCell>
-                      <div className="skel h-4 w-10" />
+                      <Skel className="h-4 w-10" />
                     </TableCell>
                     <TableCell>
-                      <div className="skel h-4 w-16" />
+                      <Skel className="h-4 w-16" />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -244,9 +227,9 @@ export function StatesView() {
             <div className="grid grid-cols-2 gap-4">
               {[0, 1].map((i) => (
                 <div key={i} className="card space-y-2 p-4">
-                  <div className="skel h-3 w-24" />
-                  <div className="skel h-7 w-16" />
-                  <div className="skel h-3 w-32" />
+                  <Skel className="h-3 w-24" />
+                  <Skel className="h-7 w-16" />
+                  <Skel className="h-3 w-32" />
                 </div>
               ))}
             </div>
