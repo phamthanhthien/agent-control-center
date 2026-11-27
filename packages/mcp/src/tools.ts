@@ -24,8 +24,11 @@ import {
   resumeContext,
   saveNarrative,
   mapWorkspace,
+  ensureWorkspace,
+  handoffSettings,
   openDatabase,
   readSwitches,
+  repoRootOf,
   readWorkspaceSpeckitSkills,
   replaceRegistryIndex,
   searchRegistryIndex,
@@ -34,9 +37,45 @@ import {
 
 const BODY_LIMIT = 800;
 
-/** Set by `acc mcp serve --workspace <id>`. Without it every artifact is served, as before. */
+/**
+ * What one request is about. `acc mcp serve --workspace <id>` fixes `workspaceId` for the whole process. Without that flag
+ * the server works out the repo per request (`resolveRepoContext`): `global` means no repo was found, `off` means ACC is
+ * switched off for the repo found. With neither `workspaceId` nor `global` every artifact is served, as before.
+ */
 export interface Scope {
   workspaceId?: string;
+  /** No git repository here: only content that is not tied to a repo. */
+  global?: boolean;
+  /** ACC is switched off for this repo (per-repo handoff switch): every tool answers empty. */
+  off?: boolean;
+}
+
+export interface RepoContext {
+  /** Folder the request is about: the MCP root, else the process folder. */
+  cwd: string;
+  scope: Scope;
+  mode: 'repo' | 'none' | 'off';
+  /** Git top folder, when there is one. */
+  repo?: string;
+}
+
+/**
+ * Work out the repo of one request from a folder: git top level, then the registered workspace of that folder. A repo
+ * that was never synced is registered on the spot (ACC records every repo); nothing is written into it. No git repo
+ * means global-only. A repo whose handoff switch is off means ACC is off there.
+ */
+export function resolveRepoContext(start: string): RepoContext {
+  const top = repoRootOf(start);
+  const file = accDbFile();
+  if (!top || !existsSync(file)) return { cwd: start, scope: { global: true }, mode: 'none' };
+  const db = openDatabase(file);
+  try {
+    const workspace = ensureWorkspace(db, top);
+    if (!handoffSettings(db, workspace.id).enabled) return { cwd: start, scope: { workspaceId: workspace.id, off: true }, mode: 'off', repo: top };
+    return { cwd: start, scope: { workspaceId: workspace.id }, mode: 'repo', repo: top };
+  } finally {
+    closeDatabase(db);
+  }
 }
 
 function accDbFile(): string {
@@ -105,6 +144,8 @@ function scopedRegistry(root: string, scope: Scope) {
   const registry = loadRegistry(root);
   const workspaceId = scope.workspaceId;
   const own: ServedSkill[] = registry.skills.map((skill) => ({ name: skill.name, description: skill.description, read: () => skill.body.trim() }));
+  if (scope.off) return { ...registry, rules: [], prompts: [], skills: [] };
+  if (scope.global && !workspaceId) return { ...registry, rules: registry.rules.filter((rule: CanonicalRule) => !rule.workspaceId), skills: own };
   if (!workspaceId) return { ...registry, skills: own };
   const switches = storedSwitches();
   const known = new Set(own.map((skill) => skill.name));
@@ -387,6 +428,8 @@ function toolOf(client: string | undefined): { tool?: string; surface?: string }
 
 /** `resume_context`: the handoff of the current repo and branch plus what happened since the agent last wrote it. Empty when handoff is off. */
 export function resumeContextTool(cwd: string, scope: Scope, args: { branch?: string; spec?: string } = {}) {
+  if (scope.off) return { found: false, reason: 'ACC is off for this repo.' };
+  if (scope.global && !scope.workspaceId) return { found: false, reason: 'No git repository here, so there is no repo handoff.' };
   const file = accDbFile();
   if (!existsSync(file)) return { found: false, reason: 'ACC database not found. Run acc init.' };
   const db = openDatabase(file);
@@ -410,6 +453,8 @@ export interface SaveHandoffArgs {
 
 /** `save_handoff`: the agent's own words for goal, done, decisions and next. The thread is the repo and branch the server runs in. */
 export function saveHandoffTool(cwd: string, scope: Scope, args: SaveHandoffArgs, client?: string) {
+  if (scope.off) return { saved: false, reason: 'ACC is off for this repo.' };
+  if (scope.global && !scope.workspaceId) return { saved: false, reason: 'No git repository here, so there is no repo handoff to save.' };
   const file = accDbFile();
   if (!existsSync(file)) return { saved: false, reason: 'ACC database not found. Run acc init.' };
   const db = openDatabase(file);

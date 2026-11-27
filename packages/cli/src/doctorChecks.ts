@@ -43,7 +43,7 @@ export function detectKiroCliVersion(): string | null {
 function mcpEntry(file: string): { command?: string; args?: string[] } | null {
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as { mcpServers?: Record<string, { command?: string; args?: string[] }> };
-    return parsed.mcpServers?.acc ?? null;
+    return parsed.mcpServers?.['agent-control-center'] ?? parsed.mcpServers?.acc ?? null;
   } catch {
     return null;
   }

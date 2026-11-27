@@ -1,4 +1,4 @@
 servers:
-  acc:
+  agent-control-center:
     command: acc
     args: ['mcp', 'serve']

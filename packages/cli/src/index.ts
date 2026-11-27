@@ -26,6 +26,7 @@ import {
   loadSwitchCatalog,
   readAllSwitches,
 } from './switches.js';
+import { syncUser } from './userInstall.js';
 import { findAccRoot, initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './engine.js';
 import { doctorChecks } from './doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
@@ -96,8 +97,9 @@ export {
 export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
-  acc init
+  acc init [--no-user]
   acc sync [repo] [--dry-run] [--quiet] [--if-registered]
+  acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
   acc restore [repo]
   acc doctor
@@ -439,6 +441,19 @@ export async function run(argv: string[]): Promise<void> {
   if (command === 'init') {
     const machine = initAcc(process.cwd());
     process.stdout.write(`machine ${machine.machineId} (${machine.platform}, ${machine.hostname})\n`);
+    // New installs are user-level: one MCP entry, hooks and the handoff rule in the home folder (opt out with --no-user).
+    if (!rest.includes('--no-user')) {
+      try {
+        for (const action of syncUser({ dryRun })) if (action.status !== 'unchanged') process.stdout.write(`${action.status} ${action.path}\n`);
+      } catch (error) {
+        process.stderr.write(`user install skipped: ${error instanceof Error ? error.message : String(error)}\n`);
+      }
+    }
+    return;
+  }
+  if (command === 'sync' && rest.includes('--user')) {
+    const actions = syncUser({ dryRun });
+    if (!quiet) for (const action of actions) process.stdout.write(`${dryRun ? 'dry-run ' : ''}${action.status} ${action.path}\n`);
     return;
   }
   if (command === 'sync') {

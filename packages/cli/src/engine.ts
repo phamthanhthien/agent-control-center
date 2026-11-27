@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -175,6 +175,45 @@ export function writeAtomic(file: string, content: string): boolean {
   return true;
 }
 
+/** MCP server key every config uses now. The old key was `acc`. */
+export const MCP_KEY = 'agent-control-center';
+export const OLD_MCP_KEY = 'acc';
+
+function isAccServe(entry: unknown): boolean {
+  const args = (entry as { args?: unknown })?.args;
+  return Array.isArray(args) && args.includes('mcp') && args.includes('serve');
+}
+
+/** Copy the file to `~/.acc/backups/` once, before ACC changes a file that already exists. Nothing is added next to the file, so a repo stays clean. */
+export function backupOnce(file: string): void {
+  if (!existsSync(file)) return;
+  const dir = path.join(accHome(), 'backups');
+  const backup = path.join(dir, `${contentHash(path.resolve(file)).slice(0, 10)}-${path.basename(file)}.bak`);
+  if (existsSync(backup)) return;
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(file, backup);
+}
+
+/**
+ * Drop the old `acc` MCP entry from a config file when it is the ACC server. Keeps a backup, never rewrites an
+ * unchanged file. Returns true when the file changed.
+ */
+export function removeOldMcpKey(file: string, dryRun = false): boolean {
+  if (!existsSync(file)) return false;
+  let parsed: { mcpServers?: Record<string, unknown> };
+  try {
+    parsed = JSON.parse(readFileSync(file, 'utf8')) as { mcpServers?: Record<string, unknown> };
+  } catch {
+    return false;
+  }
+  const entry = parsed.mcpServers?.[OLD_MCP_KEY];
+  if (!entry || !isAccServe(entry)) return false;
+  if (dryRun) return true;
+  delete parsed.mcpServers?.[OLD_MCP_KEY];
+  backupOnce(file);
+  return writeAtomic(file, `${JSON.stringify(parsed, null, 2)}\n`);
+}
+
 export interface SyncResult {
   workspaceId: string;
   dryRun: boolean;
@@ -210,7 +249,8 @@ export function readStoredSwitches(): ArtifactSwitch[] {
 export function mcpServersFor(servers: McpServer[], workspaceId: string): McpServer[] {
   return servers.map((server) => {
     const args = server.args ?? [];
-    const isAccServe = server.id === 'acc' || (args.length >= 2 && args[args.length - 2] === 'mcp' && args[args.length - 1] === 'serve');
+    const isAccServe =
+      server.id === 'acc' || server.id === 'agent-control-center' || (args.length >= 2 && args[args.length - 2] === 'mcp' && args[args.length - 1] === 'serve');
     return isAccServe
       ? { ...server, args: [...args.filter((_, index) => args[index - 1] !== '--workspace' && args[index] !== '--workspace'), '--workspace', workspaceId] }
       : server;
@@ -238,7 +278,7 @@ export function destinationFor(file: OutputFile, repo: string, home = homedir())
 }
 
 /** Make sure the hot-path shim exists at its fixed location and return its path. */
-function installShimOnce(): string {
+export function installShimOnce(): string {
   const file = shimPath(accHome());
   if (!existsSync(file)) installShim(accHome());
   return file;
@@ -387,6 +427,14 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     }
     const writable = planned.filter((item) => item.status === 'managed');
     for (const item of writable) writeAtomic(destinationFor(item.file, repo), item.file.content);
+    // The MCP server key was `acc` before the rename: drop the old entry next to the new one.
+    for (const item of writable.filter(
+      (entry) =>
+        entry.file.format === 'json-merge' &&
+        entry.file.mergeKey === 'mcpServers' &&
+        !(OLD_MCP_KEY in ((JSON.parse(entry.file.content) as { mcpServers?: object }).mcpServers ?? {}))
+    ))
+      removeOldMcpKey(destinationFor(item.file, repo));
     removeLegacyKiroHooks(repo);
     const gitDir = path.join(repo, '.git');
     if (existsSync(gitDir) && delivery === 'local') {

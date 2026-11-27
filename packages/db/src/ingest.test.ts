@@ -159,6 +159,26 @@ describe('ingestSpool', () => {
     closeDatabase(f.db);
   });
 
+  it('registers a git repo that was never synced and records its session once', async () => {
+    const f = fixture();
+    const fresh = path.join(f.home, 'never-synced');
+    mkdirSync(path.join(fresh, '.git'), { recursive: true });
+    const t = NOW - 60_000;
+    // User-level and workspace-level hook files both fire for one session start and one session end.
+    writeSpool(f, [
+      ev({ type: 'session.start', ts: t, native: 'sessionStart' }, fresh),
+      ev({ type: 'session.start', ts: t + 40, native: 'sessionStart' }, fresh),
+      ev({ type: 'session.end', ts: t + 5000, native: 'sessionEnd' }, fresh),
+      ev({ type: 'session.end', ts: t + 5030, native: 'sessionEnd' }, fresh),
+    ]);
+    const result = ingestSpool(f.db, { ...base, spoolDir: f.spool });
+    expect(result).toMatchObject({ droppedUnregistered: 0, duplicates: 2, events: 2 });
+    const sessions = await listSessions(f.db);
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]?.workspaceId).toBe('never-synced');
+    closeDatabase(f.db);
+  });
+
   it('skips duplicates by tool use id and replays of a half-processed spool file', async () => {
     const f = fixture();
     const t = NOW - 60_000;

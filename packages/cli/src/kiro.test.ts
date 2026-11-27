@@ -56,8 +56,8 @@ describe('MCP command', () => {
     await syncRepo(env.repo, { accRoot: process.cwd() });
     const expected = { command: process.execPath, args: [accBinPath(), 'mcp', 'serve', '--workspace', path.basename(env.repo)] };
     for (const file of ['.cursor/mcp.json', '.kiro/settings/mcp.json']) {
-      const parsed = JSON.parse(readFileSync(path.join(env.repo, file), 'utf8')) as { mcpServers: { acc: unknown } };
-      expect(parsed.mcpServers.acc).toEqual(expected);
+      const parsed = JSON.parse(readFileSync(path.join(env.repo, file), 'utf8')) as { mcpServers: { 'agent-control-center': unknown } };
+      expect(parsed.mcpServers['agent-control-center']).toEqual(expected);
     }
     // The owner's hand edit: same content, plus a server of their own. A second sync keeps both and reports no drift.
     const kiro = path.join(env.repo, '.kiro/settings/mcp.json');

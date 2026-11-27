@@ -634,6 +634,7 @@ Format như Claude nhưng `command` là chuỗi (`args` với Codex **[chưa ki�
 | `acc sessions ingest` / `acc sessions prune [--all]` | Đẩy spool vào DB / xoá metadata cũ hơn 180 ngày và nội dung cũ hơn 30 ngày (`--all`: xoá hết) |
 | `acc workflow status [ws] [--json]` | Stage các feature Spec Kit (lệnh này đã xuất hiện trong mockup `workflow.html`) |
 | `acc content on\|off [--workspace <id>]` / `status [--json]` / `purge [--workspace <id>] [--before <date>] --yes` | Công tắc nội dung phiên theo repo, thống kê, xoá nội dung (§8.5) |
+| `acc sync --user [--dry-run]` | Cài ở cấp người dùng, một lần cho mọi repo (§Cài đặt cấp người dùng). `acc init` chạy lệnh này trừ khi có `--no-user` |
 | `acc db backup [--with-content]` | Sao lưu DB; chỉ chép `content/` khi có cờ |
 | `acc telemetry on\|off` | Bật/tắt nhanh (tạo/xoá `~/.acc/telemetry.on`); hook vẫn cài nhưng không ghi gì |
 
@@ -862,3 +863,14 @@ Thứ tự bắt buộc: M0 → M1 → M2 → M3, rồi **bắt đầu dogfood n
 - Codex: Hooks https://developers.openai.com/codex/hooks
 - Spec Kit: https://github.com/github/spec-kit · `templates/commands/tasks.md`, `implement.md`, `converge.md`
 - MCP (initialize/clientInfo, roots): https://modelcontextprotocol.io/specification
+
+## Cài đặt cấp người dùng
+
+Một lần cài trong thư mục home cho mọi repo, Cursor và Kiro (`acc sync --user`, `acc init` tự chạy):
+
+- **MCP:** một mục `agent-control-center` (tên cũ `acc`) trong `~/.cursor/mcp.json` và `~/.kiro/settings/mcp.json`, lệnh `acc mcp serve` không có `--workspace`. Server tự xác định repo cho từng request: MCP `roots` (nếu client gửi) → cwd của process → thư mục gốc git. Không có repo git: chỉ nội dung toàn cục, `resume_context` trả `found: false`. Repo tắt handoff (`acc handoff off`): mọi tool trả rỗng. Repo chưa từng sync được đăng ký tự động từ thư mục gốc git (không ghi gì vào repo); git worktree dùng workspace của checkout chính.
+- **Hook:** telemetry hook ở `~/.cursor/hooks.json`, `~/.kiro/hooks/acc-telemetry.json` và agent kiro-cli đã chọn. Hook re-sync chỉ ở cấp workspace.
+- **Rule:** `session-handoff` toàn cục (`~/.kiro/steering/acc-session-handoff.md`, skill `~/.cursor/skills/acc-session-handoff/SKILL.md`).
+- **Ưu tiên:** cài ở cấp workspace vẫn chạy và thắng cấp người dùng cho repo đó (cùng key, cấu hình workspace ghi đè). `acc sync` xoá mục `acc` cũ khỏi file MCP, giữ bản sao `<file>.acc-bak`, không ghi lại file khi nội dung không đổi.
+- **Mặc định:** ghi nhận mọi repo; tự đưa handoff vào phiên chỉ cho 4 repo chính (`example-repo`, `example-repo`, `example-repo`, `agent-control-center`), repo khác bật trong Settings.
+- **Không ghi trùng:** hook cấp người dùng và cấp workspace có thể cùng chạy; sự kiện vòng đời (`session.start/end`, `turn.start/stop`, `context.compact`) cùng phiên, cùng hook, cách nhau ≤ 2 s chỉ tính một lần khi ingest.

@@ -5,6 +5,7 @@ import type { AgentEvent } from '@acc/core';
 import type { AccDatabase } from './client.js';
 import { ulid } from './ids.js';
 import { matchMcpCalls } from './mcp.js';
+import { ACC_MCP_SERVER_NAMES, ensureWorkspace, repoRootOf } from './workspaceAuto.js';
 import { GHOST_MAX_MS } from './migrations.js';
 import { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneResult } from './prune.js';
 
@@ -32,6 +33,7 @@ export const NO_STOP_REASON = 'no-stop-event';
 const SAME_EDIT_MS = 5000;
 // Two hooks that report the same file write (PostFileCreate then PostFileSave, Cursor and Claude hooks) land within this window.
 const DOUBLE_FIRE_MS = 2000;
+const LIFECYCLE_TYPES = new Set(['session.start', 'session.end', 'turn.start', 'turn.stop', 'context.compact']);
 export const INFER_GAP_MS = 30 * 60_000;
 export const SPOOL_MAX_BYTES = 50 * 1024 * 1024;
 const RULE_TOOLS = new Set(['get_rules', 'get_skill', 'search']);
@@ -62,7 +64,7 @@ export interface IngestOptions {
   memberId?: string;
   /** Epoch ms used as "now". Tests pass a fixed value. */
   now?: number;
-  /** MCP server names that mean ACC. Defaults to `acc`; the caller reads them from registry/mcp/servers.yaml. */
+  /** MCP server names that mean ACC. Defaults to the current key and the old `acc`; the caller adds the ids of registry/mcp/servers.yaml. */
   accServerNames?: string[];
   /** True when the rule artifact behind a managed file is `locked` or `critical`. */
   isLocked?: (workspaceId: string, relPath: string) => boolean;
@@ -79,7 +81,7 @@ export interface IngestResult {
   sessions: number;
   duplicates: number;
   malformed: number;
-  /** Events from folders that are not a registered workspace. Counted and dropped, nothing about them is stored. */
+  /** Events from folders that are not in a git repository. Counted and dropped, nothing about them is stored. */
   droppedUnregistered: number;
   /** `session.end` events for sessions that never started and lasted under 2 s. Counted and dropped. */
   ignoredGhosts: number;
@@ -231,7 +233,7 @@ interface Batch {
 export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0): IngestResult {
   const sqlite = db.$sqlite;
   const now = options.now ?? Date.now();
-  const accServers = options.accServerNames ?? ['acc'];
+  const accServers = [...new Set([...ACC_MCP_SERVER_NAMES, ...(options.accServerNames ?? [])])];
   const result: IngestResult = {
     files: 0,
     events: 0,
@@ -280,6 +282,10 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
   const findDup = sqlite.prepare(
     "SELECT 1 AS hit FROM agent_events WHERE session_id = ? AND ts = ? AND native = ? AND type = ? AND COALESCE(path, '') = ? AND COALESCE(tool, '') = ? LIMIT 1"
   );
+  const lastLifecycle = sqlite.prepare(
+    "SELECT ts FROM agent_events WHERE session_id = ? AND type = ? AND native = ? AND COALESCE(json_extract(meta_json, '$.turn'), '') = ? ORDER BY seq DESC LIMIT 1"
+  );
+  const lifecycleSeen = new Map<string, number>();
   const lastEditRow = sqlite.prepare(
     "SELECT id, ts, native, meta_json AS metaJson FROM agent_events WHERE session_id = ? AND type = 'file.edit' AND path = ? ORDER BY seq DESC LIMIT 1"
   );
@@ -445,7 +451,16 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
 
   const apply = (): void => {
     for (const { event, recovered } of all) {
-      const mapped = event.root ? mapWorkspace(event.root, workspaces) : null;
+      let mapped = event.root ? mapWorkspace(event.root, workspaces) : null;
+      if (!mapped && event.root) {
+        // A repo that was never synced still gets recorded (user-level install): register it from its git root.
+        const top = repoRootOf(event.root);
+        if (top) {
+          const added = ensureWorkspace(db, top);
+          if (added.created) workspaces.push({ id: added.id, path: added.path });
+          mapped = mapWorkspace(event.root, workspaces);
+        }
+      }
       if (!mapped) {
         result.droppedUnregistered += 1;
         const key = `${event.target}|*|(unregistered)`;
@@ -478,6 +493,22 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       } else if (recovered && findDup.get(state.id, new Date(event.ts).toISOString(), event.native, event.type, dupPath ?? '', event.tool?.name ?? '')) {
         result.duplicates += 1;
         continue;
+      }
+
+      // Lifecycle events carry no tool use id. User-level and workspace-level hook files can both fire for one moment:
+      // the same session, type, hook (and Cursor turn) within DOUBLE_FIRE_MS is one event. Turn events without a turn key are left alone.
+      if (!useId && LIFECYCLE_TYPES.has(event.type) && (!event.type.startsWith('turn.') || event.turnKey)) {
+        const key = `${state.id}|${event.type}|${event.native}|${event.turnKey ?? ''}`;
+        let previous = lifecycleSeen.get(key);
+        if (previous === undefined) {
+          const row = lastLifecycle.get(state.id, event.type, event.native, event.turnKey ?? '') as { ts: string } | undefined;
+          previous = row ? Date.parse(row.ts) : undefined;
+        }
+        if (previous !== undefined && Math.abs(event.ts - previous) <= DOUBLE_FIRE_MS) {
+          result.duplicates += 1;
+          continue;
+        }
+        lifecycleSeen.set(key, event.ts);
       }
 
       // One write reported by two hooks: the same path in the same session, from a different hook, within a short window.

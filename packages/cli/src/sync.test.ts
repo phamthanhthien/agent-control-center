@@ -41,7 +41,7 @@ describe('acc sync', () => {
     expect(result.files.some((file) => file.path === '.cursor/rules/acc/line-endings.mdc' && file.status === 'managed')).toBe(true);
     expect(readFileSync(path.join(repo, '.cursor/rules/acc/line-endings.mdc'), 'utf8')).toContain('alwaysApply: true');
     expect(readFileSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc'), 'utf8')).toContain('get_rules');
-    expect(readFileSync(path.join(repo, '.cursor/mcp.json'), 'utf8')).toContain('"acc"');
+    expect(readFileSync(path.join(repo, '.cursor/mcp.json'), 'utf8')).toContain('"agent-control-center"');
     expect(readFileSync(path.join(repo, '.cursor/hooks.json'), 'utf8')).toContain('resync.js');
     writeFileSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc'), 'tampered\n');
     const drifted = await statusRepo(repo);

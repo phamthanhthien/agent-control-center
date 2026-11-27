@@ -200,3 +200,41 @@ describe('handoff tools', () => {
     expect(await call('save_handoff', { goal: 'x' })).toMatchObject({ saved: false });
   });
 });
+
+describe('MCP without --workspace', () => {
+  const connect = async (cwd: string, accHome: string) => {
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      // The way an IDE starts it: `acc mcp serve` without --workspace, in a folder that is not the ACC checkout.
+      args: [path.join(root, 'packages/cli/bin/acc.js'), 'mcp', 'serve'],
+      cwd,
+      env: { ...getDefaultEnvironment(), ACC_HOME: accHome },
+      stderr: 'pipe',
+    });
+    client = new Client({ name: 'acc-test', version: '0.0.0' });
+    await client.connect(transport);
+    return client;
+  };
+
+  it('works out the repo per request, registers a repo that was never synced, and answers global-only outside git', async () => {
+    const accHome = mkdtempSync(path.join(tmpdir(), 'acc-user-home-'));
+    closeDatabase(openDatabase(path.join(accHome, 'acc.db')));
+    writeFileSync(path.join(accHome, 'machine.yaml'), `machineId: test\nmemberId: me\nplatform: test\nhostname: test\naccPath: ${JSON.stringify(root)}\n`);
+    const repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-never-')));
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+    const inRepo = await connect(repo, accHome);
+    expect(JSON.stringify(await inRepo.callTool({ name: 'resume_context', arguments: {} }))).toContain('found');
+    await inRepo.close();
+    client = undefined;
+    const db = openDatabase(path.join(accHome, 'acc.db'));
+    const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[];
+    closeDatabase(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.path).toBe(repo);
+
+    const loose = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-nogit-')));
+    const outside = await connect(loose, accHome);
+    expect(JSON.stringify(await outside.callTool({ name: 'resume_context', arguments: {} }))).toContain('No git repository');
+    expect(JSON.stringify(await outside.callTool({ name: 'save_handoff', arguments: { goal: 'x' } }))).toContain('No git repository');
+  });
+});

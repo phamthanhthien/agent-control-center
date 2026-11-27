@@ -63,8 +63,8 @@ Phần tự động luôn có, kể cả khi agent không kịp viết gì (H-G2
 - Không chạy trên hot path của hook. Chạy trong ingest/daemon.
 
 ### 5.2 Phần tường thuật (agent tự viết)
-- MCP tool mới `save_handoff({ goal, done, decisions, next, notes? })` (ghi đè các mục tương ứng của mạch hiện tại; workspace/branch do server tự xác định từ `--workspace` và git).
-- Steering/rule ACC sync ra mọi tool (always-on, ngắn): *"Trước khi kết thúc một việc, hoặc khi người dùng nói 'bàn giao'/'handoff', gọi `save_handoff`. Đầu mỗi phiên, gọi `resume_context` trước khi làm."*
+- MCP tool mới `save_handoff({ goal, done, decisions, next, notes? })` (ghi đè các mục tương ứng của mạch hiện tại; workspace/branch do server tự xác định từ `--workspace` nếu có, không thì từ MCP roots/cwd và git; xem spec-phase1 "Cài đặt cấp người dùng").
+- Steering/rule ACC sync ra mọi tool (always-on, ngắn; gọi tool MCP `agent-control-center`): *"Trước khi kết thúc một việc, hoặc khi người dùng nói 'bàn giao'/'handoff', gọi `save_handoff`. Đầu mỗi phiên, gọi `resume_context` trước khi làm."*
 - Tuỳ chọn `acc handoff write --summarize`: ACC chạy chính `kiro-cli`/`cursor-agent` ở chế độ headless trên máy để viết phần tường thuật từ nội dung phiên (dùng credit của tool, không gửi dữ liệu đi đâu ngoài tool anh đang dùng). Mặc định tắt.
 
 ## 6. Đưa bản bàn giao vào phiên mới

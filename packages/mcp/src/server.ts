@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -12,9 +13,11 @@ import {
   getWorkflow,
   listPrompts,
   readResource,
+  resolveRepoContext,
   resumeContextTool,
   saveHandoffTool,
   scopedRegistry,
+  type RepoContext,
   searchContent,
   type Scope,
   syncStatus,
@@ -26,18 +29,40 @@ function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }] };
 }
 
+/** Per-request scope. `workspaceId` (or `fixed`) pins it; otherwise the repo is worked out from the MCP roots, then the process folder. */
+type ContextOf = () => Promise<RepoContext>;
+
+/** First `file://` root the client reports, or null. Clients without the roots capability, or that answer slowly, give null. */
+async function clientRoot(server: McpServer): Promise<string | null> {
+  if (!server.server.getClientCapabilities()?.roots) return null;
+  try {
+    const listed = await Promise.race([server.server.listRoots(), new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500))]);
+    const uri = listed?.roots.find((item) => item.uri.startsWith('file://'))?.uri;
+    return uri ? fileURLToPath(uri) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createServer(root: string, cwd: string = process.cwd(), scope: Scope = {}): McpServer {
-  const server = new McpServer({ name: 'acc', version: '0.0.0' });
+  const server = new McpServer({ name: 'agent-control-center', version: '0.0.0' });
+  const fixed = Boolean(scope.workspaceId);
+  const context: ContextOf = async () => {
+    if (fixed) return { cwd, scope, mode: 'repo' };
+    return resolveRepoContext((await clientRoot(server)) ?? cwd);
+  };
   const baseRegister = server.registerTool.bind(server) as (
     name: string,
     config: unknown,
     handler: (args: Record<string, unknown>) => Promise<unknown>
   ) => unknown;
+  type Handler = (args: Record<string, unknown>, ctx: RepoContext) => Promise<unknown>;
   // Every ACC tool is logged to mcp_calls with the client from `initialize` (spec-phase1 §12).
-  (server as unknown as { registerTool: typeof baseRegister }).registerTool = (name, config, handler) =>
+  const tool = (name: string, config: unknown, handler: Handler): unknown =>
     baseRegister(name, config, async (args: Record<string, unknown>) => {
       const started = Date.now();
-      const result = await handler(args);
+      const ctx = await context();
+      const result = await handler(args, ctx);
       const client = server.server.getClientVersion();
       let parsed: unknown;
       try {
@@ -51,47 +76,49 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         result: parsed,
         clientName: client?.name,
         clientVersion: client?.version,
-        cwd,
+        cwd: ctx.repo ?? ctx.cwd,
         durationMs: Date.now() - started,
         ts: started,
       });
       return result;
     });
-  server.registerTool(
+  tool(
     'get_rules',
     {
       description: 'Rules that apply to a file. Bodies are omitted for always-on rules.',
       inputSchema: { path: z.string().optional(), tags: z.array(z.string()).optional(), target: z.string().optional() },
     },
-    async (args) => text(getRules(root, args, scope))
+    async (args, ctx) => text(getRules(root, args, ctx.scope))
   );
-  server.registerTool('get_skill', { description: 'One skill by id.', inputSchema: { id: z.string() } }, async (args) => text(getSkill(root, args.id, scope)));
-  server.registerTool('search', { description: 'Search the registry.', inputSchema: { query: z.string(), kind: z.string().optional() } }, async (args) =>
-    text(searchContent(root, args.query, args.kind, scope))
+  tool('get_skill', { description: 'One skill by id.', inputSchema: { id: z.string() } }, async (args, ctx) =>
+    text(getSkill(root, String(args.id), ctx.scope))
   );
-  server.registerTool('list_prompts', { description: 'Prompt and skill ids.', inputSchema: {} }, async () => text(listPrompts(root, scope)));
-  server.registerTool('get_prompt', { description: 'One prompt or skill body.', inputSchema: { id: z.string() } }, async (args) =>
-    text(getPrompt(root, args.id, scope))
+  tool('search', { description: 'Search the registry.', inputSchema: { query: z.string(), kind: z.string().optional() } }, async (args, ctx) =>
+    text(searchContent(root, String(args.query), typeof args.kind === 'string' ? args.kind : undefined, ctx.scope))
   );
-  server.registerTool('sync_status', { description: 'Managed files and live drift for synced workspaces.', inputSchema: {} }, async () =>
-    text(await syncStatus(root))
+  tool('list_prompts', { description: 'Prompt and skill ids.', inputSchema: {} }, async (_args, ctx) => text(listPrompts(root, ctx.scope)));
+  tool('get_prompt', { description: 'One prompt or skill body.', inputSchema: { id: z.string() } }, async (args, ctx) =>
+    text(getPrompt(root, String(args.id), ctx.scope))
   );
-  server.registerTool('get_workflow', { description: 'Workflow steps and skills.', inputSchema: {} }, async () => text(getWorkflow(root)));
-  server.registerTool(
+  tool('sync_status', { description: 'Managed files and live drift for synced workspaces.', inputSchema: {} }, async (_args, ctx) =>
+    text(ctx.mode === 'off' ? { workspaces: [] } : await syncStatus(root))
+  );
+  tool('get_workflow', { description: 'Workflow steps and skills.', inputSchema: {} }, async () => text(getWorkflow(root)));
+  tool(
     'workflow_status',
     { description: 'Spec Kit stage of each feature in this repo and the one the git branch points at.', inputSchema: {} },
-    async () => text(workflowStatus(cwd))
+    async (_args, ctx) => text(ctx.mode === 'off' ? { workspace: null, branch: null, current: null, features: [] } : workflowStatus(ctx.repo ?? ctx.cwd))
   );
-  server.registerTool(
+  tool(
     'resume_context',
     {
       description:
         'Handoff of the current repo and git branch: goal, what was done, decisions, next step, changed files, failed commands and whether the last session was cut off. Call it first in a new session, before doing anything.',
       inputSchema: { branch: z.string().optional(), spec: z.string().optional() },
     },
-    async (args) => text(resumeContextTool(cwd, scope, args))
+    async (args, ctx) => text(resumeContextTool(ctx.cwd, ctx.scope, args))
   );
-  server.registerTool(
+  tool(
     'save_handoff',
     {
       description:
@@ -104,9 +131,9 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         notes: z.string().optional(),
       },
     },
-    async (args) => text(saveHandoffTool(cwd, scope, args, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(saveHandoffTool(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
   );
-  server.registerTool(
+  tool(
     'generate_repo_rules',
     {
       description:
@@ -115,19 +142,21 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     },
     async (args) => text(generateRepoRules(root, String(args.workspace)))
   );
-  server.registerTool('get_constitution', { description: 'Spec Kit constitution template.', inputSchema: {} }, async () => text(getConstitution(root)));
-  const registry = scopedRegistry(root, scope);
+  tool('get_constitution', { description: 'Spec Kit constitution template.', inputSchema: {} }, async () => text(getConstitution(root)));
+  // Resources and prompts are listed once, at start. Without a pinned workspace only content that is not tied to a repo is listed.
+  const listed: Scope = fixed ? scope : { global: true };
+  const registry = scopedRegistry(root, listed);
   for (const rule of registry.rules) {
     const uri = `acc://rules/${rule.id}`;
     server.registerResource(rule.id, uri, { description: rule.title, mimeType: 'text/markdown' }, async (resourceUri) => {
-      const body = readResource(root, uri, scope);
+      const body = readResource(root, uri, listed);
       return { contents: [{ uri: resourceUri.href, mimeType: 'text/markdown', text: 'text' in body ? body.text : body.error }] };
     });
   }
   for (const skill of registry.skills) {
     const uri = `acc://skills/${skill.name}`;
     server.registerResource(skill.name, uri, { description: skill.description, mimeType: 'text/markdown' }, async (resourceUri) => {
-      const body = readResource(root, uri, scope);
+      const body = readResource(root, uri, listed);
       return { contents: [{ uri: resourceUri.href, mimeType: 'text/markdown', text: 'text' in body ? body.text : body.error }] };
     });
   }
@@ -140,9 +169,9 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     { description: 'Draft repo-specific rules for one workspace from scanned facts.', argsSchema: { workspace: z.string() } },
     async (args) => ({ messages: [{ role: 'user', content: { type: 'text', text: JSON.stringify(generateRepoRules(root, String(args.workspace))) } }] })
   );
-  for (const prompt of listPrompts(root, scope).prompts) {
+  for (const prompt of listPrompts(root, listed).prompts) {
     server.registerPrompt(prompt.id, { description: prompt.description || prompt.title }, async () => ({
-      messages: [{ role: 'user', content: { type: 'text', text: JSON.stringify(getPrompt(root, prompt.id, scope)) } }],
+      messages: [{ role: 'user', content: { type: 'text', text: JSON.stringify(getPrompt(root, prompt.id, listed)) } }],
     }));
   }
   return server;

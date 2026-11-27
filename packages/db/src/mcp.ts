@@ -1,5 +1,6 @@
 import type { AccDatabase } from './client.js';
 import { ulid } from './ids.js';
+import { ACC_MCP_SERVER_NAMES } from './workspaceAuto.js';
 
 export interface McpCallInput {
   tool: string;
@@ -55,7 +56,7 @@ export const MATCH_WINDOW_MS = 5000;
  * same tool, same workspace, same client when known, |dt| <= 5 s, nearest pair first, each event used once.
  * Returns the number of calls that got a session id.
  */
-export function matchMcpCalls(db: AccDatabase, accServerNames: string[] = ['acc']): number {
+export function matchMcpCalls(db: AccDatabase, accServerNames: readonly string[] = ACC_MCP_SERVER_NAMES): number {
   const sqlite = db.$sqlite;
   const calls = sqlite
     .prepare(

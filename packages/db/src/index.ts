@@ -32,6 +32,7 @@ export {
   type SwitchContext,
 } from './switches.js';
 export { ulid } from './ids.js';
+export { ACC_MCP_SERVER_NAMES, ensureWorkspace, isGitRepo, repoRootOf } from './workspaceAuto.js';
 export { agentContent, workspaceContent } from './schema.js';
 export {
   CONTENT_DIR,
