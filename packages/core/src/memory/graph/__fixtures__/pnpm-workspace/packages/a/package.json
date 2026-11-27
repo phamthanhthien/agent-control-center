@@ -1,0 +1,14 @@
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "dependencies": {
+    "@fixture/b": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "dev": "tsx watch src/index.ts"
+  }
+}

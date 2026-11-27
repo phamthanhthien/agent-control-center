@@ -1,0 +1,13 @@
+{
+  "name": "fixture-pnpm",
+  "private": true,
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "dev": "pnpm --filter @fixture/a dev"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
