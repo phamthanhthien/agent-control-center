@@ -3,11 +3,14 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { Confirm } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
+import { Tag } from '@acc/ui/components/tag';
 import { useStaging, type Choice } from '@/components/acc/staging';
 import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
 import { openDrift as openDriftEvents } from '@/lib/drift';
@@ -87,14 +90,14 @@ export function RepoPage({ data }: { data: RepoPageData }) {
           vars={{ adapters: monitor.targets.filter((t) => t.enabled).map((t) => ADAPTERS.find((a) => a.id === t.id)?.name ?? t.id) }}
           action={syncWorkspace.bind(null, repo.id)}
           trigger={
-            <button type="button" className="btn btn-p shrink-0">
+            <Button type="button" variant="default" className="shrink-0">
               <Tip raw={sync}>
                 <span className="inline-flex items-center gap-1.5">
                   <Icon n="refresh" />
                   {v('ws_sync')}
                 </span>
               </Tip>
-            </button>
+            </Button>
           }
         />
       </div>
@@ -114,7 +117,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
             scroll={false}
           >
             {v(item.key)}
-            {counts[item.id] ? <span className="tag">{counts[item.id]}</span> : null}
+            {counts[item.id] ? <Tag>{counts[item.id]}</Tag> : null}
           </Link>
         ))}
       </div>
@@ -246,17 +249,16 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
         <p className="mono text-xs text-muted-foreground">
           {item.id}
           {item.kind === 'skill' ? ' · skill' : ''}
-          {item.projectWorkspace ? <span className="tag ml-2">{v('sw_project_rule')}</span> : null}
+          {item.projectWorkspace ? <Tag className="ml-2">{v('sw_project_rule')}</Tag> : null}
           {item.speckit ? (
-            <span className="tag ml-2" title={v('ls_sk_switch_hint')}>
+            <Tag className="ml-2" title={v('ls_sk_switch_hint')}>
               Spec Kit · {item.speckit.source}
-            </span>
+            </Tag>
           ) : null}
         </p>
       </td>
       <td className="td text-xs">
-        {item.projectWorkspace ? '—' : globalResult.on ? v('sw_on') : v('sw_off')}{' '}
-        {global !== 'inherit' && !item.locked ? <span className="tag">{v('sw_changed')}</span> : null}
+        {item.projectWorkspace ? '—' : globalResult.on ? v('sw_on') : v('sw_off')} {global !== 'inherit' && !item.locked ? <Tag>{v('sw_changed')}</Tag> : null}
       </td>
       <td className="td">
         {item.locked ? (
@@ -283,7 +285,7 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
         <ResultChip on={result.on} />
       </td>
       <td className="td text-xs">
-        {pending ? <span className="chip st-primary">{v('sw_pending')}</span> : <DecidedBy by={result.decidedBy} kind={item.kind} />}
+        {pending ? <StatusBadge kind="primary">{v('sw_pending')}</StatusBadge> : <DecidedBy by={result.decidedBy} kind={item.kind} />}
       </td>
     </tr>
   );
@@ -325,16 +327,16 @@ function ToolsTab({ data }: { data: RepoPageData }) {
                     </span>
                   </td>
                   <td className="td">
-                    <span className={`chip ${enabled ? (wrote ? 'st-synced' : 'st-drift') : 'st-disabled'}`}>{enabled ? v('sw_on') : v('sw_off')}</span>
+                    <StatusBadge kind={enabled ? (wrote ? 'synced' : 'drift') : 'disabled'}>{enabled ? v('sw_on') : v('sw_off')}</StatusBadge>
                   </td>
                   <td className="td mono text-xs text-muted-foreground">{adapter.out}</td>
                   <td className="td">
                     {!enabled ? (
                       <span className="text-xs text-muted-foreground">—</span>
                     ) : hook === 'ok' ? (
-                      <span className="chip st-synced">{v('ws_hooks_reporting')}</span>
+                      <StatusBadge kind="synced">{v('ws_hooks_reporting')}</StatusBadge>
                     ) : hook === 'bad' ? (
-                      <span className="chip st-error">{v('ws_hooks_silent')}</span>
+                      <StatusBadge kind="error">{v('ws_hooks_silent')}</StatusBadge>
                     ) : (
                       <span className="text-xs text-muted-foreground">{v('ws_hooks_none')}</span>
                     )}
@@ -366,9 +368,9 @@ function DriftTab({ data }: { data: RepoPageData }) {
             vars={{ files: open.length, rulesVersion: monitor.rulesVersion ?? undefined }}
             action={restoreWorkspace.bind(null, repo.id)}
             trigger={
-              <button type="button" className="btn">
+              <Button type="button" variant="secondary">
                 {v('ws_drift_restore')}
-              </button>
+              </Button>
             }
           />
         ) : null}
@@ -382,7 +384,7 @@ function DriftTab({ data }: { data: RepoPageData }) {
         <div className="card mt-4 divide-y">
           {open.map((d) => (
             <div key={d.id} className="flex items-center gap-3 px-4 py-3">
-              <span className="chip st-drift">{v('ws_edited')}</span>
+              <StatusBadge kind="drift">{v('ws_edited')}</StatusBadge>
               <span className="mono flex-1 truncate text-[13px]">{d.path}</span>
               <span className="mono text-xs text-muted-foreground">
                 {v('ws_drift_expected')} {d.expected.slice(0, 7)} · {v('ws_drift_actual')} {(d.actual ?? '—').slice(0, 7)}
@@ -455,7 +457,7 @@ function SpeckitTab({ data }: { data: RepoPageData }) {
         return (
           <div key={f.id} className="flex items-center gap-4 px-4 py-3">
             <span className="mono flex-1 truncate text-[13px]">{f.id}</span>
-            <span className="tag">{f.stage}</span>
+            <Tag>{f.stage}</Tag>
             <div className="h-1.5 w-40 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
             </div>

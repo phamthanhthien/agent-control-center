@@ -3,10 +3,15 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/acc/icon';
 import { Badge } from '@acc/ui/components/badge';
 import { LiveBadge, useLiveRefresh } from '@/components/acc/live';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
+import { Tag } from '@acc/ui/components/tag';
+import { badgeVariants } from '@acc/ui/components/badge';
+import { cn } from '@acc/ui/lib/utils';
 import { Confirm, CopyButton } from '@/components/acc/confirm';
 import { HintLine, L, useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
@@ -102,7 +107,7 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
               <tr key={`${h.tool}/${h.surface ?? ''}/${h.repo}`}>
                 <td className="td">
                   <ToolCell tool={h.tool} />
-                  {h.surface ? <span className="tag ml-1.5">{h.surface === 'ide' ? 'IDE' : 'CLI'}</span> : null}
+                  {h.surface ? <Tag className="ml-1.5">{h.surface === 'ide' ? 'IDE' : 'CLI'}</Tag> : null}
                 </td>
                 <td className="td mono text-xs">
                   <R kind="repo">{h.repo}</R>
@@ -112,20 +117,20 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
                 <td className="td mono text-right text-xs">{h.p95Ms === null ? '—' : `${h.p95Ms} ms`}</td>
                 <td className="td">
                   {h.status === 'ok' ? (
-                    <span className="chip st-synced">
+                    <StatusBadge kind="synced">
                       <Icon n="check" />
                       {s('s.hh.ok')}
-                    </span>
+                    </StatusBadge>
                   ) : h.status === 'bad' ? (
-                    <span className="chip st-drift">
+                    <StatusBadge kind="drift">
                       <Icon n="alert" />
                       {s('s.hh.bad')}
-                    </span>
+                    </StatusBadge>
                   ) : (
-                    <span className="chip st-disabled">
+                    <StatusBadge kind="disabled">
                       <Icon n="minus" />
                       {s('s.hh.off')}
-                    </span>
+                    </StatusBadge>
                   )}
                 </td>
                 <td className="td text-[13px] text-muted-foreground">
@@ -215,14 +220,14 @@ export function SessionsView({ data }: { data: SessionsData }) {
         <div className="flex flex-wrap items-center gap-2">
           <LiveBadge state={live} />
           <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sessions list</span>
-          <Link className="btn" href="/threads">
+          <Button variant="secondary" render={<Link href="/threads" />} nativeButton={false}>
             <Icon n="gitbranch" />
             {v('page_threads')}
-          </Link>
-          <button className="btn" type="button" onClick={() => router.refresh()}>
+          </Button>
+          <Button variant="secondary" type="button" onClick={() => router.refresh()}>
             <Icon n="refresh" />
             <L t={S['s.refresh']!} />
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -243,9 +248,9 @@ export function SessionsView({ data }: { data: SessionsData }) {
             </p>
             <p className="text-muted-foreground">{first.tool === 'codex' ? <L t={S['s.ban.d']!} /> : s('s.ban.d2', { tool: toolInfo(first.tool)[0] })}</p>
           </div>
-          <a href="#health" className="btn h-7 shrink-0 text-xs">
+          <Button variant="secondary" size="compact" className="shrink-0" render={<a href="#health" />} nativeButton={false}>
             <L t={S['s.ban.a']!} />
-          </a>
+          </Button>
         </div>
       ) : null}
 
@@ -264,15 +269,15 @@ export function SessionsView({ data }: { data: SessionsData }) {
               k="installHooks"
               cli="acc hooks install --all"
               trigger={
-                <button type="button" className="btn btn-p">
+                <Button type="button" variant="default">
                   <Icon n="plug" />
                   <L t={S['s.nh.b']!} />
-                </button>
+                </Button>
               }
             />
-            <Link className="btn" href="/library/hooks">
+            <Button variant="secondary" render={<Link href="/library/hooks" />} nativeButton={false}>
               <L t={S['s.nh.l']!} />
-            </Link>
+            </Button>
           </div>
         </section>
       ) : null}
@@ -316,22 +321,22 @@ export function SessionsView({ data }: { data: SessionsData }) {
                 ['30', s('s.r.30')],
                 ['180', s('s.r.180')],
               ])}
-              <button
+              <Button
                 type="button"
-                className={`btn ${noRules ? 'btn-p' : ''}`}
+                variant={noRules ? 'default' : 'secondary'}
                 aria-pressed={noRules}
                 onClick={() => setParam('norules', noRules ? null : '1')}
               >
                 <Icon n="alert" />
                 <L t={S['s.f.norules']!} />
-              </button>
-              <button type="button" className={`btn ${locked ? 'btn-p' : ''}`} aria-pressed={locked} onClick={() => setParam('locked', locked ? null : '1')}>
+              </Button>
+              <Button type="button" variant={locked ? 'default' : 'secondary'} aria-pressed={locked} onClick={() => setParam('locked', locked ? null : '1')}>
                 <Icon n="lock" />
                 <L t={S['s.f.locked']!} />
-              </button>
-              <button type="button" className="btn btn-g" onClick={clearParams}>
+              </Button>
+              <Button type="button" variant="ghost" onClick={clearParams}>
                 <L t={S['s.f.clear']!} />
-              </button>
+              </Button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse">
@@ -373,7 +378,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
                           <ToolCell tool={x.tool} />
                         </Link>
                         {x.inferred ? (
-                          <Tip k="inferred_session" className="tag ml-1.5">
+                          <Tip k="inferred_session" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'ml-1.5')}>
                             {s('s.inferred')}
                           </Tip>
                         ) : null}
@@ -418,10 +423,10 @@ export function SessionsView({ data }: { data: SessionsData }) {
                       </td>
                       <td className="td">
                         {x.locked ? (
-                          <Tip k="locked_edit" className="chip st-error">
+                          <StatusBadge kind="error" tip="locked_edit">
                             <Icon n="lock" />
                             {s('s.lockedn', { n: x.locked })}
-                          </Tip>
+                          </StatusBadge>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}

@@ -1,9 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
+import { StatusBadge } from '@/components/acc/status-badge';
+import { Tag } from '@acc/ui/components/tag';
 import { useLocale, usePrefs } from '@/lib/prefs';
 import type { HandoffCard, HandoffCardData, HandoffStatus } from '@/lib/handoff';
 import { Ago } from './common';
@@ -57,7 +60,7 @@ export function useH() {
   return (k: HKey) => H[k][lang] ?? H[k].en;
 }
 
-const ST: Record<HandoffStatus, [cls: string, icon: IconName]> = {
+const ST: Record<HandoffStatus, [kind: 'running' | 'synced' | 'error' | 'disabled', icon: IconName]> = {
   running: ['running', 'loader'],
   turn_done: ['synced', 'check'],
   interrupted: ['error', 'alert'],
@@ -67,12 +70,12 @@ const ST: Record<HandoffStatus, [cls: string, icon: IconName]> = {
 /** Icon plus label, never color alone. */
 export function HandoffChip({ status }: { status: HandoffStatus }) {
   const h = useH();
-  const [cls, icon] = ST[status];
+  const [kind, icon] = ST[status];
   return (
-    <span className={`chip st-${cls}`}>
+    <StatusBadge kind={kind}>
       <Icon n={icon} className={status === 'running' ? 'pulse' : ''} />
       {h(`st.${status}` as HKey)}
-    </span>
+    </StatusBadge>
   );
 }
 
@@ -95,12 +98,24 @@ export function Hidden({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function ResumeButton({ data, className = 'btn btn-p' }: { data: HandoffCardData; className?: string }) {
+export function ResumeButton({
+  data,
+  variant = 'default',
+  size = 'default',
+  className,
+}: {
+  data: HandoffCardData;
+  variant?: ComponentProps<typeof Button>['variant'];
+  size?: ComponentProps<typeof Button>['size'];
+  className?: string;
+}) {
   const h = useH();
   const [done, setDone] = useState(false);
   return (
-    <button
+    <Button
       type="button"
+      variant={variant}
+      size={size}
       className={className}
       onClick={() => {
         // Redact names only hides what is on screen. The copy is for pasting into a tool, so it carries the real brief.
@@ -112,7 +127,7 @@ export function ResumeButton({ data, className = 'btn btn-p' }: { data: HandoffC
     >
       <Icon n={done ? 'tick' : 'copy'} />
       {done ? h('copied') : h('copy')}
-    </button>
+    </Button>
   );
 }
 
@@ -140,10 +155,10 @@ export function HandoffCardView({ card, showThreads = true }: { card: HandoffCar
         {card.state === 'ok' ? (
           <div className="flex flex-wrap items-center gap-2">
             {showThreads ? (
-              <Link className="btn" href="/threads">
+              <Button variant="secondary" render={<Link href="/threads" />} nativeButton={false}>
                 <Icon n="gitbranch" />
                 {h('threads')}
-              </Link>
+              </Button>
             ) : null}
             <ResumeButton data={card.data} />
           </div>
@@ -191,9 +206,9 @@ function HandoffBody({ data, nowMs }: { data: HandoffCardData; nowMs: number }) 
             <Hidden>
               <span className="flex flex-wrap gap-1">
                 {data.files.map((file) => (
-                  <span key={file} className="tag mono">
+                  <Tag key={file} className="mono">
                     {file}
-                  </span>
+                  </Tag>
                 ))}
               </span>
             </Hidden>
@@ -210,9 +225,9 @@ function HandoffBody({ data, nowMs }: { data: HandoffCardData; nowMs: number }) 
           <Row label={h('failed')}>
             <span className="flex flex-wrap gap-1">
               {data.failed.map((command) => (
-                <span key={command} className="tag mono">
+                <Tag key={command} className="mono">
                   {command}
-                </span>
+                </Tag>
               ))}
             </span>
           </Row>

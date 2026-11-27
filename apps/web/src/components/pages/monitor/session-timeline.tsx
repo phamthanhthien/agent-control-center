@@ -5,7 +5,10 @@ import { Button } from '@acc/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
 import { Icon, type IconName } from '@/components/acc/icon';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
+import { badgeVariants } from '@acc/ui/components/badge';
+import { cn } from '@acc/ui/lib/utils';
 import { usePrefs } from '@/lib/prefs';
 import { groupSteps, stepStatus, type Step } from '@/lib/timeline';
 import type { TimelineKind, TimelineTurn } from '@/lib/sessions';
@@ -95,13 +98,13 @@ function StepLabel({ step }: { step: Step }) {
         <span className="mono truncate">{e.path}</span>
         {e.op ? <span className="shrink-0 text-muted-foreground">{s(`d.op.${e.op}`)}</span> : null}
         {e.locked ? (
-          <Tip k="locked_edit" className="chip st-error shrink-0">
+          <StatusBadge kind="error" tip="locked_edit" className="shrink-0">
             <Icon n="lock" />
             {s('d.fl.locked')}
-          </Tip>
+          </StatusBadge>
         ) : null}
         {e.managed ? (
-          <Tip k="managed_edit" className="tag shrink-0">
+          <Tip k="managed_edit" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'shrink-0')}>
             {s('d.fl.managed')}
           </Tip>
         ) : null}
@@ -301,10 +304,10 @@ function ToolButton({
     <Tooltip>
       {/* The span keeps the tooltip working on a disabled button. */}
       <TooltipTrigger render={<span className="inline-flex" />}>
-        <button type="button" className="btn" data-pref aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+        <Button type="button" variant="secondary" data-pref aria-pressed={pressed} disabled={disabled} onClick={onClick}>
           <Icon n={icon} />
           {label}
-        </button>
+        </Button>
       </TooltipTrigger>
       <TooltipContent>{tip}</TooltipContent>
     </Tooltip>
@@ -398,10 +401,10 @@ function Scroller({ turns, count, total, ended, className }: { turns: ShownTurn[
         <TurnList turns={turns} count={count} />
       </div>
       {fresh > 0 ? (
-        <button type="button" className="btn btn-p absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md" onClick={() => toBottom(true)}>
+        <Button type="button" variant="default" className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md" onClick={() => toBottom(true)}>
           <Icon n="chevd" />
           {s('tl.jump', { n: fresh })}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

@@ -2,8 +2,14 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { badgeVariants } from '@acc/ui/components/badge';
+import { Tag } from '@acc/ui/components/tag';
+import { cn } from '@acc/ui/lib/utils';
+import { Button } from '@acc/ui/components/button';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { BackLink } from '@/components/acc/back-link';
 import { CopyButton } from '@/components/acc/confirm';
+import { SoonButton } from '@/components/acc/soon-button';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
@@ -42,37 +48,32 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
             </p>
             <div className="flex flex-wrap items-center gap-1.5">
               <ModeTag mode={rule.activation} />
-              <Tip k="scope" className="tag">
+              <Tip k="scope" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
                 scope: {rule.scope}
               </Tip>
-              <span className="tag">layer: —</span>
-              <Tip k="rulesver" className="tag mono">
+              <Tag>layer: —</Tag>
+              <Tip k="rulesver" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono')}>
                 since {rule.since ?? '—'}
               </Tip>
-              <Tip k="rulesver" className="tag mono">
+              <Tip k="rulesver" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono')}>
                 v{detail.rulesVersion}
               </Tip>
-              <span className="chip st-synced">
+              <StatusBadge kind="synced">
                 <Icon n="check" />
                 Frontmatter valid
-              </span>
+              </StatusBadge>
             </div>
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="flex flex-wrap justify-end gap-2">
-              <button
-                className="btn"
-                disabled
-                aria-disabled="true"
-                title="Coming later: rule authoring in the UI. Phase 1 is read-only; edit the file in registry/rules/."
-              >
+              <SoonButton hint="Coming later: rule authoring in the UI. Phase 1 is read-only; edit the file in registry/rules/.">
                 <Icon n="file" />
-                Edit rule<span className="tag ml-1">Coming later</span>
-              </button>
-              <a className="btn" href={rule.editorUrl}>
+                Edit rule<Tag className="ml-1">Coming later</Tag>
+              </SoonButton>
+              <Button variant="secondary" render={<a href={rule.editorUrl} />} nativeButton={false}>
                 <Icon n="ext" />
                 Open in editor
-              </a>
+              </Button>
             </div>
             <p className="max-w-xs text-right text-xs text-muted-foreground">
               Rules live in git under <span className="mono">registry/</span>. Edit the file, commit, then release a new{' '}
@@ -174,15 +175,7 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                 <tr>
                   <td className={KEY}>tags</td>
                   <td className="td">
-                    <span className="inline-flex gap-1">
-                      {rule.tags.length
-                        ? rule.tags.map((t) => (
-                            <span key={t} className="tag">
-                              {t}
-                            </span>
-                          ))
-                        : '—'}
-                    </span>
+                    <span className="inline-flex gap-1">{rule.tags.length ? rule.tags.map((t) => <Tag key={t}>{t}</Tag>) : '—'}</span>
                   </td>
                   <td className={MEAN}>Filters in the library</td>
                 </tr>
@@ -198,7 +191,7 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                 </h2>
                 <HintLine t={REGISTRY_DICT['rl.body']} />
               </div>
-              <span className="tag">Rendered markdown</span>
+              <Tag>Rendered markdown</Tag>
             </div>
             <Markdown html={rule.bodyHtml} className="max-w-[72ch] space-y-3 p-5 text-sm leading-6" />
           </section>
@@ -274,7 +267,7 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                     </td>
                     <td className={w.via ? 'td' : 'td text-xs text-muted-foreground'}>
                       {w.via ? (
-                        <Tip k={`via_${w.via}`} className="tag">
+                        <Tip k={`via_${w.via}`} className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
                           <Icon n={w.via === 'file' ? 'file' : 'server'} className="size-3" />
                           {w.via}
                         </Tip>
@@ -284,25 +277,25 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                     </td>
                     <td className="td">
                       {w.status === 'drift' ? (
-                        <Tip k="st_drift" className="chip st-drift">
+                        <StatusBadge kind="drift" tip="st_drift">
                           <Icon n="alert" />
                           Drift
-                        </Tip>
+                        </StatusBadge>
                       ) : w.status === 'synced' ? (
-                        <Tip k="st_synced" className="chip st-synced">
+                        <StatusBadge kind="synced" tip="st_synced">
                           <Icon n="check" />
                           Synced
-                        </Tip>
+                        </StatusBadge>
                       ) : w.status === 'error' ? (
-                        <Tip k="st_error" className="chip st-error">
+                        <StatusBadge kind="error" tip="st_error">
                           <Icon n="x" />
                           Error
-                        </Tip>
+                        </StatusBadge>
                       ) : (
-                        <Tip k="st_disabled" className="chip st-disabled">
+                        <StatusBadge kind="disabled" tip="st_disabled">
                           <Icon n="minus" />
                           Not synced
-                        </Tip>
+                        </StatusBadge>
                       )}
                     </td>
                   </tr>
@@ -362,7 +355,7 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
               {detail.history.map((h, i) => (
                 <li key={h.hash} className="px-4 py-2.5">
                   <div className="flex items-center gap-2">
-                    <span className={`tag mono ${i === 0 ? 'text-foreground' : ''}`}>{h.hash}</span>
+                    <Tag className={cn('mono', i === 0 ? 'text-foreground' : undefined)}>{h.hash}</Tag>
                     <span className="text-xs text-muted-foreground">{h.ago}</span>
                     {h.added !== null ? (
                       <span className="mono ml-auto text-xs">

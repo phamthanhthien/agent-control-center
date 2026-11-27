@@ -5,7 +5,10 @@ import { useState } from 'react';
 import { Badge } from '@acc/ui/components/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@acc/ui/components/card';
 import { UsageMeter } from '@acc/ui/components/usage-meter';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
 import { Icon } from '@/components/acc/icon';
+import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
 import { Ago } from '@/components/pages/monitor/common';
 import { setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction } from '@/lib/memory-actions';
@@ -91,7 +94,7 @@ function useT() {
   return (key: TKey) => T[key][lang] ?? T[key].en;
 }
 
-const STATUS_CHIP: Record<string, string> = { ok: 'chip st-synced', error: 'chip st-error', unavailable: 'chip st-drift', skipped: 'chip st-disabled' };
+const STATUS_KIND: Record<string, StatusKind> = { ok: 'synced', error: 'error', unavailable: 'drift', skipped: 'disabled' };
 const STATUS_ICON: Record<string, 'check' | 'x' | 'alert' | 'minus'> = { ok: 'check', error: 'x', unavailable: 'alert', skipped: 'minus' };
 
 function ProviderSelect({ workspace, value, withInherit }: { workspace: string; value: string | null; withInherit: boolean }) {
@@ -138,17 +141,17 @@ function LimitInput({ workspace, value }: { workspace: string; value: number }) 
       <label className="sr-only" htmlFor={`limit-${workspace}`}>
         {t('limit')}
       </label>
-      <input
+      <Input
         id={`limit-${workspace}`}
-        className="inp w-20"
+        className="w-20"
         inputMode="numeric"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         aria-invalid={!valid}
       />
-      <button type="submit" className="btn" disabled={runner.pending || !valid || number === value}>
+      <Button type="submit" variant="secondary" disabled={runner.pending || !valid || number === value}>
         {t('save')}
-      </button>
+      </Button>
       <RunnerMessage runner={runner} />
     </form>
   );
@@ -333,10 +336,10 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
                     </td>
                     <td className="td mono text-xs">{run.method}</td>
                     <td className="td">
-                      <span className={STATUS_CHIP[run.status] ?? 'chip st-disabled'}>
+                      <StatusBadge kind={STATUS_KIND[run.status] ?? 'disabled'}>
                         <Icon n={STATUS_ICON[run.status] ?? 'minus'} />
                         {run.status}
-                      </span>
+                      </StatusBadge>
                     </td>
                     <td className="td mono text-xs">{run.tool ?? '—'}</td>
                     <td className="td mono text-right text-xs">{run.items ?? '—'}</td>

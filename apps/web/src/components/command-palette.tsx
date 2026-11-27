@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { Icon } from '@/components/acc/icon';
 import { useT } from '@/components/acc/i18n';
@@ -82,20 +83,21 @@ export function CommandPalette({ entries }: { entries: SearchEntry[] }) {
 
   return (
     <>
-      <button
+      <Button
         type="button"
         id="acc-pal-open"
+        variant="secondary"
         onClick={() => {
           setQuery('');
           setSel(0);
           setOpen(true);
         }}
-        className="btn mx-auto w-full max-w-sm min-w-0 justify-start font-normal text-muted-foreground"
+        className="mx-auto w-full max-w-sm min-w-0 justify-start font-normal text-muted-foreground"
       >
         <Icon n="search" />
         <span className="truncate">{t('search_ph')}</span>
         <span className="kbd ml-auto">⌘K</span>
-      </button>
+      </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}

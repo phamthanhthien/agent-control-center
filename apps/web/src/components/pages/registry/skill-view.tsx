@@ -1,8 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { badgeVariants } from '@acc/ui/components/badge';
+import { Tag } from '@acc/ui/components/tag';
+import { cn } from '@acc/ui/lib/utils';
+import { Button } from '@acc/ui/components/button';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { BackLink } from '@/components/acc/back-link';
 import { CopyButton } from '@/components/acc/confirm';
+import { SoonButton } from '@/components/acc/soon-button';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
 import { Tip } from '@/components/acc/tip';
@@ -26,7 +32,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 {skill.name}
               </h1>
               <ModeTag mode={skill.invocation} />
-              <Tip k="rulesver" className="tag mono">
+              <Tip k="rulesver" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono')}>
                 v{detail.rulesVersion}
               </Tip>
             </div>
@@ -37,14 +43,14 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
             </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
-            <button className="btn" disabled aria-disabled="true" title="Coming later: skill authoring in the UI. Edit the files in registry/skills/.">
+            <SoonButton hint="Coming later: skill authoring in the UI. Edit the files in registry/skills/.">
               <Icon n="file" />
-              Edit skill<span className="tag ml-1">Coming later</span>
-            </button>
-            <a className="btn" href={`vscode://file/${detail.folder}`}>
+              Edit skill<Tag className="ml-1">Coming later</Tag>
+            </SoonButton>
+            <Button variant="secondary" render={<a href={`vscode://file/${detail.folder}`} />} nativeButton={false}>
               <Icon n="ext" />
               Open folder
-            </a>
+            </Button>
           </div>
         </div>
       </section>
@@ -90,15 +96,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 <tr>
                   <td className={KEY}>tags</td>
                   <td className="td">
-                    <span className="inline-flex gap-1">
-                      {skill.tags.length
-                        ? skill.tags.map((t) => (
-                            <span key={t} className="tag">
-                              {t}
-                            </span>
-                          ))
-                        : '—'}
-                    </span>
+                    <span className="inline-flex gap-1">{skill.tags.length ? skill.tags.map((t) => <Tag key={t}>{t}</Tag>) : '—'}</span>
                   </td>
                   <td className={MEAN}>Filters in the library</td>
                 </tr>
@@ -119,7 +117,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 </h2>
                 <HintLine t={REGISTRY_DICT['sk.md']} />
               </div>
-              <span className="tag">Rendered markdown</span>
+              <Tag>Rendered markdown</Tag>
             </div>
             <Markdown html={detail.bodyHtml} className="max-w-[72ch] space-y-3 p-5 text-sm leading-6" />
           </section>
@@ -157,7 +155,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                     <td className="td text-xs text-muted-foreground">{f.role}</td>
                     <td className="td text-right text-xs tabular-nums">{kb(f.bytes)}</td>
                     <td className="td">
-                      <span className="tag">{f.always ? 'always with skill' : 'on demand'}</span>
+                      <Tag>{f.always ? 'always with skill' : 'on demand'}</Tag>
                     </td>
                   </tr>
                 ))}
@@ -186,20 +184,20 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                     <Avatar id={d.id} />
                     <b className="font-medium">{TARGET_META[d.id].label}</b>
                     {!d.enabled ? (
-                      <span className="chip st-disabled ml-auto">
+                      <StatusBadge kind="disabled" className="ml-auto">
                         <Icon n="minus" />
                         Adapter off
-                      </span>
+                      </StatusBadge>
                     ) : d.kind === 'file' ? (
-                      <Tip k="via_file" className="tag ml-auto">
+                      <Tip k="via_file" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'ml-auto')}>
                         <Icon n="file" className="size-3" />
                         file
                       </Tip>
                     ) : (
-                      <span className="tag ml-auto">
+                      <Tag className="ml-auto">
                         <Icon n="server" className="size-3" />
                         MCP
-                      </span>
+                      </Tag>
                     )}
                   </div>
                   <p className="mono text-xs text-muted-foreground">
@@ -219,7 +217,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 </h2>
                 <HintLine t={REGISTRY_DICT['sk.use']} />
               </div>
-              <span className="tag">Phase 2 data</span>
+              <Tag>Phase 2 data</Tag>
             </div>
             <div className="space-y-3 p-4">
               <div className="flex items-end justify-between">

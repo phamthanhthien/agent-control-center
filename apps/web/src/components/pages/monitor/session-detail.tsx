@@ -2,10 +2,15 @@
 
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
-import { Badge } from '@acc/ui/components/badge';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { LiveBadge, useLiveRefresh } from '@/components/acc/live';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
+import { Badge, badgeVariants } from '@acc/ui/components/badge';
+import { Tag } from '@acc/ui/components/tag';
+import { cn } from '@acc/ui/lib/utils';
 import { BackLink } from '@/components/acc/back-link';
 import { HintLine, L } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
@@ -113,7 +118,7 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
             <LiveBadge state={live} />
             {data.inferred ? (
               <span>
-                <Tip k="inferred_session" className="tag">
+                <Tip k="inferred_session" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
                   {s('d.inf')}
                 </Tip>
               </span>
@@ -186,7 +191,7 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
             <Dd k="d.h.mode">{data.mode ? <span className="mono">{data.mode}</span> : <span className="text-muted-foreground">—</span>}</Dd>
             <Dd k="d.h.rules">
               {data.rulesVersion ? (
-                <Tip k="rulesver" className="tag mono">
+                <Tip k="rulesver" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono')}>
                   rules@{data.rulesVersion.replace(/^rules@/, '')}
                 </Tip>
               ) : (
@@ -219,7 +224,11 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
                 {data.ruleIds.length ? (
                   <div className="flex flex-wrap gap-1">
                     {data.ruleIds.map((r) => (
-                      <Link key={r} href={`/library/rules/${encodeURIComponent(r)}`} className="tag mono hover:bg-accent">
+                      <Link
+                        key={r}
+                        href={`/library/rules/${encodeURIComponent(r)}`}
+                        className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono hover:bg-accent')}
+                      >
                         {r}
                       </Link>
                     ))}
@@ -248,10 +257,10 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
               <FileList items={data.managedFiles} icon="file" empty={s('d.c.clean')} />
             </div>
             {data.lockedFiles.length || data.managedFiles.length ? (
-              <Link className="btn w-full justify-center" href="/workspaces#drift">
+              <Button variant="secondary" className="w-full justify-center" render={<Link href="/workspaces#drift" />} nativeButton={false}>
                 <Icon n="gitcompare" />
                 {s('d.c.drift')}
-              </Link>
+              </Button>
             ) : null}
           </div>
         </section>
@@ -280,18 +289,18 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
             <HintLine t={S['hint.d.tl']!} />
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="chip st-synced">
+            <StatusBadge kind="synced">
               <Icon n="check" />
               <L t={S['d.ok']!} />
-            </span>
-            <span className="chip st-error">
+            </StatusBadge>
+            <StatusBadge kind="error">
               <Icon n="x" />
               <L t={S['d.failed']!} />
-            </span>
-            <span className="chip st-running">
+            </StatusBadge>
+            <StatusBadge kind="running">
               <Icon n="loader" className="pulse" />
               <L t={S['d.running']!} />
-            </span>
+            </StatusBadge>
           </div>
         </div>
         <div className="space-y-3 p-4 text-[13px]">
@@ -306,9 +315,9 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
           ) : (
             <p className="text-xs text-muted-foreground">{s('c.noted')}</p>
           )}
-          <input
+          <Input
             type="search"
-            className="fld w-full max-w-md"
+            className="w-full max-w-md"
             placeholder={s('c.search')}
             aria-label={s('c.search')}
             value={query}
@@ -376,13 +385,13 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
                     <td className="td">
                       <span className="flex gap-1">
                         {f.locked ? (
-                          <Tip k="locked_edit" className="chip st-error">
+                          <StatusBadge kind="error" tip="locked_edit">
                             <Icon n="lock" />
                             {s('d.fl.locked')}
-                          </Tip>
+                          </StatusBadge>
                         ) : null}
                         {f.managed ? (
-                          <Tip k="managed_edit" className="tag">
+                          <Tip k="managed_edit" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
                             {s('d.fl.managed')}
                           </Tip>
                         ) : null}
@@ -418,7 +427,7 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
           <h2 className="text-[15px] font-semibold">
             <L t={S['d.dbg']!} />
           </h2>
-          <span className="tag">{data.events.length}</span>
+          <Tag>{data.events.length}</Tag>
           <L t={S['d.dbg.h']!} className="ml-auto text-xs text-muted-foreground" />
         </summary>
         <div className="overflow-x-auto border-t">

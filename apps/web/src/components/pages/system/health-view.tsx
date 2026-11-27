@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { Tip } from '@/components/acc/tip';
@@ -41,9 +42,9 @@ export function HealthView({ initial, nowMs, machine }: { initial: HealthData; n
           </p>
         </div>
         <Tip raw="acc doctor">
-          <button
+          <Button
             type="button"
-            className="btn"
+            variant="secondary"
             disabled={pending}
             onClick={() =>
               start(async () => {
@@ -57,7 +58,7 @@ export function HealthView({ initial, nowMs, machine }: { initial: HealthData; n
           >
             <Icon n="refresh" className={pending ? 'animate-spin' : ''} />
             {v('he_run')}
-          </button>
+          </Button>
         </Tip>
       </div>
       {error ? (

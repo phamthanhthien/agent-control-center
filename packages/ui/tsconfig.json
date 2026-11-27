@@ -6,7 +6,14 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "baseUrl": ".",
+    "paths": {
+      "@acc/ui/components/*": ["./src/components/*"],
+      "@acc/ui/lib/*": ["./src/lib/*"],
+      "@acc/ui/hooks/*": ["./src/hooks/*"],
+      "@acc/ui/hooks": ["./src/hooks"]
+    }
   },
   "include": ["src"],
   "exclude": ["dist", "node_modules"]

@@ -2,6 +2,11 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Tag } from '@acc/ui/components/tag';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
+import { StatusBadge } from '@/components/acc/status-badge';
+import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import type { PromptsData, TargetKey } from '@/lib/data/registry';
 import { Avatar, TARGET_META } from './parts';
@@ -11,15 +16,6 @@ const COMMANDS: { id: TargetKey; cmd: (p: string) => string }[] = [
   { id: 'kiro', cmd: (p) => `@acc ${p}` },
   { id: 'claude-code', cmd: (p) => `/mcp__acc__${p}` },
 ];
-
-function Chip({ ok, text }: { ok: boolean; text: string }) {
-  return (
-    <span className={`chip st-${ok ? 'synced' : 'disabled'}`}>
-      <Icon n={ok ? 'check' : 'minus'} />
-      {text}
-    </span>
-  );
-}
 
 export function PromptsView({ data }: { data: PromptsData }) {
   const [q, setQ] = useState('');
@@ -34,15 +30,15 @@ export function PromptsView({ data }: { data: PromptsData }) {
         <div className="space-y-2 border-b p-3">
           <div className="flex items-center justify-between">
             <h1 className="text-xl font-semibold">Prompts</h1>
-            <button className="btn" disabled aria-disabled="true" title="Coming later: create prompts as files in registry/prompts/">
+            <SoonButton hint="Coming later: create prompts as files in registry/prompts/">
               <Icon n="plus" />
-              New prompt<span className="tag ml-1">Coming later</span>
-            </button>
+              New prompt<Tag className="ml-1">Coming later</Tag>
+            </SoonButton>
           </div>
           <p className="text-xs text-muted-foreground">
             {data.prompts.length} files in <span className="mono">registry/prompts/</span>. Each one is exposed to agents as an MCP prompt.
           </p>
-          <input className="inp w-full" placeholder="Filter by name or tag…" aria-label="Filter prompts" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input className="w-full" placeholder="Filter by name or tag…" aria-label="Filter prompts" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="flex-1 overflow-auto" role="listbox" aria-label="Prompts">
           {list.map((x) => (
@@ -79,14 +75,14 @@ export function PromptsView({ data }: { data: PromptsData }) {
                   <p className="mt-1 text-[13px] text-muted-foreground">{p.description}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button className="btn" disabled aria-disabled="true" title="Coming later: prompt authoring in the UI">
+                  <SoonButton hint="Coming later: prompt authoring in the UI">
                     <Icon n="file" />
-                    Edit prompt<span className="tag ml-1">Coming later</span>
-                  </button>
-                  <Link className="btn btn-p" href="/console">
+                    Edit prompt<Tag className="ml-1">Coming later</Tag>
+                  </SoonButton>
+                  <Button variant="default" render={<Link href="/console" />} nativeButton={false}>
                     <Icon n="play" />
                     Run in console
-                  </Link>
+                  </Button>
                 </div>
               </div>
               <section className="card">
@@ -152,7 +148,19 @@ export function PromptsView({ data }: { data: PromptsData }) {
                           </span>
                         </td>
                         <td className="td mono text-xs">{c.cmd(p.id)}</td>
-                        <td className="td">{on(c.id) ? <Chip ok text="Available" /> : <Chip ok={false} text="Adapter off" />}</td>
+                        <td className="td">
+                          {on(c.id) ? (
+                            <StatusBadge kind="synced">
+                              <Icon n="check" />
+                              Available
+                            </StatusBadge>
+                          ) : (
+                            <StatusBadge kind="disabled">
+                              <Icon n="minus" />
+                              Adapter off
+                            </StatusBadge>
+                          )}
+                        </td>
                       </tr>
                     ))}
                     <tr>
@@ -165,7 +173,19 @@ export function PromptsView({ data }: { data: PromptsData }) {
                       <td className="td text-xs text-muted-foreground">
                         No MCP prompt support. Use tool <span className="mono">acc.get_prompt</span>
                       </td>
-                      <td className="td">{on('codex') ? <Chip ok text="Available" /> : <Chip ok={false} text="Adapter off" />}</td>
+                      <td className="td">
+                        {on('codex') ? (
+                          <StatusBadge kind="synced">
+                            <Icon n="check" />
+                            Available
+                          </StatusBadge>
+                        ) : (
+                          <StatusBadge kind="disabled">
+                            <Icon n="minus" />
+                            Adapter off
+                          </StatusBadge>
+                        )}
+                      </td>
                     </tr>
                   </tbody>
                 </table>

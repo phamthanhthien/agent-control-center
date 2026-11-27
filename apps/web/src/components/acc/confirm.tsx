@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from '@acc/ui/components/alert-dialog';
+import { Button } from '@acc/ui/components/button';
 import { CONFIRM as BASE_CONFIRM, type ConfirmKey as BaseConfirmKey } from '@/lib/shell-dict';
 import { V } from '@/lib/dict/v4';
 import type { ActionResult } from '@/lib/actions';
@@ -111,23 +112,25 @@ export function ConfirmBody({
         </div>
       </div>
       <div className="flex justify-end gap-2 border-t bg-muted/40 px-5 py-3">
-        <button type="button" className="btn" onClick={onCancel}>
+        <Button type="button" variant="secondary" onClick={onCancel}>
           {t('cancel')}
-        </button>
-        <button type="button" className={`btn ${c.danger ? 'btn-d' : 'btn-p'}`} onClick={onOk} disabled={pending}>
+        </Button>
+        <Button type="button" variant={c.danger ? 'destructive' : 'default'} onClick={onOk} disabled={pending}>
           {sub(s[2], repo, vars)}
-        </button>
+        </Button>
       </div>
     </div>
   );
 }
 
-export function CopyButton({ text, className = 'btn btn-g h-6 px-1.5' }: { text: string; className?: string }) {
+export function CopyButton({ text, className }: { text: string; className?: string }) {
   const t = useT();
   const [done, setDone] = useState(false);
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="xs"
       className={className}
       aria-label={t('copy')}
       onClick={() => {
@@ -138,7 +141,7 @@ export function CopyButton({ text, className = 'btn btn-g h-6 px-1.5' }: { text:
       }}
     >
       <Icon n={done ? 'tick' : 'copy'} />
-    </button>
+    </Button>
   );
 }
 

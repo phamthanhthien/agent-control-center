@@ -3,6 +3,10 @@
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Tag } from '@acc/ui/components/tag';
+import { Input } from '@acc/ui/components/input';
+import { Textarea } from '@acc/ui/components/textarea';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { addMemoryAction, memoryBulkAction, purgeMemoryAction, scanGraphAction, type BulkOp } from '@/lib/memory-actions';
@@ -134,14 +138,7 @@ function FilterBar({ data }: { data: MemoryListData }) {
         }}
       >
         <Icon n="search" className="pointer-events-none absolute top-2 left-2.5 text-muted-foreground" />
-        <input
-          className="inp w-64 pl-8"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label={t('search')}
-          placeholder={t('search')}
-          autoComplete="off"
-        />
+        <Input className="w-64 pl-8" value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search')} placeholder={t('search')} autoComplete="off" />
       </form>
       {sel(
         'f-repo',
@@ -193,16 +190,16 @@ function FilterBar({ data }: { data: MemoryListData }) {
         : null}
       <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         {t('since')}
-        <input type="date" className="inp" value={f.since} onChange={(e) => set('since', e.target.value || null)} />
+        <Input type="date" value={f.since} onChange={(e) => set('since', e.target.value || null)} />
       </label>
       <label className="inline-flex items-center gap-1.5 text-[13px]">
         <input type="checkbox" checked={f.pinned === '1'} onChange={(e) => set('pinned', e.target.checked ? '1' : null)} />
         {t('pinnedOnly')}
       </label>
       {active ? (
-        <Link className="btn btn-g" href={`${pathname}?tab=${data.tab}`} scroll={false}>
+        <Button render={<Link href={`${pathname}?tab=${data.tab}`} scroll={false} />} nativeButton={false} variant="ghost">
           {t('clear')}
-        </Link>
+        </Button>
       ) : null}
     </div>
   );
@@ -236,7 +233,7 @@ function AddForm({ data, onDone }: { data: MemoryListData; onDone: () => void })
     >
       <label className="block space-y-1 text-xs">
         <span className="text-muted-foreground">{t('addText')}</span>
-        <textarea className="inp h-20 w-full py-2" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} required />
+        <Textarea className="h-20" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} required />
         <span className="mono text-muted-foreground">{text.length}/300</span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
@@ -272,12 +269,12 @@ function AddForm({ data, onDone }: { data: MemoryListData; onDone: () => void })
           <input type="checkbox" checked={pending} onChange={(e) => setPending(e.target.checked)} />
           {t('pending')}
         </label>
-        <button type="submit" className="btn btn-p" disabled={runner.pending || !text.trim() || needRepo}>
+        <Button type="submit" variant="default" disabled={runner.pending || !text.trim() || needRepo}>
           {t('save')}
-        </button>
-        <button type="button" className="btn btn-g" onClick={onDone}>
+        </Button>
+        <Button type="button" variant="ghost" onClick={onDone}>
           {t('cancel')}
-        </button>
+        </Button>
         <RunnerMessage runner={runner} />
       </div>
     </form>
@@ -315,33 +312,33 @@ function MemoryTable({ data }: { data: MemoryListData }) {
           </span>
           {!archived ? (
             <>
-              <button type="button" className="btn" disabled={runner.pending} onClick={() => bulk('approve')}>
+              <Button type="button" variant="secondary" disabled={runner.pending} onClick={() => bulk('approve')}>
                 <Icon n="check" />
                 {m('approve')}
-              </button>
-              <button type="button" className="btn" disabled={runner.pending} onClick={() => bulk('reject')}>
+              </Button>
+              <Button type="button" variant="secondary" disabled={runner.pending} onClick={() => bulk('reject')}>
                 <Icon n="x" />
                 {m('reject')}
-              </button>
-              <button type="button" className="btn" disabled={runner.pending} onClick={() => bulk('pin')}>
+              </Button>
+              <Button type="button" variant="secondary" disabled={runner.pending} onClick={() => bulk('pin')}>
                 <Icon n="flag" />
                 {m('pin')}
-              </button>
-              <button type="button" className="btn" disabled={runner.pending} onClick={() => bulk('archive')}>
+              </Button>
+              <Button type="button" variant="secondary" disabled={runner.pending} onClick={() => bulk('archive')}>
                 <Icon n="minus" />
                 {m('archive')}
-              </button>
+              </Button>
             </>
           ) : (
-            <button type="button" className="btn" disabled={runner.pending} onClick={() => bulk('restore')}>
+            <Button type="button" variant="secondary" disabled={runner.pending} onClick={() => bulk('restore')}>
               <Icon n="history" />
               {m('restore')}
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn" disabled={runner.pending} onClick={() => bulk('forget', m('confirmForget'))}>
+          <Button type="button" variant="secondary" disabled={runner.pending} onClick={() => bulk('forget', m('confirmForget'))}>
             <Icon n="trash" />
             {m('forget')}
-          </button>
+          </Button>
           <RunnerMessage runner={runner} />
         </div>
       ) : runner.message ? (
@@ -418,9 +415,9 @@ function Pager({ data }: { data: MemoryListData }) {
   return (
     <nav className="flex items-center justify-between text-[13px]" aria-label="Pages">
       {data.page > 1 ? (
-        <Link className="btn" href={href(data.page - 1)} scroll={false}>
+        <Button render={<Link href={href(data.page - 1)} scroll={false} />} nativeButton={false} variant="secondary">
           {t('prev')}
-        </Link>
+        </Button>
       ) : (
         <span />
       )}
@@ -428,9 +425,9 @@ function Pager({ data }: { data: MemoryListData }) {
         {data.page} {t('of')} {pages}
       </span>
       {data.page < pages ? (
-        <Link className="btn" href={href(data.page + 1)} scroll={false}>
+        <Button render={<Link href={href(data.page + 1)} scroll={false} />} nativeButton={false} variant="secondary">
           {t('next')}
-        </Link>
+        </Button>
       ) : (
         <span />
       )}
@@ -445,10 +442,10 @@ function GraphTab({ graph }: { graph: GraphTabData | null }) {
     <div className="space-y-4">
       <div className="card flex flex-wrap items-center gap-3 p-4">
         <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">{t('scanHint')}</p>
-        <button type="button" className="btn btn-p" disabled={runner.pending} onClick={() => runner.run(() => scanGraphAction())}>
+        <Button type="button" variant="default" disabled={runner.pending} onClick={() => runner.run(() => scanGraphAction())}>
           <Icon n="refresh" />
           {t('scan')}
-        </button>
+        </Button>
         <RunnerMessage runner={runner} />
       </div>
       {!graph || graph.repos.length === 0 ? (
@@ -485,7 +482,7 @@ function GraphTab({ graph }: { graph: GraphTabData | null }) {
                       ) : (
                         '—'
                       )}
-                      {row.manual ? <span className="tag mt-1">{t('manual')}</span> : null}
+                      {row.manual ? <Tag className="mt-1">{t('manual')}</Tag> : null}
                     </td>
                   </tr>
                 ))}
@@ -505,7 +502,7 @@ function GraphTab({ graph }: { graph: GraphTabData | null }) {
               <ul className="max-h-72 divide-y overflow-auto text-[13px]">
                 {graph.links.map((link, index) => (
                   <li key={index} className="flex gap-3 px-4 py-1.5">
-                    <span className="tag">{link.kind.replace('shares_', '')}</span>
+                    <Tag>{link.kind.replace('shares_', '')}</Tag>
                     <span className="mono text-xs">{link.src}</span>
                     <span className="mono text-xs text-muted-foreground">
                       <R kind="repo">{link.dst}</R>
@@ -584,14 +581,14 @@ export function MemoryView({ data }: { data: MemoryListData }) {
           <p className="max-w-3xl text-[13px] text-muted-foreground">{m('hint')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn" aria-expanded={tools} onClick={() => setTools(!tools)}>
+          <Button type="button" variant="secondary" aria-expanded={tools} onClick={() => setTools(!tools)}>
             <Icon n="download" />
             {t('tools')}
-          </button>
-          <button type="button" className="btn btn-p" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          </Button>
+          <Button type="button" variant="default" aria-expanded={adding} onClick={() => setAdding(!adding)}>
             <Icon n="plus" />
             {t('add')}
-          </button>
+          </Button>
         </div>
       </div>
       {adding ? <AddForm data={data} onDone={() => setAdding(false)} /> : null}
@@ -607,7 +604,7 @@ export function MemoryView({ data }: { data: MemoryListData }) {
           return (
             <Link key={tab} role="tab" className="tab" href={`/memory?tab=${tab}`} aria-selected={tab === data.tab} scroll={false}>
               {m(TAB_LABEL[tab])}
-              {count ? <span className="tag">{count}</span> : null}
+              {count ? <Tag>{count}</Tag> : null}
             </Link>
           );
         })}
@@ -640,14 +637,14 @@ export function MemoryView({ data }: { data: MemoryListData }) {
             {data.tab === 'archive' ? (
               <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 <span>{t('purgeHint')}</span>
-                <button
+                <Button
                   type="button"
-                  className="btn"
+                  variant="secondary"
                   disabled={purge.pending}
                   onClick={() => window.confirm(m('confirmDelete')) && purge.run(() => purgeMemoryAction())}
                 >
                   {t('purge')}
-                </button>
+                </Button>
                 <RunnerMessage runner={purge} />
               </div>
             ) : null}

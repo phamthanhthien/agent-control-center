@@ -2,6 +2,10 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { Tag } from '@acc/ui/components/tag';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
+import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
@@ -63,8 +67,7 @@ function Tags({ item, flag }: { item: SwitchItem; flag: boolean }) {
   const n = overrideCount(item);
   return (
     <>
-      {flag ? <span className="tag">{v('sw_changed')}</span> : null}{' '}
-      {n ? <span className="tag">{n === 1 ? v('sw_override_one') : v('sw_override_n', { n })}</span> : null}
+      {flag ? <Tag>{v('sw_changed')}</Tag> : null} {n ? <Tag>{n === 1 ? v('sw_override_one') : v('sw_override_n', { n })}</Tag> : null}
     </>
   );
 }
@@ -116,9 +119,9 @@ export function RulesList({ data }: { data: SwitchData }) {
           <h1 className="text-xl font-semibold">{v('lr_title')}</h1>
           <p className="mt-1 text-[13px] text-muted-foreground">{v('lr_sub')}</p>
         </div>
-        <button type="button" className="btn" disabled aria-disabled="true" title={v('lr_new_hint')}>
-          {v('lr_new')} <span className="tag">{v('lr_later')}</span>
-        </button>
+        <SoonButton hint={v('lr_new_hint')}>
+          {v('lr_new')} <Tag>{v('lr_later')}</Tag>
+        </SoonButton>
       </div>
       <Toolbar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} />
       <div className="card mt-4 overflow-hidden">
@@ -180,8 +183,8 @@ function Toolbar({ filter, setFilter, query, setQuery }: { filter: Filter; setFi
   ];
   return (
     <div className="mt-5 flex items-center gap-2">
-      <input
-        className="inp w-72"
+      <Input
+        className="w-72"
         type="search"
         data-search
         placeholder={v('sw_filter_ph')}
@@ -243,7 +246,7 @@ function RuleRow({ rule, item, selected, onOpen }: { rule: SwitchRule; item: Swi
         <p className="mono text-xs text-muted-foreground">{item.id}</p>
       </td>
       <td className="td">
-        <span className="tag">{rule.activation}</span>
+        <Tag>{rule.activation}</Tag>
         {rule.globs.length ? <span className="mono ml-1 text-xs text-muted-foreground">{rule.globs.join(', ')}</span> : null}
       </td>
       <td className="td">
@@ -343,7 +346,7 @@ export function SkillsList({ data }: { data: SwitchData }) {
                     <p className="text-xs text-muted-foreground">{item.description}</p>
                   </td>
                   <td className="td">
-                    <span className="tag">{skill.speckit?.source}</span>
+                    <Tag>{skill.speckit?.source}</Tag>
                   </td>
                   <td className="td mono text-xs">
                     {skill.speckit?.repos.map((repo, i) => (
@@ -404,11 +407,11 @@ function SpeckitDetail({ item }: { item: SwitchItem }) {
             </p>
             <p className="mt-1 flex flex-wrap gap-1">
               {repo.tools.map((tool) => (
-                <span key={tool.tool} className="tag">
+                <Tag key={tool.tool}>
                   {tool.tool}: {tool.how}
-                </span>
+                </Tag>
               ))}
-              <span className="tag">all: MCP</span>
+              <Tag>all: MCP</Tag>
             </p>
           </li>
         ))}
@@ -430,7 +433,7 @@ function SkillRow({ skill, item, selected, onOpen }: { skill: SwitchSkill; item:
         <p className="text-xs text-muted-foreground">{item.description}</p>
       </td>
       <td className="td">
-        <span className="tag">{skill.invocation}</span>
+        <Tag>{skill.invocation}</Tag>
       </td>
       <td className="td">
         <ReposCell item={item} />
@@ -454,9 +457,9 @@ function Drawer({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; ite
           <h2 className="text-[15px] font-semibold">{item.title}</h2>
           <p className="mono text-xs text-muted-foreground">{item.id}</p>
         </div>
-        <button type="button" className="btn btn-g px-2" aria-label={v('dr_close')} onClick={onClose}>
+        <Button type="button" variant="ghost" className="px-2" aria-label={v('dr_close')} onClick={onClose}>
           <Icon n="x" />
-        </button>
+        </Button>
       </div>
       <dl className="mt-4 grid grid-cols-[7rem_1fr] gap-y-2 text-[13px]">
         <dt className="text-muted-foreground">{v('dr_default')}</dt>
@@ -474,7 +477,7 @@ function Drawer({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; ite
             v('dr_follows_default')
           ) : (
             <>
-              {globalResult.on ? v('sw_on') : v('sw_off')} <span className="tag">{v('sw_changed')}</span>
+              {globalResult.on ? v('sw_on') : v('sw_off')} <Tag>{v('sw_changed')}</Tag>
             </>
           )}
         </dd>
@@ -503,13 +506,13 @@ function Drawer({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; ite
         </ul>
       )}
       <div className="mt-6 flex gap-2">
-        <Link className="btn" href={detailHref}>
+        <Button variant="secondary" render={<Link href={detailHref} />} nativeButton={false}>
           {v('dr_full_page')}
-        </Link>
-        <button type="button" className="btn btn-g" onClick={() => void navigator.clipboard?.writeText(item.sourcePath)}>
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => void navigator.clipboard?.writeText(item.sourcePath)}>
           <Icon n="copy" />
           {v('dr_copy_path')}
-        </button>
+        </Button>
       </div>
     </aside>
   );

@@ -2,6 +2,10 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Tag } from '@acc/ui/components/tag';
+import { Button } from '@acc/ui/components/button';
+import { StatusBadge } from '@/components/acc/status-badge';
+import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import type { AgentsData, TargetKey } from '@/lib/data/registry';
 import { Avatar, TARGET_META } from './parts';
@@ -34,14 +38,14 @@ export function AgentsView({ data }: { data: AgentsData }) {
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/settings/ai-tools" className="btn">
+          <Button variant="secondary" render={<Link href="/settings/ai-tools" />} nativeButton={false}>
             <Icon n="plug" />
             Manage adapters
-          </Link>
-          <button className="btn" disabled aria-disabled="true" title="Coming later: create agent profiles as files in registry/agents/">
+          </Button>
+          <SoonButton hint="Coming later: create agent profiles as files in registry/agents/">
             <Icon n="plus" />
-            New agent<span className="tag ml-1">Coming later</span>
-          </button>
+            New agent<Tag className="ml-1">Coming later</Tag>
+          </SoonButton>
         </div>
       </div>
 
@@ -87,9 +91,9 @@ export function AgentsView({ data }: { data: AgentsData }) {
                       <td className="td">
                         <span className="flex flex-wrap gap-1">
                           {x.tools.map((t) => (
-                            <span key={t} className="tag mono">
+                            <Tag key={t} className="mono">
                               {t}
-                            </span>
+                            </Tag>
                           ))}
                         </span>
                       </td>
@@ -119,7 +123,7 @@ export function AgentsView({ data }: { data: AgentsData }) {
                 <h2 id="h-det" className="text-[15px] font-semibold">
                   Profile: <span className="mono">{a.name}</span>
                 </h2>
-                <span className="tag mono">{a.path}</span>
+                <Tag className="mono">{a.path}</Tag>
               </div>
               <div className="space-y-4 p-4 text-[13px]">
                 <div>
@@ -130,9 +134,9 @@ export function AgentsView({ data }: { data: AgentsData }) {
                   <p className="lbl mb-1.5">Tools</p>
                   <div className="flex flex-wrap gap-1">
                     {a.tools.map((t) => (
-                      <span key={t} className="tag mono">
+                      <Tag key={t} className="mono">
                         {t}
-                      </span>
+                      </Tag>
                     ))}
                   </div>
                 </div>
@@ -191,35 +195,35 @@ export function AgentsView({ data }: { data: AgentsData }) {
                   </td>
                   <td className="td">
                     {s.sub === 'yes' ? (
-                      <span className="chip st-synced">
+                      <StatusBadge kind="synced">
                         <Icon n="check" />
                         Supported
-                      </span>
+                      </StatusBadge>
                     ) : s.sub === 'partial' ? (
-                      <span className="chip st-drift">
+                      <StatusBadge kind="drift">
                         <Icon n="alert" />
                         Partial
-                      </span>
+                      </StatusBadge>
                     ) : (
-                      <span className="chip st-disabled">
+                      <StatusBadge kind="disabled">
                         <Icon n="minus" />
                         Not supported
-                      </span>
+                      </StatusBadge>
                     )}
                   </td>
                   <td className={`td mono text-xs ${s.output === '—' ? 'text-muted-foreground' : ''}`}>{s.output}</td>
                   <td className="td text-xs text-muted-foreground">{s.mapped}</td>
                   <td className="td">
                     {on(s.id) ? (
-                      <span className="chip st-synced">
+                      <StatusBadge kind="synced">
                         <Icon n="check" />
                         Enabled
-                      </span>
+                      </StatusBadge>
                     ) : (
-                      <span className="chip st-disabled">
+                      <StatusBadge kind="disabled">
                         <Icon n="minus" />
                         Disabled
-                      </span>
+                      </StatusBadge>
                     )}
                   </td>
                 </tr>

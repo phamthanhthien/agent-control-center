@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { CopyButton, Confirm, ConfirmBody } from '@/components/acc/confirm';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
 import { SYSTEM_DICT } from '@/lib/dict/system';
 
@@ -57,9 +59,9 @@ export function StatesView() {
             text="Add the first repo that should receive rules. ACC detects its stack and picks a profile."
             cli="acc workspace add ~/work/vnm/my-repo"
             action={
-              <Link href="/settings/onboarding" className="btn btn-p">
+              <Button variant="default" render={<Link href="/settings/onboarding" />} nativeButton={false}>
                 Start onboarding
-              </Link>
+              </Button>
             }
           />
           <E
@@ -69,10 +71,10 @@ export function StatesView() {
             text={<R>Every generated file matches rules@1.3.0 on my-machine-01. Checked 2 minutes ago.</R>}
             cli="acc sync --all --dry-run"
             action={
-              <button type="button" className="btn">
+              <Button type="button" variant="secondary">
                 <Icon n="refresh" />
                 Check again
-              </button>
+              </Button>
             }
           />
           <E
@@ -82,9 +84,9 @@ export function StatesView() {
             text="Events appear after the first sync, hook run or MCP call. Telemetry stores metadata only."
             cli="acc sync --all"
             action={
-              <Link href="/settings" className="btn">
+              <Button variant="secondary" render={<Link href="/settings" />} nativeButton={false}>
                 Telemetry settings
-              </Link>
+              </Button>
             }
           />
           <E
@@ -98,9 +100,9 @@ export function StatesView() {
             }
             cli="acc mcp --check"
             action={
-              <Link href="/library/mcp" className="btn">
+              <Button variant="secondary" render={<Link href="/library/mcp" />} nativeButton={false}>
                 Open MCP &amp; Hooks
-              </Link>
+              </Button>
             }
           />
         </div>
@@ -123,10 +125,10 @@ export function StatesView() {
             }
             cli="acc doctor"
             action={
-              <button type="button" className="btn">
+              <Button type="button" variant="secondary">
                 <Icon n="refresh" />
                 Retry now
-              </button>
+              </Button>
             }
           />
           <E
@@ -140,9 +142,9 @@ export function StatesView() {
             }
             cli="acc init --registry <path>"
             action={
-              <Link href="/settings" className="btn">
+              <Button variant="secondary" render={<Link href="/settings" />} nativeButton={false}>
                 Open Settings
-              </Link>
+              </Button>
             }
           />
           <E
@@ -158,12 +160,12 @@ export function StatesView() {
             cli="acc lint framework/nextjs-app-router"
             action={
               <>
-                <Link href="/library/rules" className="btn">
+                <Button variant="secondary" render={<Link href="/library/rules" />} nativeButton={false}>
                   View rule
-                </Link>
-                <button type="button" className="btn">
+                </Button>
+                <Button type="button" variant="secondary">
                   Copy error
-                </button>
+                </Button>
               </>
             }
           />
@@ -180,13 +182,13 @@ export function StatesView() {
             cli="acc mcp --check"
             action={
               <>
-                <Link href="/library/mcp" className="btn">
+                <Button variant="secondary" render={<Link href="/library/mcp" />} nativeButton={false}>
                   Open MCP &amp; Hooks
-                </Link>
-                <button type="button" className="btn">
+                </Button>
+                <Button type="button" variant="secondary">
                   <Icon n="refresh" />
                   Recheck
-                </button>
+                </Button>
               </>
             }
           />
@@ -282,10 +284,10 @@ export function StatesView() {
               Delivery
               <Tip k="delivery" /> · Content mode
               <Tip k="content" /> ·{' '}
-              <Tip k="st_drift" className="chip st-drift">
+              <StatusBadge kind="drift" tip="st_drift">
                 <Icon n="alert" />
                 Drift 3
-              </Tip>
+              </StatusBadge>
             </p>
             <p className="text-xs text-muted-foreground">
               Appears after about 150 ms on hover and at once on keyboard focus. Escape, blur or leaving the trigger hides it. Tap toggles on touch.
@@ -328,25 +330,25 @@ export function StatesView() {
             <Confirm
               k="restore"
               trigger={
-                <button type="button" className="btn">
+                <Button type="button" variant="secondary">
                   Open: Restore
-                </button>
+                </Button>
               }
             />
             <Confirm
               k="syncAll"
               trigger={
-                <button type="button" className="btn">
+                <Button type="button" variant="secondary">
                   Open: Sync all
-                </button>
+                </Button>
               }
             />
             <Confirm
               k="disableTarget"
               trigger={
-                <button type="button" className="btn">
+                <Button type="button" variant="secondary">
                   Open: Disable target
-                </button>
+                </Button>
               }
             />
           </div>

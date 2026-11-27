@@ -2,7 +2,11 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Textarea } from '@acc/ui/components/textarea';
+import { Tag } from '@acc/ui/components/tag';
 import { Icon } from '@/components/acc/icon';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Ago } from '@/components/pages/monitor/common';
 import { scanGraphAction, setMemorySwitchAction, setProfileAction } from '@/lib/memory-actions';
 import type { RepoMemoryData } from '@/lib/memory';
@@ -88,16 +92,16 @@ function Profile({ data }: { data: RepoMemoryData }) {
         <h2 id="rm-profile" className="text-[15px] font-semibold">
           {t('profile')}
         </h2>
-        {data.profileManual ? <span className="tag">{t('manual')}</span> : null}
+        {data.profileManual ? <Tag>{t('manual')}</Tag> : null}
         <span className="ml-auto flex flex-wrap items-center gap-2">
-          <button type="button" className="btn" disabled={runner.pending} onClick={() => runner.run(() => scanGraphAction())}>
+          <Button type="button" variant="secondary" disabled={runner.pending} onClick={() => runner.run(() => scanGraphAction())}>
             <Icon n="refresh" />
             {t('scan')}
-          </button>
+          </Button>
           {!editing ? (
-            <button
+            <Button
               type="button"
-              className="btn"
+              variant="secondary"
               onClick={() => {
                 setText(data.profile ?? '');
                 setEditing(true);
@@ -105,7 +109,7 @@ function Profile({ data }: { data: RepoMemoryData }) {
             >
               <Icon n="pencil" />
               {t('edit')}
-            </button>
+            </Button>
           ) : null}
         </span>
       </div>
@@ -120,21 +124,21 @@ function Profile({ data }: { data: RepoMemoryData }) {
             );
           }}
         >
-          <textarea className="inp mono h-28 w-full py-2 text-xs" value={text} onChange={(e) => setText(e.target.value)} aria-label={t('profile')} />
+          <Textarea className="mono h-28 text-xs" value={text} onChange={(e) => setText(e.target.value)} aria-label={t('profile')} />
           <p className="text-xs text-muted-foreground">
             {t('profileHint')} <span className="mono">{bytes}/500</span>
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="btn btn-p" disabled={runner.pending || bytes > 500}>
+            <Button type="submit" variant="default" disabled={runner.pending || bytes > 500}>
               {t('save')}
-            </button>
-            <button type="button" className="btn btn-g" onClick={() => setEditing(false)}>
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
               {t('cancel')}
-            </button>
+            </Button>
             {data.profileManual ? (
-              <button
+              <Button
                 type="button"
-                className="btn btn-g"
+                variant="ghost"
                 disabled={runner.pending}
                 onClick={() =>
                   runner.run(
@@ -144,7 +148,7 @@ function Profile({ data }: { data: RepoMemoryData }) {
                 }
               >
                 {t('clear')}
-              </button>
+              </Button>
             ) : null}
           </div>
         </form>
@@ -178,14 +182,14 @@ export function RepoMemoryTab({ data }: { data: RepoMemoryData }) {
             {t('memories')} <span className="mono text-xs font-normal text-muted-foreground">{data.total}</span>
           </h2>
           {data.counts.review > 0 ? (
-            <span className="chip st-drift">
+            <StatusBadge kind="drift">
               {data.counts.review} {t('review')}
-            </span>
+            </StatusBadge>
           ) : null}
           <RunnerMessage runner={runner} />
-          <Link className="btn ml-auto" href={`/memory?repo=${encodeURIComponent(data.workspace)}`}>
+          <Button render={<Link href={`/memory?repo=${encodeURIComponent(data.workspace)}`} />} nativeButton={false} variant="secondary" className="ml-auto">
             {t('openAll')}
-          </Link>
+          </Button>
         </div>
         {data.rows.length === 0 ? (
           <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{t('empty')}</p>

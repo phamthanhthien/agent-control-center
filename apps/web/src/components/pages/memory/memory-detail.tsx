@@ -2,6 +2,10 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Tag } from '@acc/ui/components/tag';
+import { Input } from '@acc/ui/components/input';
+import { Textarea } from '@acc/ui/components/textarea';
 import { BackLink } from '@/components/acc/back-link';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
@@ -111,7 +115,7 @@ function EditForm({ data, onDone }: { data: MemoryDetailData; onDone: () => void
     >
       <label className="block space-y-1 text-xs">
         <span className="sr-only">{m('text')}</span>
-        <textarea className="inp h-24 w-full py-2 text-[14px]" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} required />
+        <Textarea className="h-24 text-[14px]" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} required />
         <span className="mono text-muted-foreground">{text.length}/300</span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
@@ -143,8 +147,8 @@ function EditForm({ data, onDone }: { data: MemoryDetailData; onDone: () => void
             ))}
           </select>
         </label>
-        <input
-          className="inp min-w-48 flex-1"
+        <Input
+          className="min-w-48 flex-1"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder={t('reason')}
@@ -153,12 +157,12 @@ function EditForm({ data, onDone }: { data: MemoryDetailData; onDone: () => void
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className="btn btn-p" disabled={runner.pending || !changed || !text.trim()}>
+        <Button type="submit" variant="default" disabled={runner.pending || !changed || !text.trim()}>
           {t('save')}
-        </button>
-        <button type="button" className="btn btn-g" onClick={onDone}>
+        </Button>
+        <Button type="button" variant="ghost" onClick={onDone}>
           {t('cancel')}
-        </button>
+        </Button>
         <RunnerMessage runner={runner} />
       </div>
     </form>
@@ -232,10 +236,10 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
             ) : null}
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
               {editable ? (
-                <button type="button" className="btn" onClick={() => setEditing(true)}>
+                <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
                   <Icon n="pencil" />
                   {t('edit')}
-                </button>
+                </Button>
               ) : null}
               <MemoryActions memory={memory} runner={runner} />
               <RunnerMessage runner={runner} />
@@ -257,7 +261,7 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
               <li key={version.version} className="space-y-1 px-4 py-3 text-[13px]">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span className="mono font-medium text-foreground">v{version.version}</span>
-                  {version.version === memory.version ? <span className="tag">{t('current')}</span> : null}
+                  {version.version === memory.version ? <Tag>{t('current')}</Tag> : null}
                   <span>{version.changedBy}</span>
                   <Stamp iso={version.createdAt} />
                   {version.reason ? <span>· {version.reason}</span> : null}
@@ -266,15 +270,16 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
                   <Diff version={version} />
                 </p>
                 {version.version !== memory.version && editable ? (
-                  <button
+                  <Button
                     type="button"
-                    className="btn btn-g h-7 px-2"
+                    variant="ghost"
+                    size="compact"
                     disabled={versionRunner.pending}
                     onClick={() => versionRunner.run(() => restoreVersionAction(memory.id, version.version))}
                   >
                     <Icon n="history" />
                     {t('restoreVersion')}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             ))}
@@ -294,7 +299,7 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
               <ul className="divide-y text-[13px]">
                 {data.sources.map((source) => (
                   <li key={source.id} className="flex flex-wrap items-center gap-2 px-4 py-2">
-                    <span className="tag">{source.method}</span>
+                    <Tag>{source.method}</Tag>
                     {source.session && source.sessionId ? (
                       <Link className="mono text-xs hover:underline" href={`/sessions/${encodeURIComponent(source.sessionId)}`}>
                         {source.session.targetId} · {source.sessionId.slice(0, 8)}
@@ -323,9 +328,9 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
             ) : (
               <p className="flex flex-wrap gap-1.5 px-4 py-3">
                 {data.entities.map((entity) => (
-                  <span key={entity.id} className="tag" title={entity.kind}>
+                  <Tag key={entity.id} title={entity.kind}>
                     {entity.kind} · <span className="mono">{entity.name}</span>
-                  </span>
+                  </Tag>
                 ))}
               </p>
             )}
@@ -347,8 +352,8 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
                   );
                 }}
               >
-                <input
-                  className="inp mono flex-1"
+                <Input
+                  className="mono flex-1"
                   list="related-ids"
                   value={mergeId}
                   onChange={(e) => setMergeId(e.target.value)}
@@ -360,9 +365,9 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
                     <option key={item.id} value={item.id} />
                   ))}
                 </datalist>
-                <button type="submit" className="btn" disabled={mergeRunner.pending || mergeId.trim().length < 6}>
+                <Button type="submit" variant="secondary" disabled={mergeRunner.pending || mergeId.trim().length < 6}>
                   {t('mergeGo')}
-                </button>
+                </Button>
                 <RunnerMessage runner={mergeRunner} />
               </form>
             </section>

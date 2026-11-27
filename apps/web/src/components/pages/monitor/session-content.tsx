@@ -41,9 +41,9 @@ export function TextBlock({ text, label, markdown = false }: { text: string; lab
         <pre className="mono max-h-64 scrollbar-thin overflow-auto rounded-md bg-muted/60 p-2.5 text-xs break-words whitespace-pre-wrap">{shown}</pre>
       )}
       {long ? (
-        <button type="button" className="mt-1 text-xs text-primary hover:underline" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Button type="button" variant="link" size="xs" className="mt-1 h-auto px-0" onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? s('c.less') : s('c.more', { n: lines.length - PREVIEW_LINES })}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

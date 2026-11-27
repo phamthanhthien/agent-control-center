@@ -1,5 +1,7 @@
 'use client';
 
+import { Badge, badgeVariants } from '@acc/ui/components/badge';
+import { cn } from '@acc/ui/lib/utils';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { Tip } from '@/components/acc/tip';
 import type { TargetKey } from '@/lib/data/registry';
@@ -20,23 +22,23 @@ export function Avatar({ id }: { id: TargetKey }) {
   return <span className={`grid size-5 place-items-center rounded-md ${m.avatar} text-[11px] font-semibold`}>{m.letter}</span>;
 }
 
-/** `.tag` with the mode icon and glossary tooltip (`data-tip="mode_glob"`). */
+/** Mode icon and glossary tooltip (`data-tip="mode_glob"`). */
 export function ModeTag({ mode }: { mode: string }) {
   return (
-    <Tip k={`mode_${mode}`} className="tag">
+    <Tip k={`mode_${mode}`} className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
       <Icon n={MODE_ICON[mode] ?? 'asterisk'} className="size-3" />
       {mode}
     </Tip>
   );
 }
 
-/** `.mode` pill used in list rows. */
+/** Mode pill used in list rows. */
 export function ModePill({ mode }: { mode: string }) {
   return (
-    <span className="mode">
+    <Badge variant="mode" size="sm">
       <Icon n={MODE_ICON[mode] ?? 'asterisk'} className="size-3" />
       {mode}
-    </span>
+    </Badge>
   );
 }
 

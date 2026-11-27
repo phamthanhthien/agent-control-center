@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { startTransition, useEffect, useRef, useState } from 'react';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { useLocale } from '@/lib/prefs';
 import type { SessionLive, StreamRow } from '@/lib/sessions';
 
@@ -191,15 +192,15 @@ export function LiveBadge({ state }: { state: LiveState }) {
   if (state === 'off') return null;
   if (state === 'reconnecting')
     return (
-      <span className="chip st-drift" role="status" title={lang === 'vi' ? 'Mất kết nối, đang thử lại' : 'Connection lost, trying again'}>
+      <StatusBadge kind="drift" role="status" title={lang === 'vi' ? 'Mất kết nối, đang thử lại' : 'Connection lost, trying again'}>
         {lang === 'vi' ? 'Đang kết nối lại…' : 'Reconnecting…'}
-      </span>
+      </StatusBadge>
     );
   const tip = lang === 'vi' ? 'Tự cập nhật khi có sự kiện mới' : 'Updates by itself when new events arrive';
   return (
-    <span className="chip st-running" role="status" title={tip}>
+    <StatusBadge kind="running" role="status" title={tip}>
       <span className="pulse size-1.5 rounded-full bg-running" aria-hidden />
       {lang === 'vi' ? 'Trực tiếp' : 'Live'}
-    </span>
+    </StatusBadge>
   );
 }

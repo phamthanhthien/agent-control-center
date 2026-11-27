@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Button } from '@acc/ui/components/button';
 import { BackLink } from '@/components/acc/back-link';
 import { R } from '@/components/acc/redact';
 import { useLocale } from '@/lib/prefs';
@@ -78,11 +79,17 @@ function Table({ rows, nowMs }: { rows: HandoffCardData[]; nowMs: number }) {
               <td className="td">
                 <span className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                   {row.lastSessionId ? (
-                    <Link className="btn btn-g h-7 px-2 whitespace-nowrap" href={`/sessions/${encodeURIComponent(row.lastSessionId)}`}>
+                    <Button
+                      variant="ghost"
+                      size="compact"
+                      className="whitespace-nowrap"
+                      render={<Link href={`/sessions/${encodeURIComponent(row.lastSessionId)}`} />}
+                      nativeButton={false}
+                    >
                       {t('session')}
-                    </Link>
+                    </Button>
                   ) : null}
-                  <ResumeButton data={row} className="btn h-7 px-2 whitespace-nowrap" />
+                  <ResumeButton data={row} variant="secondary" size="compact" className="whitespace-nowrap" />
                 </span>
               </td>
             </tr>

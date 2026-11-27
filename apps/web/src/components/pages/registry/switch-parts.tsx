@@ -1,6 +1,7 @@
 'use client';
 
 import type { ArtifactState } from '@acc/core';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { useStaging, type Choice, type SwitchKind } from '@/components/acc/staging';
@@ -54,7 +55,7 @@ export function useResult(item: SwitchItem, workspaceId: string | null): Artifac
 
 export function ResultChip({ on }: { on: boolean }) {
   const v = useV();
-  return <span className={`chip ${on ? 'st-synced' : 'st-disabled'}`}>{on ? v('sw_on') : v('sw_off')}</span>;
+  return <StatusBadge kind={on ? 'synced' : 'disabled'}>{on ? v('sw_on') : v('sw_off')}</StatusBadge>;
 }
 
 export function DecidedBy({ by, kind }: { by: ArtifactState['decidedBy']; kind: SwitchKind }) {
