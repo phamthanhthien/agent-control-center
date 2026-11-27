@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
 import { StatusBadge } from '@/components/acc/status-badge';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { CopyButton } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
@@ -267,18 +268,18 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
             </div>
           </div>
           <div className="overflow-hidden border-t">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">Preview row</th>
-                  <th className="th">Status</th>
-                  <th className="th">Rules</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="td mono">{sample ? <R kind="repo">{sample.id}</R> : '—'}</td>
-                  <td className="td">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Preview row</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Rules</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow>
+                  <TableCell className="mono">{sample ? <R kind="repo">{sample.id}</R> : '—'}</TableCell>
+                  <TableCell>
                     {sample ? (
                       sample.status === 'synced' ? (
                         <StatusBadge kind="synced">
@@ -297,11 +298,11 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                         No workspaces
                       </StatusBadge>
                     )}
-                  </td>
-                  <td className="td mono">{sample?.rulesVersion ?? '—'}</td>
-                </tr>
-              </tbody>
-            </table>
+                  </TableCell>
+                  <TableCell className="mono">{sample?.rulesVersion ?? '—'}</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
           </div>
         </section>
       ) : null}

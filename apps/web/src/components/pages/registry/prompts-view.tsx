@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
@@ -99,28 +100,28 @@ export function PromptsView({ data }: { data: PromptsData }) {
                   <h3 className="text-[15px] font-semibold">Arguments</h3>
                 </div>
                 {p.args.length ? (
-                  <table className="w-full border-collapse">
-                    <thead>
-                      <tr>
-                        <th className="th">Name</th>
-                        <th className="th">Type</th>
-                        <th className="th">Required</th>
-                        <th className="th">Default</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Required</TableHead>
+                        <TableHead>Default</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {p.args.map((a) => (
-                        <tr key={a}>
-                          <td className="td mono">{a}</td>
-                          <td className="td text-xs">string</td>
-                          <td className="td">
+                        <TableRow key={a}>
+                          <TableCell className="mono">{a}</TableCell>
+                          <TableCell className="text-xs">string</TableCell>
+                          <TableCell>
                             <span className="text-xs text-muted-foreground">optional</span>
-                          </td>
-                          <td className="td mono text-xs text-muted-foreground">—</td>
-                        </tr>
+                          </TableCell>
+                          <TableCell className="mono text-xs text-muted-foreground">—</TableCell>
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 ) : (
                   <p className="px-4 py-3 text-[13px] text-muted-foreground">No arguments.</p>
                 )}
@@ -130,25 +131,25 @@ export function PromptsView({ data }: { data: PromptsData }) {
                   <h3 className="text-[15px] font-semibold">Exposed as MCP prompt</h3>
                   <span className="mono text-xs text-muted-foreground">server: acc · prompts/list</span>
                 </div>
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr>
-                      <th className="th">Agent</th>
-                      <th className="th">Slash command</th>
-                      <th className="th">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Agent</TableHead>
+                      <TableHead>Slash command</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {COMMANDS.map((c) => (
-                      <tr key={c.id}>
-                        <td className="td">
+                      <TableRow key={c.id}>
+                        <TableCell>
                           <span className="inline-flex items-center gap-2">
                             <Avatar id={c.id} />
                             {TARGET_META[c.id].label}
                           </span>
-                        </td>
-                        <td className="td mono text-xs">{c.cmd(p.id)}</td>
-                        <td className="td">
+                        </TableCell>
+                        <TableCell className="mono text-xs">{c.cmd(p.id)}</TableCell>
+                        <TableCell>
                           {on(c.id) ? (
                             <StatusBadge kind="synced">
                               <Icon n="check" />
@@ -160,20 +161,20 @@ export function PromptsView({ data }: { data: PromptsData }) {
                               Adapter off
                             </StatusBadge>
                           )}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                    <tr>
-                      <td className="td">
+                    <TableRow>
+                      <TableCell>
                         <span className="inline-flex items-center gap-2">
                           <Avatar id="codex" />
                           Codex
                         </span>
-                      </td>
-                      <td className="td text-xs text-muted-foreground">
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
                         No MCP prompt support. Use tool <span className="mono">acc.get_prompt</span>
-                      </td>
-                      <td className="td">
+                      </TableCell>
+                      <TableCell>
                         {on('codex') ? (
                           <StatusBadge kind="synced">
                             <Icon n="check" />
@@ -185,10 +186,10 @@ export function PromptsView({ data }: { data: PromptsData }) {
                             Adapter off
                           </StatusBadge>
                         )}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
                 <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
                   Command names are examples. Each agent decides how MCP prompts are shown; verify when building the adapter.
                 </p>

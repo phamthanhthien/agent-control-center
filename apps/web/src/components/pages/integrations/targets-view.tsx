@@ -7,6 +7,7 @@ import { Checkbox } from '@acc/ui/components/checkbox';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@acc/ui/components/radio-group';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Confirm } from '@/components/acc/confirm';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
@@ -203,61 +204,59 @@ export function TargetsView({ data }: { data: TargetsData }) {
             Toggle writes <span className="mono">acc.config.yaml</span>. Sync applies it.
           </p>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="th">Workspace</th>
-                {matrix.columns.map((column) => (
-                  <th key={column.id} className="th text-center">
-                    {column.name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="text-center">
-              {matrix.rows.length === 0 ? (
-                <tr>
-                  <td className="td text-left text-muted-foreground" colSpan={matrix.columns.length + 1}>
-                    No repositories yet. Run acc sync in a repo.
-                  </td>
-                </tr>
-              ) : null}
-              {matrix.rows.map((row) => (
-                <tr key={row.id}>
-                  <td className="td mono text-left">
-                    <R>{row.id}</R>
-                  </td>
-                  {row.cells.map((cell, index) => (
-                    <td key={matrix.columns[index]?.id} className="td">
-                      {cell.kind === 'ok' ? (
-                        <StatusBadge kind="synced">
-                          <Icon n="check" />
-                          ok
-                        </StatusBadge>
-                      ) : cell.kind === 'drift' ? (
-                        <StatusBadge kind="drift">
-                          <Icon n="alert" />
-                          {cell.n}
-                        </StatusBadge>
-                      ) : cell.kind === 'skipped' ? (
-                        <StatusBadge kind="disabled" title={`${cell.n} files already tracked in git`}>
-                          <Icon n="minus" />
-                          {cell.n} skipped
-                        </StatusBadge>
-                      ) : (
-                        <StatusBadge kind="disabled">
-                          <Icon n="minus" />
-                          off
-                        </StatusBadge>
-                      )}
-                    </td>
-                  ))}
-                </tr>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Workspace</TableHead>
+              {matrix.columns.map((column) => (
+                <TableHead key={column.id} className="text-center">
+                  {column.name}
+                </TableHead>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="text-center">
+            {matrix.rows.length === 0 ? (
+              <TableRow>
+                <TableCell className="text-left text-muted-foreground" colSpan={matrix.columns.length + 1}>
+                  No repositories yet. Run acc sync in a repo.
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {matrix.rows.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell className="mono text-left">
+                  <R>{row.id}</R>
+                </TableCell>
+                {row.cells.map((cell, index) => (
+                  <TableCell key={matrix.columns[index]?.id}>
+                    {cell.kind === 'ok' ? (
+                      <StatusBadge kind="synced">
+                        <Icon n="check" />
+                        ok
+                      </StatusBadge>
+                    ) : cell.kind === 'drift' ? (
+                      <StatusBadge kind="drift">
+                        <Icon n="alert" />
+                        {cell.n}
+                      </StatusBadge>
+                    ) : cell.kind === 'skipped' ? (
+                      <StatusBadge kind="disabled" title={`${cell.n} files already tracked in git`}>
+                        <Icon n="minus" />
+                        {cell.n} skipped
+                      </StatusBadge>
+                    ) : (
+                      <StatusBadge kind="disabled">
+                        <Icon n="minus" />
+                        off
+                      </StatusBadge>
+                    )}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </section>
 
       <dialog ref={add} aria-labelledby="add-t">

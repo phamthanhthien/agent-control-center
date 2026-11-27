@@ -17,6 +17,7 @@ import type { HookHealthRow, SessionRow } from '@/lib/sessions';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { Ago, StatusChip, useAgoText } from './common';
 import { storedChoice } from '@/components/pages/registry/switch-parts';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { toolInfo } from './sessions-common';
 
 export interface OverviewData {
@@ -266,34 +267,34 @@ export function OverviewView({ data }: { data: OverviewData }) {
               <p className="text-xs text-muted-foreground">{v('ov_ws_none_h')}</p>
             </div>
           ) : (
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">{v('ov_ws_col_ws')}</th>
-                  <th className="th">{v('ov_ws_col_status')}</th>
-                  <th className="th text-right">{v('ov_ws_col_rules')}</th>
-                  <th className="th text-right">{v('ov_ws_col_last')}</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{v('ov_ws_col_ws')}</TableHead>
+                  <TableHead>{v('ov_ws_col_status')}</TableHead>
+                  <TableHead className="text-right">{v('ov_ws_col_rules')}</TableHead>
+                  <TableHead className="text-right">{v('ov_ws_col_last')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {repos.map((r) => (
-                  <tr key={r.id} className="hover:bg-accent/40">
-                    <td className="td mono">
+                  <TableRow key={r.id} className="hover:bg-accent/40">
+                    <TableCell className="mono">
                       <Link href={`/workspaces/${encodeURIComponent(r.id)}`} className="hover:underline">
                         <R kind="repo">{r.id}</R>
                       </Link>
-                    </td>
-                    <td className="td">
+                    </TableCell>
+                    <TableCell>
                       {r.status === 'drift' ? <StatusBadge kind="drift">{v('ov_drift_chip')}</StatusBadge> : <StatusChip status={r.status} drift={r.drift} />}
-                    </td>
-                    <td className="td text-right tabular-nums">{rulesOn(r)}</td>
-                    <td className="td text-right text-muted-foreground">
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{rulesOn(r)}</TableCell>
+                    <TableCell className="text-right text-muted-foreground">
                       <Ago iso={r.lastSyncAt} nowMs={nowMs} />
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
         </div>
         <div className="card col-span-2">

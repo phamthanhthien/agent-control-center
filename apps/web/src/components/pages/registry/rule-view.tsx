@@ -6,6 +6,7 @@ import { badgeVariants } from '@acc/ui/components/badge';
 import { Tag } from '@acc/ui/components/tag';
 import { cn } from '@acc/ui/lib/utils';
 import { Button } from '@acc/ui/components/button';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { BackLink } from '@/components/acc/back-link';
 import { CopyButton } from '@/components/acc/confirm';
@@ -26,8 +27,8 @@ const SEG = [
   ['agents', 'AGENTS.md'],
 ] as const;
 
-const KEY = 'td mono text-xs text-muted-foreground';
-const MEAN = 'td text-xs text-muted-foreground';
+const KEY = 'mono text-xs text-muted-foreground';
+const MEAN = 'text-xs text-muted-foreground';
 
 export function RuleView({ detail }: { detail: RuleDetail }) {
   const { rule } = detail;
@@ -97,90 +98,90 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                 Validated with the <span className="mono">@acc/core</span> schema
               </span>
             </div>
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th w-40">Key</th>
-                  <th className="th">Value</th>
-                  <th className="th">Meaning</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className={KEY}>id</td>
-                  <td className="td mono">{rule.id}</td>
-                  <td className={MEAN}>Stable id, used in overrides and MCP</td>
-                </tr>
-                <tr>
-                  <td className={KEY}>mode</td>
-                  <td className="td">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-40">Key</TableHead>
+                  <TableHead>Value</TableHead>
+                  <TableHead>Meaning</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow>
+                  <TableCell className={KEY}>id</TableCell>
+                  <TableCell className="mono">{rule.id}</TableCell>
+                  <TableCell className={MEAN}>Stable id, used in overrides and MCP</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>mode</TableCell>
+                  <TableCell>
                     <ModeTag mode={rule.activation} />
-                  </td>
-                  <td className={MEAN}>
+                  </TableCell>
+                  <TableCell className={MEAN}>
                     always / glob / auto / manual
                     <Tip k="rulemode" />
-                  </td>
-                </tr>
-                <tr>
-                  <td className={KEY}>globs</td>
-                  <td className="td mono text-xs">{rule.globs.join(', ') || '—'}</td>
-                  <td className={MEAN}>Files that trigger the rule (mode glob)</td>
-                </tr>
-                <tr>
-                  <td className={KEY}>scope</td>
-                  <td className="td">
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>globs</TableCell>
+                  <TableCell className="mono text-xs">{rule.globs.join(', ') || '—'}</TableCell>
+                  <TableCell className={MEAN}>Files that trigger the rule (mode glob)</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>scope</TableCell>
+                  <TableCell>
                     <span className="inline-flex items-center gap-1">
                       <Icon n="folder" />
                       {rule.scope}
                     </span>
-                  </td>
-                  <td className={MEAN}>
+                  </TableCell>
+                  <TableCell className={MEAN}>
                     workspace or user
                     <Tip k="scope" />
-                  </td>
-                </tr>
-                <tr>
-                  <td className={KEY}>layer</td>
-                  <td className="td">—</td>
-                  <td className={MEAN}>Lower layers cannot override locked rules above them</td>
-                </tr>
-                <tr>
-                  <td className={KEY}>critical</td>
-                  <td className="td">{String(rule.critical)}</td>
-                  <td className={MEAN}>
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>layer</TableCell>
+                  <TableCell>—</TableCell>
+                  <TableCell className={MEAN}>Lower layers cannot override locked rules above them</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>critical</TableCell>
+                  <TableCell>{String(rule.critical)}</TableCell>
+                  <TableCell className={MEAN}>
                     true writes the file even in hybrid mode
                     <Tip k="flag_critical" />
-                  </td>
-                </tr>
-                <tr>
-                  <td className={KEY}>locked</td>
-                  <td className="td">{String(rule.locked)}</td>
-                  <td className={MEAN}>
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>locked</TableCell>
+                  <TableCell>{String(rule.locked)}</TableCell>
+                  <TableCell className={MEAN}>
                     true blocks overrides by lower layers
                     <Tip k="flag_locked" />
-                  </td>
-                </tr>
-                <tr>
-                  <td className={KEY}>version</td>
-                  <td className="td mono">
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>version</TableCell>
+                  <TableCell className="mono">
                     {detail.rulesVersion} <span className="text-xs text-muted-foreground">(since {rule.since ?? '—'})</span>
-                  </td>
-                  <td className={MEAN}>Rule set release that last changed it</td>
-                </tr>
-                <tr>
-                  <td className={KEY}>owner</td>
-                  <td className="td">{rule.owner ?? '—'}</td>
-                  <td className={MEAN}>Who maintains it</td>
-                </tr>
-                <tr>
-                  <td className={KEY}>tags</td>
-                  <td className="td">
+                  </TableCell>
+                  <TableCell className={MEAN}>Rule set release that last changed it</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>owner</TableCell>
+                  <TableCell>{rule.owner ?? '—'}</TableCell>
+                  <TableCell className={MEAN}>Who maintains it</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>tags</TableCell>
+                  <TableCell>
                     <span className="inline-flex gap-1">{rule.tags.length ? rule.tags.map((t) => <Tag key={t}>{t}</Tag>) : '—'}</span>
-                  </td>
-                  <td className={MEAN}>Filters in the library</td>
-                </tr>
-              </tbody>
-            </table>
+                  </TableCell>
+                  <TableCell className={MEAN}>Filters in the library</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
           </section>
 
           <section className="card" aria-labelledby="h-body">
@@ -246,26 +247,26 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                 {detail.receiving} of {detail.workspaces.length} workspaces
               </span>
             </div>
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">Workspace</th>
-                  <th className="th">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Workspace</TableHead>
+                  <TableHead>
                     Delivered
                     <Tip k="via" />
-                  </th>
-                  <th className="th">Status</th>
-                </tr>
-              </thead>
-              <tbody>
+                  </TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {detail.workspaces.map((w) => (
-                  <tr key={w.id} className={w.via ? 'hover:bg-accent/50' : 'opacity-80'}>
-                    <td className="td">
+                  <TableRow key={w.id} className={w.via ? 'hover:bg-accent/50' : 'opacity-80'}>
+                    <TableCell>
                       <Link href={`/workspaces/${w.id}`} className="mono hover:underline">
                         <R kind="repo">{w.id}</R>
                       </Link>
-                    </td>
-                    <td className={w.via ? 'td' : 'td text-xs text-muted-foreground'}>
+                    </TableCell>
+                    <TableCell className={w.via ? undefined : 'text-xs text-muted-foreground'}>
                       {w.via ? (
                         <Tip k={`via_${w.via}`} className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
                           <Icon n={w.via === 'file' ? 'file' : 'server'} className="size-3" />
@@ -274,8 +275,8 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                       ) : (
                         '—'
                       )}
-                    </td>
-                    <td className="td">
+                    </TableCell>
+                    <TableCell>
                       {w.status === 'drift' ? (
                         <StatusBadge kind="drift" tip="st_drift">
                           <Icon n="alert" />
@@ -297,18 +298,18 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                           Not synced
                         </StatusBadge>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
                 {detail.workspaces.length === 0 ? (
-                  <tr>
-                    <td className="td text-xs text-muted-foreground" colSpan={3}>
+                  <TableRow>
+                    <TableCell className="text-xs text-muted-foreground" colSpan={3}>
                       No workspaces registered yet.
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ) : null}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             <p className="border-t px-4 py-2 text-xs text-muted-foreground">
               {deliveryReason(detail.rule)} <span className="mono">auto</span> and <span className="mono">manual</span> rules go through MCP in hybrid mode.
             </p>

@@ -22,6 +22,7 @@ import type { HandoffCard } from '@/lib/handoff';
 import type { RepoMemoryData } from '@/lib/memory';
 import { RepoMemoryTab } from '@/components/pages/memory/repo-memory';
 import type { HookHealthRow, SessionRow, WorkflowFeature } from '@/lib/sessions';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { HandoffCardView } from './handoff-card';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, deliveryLabel, modeLabel } from './common';
 import { RulesChip, ToolCell } from './sessions-common';
@@ -206,22 +207,22 @@ function RulesTab({ data }: { data: RepoPageData }) {
         {rows.length === 0 ? (
           <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">{v('lr_empty')}</p>
         ) : (
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="th">{v('ws_col_rule')}</th>
-                <th className="th">{v('ws_col_global')}</th>
-                <th className="th">{v('ws_col_repo')}</th>
-                <th className="th">{v('ws_col_result')}</th>
-                <th className="th">{v('ws_col_by')}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{v('ws_col_rule')}</TableHead>
+                <TableHead>{v('ws_col_global')}</TableHead>
+                <TableHead>{v('ws_col_repo')}</TableHead>
+                <TableHead>{v('ws_col_result')}</TableHead>
+                <TableHead>{v('ws_col_by')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((item) => (
                 <RuleLine key={`${item.kind}:${item.id}`} item={item} repoId={repoId} show={show} pending={stagedHere.has(`${item.kind}:${item.id}`)} />
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
       </div>
     </>
@@ -240,8 +241,8 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
   const stored = storedChoice(item, repoId);
   const label: Record<Choice, string> = { inherit: v('sw_inherit'), on: v('sw_on'), off: v('sw_off') };
   return (
-    <tr className={result.on ? '' : 'text-muted-foreground'} data-rule={item.id}>
-      <td className="td">
+    <TableRow className={result.on ? '' : 'text-muted-foreground'} data-rule={item.id}>
+      <TableCell>
         <p className={`font-medium ${result.on ? 'text-foreground' : ''}`}>{item.kind === 'rule' ? item.title : item.id}</p>
         <p className="mono text-xs text-muted-foreground">
           {item.id}
@@ -253,11 +254,11 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
             </Tag>
           ) : null}
         </p>
-      </td>
-      <td className="td text-xs">
+      </TableCell>
+      <TableCell className="text-xs">
         {item.projectWorkspace ? '—' : globalResult.on ? v('sw_on') : v('sw_off')} {global !== 'inherit' && !item.locked ? <Tag>{v('sw_changed')}</Tag> : null}
-      </td>
-      <td className="td">
+      </TableCell>
+      <TableCell>
         {item.locked ? (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <LockIcon />
@@ -277,14 +278,14 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
             ))}
           </div>
         )}
-      </td>
-      <td className="td">
+      </TableCell>
+      <TableCell>
         <ResultChip on={result.on} />
-      </td>
-      <td className="td text-xs">
+      </TableCell>
+      <TableCell className="text-xs">
         {pending ? <StatusBadge kind="primary">{v('sw_pending')}</StatusBadge> : <DecidedBy by={result.decidedBy} kind={item.kind} />}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -297,16 +298,16 @@ function ToolsTab({ data }: { data: RepoPageData }) {
     <>
       <p className="text-xs text-muted-foreground">{v('ws_tools_hint')}</p>
       <div className="card mt-4 overflow-hidden">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <th className="th">{v('ws_tools_col_tool')}</th>
-              <th className="th">{v('ws_tools_state')}</th>
-              <th className="th">{v('ws_tools_col_writes')}</th>
-              <th className="th">{v('ws_tools_col_hooks')}</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{v('ws_tools_col_tool')}</TableHead>
+              <TableHead>{v('ws_tools_state')}</TableHead>
+              <TableHead>{v('ws_tools_col_writes')}</TableHead>
+              <TableHead>{v('ws_tools_col_hooks')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {ADAPTERS.map((adapter) => {
               const target = monitor.targets.find((t) => t.id === adapter.id);
               const enabled = target?.enabled ?? false;
@@ -314,20 +315,20 @@ function ToolsTab({ data }: { data: RepoPageData }) {
               const rows = health.filter((h) => h.tool === adapter.id && h.repo === repo.id);
               const hook = rows.some((h) => h.status === 'ok') ? 'ok' : rows.some((h) => h.status === 'bad') ? 'bad' : 'off';
               return (
-                <tr key={adapter.id}>
-                  <td className="td">
+                <TableRow key={adapter.id}>
+                  <TableCell>
                     <span className="inline-flex items-center gap-2 font-medium">
                       <span className={`grid size-5 place-items-center rounded-md text-[10px] font-semibold ${ADAPTER_BADGE[adapter.chart]}`}>
                         {adapter.letter}
                       </span>
                       {adapter.name}
                     </span>
-                  </td>
-                  <td className="td">
+                  </TableCell>
+                  <TableCell>
                     <StatusBadge kind={enabled ? (wrote ? 'synced' : 'drift') : 'disabled'}>{enabled ? v('sw_on') : v('sw_off')}</StatusBadge>
-                  </td>
-                  <td className="td mono text-xs text-muted-foreground">{adapter.out}</td>
-                  <td className="td">
+                  </TableCell>
+                  <TableCell className="mono text-xs text-muted-foreground">{adapter.out}</TableCell>
+                  <TableCell>
                     {!enabled ? (
                       <span className="text-xs text-muted-foreground">—</span>
                     ) : hook === 'ok' ? (
@@ -337,12 +338,12 @@ function ToolsTab({ data }: { data: RepoPageData }) {
                     ) : (
                       <span className="text-xs text-muted-foreground">{v('ws_hooks_none')}</span>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </>
   );
@@ -403,36 +404,36 @@ function SessionsTab({ data }: { data: RepoPageData }) {
   return (
     <>
       <div className="card overflow-hidden">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <th className="th">{v('ws_sessions_col_tool')}</th>
-              <th className="th">{v('ws_sessions_col_started')}</th>
-              <th className="th">{v('ws_sessions_col_rules')}</th>
-              <th className="th text-right">{v('ws_sessions_col_calls')}</th>
-              <th className="th text-right">{v('ws_sessions_col_files')}</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{v('ws_sessions_col_tool')}</TableHead>
+              <TableHead>{v('ws_sessions_col_started')}</TableHead>
+              <TableHead>{v('ws_sessions_col_rules')}</TableHead>
+              <TableHead className="text-right">{v('ws_sessions_col_calls')}</TableHead>
+              <TableHead className="text-right">{v('ws_sessions_col_files')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((s) => (
-              <tr key={s.id} className="hover:bg-accent/40">
-                <td className="td">
+              <TableRow key={s.id} className="hover:bg-accent/40">
+                <TableCell>
                   <Link href={`/sessions/${encodeURIComponent(s.id)}`} className="hover:underline">
                     <ToolCell tool={s.tool} />
                   </Link>
-                </td>
-                <td className="td text-muted-foreground">
+                </TableCell>
+                <TableCell className="text-muted-foreground">
                   <Ago iso={s.startedAt} nowMs={data.monitor.nowMs} />
-                </td>
-                <td className="td">
+                </TableCell>
+                <TableCell>
                   <RulesChip source={s.rules} />
-                </td>
-                <td className="td text-right tabular-nums">{s.calls}</td>
-                <td className="td text-right tabular-nums">{s.files}</td>
-              </tr>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{s.calls}</TableCell>
+                <TableCell className="text-right tabular-nums">{s.files}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       <Link className="mt-3 inline-block text-[13px] text-primary hover:underline" href={`/sessions#repo=${encodeURIComponent(data.repo.id)}`}>
         {v('ws_sessions_all')}

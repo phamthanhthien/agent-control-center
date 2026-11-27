@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { CopyButton, Confirm, ConfirmBody } from '@/components/acc/confirm';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon, type IconName } from '@/components/acc/icon';
@@ -207,34 +208,34 @@ export function StatesView() {
             <div className="border-b px-4 py-3">
               <div className="skel h-4 w-40" />
             </div>
-            <table className="w-full border-collapse" aria-busy="true" aria-label="Loading workspaces">
-              <thead>
-                <tr>
-                  <th className="th w-28">Status</th>
-                  <th className="th">Workspace</th>
-                  <th className="th w-20">Rules</th>
-                  <th className="th w-28">Last sync</th>
-                </tr>
-              </thead>
-              <tbody id="skrows">
+            <Table aria-busy="true" aria-label="Loading workspaces">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-28">Status</TableHead>
+                  <TableHead>Workspace</TableHead>
+                  <TableHead className="w-20">Rules</TableHead>
+                  <TableHead className="w-28">Last sync</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody id="skrows">
                 {Array.from({ length: 5 }, (_, i) => (
-                  <tr key={i}>
-                    <td className="td">
+                  <TableRow key={i}>
+                    <TableCell>
                       <div className="skel h-5 w-20" style={{ borderRadius: 9999 }} />
-                    </td>
-                    <td className="td">
+                    </TableCell>
+                    <TableCell>
                       <div className="skel h-4" style={{ width: `${60 + ((i * 37) % 35)}%` }} />
-                    </td>
-                    <td className="td">
+                    </TableCell>
+                    <TableCell>
                       <div className="skel h-4 w-10" />
-                    </td>
-                    <td className="td">
+                    </TableCell>
+                    <TableCell>
                       <div className="skel h-4 w-16" />
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
               Table skeleton: rows match final column widths. A 2 px top bar shows background refetch while old data stays visible.
             </p>

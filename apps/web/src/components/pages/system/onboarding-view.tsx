@@ -10,6 +10,7 @@ import { Checkbox } from '@acc/ui/components/checkbox';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@acc/ui/components/radio-group';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
@@ -43,17 +44,17 @@ function Found({ ok, className }: { ok: boolean; className?: string }) {
 
 function ToolLine({ tool }: { tool: ToolRow }) {
   return (
-    <tr>
-      <td className="td">
+    <TableRow>
+      <TableCell>
         <b className="font-medium">{tool.name}</b>
-      </td>
-      <td className="td">
+      </TableCell>
+      <TableCell>
         <Found ok={tool.found} />
-      </td>
-      <td className="td mono text-xs">{tool.version}</td>
-      <td className="td mono text-xs text-muted-foreground">{tool.location}</td>
-      <td className="td text-xs text-muted-foreground">{tool.note}</td>
-    </tr>
+      </TableCell>
+      <TableCell className="mono text-xs">{tool.version}</TableCell>
+      <TableCell className="mono text-xs text-muted-foreground">{tool.location}</TableCell>
+      <TableCell className="text-xs text-muted-foreground">{tool.note}</TableCell>
+    </TableRow>
   );
 }
 
@@ -153,24 +154,22 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         <h2 className="text-[15px] font-semibold">2. Tools</h2>
         <p className="text-xs text-muted-foreground">ACC found these on this machine. Missing tools can be installed later; nothing is installed now.</p>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <th className="th">Tool</th>
-              <th className="th">Status</th>
-              <th className="th">Version</th>
-              <th className="th">Location</th>
-              <th className="th">Note</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.tools.map((tool) => (
-              <ToolLine key={tool.key} tool={tool} />
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Tool</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Version</TableHead>
+            <TableHead>Location</TableHead>
+            <TableHead>Note</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.tools.map((tool) => (
+            <ToolLine key={tool.key} tool={tool} />
+          ))}
+        </TableBody>
+      </Table>
     </>,
     /* 2 */
     <>

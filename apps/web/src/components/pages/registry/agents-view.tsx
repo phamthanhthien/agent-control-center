@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
@@ -57,63 +58,61 @@ export function AgentsView({ data }: { data: AgentsData }) {
             </h2>
             <span className="text-xs text-muted-foreground">{data.agents.length} agents</span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">Name</th>
-                  <th className="th">Tools</th>
-                  <th className="th">Model hint</th>
-                  <th className="th">Rendered for</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.agents.map((x) => {
-                  const go = () => setSel(x.name);
-                  return (
-                    <tr
-                      key={x.name}
-                      className={`cursor-pointer ${x.name === a?.name ? 'bg-accent/60' : 'hover:bg-accent/50'}`}
-                      tabIndex={0}
-                      aria-selected={x.name === a?.name}
-                      onClick={go}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          go();
-                        }
-                      }}
-                    >
-                      <td className="td">
-                        <b className="mono font-medium">{x.name}</b>
-                        <p className="text-xs text-muted-foreground">{x.description}</p>
-                      </td>
-                      <td className="td">
-                        <span className="flex flex-wrap gap-1">
-                          {x.tools.map((t) => (
-                            <Tag key={t} className="mono">
-                              {t}
-                            </Tag>
-                          ))}
-                        </span>
-                      </td>
-                      <td className="td text-xs">{x.model ?? '—'}</td>
-                      <td className="td">
-                        <span className="text-xs text-muted-foreground">—</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {data.agents.length === 0 ? (
-                  <tr>
-                    <td className="td text-xs text-muted-foreground" colSpan={4}>
-                      No agent profiles yet. Add files under <span className="mono">registry/agents/</span>.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Tools</TableHead>
+                <TableHead>Model hint</TableHead>
+                <TableHead>Rendered for</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.agents.map((x) => {
+                const go = () => setSel(x.name);
+                return (
+                  <TableRow
+                    key={x.name}
+                    className={`cursor-pointer ${x.name === a?.name ? 'bg-accent/60' : 'hover:bg-accent/50'}`}
+                    tabIndex={0}
+                    aria-selected={x.name === a?.name}
+                    onClick={go}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        go();
+                      }
+                    }}
+                  >
+                    <TableCell>
+                      <b className="mono font-medium">{x.name}</b>
+                      <p className="text-xs text-muted-foreground">{x.description}</p>
+                    </TableCell>
+                    <TableCell>
+                      <span className="flex flex-wrap gap-1">
+                        {x.tools.map((t) => (
+                          <Tag key={t} className="mono">
+                            {t}
+                          </Tag>
+                        ))}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-xs">{x.model ?? '—'}</TableCell>
+                    <TableCell>
+                      <span className="text-xs text-muted-foreground">—</span>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+              {data.agents.length === 0 ? (
+                <TableRow>
+                  <TableCell className="text-xs text-muted-foreground" colSpan={4}>
+                    No agent profiles yet. Add files under <span className="mono">registry/agents/</span>.
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
         </section>
 
         <section className="card" aria-labelledby="h-det">
@@ -173,64 +172,62 @@ export function AgentsView({ data }: { data: AgentsData }) {
             Targets
           </Link>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="th">Adapter</th>
-                <th className="th">Subagents</th>
-                <th className="th">Output</th>
-                <th className="th">What is mapped</th>
-                <th className="th">Adapter status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SUPPORT.map((s) => (
-                <tr key={s.id} className={`${on(s.id) ? '' : 'opacity-80'} hover:bg-accent/50`}>
-                  <td className="td">
-                    <span className="inline-flex items-center gap-2">
-                      <Avatar id={s.id} />
-                      {TARGET_META[s.id].label}
-                    </span>
-                  </td>
-                  <td className="td">
-                    {s.sub === 'yes' ? (
-                      <StatusBadge kind="synced">
-                        <Icon n="check" />
-                        Supported
-                      </StatusBadge>
-                    ) : s.sub === 'partial' ? (
-                      <StatusBadge kind="drift">
-                        <Icon n="alert" />
-                        Partial
-                      </StatusBadge>
-                    ) : (
-                      <StatusBadge kind="disabled">
-                        <Icon n="minus" />
-                        Not supported
-                      </StatusBadge>
-                    )}
-                  </td>
-                  <td className={`td mono text-xs ${s.output === '—' ? 'text-muted-foreground' : ''}`}>{s.output}</td>
-                  <td className="td text-xs text-muted-foreground">{s.mapped}</td>
-                  <td className="td">
-                    {on(s.id) ? (
-                      <StatusBadge kind="synced">
-                        <Icon n="check" />
-                        Enabled
-                      </StatusBadge>
-                    ) : (
-                      <StatusBadge kind="disabled">
-                        <Icon n="minus" />
-                        Disabled
-                      </StatusBadge>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Adapter</TableHead>
+              <TableHead>Subagents</TableHead>
+              <TableHead>Output</TableHead>
+              <TableHead>What is mapped</TableHead>
+              <TableHead>Adapter status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {SUPPORT.map((s) => (
+              <TableRow key={s.id} className={`${on(s.id) ? '' : 'opacity-80'} hover:bg-accent/50`}>
+                <TableCell>
+                  <span className="inline-flex items-center gap-2">
+                    <Avatar id={s.id} />
+                    {TARGET_META[s.id].label}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  {s.sub === 'yes' ? (
+                    <StatusBadge kind="synced">
+                      <Icon n="check" />
+                      Supported
+                    </StatusBadge>
+                  ) : s.sub === 'partial' ? (
+                    <StatusBadge kind="drift">
+                      <Icon n="alert" />
+                      Partial
+                    </StatusBadge>
+                  ) : (
+                    <StatusBadge kind="disabled">
+                      <Icon n="minus" />
+                      Not supported
+                    </StatusBadge>
+                  )}
+                </TableCell>
+                <TableCell className={`mono text-xs ${s.output === '—' ? 'text-muted-foreground' : ''}`}>{s.output}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{s.mapped}</TableCell>
+                <TableCell>
+                  {on(s.id) ? (
+                    <StatusBadge kind="synced">
+                      <Icon n="check" />
+                      Enabled
+                    </StatusBadge>
+                  ) : (
+                    <StatusBadge kind="disabled">
+                      <Icon n="minus" />
+                      Disabled
+                    </StatusBadge>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
         <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
           Output formats come from each adapter&apos;s capability flags (<span className="mono">agents</span> in the Targets cards).
         </p>

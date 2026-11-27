@@ -20,6 +20,7 @@ import { R } from '@/components/acc/redact';
 import { useHash } from '@/components/shell';
 import { S } from '@/lib/dict/sessions';
 import type { HookHealthRow, SessionRow, SessionsData } from '@/lib/sessions';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { DayClock, RulesChip, StatusChip, ToolCell, TOOLS, fmtDur, toolInfo, useS, useSRich } from './sessions-common';
 
 const STATUSES = ['running', 'idle', 'ended', 'error'] as const;
@@ -91,33 +92,45 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
         <Tip k="hook_health" />
         <span className="mono ml-auto text-xs text-muted-foreground">acc hooks status</span>
       </summary>
-      <div className="overflow-x-auto border-t">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <L t={S['s.c.tool']!} as="th" className="th" />
-              <L t={S['s.c.repo']!} as="th" className="th" />
-              <L t={S['s.hh.scope']!} as="th" className="th" />
-              <L t={S['s.hh.last']!} as="th" className="th" />
-              <th className="th text-right">p95</th>
-              <L t={S['s.c.status']!} as="th" className="th" />
-              <L t={S['s.hh.todo']!} as="th" className="th" />
-            </tr>
-          </thead>
-          <tbody>
+      <div className="border-t">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>
+                <L t={S['s.c.tool']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['s.c.repo']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['s.hh.scope']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['s.hh.last']!} />
+              </TableHead>
+              <TableHead className="text-right">p95</TableHead>
+              <TableHead>
+                <L t={S['s.c.status']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['s.hh.todo']!} />
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((h) => (
-              <tr key={`${h.tool}/${h.surface ?? ''}/${h.repo}`}>
-                <td className="td">
+              <TableRow key={`${h.tool}/${h.surface ?? ''}/${h.repo}`}>
+                <TableCell>
                   <ToolCell tool={h.tool} />
                   {h.surface ? <Tag className="ml-1.5">{h.surface === 'ide' ? 'IDE' : 'CLI'}</Tag> : null}
-                </td>
-                <td className="td mono text-xs">
+                </TableCell>
+                <TableCell className="mono text-xs">
                   <R kind="repo">{h.repo}</R>
-                </td>
-                <td className="td text-muted-foreground">{h.scope ? s(`s.hh.scope.${h.scope === 'user' ? 'user' : 'ws'}`) : '—'}</td>
-                <td className="td text-muted-foreground">{ago(h.lastSeenAt)}</td>
-                <td className="td mono text-right text-xs">{h.p95Ms === null ? '—' : `${h.p95Ms} ms`}</td>
-                <td className="td">
+                </TableCell>
+                <TableCell className="text-muted-foreground">{h.scope ? s(`s.hh.scope.${h.scope === 'user' ? 'user' : 'ws'}`) : '—'}</TableCell>
+                <TableCell className="text-muted-foreground">{ago(h.lastSeenAt)}</TableCell>
+                <TableCell className="mono text-right text-xs">{h.p95Ms === null ? '—' : `${h.p95Ms} ms`}</TableCell>
+                <TableCell>
                   {h.status === 'ok' ? (
                     <StatusBadge kind="synced">
                       <Icon n="check" />
@@ -134,20 +147,22 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
                       {s('s.hh.off')}
                     </StatusBadge>
                   )}
-                </td>
-                <td className="td text-[13px] text-muted-foreground">
+                </TableCell>
+                <TableCell className="text-[13px] text-muted-foreground">
                   {h.todo === 'none' ? s('s.hh.none') : s(`s.hh.${h.todo}`, { t: h.tool })}
                   {h.problem ? <span className="mono ml-1 text-xs">({h.problem})</span> : null}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
             {rows.length === 0 ? (
-              <tr>
-                <L t={S['s.hh.empty']!} as="td" className="td text-center text-[13px] text-muted-foreground" />
-              </tr>
+              <TableRow>
+                <TableCell className="text-center text-[13px] text-muted-foreground">
+                  <L t={S['s.hh.empty']!} />
+                </TableCell>
+              </TableRow>
             ) : null}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </details>
   );
@@ -346,107 +361,125 @@ export function SessionsView({ data }: { data: SessionsData }) {
                 <L t={S['s.f.clear']!} />
               </Button>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr>
-                    <L t={S['s.c.tool']!} as="th" className="th" />
-                    <L t={S['s.c.repo']!} as="th" className="th" />
-                    <L t={S['s.c.start']!} as="th" className="th" />
-                    <L t={S['s.c.dur']!} as="th" className="th" />
-                    <L t={S['s.c.mode']!} as="th" className="th" />
-                    <L t={S['s.c.turns']!} as="th" className="th text-right" />
-                    <L t={S['s.c.calls']!} as="th" className="th text-right" />
-                    <L t={S['s.c.files']!} as="th" className="th text-right" />
-                    <th className="th">
-                      <L t={S['s.c.rules']!} />
-                      <Tip k="rules_source" />
-                    </th>
-                    <th className="th">
-                      <L t={S['s.c.locked']!} />
-                      <Tip k="locked_edit" />
-                    </th>
-                    <L t={S['s.c.status']!} as="th" className="th" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((x) => (
-                    <tr
-                      key={x.id}
-                      className="cursor-pointer hover:bg-accent/50"
-                      onClick={(e) => {
-                        if (!(e.target as HTMLElement).closest('a')) router.push(`/sessions/${encodeURIComponent(x.id)}`);
-                      }}
-                    >
-                      <td className="td">
-                        <Link
-                          className="inline-flex items-center gap-1.5 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                          href={`/sessions/${encodeURIComponent(x.id)}`}
-                        >
-                          <ToolCell tool={x.tool} />
-                        </Link>
-                        {x.inferred ? (
-                          <Tip k="inferred_session" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'ml-1.5')}>
-                            {s('s.inferred')}
-                          </Tip>
-                        ) : null}
-                        {x.imported ? (
-                          <Badge variant="secondary" className="ml-1.5">
-                            {s('s.imported')}
-                          </Badge>
-                        ) : null}
-                      </td>
-                      <td className="td mono text-xs whitespace-nowrap">
-                        {x.originPath && x.repo === 'unassigned' ? (
-                          <span title={x.originPath}>
-                            <R kind="repo">{x.originPath.split('/').filter(Boolean).pop() ?? x.originPath}</R>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>
+                    <L t={S['s.c.tool']!} />
+                  </TableHead>
+                  <TableHead>
+                    <L t={S['s.c.repo']!} />
+                  </TableHead>
+                  <TableHead>
+                    <L t={S['s.c.start']!} />
+                  </TableHead>
+                  <TableHead>
+                    <L t={S['s.c.dur']!} />
+                  </TableHead>
+                  <TableHead>
+                    <L t={S['s.c.mode']!} />
+                  </TableHead>
+                  <TableHead className="text-right">
+                    <L t={S['s.c.turns']!} />
+                  </TableHead>
+                  <TableHead className="text-right">
+                    <L t={S['s.c.calls']!} />
+                  </TableHead>
+                  <TableHead className="text-right">
+                    <L t={S['s.c.files']!} />
+                  </TableHead>
+                  <TableHead>
+                    <L t={S['s.c.rules']!} />
+                    <Tip k="rules_source" />
+                  </TableHead>
+                  <TableHead>
+                    <L t={S['s.c.locked']!} />
+                    <Tip k="locked_edit" />
+                  </TableHead>
+                  <TableHead>
+                    <L t={S['s.c.status']!} />
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((x) => (
+                  <TableRow
+                    key={x.id}
+                    className="cursor-pointer hover:bg-accent/50"
+                    onClick={(e) => {
+                      if (!(e.target as HTMLElement).closest('a')) router.push(`/sessions/${encodeURIComponent(x.id)}`);
+                    }}
+                  >
+                    <TableCell>
+                      <Link
+                        className="inline-flex items-center gap-1.5 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        href={`/sessions/${encodeURIComponent(x.id)}`}
+                      >
+                        <ToolCell tool={x.tool} />
+                      </Link>
+                      {x.inferred ? (
+                        <Tip k="inferred_session" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'ml-1.5')}>
+                          {s('s.inferred')}
+                        </Tip>
+                      ) : null}
+                      {x.imported ? (
+                        <Badge variant="secondary" className="ml-1.5">
+                          {s('s.imported')}
+                        </Badge>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="mono text-xs whitespace-nowrap">
+                      {x.originPath && x.repo === 'unassigned' ? (
+                        <span title={x.originPath}>
+                          <R kind="repo">{x.originPath.split('/').filter(Boolean).pop() ?? x.originPath}</R>
+                        </span>
+                      ) : (
+                        <R kind="repo">{x.repo}</R>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      <DayClock iso={x.startedAt} d={x.d} />
+                    </TableCell>
+                    <TableCell className="mono text-xs">
+                      {fmtDur(x.durationMs)}
+                      {x.status === 'running' ? '…' : ''}
+                    </TableCell>
+                    <TableCell className="mono text-xs whitespace-nowrap text-muted-foreground">
+                      {[x.mode, x.model].filter(Boolean).join(' · ') || '—'}
+                    </TableCell>
+                    <TableCell className="mono text-right text-xs">{x.turns}</TableCell>
+                    <TableCell className="mono text-right text-xs">
+                      {x.calls}
+                      {x.fail ? (
+                        <>
+                          {' '}
+                          <span className="text-error" title={`${x.fail} failed`}>
+                            ({x.fail})
                           </span>
-                        ) : (
-                          <R kind="repo">{x.repo}</R>
-                        )}
-                      </td>
-                      <td className="td whitespace-nowrap text-muted-foreground">
-                        <DayClock iso={x.startedAt} d={x.d} />
-                      </td>
-                      <td className="td mono text-xs">
-                        {fmtDur(x.durationMs)}
-                        {x.status === 'running' ? '…' : ''}
-                      </td>
-                      <td className="td mono text-xs whitespace-nowrap text-muted-foreground">{[x.mode, x.model].filter(Boolean).join(' · ') || '—'}</td>
-                      <td className="td mono text-right text-xs">{x.turns}</td>
-                      <td className="td mono text-right text-xs">
-                        {x.calls}
-                        {x.fail ? (
-                          <>
-                            {' '}
-                            <span className="text-error" title={`${x.fail} failed`}>
-                              ({x.fail})
-                            </span>
-                          </>
-                        ) : null}
-                      </td>
-                      <td className="td mono text-right text-xs">{x.files}</td>
-                      <td className="td">
-                        <RulesChip source={x.rules} />
-                      </td>
-                      <td className="td">
-                        {x.locked ? (
-                          <StatusBadge kind="error" tip="locked_edit">
-                            <Icon n="lock" />
-                            {s('s.lockedn', { n: x.locked })}
-                          </StatusBadge>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </td>
-                      <td className="td">
-                        <StatusChip status={x.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        </>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="mono text-right text-xs">{x.files}</TableCell>
+                    <TableCell>
+                      <RulesChip source={x.rules} />
+                    </TableCell>
+                    <TableCell>
+                      {x.locked ? (
+                        <StatusBadge kind="error" tip="locked_edit">
+                          <Icon n="lock" />
+                          {s('s.lockedn', { n: x.locked })}
+                        </StatusBadge>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <StatusChip status={x.status} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
             {rows.length === 0 ? (
               <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">
                 <L t={S['s.none']!} />{' '}

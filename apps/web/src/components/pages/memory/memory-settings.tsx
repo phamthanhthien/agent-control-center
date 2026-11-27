@@ -8,6 +8,7 @@ import { UsageMeter } from '@acc/ui/components/usage-meter';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { FormSelect } from '@/components/acc/form-select';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
@@ -227,36 +228,34 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
         {data.repos.length > 0 ? (
           <>
             <p className="lbl border-t px-4 pt-3">{t('perRepo')}</p>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr>
-                    <th className="th">{t('repo')}</th>
-                    <th className="th">{t('memoryOn')}</th>
-                    <th className="th">{t('provider')}</th>
-                    <th className="th">{t('limit')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.repos.map((repo) => (
-                    <tr key={repo.workspaceId}>
-                      <td className="td mono text-[13px]">
-                        <R kind="repo">{repo.workspaceId}</R>
-                      </td>
-                      <td className="td">
-                        <RepoSwitch workspace={repo.workspaceId} on={repo.enabled} />
-                      </td>
-                      <td className="td">
-                        <ProviderSelect workspace={repo.workspaceId} value={repo.llmProvider} withInherit />
-                      </td>
-                      <td className="td">
-                        <LimitInput workspace={repo.workspaceId} value={repo.dailyLlmLimit} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('repo')}</TableHead>
+                  <TableHead>{t('memoryOn')}</TableHead>
+                  <TableHead>{t('provider')}</TableHead>
+                  <TableHead>{t('limit')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.repos.map((repo) => (
+                  <TableRow key={repo.workspaceId}>
+                    <TableCell className="mono text-[13px]">
+                      <R kind="repo">{repo.workspaceId}</R>
+                    </TableCell>
+                    <TableCell>
+                      <RepoSwitch workspace={repo.workspaceId} on={repo.enabled} />
+                    </TableCell>
+                    <TableCell>
+                      <ProviderSelect workspace={repo.workspaceId} value={repo.llmProvider} withInherit />
+                    </TableCell>
+                    <TableCell>
+                      <LimitInput workspace={repo.workspaceId} value={repo.dailyLlmLimit} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </>
         ) : null}
       </section>
@@ -308,57 +307,55 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
         {data.runs.length === 0 ? (
           <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{t('noRuns')}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">{t('when')}</th>
-                  <th className="th">{t('step')}</th>
-                  <th className="th">{t('status')}</th>
-                  <th className="th">{t('tool')}</th>
-                  <th className="th text-right">{t('items')}</th>
-                  <th className="th text-right">{t('size')}</th>
-                  <th className="th text-right">{t('took')}</th>
-                  <th className="th">{t('repo')}</th>
-                  <th className="th">{t('session')}</th>
-                  <th className="th">{t('trigger')}</th>
-                  <th className="th">{t('detail')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.runs.map((run) => (
-                  <tr key={run.id}>
-                    <td className="td whitespace-nowrap text-muted-foreground">
-                      <Ago iso={run.createdAt} nowMs={data.nowMs} />
-                    </td>
-                    <td className="td mono text-xs">{run.method}</td>
-                    <td className="td">
-                      <StatusBadge kind={STATUS_KIND[run.status] ?? 'disabled'}>
-                        <Icon n={STATUS_ICON[run.status] ?? 'minus'} />
-                        {run.status}
-                      </StatusBadge>
-                    </td>
-                    <td className="td mono text-xs">{run.tool ?? '—'}</td>
-                    <td className="td mono text-right text-xs">{run.items ?? '—'}</td>
-                    <td className="td mono text-right text-xs">{kb(run.inputBytes)}</td>
-                    <td className="td mono text-right text-xs">{seconds(run.durationMs)}</td>
-                    <td className="td mono text-xs">{run.workspaceId ? <R kind="repo">{run.workspaceId}</R> : '—'}</td>
-                    <td className="td mono text-xs">
-                      {/^[0-9A-Z]{26}$/.test(run.sessionId) ? (
-                        <Link className="hover:underline" href={`/sessions/${encodeURIComponent(run.sessionId)}`}>
-                          {run.sessionId.slice(-8)}
-                        </Link>
-                      ) : (
-                        run.sessionId.slice(0, 8)
-                      )}
-                    </td>
-                    <td className="td text-xs text-muted-foreground">{run.trigger ?? '—'}</td>
-                    <td className="td h-auto max-w-[24rem] py-2 text-xs text-muted-foreground">{run.error ?? ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('when')}</TableHead>
+                <TableHead>{t('step')}</TableHead>
+                <TableHead>{t('status')}</TableHead>
+                <TableHead>{t('tool')}</TableHead>
+                <TableHead className="text-right">{t('items')}</TableHead>
+                <TableHead className="text-right">{t('size')}</TableHead>
+                <TableHead className="text-right">{t('took')}</TableHead>
+                <TableHead>{t('repo')}</TableHead>
+                <TableHead>{t('session')}</TableHead>
+                <TableHead>{t('trigger')}</TableHead>
+                <TableHead>{t('detail')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.runs.map((run) => (
+                <TableRow key={run.id}>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
+                    <Ago iso={run.createdAt} nowMs={data.nowMs} />
+                  </TableCell>
+                  <TableCell className="mono text-xs">{run.method}</TableCell>
+                  <TableCell>
+                    <StatusBadge kind={STATUS_KIND[run.status] ?? 'disabled'}>
+                      <Icon n={STATUS_ICON[run.status] ?? 'minus'} />
+                      {run.status}
+                    </StatusBadge>
+                  </TableCell>
+                  <TableCell className="mono text-xs">{run.tool ?? '—'}</TableCell>
+                  <TableCell className="mono text-right text-xs">{run.items ?? '—'}</TableCell>
+                  <TableCell className="mono text-right text-xs">{kb(run.inputBytes)}</TableCell>
+                  <TableCell className="mono text-right text-xs">{seconds(run.durationMs)}</TableCell>
+                  <TableCell className="mono text-xs">{run.workspaceId ? <R kind="repo">{run.workspaceId}</R> : '—'}</TableCell>
+                  <TableCell className="mono text-xs">
+                    {/^[0-9A-Z]{26}$/.test(run.sessionId) ? (
+                      <Link className="hover:underline" href={`/sessions/${encodeURIComponent(run.sessionId)}`}>
+                        {run.sessionId.slice(-8)}
+                      </Link>
+                    ) : (
+                      run.sessionId.slice(0, 8)
+                    )}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{run.trigger ?? '—'}</TableCell>
+                  <TableCell className="h-auto max-w-[24rem] py-2 text-xs text-muted-foreground">{run.error ?? ''}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </section>
     </div>
