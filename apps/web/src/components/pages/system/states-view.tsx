@@ -7,6 +7,7 @@ import { CopyButton, Confirm, ConfirmBody } from '@/components/acc/confirm';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
 import { SYSTEM_DICT } from '@/lib/dict/system';
 
@@ -283,10 +284,10 @@ export function StatesView() {
               Delivery
               <Tip k="delivery" /> · Content mode
               <Tip k="content" /> ·{' '}
-              <Tip k="st_drift" className="chip st-drift">
+              <StatusBadge kind="drift" tip="st_drift">
                 <Icon n="alert" />
                 Drift 3
-              </Tip>
+              </StatusBadge>
             </p>
             <p className="text-xs text-muted-foreground">
               Appears after about 150 ms on hover and at once on keyboard focus. Escape, blur or leaving the trigger hides it. Tap toggles on touch.

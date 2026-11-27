@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import { R, useRedact } from '@/components/acc/redact';
@@ -21,17 +23,17 @@ const TARGETS = [
   { id: 'codex', label: 'Codex', tool: 'codex', path: 'Off by default (T3)', pathMono: false },
 ] as const;
 
-function Found({ ok, className = '' }: { ok: boolean; className?: string }) {
+function Found({ ok, className }: { ok: boolean; className?: string }) {
   return ok ? (
-    <span className={`chip st-synced ${className}`.trim()}>
+    <StatusBadge kind="synced" className={className}>
       <Icon n="check" />
       Found
-    </span>
+    </StatusBadge>
   ) : (
-    <span className={`chip st-disabled ${className}`.trim()}>
+    <StatusBadge kind="disabled" className={className}>
       <Icon n="minus" />
       Not found
-    </span>
+    </StatusBadge>
   );
 }
 
@@ -110,15 +112,15 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
           <div className="flex items-center gap-2">
             <b className="mono text-[15px]">{data.machine ? <R kind="machine">{data.machine.hostname}</R> : '—'}</b>
             {data.machine ? (
-              <span className="chip st-synced">
+              <StatusBadge kind="synced">
                 <Icon n="check" />
                 Detected
-              </span>
+              </StatusBadge>
             ) : (
-              <span className="chip st-disabled">
+              <StatusBadge kind="disabled">
                 <Icon n="minus" />
                 Not detected yet
-              </span>
+              </StatusBadge>
             )}
           </div>
           <dl className="mt-3 grid grid-cols-[9rem_1fr] gap-y-1.5 text-[13px]">
@@ -215,19 +217,19 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         <p id="reg-ok" className="flex items-center gap-2 text-xs">
           {data.registry.valid ? (
             <>
-              <span className="chip st-synced">
+              <StatusBadge kind="synced">
                 <Icon n="check" />
                 Valid
-              </span>
+              </StatusBadge>
               <span className="text-muted-foreground">
                 {data.registry.counts} · <span className="mono">rules@{data.registry.version}</span>
               </span>
             </>
           ) : (
-            <span className="chip st-error">
+            <StatusBadge kind="error">
               <Icon n="x" />
               Not found
-            </span>
+            </StatusBadge>
           )}
         </p>
       </div>
@@ -250,11 +252,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
           <p className="lbl mb-2">Detected</p>
           <div className="flex flex-wrap gap-1.5">
             {data.workspace.stack.length ? (
-              data.workspace.stack.map((tag) => (
-                <span key={tag} className="tag">
-                  {tag}
-                </span>
-              ))
+              data.workspace.stack.map((tag) => <Tag key={tag}>{tag}</Tag>)
             ) : (
               <span className="text-xs text-muted-foreground">Nothing detected yet</span>
             )}

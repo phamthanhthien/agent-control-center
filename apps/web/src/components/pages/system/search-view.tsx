@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
+import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Icon } from '@/components/acc/icon';
@@ -125,7 +126,7 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
                   <b className="mono text-[13px]">
                     <Hl s={show(r, r.id)} q={query} />
                   </b>
-                  <span className="tag">{r.kind}</span>
+                  <Tag>{r.kind}</Tag>
                 </span>
                 <span className="block truncate text-[13px] text-muted-foreground">
                   <Hl s={show(r, r.desc)} q={query} />
@@ -133,9 +134,7 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
               </span>
               <span className="flex shrink-0 flex-wrap justify-end gap-1">
                 {r.tags.map((tag) => (
-                  <span key={tag} className="tag">
-                    {tag}
-                  </span>
+                  <Tag key={tag}>{tag}</Tag>
                 ))}
               </span>
             </Link>

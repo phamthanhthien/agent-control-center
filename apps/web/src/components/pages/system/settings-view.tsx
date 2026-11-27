@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { CopyButton } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
@@ -289,21 +291,21 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                   <td className="td">
                     {sample ? (
                       sample.status === 'synced' ? (
-                        <span className="chip st-synced">
+                        <StatusBadge kind="synced">
                           <Icon n="check" />
                           Synced
-                        </span>
+                        </StatusBadge>
                       ) : (
-                        <span className="chip st-drift">
+                        <StatusBadge kind="drift">
                           <Icon n="alert" />
                           Drift
-                        </span>
+                        </StatusBadge>
                       )
                     ) : (
-                      <span className="chip st-disabled">
+                      <StatusBadge kind="disabled">
                         <Icon n="minus" />
                         No workspaces
-                      </span>
+                      </StatusBadge>
                     )}
                   </td>
                   <td className="td mono">{sample?.rulesVersion ?? '—'}</td>
@@ -421,10 +423,10 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                   Paths
                 </h2>
               </div>
-              <span className="tag">
+              <Tag>
                 <Icon n="lock" className="size-3" />
                 Read-only
-              </span>
+              </Tag>
             </div>
             <dl className="divide-y text-[13px]">
               <div className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -449,15 +451,15 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                 </dd>
                 <dd>
                   {data.registryPath ? (
-                    <span className="chip st-synced">
+                    <StatusBadge kind="synced">
                       <Icon n="check" />
                       Found
-                    </span>
+                    </StatusBadge>
                   ) : (
-                    <span className="chip st-error">
+                    <StatusBadge kind="error">
                       <Icon n="x" />
                       Not found
-                    </span>
+                    </StatusBadge>
                   )}
                 </dd>
               </div>
@@ -490,10 +492,10 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
               <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <dt className="w-40 text-muted-foreground">stdio</dt>
                 <dd className="flex-1">
-                  <span className="chip st-synced">
+                  <StatusBadge kind="synced">
                     <Icon n="check" />
                     Ready
-                  </span>{' '}
+                  </StatusBadge>{' '}
                   <span className="ml-2 text-xs text-muted-foreground">started by each agent as a child process, no port</span>
                 </dd>
                 <dd className="mono text-xs">acc mcp</dd>
@@ -507,7 +509,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                 <dt className="w-40 text-muted-foreground">HTTP port</dt>
                 <dd className="flex flex-1 items-center gap-2">
                   <Input className="mono w-24" defaultValue="3738" disabled aria-label="HTTP port" />
-                  <span className="tag">Later</span>
+                  <Tag>Later</Tag>
                   <span className="text-xs text-muted-foreground">HTTP transport is not part of Phase 1. The port is reserved here for later.</span>
                 </dd>
               </div>
@@ -532,10 +534,10 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                   This machine
                 </h2>
               </div>
-              <span className="tag">
+              <Tag>
                 <Icon n="lock" className="size-3" />
                 Detected at acc init, read-only
-              </span>
+              </Tag>
             </div>
             <dl className="grid grid-cols-[10rem_1fr] gap-y-2 px-4 py-3 text-[13px]">
               <dt className="text-muted-foreground">Hostname</dt>
