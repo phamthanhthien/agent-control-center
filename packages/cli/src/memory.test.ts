@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { memoryCommand } from './memory.js';
@@ -133,9 +134,98 @@ describe('acc memory', () => {
     expect(await run(['profile', 'show'])).toBe('Hand written summary of the shop');
   });
 
-  it('purges and reports status; extract points to M2', async () => {
+  it('purges and reports status', async () => {
     expect(await run(['purge'])).toContain('purged 0 forgotten');
     expect(await run(['status'])).toContain('0 active');
-    expect(await run(['extract'])).toContain('M2');
+    expect(await run(['extract'])).toBe('nothing to extract: no session is due');
+  });
+});
+
+/** A session of the registered repo with events (and, when asked, stored prompts) for the extraction commands. */
+function seedSession(options: { id: string; target?: string; prompts?: string[] }): void {
+  const home = path.join(root, 'acc-home');
+  const db = openDatabase(path.join(home, 'acc.db'));
+  const t0 = Date.now() - 6 * 3_600_000;
+  const at = (ms: number) => new Date(t0 + ms).toISOString();
+  db.$sqlite
+    .prepare(
+      "INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, started_at, last_event_at, ended_at, status, turns) VALUES (?, ?, ?, 0, 'cli', 'eshop', 'm1', 'me', ?, ?, ?, 'ended', 4)"
+    )
+    .run(options.id, options.target ?? 'kiro', options.id, at(0), at(9000), at(9000));
+  const events: [string, number, number | null, string | null, Record<string, unknown>][] = [
+    ['turn.start', 0, null, null, {}],
+    ['shell.exec', 1000, 0, null, { program: 'pnpm', sub: 'test' }],
+    ['file.edit', 2000, null, 'src/cart.ts', {}],
+    ['turn.start', 3000, null, null, {}],
+    ['shell.exec', 4000, 1, null, { program: 'pnpm', sub: 'test' }],
+    ['turn.start', 5000, null, null, {}],
+    ['turn.start', 6000, null, null, {}],
+  ];
+  const ids: string[] = [];
+  events.forEach(([type, ms, ok, file, meta], seq) => {
+    const eventId = `${options.id}E${seq}`;
+    ids.push(eventId);
+    db.$sqlite
+      .prepare('INSERT INTO agent_events (id, session_id, seq, ts, type, native, path, ok, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(eventId, options.id, seq, at(ms), type, 'native', file, ok, JSON.stringify(meta));
+  });
+  if (options.prompts?.length) {
+    const rel = `2026-11/${options.id}/content.ndjson.gz`;
+    const abs = path.join(home, 'content', ...rel.split('/'));
+    mkdirSync(path.dirname(abs), { recursive: true });
+    const lines = options.prompts.map((text, index) => JSON.stringify({ eid: ids[index === 0 ? 0 : 3], ts: t0 + index * 3000, kind: 'prompt', text }));
+    const member = gzipSync(Buffer.from(`${lines.join('\n')}\n`, 'utf8'));
+    writeFileSync(abs, member);
+    lines.forEach((line, index) => {
+      db.$sqlite
+        .prepare(
+          "INSERT INTO agent_content (id, session_id, event_id, ts, kind, file, member_offset, member_length, line, size, tool, use_id) VALUES (?, ?, ?, ?, 'prompt', ?, 0, ?, ?, ?, NULL, NULL)"
+        )
+        .run(`${options.id}:c${index}`, options.id, ids[index === 0 ? 0 : 3], at(index * 3000), rel, member.length, index, line.length);
+    });
+  }
+  closeDatabase(db);
+}
+
+describe('acc memory extract', () => {
+  it('reads a due session with the rule tier, logs the run, and finds nothing the second time', async () => {
+    seedSession({ id: 'S1' });
+    expect(await run(['extract', '--no-llm'])).toMatch(/S1\s+eshop\s+rules \+1/);
+    expect(await run(['list', '--type', 'fix'])).toMatch(/fix\s+eshop\s+0\.85\s+`pnpm test` failed; it passed after editing src\/cart\.ts/);
+    expect(await run(['extract', '--no-llm'])).toBe('nothing to extract: no session is due');
+    const runs = await run(['runs']);
+    expect(runs).toMatch(/rule\s+ok\s+-\s+1 items/);
+    expect(runs).toContain('kiro 0/20 today');
+    expect(JSON.parse(await run(['runs', '--json']))).toHaveLength(1);
+    expect(await run(['maintain'])).toMatch(/^faded 0, archived 0 faded and 0 unconfirmed, marked 0 stale/);
+  });
+
+  it('backfills old sessions newest first and honours the call cap with a CLI stand-in', async () => {
+    if (process.platform === 'win32') return;
+    const bin = path.join(root, 'bin');
+    mkdirSync(bin, { recursive: true });
+    const answer = JSON.stringify([
+      { text: 'Use TanStack Query for client state in the shop.', type: 'decision', scope_hint: 'global', entities: [], evidence_turns: [1], confidence: 0.95 },
+    ]);
+    const script = `#!/usr/bin/env node\nconst a = process.argv.slice(2);\nif (a[0] === 'whoami' || a[0] === 'status') { console.log('Logged in as test'); process.exit(0); }\nrequire('node:fs').appendFileSync(${JSON.stringify(path.join(root, 'calls.log'))}, a[0] + ' ' + process.cwd() + '\\n');\nconsole.log(${JSON.stringify(answer)});\n`;
+    for (const name of ['kiro-stand-in', 'cursor-stand-in']) writeFileSync(path.join(bin, name), script, { mode: 0o755 });
+    process.env.ACC_KIRO_CLI = path.join(bin, 'kiro-stand-in');
+    process.env.ACC_CURSOR_AGENT = path.join(bin, 'cursor-stand-in');
+    try {
+      seedSession({ id: 'S2', target: 'kiro', prompts: ['How should we manage client state?', 'We decided on TanStack Query, no Redux'] });
+      seedSession({ id: 'S3', target: 'cursor', prompts: ['Which state library do we use?', 'TanStack Query it is'] });
+      const out = await run(['extract', '--backfill', '--days', '30', '--llm-cap', 'cursor=0,kiro=1']);
+      expect(out).toMatch(/2 sessions read, 0 skipped/);
+      expect(out).toMatch(/rule tier: 1 memories created, 1 already known/);
+      expect(out).toMatch(/LLM tier: 1 calls, 1 memories created/);
+      const calls = readFileSync(path.join(root, 'calls.log'), 'utf8').trim().split('\n');
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatch(/^chat /);
+      expect(calls[0]).not.toContain('eshop');
+      expect(await run(['list', '--status', 'pending'])).toMatch(/decision\s+global\s+0\.70\s+Use TanStack Query for client state in the shop\.\s+\[pending\]/);
+    } finally {
+      delete process.env.ACC_KIRO_CLI;
+      delete process.env.ACC_CURSOR_AGENT;
+    }
   });
 });

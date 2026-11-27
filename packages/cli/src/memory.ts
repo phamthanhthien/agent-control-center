@@ -4,7 +4,8 @@ import {
   MEMORY_STATUSES,
   MEMORY_TYPES,
   MemoryError,
-  addMemory,
+  addMemoryChecked,
+  listOpenConflicts,
   applyImport,
   approveMemory,
   archiveMemory,
@@ -43,6 +44,7 @@ import {
 import { flagValues, parseArgs, type ParsedArgs } from './args.js';
 import { accHome } from './engine.js';
 import { selectWorkspaces } from './hooks.js';
+import { extractCommand } from './memoryExtract.js';
 
 /*
  * `acc memory` (docs/spec-memory.md §8.7). Everything is local: the memories live in ~/.acc/acc.db.
@@ -67,10 +69,13 @@ export const MEMORY_USAGE = `Usage:
   acc memory llm kiro|cursor|off [--repo <id> | --all]
   acc memory graph scan [--repo <id>]  |  acc memory graph show [--repo <id>]
   acc memory profile show|set "<text>"|clear [--repo <id>]
-  acc memory status  |  acc memory purge  |  acc memory extract
+  acc memory status  |  acc memory purge
+  acc memory extract [--session <id>] [--no-llm] [--llm-cap kiro=n,cursor=n]    read the sessions that are due now
+  acc memory extract --backfill [--days 30] [--no-llm] [--llm-cap cursor=5]      sessions of the last days, newest first
+  acc memory runs [--limit n] [--json]  |  acc memory maintain                  extraction log; fading, stale, purge
 Import shows a preview and writes nothing until you add --yes.`;
 
-const VALUE_FLAGS = ['repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace'];
+const VALUE_FLAGS = ['repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace', 'session', 'days', 'llm-cap'];
 
 function withDb<T>(fn: (db: AccDatabase) => T): T {
   const db = openDatabase(path.join(accHome(), 'acc.db'));
@@ -260,7 +265,7 @@ export async function memoryCommand(args: string[], cwd: string = process.cwd())
     const scope = scopeOf(one(parsed, 'scope')) ?? (repo ? 'repo' : 'global');
     if (scope === 'repo' && !repo) throw new Error('Scope repo needs a repo. Pass --repo <id> or run this inside a registered repo.');
     return run((db) => {
-      const result = addMemory(db, {
+      const result = addMemoryChecked(db, {
         text,
         type: typeOf(one(parsed, 'type')) ?? 'fact',
         scope,
@@ -268,7 +273,12 @@ export async function memoryCommand(args: string[], cwd: string = process.cwd())
         method: 'user',
         status: parsed.flags.pending === true ? 'pending' : 'active',
       });
-      return `${result.action === 'created' ? 'added' : 'already known, merged into'} ${short(result.memory.id)}: ${clip(result.memory.text)}`;
+      const note = result.contradictions
+        ? ' (it contradicts an active memory, so it waits for review)'
+        : result.review
+          ? ' (a similar memory exists; see the review queue)'
+          : '';
+      return `${result.action === 'created' ? 'added' : 'already known, merged into'} ${short(result.memory.id)}: ${clip(result.memory.text)}${note}`;
     });
   }
 
@@ -419,7 +429,7 @@ export async function memoryCommand(args: string[], cwd: string = process.cwd())
         (row) => `${row.workspaceId}: memory ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}, llm ${row.llmProvider ?? 'auto'}`
       );
       return [
-        `${counts.active} active, ${counts.pending} pending, ${counts.archived} archived, ${counts.forgotten} forgotten, ${counts.review} to review`,
+        `${counts.active} active, ${counts.pending} pending, ${counts.archived} archived, ${counts.forgotten} forgotten, ${counts.review} to review, ${listOpenConflicts(db).length} pairs to compare`,
         ...rows,
       ].join('\n');
     });
@@ -430,8 +440,7 @@ export async function memoryCommand(args: string[], cwd: string = process.cwd())
     return `purged ${result.memories} forgotten memories and ${result.recalls} old recall rows`;
   }
 
-  if (sub === 'extract')
-    return 'Extraction from sessions arrives with milestone M2. Until then add memories with `acc memory add`, from an agent via memory_save, or `acc memory import`.';
+  if (sub === 'extract' || sub === 'runs' || sub === 'maintain') return extractCommand(parsed, sub);
 
   return MEMORY_USAGE;
 }

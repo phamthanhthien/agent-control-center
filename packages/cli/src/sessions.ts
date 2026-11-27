@@ -17,6 +17,7 @@ import {
 } from '@acc/db';
 import { readFileSync } from 'node:fs';
 import { detectMachine, accHome, findAccRoot, readMachine } from './engine.js';
+import { kickMemoryExtraction } from './memoryExtract.js';
 import { readTelemetryConfig, spoolDir } from './telemetry.js';
 
 /** The CLI entry the hooks start for `acc handoff tick`. */
@@ -72,7 +73,9 @@ export type FullIngestResult = IngestResult & {
  * Metadata first (it creates the sessions), then session content, then the once-a-day retention for both
  * (metadata 180 days, content 30 days).
  */
-export function ingestNow(options: { autoPrune?: boolean; handoff?: 'auto' | 'always' | 'never' } = {}): FullIngestResult {
+export function ingestNow(
+  options: { autoPrune?: boolean; handoff?: 'auto' | 'always' | 'never'; memory?: 'auto' | 'always' | 'never' } = {}
+): FullIngestResult {
   const home = accHome();
   const db = openDatabase(path.join(home, 'acc.db'));
   try {
@@ -107,6 +110,9 @@ export function ingestNow(options: { autoPrune?: boolean; handoff?: 'auto' | 'al
         // A handoff problem must not stop ingest.
       }
     }
+    // Memory extraction follows the data too: a session that ended, went quiet or ran an hour is read in the background (docs/spec-memory.md §4.2).
+    const memoryMode = options.memory ?? 'auto';
+    if (memoryMode === 'always' || (memoryMode === 'auto' && (meta.events > 0 || content.records > 0))) kickMemoryExtraction(db);
     return { ...meta, content, contentPruned, handoffs };
   } finally {
     db.$sqlite.close();

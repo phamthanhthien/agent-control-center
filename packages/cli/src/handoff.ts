@@ -24,6 +24,7 @@ import { builtShimSource, installShim, shimPath } from '@acc/hooks-runtime';
 import { flagValues, parseArgs } from './args.js';
 import { accHome } from './engine.js';
 import { selectWorkspaces } from './hooks.js';
+import { memoryHousekeeping } from './memoryExtract.js';
 import { accEntry, ingestNow } from './sessions.js';
 import { hookNode } from './telemetry.js';
 
@@ -259,7 +260,8 @@ export function tick(): string {
   try {
     for (let round = 0; round < 5; round += 1) {
       rmSync(dirty, { force: true });
-      ingestNow({ autoPrune: round === 0, handoff: 'always' });
+      ingestNow({ autoPrune: round === 0, handoff: 'always', memory: round === 0 ? 'always' : 'auto' });
+      if (round === 0) memoryHousekeeping();
       writeFileSync(lock, String(process.pid));
       if (!existsSync(dirty)) break;
     }
