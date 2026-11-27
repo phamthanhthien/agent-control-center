@@ -21,6 +21,7 @@ import type { HandoffCard } from '@/lib/handoff';
 import { RecallList } from '@/components/acc/recall-list';
 import { useLocale } from '@/lib/prefs';
 import type { SessionRecalls } from '@/lib/memory';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { HandoffCardView } from './handoff-card';
 import { eventText, turnText } from './session-content';
@@ -428,59 +429,66 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
         </section>
       </div>
 
-      <details className="card">
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-          <Icon n="chev" className="size-4 transition-transform [details[open]>summary_&]:rotate-90" />
-          <h2 className="text-[15px] font-semibold">
-            <L t={S['d.dbg']!} />
-          </h2>
-          <Tag>{data.events.length}</Tag>
-          <L t={S['d.dbg.h']!} className="ml-auto text-xs text-muted-foreground" />
-        </summary>
-        <div className="border-t">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-right">#</TableHead>
-                <TableHead>
-                  <L t={S['d.e.time']!} />
-                </TableHead>
-                <TableHead>
-                  <L t={S['d.e.type']!} />
-                </TableHead>
-                <TableHead>
-                  <L t={S['d.e.native']!} />
-                </TableHead>
-                <TableHead>
-                  <L t={S['d.e.tool']!} />
-                </TableHead>
-                <TableHead>
-                  <L t={S['d.f.path']!} />
-                </TableHead>
-                <TableHead>ok</TableHead>
-                <TableHead className="text-right">ms</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.events.map((e) => (
-                <TableRow key={e.seq}>
-                  <TableCell className="mono text-right text-xs text-muted-foreground">{e.seq}</TableCell>
-                  <TableCell className="mono text-xs">
-                    <Clock iso={e.at} seconds />
-                  </TableCell>
-                  <TableCell className="mono text-xs">{e.type}</TableCell>
-                  <TableCell className="mono text-xs text-muted-foreground">{e.native}</TableCell>
-                  <TableCell className="mono text-xs">{e.program ?? e.tool ?? '—'}</TableCell>
-                  <TableCell className="mono text-xs">{e.path ?? '—'}</TableCell>
-                  <TableCell className="mono text-xs">{e.ok === null ? '—' : String(e.ok)}</TableCell>
-                  <TableCell className="mono text-right text-xs">{e.ms ?? '—'}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </details>
+      <DebugEvents events={data.events} />
     </div>
+  );
+}
+
+function DebugEvents({ events }: { events: SessionDetailData['events'] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible className="card" open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="flex w-full cursor-pointer list-none items-center gap-2 px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <Icon n="chev" className={cn('size-4 transition-transform', open && 'rotate-90')} />
+        <h2 className="text-[15px] font-semibold">
+          <L t={S['d.dbg']!} />
+        </h2>
+        <Tag>{events.length}</Tag>
+        <L t={S['d.dbg.h']!} className="ml-auto text-xs text-muted-foreground" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-t">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="text-right">#</TableHead>
+              <TableHead>
+                <L t={S['d.e.time']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['d.e.type']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['d.e.native']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['d.e.tool']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['d.f.path']!} />
+              </TableHead>
+              <TableHead>ok</TableHead>
+              <TableHead className="text-right">ms</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {events.map((e) => (
+              <TableRow key={e.seq}>
+                <TableCell className="mono text-right text-xs text-muted-foreground">{e.seq}</TableCell>
+                <TableCell className="mono text-xs">
+                  <Clock iso={e.at} seconds />
+                </TableCell>
+                <TableCell className="mono text-xs">{e.type}</TableCell>
+                <TableCell className="mono text-xs text-muted-foreground">{e.native}</TableCell>
+                <TableCell className="mono text-xs">{e.program ?? e.tool ?? '—'}</TableCell>
+                <TableCell className="mono text-xs">{e.path ?? '—'}</TableCell>
+                <TableCell className="mono text-xs">{e.ok === null ? '—' : String(e.ok)}</TableCell>
+                <TableCell className="mono text-right text-xs">{e.ms ?? '—'}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

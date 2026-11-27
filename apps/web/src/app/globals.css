@@ -598,19 +598,7 @@ details > summary::-webkit-details-marker {
   }
 }
 
-/* Dialogs (native <dialog>) */
-dialog.acc-dlg {
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: var(--shadow-lg, 0 10px 30px rgb(0 0 0/0.35));
-  margin: auto;
-}
-dialog.acc-dlg::backdrop {
-  background: rgb(0 0 0/0.5);
-}
+/* Command palette dialog chrome (batch 9 may retire) */
 dialog.acc-pal {
   margin-top: 12vh;
 }
@@ -894,22 +882,6 @@ html,
 .step.running {
   border-color: color-mix(in oklab, var(--running) 55%, transparent);
 }
-/* targets.html */
-[data-page='targets'] dialog {
-  margin: auto;
-  width: 100%;
-  max-width: 32rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--border);
-  background: var(--popover);
-  padding: 0;
-  color: var(--popover-foreground);
-  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
-}
-[data-page='targets'] dialog::backdrop {
-  background: oklch(0 0 0 / 55%);
-}
-
 /* ---- Gap fills from design-system/acc/MASTER.md §4 (UI UX Pro Max checklist) ---- */
 /* Tailwind v4 resets buttons to cursor: default. Clickable controls show a pointer; disabled ones keep not-allowed. */
 @layer base {

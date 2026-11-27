@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
 import { Button } from '@acc/ui/components/button';
 import { Checkbox } from '@acc/ui/components/checkbox';
@@ -16,6 +16,7 @@ import { StatusBadge } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
 import { Tip } from '@/components/acc/tip';
 import { Tag } from '@acc/ui/components/tag';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@acc/ui/components/dialog';
 import { toggleTarget } from '@/lib/actions';
 import { HINTS } from '@/lib/dict/integrations';
 import type { TargetCard, TargetsData } from '@/lib/data/integrations';
@@ -152,8 +153,8 @@ const SOURCES = [
 ] as const;
 
 export function TargetsView({ data }: { data: TargetsData }) {
-  const add = useRef<HTMLDialogElement>(null);
-  const rm = useRef<HTMLDialogElement>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [rmOpen, setRmOpen] = useState(false);
   const [removing, setRemoving] = useState<TargetCard | null>(null);
   const [source, setSource] = useState(0);
   const { cards, matrix } = data;
@@ -172,7 +173,7 @@ export function TargetsView({ data }: { data: TargetsData }) {
         </div>
         <div className="flex gap-2">
           <span className="mono hidden self-center text-xs text-muted-foreground lg:inline">acc target add &lt;id&gt;</span>
-          <Button type="button" variant="default" onClick={() => add.current?.showModal()}>
+          <Button type="button" variant="default" onClick={() => setAddOpen(true)}>
             <Icon n="plus" />
             Add adapter
           </Button>
@@ -187,7 +188,7 @@ export function TargetsView({ data }: { data: TargetsData }) {
                 card={card}
                 onRemove={(target) => {
                   setRemoving(target);
-                  rm.current?.showModal();
+                  setRmOpen(true);
                 }}
               />
             </HighlightItem>
@@ -259,16 +260,14 @@ export function TargetsView({ data }: { data: TargetsData }) {
         </Table>
       </section>
 
-      <dialog ref={add} aria-labelledby="add-t">
-        <form method="dialog">
-          <div className="border-b p-4">
-            <h2 id="add-t" className="text-[15px] font-semibold">
-              Add adapter
-            </h2>
-            <p className="text-xs text-muted-foreground">
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="gap-0 p-0 sm:max-w-md">
+          <DialogHeader className="border-b p-4">
+            <DialogTitle className="text-[15px] font-semibold">Add adapter</DialogTitle>
+            <DialogDescription className="text-xs">
               Equivalent to <span className="mono">acc target add</span>
-            </p>
-          </div>
+            </DialogDescription>
+          </DialogHeader>
           <div className="space-y-3 p-4">
             <RadioGroup value={String(source)} onValueChange={(v) => setSource(Number(v))} className="grid grid-cols-3 gap-2" aria-label="Source">
               {SOURCES.map(([title, sub], index) => (
@@ -301,46 +300,46 @@ export function TargetsView({ data }: { data: TargetsData }) {
               <Checkbox /> I understand this runs code (<span className="mono">--yes</span>)
             </Label>
           </div>
-          <div className="flex items-center gap-2 border-t p-3">
+          <DialogFooter className="flex-row items-center gap-2 border-t p-3">
             <span className="mono text-xs text-muted-foreground">acc target add copilot --scaffold</span>
             <span className="ml-auto" />
-            <Button variant="secondary" value="cancel">
+            <Button type="button" variant="secondary" onClick={() => setAddOpen(false)}>
               Cancel
             </Button>
-            <Button variant="default" value="ok">
+            <Button type="button" variant="default" onClick={() => setAddOpen(false)}>
               Add adapter
             </Button>
-          </div>
-        </form>
-      </dialog>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <dialog ref={rm} aria-labelledby="rm-t">
-        <form method="dialog">
-          <div className="p-4">
-            <h2 id="rm-t" className="text-[15px] font-semibold">
-              Remove {removing?.name ?? ''}?
-            </h2>
-            <p className="mt-2 text-[13px] text-muted-foreground">
+      <Dialog open={rmOpen} onOpenChange={setRmOpen}>
+        <DialogContent className="gap-0 p-0 sm:max-w-md">
+          <DialogHeader className="p-4">
+            <DialogTitle className="text-[15px] font-semibold">Remove {removing?.name ?? ''}?</DialogTitle>
+            <DialogDescription className="mt-2 text-[13px]">
               Removes the target from <span className="mono">acc.config.yaml</span>. With <span className="mono">--clean</span> ACC also deletes the{' '}
               {removing?.files ?? 0} files it generated in {removing?.workspaces ?? 0} workspace
               {removing?.workspaces === 1 ? '' : 's'} and removes their <span className="mono">.git/info/exclude</span> lines. Tracked files are never deleted.
-            </p>
-            <Label className="mt-3 flex items-center gap-2 text-[13px]">
+            </DialogDescription>
+          </DialogHeader>
+          <div className="px-4 pb-2">
+            <Label className="flex items-center gap-2 text-[13px]">
               <Checkbox defaultChecked /> Clean generated files (<span className="mono">--clean</span>)
             </Label>
           </div>
-          <div className="flex items-center gap-2 border-t p-3">
+          <DialogFooter className="flex-row items-center gap-2 border-t p-3">
             <span className="mono text-xs text-muted-foreground">acc target remove {removing?.id ?? ''} --clean</span>
             <span className="ml-auto" />
-            <Button variant="secondary" value="cancel">
+            <Button type="button" variant="secondary" onClick={() => setRmOpen(false)}>
               Cancel
             </Button>
-            <Button variant="destructive" value="ok">
+            <Button type="button" variant="destructive" onClick={() => setRmOpen(false)}>
               Remove
             </Button>
-          </div>
-        </form>
-      </dialog>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

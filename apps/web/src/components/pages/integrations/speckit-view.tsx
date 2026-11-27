@@ -10,6 +10,7 @@ import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
 import { installSpeckit, type ActionResult } from '@/lib/actions';
+import { Progress } from '@acc/ui/components/progress';
 import type { SpeckitData } from '@/lib/data/integrations';
 
 export function SpeckitView({ data }: { data: SpeckitData }) {
@@ -289,9 +290,7 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
-                    <div className="bar w-32">
-                      <i style={{ width: `${spec.total ? Math.round((spec.done / spec.total) * 100) : 0}%` }} />
-                    </div>
+                    <Progress value={spec.total ? Math.round((spec.done / spec.total) * 100) : 0} className="w-32 gap-0" />
                     <span className="mono text-xs tabular-nums">
                       {spec.done} / {spec.total || '—'}
                     </span>

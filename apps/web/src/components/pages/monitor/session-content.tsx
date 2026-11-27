@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react';
 import { Diff, Hunk, parseDiff } from 'react-diff-view';
 import 'react-diff-view/style/index.css';
 import { Button } from '@acc/ui/components/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
+import { cn } from '@acc/ui/lib/utils';
 import { Icon } from '@/components/acc/icon';
 import { usePrefs } from '@/lib/prefs';
 import { renderMarkdown } from '@/lib/markdown';
@@ -81,14 +83,15 @@ export function CodeBlock({ text, label }: { text: string; label: string }) {
 
 /** A section the reader can fold. Closed by default for long things (tool output, thoughts). */
 function Fold({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <details className="group rounded-md border" open={defaultOpen}>
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-        <Icon n="chev" className="size-3.5 transition-transform group-open:rotate-90" />
+    <Collapsible className="rounded-md border" open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="flex w-full cursor-pointer list-none items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <Icon n="chev" className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
         {title}
-      </summary>
-      <div className="space-y-2 border-t p-2.5">{children}</div>
-    </details>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-2 border-t p-2.5">{children}</CollapsibleContent>
+    </Collapsible>
   );
 }
 
