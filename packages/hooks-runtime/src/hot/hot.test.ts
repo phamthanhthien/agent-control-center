@@ -321,7 +321,9 @@ describe('bundled acc-hook.mjs', () => {
 
     const cursor = run(['cursor', 'sessionStart'], JSON.stringify({ session_id: 'c1', workspace_roots: [repo] }));
     expect(cursor.status).toBe(0);
-    expect(Buffer.byteLength(cursor.stdout)).toBeLessThanOrEqual(2048);
+    // The whole output may be 4 KB now (handoff 2 KB, profile, memory); a handoff alone stays within 2 KB of text.
+    expect(Buffer.byteLength(cursor.stdout)).toBeLessThanOrEqual(4096);
+    expect(Buffer.byteLength((JSON.parse(cursor.stdout) as { additional_context: string }).additional_context)).toBeLessThanOrEqual(2048);
     expect((JSON.parse(cursor.stdout) as { additional_context: string }).additional_context).toContain('feature/update');
 
     // Cursor IDE: sessionStart often runs first but must not claim inject-seen (its additional_context is racy).
@@ -331,7 +333,7 @@ describe('bundled acc-hook.mjs', () => {
     // beforeSubmitPrompt still injects after that sessionStart (claim happens only here).
     const firstPrompt = run(['cursor', 'beforeSubmitPrompt'], JSON.stringify({ conversation_id: 'c-ide-1', workspace_roots: [repo], prompt: 'hi' }));
     expect(firstPrompt.status).toBe(0);
-    expect(Buffer.byteLength(firstPrompt.stdout)).toBeLessThanOrEqual(2048);
+    expect(Buffer.byteLength(firstPrompt.stdout)).toBeLessThanOrEqual(4096);
     const firstBody = JSON.parse(firstPrompt.stdout) as { continue: boolean; additional_context: string };
     expect(firstBody.continue).toBe(true);
     expect(firstBody.additional_context).toContain('feature/update');
@@ -354,6 +356,49 @@ describe('bundled acc-hook.mjs', () => {
     expect(run(['kiro', 'agentSpawn'], JSON.stringify({ cwd: repo })).status).toBe(0);
     writeFileSync(path.join(home, 'handoff.json'), '{{{');
     expect(run(['kiro', 'agentSpawn'], JSON.stringify({ cwd: repo })).status).toBe(0);
+  });
+
+  it('prints the profile and memory block from a precomputed file, never opens SQLite, and stays fast', () => {
+    const repo = path.join(home, 'memory-repo');
+    mkdirSync(path.join(repo, '.git'), { recursive: true });
+    writeFileSync(path.join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    expect(readFileSync(shim, 'utf8')).not.toMatch(/node:sqlite|DatabaseSync/);
+    const input = JSON.stringify({ cwd: repo, session_id: 'mem-1', hook_event_name: 'agentSpawn' });
+    const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+    const timed = (): number => {
+      const start = performance.now();
+      const result = run(['kiro', 'agentSpawn'], input);
+      expect(result.status).toBe(0);
+      return performance.now() - start;
+    };
+    run(['kiro', 'agentSpawn'], input);
+    const without = median(Array.from({ length: 9 }, timed));
+    expect(run(['kiro', 'agentSpawn'], input).stdout).toBe('');
+
+    const dir = path.join(home, 'memory-inject', 'mem');
+    mkdirSync(dir, { recursive: true });
+    const items = Array.from({ length: 8 }, (_, index) => `- (convention) Convention number ${index} ${'w'.repeat(150)} [mem:01KBABCDEFG${index}]`);
+    writeFileSync(
+      path.join(dir, '_.txt'),
+      `# acc-memory updated=${new Date().toISOString()}\n[ACC profile · mem]\nstack: react@18\n\n[ACC memory · mem · 8 mục]\n${items.join('\n')}\n`
+    );
+    writeFileSync(path.join(home, 'memory.json'), JSON.stringify({ roots: [{ root: repo, id: 'mem' }] }));
+    const out = run(['kiro', 'agentSpawn'], input).stdout;
+    expect(out).toContain('[ACC profile · mem]');
+    expect(out).toContain('[ACC memory · mem · 8 mục]');
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4096);
+    const withMemory = median(Array.from({ length: 9 }, timed));
+    // The spec allows +150 ms over a handoff-only start; the block is two small file reads, so the real gap is a few ms.
+    expect(withMemory - without).toBeLessThan(150);
+    // The hook leaves a note of the ids it printed, for the recall log.
+    const notes = readdirSync(path.join(home, 'recall-spool')).map((name) => readFileSync(path.join(home, 'recall-spool', name), 'utf8'));
+    expect(notes.join('')).toContain('"path":"hook-start"');
+    expect(notes.join('')).toContain('01KBABCDEFG0');
+    // A damaged memory file or index must not change the exit code or print junk.
+    writeFileSync(path.join(dir, '_.txt'), '\u0000\u0001 broken');
+    expect(run(['kiro', 'agentSpawn'], input).status).toBe(0);
+    writeFileSync(path.join(home, 'memory.json'), '{{{');
+    expect(run(['kiro', 'agentSpawn'], input)).toMatchObject({ status: 0, stdout: '' });
   });
 
   it('says a quiet running turn was cut off, and starts one detached tick per turn end', async () => {

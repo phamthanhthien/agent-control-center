@@ -334,7 +334,7 @@ describe('computeHandoffs', () => {
     const promptOut = handoffStdout('cursor', 'beforeSubmitPrompt', f.home, f.repo, now, 'c-prompt');
     expect(JSON.parse(promptOut)).toMatchObject({ continue: true });
     expect(JSON.parse(promptOut).additional_context).toContain('feature/update');
-    expect(Buffer.byteLength(promptOut)).toBeLessThanOrEqual(2048);
+    expect(Buffer.byteLength(promptOut)).toBeLessThanOrEqual(4096);
     // Same conversation: second prompt inject is empty (caller falls back to {"continue":true}).
     expect(handoffStdout('cursor', 'beforeSubmitPrompt', f.home, f.repo, now, 'c-prompt')).toBe('');
     expect(handoffStdout('cursor', 'sessionStart', f.home, f.repo, now, 'c-prompt')).toBe('');

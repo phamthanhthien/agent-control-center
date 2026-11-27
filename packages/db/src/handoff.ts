@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { INJECT_MAX_AGE_MS, INJECT_MAX_BYTES, branchSlug, cutBytes, redactText } from '@acc/hooks-runtime';
+import { HANDOFF_MAX_BYTES, INJECT_MAX_AGE_MS, branchSlug, cutBytes, redactText } from '@acc/hooks-runtime';
 import type { AccDatabase } from './client.js';
 import { contentIndex, contentStateOf, readSessionContent } from './content.js';
 import { ulid } from './ids.js';
@@ -839,11 +839,11 @@ export function renderInject(row: HandoffRow): string {
   const header = `# acc-handoff updated=${row.updatedAt} status=${row.status} last=${auto.lastEventAt}\n`;
   let body = redactText(parts.join('\n'));
   // The 2 KB cap covers the whole file; the header is not printed.
-  while (Buffer.byteLength(body) > INJECT_MAX_BYTES - 16 && parts.length > 4) {
+  while (Buffer.byteLength(body) > HANDOFF_MAX_BYTES - 16 && parts.length > 4) {
     parts.splice(parts.length - 2, 1);
     body = redactText(parts.join('\n'));
   }
-  return `${header}${cutBytes(body, INJECT_MAX_BYTES - 16)}\n`;
+  return `${header}${cutBytes(body, HANDOFF_MAX_BYTES - 16)}\n`;
 }
 
 /** Prompt to paste into any tool (`acc handoff copy`, the dashboard button). */
@@ -877,6 +877,17 @@ function writePrivate(file: string, text: string): boolean {
     // Not every file system supports modes.
   }
   return true;
+}
+
+type FilesListener = (db: AccDatabase, accHome: string, now: number) => void;
+const filesListeners = new Set<FilesListener>();
+
+/**
+ * Run `fn` after every `writeHandoffFiles`, so other files the hook reads (the memory block) are refreshed by the same
+ * triggers: ingest, tick and handoff edits. A listener must not throw; if it does it is ignored.
+ */
+export function onHandoffFilesWritten(fn: FilesListener): void {
+  filesListeners.add(fn);
 }
 
 /**
@@ -933,6 +944,13 @@ export function writeHandoffFiles(db: AccDatabase, accHome: string, now = Date.n
     writePrivate(path.join(accHome, 'handoff.json'), `${JSON.stringify(known ? { roots, tick: known } : { roots }, null, 1)}\n`);
   } catch {
     // A read-only ACC_HOME only means the files stay as they were.
+  }
+  for (const listener of filesListeners) {
+    try {
+      listener(db, accHome, now);
+    } catch {
+      // A listener problem must not stop handoffs.
+    }
   }
 }
 
