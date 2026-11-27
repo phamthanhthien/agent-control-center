@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -68,6 +69,8 @@ export type SessionsState = 'data' | 'nohooks' | 'noevents' | 'silent';
 
 export interface SessionsData {
   nowMs: number;
+  /** Changes whenever a session appears, changes status or gets a new event. The live poller compares against it. */
+  stamp: string;
   state: SessionsState;
   sessions: SessionRow[];
   repos: string[];
@@ -124,6 +127,34 @@ function toRow(s: DbSession, nowMs: number): SessionRow {
   };
 }
 
+type StampRow = Pick<DbSession, 'id' | 'status' | 'lastEventAt' | 'endedAt' | 'turns' | 'toolCalls' | 'fileEdits' | 'mcpCalls' | 'subagents' | 'toolFailures'>;
+
+/** Short digest of everything on a session row that the pages show and that moves while a session runs. */
+export function liveStamp(rows: StampRow[]): string {
+  const text = rows
+    .map((r) => [r.id, r.status, r.lastEventAt, r.endedAt ?? '', r.turns, r.toolCalls, r.toolFailures, r.fileEdits, r.mcpCalls, r.subagents].join(':'))
+    .join('|');
+  return `${rows.length}-${createHash('sha1').update(text).digest('hex').slice(0, 12)}`;
+}
+
+const LIST_SINCE_DAYS = 180;
+const LIST_LIMIT = 1000;
+
+/**
+ * Stamp for the live poller: of the sessions list (no id) or of one session. Ingests the spool first, like the pages do.
+ * Null when the session does not exist.
+ */
+export async function readLiveStamp(id?: string): Promise<string | null> {
+  safeIngest();
+  return withDb(async (db) => {
+    if (id) {
+      const row = await getSession(db, id);
+      return row ? liveStamp([row]) : null;
+    }
+    return liveStamp(await listSessions(db, { since: new Date(Date.now() - LIST_SINCE_DAYS * DAY), limit: LIST_LIMIT }));
+  }, null);
+}
+
 async function withDb<T>(fn: (db: AccDatabase) => Promise<T>, fallback: T): Promise<T> {
   if (!existsSync(dbFile())) return fallback;
   const db = openDatabase(dbFile());
@@ -165,8 +196,8 @@ async function readHealth(): Promise<HookHealthRow[]> {
 export async function readSessions(): Promise<SessionsData> {
   const nowMs = Date.now();
   safeIngest();
-  const since = new Date(nowMs - 180 * DAY);
-  const [rows, health] = await Promise.all([withDb((db) => listSessions(db, { since, limit: 1000 }), [] as DbSession[]), readHealth()]);
+  const since = new Date(nowMs - LIST_SINCE_DAYS * DAY);
+  const [rows, health] = await Promise.all([withDb((db) => listSessions(db, { since, limit: LIST_LIMIT }), [] as DbSession[]), readHealth()]);
   const sessions = rows.map((row) => toRow(row, nowMs));
   const installed = health.some((row) => row.status !== 'off');
   let state: SessionsState = 'data';
@@ -175,7 +206,7 @@ export async function readSessions(): Promise<SessionsData> {
     else state = health.some((row) => row.status === 'bad' && (row.tool === 'codex' || row.problem)) ? 'silent' : 'noevents';
   }
   const repos = [...new Set([...health.map((row) => row.repo), ...sessions.map((row) => row.repo)])].sort();
-  return { nowMs, state, sessions, repos, health };
+  return { nowMs, stamp: liveStamp(rows), state, sessions, repos, health };
 }
 
 /* ------------------------------------------------------------------ detail */
@@ -288,6 +319,8 @@ export interface SessionDetailData {
   /** Kiro IDE sends no tool events: the page shows a note instead of an empty timeline. */
   fileEventsOnly: boolean;
   content: ContentState;
+  /** See `SessionsData.stamp`. */
+  stamp: string;
   nowMs: number;
 }
 
@@ -521,6 +554,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       events: debug,
       content: { state: contentStateOf(db, s.workspaceId), expired: contentExpired(s.lastEventAt, nowMs), records: stored.length },
       fileEventsOnly: s.targetId === 'kiro' && s.surface === 'ide' && s.toolCalls === 0 && s.fileEdits > 0,
+      stamp: liveStamp([s]),
       nowMs,
     };
   }, null);

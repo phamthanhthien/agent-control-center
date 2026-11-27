@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Icon, type IconName } from '@/components/acc/icon';
+import { LiveBadge, useLiveRefresh } from '@/components/acc/live';
 import { Tip } from '@/components/acc/tip';
 import { BackLink } from '@/components/acc/back-link';
 import { HintLine, L } from '@/components/acc/i18n';
@@ -150,6 +151,8 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
   const surface = data.surface === 'ide' ? 'IDE' : data.surface === 'cli' ? 'CLI' : '';
   const reason = data.endReason ? (['user', 'exit', 'idle', 'no-stop-event'].includes(data.endReason) ? s(`d.end.${data.endReason}`) : data.endReason) : null;
   const running = data.status === 'running';
+  // Running and idle sessions can still get events; an ended one stops polling.
+  const live = useLiveRefresh({ enabled: running || data.status === 'idle', stamp: data.stamp, session: data.id });
   const none = <span className="text-muted-foreground">{s('d.none')}</span>;
   const nTurns = data.turns.length;
   const c = data.counters;
@@ -181,6 +184,7 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
             <span>
               <StatusChip status={data.status} prefix="d" />
             </span>
+            <LiveBadge on={live} />
             {data.inferred ? (
               <span>
                 <Tip k="inferred_session" className="tag">

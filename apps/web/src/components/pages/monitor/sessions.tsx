@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import { Icon } from '@/components/acc/icon';
+import { LiveBadge, useLiveRefresh } from '@/components/acc/live';
 import { Tip } from '@/components/acc/tip';
 import { Confirm, CopyButton } from '@/components/acc/confirm';
 import { HintLine, L, useV } from '@/components/acc/i18n';
@@ -158,6 +159,8 @@ export function SessionsView({ data }: { data: SessionsData }) {
   const v = useV();
   const rich = useSRich();
   const router = useRouter();
+  // New sessions and status changes show up without a reload while the tab is visible.
+  const live = useLiveRefresh({ enabled: true, stamp: data.stamp });
   const hash = useHash();
   const p = useMemo(() => new URLSearchParams(hash.replace(/^#/, '')), [hash]);
   const { state, sessions, health } = data;
@@ -209,6 +212,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
           <HintLine t={S['hint.s.sub']!} className="text-[13px] text-muted-foreground" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <LiveBadge on={live} />
           <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sessions list</span>
           <button className="btn" type="button" onClick={() => router.refresh()}>
             <Icon n="refresh" />
