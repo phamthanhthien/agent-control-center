@@ -53,6 +53,8 @@ export type HookRowStatus = 'ok' | 'bad' | 'off';
 export interface HookHealthRow {
   tool: string;
   repo: string;
+  /** Kiro only: IDE and kiro-cli are reported as separate rows. */
+  surface: 'ide' | 'cli' | null;
   scope: 'workspace' | 'user' | null;
   lastSeenAt: string | null;
   p95Ms: number | null;
@@ -146,6 +148,7 @@ async function readHealth(): Promise<HookHealthRow[]> {
       return {
         tool: row.target,
         repo: row.workspace,
+        surface: row.surface ?? null,
         scope: row.scope,
         lastSeenAt: row.lastSeenAt,
         p95Ms: row.p95Ms,

@@ -97,9 +97,10 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
           </thead>
           <tbody>
             {rows.map((h) => (
-              <tr key={`${h.tool}/${h.repo}`}>
+              <tr key={`${h.tool}/${h.surface ?? ''}/${h.repo}`}>
                 <td className="td">
                   <ToolCell tool={h.tool} />
+                  {h.surface ? <span className="tag ml-1.5">{h.surface === 'ide' ? 'IDE' : 'CLI'}</span> : null}
                 </td>
                 <td className="td mono text-xs">
                   <R kind="repo">{h.repo}</R>
