@@ -13,6 +13,8 @@ import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/data/switches';
+import { Segmented } from '@/components/acc/segmented';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@acc/ui/components/sheet';
 import { DecidedBy, GlobalSwitch, LockIcon, RepoSwitch, ResultChip, storedChoice, useChoice, useResult, type SwitchItem } from './switch-parts';
 
 /** Library › Rules and Library › Skills: one global switch per row, filter, and a drawer with the state per repo. */
@@ -161,7 +163,7 @@ export function RulesList({ data }: { data: SwitchData }) {
       {items.length > 0 && !items.some(({ item }) => matches(item, filter, query)) ? (
         <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p>
       ) : null}
-      {detail ? <Drawer entry={detail.rule} item={detail.item} onClose={() => setOpen(null)} /> : null}
+      {detail ? <SwitchDetailSheet open entry={detail.rule} item={detail.item} onClose={() => setOpen(null)} /> : null}
     </div>
   );
 }
@@ -195,13 +197,12 @@ function Toolbar({ filter, setFilter, query, setQuery }: { filter: Filter; setFi
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      <div className="seg ml-2" role="group">
-        {options.map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        className="ml-2"
+        value={filter}
+        onValueChange={(next) => setFilter(next as Filter)}
+        options={options.map(([key, label]) => ({ value: key, label }))}
+      />
     </div>
   );
 }
@@ -368,7 +369,7 @@ export function SkillsList({ data }: { data: SwitchData }) {
       </div>
       {speckit.length > 0 && shownKit.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
       <p className="mt-3 text-xs text-muted-foreground">{v('ls_sk_switch_hint')}</p>
-      {detail ? <Drawer entry={detail.skill} item={detail.item} onClose={() => setOpen(null)} /> : null}
+      {detail ? <SwitchDetailSheet open entry={detail.skill} item={detail.item} onClose={() => setOpen(null)} /> : null}
     </div>
   );
 }
@@ -446,76 +447,78 @@ function SkillRow({ skill, item, selected, onOpen }: { skill: SwitchSkill; item:
   );
 }
 
-function Drawer({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; item: SwitchItem; onClose: () => void }) {
+function SwitchDetailSheet({ entry, item, open, onClose }: { entry: SwitchRule | SwitchSkill; item: SwitchItem; open: boolean; onClose: () => void }) {
   const v = useV();
   const global = useChoice(item, null);
   const globalResult = useResult(item, null);
   const detailHref = item.kind === 'rule' ? `/library/rules/${encodeURIComponent(item.id)}` : `/library/skills/${encodeURIComponent(item.id)}`;
   return (
-    <aside className="fixed top-13 right-0 bottom-0 z-30 w-96 overflow-y-auto border-l bg-background px-6 py-6 shadow-lg" aria-label={item.title}>
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h2 className="text-[15px] font-semibold">{item.title}</h2>
-          <p className="mono text-xs text-muted-foreground">{item.id}</p>
-        </div>
-        <Button type="button" variant="ghost" className="px-2" aria-label={v('dr_close')} onClick={onClose}>
-          <Icon n="x" />
-        </Button>
-      </div>
-      <dl className="mt-4 grid grid-cols-[7rem_1fr] gap-y-2 text-[13px]">
-        <dt className="text-muted-foreground">{v('dr_default')}</dt>
-        <dd>
-          {item.defaultOn ? v('sw_on') : v('sw_off')}
-          {item.locked ? ` · ${v('dr_locked_suffix')}` : ''}
-        </dd>
-        <dt className="text-muted-foreground">{v('dr_global')}</dt>
-        <dd>
-          {item.projectWorkspace ? (
-            '—'
-          ) : item.locked ? (
-            v('dr_on_locked')
-          ) : global === 'inherit' ? (
-            v('dr_follows_default')
-          ) : (
+    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+      <SheetContent side="right" showCloseButton={false} className="top-13 w-96 overflow-y-auto px-6 py-6 sm:max-w-96" aria-label={item.title}>
+        <SheetHeader className="flex-row items-start justify-between gap-2 space-y-0 p-0">
+          <div className="text-left">
+            <SheetTitle className="text-[15px] font-semibold">{item.title}</SheetTitle>
+            <SheetDescription className="mono text-xs">{item.id}</SheetDescription>
+          </div>
+          <Button type="button" variant="ghost" className="px-2" aria-label={v('dr_close')} onClick={onClose}>
+            <Icon n="x" />
+          </Button>
+        </SheetHeader>
+        <dl className="mt-4 grid grid-cols-[7rem_1fr] gap-y-2 text-[13px]">
+          <dt className="text-muted-foreground">{v('dr_default')}</dt>
+          <dd>
+            {item.defaultOn ? v('sw_on') : v('sw_off')}
+            {item.locked ? ` · ${v('dr_locked_suffix')}` : ''}
+          </dd>
+          <dt className="text-muted-foreground">{v('dr_global')}</dt>
+          <dd>
+            {item.projectWorkspace ? (
+              '—'
+            ) : item.locked ? (
+              v('dr_on_locked')
+            ) : global === 'inherit' ? (
+              v('dr_follows_default')
+            ) : (
+              <>
+                {globalResult.on ? v('sw_on') : v('sw_off')} <Tag>{v('sw_changed')}</Tag>
+              </>
+            )}
+          </dd>
+          {'activation' in entry ? (
             <>
-              {globalResult.on ? v('sw_on') : v('sw_off')} <Tag>{v('sw_changed')}</Tag>
+              <dt className="text-muted-foreground">{v('dr_applies')}</dt>
+              <dd>
+                {entry.activation}
+                {entry.globs.length ? <span className="mono text-xs"> · {entry.globs.join(', ')}</span> : null}
+              </dd>
             </>
-          )}
-        </dd>
-        {'activation' in entry ? (
-          <>
-            <dt className="text-muted-foreground">{v('dr_applies')}</dt>
-            <dd>
-              {entry.activation}
-              {entry.globs.length ? <span className="mono text-xs"> · {entry.globs.join(', ')}</span> : null}
-            </dd>
-          </>
-        ) : null}
-        <dt className="text-muted-foreground">{v('dr_source')}</dt>
-        <dd className="mono text-xs break-all">{item.sourcePath}</dd>
-      </dl>
-      {item.projectWorkspace ? <p className="mt-4 text-[13px] text-muted-foreground">{v('dr_project_note', { ws: item.projectWorkspace })}</p> : null}
-      {item.speckit ? <SpeckitDetail item={item} /> : null}
-      <h3 className="lbl mt-6">{v('dr_per_repo')}</h3>
-      {item.workspaces.length === 0 ? (
-        <p className="mt-2 text-[13px] text-muted-foreground">{v('sw_no_workspaces')}</p>
-      ) : (
-        <ul className="mt-2 divide-y rounded-md border">
-          {item.workspaces.map((w) => (
-            <RepoLine key={w.id} item={item} workspaceId={w.id} />
-          ))}
-        </ul>
-      )}
-      <div className="mt-6 flex gap-2">
-        <Button variant="secondary" render={<Link href={detailHref} />} nativeButton={false}>
-          {v('dr_full_page')}
-        </Button>
-        <Button type="button" variant="ghost" onClick={() => void navigator.clipboard?.writeText(item.sourcePath)}>
-          <Icon n="copy" />
-          {v('dr_copy_path')}
-        </Button>
-      </div>
-    </aside>
+          ) : null}
+          <dt className="text-muted-foreground">{v('dr_source')}</dt>
+          <dd className="mono text-xs break-all">{item.sourcePath}</dd>
+        </dl>
+        {item.projectWorkspace ? <p className="mt-4 text-[13px] text-muted-foreground">{v('dr_project_note', { ws: item.projectWorkspace })}</p> : null}
+        {item.speckit ? <SpeckitDetail item={item} /> : null}
+        <h3 className="lbl mt-6">{v('dr_per_repo')}</h3>
+        {item.workspaces.length === 0 ? (
+          <p className="mt-2 text-[13px] text-muted-foreground">{v('sw_no_workspaces')}</p>
+        ) : (
+          <ul className="mt-2 divide-y rounded-md border">
+            {item.workspaces.map((w) => (
+              <RepoLine key={w.id} item={item} workspaceId={w.id} />
+            ))}
+          </ul>
+        )}
+        <div className="mt-6 flex gap-2">
+          <Button variant="secondary" render={<Link href={detailHref} />} nativeButton={false}>
+            {v('dr_full_page')}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => void navigator.clipboard?.writeText(item.sourcePath)}>
+            <Icon n="copy" />
+            {v('dr_copy_path')}
+          </Button>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 

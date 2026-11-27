@@ -27,6 +27,8 @@ import { HandoffCardView } from './handoff-card';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, deliveryLabel, modeLabel } from './common';
 import { RulesChip, ToolCell } from './sessions-common';
 import { DecidedBy, ResultChip, LockIcon, storedChoice, useChoice, useResult, type SwitchItem } from '@/components/pages/registry/switch-parts';
+import { Segmented } from '@/components/acc/segmented';
+import { Progress } from '@acc/ui/components/progress';
 import { REPO_TABS, type RepoTab } from './repo-tabs';
 
 export interface RepoPageData {
@@ -195,13 +197,7 @@ function RulesTab({ data }: { data: RepoPageData }) {
               : v('ws_sk_not_set_up', { path: data.repo.path })}
           </p>
         </div>
-        <div className="seg" role="group">
-          {options.map(([key, label]) => (
-            <button key={key} type="button" aria-pressed={show === key} onClick={() => setShow(key)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented value={show} onValueChange={(next) => setShow(next as Show)} options={options.map(([key, label]) => ({ value: key, label }))} />
       </div>
       <div className="card mt-4 overflow-hidden">
         {rows.length === 0 ? (
@@ -265,18 +261,12 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
             {v('sw_locked')}
           </span>
         ) : (
-          <div className="seg" role="group" aria-label={item.id}>
-            {(['inherit', 'on', 'off'] as const).map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                aria-pressed={own === choice}
-                onClick={() => stage({ kind: item.kind, id: item.id, workspaceId: repoId, state: choice }, stored)}
-              >
-                {label[choice]}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            aria-label={item.id}
+            value={own}
+            onValueChange={(next) => stage({ kind: item.kind, id: item.id, workspaceId: repoId, state: next as Choice }, stored)}
+            options={(['inherit', 'on', 'off'] as const).map((choice) => ({ value: choice, label: label[choice] }))}
+          />
         )}
       </TableCell>
       <TableCell>
@@ -456,9 +446,7 @@ function SpeckitTab({ data }: { data: RepoPageData }) {
           <div key={f.id} className="flex items-center gap-4 px-4 py-3">
             <span className="mono flex-1 truncate text-[13px]">{f.id}</span>
             <Tag>{f.stage}</Tag>
-            <div className="h-1.5 w-40 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
-            </div>
+            <Progress value={pct} className="w-40 gap-0 [&_[data-slot=progress-track]]:h-1.5" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} />
             <span className="w-14 text-right text-xs text-muted-foreground">{f.tasksTotal ? `${f.tasksDone}/${f.tasksTotal}` : '—'}</span>
             <Link
               className="text-xs text-primary hover:underline"

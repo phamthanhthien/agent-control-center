@@ -11,6 +11,7 @@ import { SoonButton } from '@/components/acc/soon-button';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
 import { Tip } from '@/components/acc/tip';
+import { Segmented } from '@/components/acc/segmented';
 import { HINTS } from '@/lib/dict/integrations';
 import type { McpData } from '@/lib/data/integrations';
 
@@ -203,13 +204,12 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
                 </h2>
                 <HintLine t={HINTS['mh.hk']} />
               </div>
-              <div className="seg" role="tablist">
-                {TABS.map((label, index) => (
-                  <button key={label} type="button" role="tab" aria-selected={tab === index} onClick={() => setTab(index)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                role="tablist"
+                value={String(tab)}
+                onValueChange={(next) => setTab(Number(next))}
+                options={TABS.map((label, index) => ({ value: String(index), label }))}
+              />
             </div>
             <Table>
               <TableHeader>

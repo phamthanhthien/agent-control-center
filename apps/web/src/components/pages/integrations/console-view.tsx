@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { FormSelect } from '@/components/acc/form-select';
-import { Button } from '@acc/ui/components/button';
+import { Segmented } from '@/components/acc/segmented';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Icon } from '@/components/acc/icon';
@@ -16,40 +16,19 @@ const AGENTS = ['Cursor', 'Kiro', 'Claude Code', 'Codex'];
 const AGENT_ID: Record<string, string> = { Cursor: 'cursor', Kiro: 'kiro', 'Claude Code': 'claude-code', Codex: 'codex' };
 const MODES = ['ask', 'agent', 'plan'];
 
-function Seg({
-  label,
-  id,
-  items,
-  value,
-  onChange,
-  px,
-}: {
-  label: string;
-  id: string;
-  items: string[];
-  value: string;
-  onChange: (v: string) => void;
-  px?: boolean;
-}) {
+function Seg({ label, id, items, value, onChange }: { label: string; id: string; items: string[]; value: string; onChange: (v: string) => void }) {
   return (
     <div>
       <p className="lbl mb-1.5" id={id}>
         {label}
       </p>
-      <div className="seg flex" role="group" aria-labelledby={id}>
-        {items.map((item) => (
-          <Button
-            key={item}
-            type="button"
-            variant="secondary"
-            className={`flex-1 justify-center ${px ? 'px-2' : ''}`.trim()}
-            aria-pressed={value === item}
-            onClick={() => onChange(item)}
-          >
-            {item}
-          </Button>
-        ))}
-      </div>
+      <Segmented
+        value={value}
+        onValueChange={onChange}
+        options={items.map((item) => ({ value: item, label: item }))}
+        aria-labelledby={id}
+        className="flex w-full"
+      />
     </div>
   );
 }
@@ -105,7 +84,7 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                   options={data.repos.map((id) => ({ value: id, label: redactText(id) }))}
                 />
               </div>
-              <Seg label="Agent" id="l-agent" items={AGENTS} value={agent} onChange={setAgent} px />
+              <Seg label="Agent" id="l-agent" items={AGENTS} value={agent} onChange={setAgent} />
               <Seg label="Mode" id="l-mode" items={MODES} value={mode} onChange={setMode} />
             </div>
             <div className="mt-4">
