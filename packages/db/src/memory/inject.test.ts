@@ -125,6 +125,12 @@ describe('ranking', () => {
     expect(hits.map((hit) => hit.memory.id)).toContain(other.id);
   });
 
+  it('ranks a text that only names an <outside>/ path below one a reader can follow', () => {
+    const vague = add('`pnpm lint` failed; it passed after editing <outside>/eslint.config.mjs.');
+    const clear = add('`pnpm lint` failed; it passed after adding the import plugin once in eslint.config.mjs.');
+    expect(rankMemories(db, { query: 'pnpm lint failed eslint', workspace: 'eshop' }).map((hit) => hit.memory.id)).toEqual([clear.id, vague.id]);
+  });
+
   it('leaves out the code facts the profile already prints, unless asked', () => {
     add('Stack of eshop: react@18, next@14', { type: 'fact', method: 'auto-rule' });
     add('Prices come from the pricing service', { type: 'fact' });

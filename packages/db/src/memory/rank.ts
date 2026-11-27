@@ -9,7 +9,7 @@ import type { MemoryRow, MemoryStatus, MemoryType } from './types.js';
  * `acc memory search` and `resume_context`, so what an agent is handed and what it finds are the same list.
  *
  *   score = 0.35 search + 0.20 same repo + 0.15 entity match + 0.10 confidence + 0.10 strength + 0.05 type + 0.05 recency
- *   pinned first; pending x 0.7; archived, forgotten and superseded are never candidates.
+ *   pinned first; pending x 0.7; a text that only names `<outside>/` paths x 0.6; archived, forgotten and superseded are never candidates.
  *
  * `search` is BM25 (FTS5) relative to the best hit. `entity match` is a memory linked to a package, module or file the query
  * names (the graph of §7; the project profile is built from the same entities). There is no vector term until M5.
@@ -17,6 +17,12 @@ import type { MemoryRow, MemoryStatus, MemoryType } from './types.js';
 
 export const RANK_WEIGHTS = { search: 0.35, repo: 0.2, entity: 0.15, confidence: 0.1, strength: 0.1, type: 0.05, recency: 0.05 } as const;
 export const PENDING_FACTOR = 0.7;
+/**
+ * A memory that names a file only as `<outside>/x` (a path outside the repo it was read in) says little and may belong to
+ * another repo (docs: M2 report, quality notes), so it ranks below memories that name something a reader can find.
+ */
+export const OUTSIDE_PATH_FACTOR = 0.6;
+const OUTSIDE_PATH = /<outside>\//;
 const TYPE_WEIGHT: Record<MemoryType, number> = { decision: 1, convention: 1, fix: 0.9, lesson: 0.7, fact: 0.6 };
 const RECENCY_HALF_DAYS = 30;
 const FTS_CANDIDATES = 60;
@@ -106,7 +112,7 @@ export function scoreMemory(memory: MemoryRow, parts: { search: number; sameRepo
     RANK_WEIGHTS.strength * Math.min(1, memory.strength) +
     RANK_WEIGHTS.type * TYPE_WEIGHT[memory.type] +
     RANK_WEIGHTS.recency * recency(memory, parts.now);
-  return base * (memory.status === 'pending' ? PENDING_FACTOR : 1);
+  return base * (memory.status === 'pending' ? PENDING_FACTOR : 1) * (OUTSIDE_PATH.test(memory.text) ? OUTSIDE_PATH_FACTOR : 1);
 }
 
 export function rankMemories(db: AccDatabase, options: RankOptions): MemoryHit[] {
