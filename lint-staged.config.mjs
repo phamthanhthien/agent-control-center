@@ -54,8 +54,12 @@ function prettierCommand(filenames) {
   return `prettier --write ${filenames.map((filename) => quote(path.resolve(repoRoot, filename))).join(' ')}`;
 }
 
+// Design mockups and throwaway agent task scripts are not part of the linted codebase.
 function skipDesign(filenames) {
-  return filenames.filter((filename) => !filename.split(path.sep).join('/').includes('docs/design/'));
+  return filenames.filter((filename) => {
+    const normalized = filename.split(path.sep).join('/');
+    return !normalized.includes('docs/design/') && !normalized.includes('.agents/tasks/');
+  });
 }
 
 export default {

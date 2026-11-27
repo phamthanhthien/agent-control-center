@@ -70,7 +70,8 @@ Dùng dữ liệu ACC đã có (agent_sessions, agent_events: prompt, tool call,
    - Việc không thuộc phiên nào (mâu thuẫn, hồ sơ project) dùng tool của phiên gần nhất trong repo đó.
    - Đầu vào: bản nén của phần phiên mới (prompt của anh, tóm tắt tool call, lệnh lỗi/pass, file đổi), đã che secret, ≤ 8 KB.
    - Đầu ra: JSON `[{text, type, scope_hint, entities[], evidence_turns[], confidence}]`, tối đa 8 mục mỗi lần. ACC kiểm tra schema; sai thì bỏ, ghi lỗi vào `memory_extract_runs`.
-   - Giới hạn: tối đa 1 lần chạy LLM đồng thời, mặc định ≤ 20 lần/ngày **mỗi tool** (chỉnh được), vì mỗi lần (~3–4K token) tốn credit của tool đó.
+   - Lệnh gọi (đã kiểm chứng ở §15): Kiro `kiro-cli chat --no-interactive --trust-tools= --wrap never`, Cursor `cursor-agent -p --mode ask --trust`, chạy ở thư mục rỗng ngoài repo; `confidence` do LLM trả bị ACC chặn ở 0.7.
+- Giới hạn: tối đa 1 lần chạy LLM đồng thời, mặc định ≤ 20 lần/ngày **mỗi tool** (chỉnh được), vì mỗi lần (~3–4K token) tốn credit của tool đó.
 
 ### 4.4 Gộp trùng và mâu thuẫn
 - Mục mới được so với mục cũ cùng loại bằng FTS (BM25) + thực thể chung. Giống (cùng ý) → **gộp**: thêm nguồn, `count + 1`, tăng `strength`, không tạo mục mới.
@@ -126,7 +127,7 @@ Truy vấn đầu phiên = repo + nhánh + mục tiêu và file trong handoff + 
 MCP `memory_search(query, repo?, type?, limit?)` trả các mục kèm id, loại, độ tin, nguồn. Rule always-on `session-handoff` thêm một dòng: "Khi gặp lỗi, sắp quyết định kiến trúc, hoặc làm ở vùng code lạ, gọi `memory_search` trước; khi chốt quyết định hoặc sửa xong lỗi khó, gọi `memory_save`."
 
 ### 6.5 Tìm kiếm ngữ nghĩa (vector, local)
-- Embedding chạy trên máy bằng model nhỏ (`bge-small` hoặc `all-MiniLM`, ~25–100 MB, tải một lần vào `~/.acc/models/`), lưu bằng `sqlite-vec`. Không tốn credit, không gửi dữ liệu ra ngoài.
+- Embedding chạy trên máy bằng model nhỏ (mặc định `multilingual-e5-small` q8, ~135 MB, vì trí nhớ lẫn Việt/Anh; tuỳ chọn `all-MiniLM-L6-v2` ~24 MB chỉ tốt cho tiếng Anh; tải một lần vào `~/.acc/models/`, xem §15), lưu bằng `sqlite-vec`. Không tốn credit, không gửi dữ liệu ra ngoài.
 - Embed mỗi mục khi tạo/sửa (và thực thể), chạy nền, không chạy trong hook.
 - Bật mặc định. Không nạp được `sqlite-vec` hoặc model trên máy/OS nào thì tự quay về BM25 + đồ thị, ghi cảnh báo trên Settings, không lỗi.
 - Dùng cho: xếp hạng (§6.2), `memory_search`, lọc cặp gộp trùng/mâu thuẫn (§4.4), "mục liên quan".
@@ -205,7 +206,7 @@ MCP: `memory_search`, `memory_save`, `memory_forget` (chỉ mục do agent tạo
 
 ## 11. Kế hoạch (brief cho Kiro CLI, chạy nối tiếp, không push)
 
-- **M0 — Kiểm chứng (½ ngày):** `node:sqlite` của bản Node đang dùng có FTS5 không (nếu không: dùng bảng token + BM25 tự tính); `node:sqlite` có nạp được extension `sqlite-vec` và model embedding chạy được trên Node 26 ở macOS + Windows (CI) không; `kiro-cli chat --no-interactive` và `cursor-agent -p` trả JSON ổn định không, tốn bao lâu; Cursor `beforeSubmitPrompt` còn chỗ cho khối memory trong cùng `additional_context`. Ghi kết quả vào §12.
+- **M0 — Kiểm chứng (½ ngày):** `node:sqlite` của bản Node đang dùng có FTS5 không (nếu không: dùng bảng token + BM25 tự tính); `node:sqlite` có nạp được extension `sqlite-vec` và model embedding chạy được trên Node 26 ở macOS + Windows (CI) không; `kiro-cli chat --no-interactive` và `cursor-agent -p` trả JSON ổn định không, tốn bao lâu; Cursor `beforeSubmitPrompt` còn chỗ cho khối memory trong cùng `additional_context`. Kết quả: §15.
 - **M1 — Lưu trữ + quản lý:** bảng, migration, FTS, phiên bản, CLI `acc memory`, MCP `memory_search/save/forget`, import/export, trang `/memory` (danh sách, lọc, chi tiết, sửa, duyệt, ghim, quên), tab Memory ở trang repo.
 - **M2 — Rút trích:** tầng luật, tầng LLM, gộp trùng, mâu thuẫn, tự duyệt theo loại, hàng chờ, decay, archive, kích hoạt qua tick.
 - **M3 — Nạp:** xếp hạng, khối inject chung với handoff, log nạp, mục *Memory đã nạp* trên phiên, cập nhật rule `session-handoff`, `resume_context`.
@@ -245,3 +246,15 @@ Mỗi milestone: test (unit + integration với DB tạm), `pnpm build && pnpm l
 - Q11. Quên: ẩn ngay, purge sau 30 ngày, có xoá vĩnh viễn ngay.
 - Q12. Vector/RAG local (`sqlite-vec`) **làm trong v1** ở M5, bật mặc định, tự fallback BM25.
 - Q13. Một trang Memory chung có bộ lọc repo; trang repo có tab Memory hiện đúng những gì agent thấy ở repo đó.
+
+## 15. Kết quả M0 (27/11)
+
+Chi tiết, lệnh và số đo: `.agents/tasks/acc-memory-m0/report.md`. Đo trên macOS arm64, Node 26.13. **Windows chưa chạy thử** (chỉ đọc metadata gói).
+
+- **FTS5: có**, kèm `bm25()` và tokenizer `unicode61 remove_diacritics 2` (khớp `loi` với `lỗi`). `node:sqlite` **không có FTS5 ở Node 22.13 đến 22.15**, có từ **22.16**. CI dùng `.nvmrc` = 22 nên lấy 22.x mới nhất (có FTS5). Quyết định: nâng `engines` và README lên `>=22.16.0` (làm ở M1), thêm kiểm tra lúc chạy (`CREATE VIRTUAL TABLE temp.x USING fts5`), không làm bảng token + BM25 tự tính.
+- **sqlite-vec: dùng gói npm `sqlite-vec` 0.1.9.** Có sẵn binary: `sqlite-vec-darwin-arm64`, `-darwin-x64`, `-linux-x64`, `-linux-arm64`, `-windows-x64`. Nạp được bằng `new DatabaseSync(path, { allowExtension: true })` rồi `sqliteVec.load(db)`. KNN k=10 trên 1.000 vector 384 chiều: p50 0,09 ms, p95 0,13 ms.
+- **Model embedding: `multilingual-e5-small` q8** qua `@huggingface/transformers` (ONNX CPU), 135 MB trên đĩa, tải nguội 0,6 s (cache nóng), 3,5 ms mỗi lần embed, 384 chiều, tiền tố `query: ` / `passage: `. Thử 5 cặp Việt/Anh: e5 đúng 4/5, MiniLM và bge-small 3/5 (đều sai tiếng Việt). Cặp "lỗi hydration" ↔ "SSR mismatch" **không model nào đạt** (e5 xếp hạng 2, sát đáp án), nên không hứa vector tự bắc được cầu này; dựa thêm BM25 và thực thể. `all-MiniLM-L6-v2` (24 MB) là lựa chọn nhẹ chỉ cho tiếng Anh. Tải model qua mạng công ty có TLS inspection lỗi `SELF_SIGNED_CERT_IN_CHAIN`; cần `NODE_USE_SYSTEM_CA=1`, ACC phải báo lỗi trên Settings và rơi về BM25.
+- **Extractor CLI:** Kiro `kiro-cli chat --no-interactive --trust-tools= --wrap never "<prompt>"`: 4/4 lần ra JSON hợp lệ nguyên stdout, 15,5 đến 16,7 s, ~2 KB. Cursor `cursor-agent -p --mode ask --trust "<prompt>"`: 1/1 hợp lệ, 36 s. Không có lớp bọc hay markdown fence, nhưng vẫn parse khoan dung (bỏ ANSI, lấy từ `[` đầu đến `]` cuối, kiểm schema). Chạy ở thư mục rỗng ngoài repo. Cursor trả `confidence` 0,9, ACC phải chặn ở 0,7 (§5.2). Dùng `--trust-tools=` thay `--trust-all-tools` vì extractor không cần tool. Phát hiện CLI: `command -v` rồi `kiro-cli whoami` / `cursor-agent status` (in "Logged in"); mã thoát khi chưa đăng nhập chưa đo.
+- **Ngân sách nạp ~4 KB:** Kiro CLI `agentSpawn` đưa đủ 4.007 byte vào model (thử qua pty). Cursor IDE `beforeSubmitPrompt`: đọc workbench, `additional_context` là trường `string` protobuf, không thấy cắt ở phía client; chưa chạy thử 4 KB thật. Kiro IDE `SessionStart`: chưa chạy. **Giới hạn thật đang nằm trong code ACC:** `INJECT_MAX_BYTES = 2048` trong `packages/hooks-runtime/src/hot/handoff.ts` cắt cả đầu ra; M3 phải đổi thành khối 4 KB (handoff 2 KB + hồ sơ 0,5 KB + memory 1,5 KB, tính cả phần bọc JSON).
+- **Độ trễ hook** (`acc-hook.mjs`, 20 lần): kiro `agentSpawn` p50 51 ms / p95 114 ms; cursor `sessionStart` 47 / 54 ms; cursor `beforeSubmitPrompt` 44 / 101 ms; hook không inject 42 / 48 ms; `node -e 0` 33 / 42 ms. Inject handoff tốn thêm ~2 đến 9 ms. Để giữ "+≤ 150 ms" ở M3: **không embed và không tìm vector trong hook**; khối memory được tính sẵn nền (cùng đường với `acc handoff tick`), hook chỉ đọc.
+- **Chưa làm / để lại:** chạy Windows (nạp `vec0.dll`, ONNX, FTS5) trong CI ở M1/M5; thử chèn 4 KB thật ở Cursor IDE và Kiro IDE; bộ kiểm tra truy hồi 30 đến 50 cặp Việt/Anh từ memory thật trước khi chốt model.
