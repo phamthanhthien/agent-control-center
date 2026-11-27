@@ -5,7 +5,7 @@
   "description": "Agent Control Center (ACC) — rules-as-code monorepo scaffold",
   "packageManager": "pnpm@10.33.4",
   "engines": {
-    "node": ">=22.13.0",
+    "node": ">=22.16.0",
     "pnpm": ">=10"
   },
   "scripts": {

@@ -562,7 +562,7 @@ export function doctor(start: string): string[] {
   const lines: string[] = [];
   const major = Number(process.versions.node.split('.')[0]);
   const minor = Number(process.versions.node.split('.')[1]);
-  lines.push(major > 22 || (major === 22 && minor >= 13) ? `ok node ${process.versions.node}` : `fail node ${process.versions.node} needs >=22.13`);
+  lines.push(major > 22 || (major === 22 && minor >= 16) ? `ok node ${process.versions.node}` : `fail node ${process.versions.node} needs >=22.16`);
   try {
     const root = findAccRoot(start);
     const config = loadConfig(path.join(root, 'acc.config.yaml'));

@@ -4,7 +4,7 @@ Agent Control Center (ACC) keeps rules, skills, prompts, and MCP config in `regi
 
 ## Requirements
 
-- Node.js 22.13 or newer (`.nvmrc`; `node:sqlite` needs 22.13+)
+- Node.js 22.16 or newer (`.nvmrc`; `node:sqlite` needs 22.13+, and the memory index needs its FTS5 build, which starts at 22.16)
 - pnpm 10 (`packageManager` is `pnpm@10.33.4`)
 
 ## Quickstart

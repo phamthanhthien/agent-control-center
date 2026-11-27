@@ -20,7 +20,7 @@
 - `registry/` nặng khoảng 76 KB.
 - Shim hook đã là một file độc lập (`bundleHook()` trong `packages/hooks-runtime/src/bundle.ts`), đọc nguồn từ `src/hot` lúc chạy.
 - Dashboard là Next.js 16.4.6 (`cacheComponents`, `partialPrefetching`); `catalog.ts` và `dashboard.ts` gọi `findAccRoot(process.cwd())`.
-- Cần Node >= 22.13 (`node:sqlite`).
+- Cần Node >= 22.16 (`node:sqlite` có FTS5).
 
 ## Các bước
 
@@ -28,7 +28,7 @@
 2. **Tìm registry không phụ thuộc `process.cwd()`.** Thứ tự: cờ `--registry` hoặc `ACC_REGISTRY`, `accPath` trong `machine.yaml`, thư mục registry đóng gói cùng package, rồi mới tìm ngược từ cwd. Áp dụng cho CLI (`engine.ts`, `hooks.ts`, `sessions.ts`) và web (`catalog.ts`, `dashboard.ts`, `actions.ts`).
 3. **Tách `acc.config.yaml`.** Phần chung (targets, profiles, speckit, defaults) đóng gói cùng registry. Phần `workspaces` chuyển sang `~/.acc/machine.yaml` hoặc DB; `acc sync <repo>` đã tự đăng ký repo.
 4. **Bundle CLI thành một file.** Gộp các package `@acc/*` bằng `tsup` hoặc `esbuild`; `drizzle-orm` và `yaml` giữ làm dependency. Đóng gói kèm migration, template, nguồn `src/hot` của shim (hoặc nhúng thành chuỗi), và thư mục `registry/`.
-5. **Chuẩn hoá `package.json`.** Bỏ `private`, `name: @phamthanhthien/acc`, `bin`, `files`, `engines.node >= 22.13`, `publishConfig.registry: https://npm.pkg.github.com`. Kiểm tra phiên bản Node ở đầu `bin`, báo lỗi rõ ràng.
+5. **Chuẩn hoá `package.json`.** Bỏ `private`, `name: @phamthanhthien/acc`, `bin`, `files`, `engines.node >= 22.16`, `publishConfig.registry: https://npm.pkg.github.com`. Kiểm tra phiên bản Node ở đầu `bin`, báo lỗi rõ ràng.
 6. **Dashboard.** Thêm `acc dashboard [--port 3000]`: chạy server standalone, bind `127.0.0.1`, mở trình duyệt. Đóng gói theo kết quả bước 1.
 7. **Kiểm tra bản đóng gói.** `npm pack`, cài vào thư mục sạch, chạy `init`, `sync`, `hooks install`, `sessions`, `dashboard`. Thêm vào CI (macOS, Windows), có test đường dẫn chứa dấu cách. Có chế độ ghi đè registry (`--registry <đường-dẫn>`) để vẫn sửa registry trực tiếp khi phát triển.
 8. **Phát hành.** Dùng `acc release` để tăng version; job publish khi có tag, token trong secret của CI.
