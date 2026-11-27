@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Tag } from '@acc/ui/components/tag';
+import { FormSelect } from '@/components/acc/form-select';
 import type { GraphMap, GraphNode } from '@acc/db';
 import { GraphLegend, GraphView, type GraphKindStyle, type GraphLinkStyle, type GraphViewLink, type GraphViewNode } from '@/components/acc/graph-view';
 import { Icon } from '@/components/acc/icon';
@@ -221,14 +222,14 @@ export function GraphPanel({
                 <label className="sr-only" htmlFor="g-repo">
                   {t('repo')}
                 </label>
-                <select id="g-repo" className="inp" value={repo} onChange={(e) => setRepo(e.target.value)}>
-                  <option value="">{t('anyRepo')}</option>
-                  {repos.map((id) => (
-                    <option key={id} value={id}>
-                      {redact ? 'repo-•••' : id}
-                    </option>
-                  ))}
-                </select>
+                <FormSelect
+                  id="g-repo"
+                  value={repo}
+                  allowEmpty
+                  emptyLabel={t('anyRepo')}
+                  onValueChange={setRepo}
+                  options={repos.map((id) => ({ value: id, label: redact ? 'repo-•••' : id }))}
+                />
               </>
             ) : null}
             <span className="lbl ml-2">{t('show')}</span>

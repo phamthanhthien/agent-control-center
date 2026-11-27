@@ -2,6 +2,7 @@
 
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/acc/data-table';
 import type { UnassignedFolder } from '@acc/db';
 import { Icon } from '@/components/acc/icon';
 import { Ago } from '@/components/pages/monitor/common';
@@ -57,20 +58,20 @@ export function UnassignedPanel({ folders, nowMs }: { folders: UnassignedFolder[
         <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{t('none')}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="th">{t('folder')}</th>
-                <th className="th text-right">{t('sessions')}</th>
-                <th className="th text-right">{t('readable')}</th>
-                <th className="th">{t('last')}</th>
-                <th className="th" />
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('folder')}</TableHead>
+                <TableHead className="text-right">{t('sessions')}</TableHead>
+                <TableHead className="text-right">{t('readable')}</TableHead>
+                <TableHead>{t('last')}</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {folders.map((item) => (
-                <tr key={item.folder ?? '(none)'}>
-                  <td className="td h-auto py-2">
+                <TableRow key={item.folder ?? '(none)'}>
+                  <TableCell className="h-auto py-2">
                     {item.folder ? (
                       <>
                         <span className="mono text-xs break-all">{mask(item.folder)}</span>
@@ -84,13 +85,13 @@ export function UnassignedPanel({ folders, nowMs }: { folders: UnassignedFolder[
                     ) : (
                       <span className="text-xs text-muted-foreground">{t('noFolder')}</span>
                     )}
-                  </td>
-                  <td className="td mono text-right text-xs">{item.sessions}</td>
-                  <td className="td mono text-right text-xs">{item.extractable}</td>
-                  <td className="td whitespace-nowrap text-muted-foreground">
+                  </TableCell>
+                  <TableCell className="mono text-right text-xs">{item.sessions}</TableCell>
+                  <TableCell className="mono text-right text-xs">{item.extractable}</TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
                     <Ago iso={item.lastAt} nowMs={nowMs} />
-                  </td>
-                  <td className="td text-right">
+                  </TableCell>
+                  <TableCell className="text-right">
                     {item.folder && item.exists ? (
                       <Button
                         type="button"
@@ -107,11 +108,11 @@ export function UnassignedPanel({ folders, nowMs }: { folders: UnassignedFolder[
                         {t('register')}
                       </Button>
                     ) : null}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
       {runner.message ? (

@@ -77,12 +77,14 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
   };
   return (
     <Collapsible id="health" className="card" open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger className="flex w-full cursor-pointer list-none items-center gap-2 px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-        <Icon n="chev" className={cn('size-4 transition-transform', open && 'rotate-90')} />
-        <L t={S['s.hh.t']!} as="h2" className="text-[15px] font-semibold" />
+      <div className="flex items-center gap-2 px-4 py-3">
+        <CollapsibleTrigger className="flex cursor-pointer list-none items-center gap-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+          <Icon n="chev" className={cn('size-4 transition-transform', open && 'rotate-90')} />
+          <L t={S['s.hh.t']!} as="h2" className="text-[15px] font-semibold" />
+        </CollapsibleTrigger>
         <Tip k="hook_health" />
         <span className="mono ml-auto text-xs text-muted-foreground">acc hooks status</span>
-      </CollapsibleTrigger>
+      </div>
       <CollapsibleContent className="border-t">
         <Table>
           <TableHeader>
