@@ -598,11 +598,6 @@ details > summary::-webkit-details-marker {
   }
 }
 
-/* Command palette dialog chrome (batch 9 may retire) */
-dialog.acc-pal {
-  margin-top: 12vh;
-}
-
 /* Density preference (Settings → Appearance) */
 html[data-density='compact'] .td {
   height: 2rem;
