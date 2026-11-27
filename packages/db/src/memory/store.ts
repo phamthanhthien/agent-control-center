@@ -772,7 +772,10 @@ export interface RecallInput {
   score?: number | null;
 }
 
-/** Log that memories were handed to a session and refresh their `last_used_at` (it drives fading, spec §5.3). */
+/**
+ * Log that memories were handed to a session and refresh their `last_used_at` (it drives fading, spec §5.3). A pending memory
+ * that two different sessions were handed and used becomes active (the M2 auto-approve path, spec §5.1).
+ */
 export function recordRecalls(db: AccDatabase, recalls: RecallInput[], now: number = Date.now()): void {
   if (recalls.length === 0) return;
   const at = new Date(now).toISOString();
@@ -783,7 +786,31 @@ export function recordRecalls(db: AccDatabase, recalls: RecallInput[], now: numb
       insert.run(recall.memoryId, recall.sessionId ?? null, recall.path, recall.rank ?? null, recall.score ?? null, at);
       touch.run(at, recall.memoryId);
     }
+    for (const id of new Set(recalls.filter((recall) => recall.sessionId).map((recall) => recall.memoryId))) confirmRecalled(db, id, at);
   });
+}
+
+/** Sessions that were handed this memory and went on to work (two turns or more), or asked for it themselves. */
+export function recalledSessions(db: AccDatabase, memoryId: string): number {
+  return (
+    db.$sqlite
+      .prepare(
+        `SELECT COUNT(DISTINCT r.session_id) AS n FROM memory_recalls r JOIN agent_sessions s ON s.id = r.session_id
+          WHERE r.memory_id = ? AND r.session_id IS NOT NULL AND (r.path IN ('mcp-search', 'resume_context') OR s.turns >= 2)`
+      )
+      .get(memoryId) as { n: number }
+  ).n;
+}
+
+function confirmRecalled(db: AccDatabase, id: string, at: string): void {
+  const memory = getMemory(db, id);
+  if (!memory || memory.status !== 'pending' || memory.conflict) return;
+  if (recalledSessions(db, id) < 2) return;
+  db.$sqlite
+    .prepare("UPDATE memories SET status = 'active', confidence = MIN(0.95, confidence + 0.1), version = version + 1, updated_at = ? WHERE id = ?")
+    .run(at, id);
+  writeVersion(db, mustGet(db, id), 'rule', 'recalled and used in two sessions', at);
+  reindexMemory(db, id);
 }
 
 export function listRecalls(db: AccDatabase, memoryId: string, limit = 50): MemoryRecallRow[] {

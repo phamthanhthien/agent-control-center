@@ -1,5 +1,6 @@
 import type { AccDatabase } from '../client.js';
 import { ftsQuery } from './text.js';
+import { rankMemories, type MemoryHit } from './rank.js';
 import { getMemory, listRecalls, listSources, listVersions, memoryEntities, resolveMemoryId, toMemory } from './store.js';
 import type {
   MemoryEntityRow,
@@ -199,57 +200,12 @@ export interface SearchOptions {
   limit?: number;
 }
 
-export interface MemoryHit {
-  memory: MemoryRow;
-  /** 0 to about 1.75: BM25 relative to the best hit, times the same-repo boost and the pending discount, plus 0.5 when pinned. */
-  score: number;
-  rank: number;
-}
-
-const SAME_REPO_BOOST = 1.25;
-const PENDING_FACTOR = 0.7;
-const PINNED_BONUS = 0.5;
-
 /**
- * Full-text search (FTS5 BM25 over the folded text and the linked entity names). Same-repo memories are boosted and
- * pending ones discounted (spec §6.2, without the vector term that arrives in M5). Forgotten memories are not indexed.
+ * Full-text search ranked like the session-start block (see `rank.ts`): BM25 first, then same repo, entity match, confidence,
+ * strength, type and recency; pending memories discounted and flagged `unconfirmed`. Forgotten memories are not indexed.
  */
 export function searchMemories(db: AccDatabase, options: SearchOptions): MemoryHit[] {
-  const match = ftsQuery(options.query);
-  if (!match) return [];
-  const statuses = options.status?.length ? options.status : DEFAULT_STATUSES;
-  const clauses = [`m.status IN (${statuses.map(() => '?').join(', ')})`];
-  const params: (string | number)[] = [...statuses];
-  if (options.workspace) {
-    clauses.push("(m.scope = 'global' OR m.origin_workspace = ?)");
-    params.push(options.workspace);
-  }
-  if (options.type) {
-    clauses.push('m.type = ?');
-    params.push(options.type);
-  }
-  const rows = db.$sqlite
-    .prepare(
-      `SELECT m.*, bm25(memory_fts, 1.0, 0.5) AS bm FROM memory_fts JOIN memories m ON m.rowid = memory_fts.rowid
-        WHERE memory_fts MATCH ? AND ${clauses.join(' AND ')} ORDER BY bm LIMIT 50`
-    )
-    .all(match, ...params) as unknown as (Parameters<typeof toMemory>[0] & { bm: number })[];
-  if (rows.length === 0) return [];
-  // bm25() is negative and smaller is better; make it positive and relative to the best hit of this query.
-  const best = Math.max(...rows.map((row) => -row.bm), Number.EPSILON);
-  const scored = rows.map((row) => {
-    const memory = toMemory(row);
-    const relevance = Math.max(0, -row.bm) / best;
-    const score =
-      relevance *
-        (options.workspace && memory.originWorkspace === options.workspace ? SAME_REPO_BOOST : 1) *
-        (memory.status === 'pending' ? PENDING_FACTOR : 1) +
-      (memory.pinned ? PINNED_BONUS : 0);
-    return { memory, score };
-  });
-  scored.sort((a, b) => b.score - a.score || b.memory.updatedAt.localeCompare(a.memory.updatedAt));
-  const limit = Math.max(1, Math.min(options.limit ?? 8, 50));
-  return scored.slice(0, limit).map((hit, index) => ({ ...hit, score: Math.round(hit.score * 1000) / 1000, rank: index + 1 }));
+  return rankMemories(db, { query: options.query, workspace: options.workspace, type: options.type, status: options.status, limit: options.limit });
 }
 
 /* ------------------------------------------------------------------ detail */
