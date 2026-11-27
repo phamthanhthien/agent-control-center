@@ -66,7 +66,7 @@ export function Shell({
               <Sidebar driftCount={driftCount} />
             </aside>
             <div className="flex min-w-0 flex-1 flex-col">
-              <header id="top" className="flex h-13 shrink-0 items-center gap-3 border-b px-6">
+              <header id="top" className="flex h-13 shrink-0 items-center gap-4 border-b px-6">
                 <Suspense fallback={<nav aria-label="Breadcrumb" className="min-w-0 shrink-0" />}>
                   <Crumbs />
                 </Suspense>

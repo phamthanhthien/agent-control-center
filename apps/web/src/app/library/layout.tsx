@@ -10,7 +10,7 @@ export default function LibraryLayout({ children }: { children: React.ReactNode 
       <Suspense fallback={<Subnav title="lib_title" base="/library" groups={LIBRARY_NAV} />}>
         <LibrarySubnav />
       </Suspense>
-      <div className="min-w-0 flex-1 px-8 pt-6 pb-28">{children}</div>
+      <div className="min-w-0 flex-1 px-9 pt-6 pb-28">{children}</div>
     </div>
   );
 }
