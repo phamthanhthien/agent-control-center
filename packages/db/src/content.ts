@@ -404,7 +404,7 @@ export function readSessionContent(
     let lines = members.get(key);
     if (!lines) {
       try {
-        const abs = path.join(contentRoot(accHome), ...row.file.split('/'));
+        const abs = path.join(contentRoot(accHome), ...row.file.split(/[\\/]/));
         const fd = openSync(abs, 'r');
         const buffer = Buffer.alloc(row.length);
         try {
@@ -450,7 +450,7 @@ export function contentSummary(db: AccDatabase, accHome: string, workspaceId?: s
   let bytes = 0;
   for (const file of files) {
     try {
-      bytes += statSync(path.join(contentRoot(accHome), ...file.file.split('/'))).size;
+      bytes += statSync(path.join(contentRoot(accHome), ...file.file.split(/[\\/]/))).size;
     } catch {
       // Already deleted.
     }
@@ -502,7 +502,7 @@ export function purgeContent(db: AccDatabase, accHome: string, options: PurgeOpt
   const sessions = new Set<string>();
   const remove = sqlite.prepare('DELETE FROM agent_content WHERE session_id = ?');
   for (const row of rows) {
-    const dir = path.dirname(path.join(contentRoot(accHome), ...row.file.split('/')));
+    const dir = path.dirname(path.join(contentRoot(accHome), ...row.file.split(/[\\/]/)));
     rmSync(dir, { recursive: true, force: true });
     result.records += Number(row.n);
     if (!sessions.has(row.session)) {
