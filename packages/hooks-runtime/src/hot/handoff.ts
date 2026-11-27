@@ -1,4 +1,5 @@
-import { readFileSync, statSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -11,8 +12,16 @@ import path from 'node:path';
 export const INJECT_MAX_BYTES = 2048;
 /** A handoff older than this is not injected. */
 export const INJECT_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
-/** First line of an inject file: `# acc-handoff updated=<ISO>`. The hook checks the age from it and does not print it. */
-export const INJECT_HEADER = /^# acc-handoff updated=(\S+)\n/;
+/** First line of an inject file: `# acc-handoff updated=<ISO> status=<status> last=<ISO>`. The hook reads the age and status from it and does not print it. */
+export const INJECT_HEADER = /^# acc-handoff updated=(\S+)(?: status=(\S+))?(?: last=(\S+))?\n/;
+/** A turn that started and has been quiet this long was cut off. The same rule as the database side. */
+export const INTERRUPT_AFTER_MS = 10 * 60_000;
+/** A tick that wrote its lock longer ago than this is taken for dead. */
+export const TICK_STALE_MS = 120_000;
+export const TICK_EVENTS: Record<string, readonly string[]> = {
+  kiro: ['stop', 'Stop', 'SessionEnd', 'agentSpawn', 'SessionStart'],
+  cursor: ['stop', 'sessionEnd', 'sessionStart'],
+};
 
 /** File name for a branch. The same rule is used when `acc` writes the mirror. */
 export function branchSlug(branch: string): string {
@@ -29,24 +38,44 @@ function foldRoot(value: string): string {
   return process.platform === 'win32' || process.platform === 'darwin' ? posix.toLowerCase() : posix;
 }
 
-interface InjectRoot {
+interface HandoffRoot {
   root: string;
   id: string;
+  inject: boolean;
 }
 
-function readInjectRoots(home: string): InjectRoot[] {
+interface HandoffConfig {
+  roots: HandoffRoot[];
+  /** Path of acc's CLI entry (`acc.js`); the hook runs it with its own node. Written by acc. */
+  tick: string | null;
+}
+
+/** `handoff.json`: the repos with handoff on (and whether they inject), and the command that refreshes handoffs. Missing or broken means off. */
+function readConfig(home: string): HandoffConfig {
   try {
-    const parsed = JSON.parse(readFileSync(path.join(home, 'handoff.json'), 'utf8')) as { roots?: unknown };
-    if (!Array.isArray(parsed.roots)) return [];
-    const out: InjectRoot[] = [];
-    for (const item of parsed.roots) {
-      const entry = item as { root?: unknown; id?: unknown; inject?: unknown };
-      if (typeof entry.root === 'string' && typeof entry.id === 'string' && entry.inject === true) out.push({ root: entry.root, id: entry.id });
+    const parsed = JSON.parse(readFileSync(path.join(home, 'handoff.json'), 'utf8')) as { roots?: unknown; tick?: unknown };
+    const roots: HandoffRoot[] = [];
+    if (Array.isArray(parsed.roots)) {
+      for (const item of parsed.roots) {
+        const entry = item as { root?: unknown; id?: unknown; inject?: unknown };
+        if (typeof entry.root === 'string' && typeof entry.id === 'string') roots.push({ root: entry.root, id: entry.id, inject: entry.inject === true });
+      }
     }
-    return out;
+    const tick = typeof parsed.tick === 'string' && parsed.tick.length > 0 ? parsed.tick : null;
+    return { roots, tick };
   } catch {
-    return [];
+    return { roots: [], tick: null };
   }
+}
+
+function matchRoot(roots: HandoffRoot[], root: string): HandoffRoot | undefined {
+  const target = foldRoot(root);
+  return roots
+    .filter((item) => {
+      const base = foldRoot(item.root);
+      return base.length > 0 && (target === base || target.startsWith(`${base}/`));
+    })
+    .sort((a, b) => b.root.length - a.root.length)[0];
 }
 
 function gitHeadBranch(root: string): string | null {
@@ -82,13 +111,10 @@ export function cutBytes(text: string, max: number): string {
 export function handoffText(home: string, root: string | undefined, now: number, max = INJECT_MAX_BYTES): string {
   try {
     if (!root) return '';
-    const target = foldRoot(root);
-    const match = readInjectRoots(home)
-      .filter((item) => {
-        const base = foldRoot(item.root);
-        return base.length > 0 && (target === base || target.startsWith(`${base}/`));
-      })
-      .sort((a, b) => b.root.length - a.root.length)[0];
+    const match = matchRoot(
+      readConfig(home).roots.filter((item) => item.inject),
+      root
+    );
     if (!match) return '';
     const branch = gitHeadBranch(match.root);
     if (!branch) return '';
@@ -97,7 +123,11 @@ export function handoffText(home: string, root: string | undefined, now: number,
     if (!header) return '';
     const updated = Date.parse(header[1] ?? '');
     if (!Number.isFinite(updated) || now - updated > INJECT_MAX_AGE_MS) return '';
-    const body = raw.slice(header[0].length).trim();
+    let body = raw.slice(header[0].length).trim();
+    // The file was written when the turn was last seen running. If it has been quiet since, the session was cut off.
+    const last = Date.parse(header[3] ?? '');
+    if (header[2] === 'running' && Number.isFinite(last) && now - last > INTERRUPT_AFTER_MS)
+      body = body.replace(/^Trạng thái: đang chạy/m, 'Trạng thái: bị ngắt giữa lượt (không có hoạt động từ lúc đó)');
     return body ? cutBytes(`${body}\n`, max) : '';
   } catch {
     return '';
@@ -123,4 +153,28 @@ export function handoffStdout(target: string, native: string, home: string, root
     max -= size - INJECT_MAX_BYTES + 8;
   }
   return '';
+}
+
+/**
+ * After a turn, a session end or a session start, ask `acc handoff tick` to ingest what the hooks spooled and recompute the
+ * handoff, so it is current without the dashboard and without a background service. The hook only marks the spool dirty and
+ * starts at most one detached process; the tick loops until nothing new arrived. Never throws, never waits.
+ */
+export function requestTick(target: string, native: string, home: string, root: string | undefined, now: number): void {
+  try {
+    if (!root || !(TICK_EVENTS[target] ?? []).includes(native)) return;
+    const config = readConfig(home);
+    if (!config.tick || !matchRoot(config.roots, root)) return;
+    writeFileSync(path.join(home, 'tick.dirty'), String(now));
+    try {
+      if (now - statSync(path.join(home, 'tick.run')).mtimeMs < TICK_STALE_MS) return;
+    } catch {
+      // No tick is running.
+    }
+    const child = spawn(process.execPath, [config.tick, 'handoff', 'tick'], { detached: true, stdio: 'ignore', env: { ...process.env, ACC_HOME: home } });
+    child.on('error', () => rmSync(path.join(home, 'tick.run'), { force: true }));
+    child.unref();
+  } catch {
+    // The hook must not fail the agent.
+  }
 }

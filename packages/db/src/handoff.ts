@@ -187,6 +187,8 @@ export interface ComputeOptions {
   spec?: string;
   /** Recompute even when nothing changed since the last run. */
   force?: boolean;
+  /** Path of acc.js: how the hook starts `acc handoff tick`. Kept in handoff.json for the hot path. */
+  tick?: string;
 }
 
 export interface ComputeResult {
@@ -481,7 +483,7 @@ export function computeHandoffs(db: AccDatabase, options: ComputeOptions): Compu
       }
     }
   }
-  writeHandoffFiles(db, options.accHome, now);
+  writeHandoffFiles(db, options.accHome, now, options.tick);
   return result;
 }
 
@@ -712,7 +714,7 @@ export function renderInject(row: HandoffRow): string {
       : []),
     'Đủ chi tiết hơn: gọi resume_context. Xác nhận lại mục tiêu và bước tiếp theo trong 3 dòng, rồi làm tiếp.',
   ];
-  const header = `# acc-handoff updated=${row.updatedAt}\n`;
+  const header = `# acc-handoff updated=${row.updatedAt} status=${row.status} last=${auto.lastEventAt}\n`;
   let body = redactText(parts.join('\n'));
   // The 2 KB cap covers the whole file; the header is not printed.
   while (Buffer.byteLength(body) > INJECT_MAX_BYTES - 16 && parts.length > 4) {
@@ -759,7 +761,7 @@ function writePrivate(file: string, text: string): boolean {
  * Bring `~/.acc/handoff/` and `~/.acc/handoff.json` in line with the database: one `.md` per thread, one `.inject.txt`
  * per branch (the newest thread of the branch), and the list of repos the hot path may print for. Never throws.
  */
-export function writeHandoffFiles(db: AccDatabase, accHome: string, now = Date.now()): void {
+export function writeHandoffFiles(db: AccDatabase, accHome: string, now = Date.now(), tick?: string): void {
   try {
     const settings = settingRows(db);
     const workspaces = db.$sqlite.prepare('SELECT id, path FROM workspaces ORDER BY id').all() as { id: string; path: string }[];
@@ -768,7 +770,7 @@ export function writeHandoffFiles(db: AccDatabase, accHome: string, now = Date.n
     for (const workspace of workspaces) {
       const effective = resolveSettings(settings, workspace.id);
       if (!effective.enabled) continue;
-      if (effective.inject && workspace.path) roots.push({ root: workspace.path, id: workspace.id, inject: true });
+      if (workspace.path) roots.push({ root: workspace.path, id: workspace.id, inject: effective.inject });
       const rows = listHandoffs(db, { workspaceId: workspace.id });
       const injected = new Set<string>();
       for (const row of rows) {
@@ -796,7 +798,17 @@ export function writeHandoffFiles(db: AccDatabase, accHome: string, now = Date.n
         }
       }
     }
-    writePrivate(path.join(accHome, 'handoff.json'), `${JSON.stringify({ roots }, null, 1)}\n`);
+    // The hook needs the tick command even when the caller does not know it (the MCP server): keep the one already there.
+    let known: string | undefined = tick;
+    if (!known) {
+      try {
+        const old = JSON.parse(readFileSync(path.join(accHome, 'handoff.json'), 'utf8')) as { tick?: unknown };
+        if (typeof old.tick === 'string') known = old.tick;
+      } catch {
+        // First write.
+      }
+    }
+    writePrivate(path.join(accHome, 'handoff.json'), `${JSON.stringify(known ? { roots, tick: known } : { roots }, null, 1)}\n`);
   } catch {
     // A read-only ACC_HOME only means the files stay as they were.
   }

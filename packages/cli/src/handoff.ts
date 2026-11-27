@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,11 +20,11 @@ import {
   type AccDatabase,
   type HandoffRow,
 } from '@acc/db';
-import { installShim, shimPath } from '@acc/hooks-runtime';
+import { builtShimSource, installShim, shimPath } from '@acc/hooks-runtime';
 import { flagValues, parseArgs } from './args.js';
 import { accHome } from './engine.js';
 import { selectWorkspaces } from './hooks.js';
-import { ingestNow } from './sessions.js';
+import { accEntry, ingestNow } from './sessions.js';
 import { hookNode } from './telemetry.js';
 
 /*
@@ -226,14 +226,47 @@ export function uninstallIngestAgent(options: { home?: string; load?: boolean; o
 export function ensureHandoff(): void {
   try {
     if (!existsSync(path.join(accHome(), 'acc.db'))) return;
-    withDb((db) => writeHandoffFiles(db, accHome()));
+    withDb((db) => writeHandoffFiles(db, accHome(), Date.now(), accEntry()));
     const shim = shimPath(accHome());
-    if (existsSync(shim) && !readFileSync(shim, 'utf8').includes('handoffStdout')) installShim(accHome());
+    if (existsSync(shim) && readFileSync(shim, 'utf8') !== readFileSync(builtShimSource(), 'utf8')) installShim(accHome());
     // Only the real home gets a LaunchAgent: a scratch ACC_HOME (tests, trials) must not install anything on the machine.
     if (accHome() === path.join(homedir(), '.acc') && !process.env.VITEST) installIngestAgent();
   } catch {
     // Handoff is best effort: a sync must not fail because of it.
   }
+}
+
+/* ------------------------------------------------------------------ tick */
+
+const TICK_STALE_MS = 120_000;
+
+/**
+ * Ingest what the hooks spooled and recompute every thread. Hooks start it after a turn, a session end or a session start
+ * (they leave `tick.dirty`), and a LaunchAgent starts it every minute where one can be installed. Only one runs at a time:
+ * a running tick keeps looping while the hooks keep marking the spool dirty.
+ */
+export function tick(): string {
+  const dir = accHome();
+  const lock = path.join(dir, 'tick.run');
+  const dirty = path.join(dir, 'tick.dirty');
+  try {
+    if (Date.now() - statSync(lock).mtimeMs < TICK_STALE_MS) return '';
+  } catch {
+    // No tick is running.
+  }
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(lock, String(process.pid));
+  try {
+    for (let round = 0; round < 5; round += 1) {
+      rmSync(dirty, { force: true });
+      ingestNow({ autoPrune: round === 0, handoff: 'always' });
+      writeFileSync(lock, String(process.pid));
+      if (!existsSync(dirty)) break;
+    }
+  } finally {
+    rmSync(lock, { force: true });
+  }
+  return '';
 }
 
 /* ------------------------------------------------------------------ command */
@@ -251,12 +284,17 @@ export async function handoffCommand(args: string[], cwd: string = process.cwd()
 
   if (sub === 'tick') {
     // The periodic entry point: ingest what the hooks spooled, then look at every thread again (the clock can turn a quiet turn into an interrupted one).
-    ingestNow({ autoPrune: true, handoff: 'always' });
-    return '';
+    return tick();
   }
   if (sub === 'agent') {
     const mode = parsed.positional[1] ?? 'status';
-    if (mode === 'on') return installIngestAgent({ force: true }) ? 'ingest agent on' : 'ingest agent is only available on macOS';
+    if (mode === 'on') {
+      try {
+        return installIngestAgent({ force: true }) ? 'ingest agent on' : 'ingest agent is only available on macOS';
+      } catch (error) {
+        return `cannot install the LaunchAgent: ${error instanceof Error ? error.message : String(error)}. Handoffs still refresh from the hooks after each turn.`;
+      }
+    }
     if (mode === 'off') {
       uninstallIngestAgent();
       return 'ingest agent off';

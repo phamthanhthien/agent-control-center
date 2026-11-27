@@ -90,7 +90,9 @@ describe('acc handoff', () => {
 
     expect(await handoffCommand(['status'], env.repo)).toContain('example-repo: handoff on, inject on');
     expect(await handoffCommand(['inject', 'off', '--workspace', 'example-repo'], env.repo)).toContain('inject off');
-    expect(JSON.parse(readFileSync(path.join(env.acc, 'handoff.json'), 'utf8'))).toEqual({ roots: [] });
+    expect((JSON.parse(readFileSync(path.join(env.acc, 'handoff.json'), 'utf8')) as { roots: { inject: boolean }[] }).roots.map((root) => root.inject)).toEqual(
+      [false]
+    );
 
     expect(await handoffCommand(['off'], env.repo)).toContain('handoff off');
     expect(await handoffCommand(['show'], env.repo)).toBe('handoff is off for example-repo');

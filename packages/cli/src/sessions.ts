@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadMcpServers, loadRegistry, parseRule } from '@acc/core';
 import {
   computeHandoffs,
@@ -17,6 +18,11 @@ import {
 import { readFileSync } from 'node:fs';
 import { detectMachine, accHome, findAccRoot, readMachine } from './engine.js';
 import { readTelemetryConfig, spoolDir } from './telemetry.js';
+
+/** The CLI entry the hooks start for `acc handoff tick`. */
+export function accEntry(): string {
+  return fileURLToPath(new URL('../bin/acc.js', import.meta.url));
+}
 
 function accRootOrNull(): string | null {
   const known = readMachine()?.accPath;
@@ -96,7 +102,7 @@ export function ingestNow(options: { autoPrune?: boolean; handoff?: 'auto' | 'al
     const mode = options.handoff ?? 'auto';
     if (mode === 'always' || (mode === 'auto' && (meta.events > 0 || content.records > 0))) {
       try {
-        handoffs = computeHandoffs(db, { accHome: home });
+        handoffs = computeHandoffs(db, { accHome: home, tick: accEntry() });
       } catch {
         // A handoff problem must not stop ingest.
       }

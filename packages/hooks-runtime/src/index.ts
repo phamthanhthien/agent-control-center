@@ -8,4 +8,15 @@ export { buildContent, outputText, splitPatch } from './hot/content.js';
 export { REDACTED_FILE_NOTE, capText, commandTouchesSensitive, inputPaths, isSensitivePath, redactJson, redactText, redactValue } from './hot/redact.js';
 export { parseShell, firstShell, relPath, splitCommandChain } from './hot/util.js';
 export { SHIM_NAME, builtShimSource, installShim, resyncScriptPath, shimCommand, shimExec, shimPath } from './shim.js';
-export { INJECT_HEADER, INJECT_MAX_AGE_MS, INJECT_MAX_BYTES, branchSlug, cutBytes, handoffStdout, handoffText } from './hot/handoff.js';
+export {
+  INJECT_HEADER,
+  INTERRUPT_AFTER_MS as HOT_INTERRUPT_AFTER_MS,
+  TICK_STALE_MS,
+  requestTick,
+  INJECT_MAX_AGE_MS,
+  INJECT_MAX_BYTES,
+  branchSlug,
+  cutBytes,
+  handoffStdout,
+  handoffText,
+} from './hot/handoff.js';

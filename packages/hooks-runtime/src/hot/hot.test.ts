@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -286,6 +286,89 @@ describe('bundled acc-hook.mjs', () => {
     expect(spoolText(home)).not.toContain(SENTINEL);
     expect(run(['kiro', 'SessionStart'], '{}').stdout).toBe('');
     expect(run(['codex', 'Stop'], '{}').stdout).toBe('{}\n');
+  });
+
+  it('prints the repo handoff at session start, within 2 KB, and always exits 0', () => {
+    const repo = path.join(home, 'handoff-repo');
+    mkdirSync(path.join(repo, '.git'), { recursive: true });
+    writeFileSync(path.join(repo, '.git', 'HEAD'), 'ref: refs/heads/feature/update\n');
+    const dir = path.join(home, 'handoff', 'app');
+    mkdirSync(dir, { recursive: true });
+    const text = `# acc-handoff updated=${new Date().toISOString()}\n[ACC handoff · app · feature/update]\nMục tiêu: ${'x'.repeat(5000)}\n`;
+    writeFileSync(path.join(dir, 'feature__update.inject.txt'), text);
+    writeFileSync(path.join(home, 'handoff.json'), JSON.stringify({ roots: [{ root: repo, id: 'app', inject: true }] }));
+
+    const kiro = run(['kiro', 'agentSpawn'], JSON.stringify({ cwd: repo, session_id: 's1', hook_event_name: 'agentSpawn' }));
+    expect(kiro.status).toBe(0);
+    expect(kiro.stdout).toContain('[ACC handoff · app · feature/update]');
+    expect(kiro.stdout).not.toContain('acc-handoff updated=');
+    expect(Buffer.byteLength(kiro.stdout)).toBeLessThanOrEqual(2048);
+
+    const cursor = run(['cursor', 'sessionStart'], JSON.stringify({ session_id: 'c1', workspace_roots: [repo] }));
+    expect(cursor.status).toBe(0);
+    expect(Buffer.byteLength(cursor.stdout)).toBeLessThanOrEqual(2048);
+    expect((JSON.parse(cursor.stdout) as { additional_context: string }).additional_context).toContain('feature/update');
+
+    // Not a session start, not a listed repo, or a handoff older than seven days: nothing special is printed.
+    expect(run(['kiro', 'userPromptSubmit'], JSON.stringify({ cwd: repo, session_id: 's1' })).stdout).toBe('');
+    expect(run(['kiro', 'agentSpawn'], JSON.stringify({ cwd: home, session_id: 's2' })).stdout).toBe('');
+    writeFileSync(path.join(dir, 'feature__update.inject.txt'), `# acc-handoff updated=${new Date(Date.now() - 8 * 86_400_000).toISOString()}\nold\n`);
+    expect(run(['kiro', 'agentSpawn'], JSON.stringify({ cwd: repo, session_id: 's3' })).stdout).toBe('');
+    expect(run(['cursor', 'sessionStart'], JSON.stringify({ session_id: 'c2', workspace_roots: [repo] })).stdout).toBe('{}\n');
+    // A damaged file or a damaged index must not change the exit code.
+    writeFileSync(path.join(dir, 'feature__update.inject.txt'), '\u0000\u0001 broken');
+    expect(run(['kiro', 'agentSpawn'], JSON.stringify({ cwd: repo })).status).toBe(0);
+    writeFileSync(path.join(home, 'handoff.json'), '{{{');
+    expect(run(['kiro', 'agentSpawn'], JSON.stringify({ cwd: repo })).status).toBe(0);
+  });
+
+  it('says a quiet running turn was cut off, and starts one detached tick per turn end', async () => {
+    const repo = path.join(home, 'tick-repo');
+    mkdirSync(path.join(repo, '.git'), { recursive: true });
+    writeFileSync(path.join(repo, '.git', 'HEAD'), 'ref: refs/heads/feature/tick\n');
+    const dir = path.join(home, 'handoff', 'tickapp');
+    mkdirSync(dir, { recursive: true });
+    const last = new Date(Date.now() - 40 * 60_000).toISOString();
+    writeFileSync(
+      path.join(dir, 'feature__tick.inject.txt'),
+      `# acc-handoff updated=${new Date().toISOString()} status=running last=${last}\n[ACC handoff]\nTrạng thái: đang chạy.\nMục tiêu: x\n`
+    );
+    const marker = path.join(home, 'tick-marker.txt');
+    const fake = path.join(home, 'fake-acc.js');
+    writeFileSync(fake, `require('node:fs').writeFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' ') + ' home=' + process.env.ACC_HOME);`);
+    writeFileSync(path.join(home, 'handoff.json'), JSON.stringify({ roots: [{ root: repo, id: 'tickapp', inject: true }], tick: fake }));
+    const stale = run(['kiro', 'agentSpawn'], JSON.stringify({ cwd: repo, session_id: 't1' }));
+    expect(stale.stdout).toContain('Trạng thái: bị ngắt giữa lượt');
+    expect(stale.stdout).not.toContain('đang chạy');
+
+    const waitFor = async (file: string): Promise<boolean> => {
+      for (let i = 0; i < 40; i += 1) {
+        if (existsSync(file)) return true;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return false;
+    };
+    // The session start above may have started a tick of its own: let it finish before looking.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    rmSync(marker, { force: true });
+    expect(run(['kiro', 'stop'], JSON.stringify({ cwd: repo, session_id: 't1' })).status).toBe(0);
+    expect(await waitFor(marker)).toBe(true);
+    expect(readFileSync(marker, 'utf8')).toBe(`handoff tick home=${home}`);
+    expect(existsSync(path.join(home, 'tick.dirty'))).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    // A tick that is already running is not started twice; it sees the dirty mark and loops.
+    rmSync(marker, { force: true });
+    writeFileSync(path.join(home, 'tick.run'), '1');
+    expect(run(['cursor', 'stop'], JSON.stringify({ session_id: 'c', workspace_roots: [repo] })).status).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(existsSync(marker)).toBe(false);
+    rmSync(path.join(home, 'tick.run'), { force: true });
+    // Tool events and unlisted repos never start one.
+    expect(run(['kiro', 'postToolUse'], JSON.stringify({ cwd: repo, session_id: 't1', tool_name: 'read' })).status).toBe(0);
+    expect(run(['kiro', 'stop'], JSON.stringify({ cwd: home, session_id: 't2' })).status).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(existsSync(marker)).toBe(false);
   });
 
   it('fails open on empty stdin, broken JSON, an unwritable ACC_HOME and a missing argument', () => {
