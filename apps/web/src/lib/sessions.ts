@@ -243,6 +243,8 @@ export interface DebugEvent {
   type: string;
   native: string;
   tool: string | null;
+  /** `program` or `program sub` of a shell.exec event; null for other events. */
+  program: string | null;
   path: string | null;
   ok: boolean | null;
   ms: number | null;
@@ -300,6 +302,9 @@ function parseMeta(json: string | null): Record<string, unknown> {
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+
+/** `git commit` from a shell.exec meta; null when the hook stored no program. */
+const shellName = (meta: Record<string, unknown>): string | null => [str(meta.program), str(meta.sub)].filter(Boolean).join(' ') || null;
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 const KIND: Record<string, TimelineKind> = {
@@ -345,6 +350,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       type: e.type,
       native: e.native,
       tool: e.tool,
+      program: e.type === 'shell.exec' ? shellName(parseMeta(e.metaJson)) : null,
       path: e.path,
       ok: e.ok,
       ms: e.durationMs,
@@ -384,10 +390,9 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
         }
         const kind = KIND[e.type] as TimelineKind;
         const sub = meta.subagent && typeof meta.subagent === 'object' ? (meta.subagent as Record<string, unknown>) : {};
-        const program = str(meta.program);
         const name =
           kind === 'shell'
-            ? [program, str(meta.sub)].filter(Boolean).join(' ') || (e.tool ?? 'shell')
+            ? (shellName(meta) ?? e.tool ?? 'shell')
             : kind === 'mcp'
               ? [str(meta.server), e.tool].filter(Boolean).join('.')
               : kind === 'sub'

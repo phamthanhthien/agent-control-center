@@ -499,7 +499,7 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
                   </td>
                   <td className="td mono text-xs">{e.type}</td>
                   <td className="td mono text-xs text-muted-foreground">{e.native}</td>
-                  <td className="td mono text-xs">{e.tool ?? '—'}</td>
+                  <td className="td mono text-xs">{e.program ?? e.tool ?? '—'}</td>
                   <td className="td mono text-xs">{e.path ?? '—'}</td>
                   <td className="td mono text-xs">{e.ok === null ? '—' : String(e.ok)}</td>
                   <td className="td mono text-right text-xs">{e.ms ?? '—'}</td>

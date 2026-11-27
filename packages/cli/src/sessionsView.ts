@@ -128,8 +128,23 @@ export function formatSessions(rows: AgentSessionRow[]): string {
   return lines.join('\n');
 }
 
+/** Shell rows show the program (and subcommand) the hook stored; the tool name (`execute_bash`) is only a fallback. */
+export function eventTool(event: AgentEventRow): string | null {
+  if (event.type === 'shell.exec' && event.metaJson) {
+    try {
+      const meta = JSON.parse(event.metaJson) as { program?: unknown; sub?: unknown };
+      if (typeof meta.program === 'string' && meta.program) {
+        return typeof meta.sub === 'string' && meta.sub ? `${meta.program} ${meta.sub}` : meta.program;
+      }
+    } catch {
+      // Fall back to the tool name below.
+    }
+  }
+  return event.tool;
+}
+
 function label(event: AgentEventRow): string {
-  const detail = [event.tool, event.path].filter(Boolean).join(' ');
+  const detail = [eventTool(event), event.path].filter(Boolean).join(' ');
   const flag = event.ok === false ? ' FAILED' : '';
   return `${event.ts.slice(11, 19)}  ${pad(event.type, 16)} ${detail}${flag}`.trimEnd();
 }

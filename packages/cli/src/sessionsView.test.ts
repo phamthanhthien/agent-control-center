@@ -131,6 +131,30 @@ describe('acc sessions', () => {
     await expect(sessionsCommand(['show', 'nope'])).rejects.toThrow(/no session/);
   });
 
+  it('shows the program and subcommand of shell events, not the tool name', async () => {
+    const env = setup();
+    const t = Date.now() - 60_000;
+    spool(
+      env.acc,
+      [
+        ev(env.repo, { type: 'session.start', ts: t, native: 'sessionStart' }),
+        ev(env.repo, {
+          type: 'shell.exec',
+          ts: t + 1000,
+          native: 'postToolUse',
+          tool: { name: 'execute_bash', category: 'shell' },
+          shell: { program: 'git', sub: 'commit' },
+        }),
+        ev(env.repo, { type: 'shell.exec', ts: t + 2000, native: 'postToolUse', tool: { name: 'execute_bash', category: 'shell' } }),
+      ],
+      '20261125-cursor.ndjson'
+    );
+    const cursor = (await sessionsList({ target: 'cursor' }))[0]!;
+    const text = await sessionsCommand(['show', cursor.id]);
+    expect(text).toMatch(/shell\.exec\s+git commit/);
+    expect(text).toMatch(/shell\.exec\s+execute_bash/);
+  });
+
   it('says so when there is no database', async () => {
     process.env.ACC_HOME = path.join(mkdtempSync(path.join(tmpdir(), 'acc-empty-')), 'none');
     expect(await sessionsCommand([])).toBe('no sessions');
