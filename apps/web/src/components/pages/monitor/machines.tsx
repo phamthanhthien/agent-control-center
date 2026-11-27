@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import { Tag } from '@acc/ui/components/tag';
 import { Icon } from '@/components/acc/icon';
 import { SoonButton } from '@/components/acc/soon-button';
 import { R } from '@/components/acc/redact';
+import { StatusBadge } from '@/components/acc/status-badge';
 import type { MonitorData, RepoStatus } from '@/lib/data/monitor';
 import { Ago, Stamp } from './common';
 
@@ -20,10 +22,10 @@ const ICON = { drift: 'alert', synced: 'check', running: 'loader', error: 'x', d
 
 function Chip({ kind, label }: { kind: keyof typeof ICON; label: string }) {
   return (
-    <span className={`chip st-${kind}`}>
+    <StatusBadge kind={kind}>
       <Icon n={ICON[kind]} className={kind === 'running' ? 'animate-spin' : ''} />
       {label}
-    </span>
+    </StatusBadge>
   );
 }
 
@@ -53,7 +55,8 @@ export function MachinesView({ data }: { data: MonitorData }) {
           <span className="mono hidden text-xs text-muted-foreground lg:inline">acc init</span>
           <SoonButton hint="Machines are detected automatically when you run acc init on them. There is no manual add.">
             <Icon n="plus" />
-            Add machine<span className="tag ml-1">Not available</span>
+            Add machine
+            <Tag className="ml-1">Not available</Tag>
           </SoonButton>
         </div>
       </div>
@@ -87,17 +90,17 @@ export function MachinesView({ data }: { data: MonitorData }) {
                   <h2 id={`m-${mc.id}`} className="mono text-[15px] font-semibold">
                     <R kind="machine">{mc.id}</R>
                   </h2>
-                  {mc.current ? <span className="tag">this machine</span> : null}
+                  {mc.current ? <Tag>this machine</Tag> : null}
                   {mc.current ? (
-                    <span className="chip st-synced ml-auto">
+                    <StatusBadge kind="synced" className="ml-auto">
                       <Icon n="check" />
                       Online
-                    </span>
+                    </StatusBadge>
                   ) : isBehind ? (
-                    <span className="chip st-drift ml-auto">
+                    <StatusBadge kind="drift" className="ml-auto">
                       <Icon n="alert" />
                       Behind {rulesVersion}
-                    </span>
+                    </StatusBadge>
                   ) : null}
                 </div>
                 <dl className="grid grid-cols-[8rem_1fr] gap-y-1.5 px-4 py-3 text-[13px]">
@@ -127,15 +130,15 @@ export function MachinesView({ data }: { data: MonitorData }) {
                   <dt className="text-muted-foreground">Open drift</dt>
                   <dd>
                     {od > 0 ? (
-                      <span className="chip st-drift">
+                      <StatusBadge kind="drift">
                         <Icon n="alert" />
                         {od} {od === 1 ? 'file' : 'files'}
-                      </span>
+                      </StatusBadge>
                     ) : (
-                      <span className="chip st-synced">
+                      <StatusBadge kind="synced">
                         <Icon n="check" />
                         None
-                      </span>
+                      </StatusBadge>
                     )}
                   </dd>
                 </dl>

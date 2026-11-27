@@ -6,7 +6,11 @@ import { useMemo } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/acc/icon';
 import { LiveBadge, useLiveRefresh } from '@/components/acc/live';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
+import { Tag } from '@acc/ui/components/tag';
+import { badgeVariants } from '@acc/ui/components/badge';
+import { cn } from '@acc/ui/lib/utils';
 import { Confirm, CopyButton } from '@/components/acc/confirm';
 import { HintLine, L, useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
@@ -102,7 +106,7 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
               <tr key={`${h.tool}/${h.surface ?? ''}/${h.repo}`}>
                 <td className="td">
                   <ToolCell tool={h.tool} />
-                  {h.surface ? <span className="tag ml-1.5">{h.surface === 'ide' ? 'IDE' : 'CLI'}</span> : null}
+                  {h.surface ? <Tag className="ml-1.5">{h.surface === 'ide' ? 'IDE' : 'CLI'}</Tag> : null}
                 </td>
                 <td className="td mono text-xs">
                   <R kind="repo">{h.repo}</R>
@@ -112,20 +116,20 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
                 <td className="td mono text-right text-xs">{h.p95Ms === null ? '—' : `${h.p95Ms} ms`}</td>
                 <td className="td">
                   {h.status === 'ok' ? (
-                    <span className="chip st-synced">
+                    <StatusBadge kind="synced">
                       <Icon n="check" />
                       {s('s.hh.ok')}
-                    </span>
+                    </StatusBadge>
                   ) : h.status === 'bad' ? (
-                    <span className="chip st-drift">
+                    <StatusBadge kind="drift">
                       <Icon n="alert" />
                       {s('s.hh.bad')}
-                    </span>
+                    </StatusBadge>
                   ) : (
-                    <span className="chip st-disabled">
+                    <StatusBadge kind="disabled">
                       <Icon n="minus" />
                       {s('s.hh.off')}
-                    </span>
+                    </StatusBadge>
                   )}
                 </td>
                 <td className="td text-[13px] text-muted-foreground">
@@ -373,7 +377,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
                           <ToolCell tool={x.tool} />
                         </Link>
                         {x.inferred ? (
-                          <Tip k="inferred_session" className="tag ml-1.5">
+                          <Tip k="inferred_session" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'ml-1.5')}>
                             {s('s.inferred')}
                           </Tip>
                         ) : null}
@@ -407,10 +411,10 @@ export function SessionsView({ data }: { data: SessionsData }) {
                       </td>
                       <td className="td">
                         {x.locked ? (
-                          <Tip k="locked_edit" className="chip st-error">
+                          <StatusBadge kind="error" tip="locked_edit">
                             <Icon n="lock" />
                             {s('s.lockedn', { n: x.locked })}
-                          </Tip>
+                          </StatusBadge>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}

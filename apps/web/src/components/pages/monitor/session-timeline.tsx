@@ -5,7 +5,10 @@ import { Button } from '@acc/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
 import { Icon, type IconName } from '@/components/acc/icon';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
+import { badgeVariants } from '@acc/ui/components/badge';
+import { cn } from '@acc/ui/lib/utils';
 import { usePrefs } from '@/lib/prefs';
 import { groupSteps, stepStatus, type Step } from '@/lib/timeline';
 import type { TimelineKind, TimelineTurn } from '@/lib/sessions';
@@ -95,13 +98,13 @@ function StepLabel({ step }: { step: Step }) {
         <span className="mono truncate">{e.path}</span>
         {e.op ? <span className="shrink-0 text-muted-foreground">{s(`d.op.${e.op}`)}</span> : null}
         {e.locked ? (
-          <Tip k="locked_edit" className="chip st-error shrink-0">
+          <StatusBadge kind="error" tip="locked_edit" className="shrink-0">
             <Icon n="lock" />
             {s('d.fl.locked')}
-          </Tip>
+          </StatusBadge>
         ) : null}
         {e.managed ? (
-          <Tip k="managed_edit" className="tag shrink-0">
+          <Tip k="managed_edit" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'shrink-0')}>
             {s('d.fl.managed')}
           </Tip>
         ) : null}

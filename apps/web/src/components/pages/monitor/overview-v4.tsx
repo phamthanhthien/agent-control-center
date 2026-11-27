@@ -14,6 +14,7 @@ import { openDrift as openDriftEvents } from '@/lib/drift';
 import type { MonitorData, MRepo } from '@/lib/data/monitor';
 import type { SwitchData } from '@/lib/data/switches';
 import type { HookHealthRow, SessionRow } from '@/lib/sessions';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Ago, StatusChip, useAgoText } from './common';
 import { storedChoice } from '@/components/pages/registry/switch-parts';
 import { toolInfo } from './sessions-common';
@@ -28,7 +29,7 @@ export interface OverviewData {
 interface Attention {
   key: string;
   chip: string;
-  tone: 'st-drift' | 'st-error';
+  tone: 'drift' | 'error';
   body: React.ReactNode;
   action: { label: string; href: string };
 }
@@ -57,7 +58,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
     attention.push({
       key: 'drift',
       chip: v('ov_drift_chip'),
-      tone: 'st-drift',
+      tone: 'drift',
       body: v('ov_drift_text', { files: openDrift.length === 1 ? v('ov_drift_files_one') : v('ov_drift_files_n', { n: openDrift.length }), repos: '{repos}' })
         .split('{repos}')
         .flatMap((part, i) => (i === 0 ? [part] : [<RepoList key="repos" ids={driftRepos} />, part])),
@@ -71,7 +72,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
     attention.push({
       key: `hooks:${tool}`,
       chip: v('ov_hooks_chip'),
-      tone: 'st-error',
+      tone: 'error',
       body:
         rows.length === 1
           ? v('ov_hooks_text_one', { tool: name, repo: '{repo}' })
@@ -205,7 +206,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
           <ul className="mt-2 divide-y">
             {attention.map((item) => (
               <li key={item.key} className="flex items-center gap-3 px-5 py-3">
-                <span className={`chip ${item.tone}`}>{item.chip}</span>
+                <StatusBadge kind={item.tone}>{item.chip}</StatusBadge>
                 <p className="flex-1 text-[13px]">{item.body}</p>
                 <Button variant="secondary" render={<Link href={item.action.href} />} nativeButton={false}>
                   {item.action.label}
@@ -283,7 +284,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
                       </Link>
                     </td>
                     <td className="td">
-                      {r.status === 'drift' ? <span className="chip st-drift">{v('ov_drift_chip')}</span> : <StatusChip status={r.status} drift={r.drift} />}
+                      {r.status === 'drift' ? <StatusBadge kind="drift">{v('ov_drift_chip')}</StatusBadge> : <StatusChip status={r.status} drift={r.drift} />}
                     </td>
                     <td className="td text-right tabular-nums">{rulesOn(r)}</td>
                     <td className="td text-right text-muted-foreground">

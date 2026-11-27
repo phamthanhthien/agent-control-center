@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Tag } from '@acc/ui/components/tag';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Button } from '@acc/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { TooltipProvider } from '@acc/ui/components/tooltip';
@@ -137,14 +139,18 @@ function SidebarBody({ driftCount, parent }: { driftCount: number; parent: strin
           <Link key={item.id} className="navi h-9" href={item.href} aria-current={item.id === parent ? 'page' : undefined}>
             <Icon n={item.icon} />
             <span className="flex-1">{t(item.key)}</span>
-            {item.id === 'workspaces' && driftCount > 0 ? <span className="chip st-drift px-1.5">{driftCount}</span> : null}
+            {item.id === 'workspaces' && driftCount > 0 ? (
+              <StatusBadge kind="drift" className="px-1.5">
+                {driftCount}
+              </StatusBadge>
+            ) : null}
           </Link>
         ))}
         {process.env.NODE_ENV === 'development' ? (
           <Link className="navi h-9 opacity-70" href="/states">
             <Icon n="info" />
             <span className="flex-1">{t('nav_states')}</span>
-            <span className="tag">dev</span>
+            <Tag>dev</Tag>
           </Link>
         ) : null}
       </nav>

@@ -2,7 +2,7 @@
 
 import { Fragment, type ReactNode } from 'react';
 import { Icon } from '@/components/acc/icon';
-import { Tip } from '@/components/acc/tip';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { pick, type Text } from '@/components/acc/i18n';
 import { useLocale } from '@/lib/prefs';
 import { M } from '@/lib/dict/monitor';
@@ -72,42 +72,42 @@ export const modeLabel = (contentMode: string) => (contentMode === 'files' ? 'fu
 export const MODE_TIP: Record<string, string> = { full: 'mode_full', hybrid: 'mode_hybrid', 'mcp-only': 'mode_mcp' };
 export const deliveryLabel = (delivery: string) => (delivery === 'commit' ? 'committed' : delivery);
 
-/** Status chip of a repo (workspaces-drift.html `chip()`; overview uses the same markup). */
+/** Repo status → StatusBadge (workspaces-drift.html `chip()`; overview uses the same markup). */
 export function StatusChip({ status, drift }: { status: RepoStatus; drift: number }) {
   const m = useM();
   if (status === 'drift')
     return (
-      <Tip k="st_drift" className="chip st-drift">
+      <StatusBadge kind="drift" tip="st_drift">
         <Icon n="alert" />
         {m('st.drift')} {drift}
-      </Tip>
+      </StatusBadge>
     );
   if (status === 'synced')
     return (
-      <Tip k="st_synced" className="chip st-synced">
+      <StatusBadge kind="synced" tip="st_synced">
         <Icon n="check" />
         {m('st.synced')}
-      </Tip>
+      </StatusBadge>
     );
   if (status === 'running')
     return (
-      <Tip k="st_running" className="chip st-running">
+      <StatusBadge kind="running" tip="st_running">
         <Icon n="loader" className="animate-spin" />
         {m('st.syncing')}
-      </Tip>
+      </StatusBadge>
     );
   if (status === 'error')
     return (
-      <Tip k="st_error" className="chip st-error">
+      <StatusBadge kind="error" tip="st_error">
         <Icon n="x" />
         {m('st.error')}
-      </Tip>
+      </StatusBadge>
     );
   return (
-    <Tip k="st_disabled" className="chip st-disabled">
+    <StatusBadge kind="disabled" tip="st_disabled">
       <Icon n="minus" />
       {m('st.disabled')}
-    </Tip>
+    </StatusBadge>
   );
 }
 

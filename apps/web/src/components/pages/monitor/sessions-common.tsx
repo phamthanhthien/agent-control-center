@@ -2,7 +2,7 @@
 
 import { Fragment, type ReactNode } from 'react';
 import { Icon, type IconName } from '@/components/acc/icon';
-import { Tip } from '@/components/acc/tip';
+import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
 import { pick, type Text } from '@/components/acc/i18n';
 import { useLocale } from '@/lib/prefs';
 import { S } from '@/lib/dict/sessions';
@@ -50,26 +50,26 @@ export function ToolCell({ tool }: { tool: string }) {
   );
 }
 
-const ST: Record<SessionStatus, [cls: string, icon: IconName, tip: string]> = {
+const ST: Record<SessionStatus, [kind: StatusKind, icon: IconName, tip: string]> = {
   running: ['running', 'loader', 'st_running'],
   idle: ['disabled', 'clock', 'st_disabled'],
   ended: ['synced', 'check', 'st_synced'],
   error: ['error', 'x', 'st_error'],
 };
 
-/** Status chip. `prefix` picks the dictionary (`s` list page, `d` detail page, both have the same labels). */
+/** Session status → StatusBadge. `prefix` picks the dictionary (`s` list, `d` detail). */
 export function StatusChip({ status, prefix = 's' }: { status: SessionStatus; prefix?: 's' | 'd' }) {
   const s = useS();
-  const [cls, icon, tip] = ST[status];
+  const [kind, icon, tip] = ST[status];
   return (
-    <Tip k={tip} className={`chip st-${cls}`}>
+    <StatusBadge kind={kind} tip={tip}>
       <Icon n={icon} className={status === 'running' ? 'pulse' : ''} />
       {s(`${prefix}.st.${status}`)}
-    </Tip>
+    </StatusBadge>
   );
 }
 
-const RB: Record<RulesSource, [cls: string, icon: IconName, key: string, tip: string]> = {
+const RB: Record<RulesSource, [kind: StatusKind, icon: IconName, key: string, tip: string]> = {
   mcp: ['synced', 'check', 'rules.mcp', 'rules_mcp'],
   mcp_est: ['synced', 'check', 'rules.mcp_est', 'rules_mcp'],
   files: ['disabled', 'file', 'rules.files', 'rules_files'],
@@ -78,12 +78,12 @@ const RB: Record<RulesSource, [cls: string, icon: IconName, key: string, tip: st
 
 export function RulesChip({ source, prefix = 's' }: { source: RulesSource; prefix?: 's' | 'd' }) {
   const s = useS();
-  const [cls, icon, key, tip] = RB[source];
+  const [kind, icon, key, tip] = RB[source];
   return (
-    <Tip k={tip} className={`chip st-${cls}`}>
+    <StatusBadge kind={kind} tip={tip}>
       <Icon n={icon} />
       {s(prefix === 's' ? `s.${key}` : `d.r.${key.replace('rules.', '')}`)}
-    </Tip>
+    </StatusBadge>
   );
 }
 

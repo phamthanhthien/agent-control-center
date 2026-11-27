@@ -7,7 +7,9 @@ import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Icon } from '@/components/acc/icon';
 import { SoonButton } from '@/components/acc/soon-button';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
+import { Tag } from '@acc/ui/components/tag';
 import { Confirm, CopyButton } from '@/components/acc/confirm';
 import { HintLine, L } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
@@ -67,7 +69,10 @@ export function WorkspacesView({ data }: { data: MonitorData }) {
               tabIndex={tab === 'drift' ? 0 : -1}
               onClick={() => go('drift', false)}
             >
-              <L t={M['ws.drift']!} /> <span className="chip st-drift ml-1 py-0">{open.length}</span>
+              <L t={M['ws.drift']!} />{' '}
+              <StatusBadge kind="drift" className="ml-1 py-0">
+                {open.length}
+              </StatusBadge>
             </button>
           </div>
         </div>
@@ -340,10 +345,10 @@ function DriftPanel({ data }: { data: MonitorData }) {
             <L t={M['ws.df']!} as="h2" className="text-[15px] font-semibold" />
             <HintLine t={M['hint.ws.df']!} />
           </div>
-          <Tip k="st_drift" className="chip st-drift">
+          <StatusBadge kind="drift" tip="st_drift">
             <Icon n="alert" />
             {m('ov.open', { n: open.length })}
-          </Tip>
+          </StatusBadge>
         </div>
         {open.length ? (
           <ul className="divide-y text-[13px]" role="listbox" aria-label={m('ws.df')}>
@@ -455,7 +460,7 @@ function DriftPanel({ data }: { data: MonitorData }) {
             </SoonButton>
             <SoonButton hint="Soon: open a PR against registry/ from a local edit">
               <Icon n="ext" />
-              Contribute as PR<span className="tag ml-1">soon</span>
+              Contribute as PR<Tag className="ml-1">soon</Tag>
             </SoonButton>
             {cur ? (
               <Confirm
