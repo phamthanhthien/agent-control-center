@@ -49,6 +49,33 @@ export function relPath(root: string | undefined, file: string): string {
   return `<outside>/${crypto.createHash('sha256').update(file).digest('hex').slice(0, 8)}`;
 }
 
+/**
+ * Exit status of a shell tool response, when the tool reports one: kiro-cli `items[].Json.exit_status` (`exit status: 1`),
+ * or a numeric `exit_code` / `exitCode` / `exit_status` field. Output text is never searched. Undefined when absent.
+ */
+export function exitCodeOf(response: unknown): number | undefined {
+  const fromValue = (value: unknown): number | undefined => {
+    if (typeof value === 'number' && Number.isInteger(value)) return value;
+    if (typeof value !== 'string') return undefined;
+    const match = /^\s*(?:exit status:?\s*)?(-?\d{1,4})\s*$/i.exec(value);
+    return match ? Number(match[1]) : undefined;
+  };
+  const fromObject = (value: unknown): number | undefined => {
+    const obj = rec(value);
+    return fromValue(obj.exit_status) ?? fromValue(obj.exit_code) ?? fromValue(obj.exitCode) ?? fromValue(obj.code);
+  };
+  const direct = fromObject(response);
+  if (direct !== undefined) return direct;
+  const items = rec(response).items;
+  if (Array.isArray(items)) {
+    for (const item of items) {
+      const found = fromObject(rec(item).Json ?? item);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
 /** Number of lines in a block of text, counted in memory and then forgotten. */
 export function countLines(text: unknown): number {
   if (typeof text !== 'string' || text.length === 0) return 0;

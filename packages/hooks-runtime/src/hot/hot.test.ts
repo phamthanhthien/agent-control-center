@@ -11,7 +11,7 @@ import { normalizeClaude, normalizeCodex } from './claude.js';
 import { normalizeCursor } from './cursor.js';
 import { normalizeKiro } from './kiro.js';
 import { runHook, stdoutFor } from './run.js';
-import { parseShell, relPath } from './util.js';
+import { exitCodeOf, parseShell, relPath } from './util.js';
 
 const env = {};
 const first = (events: AgentEvent[]): AgentEvent => {
@@ -125,6 +125,40 @@ describe('chained shell commands', () => {
     expect(events.find((event) => event.type === 'shell.exec')?.shell).toEqual({ program: 'git', sub: 'commit' });
     const cursor = normalizeCursor('postToolUse', { tool_name: 'Shell', tool_input: { command: 'cd a && make' } }, env);
     expect(cursor.filter((event) => event.type === 'shell.exec').map((event) => event.shell)).toEqual([{ program: 'cd' }]);
+  });
+});
+
+describe('shell outcome', () => {
+  it('fills ok and duration from the tool payloads', () => {
+    const run = (code: string) =>
+      normalizeKiro(
+        'postToolUse',
+        {
+          cwd: '/x',
+          session_id: 's',
+          tool_name: 'shell',
+          tool_input: { command: 'pnpm test' },
+          tool_response: { items: [{ Json: { exit_status: code, stdout: '', stderr: '' } }] },
+        },
+        env
+      );
+    const failed = run('exit status: 1');
+    expect(failed.find((event) => event.type === 'shell.exec')?.tool).toMatchObject({ ok: false });
+    expect(failed[0]?.tool?.ok).toBe(false);
+    expect(run('exit status: 0').find((event) => event.type === 'shell.exec')?.tool).toMatchObject({ ok: true });
+    // The IDE sends output text without an exit status: the tool finished, so the call is ok.
+    const ide = normalizeKiro(
+      'PostToolUse',
+      { cwd: '/x', session_id: 's', tool_name: 'execute_bash', tool_input: { command: 'ls' }, tool_response: 'Output:\nfoo' },
+      env
+    );
+    expect(ide.find((event) => event.type === 'shell.exec')?.tool?.ok).toBe(true);
+    const cursor = normalizeCursor('postToolUse', cursorFixtures.postToolUse, env).find((event) => event.type === 'shell.exec');
+    expect(cursor?.tool).toMatchObject({ ok: true, durationMs: 42 });
+    const claude = normalizeClaude('PostToolUse', claudeFixtures.PostToolUseBash, env).find((event) => event.type === 'shell.exec');
+    expect(claude?.tool?.ok).toBe(true);
+    expect(exitCodeOf({ exit_code: 2 })).toBe(2);
+    expect(exitCodeOf('no code here')).toBeUndefined();
   });
 });
 

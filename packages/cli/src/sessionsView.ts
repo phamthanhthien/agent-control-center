@@ -146,7 +146,8 @@ export function eventTool(event: AgentEventRow): string | null {
 function label(event: AgentEventRow): string {
   const detail = [eventTool(event), event.path].filter(Boolean).join(' ');
   const flag = event.ok === false ? ' FAILED' : '';
-  return `${event.ts.slice(11, 19)}  ${pad(event.type, 16)} ${detail}${flag}`.trimEnd();
+  const took = event.durationMs === null ? '' : ` (${(event.durationMs / 1000).toFixed(1)}s)`;
+  return `${event.ts.slice(11, 19)}  ${pad(event.type, 16)} ${detail}${flag}${took}`.trimEnd();
 }
 
 export function formatSessionDetail(detail: SessionDetail): string {

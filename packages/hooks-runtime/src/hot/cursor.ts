@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentEventType } from '@acc/core';
-import { argKeys, categoryOf, countLines, ident, num, firstShell, rec, relPath, str, type Json, type ShellMode } from './util.js';
+import { argKeys, categoryOf, countLines, exitCodeOf, firstShell, ident, num, rec, relPath, str, type Json, type ShellMode } from './util.js';
 
 function base(native: string, type: AgentEventType, p: Json, env: Record<string, string | undefined>): AgentEvent {
   const roots = Array.isArray(p.workspace_roots) ? p.workspace_roots : [];
@@ -58,7 +58,14 @@ export function normalizeCursor(native: string, payload: unknown, env: Record<st
         if (shell) {
           const exec = base(native, 'shell.exec', p, env);
           exec.shell = shell;
-          exec.tool = { name: toolName, category: 'shell', useId: event.tool.useId };
+          const code = exitCodeOf(p.tool_output);
+          exec.tool = {
+            name: toolName,
+            category: 'shell',
+            durationMs: event.tool.durationMs,
+            ok: code === undefined ? true : code === 0,
+            useId: event.tool.useId,
+          };
           out.push(exec);
         }
       }

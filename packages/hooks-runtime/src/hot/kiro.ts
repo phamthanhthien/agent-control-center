@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentEventType } from '@acc/core';
-import { argKeys, categoryOf, countLines, ident, firstShell, rec, relPath, str, type Json, type ShellMode } from './util.js';
+import { argKeys, categoryOf, countLines, exitCodeOf, firstShell, ident, rec, relPath, str, type Json, type ShellMode } from './util.js';
 
 /**
  * kiro-cli 2.x names events in camelCase (`postToolUse`, `agentSpawn`), the IDE and CLI V3 in PascalCase (`PostToolUse`,
@@ -94,7 +94,10 @@ export function normalizeKiro(rawNative: string, payload: unknown, env: Record<s
         if (shell) {
           const exec = kiroBase(native, 'shell.exec', p, env);
           exec.shell = shell;
-          exec.tool = { name: toolName, category };
+          // PostToolUse fires when the tool finished. kiro-cli reports the exit status; the IDE sends output text only.
+          const code = exitCodeOf(p.tool_response);
+          exec.tool = { name: toolName, category, ok: code === undefined ? true : code === 0 };
+          if (code !== undefined && code !== 0) event.tool = { ...event.tool, ok: false };
           out.push(exec);
         }
       } else if (category === 'write') {

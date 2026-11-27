@@ -120,6 +120,7 @@ export const S: Dict = {
   'd.files': { en: 'Files touched', vi: 'File đã đụng' },
   'd.priv': { en: 'What ACC stores', vi: 'ACC lưu gì' },
   'd.ok': { en: 'ok', vi: 'xong' },
+  'd.unknown': { en: 'result not reported by the tool', vi: 'công cụ không báo kết quả' },
   'd.failed': { en: 'failed', vi: 'lỗi' },
   'd.running': { en: 'running', vi: 'đang chạy' },
   'd.h.tool': { en: 'AI tool', vi: 'Công cụ AI' },

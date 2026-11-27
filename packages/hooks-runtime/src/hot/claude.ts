@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentEventType } from '@acc/core';
-import { argKeys, categoryOf, countLines, ident, num, firstShell, rec, relPath, str, type Json, type ShellMode } from './util.js';
+import { argKeys, categoryOf, countLines, exitCodeOf, firstShell, ident, num, rec, relPath, str, type Json, type ShellMode } from './util.js';
 
 /** Shared by Claude Code and Codex: both use the same hook payload shape. */
 export function claudeBase(target: string, native: string, type: AgentEventType, p: Json, env: Record<string, string | undefined>): AgentEvent {
@@ -92,7 +92,8 @@ export function normalizeClaudeLike(target: 'claude-code' | 'codex', native: str
         if (shell) {
           const exec = make('shell.exec');
           exec.shell = shell;
-          exec.tool = { name: toolName, category, useId };
+          const code = exitCodeOf(p.tool_response);
+          exec.tool = { name: toolName, category, durationMs: duration, ok: code === undefined ? true : code === 0, useId };
           out.push(exec);
         }
       } else if (toolName === 'apply_patch') {

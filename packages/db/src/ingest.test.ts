@@ -185,6 +185,28 @@ describe('ingestSpool', () => {
     closeDatabase(f.db);
   });
 
+  it('stores ok and duration of shell events', async () => {
+    const f = fixture();
+    const t = NOW - 60_000;
+    writeSpool(f, [
+      ev(
+        {
+          type: 'shell.exec',
+          ts: t,
+          native: 'postToolUse',
+          shell: { program: 'pnpm', sub: 'test' },
+          tool: { name: 'Shell', category: 'shell', ok: false, durationMs: 1500, useId: 'u1' },
+        },
+        f.repo
+      ),
+    ]);
+    ingestSpool(f.db, { ...base, spoolDir: f.spool });
+    const [session] = await listSessions(f.db);
+    const [row] = (await listSessionEvents(f.db, session!.id)).filter((event) => event.type === 'shell.exec');
+    expect(row).toMatchObject({ ok: false, durationMs: 1500 });
+    closeDatabase(f.db);
+  });
+
   it('infers sessions from a quiet gap when the tool sends no session id', async () => {
     const f = fixture();
     const t = NOW - 3 * 3600_000;

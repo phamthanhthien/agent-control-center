@@ -49,7 +49,11 @@ function OkChip({ e }: { e: TimelineEvent }) {
         {secs}
       </span>
     );
-  return null;
+  return (
+    <span className="mono text-muted-foreground" aria-label={s('d.unknown')}>
+      —
+    </span>
+  );
 }
 
 function Row({ e }: { e: TimelineEvent }) {
