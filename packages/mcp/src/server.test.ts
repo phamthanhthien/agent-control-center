@@ -201,6 +201,82 @@ describe('handoff tools', () => {
   });
 });
 
+describe('memory tools', () => {
+  it('saves, searches and forgets through the server, scoped to the repo, and never leaks a secret', async () => {
+    const accHome = mkdtempSync(path.join(tmpdir(), 'acc-mcp-memory-'));
+    const repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-mcp-memory-repo-')));
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+    writeFileSync(path.join(repo, 'acc.config.yaml'), 'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: me\nsource: { type: local, path: . }\n');
+    mkdirSync(path.join(repo, 'registry', 'rules'), { recursive: true });
+    const seed = openDatabase(path.join(accHome, 'acc.db'));
+    seed.$sqlite
+      .prepare(
+        "INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES ('app', ?, NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')"
+      )
+      .run(repo);
+    // A memory a person wrote earlier, one from another repo, and a global one.
+    const now = '2026-11-20T00:00:00.000Z';
+    const insert = seed.$sqlite.prepare(
+      "INSERT INTO memories (id, text, text_norm, type, scope, origin_workspace, status, confidence, strength, count, pinned, stale, conflict, version, origin_method, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'active', 1, 1, 1, 0, 0, 0, 1, 'user', ?, ?)"
+    );
+    insert.run('01OLDOWN', 'Hydration errors in Apollo go away when the provider is a client component', 'x1', 'fix', 'repo', 'app', now, now);
+    insert.run('01OTHER', 'Hydration errors in the seller table need suppressHydrationWarning', 'x2', 'fix', 'repo', 'other', now, now);
+    insert.run('01GLOBAL', 'Hydration problems usually mean server and client render different markup', 'x3', 'lesson', 'global', null, now, now);
+    seed.$sqlite.prepare("INSERT INTO memory_fts (rowid, text, entities) SELECT rowid, lower(text), '' FROM memories").run();
+    closeDatabase(seed);
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [server],
+      cwd: repo,
+      env: { ...getDefaultEnvironment(), ACC_HOME: accHome },
+      stderr: 'pipe',
+    });
+    client = new Client({ name: 'kiro-cli', version: '2.27.1' });
+    await client.connect(transport);
+    const call = async (name: string, args: Record<string, unknown> = {}) =>
+      JSON.parse(((await client!.callTool({ name, arguments: args })) as { content: { text: string }[] }).content[0]!.text) as Record<string, unknown>;
+    const tools = JSON.stringify(await client.listTools());
+    for (const name of ['memory_search', 'memory_save', 'memory_forget']) expect(tools).toContain(name);
+
+    const found = (await call('memory_search', { query: 'hydration error' })) as {
+      memories: { id: string; repo?: string; type: string; confidence: number }[];
+    };
+    expect(found.memories.map((item) => item.id).sort()).toEqual(['01GLOBAL', '01OLDOWN']);
+    expect(found.memories[0]).toMatchObject({ id: '01OLDOWN', type: 'fix', repo: 'app', confidence: 1 });
+
+    const secret = `ghp_${'z'.repeat(36)}`;
+    const saved = await call('memory_save', { text: `Deploys fail when ${secret} is missing, set it in CI`, type: 'fix' });
+    expect(saved).toMatchObject({ saved: true, action: 'created', type: 'fix', scope: 'repo', status: 'active' });
+    expect(JSON.stringify(await call('memory_search', { query: 'deploys fail' }))).not.toContain(secret);
+    expect(await call('memory_save', { text: 'x'.repeat(400) })).toMatchObject({ saved: false });
+    expect(await call('memory_save', { text: 'Deploys fail when a token is missing, set it in CI', type: 'fix' })).toMatchObject({ saved: true });
+
+    // The agent may remove what it saved itself; for anything else it only proposes.
+    expect(await call('memory_forget', { id: String(saved.id) })).toMatchObject({ forgotten: true });
+    expect(await call('memory_forget', { id: '01OLDOWN' })).toMatchObject({ forgotten: false, proposed: true });
+    expect(await call('memory_forget', { id: 'nope' })).toMatchObject({ forgotten: false });
+    expect(JSON.stringify(await call('memory_search', { query: 'deploys fail' }))).not.toContain(String(saved.id));
+
+    const check = openDatabase(path.join(accHome, 'acc.db'));
+    const proposed = check.$sqlite.prepare("SELECT status, delete_proposed_at FROM memories WHERE id = '01OLDOWN'").get() as {
+      status: string;
+      delete_proposed_at: string | null;
+    };
+    const recalls = check.$sqlite.prepare("SELECT COUNT(*) AS n FROM memory_recalls WHERE path = 'mcp-search'").get() as { n: number };
+    closeDatabase(check);
+    expect(proposed).toMatchObject({ status: 'active' });
+    expect(proposed.delete_proposed_at).not.toBeNull();
+    expect(recalls.n).toBeGreaterThan(0);
+
+    // Memory off for the repo: nothing is returned and nothing is saved.
+    const off = openDatabase(path.join(accHome, 'acc.db'));
+    off.$sqlite.prepare("INSERT INTO memory_settings (workspace_id, enabled, updated_at) VALUES ('app', 'off', '2026-11-27T00:00:00Z')").run();
+    closeDatabase(off);
+    expect(await call('memory_search', { query: 'hydration' })).toMatchObject({ memories: [] });
+    expect(await call('memory_save', { text: 'This should not be stored at all' })).toMatchObject({ saved: false });
+  });
+});
+
 describe('MCP without --workspace', () => {
   const connect = async (cwd: string, accHome: string) => {
     const transport = new StdioClientTransport({

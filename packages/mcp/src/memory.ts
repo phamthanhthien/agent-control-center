@@ -1,0 +1,149 @@
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import {
+  MEMORY_TYPES,
+  MemoryError,
+  addMemory,
+  closeDatabase,
+  forgetMemory,
+  getMemory,
+  listSources,
+  memorySettings,
+  openDatabase,
+  proposeDeletion,
+  recordRecalls,
+  searchMemories,
+  type MemoryType,
+} from '@acc/db';
+import type { Scope } from './tools.js';
+
+/*
+ * MCP tools of the memory layer (docs/spec-memory.md §6.3, §8.7). They answer from ~/.acc/acc.db and never throw: a missing
+ * database or a switched-off repo is an empty answer, not an error the agent has to handle.
+ */
+
+function accDbFile(): string {
+  return path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+}
+
+function parseType(value: unknown): MemoryType | undefined {
+  return typeof value === 'string' && (MEMORY_TYPES as readonly string[]).includes(value) ? (value as MemoryType) : undefined;
+}
+
+/** Reason memory is unavailable for this request, or null when it is available. */
+function unavailable(scope: Scope): string | null {
+  if (scope.off) return 'ACC is off for this repo.';
+  if (!existsSync(accDbFile())) return 'ACC database not found. Run acc init.';
+  return null;
+}
+
+export interface MemorySearchArgs {
+  query?: string;
+  repo?: string;
+  type?: string;
+  limit?: number;
+}
+
+/** `memory_search`: what ACC remembers about a topic, for the repo the agent works in plus everything global. */
+export function memorySearchTool(scope: Scope, args: MemorySearchArgs) {
+  const reason = unavailable(scope);
+  if (reason) return { memories: [], reason };
+  const query = String(args.query ?? '').trim();
+  if (!query) return { memories: [], reason: 'Pass a query.' };
+  const db = openDatabase(accDbFile());
+  try {
+    const workspace = args.repo || scope.workspaceId;
+    if (workspace && !memorySettings(db, workspace).enabled) return { memories: [], reason: 'Memory is off for this repo.' };
+    const hits = searchMemories(db, { query, workspace, type: parseType(args.type), limit: Math.min(Math.max(Number(args.limit) || 5, 1), 20) });
+    recordRecalls(
+      db,
+      hits.map((hit) => ({ memoryId: hit.memory.id, path: 'mcp-search' as const, rank: hit.rank, score: hit.score }))
+    );
+    return {
+      memories: hits.map((hit) => ({
+        id: hit.memory.id,
+        type: hit.memory.type,
+        scope: hit.memory.scope,
+        ...(hit.memory.originWorkspace ? { repo: hit.memory.originWorkspace } : {}),
+        text: hit.memory.text,
+        confidence: hit.memory.confidence,
+        ...(hit.memory.status === 'pending' ? { unconfirmed: true } : {}),
+        ...(hit.memory.pinned ? { pinned: true } : {}),
+        score: hit.score,
+        seenIn: hit.memory.count,
+        sources: listSources(db, hit.memory.id)
+          .slice(0, 3)
+          .map((source) => ({ method: source.method, ...(source.session ? { tool: source.session.targetId } : {}), at: source.createdAt })),
+      })),
+    };
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+export interface MemorySaveArgs {
+  text?: string;
+  type?: string;
+  scope?: string;
+  entities?: string[];
+}
+
+/**
+ * `memory_save`: the agent records a decision, a fix or a convention. It is stored active with source `agent`. A repeat of
+ * something already known is folded into it. `created` collects the ids this connection made, so `memory_forget` knows
+ * which ones the agent may remove itself.
+ */
+export function memorySaveTool(scope: Scope, args: MemorySaveArgs, created: Set<string>) {
+  const reason = unavailable(scope);
+  if (reason) return { saved: false, reason };
+  const db = openDatabase(accDbFile());
+  try {
+    const workspace = scope.workspaceId;
+    if (workspace && !memorySettings(db, workspace).enabled) return { saved: false, reason: 'Memory is off for this repo.' };
+    const wanted = args.scope === 'global' || args.scope === 'repo' ? args.scope : undefined;
+    const memoryScope = wanted === 'repo' && !workspace ? 'global' : (wanted ?? (workspace ? 'repo' : 'global'));
+    const result = addMemory(db, {
+      text: String(args.text ?? ''),
+      type: parseType(args.type) ?? 'fact',
+      scope: memoryScope,
+      workspace: workspace ?? null,
+      method: 'agent',
+      entities: Array.isArray(args.entities) ? args.entities.filter((item): item is string => typeof item === 'string').slice(0, 10) : undefined,
+    });
+    created.add(result.memory.id);
+    return { saved: true, id: result.memory.id, action: result.action, type: result.memory.type, scope: result.memory.scope, status: result.memory.status };
+  } catch (error) {
+    if (error instanceof MemoryError) return { saved: false, reason: error.message };
+    throw error;
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/**
+ * `memory_forget`: a memory this connection saved is forgotten at once (soft, purged after 30 days). Any other memory is
+ * only marked as proposed for deletion; a person decides in the dashboard.
+ */
+export function memoryForgetTool(scope: Scope, args: { id?: string }, created: Set<string>) {
+  const reason = unavailable(scope);
+  if (reason) return { forgotten: false, reason };
+  const id = String(args.id ?? '').trim();
+  if (!id) return { forgotten: false, reason: 'Pass the memory id.' };
+  const db = openDatabase(accDbFile());
+  try {
+    const memory = getMemory(db, id);
+    if (!memory) return { forgotten: false, reason: `No memory ${id}.` };
+    if (created.has(memory.id)) {
+      forgetMemory(db, memory.id, { by: 'agent' });
+      return { forgotten: true, id: memory.id };
+    }
+    proposeDeletion(db, memory.id);
+    return { forgotten: false, proposed: true, id: memory.id, reason: 'You did not save this memory in this session, so it is marked for a person to review.' };
+  } catch (error) {
+    if (error instanceof MemoryError) return { forgotten: false, reason: error.message };
+    throw error;
+  } finally {
+    closeDatabase(db);
+  }
+}

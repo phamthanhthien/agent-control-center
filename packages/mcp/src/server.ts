@@ -23,6 +23,7 @@ import {
   syncStatus,
   workflowStatus,
 } from './tools.js';
+import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
 import { recordCall } from './telemetry.js';
 
 function text(value: unknown) {
@@ -132,6 +133,44 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
       },
     },
     async (args, ctx) => text(saveHandoffTool(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
+  );
+  // Ids of the memories this connection saved: the only ones memory_forget may remove outright.
+  const savedByAgent = new Set<string>();
+  tool(
+    'memory_search',
+    {
+      description:
+        'Search long-term memory: decisions, fixes, conventions and lessons from earlier sessions in any tool. Call it when you hit an error, before an architecture decision, or when working in unfamiliar code. Results carry id, type, confidence and source.',
+      inputSchema: {
+        query: z.string(),
+        repo: z.string().optional(),
+        type: z.enum(['decision', 'fix', 'convention', 'lesson', 'fact']).optional(),
+        limit: z.number().int().optional(),
+      },
+    },
+    async (args, ctx) => text(memorySearchTool(ctx.scope, args))
+  );
+  tool(
+    'memory_save',
+    {
+      description:
+        'Save one self-contained sentence (max 300 characters, no secrets) to long-term memory when a decision is made or a hard bug is fixed. type is decision, fix, convention, lesson or fact.',
+      inputSchema: {
+        text: z.string(),
+        type: z.enum(['decision', 'fix', 'convention', 'lesson', 'fact']).optional(),
+        scope: z.enum(['repo', 'global']).optional(),
+        entities: z.array(z.string()).optional(),
+      },
+    },
+    async (args, ctx) => text(memorySaveTool(ctx.scope, args, savedByAgent))
+  );
+  tool(
+    'memory_forget',
+    {
+      description: 'Forget a memory you saved in this session. For any other memory it only proposes the deletion, and a person decides.',
+      inputSchema: { id: z.string() },
+    },
+    async (args, ctx) => text(memoryForgetTool(ctx.scope, args, savedByAgent))
   );
   tool(
     'generate_repo_rules',
