@@ -1,10 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { homedir } from 'node:os';
+import { openDatabase } from '@acc/db';
 import { loadMcpServers, loadRegistry, materialize, type McpServer, type OutputFile } from '@acc/core';
 import { renderCursorHooks } from '@acc/adapters-cursor';
 import { renderKiro, renderKiroHooks } from '@acc/adapters-kiro';
 import {
   MCP_KEY,
+  accHome,
   backupOnce,
   destinationFor,
   installShimOnce,
@@ -22,6 +25,8 @@ export interface UserInstallOptions {
   accRoot?: string;
   /** Targets to install for. Default: cursor and kiro. */
   targets?: string[];
+  /** Repo folders whose workspace-level MCP files are checked for the old `acc` entry. Default: the registered workspaces. */
+  workspacePaths?: string[];
 }
 
 export interface UserInstallAction {
@@ -45,6 +50,20 @@ function userMcpFiles(servers: McpServer[]): OutputFile[] {
     { path: '.cursor/mcp.json', scope: 'user', targetId: 'cursor', format: 'json-merge', mergeKey: 'mcpServers', content: JSON.stringify(patch) },
     { path: '.kiro/settings/mcp.json', scope: 'user', targetId: 'kiro', format: 'json-merge', mergeKey: 'mcpServers', content: JSON.stringify(patch) },
   ];
+}
+
+/** Folders of the registered workspaces, from acc.db. Empty when there is no database yet. */
+function registeredWorkspacePaths(): string[] {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return [];
+  const db = openDatabase(file);
+  try {
+    return (db.$sqlite.prepare('SELECT path FROM workspaces ORDER BY id').all() as { path: string }[]).map((row) => row.path).filter(Boolean);
+  } catch {
+    return [];
+  } finally {
+    db.$sqlite.close();
+  }
 }
 
 /**
@@ -97,6 +116,18 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
   for (const file of userMcpFiles(servers).filter((item) => targets.has(item.targetId))) {
     const destination = destinationFor(file, home, home);
     if (removeOldMcpKey(destination, options.dryRun)) actions.push({ path: destination, status: 'removed-old-key' });
+  }
+  // A workspace install made before the key was renamed still carries an `acc` entry. The user-level server serves every repo
+  // now, so the stale entry would start a second server under the old name. Backed up once; a clean file is not rewritten.
+  const relatives = userMcpFiles(servers)
+    .filter((item) => targets.has(item.targetId))
+    .map((item) => item.path);
+  for (const folder of options.workspacePaths ?? registeredWorkspacePaths()) {
+    if (!existsSync(folder)) continue;
+    for (const relative of relatives) {
+      const destination = path.join(folder, ...relative.split('/'));
+      if (removeOldMcpKey(destination, options.dryRun)) actions.push({ path: destination, status: 'removed-old-key' });
+    }
   }
   return actions;
 }
