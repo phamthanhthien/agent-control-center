@@ -82,6 +82,13 @@ export const agentSessions = sqliteTable(
     subagents: integer('subagents').notNull().default(0),
     contextPeakPct: integer('context_peak_pct'),
     specFeature: text('spec_feature'),
+    /** `import` for a conversation read from an agent's own history (acc sessions import); null for hook-captured sessions. */
+    source: text('source'),
+    /** Folder the conversation ran in, kept for imported sessions that map to no registered workspace. */
+    originPath: text('origin_path'),
+    title: text('title'),
+    /** When the import wrote the session. Retention for imported sessions counts from here, not from the old last event. */
+    importedAt: text('imported_at'),
   },
   (t) => [uniqueIndex('agent_sessions_native').on(t.targetId, t.machineId, t.nativeId), index('agent_sessions_ws_started').on(t.workspaceId, t.startedAt)]
 );

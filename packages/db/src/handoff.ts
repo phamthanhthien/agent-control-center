@@ -502,7 +502,7 @@ export function computeHandoffs(db: AccDatabase, options: ComputeOptions): Compu
     const rows = sqlite
       .prepare(
         `SELECT id, target_id AS target, surface, git_branch AS branch, started_at AS startedAt, last_event_at AS lastEventAt, ended_at AS endedAt, status, spec_feature AS specFeature, turns
-         FROM agent_sessions WHERE workspace_id = ? AND last_event_at >= ? ORDER BY started_at, id`
+         FROM agent_sessions WHERE workspace_id = ? AND last_event_at >= ? AND COALESCE(source, '') <> 'import' ORDER BY started_at, id`
       )
       .all(workspace.id, cutoff) as unknown as SessionInfo[];
     const threads = new Map<string, SessionInfo[]>();

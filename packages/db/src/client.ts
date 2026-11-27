@@ -74,7 +74,11 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
   managed_edits integer NOT NULL DEFAULT 0,
   subagents integer NOT NULL DEFAULT 0,
   context_peak_pct integer,
-  spec_feature text
+  spec_feature text,
+  source text,
+  origin_path text,
+  title text,
+  imported_at text
 );
 CREATE UNIQUE INDEX IF NOT EXISTS agent_sessions_native ON agent_sessions (target_id, machine_id, native_id);
 CREATE INDEX IF NOT EXISTS agent_sessions_ws_started ON agent_sessions (workspace_id, started_at);
@@ -241,6 +245,10 @@ CREATE TABLE IF NOT EXISTS handoff_settings (
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */
 const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
+  { table: 'agent_sessions', column: 'source', ddl: 'ALTER TABLE agent_sessions ADD COLUMN source text' },
+  { table: 'agent_sessions', column: 'origin_path', ddl: 'ALTER TABLE agent_sessions ADD COLUMN origin_path text' },
+  { table: 'agent_sessions', column: 'title', ddl: 'ALTER TABLE agent_sessions ADD COLUMN title text' },
+  { table: 'agent_sessions', column: 'imported_at', ddl: 'ALTER TABLE agent_sessions ADD COLUMN imported_at text' },
   { table: 'drift_events', column: 'session_id', ddl: 'ALTER TABLE drift_events ADD COLUMN session_id text' },
   { table: 'memories', column: 'stale_ack_at', ddl: 'ALTER TABLE memories ADD COLUMN stale_ack_at text' },
   { table: 'memory_extract_runs', column: 'tool', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN tool text' },

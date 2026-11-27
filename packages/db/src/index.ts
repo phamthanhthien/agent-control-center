@@ -49,9 +49,11 @@ export {
   purgeContent,
   readSessionContent,
   setContentState,
+  storeSessionContent,
   toStored,
   writeContentRoots,
   type ContentIndexRow,
+  type ContentItem,
   type ContentIngestOptions,
   type ContentIngestResult,
   type ContentSummary,
@@ -124,6 +126,7 @@ export {
 } from './handoff.js';
 export { handoffSessions, handoffSettings as handoffSettingsTable, handoffs } from './schema.js';
 export * from './memory/index.js';
+export * from './import/index.js';
 export {
   memories,
   memoryConflicts,

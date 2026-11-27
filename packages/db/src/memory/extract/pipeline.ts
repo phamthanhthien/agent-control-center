@@ -396,7 +396,9 @@ export function retryReviewPairs(db: AccDatabase, ctx: ExtractContext, limit = J
   if (rows.length === 0) return 0;
   const workspace = rows[0]?.ws ?? '';
   const latest = db.$sqlite
-    .prepare('SELECT id, target_id AS targetId, workspace_id AS workspaceId FROM agent_sessions WHERE workspace_id = ? ORDER BY last_event_at DESC LIMIT 1')
+    .prepare(
+      "SELECT id, target_id AS targetId, workspace_id AS workspaceId FROM agent_sessions WHERE workspace_id = ? AND COALESCE(source, '') <> 'import' ORDER BY last_event_at DESC LIMIT 1"
+    )
     .get(workspace) as { id: string; targetId: string; workspaceId: string } | undefined;
   if (!latest) return 0;
   const provider = providerFor(db, latest);
@@ -547,7 +549,7 @@ export function pendingSessions(db: AccDatabase, options: { now?: number; days?:
   const since = new Date(now - (options.days ?? 30) * 86_400_000).toISOString();
   const sessions = db.$sqlite
     .prepare(
-      `SELECT id, target_id AS targetId, surface, workspace_id AS workspaceId, started_at AS startedAt, last_event_at AS lastEventAt, ended_at AS endedAt, status, turns FROM agent_sessions WHERE turns >= ? AND last_event_at >= ? ORDER BY last_event_at DESC LIMIT ?`
+      `SELECT id, target_id AS targetId, surface, workspace_id AS workspaceId, started_at AS startedAt, last_event_at AS lastEventAt, ended_at AS endedAt, status, turns FROM agent_sessions WHERE turns >= ? AND MAX(last_event_at, COALESCE(imported_at, '')) >= ? ORDER BY last_event_at DESC LIMIT ?`
     )
     .all(MIN_TURNS, since, options.limit ?? 200) as unknown as SessionInfo[];
   const out: Pending[] = [];
@@ -621,7 +623,9 @@ export function backfill(db: AccDatabase, options: BackfillOptions): BackfillRes
   const ctx = makeContext({ ...options, trigger: 'backfill' });
   const since = new Date(ctx.now - (options.days ?? 30) * 86_400_000).toISOString();
   const ids = (
-    db.$sqlite.prepare('SELECT id FROM agent_sessions WHERE last_event_at >= ? AND turns >= ? ORDER BY last_event_at DESC').all(since, MIN_TURNS) as {
+    db.$sqlite
+      .prepare("SELECT id FROM agent_sessions WHERE MAX(last_event_at, COALESCE(imported_at, '')) >= ? AND turns >= ? ORDER BY last_event_at DESC")
+      .all(since, MIN_TURNS) as {
       id: string;
     }[]
   ).map((row) => row.id);

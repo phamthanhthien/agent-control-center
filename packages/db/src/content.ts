@@ -265,6 +265,49 @@ export function toStored(record: ContentRecord, eventId: string | null): StoredC
   return stored;
 }
 
+export interface ContentItem {
+  /** Row id in `agent_content`, `<session id>:<cid>`. */
+  id: string;
+  record: ContentRecord;
+  stored: StoredContent;
+}
+
+/**
+ * Append records of one session to its content file as one gzip member and index them. The caller owns the transaction.
+ * Used by the spool ingest and by `acc sessions import`. Returns the bytes written.
+ */
+export function storeSessionContent(db: AccDatabase, accHome: string, session: { id: string; started: string }, items: ContentItem[]): number {
+  const insert = db.$sqlite.prepare(
+    'INSERT INTO agent_content (id, session_id, event_id, ts, kind, file, member_offset, member_length, line, size, tool, use_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  );
+  const relDir = path.posix.join(monthOf(session.started), session.id);
+  const relFile = path.posix.join(relDir, 'content.ndjson.gz');
+  const absDir = path.join(contentRoot(accHome), ...relDir.split('/'));
+  mkdirSync(absDir, { recursive: true, mode: 0o700 });
+  const absFile = path.join(absDir, 'content.ndjson.gz');
+  const lines = items.map((item) => JSON.stringify(item.stored));
+  const member = gzipSync(Buffer.from(`${lines.join('\n')}\n`, 'utf8'));
+  const offset = existsSync(absFile) ? statSync(absFile).size : 0;
+  appendFileSync(absFile, member, { mode: 0o600 });
+  items.forEach((item, line) => {
+    insert.run(
+      item.id,
+      session.id,
+      item.stored.eid,
+      new Date(item.record.ts).toISOString(),
+      item.record.kind,
+      relFile,
+      offset,
+      member.length,
+      line,
+      Buffer.byteLength(lines[line] ?? ''),
+      item.record.tool ?? null,
+      item.record.useId ?? null
+    );
+  });
+  return member.length;
+}
+
 /**
  * Move the content spool into `<ACC_HOME>/content/` and index it. Runs after the metadata ingest, so every session the
  * records belong to already exists. Records of a workspace with content off are dropped here too (the hot path already
@@ -289,9 +332,6 @@ export function ingestContent(db: AccDatabase, options: ContentIngestOptions): C
   );
   const eventByCid = sqlite.prepare("SELECT id FROM agent_events WHERE session_id = ? AND json_extract(meta_json, '$.cid') = ? LIMIT 1");
   const seen = sqlite.prepare('SELECT 1 AS hit FROM agent_content WHERE id = ? LIMIT 1');
-  const insert = sqlite.prepare(
-    'INSERT INTO agent_content (id, session_id, event_id, ts, kind, file, member_offset, member_length, line, size, tool, use_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  );
 
   const bySession = new Map<string, { session: { id: string; started: string }; items: { id: string; record: ContentRecord; stored: StoredContent }[] }>();
   for (const record of records.sort((a, b) => a.ts - b.ts)) {
@@ -321,34 +361,10 @@ export function ingestContent(db: AccDatabase, options: ContentIngestOptions): C
   sqlite.exec('BEGIN IMMEDIATE');
   try {
     for (const { session, items } of bySession.values()) {
-      const relDir = path.posix.join(monthOf(session.started), session.id);
-      const relFile = path.posix.join(relDir, 'content.ndjson.gz');
-      const absDir = path.join(contentRoot(options.accHome), ...relDir.split('/'));
-      mkdirSync(absDir, { recursive: true, mode: 0o700 });
-      const absFile = path.join(absDir, 'content.ndjson.gz');
-      const lines = items.map((item) => JSON.stringify(item.stored));
-      const member = gzipSync(Buffer.from(`${lines.join('\n')}\n`, 'utf8'));
-      const offset = existsSync(absFile) ? statSync(absFile).size : 0;
-      appendFileSync(absFile, member, { mode: 0o600 });
-      items.forEach((item, line) => {
-        insert.run(
-          item.id,
-          session.id,
-          item.stored.eid,
-          new Date(item.record.ts).toISOString(),
-          item.record.kind,
-          relFile,
-          offset,
-          member.length,
-          line,
-          Buffer.byteLength(lines[line] ?? ''),
-          item.record.tool ?? null,
-          item.record.useId ?? null
-        );
-      });
+      const bytes = storeSessionContent(db, options.accHome, session, items);
       result.records += items.length;
       result.sessions += 1;
-      result.bytes += member.length;
+      result.bytes += bytes;
     }
     sqlite.exec('COMMIT');
   } catch (error) {
@@ -483,8 +499,8 @@ export function purgeContent(db: AccDatabase, accHome: string, options: PurgeOpt
     args.push(options.workspaceId);
   }
   if (options.before) {
-    where.push('s.last_event_at < ?');
-    args.push(options.before);
+    where.push("s.last_event_at < ? AND COALESCE(s.imported_at, '') < ?");
+    args.push(options.before, options.before);
   }
   if (options.sessionIds) {
     where.push('c.session_id IN (SELECT value FROM json_each(?))');

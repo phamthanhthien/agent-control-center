@@ -41,17 +41,23 @@ export function pruneTelemetry(db: AccDatabase, options: PruneOptions = {}): Pru
     : new Date((options.now ?? Date.now()) - (options.days ?? DEFAULT_RETENTION_DAYS) * 86_400_000).toISOString();
   const sqlite = db.$sqlite;
   const result: PruneResult = { sessions: 0, events: 0, files: 0, mcpCalls: 0, driftEvents: 0 };
-  const old = `(SELECT id FROM agent_sessions WHERE last_event_at < ?)`;
-  result.events += deleteBatches(db, `agent_events WHERE session_id IN ${old}`, [cutoff], 'agent_events');
-  result.events += deleteBatches(db, 'agent_events WHERE ts < ?', [cutoff], 'agent_events');
-  result.files += deleteBatches(db, `agent_session_files WHERE session_id IN ${old}`, [cutoff], 'agent_session_files');
-  result.driftEvents += deleteBatches(db, `drift_events WHERE detected_by = 'agent-session' AND session_id IN ${old}`, [cutoff], 'drift_events');
+  // An imported session is old by definition; its retention counts from the import, not from its last event.
+  const old = `(SELECT id FROM agent_sessions WHERE last_event_at < ? AND COALESCE(imported_at, '') < ?)`;
+  result.events += deleteBatches(db, `agent_events WHERE session_id IN ${old}`, [cutoff, cutoff], 'agent_events');
+  result.events += deleteBatches(
+    db,
+    'agent_events WHERE ts < ? AND session_id NOT IN (SELECT id FROM agent_sessions WHERE imported_at >= ?)',
+    [cutoff, cutoff],
+    'agent_events'
+  );
+  result.files += deleteBatches(db, `agent_session_files WHERE session_id IN ${old}`, [cutoff, cutoff], 'agent_session_files');
+  result.driftEvents += deleteBatches(db, `drift_events WHERE detected_by = 'agent-session' AND session_id IN ${old}`, [cutoff, cutoff], 'drift_events');
   result.mcpCalls += deleteBatches(db, 'mcp_calls WHERE ts < ?', [cutoff], 'mcp_calls');
   if (options.all) {
     result.driftEvents += deleteBatches(db, "drift_events WHERE detected_by = 'agent-session'", [], 'drift_events');
     result.mcpCalls += deleteBatches(db, 'mcp_calls', [], 'mcp_calls');
   }
-  result.sessions += deleteBatches(db, 'agent_sessions WHERE last_event_at < ?', [cutoff], 'agent_sessions');
+  result.sessions += deleteBatches(db, "agent_sessions WHERE last_event_at < ? AND COALESCE(imported_at, '') < ?", [cutoff, cutoff], 'agent_sessions');
   const removed = result.sessions + result.events + result.files + result.mcpCalls;
   if (removed > 0) {
     sqlite.exec('PRAGMA incremental_vacuum;');
