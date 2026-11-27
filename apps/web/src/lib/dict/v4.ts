@@ -42,6 +42,7 @@ export const V = {
   set_onboarding: { en: 'Onboarding', vi: 'Làm quen' },
   set_display: { en: 'Display', vi: 'Hiển thị' },
   set_privacy: { en: 'Privacy', vi: 'Riêng tư' },
+  set_memory: { en: 'Memory', vi: 'Trí nhớ' },
   set_system: { en: 'Paths & database', vi: 'Đường dẫn và cơ sở dữ liệu' },
   set_about: { en: 'About', vi: 'Giới thiệu' },
 

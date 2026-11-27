@@ -49,6 +49,7 @@ export const MT = {
   forget: { en: 'Forget', vi: 'Quên' },
   deleteNow: { en: 'Delete for good', vi: 'Xoá vĩnh viễn' },
   keep: { en: 'Keep it', vi: 'Giữ lại' },
+  stillTrue: { en: 'Still true', vi: 'Vẫn đúng' },
   hidden: { en: 'Hidden while Redact names is on', vi: 'Đã ẩn khi bật Che tên' },
   confirmForget: {
     en: 'Forget this memory? It leaves search and inject now and is purged in 30 days. You can restore it until then.',
@@ -214,6 +215,12 @@ export function MemoryActions({ memory, runner, compact = false }: { memory: Mem
         <button type="button" className={size} disabled={runner.pending} onClick={act('reject')}>
           <Icon n="x" />
           {m('reject')}
+        </button>
+      ) : null}
+      {memory.stale && live ? (
+        <button type="button" className={size} disabled={runner.pending} onClick={act('still-true')}>
+          <Icon n="check" />
+          {m('stillTrue')}
         </button>
       ) : null}
       {memory.deleteProposedAt ? (

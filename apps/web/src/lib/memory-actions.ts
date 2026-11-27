@@ -9,7 +9,8 @@ import { assertLocalHost, assertWorkspaceId } from '@acc/cli';
 import {
   MEMORY_TYPES,
   MemoryError,
-  addMemory,
+  acknowledgeStale,
+  addMemoryChecked,
   applyImport,
   approveMemory,
   archiveMemory,
@@ -25,6 +26,7 @@ import {
   purgeForgotten,
   rejectMemory,
   restoreMemory,
+  resolveConflict,
   restoreVersion,
   scanAndStoreGraph,
   setManualProfile,
@@ -62,6 +64,7 @@ function refresh(id?: string): void {
   revalidatePath('/memory');
   if (id) revalidatePath(`/memory/${id}`);
   revalidatePath('/workspaces', 'layout');
+  revalidatePath('/settings/memory');
 }
 
 async function guard(work: () => ActionResult | Promise<ActionResult>, fallback: string): Promise<ActionResult> {
@@ -88,10 +91,26 @@ export async function addMemoryAction(input: z.input<typeof addSchema>): Promise
     const parsed = addSchema.parse(input);
     const workspace = parsed.workspace ? assertWorkspaceId(parsed.workspace) : null;
     const result = withDb((db) =>
-      addMemory(db, { text: parsed.text, type: parsed.type, scope: parsed.scope, workspace, method: 'user', status: parsed.pending ? 'pending' : 'active' })
+      addMemoryChecked(db, {
+        text: parsed.text,
+        type: parsed.type,
+        scope: parsed.scope,
+        workspace,
+        method: 'user',
+        status: parsed.pending ? 'pending' : 'active',
+      })
     );
     refresh();
-    return { ok: true, id: result.memory.id, message: result.action === 'created' ? 'Memory added.' : 'Already known: merged into the existing memory.' };
+    const note = result.contradictions
+      ? ' It contradicts an active memory, so it waits in To review.'
+      : result.review
+        ? ' A similar memory exists; compare them in To review.'
+        : '';
+    return {
+      ok: true,
+      id: result.memory.id,
+      message: `${result.action === 'created' ? 'Memory added.' : 'Already known: merged into the existing memory.'}${note}`,
+    };
   }, 'Could not add the memory');
 }
 
@@ -116,10 +135,10 @@ export async function editMemoryAction(id: string, patch: z.input<typeof editSch
   }, 'Could not save the memory');
 }
 
-export type BulkOp = 'approve' | 'reject' | 'pin' | 'unpin' | 'archive' | 'restore' | 'forget' | 'delete' | 'clear-proposal';
+export type BulkOp = 'approve' | 'reject' | 'pin' | 'unpin' | 'archive' | 'restore' | 'forget' | 'delete' | 'clear-proposal' | 'still-true';
 
 const bulkSchema = z.object({
-  op: z.enum(['approve', 'reject', 'pin', 'unpin', 'archive', 'restore', 'forget', 'delete', 'clear-proposal']),
+  op: z.enum(['approve', 'reject', 'pin', 'unpin', 'archive', 'restore', 'forget', 'delete', 'clear-proposal', 'still-true']),
   ids: z.array(idSchema).min(1, 'Pick at least one memory').max(200, 'Too many at once'),
 });
 
@@ -138,6 +157,7 @@ export async function memoryBulkAction(op: BulkOp, ids: string[]): Promise<Actio
         else if (parsed.op === 'restore') restoreMemory(db, id);
         else if (parsed.op === 'forget') forgetMemory(db, id);
         else if (parsed.op === 'clear-proposal') clearDeletionProposal(db, id);
+        else if (parsed.op === 'still-true') acknowledgeStale(db, id);
         else deleteMemory(db, id);
         count += 1;
       }
@@ -154,6 +174,7 @@ export async function memoryBulkAction(op: BulkOp, ids: string[]): Promise<Actio
       forget: 'Forgot',
       delete: 'Deleted for good',
       'clear-proposal': 'Kept',
+      'still-true': 'Confirmed',
     };
     return { ok: true, message: `${verb[parsed.op]} ${done} ${done === 1 ? 'memory' : 'memories'}.` };
   }, 'Action failed');
@@ -294,4 +315,48 @@ export async function purgeMemoryAction(): Promise<ActionResult> {
     refresh();
     return { ok: true, message: `Purged ${result.memories} forgotten memories and ${result.recalls} old recall rows.` };
   }, 'Purge failed');
+}
+
+const resolutionSchema = z.enum(['replace', 'keep-both', 'keep-old', 'merge']);
+
+/** Settle one pair in To review: the newer replaces the older, both stay, the older stays, or the newer is folded into it. */
+export async function resolveConflictAction(conflictId: number, resolution: z.input<typeof resolutionSchema>): Promise<ActionResult> {
+  return guard(() => {
+    const id = z.number().int().positive().parse(conflictId);
+    const choice = resolutionSchema.parse(resolution);
+    withDb((db) => resolveConflict(db, id, choice));
+    refresh();
+    const message: Record<typeof choice, string> = {
+      replace: 'Approved the new memory. The old one is kept as superseded.',
+      'keep-both': 'Kept both memories.',
+      'keep-old': 'Kept the old memory and archived the new one.',
+      merge: 'Merged the new memory into the old one.',
+    };
+    return { ok: true, message: message[choice] };
+  }, 'Could not settle the pair');
+}
+
+/** Which CLI extracts memories for a repo (`*` is every repo): the tool of each session (`auto`), Kiro, Cursor or none. */
+export async function setMemoryLlmAction(workspace: string, provider: 'auto' | 'kiro' | 'cursor' | 'off'): Promise<ActionResult> {
+  return guard(() => {
+    const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
+    const value = z.enum(['auto', 'kiro', 'cursor', 'off']).parse(provider);
+    withDb((db) => setMemorySetting(db, target, 'llm_provider', value === 'auto' ? null : value));
+    revalidatePath('/settings/memory');
+    return {
+      ok: true,
+      message: `Extraction for ${target === '*' ? 'every repo' : target}: ${value === 'auto' ? 'the tool of each session' : value === 'off' ? 'rules only' : value}.`,
+    };
+  }, 'Could not change the setting');
+}
+
+/** How many LLM extraction calls each tool may make per day (`null` goes back to the default of 20). */
+export async function setMemoryLimitAction(workspace: string, limit: number | null): Promise<ActionResult> {
+  return guard(() => {
+    const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
+    const value = limit === null ? null : z.number().int().min(0).max(500).parse(limit);
+    withDb((db) => setMemorySetting(db, target, 'daily_llm_limit', value));
+    revalidatePath('/settings/memory');
+    return { ok: true, message: value === null ? 'Back to the default limit.' : `Up to ${value} LLM calls per tool per day.` };
+  }, 'Could not change the limit');
 }

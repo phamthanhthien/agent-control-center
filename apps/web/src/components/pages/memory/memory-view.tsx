@@ -11,6 +11,7 @@ import { MEMORY_TABS, type MemoryTab } from '@/lib/memory-shared';
 import { useLocale } from '@/lib/prefs';
 import { Ago } from '@/components/pages/monitor/common';
 import { ExportPanel, ImportPanel } from './memory-import';
+import { ReviewPanel } from './memory-review';
 import { MemoryActions, MemoryLink, MemoryText, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner, type MKey } from './memory-parts';
 import type { RecallLogRow } from '@acc/db';
 
@@ -88,7 +89,7 @@ const TAB_LABEL: Record<MemoryTab, MKey> = { all: 'tab.all', review: 'tab.review
 
 function tabCount(tab: MemoryTab, data: MemoryListData): number | null {
   if (tab === 'all') return data.counts.all;
-  if (tab === 'review') return data.counts.review;
+  if (tab === 'review') return data.counts.review + data.counts.pairs;
   if (tab === 'archive') return data.counts.archived + data.counts.superseded + data.counts.forgotten;
   return null;
 }
@@ -625,10 +626,13 @@ export function MemoryView({ data }: { data: MemoryListData }) {
             {data.tab === 'review' && data.proposedDeletes > 0 ? (
               <p className="text-[13px] text-muted-foreground">{t('proposed').replace('{n}', String(data.proposedDeletes))}</p>
             ) : null}
+            {data.tab === 'review' ? <ReviewPanel conflicts={data.conflicts} stale={data.stale} nowMs={data.nowMs} hasRows={data.rows.length > 0} /> : null}
             {data.rows.length === 0 ? (
-              <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">
-                {filtered ? t('emptyFilter') : data.tab === 'review' ? t('emptyReview') : t('empty')}
-              </p>
+              data.tab === 'review' && (data.conflicts.length > 0 || data.stale.length > 0) ? null : (
+                <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">
+                  {filtered ? t('emptyFilter') : data.tab === 'review' ? t('emptyReview') : t('empty')}
+                </p>
+              )
             ) : (
               <MemoryTable key={`${data.tab}-${data.page}-${data.rows.map((row) => row.id).join('')}`} data={data} />
             )}

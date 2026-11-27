@@ -56,6 +56,7 @@ export const SETTINGS_NAV: SubGroup[] = [
     items: [
       { slug: 'display', key: 'set_display', href: '/settings/display', icon: 'monitor' },
       { slug: 'privacy', key: 'set_privacy', href: '/settings/privacy', icon: 'shield' },
+      { slug: 'memory', key: 'set_memory', href: '/settings/memory', icon: 'db' },
     ],
   },
   {

@@ -1,0 +1,310 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { Icon } from '@/components/acc/icon';
+import { R } from '@/components/acc/redact';
+import { Ago } from '@/components/pages/monitor/common';
+import { setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction } from '@/lib/memory-actions';
+import type { MemorySettingsData } from '@/lib/memory';
+import { useLocale } from '@/lib/prefs';
+import { RunnerMessage, useRunner } from './memory-parts';
+
+/* Settings → Memory (docs/spec-memory.md §4.3, §13): which CLI reads sessions for each repo, the daily limits, and the extraction log. */
+
+type Pair = { en: string; vi: string };
+
+const T = {
+  title: { en: 'Memory', vi: 'Trí nhớ' },
+  sub: {
+    en: 'How ACC turns sessions into memories. Rules always run. The LLM step uses the CLI of the tool that made the session (Kiro or Cursor), reads a redacted excerpt of at most 8 KB, and stays under a daily limit per tool.',
+    vi: 'Cách ACC biến phiên thành trí nhớ. Tầng luật luôn chạy. Tầng LLM dùng CLI của tool đã tạo phiên (Kiro hoặc Cursor), chỉ đọc đoạn trích đã che secret tối đa 8 KB, và có hạn mức mỗi ngày cho từng tool.',
+  },
+  extraction: { en: 'LLM extraction', vi: 'Rút trích bằng LLM' },
+  provider: { en: 'Which CLI reads the sessions', vi: 'CLI nào đọc phiên' },
+  providerHint: {
+    en: 'Automatic follows the tool of each session. Pick one to use it for everything (for example when the other tool is low on credit), or rules only.',
+    vi: 'Tự động là dùng CLI của tool tạo phiên. Chọn một tool để dùng cho tất cả (ví dụ khi tool kia sắp hết credit), hoặc chỉ dùng luật.',
+  },
+  auto: { en: 'Automatic (tool of the session)', vi: 'Tự động (tool của phiên)' },
+  kiro: { en: 'Kiro CLI', vi: 'Kiro CLI' },
+  cursor: { en: 'Cursor CLI', vi: 'Cursor CLI' },
+  off: { en: 'Rules only (no LLM)', vi: 'Chỉ dùng luật (không LLM)' },
+  inherit: { en: 'Same as all repos', vi: 'Giống mọi repo' },
+  limit: { en: 'Calls per tool per day', vi: 'Số lần gọi mỗi tool mỗi ngày' },
+  limitHint: {
+    en: 'Each call costs about 3 to 4K tokens of that tool’s credit.',
+    vi: 'Mỗi lần tốn khoảng 3–4K token credit của tool đó.',
+  },
+  save: { en: 'Save', vi: 'Lưu' },
+  today: { en: 'Today', vi: 'Hôm nay' },
+  of: { en: 'of', vi: 'trên' },
+  perRepo: { en: 'Per repo', vi: 'Theo repo' },
+  repo: { en: 'Repo', vi: 'Repo' },
+  memoryOn: { en: 'Memory', vi: 'Trí nhớ' },
+  allRepos: { en: 'All repos', vi: 'Mọi repo' },
+  log: { en: 'Extraction log', vi: 'Log rút trích' },
+  logHint: {
+    en: 'The last runs. A run reads the part of a session that is new since the last one. Runs with an error keep their place and are tried again later.',
+    vi: 'Các lần chạy gần nhất. Mỗi lần đọc phần mới của phiên kể từ lần trước. Lần lỗi giữ nguyên vị trí và được thử lại sau.',
+  },
+  noRuns: {
+    en: 'No extraction yet. It starts when a session ends, goes quiet or has run for an hour.',
+    vi: 'Chưa có lần rút trích nào. Nó bắt đầu khi phiên kết thúc, im lặng hoặc đã chạy một giờ.',
+  },
+  when: { en: 'When', vi: 'Lúc' },
+  step: { en: 'Step', vi: 'Bước' },
+  status: { en: 'Status', vi: 'Trạng thái' },
+  tool: { en: 'CLI', vi: 'CLI' },
+  items: { en: 'Items', vi: 'Mục' },
+  size: { en: 'Sent', vi: 'Đã gửi' },
+  took: { en: 'Took', vi: 'Mất' },
+  session: { en: 'Session', vi: 'Phiên' },
+  trigger: { en: 'Trigger', vi: 'Lý do' },
+  detail: { en: 'Detail', vi: 'Chi tiết' },
+  waiting: { en: 'waiting in To review', vi: 'đang chờ ở Chờ duyệt' },
+} satisfies Record<string, Pair>;
+
+type TKey = keyof typeof T;
+
+function useT() {
+  const lang = useLocale();
+  return (key: TKey) => T[key][lang] ?? T[key].en;
+}
+
+const STATUS_CHIP: Record<string, string> = { ok: 'chip st-synced', error: 'chip st-error', unavailable: 'chip st-drift', skipped: 'chip st-disabled' };
+const STATUS_ICON: Record<string, 'check' | 'x' | 'alert' | 'minus'> = { ok: 'check', error: 'x', unavailable: 'alert', skipped: 'minus' };
+
+function ProviderSelect({ workspace, value, withInherit }: { workspace: string; value: string | null; withInherit: boolean }) {
+  const t = useT();
+  const runner = useRunner();
+  const current = value ?? (withInherit ? 'inherit' : 'auto');
+  return (
+    <span className="inline-flex items-center gap-2">
+      <select
+        className="inp"
+        aria-label={`${t('provider')}: ${workspace === '*' ? t('allRepos') : workspace}`}
+        value={current}
+        disabled={runner.pending}
+        onChange={(event) => {
+          const next = event.target.value;
+          runner.run(() => setMemoryLlmAction(workspace, next === 'inherit' ? 'auto' : (next as 'auto' | 'kiro' | 'cursor' | 'off')));
+        }}
+      >
+        {withInherit ? <option value="inherit">{t('inherit')}</option> : null}
+        <option value="auto">{t('auto')}</option>
+        <option value="kiro">{t('kiro')}</option>
+        <option value="cursor">{t('cursor')}</option>
+        <option value="off">{t('off')}</option>
+      </select>
+      <RunnerMessage runner={runner} />
+    </span>
+  );
+}
+
+function LimitInput({ workspace, value }: { workspace: string; value: number }) {
+  const t = useT();
+  const runner = useRunner();
+  const [draft, setDraft] = useState(String(value));
+  const number = Number(draft);
+  const valid = draft.trim() !== '' && Number.isInteger(number) && number >= 0 && number <= 500;
+  return (
+    <form
+      className="inline-flex items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (valid) runner.run(() => setMemoryLimitAction(workspace, number));
+      }}
+    >
+      <label className="sr-only" htmlFor={`limit-${workspace}`}>
+        {t('limit')}
+      </label>
+      <input
+        id={`limit-${workspace}`}
+        className="inp w-20"
+        inputMode="numeric"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        aria-invalid={!valid}
+      />
+      <button type="submit" className="btn" disabled={runner.pending || !valid || number === value}>
+        {t('save')}
+      </button>
+      <RunnerMessage runner={runner} />
+    </form>
+  );
+}
+
+function RepoSwitch({ workspace, on }: { workspace: string; on: boolean }) {
+  const runner = useRunner();
+  return (
+    <button
+      type="button"
+      className="sw"
+      role="switch"
+      aria-checked={on}
+      aria-label={`Memory for ${workspace}`}
+      disabled={runner.pending}
+      onClick={() => runner.run(() => setMemorySwitchAction(workspace, 'enabled', !on))}
+    >
+      <span />
+    </button>
+  );
+}
+
+function kb(bytes: number | null): string {
+  return bytes === null ? '—' : bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
+}
+
+function seconds(ms: number | null): string {
+  return ms === null ? '—' : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`;
+}
+
+export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
+  const t = useT();
+  return (
+    <div data-page="settings" className="mx-auto max-w-5xl space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold">{t('title')}</h1>
+        <p className="max-w-3xl text-[13px] text-muted-foreground">{t('sub')}</p>
+      </div>
+
+      <section className="card" aria-labelledby="h-mem-llm">
+        <div className="border-b px-4 py-3">
+          <h2 id="h-mem-llm" className="text-[15px] font-semibold">
+            {t('extraction')}
+          </h2>
+        </div>
+        <div className="divide-y">
+          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+            <div className="max-w-xl min-w-0">
+              <p className="text-[13px] font-medium">{t('provider')}</p>
+              <p className="text-xs text-muted-foreground">{t('providerHint')}</p>
+            </div>
+            <ProviderSelect workspace="*" value={data.global.llmProvider} withInherit={false} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+            <div className="max-w-xl min-w-0">
+              <p className="text-[13px] font-medium">{t('limit')}</p>
+              <p className="text-xs text-muted-foreground">{t('limitHint')}</p>
+            </div>
+            <LimitInput workspace="*" value={data.global.dailyLlmLimit} />
+          </div>
+          <div className="flex flex-wrap items-center gap-6 px-4 py-3">
+            <span className="lbl">{t('today')}</span>
+            {data.usage.map((item) => (
+              <span key={item.provider} className="mono text-[13px]">
+                {item.provider} {item.used} {t('of')} {item.limit}
+              </span>
+            ))}
+            {data.waiting > 0 ? (
+              <Link className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-primary hover:underline" href="/memory?tab=review">
+                <Icon n="alert" />
+                {data.waiting} {t('waiting')}
+              </Link>
+            ) : null}
+          </div>
+        </div>
+        {data.repos.length > 0 ? (
+          <>
+            <p className="lbl border-t px-4 pt-3">{t('perRepo')}</p>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr>
+                    <th className="th">{t('repo')}</th>
+                    <th className="th">{t('memoryOn')}</th>
+                    <th className="th">{t('provider')}</th>
+                    <th className="th">{t('limit')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.repos.map((repo) => (
+                    <tr key={repo.workspaceId}>
+                      <td className="td mono text-[13px]">
+                        <R kind="repo">{repo.workspaceId}</R>
+                      </td>
+                      <td className="td">
+                        <RepoSwitch workspace={repo.workspaceId} on={repo.enabled} />
+                      </td>
+                      <td className="td">
+                        <ProviderSelect workspace={repo.workspaceId} value={repo.llmProvider} withInherit />
+                      </td>
+                      <td className="td">
+                        <LimitInput workspace={repo.workspaceId} value={repo.dailyLlmLimit} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : null}
+      </section>
+
+      <section className="card" aria-labelledby="h-mem-log">
+        <div className="border-b px-4 py-3">
+          <h2 id="h-mem-log" className="text-[15px] font-semibold">
+            {t('log')}
+          </h2>
+          <p className="max-w-3xl text-xs text-muted-foreground">{t('logHint')}</p>
+        </div>
+        {data.runs.length === 0 ? (
+          <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{t('noRuns')}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <th className="th">{t('when')}</th>
+                  <th className="th">{t('step')}</th>
+                  <th className="th">{t('status')}</th>
+                  <th className="th">{t('tool')}</th>
+                  <th className="th text-right">{t('items')}</th>
+                  <th className="th text-right">{t('size')}</th>
+                  <th className="th text-right">{t('took')}</th>
+                  <th className="th">{t('repo')}</th>
+                  <th className="th">{t('session')}</th>
+                  <th className="th">{t('trigger')}</th>
+                  <th className="th">{t('detail')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.runs.map((run) => (
+                  <tr key={run.id}>
+                    <td className="td whitespace-nowrap text-muted-foreground">
+                      <Ago iso={run.createdAt} nowMs={data.nowMs} />
+                    </td>
+                    <td className="td mono text-xs">{run.method}</td>
+                    <td className="td">
+                      <span className={STATUS_CHIP[run.status] ?? 'chip st-disabled'}>
+                        <Icon n={STATUS_ICON[run.status] ?? 'minus'} />
+                        {run.status}
+                      </span>
+                    </td>
+                    <td className="td mono text-xs">{run.tool ?? '—'}</td>
+                    <td className="td mono text-right text-xs">{run.items ?? '—'}</td>
+                    <td className="td mono text-right text-xs">{kb(run.inputBytes)}</td>
+                    <td className="td mono text-right text-xs">{seconds(run.durationMs)}</td>
+                    <td className="td mono text-xs">{run.workspaceId ? <R kind="repo">{run.workspaceId}</R> : '—'}</td>
+                    <td className="td mono text-xs">
+                      {/^[0-9A-Z]{26}$/.test(run.sessionId) ? (
+                        <Link className="hover:underline" href={`/sessions/${encodeURIComponent(run.sessionId)}`}>
+                          {run.sessionId.slice(-8)}
+                        </Link>
+                      ) : (
+                        run.sessionId.slice(0, 8)
+                      )}
+                    </td>
+                    <td className="td text-xs text-muted-foreground">{run.trigger ?? '—'}</td>
+                    <td className="td h-auto max-w-[24rem] py-2 text-xs text-muted-foreground">{run.error ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

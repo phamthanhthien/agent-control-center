@@ -8,7 +8,11 @@ import {
   diffVersions,
   getMemoryDetail,
   getProjectProfile,
+  listExtractRuns,
   listMemories,
+  listMemorySettings,
+  listOpenConflicts,
+  llmUsage,
   listRecentRecalls,
   listVersions,
   memoryCounts,
@@ -18,7 +22,10 @@ import {
   profileText,
   readGraph,
   type AccDatabase,
+  type ConflictView,
   type DiffPart,
+  type ExtractRunRow,
+  type LlmUsage,
   type MemoryCounts,
   type MemoryDetail,
   type MemoryFilter,
@@ -82,6 +89,10 @@ export interface MemoryListData {
   recalls: RecallLogRow[];
   /** Pending, conflicting and stale ones are marked in the list. */
   proposedDeletes: number;
+  /** To review tab: pairs of memories that contradict each other, or that ACC could not compare without an LLM. */
+  conflicts: ConflictView[];
+  /** To review tab: memories that name a file or package that is gone. */
+  stale: MemoryRow[];
 }
 
 function accHome(): string {
@@ -101,7 +112,7 @@ function withDb<T>(fn: (db: AccDatabase) => T, fallback: T): T {
   }
 }
 
-const EMPTY_COUNTS: MemoryCounts = { all: 0, active: 0, pending: 0, archived: 0, superseded: 0, forgotten: 0, review: 0 };
+const EMPTY_COUNTS: MemoryCounts = { all: 0, active: 0, pending: 0, archived: 0, superseded: 0, forgotten: 0, review: 0, pairs: 0 };
 
 function oneOf<T extends string>(value: string | undefined, allowed: readonly T[]): T | undefined {
   return allowed.includes(value as T) ? (value as T) : undefined;
@@ -168,6 +179,8 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
     graph: null,
     recalls: [],
     proposedDeletes: 0,
+    conflicts: [],
+    stale: [],
   };
   return withDb((db) => {
     const filter: MemoryFilter = {
@@ -188,13 +201,18 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
     const list = tab === 'graph' || tab === 'recalls' ? { rows: [], total: 0 } : listMemories(db, { ...filter, status });
     let rows = list.rows;
     let total = list.total;
+    let conflicts: ConflictView[] = [];
+    let stale: MemoryRow[] = [];
     if (tab === 'review') {
-      // Waiting for a person: pending, conflicting, stale, or an agent asked to delete it.
-      const all = listMemories(db, { ...filter, status: ['active', 'pending'], limit: 500 }).rows.filter(
-        (row) => row.status === 'pending' || row.conflict || row.stale || row.deleteProposedAt
+      // Waiting for a person. Pairs and stale memories have their own panels; the table keeps the unconfirmed ones and the deletes an agent asked for.
+      const all = listMemories(db, { ...filter, status: ['active', 'pending'], limit: 500 }).rows;
+      stale = all.filter((row) => row.stale);
+      const waiting = all.filter((row) => (row.status === 'pending' && !row.conflict) || row.deleteProposedAt);
+      total = waiting.length;
+      rows = waiting.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+      conflicts = listOpenConflicts(db).filter(
+        (pair) => !filters.repo || pair.newer.originWorkspace === filters.repo || pair.older.originWorkspace === filters.repo
       );
-      total = all.length;
-      rows = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
     }
     const tools = (
       db.$sqlite.prepare('SELECT DISTINCT a.target_id AS tool FROM memory_sources s JOIN agent_sessions a ON a.id = s.session_id ORDER BY 1').all() as {
@@ -214,6 +232,8 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
       proposedDeletes: (
         db.$sqlite.prepare("SELECT COUNT(*) AS n FROM memories WHERE delete_proposed_at IS NOT NULL AND status IN ('active', 'pending')").get() as { n: number }
       ).n,
+      conflicts,
+      stale,
     };
   }, fallback);
 }
@@ -297,6 +317,64 @@ export function readRepoMemory(workspace: string): RepoMemoryData {
       total: list.total,
       counts: memoryCounts(db, workspace),
       recalls: listRecentRecalls(db, { limit: 15, workspace }),
+    };
+  }, fallback);
+}
+
+/* ------------------------------------------------------------------ Settings → Memory */
+
+export interface MemoryRepoSetting {
+  workspaceId: string;
+  enabled: boolean;
+  inject: boolean;
+  /** The repo's own choice, or null when it follows the global one. */
+  llmProvider: string | null;
+  dailyLlmLimit: number;
+}
+
+export interface MemorySettingsData {
+  nowMs: number;
+  global: { enabled: boolean; llmProvider: string | null; dailyLlmLimit: number };
+  repos: MemoryRepoSetting[];
+  usage: LlmUsage[];
+  runs: ExtractRunRow[];
+  /** Pairs and stale memories waiting in the review queue. */
+  waiting: number;
+}
+
+/** Extraction switches, today's LLM calls against the limits, and the last runs. */
+export function readMemorySettings(): MemorySettingsData {
+  const fallback: MemorySettingsData = {
+    nowMs: Date.now(),
+    global: { enabled: true, llmProvider: null, dailyLlmLimit: 20 },
+    repos: [],
+    usage: [],
+    runs: [],
+    waiting: 0,
+  };
+  return withDb((db) => {
+    const global = memorySettings(db, '*');
+    const own = new Map(
+      (
+        db.$sqlite.prepare('SELECT workspace_id, llm_provider FROM memory_settings WHERE llm_provider IS NOT NULL').all() as {
+          workspace_id: string;
+          llm_provider: string;
+        }[]
+      ).map((row) => [row.workspace_id, row.llm_provider])
+    );
+    return {
+      nowMs: Date.now(),
+      global: { enabled: global.enabled, llmProvider: own.get('*') ?? null, dailyLlmLimit: global.dailyLlmLimit },
+      repos: listMemorySettings(db).map((row) => ({
+        workspaceId: row.workspaceId,
+        enabled: row.enabled,
+        inject: row.inject,
+        llmProvider: own.get(row.workspaceId) ?? null,
+        dailyLlmLimit: row.dailyLlmLimit,
+      })),
+      usage: llmUsage(db),
+      runs: listExtractRuns(db, { limit: 60 }),
+      waiting: memoryCounts(db).review + memoryCounts(db).pairs,
     };
   }, fallback);
 }
