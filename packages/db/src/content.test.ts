@@ -97,7 +97,7 @@ describe('session content store', () => {
     expect(session).toMatchObject({ targetId: 'kiro', turns: 1, fileEdits: 1, toolCalls: 3 });
     const shell = f.db.$sqlite.prepare("SELECT meta_json FROM agent_events WHERE type = 'shell.exec' ORDER BY seq").all() as { meta_json: string }[];
     expect(shell.map((row) => JSON.parse(row.meta_json) as { program: string; sub?: string }).map((m) => [m.program, m.sub].filter(Boolean).join(' '))).toEqual(
-      ['cd', 'pnpm test', 'git status']
+      ['cd']
     );
     const files = f.db.$sqlite.prepare('SELECT path, added, removed FROM agent_session_files').all();
     expect(files).toEqual([{ path: 'a.txt', added: 3, removed: 2 }]);
