@@ -74,8 +74,21 @@ Ba đường, dùng song song; đường nào có trước dùng trước:
 1. **MCP `resume_context({ branch?, spec? })`** → trả bản bàn giao của mạch hiện tại + các sự kiện quan trọng kể từ lúc bản được lưu. Dùng được ở mọi tool có ACC MCP.
 2. **Hook khởi động phiên (tự động, opt-in theo repo):**
    - Kiro CLI: hook `agentSpawn` — stdout được đưa vào ngữ cảnh agent. In bản bàn giao rút gọn (≤ 2 KB), exit 0. **Thay đổi so với quyết định cũ "hook im lặng"**: chỉ in khi `handoff.inject = on` cho repo đó và có bản bàn giao < 7 ngày.
-   - Kiro IDE: kiểm chứng xem hook khởi động có đưa output vào ngữ cảnh không (H0).
-   - Cursor: kiểm chứng `sessionStart` có trường đưa ngữ cảnh (vd. `additional_context`) không (H0). Nếu không, dùng đường 1 và 3.
+   - Kiro IDE: hook `SessionStart` (command) — mô tả hook trong chính Kiro IDE 1.4.x ghi "exit 0 — stdout forwarded for SessionStart/UserPromptSubmit/PreToolUse". Xác nhận từ mã nguồn, chưa chạy IDE thật. Dùng cùng lệnh in bản bàn giao rút gọn.
+   - Cursor: hook `sessionStart` trả JSON `{"additional_context": "..."}`; Cursor CLI (`cursor-agent`) đưa chuỗi đó vào ngữ cảnh (đã thử thật).
+
+**Kết quả H0 (27/11/2026, máy này, kiro-cli 2.27.1, cursor-agent 2026.11.22, Kiro IDE 1.4.x, Cursor IDE):**
+
+| Đường | Kết quả | Cách kiểm |
+|---|---|---|
+| kiro-cli `agentSpawn`, chế độ tương tác | stdout **vào ngữ cảnh**: agent trích đúng dòng sentinel | pty, agent tạm có hook `echo SENTINEL` |
+| kiro-cli `agentSpawn`, `--no-interactive` | hook **không chạy** (chỉ `userPromptSubmit` chạy) | cùng agent, `--no-interactive` |
+| kiro-cli `userPromptSubmit` | stdout vào ngữ cảnh ở mọi chế độ (nhưng chạy mỗi lượt) | `--no-interactive` |
+| Cursor CLI `sessionStart` | `additional_context` **vào ngữ cảnh** | repo tạm có `.cursor/hooks.json` |
+| Kiro IDE `SessionStart` | stdout được chuyển tiếp theo mô tả hook của IDE | đọc `extension.js` của kiro-agent; chưa chạy IDE |
+| Cursor IDE `sessionStart` | cùng trình kiểm tra phản hồi với CLI (`additional_context`), chưa chạy IDE | đọc mã nguồn |
+
+Hệ quả: tự đưa vào phiên chạy được ở kiro-cli tương tác, Cursor (CLI, IDE theo mã nguồn) và Kiro IDE (theo mô tả). Với `kiro-cli --no-interactive` chỉ còn đường MCP `resume_context`.
 3. **Thủ công:** `acc handoff copy` (đưa *prompt làm tiếp* vào clipboard) và nút *Copy prompt làm tiếp* trên dashboard. Prompt dạng: "Đây là bản bàn giao của việc đang dở… Đọc, xác nhận lại mục tiêu và bước tiếp theo trong 3 dòng, rồi làm tiếp."
 
 (Không ghi file vào repo — Q3.)
