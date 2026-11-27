@@ -388,8 +388,15 @@ export function contentIndex(db: AccDatabase, sessionId: string): ContentIndexRo
 }
 
 /** Every stored record of a session, in time order. Members are decompressed once each. */
-export function readSessionContent(db: AccDatabase, accHome: string, sessionId: string): (StoredContent & { id: string })[] {
-  const rows = contentIndex(db, sessionId);
+export function readSessionContent(
+  db: AccDatabase,
+  accHome: string,
+  sessionId: string,
+  options: { eventIds?: ReadonlySet<string> } = {}
+): (StoredContent & { id: string })[] {
+  const all = contentIndex(db, sessionId);
+  // `eventIds` limits the read to the records of those events, so the live stream does not decompress the whole session.
+  const rows = options.eventIds ? all.filter((row) => row.eventId !== null && options.eventIds!.has(row.eventId)) : all;
   const members = new Map<string, string[]>();
   const out: (StoredContent & { id: string })[] = [];
   for (const row of rows) {

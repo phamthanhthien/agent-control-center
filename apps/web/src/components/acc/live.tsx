@@ -3,23 +3,56 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/lib/prefs';
+import type { StreamRow } from '@/lib/sessions';
 
 const POLL_MS = 2500;
+/** Failed connections in a row before the page gives up on SSE and polls. */
+const MAX_FAILS = 4;
+const BACKOFF_MS = [1000, 2000, 4000, 8000];
+/** While polling, try the stream again after this long. */
+const RETRY_STREAM_MS = 60_000;
+/** Latest a header refresh waits after the last change, so a burst of events costs one render. */
+const HEADER_REFRESH_MS = 2500;
+const LAYOUT_REFRESH_MS = 400;
+
+/** `live`: stream open. `reconnecting`: stream lost, trying again. `polling`: stream gave up, 2.5 s polling instead. */
+export type LiveState = 'off' | 'live' | 'reconnecting' | 'polling';
+
+export interface LiveOptions {
+  enabled: boolean;
+  /** Stamp the page was rendered with. Used to catch changes that happened before the stream connected, and by polling. */
+  stamp: string;
+  /** Session id for the detail page; absent on the sessions list. */
+  session?: string;
+  /** Highest event seq already on the page. New rows come after it. */
+  since?: number;
+  /** New timeline rows, appended to the timeline without re-rendering the page. */
+  onRows?: (rows: StreamRow[]) => void;
+}
 
 /**
- * Keeps a server-rendered page current: while `enabled` and the tab is visible, asks `/api/live` every 2.5 s whether the
- * data changed since `stamp` (the stamp the page was rendered with) and calls `router.refresh()` when it did. The page
- * shell stays static; only the dynamic part is re-rendered, and client state (search box, open turns) survives.
- * Returns true while polling is active, for the Live indicator.
+ * Keeps a server-rendered page current over Server-Sent Events while `enabled` and the tab is visible. New timeline rows
+ * go to `onRows`; changes to the list, to the header counts or to the turn layout trigger one throttled
+ * `router.refresh()`. The stream closes when the tab is hidden or `enabled` turns false, reconnects with backoff, and
+ * falls back to the old 2.5 s polling of `/api/live` after repeated failures. Returns the state for the Live indicator.
  */
-export function useLiveRefresh({ enabled, stamp, session }: { enabled: boolean; stamp: string; session?: string }): boolean {
+export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows }: LiveOptions): LiveState {
   const router = useRouter();
   const [visible, setVisible] = useState(true);
+  const [state, setState] = useState<LiveState>('off');
   const known = useRef(stamp);
+  const lastSeq = useRef(since);
+  const rowsCb = useRef(onRows);
 
   useEffect(() => {
     known.current = stamp;
   }, [stamp]);
+  useEffect(() => {
+    lastSeq.current = Math.max(lastSeq.current, since);
+  }, [since]);
+  useEffect(() => {
+    rowsCb.current = onRows;
+  });
 
   useEffect(() => {
     const update = () => setVisible(document.visibilityState === 'visible');
@@ -32,13 +65,30 @@ export function useLiveRefresh({ enabled, stamp, session }: { enabled: boolean; 
   useEffect(() => {
     if (!active) return;
     let stopped = false;
+    let source: EventSource | null = null;
+    let fails = 0;
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
+    let pollTimer: ReturnType<typeof setInterval> | undefined;
+    let retryStream: ReturnType<typeof setTimeout> | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const probeUrl = session ? `/api/live?session=${encodeURIComponent(session)}` : '/api/live';
+
+    // One render for a burst of changes; a pending refresh absorbs the ones that follow.
+    const refreshSoon = (delay: number) => {
+      if (refreshTimer || stopped) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        if (!stopped) router.refresh();
+      }, delay);
+    };
+
+    // Compares the page's stamp with the server's. Catches what changed between rendering the page and connecting.
     let busy = false;
-    const url = session ? `/api/live?session=${encodeURIComponent(session)}` : '/api/live';
-    const tick = async () => {
+    const probe = async () => {
       if (busy) return;
       busy = true;
       try {
-        const res = await fetch(url, { cache: 'no-store' });
+        const res = await fetch(probeUrl, { cache: 'no-store' });
         const body = (await res.json()) as { stamp: string | null };
         if (!stopped && body.stamp && body.stamp !== known.current) {
           // Do not refresh again for the same change while the new render is in flight.
@@ -46,26 +96,93 @@ export function useLiveRefresh({ enabled, stamp, session }: { enabled: boolean; 
           router.refresh();
         }
       } catch {
-        // The dashboard may be restarting. The next tick tries again.
+        // The dashboard may be restarting. The next probe tries again.
       } finally {
         busy = false;
       }
     };
-    const timer = setInterval(tick, POLL_MS);
-    void tick();
+
+    const startPolling = () => {
+      setState('polling');
+      void probe();
+      pollTimer = setInterval(() => void probe(), POLL_MS);
+      retryStream = setTimeout(() => {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = undefined;
+        fails = 0;
+        connect();
+      }, RETRY_STREAM_MS);
+    };
+
+    const lost = () => {
+      source?.close();
+      source = null;
+      fails += 1;
+      if (fails >= MAX_FAILS) {
+        startPolling();
+        return;
+      }
+      setState('reconnecting');
+      reconnect = setTimeout(connect, BACKOFF_MS[Math.min(fails - 1, BACKOFF_MS.length - 1)]);
+    };
+
+    const connect = () => {
+      if (stopped) return;
+      if (typeof EventSource === 'undefined') {
+        startPolling();
+        return;
+      }
+      const params = new URLSearchParams();
+      if (session) params.set('session', session);
+      // The browser sends Last-Event-ID only for its own reconnects; a fresh connection says where it left off here.
+      if (session && lastSeq.current > 0) params.set('since', String(lastSeq.current));
+      const es = new EventSource(`/api/live/stream?${params}`);
+      source = es;
+      es.onopen = () => {
+        fails = 0;
+        setState('live');
+        void probe();
+      };
+      es.addEventListener('event', (ev) => {
+        const row = JSON.parse((ev as MessageEvent<string>).data) as StreamRow;
+        if (row.seq <= lastSeq.current) return;
+        lastSeq.current = row.seq;
+        if (row.row) rowsCb.current?.([row]);
+        // Turn and reply events change the layout of the turns: render them on the server.
+        else refreshSoon(LAYOUT_REFRESH_MS);
+      });
+      es.addEventListener('session', (ev) => {
+        const body = JSON.parse((ev as MessageEvent<string>).data) as { status?: string };
+        if (!session) refreshSoon(LAYOUT_REFRESH_MS);
+        else refreshSoon(body.status === 'ended' ? LAYOUT_REFRESH_MS : HEADER_REFRESH_MS);
+      });
+      es.onerror = () => lost();
+    };
+
+    connect();
     return () => {
       stopped = true;
-      clearInterval(timer);
+      source?.close();
+      clearTimeout(reconnect);
+      clearTimeout(retryStream);
+      clearTimeout(refreshTimer);
+      if (pollTimer) clearInterval(pollTimer);
     };
   }, [active, session, router]);
 
-  return active;
+  return active ? state : 'off';
 }
 
-/** Small "Live" chip with a pulsing dot. The pulse stops under prefers-reduced-motion (see `.pulse` in globals.css). */
-export function LiveBadge({ on }: { on: boolean }) {
+/** Small "Live" chip with a pulsing dot, or "Reconnecting…" while the stream is down. The pulse stops under prefers-reduced-motion. */
+export function LiveBadge({ state }: { state: LiveState }) {
   const lang = useLocale();
-  if (!on) return null;
+  if (state === 'off') return null;
+  if (state === 'reconnecting')
+    return (
+      <span className="chip st-drift" role="status" title={lang === 'vi' ? 'Mất kết nối, đang thử lại' : 'Connection lost, trying again'}>
+        {lang === 'vi' ? 'Đang kết nối lại…' : 'Reconnecting…'}
+      </span>
+    );
   const tip = lang === 'vi' ? 'Tự cập nhật khi có sự kiện mới' : 'Updates by itself when new events arrive';
   return (
     <span className="chip st-running" role="status" title={tip}>

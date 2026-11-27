@@ -59,6 +59,39 @@ export async function listSessionEvents(db: AccDatabase, sessionId: string, opti
     .limit(options.limit ?? 5000);
 }
 
+/** Events of one session with `seq` above `after`, in order. Used by the live stream to send only what is new. */
+export async function listSessionEventsAfter(db: AccDatabase, sessionId: string, after: number, limit = 500): Promise<AgentEventRow[]> {
+  return db
+    .select()
+    .from(agentEvents)
+    .where(and(eq(agentEvents.sessionId, sessionId), sql`${agentEvents.seq} > ${after}`))
+    .orderBy(asc(agentEvents.seq))
+    .limit(limit);
+}
+
+/** Highest event `seq` of a session (0 when it has none). One index lookup. */
+export function sessionMaxSeq(db: AccDatabase, sessionId: string): number {
+  const row = db.$sqlite.prepare('SELECT MAX(seq) AS m FROM agent_events WHERE session_id = ?').get(sessionId) as { m: number | null } | undefined;
+  return row?.m ?? 0;
+}
+
+/**
+ * Cheap digest of the whole sessions table for change detection: one aggregate query, no rows. It moves when a session
+ * appears, gets an event, or changes status.
+ */
+export function sessionsWatermark(db: AccDatabase): string {
+  const row = db.$sqlite
+    .prepare(
+      `SELECT COUNT(*) AS n, COALESCE(MAX(last_event_at), '') AS last,
+        COALESCE(SUM(turns + tool_calls + tool_failures + file_edits + mcp_calls + subagents), 0) AS total,
+        COALESCE(SUM(CASE status WHEN 'running' THEN 1 WHEN 'idle' THEN 10000 WHEN 'error' THEN 100000000 ELSE 0 END), 0) AS st,
+        COUNT(ended_at) AS ended
+       FROM agent_sessions`
+    )
+    .get() as { n: number; last: string; total: number; st: number; ended: number };
+  return `${row.n}:${row.last}:${row.total}:${row.st}:${row.ended}`;
+}
+
 export async function listSessionFiles(db: AccDatabase, sessionId: string): Promise<AgentSessionFileRow[]> {
   return db.select().from(agentSessionFiles).where(eq(agentSessionFiles.sessionId, sessionId)).orderBy(asc(agentSessionFiles.firstAt));
 }

@@ -212,7 +212,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
           <HintLine t={S['hint.s.sub']!} className="text-[13px] text-muted-foreground" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <LiveBadge on={live} />
+          <LiveBadge state={live} />
           <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sessions list</span>
           <button className="btn" type="button" onClick={() => router.refresh()}>
             <Icon n="refresh" />

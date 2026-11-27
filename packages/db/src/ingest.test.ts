@@ -10,12 +10,15 @@ import {
   ingestSpool,
   listHookHealth,
   listSessionEvents,
+  listSessionEventsAfter,
   listSessionFiles,
   listSessions,
   logMcpCall,
   openDatabase,
   pruneTelemetry,
   sessionKpis,
+  sessionMaxSeq,
+  sessionsWatermark,
 } from './index.js';
 import type { AccDatabase } from './index.js';
 
@@ -111,6 +114,36 @@ describe('ingestSpool', () => {
     const health = await listHookHealth(f.db);
     expect(health.find((row) => row.native === 'afterFileEdit')).toMatchObject({ targetId: 'cursor', workspaceId: 'app', count: 2 });
     closeDatabase(f.db);
+  });
+
+  it('exposes cheap change markers for the live stream', async () => {
+    const f = fixture();
+    const t = NOW - 5 * 60_000;
+    const before = sessionsWatermark(f.db);
+    writeSpool(f, [
+      ev({ type: 'session.start', ts: t, native: 'sessionStart', turnKey: 'g1' }, f.repo),
+      ev({ type: 'tool.call', ts: t + 1000, native: 'postToolUse', turnKey: 'g1', tool: { name: 'Read', category: 'read', useId: 'u1', ok: true } }, f.repo),
+    ]);
+    ingestSpool(f.db, { ...base, spoolDir: f.spool });
+    const [session] = await listSessions(f.db);
+    const mid = sessionsWatermark(f.db);
+    expect(mid).not.toBe(before);
+    expect(sessionMaxSeq(f.db, session!.id)).toBe(2);
+    writeSpool(
+      f,
+      [
+        ev(
+          { type: 'tool.call', ts: t + 2000, native: 'postToolUse', turnKey: 'g1', tool: { name: 'Shell', category: 'shell', useId: 'u2', ok: true } },
+          f.repo
+        ),
+      ],
+      '20261125-cursor-2.ndjson'
+    );
+    ingestSpool(f.db, { ...base, spoolDir: f.spool });
+    expect(sessionsWatermark(f.db)).not.toBe(mid);
+    expect(sessionMaxSeq(f.db, session!.id)).toBe(3);
+    expect((await listSessionEventsAfter(f.db, session!.id, 2)).map((e) => e.seq)).toEqual([3]);
+    expect(await listSessionEventsAfter(f.db, session!.id, 3)).toEqual([]);
   });
 
   it('drops events from folders that are not registered and stores nothing about them', async () => {

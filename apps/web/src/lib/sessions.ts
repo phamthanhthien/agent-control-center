@@ -10,11 +10,15 @@ import {
   getSession,
   listMcpCalls,
   listSessionEvents,
+  listSessionEventsAfter,
   listSessionFiles,
   listSessions,
   openDatabase,
   readSessionContent,
+  sessionMaxSeq,
+  sessionsWatermark,
   type AccDatabase,
+  type AgentEventRow,
 } from '@acc/db';
 
 import type { Stage } from '@/lib/stages';
@@ -361,6 +365,81 @@ function artifactIds(json: unknown): string[] {
   return Array.isArray(json) ? json.filter((x): x is string => typeof x === 'string') : [];
 }
 
+/** One timeline row from a tool, MCP, file, shell, subagent or compact event. The page and the live stream share it. */
+export function timelineEvent(e: AgentEventRow, meta: Record<string, unknown>): TimelineEvent {
+  const kind = KIND[e.type] as TimelineKind;
+  const sub = meta.subagent && typeof meta.subagent === 'object' ? (meta.subagent as Record<string, unknown>) : {};
+  const name =
+    kind === 'shell'
+      ? (shellName(meta) ?? e.tool ?? 'shell')
+      : kind === 'mcp'
+        ? [str(meta.server), e.tool].filter(Boolean).join('.')
+        : kind === 'sub'
+          ? (str(sub.type) ?? 'subagent')
+          : (e.tool ?? e.type);
+  return {
+    seq: e.seq,
+    kind,
+    at: e.ts,
+    name,
+    detail: kind === 'mcp' ? (e.tool ?? '') : '',
+    ok: e.type === 'tool.failed' ? false : e.ok,
+    running: false,
+    ms: e.durationMs,
+    path: e.path,
+    op: str(meta.op),
+    added: num(meta.added),
+    removed: num(meta.removed),
+    locked: false,
+    managed: false,
+    calls: num(sub.toolCalls),
+    files: num(sub.files),
+    pct: num(meta.pct),
+    content: null,
+  };
+}
+
+/** Applies one stored content record (not a prompt or reply) to the call row it belongs to. */
+function applyCallContent(
+  tl: TimelineEvent,
+  record: {
+    input?: string | null;
+    output?: string | null;
+    command?: string | null;
+    files?: { path: string; op: string; added: number; removed: number; diff?: string | null; redacted?: boolean }[];
+  }
+) {
+  const files: ContentFile[] = (record.files ?? []).map((f) => ({
+    path: f.path,
+    op: f.op,
+    added: f.added,
+    removed: f.removed,
+    diff: f.diff ?? null,
+    redacted: f.redacted === true,
+  }));
+  const prev = tl.content;
+  tl.content = {
+    input: record.input ?? prev?.input ?? null,
+    output: record.output ?? prev?.output ?? null,
+    command: record.command ?? prev?.command ?? null,
+    files: [...(prev?.files ?? []), ...files],
+  };
+}
+
+/** The tool call and its file edits share one hook payload: show each diff on its own file row. */
+function spreadFileDiffs(events: TimelineEvent[]) {
+  for (const tl of events) {
+    if (tl.kind === 'file' || !tl.content?.files.length) continue;
+    const rest: ContentFile[] = [];
+    for (const f of tl.content.files) {
+      const row = events.find((x) => x.kind === 'file' && !x.content && x.path && (f.path === x.path || f.path.endsWith(`/${x.path}`)));
+      if (row) row.content = { input: null, output: null, command: null, files: [f] };
+      else rest.push(f);
+    }
+    tl.content.files = rest;
+  }
+}
+
 export async function readSessionDetail(id: string): Promise<SessionDetailData | null> {
   const nowMs = Date.now();
   safeIngest();
@@ -421,36 +500,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
           byKey.set(key, turn);
           turns.push(turn);
         }
-        const kind = KIND[e.type] as TimelineKind;
-        const sub = meta.subagent && typeof meta.subagent === 'object' ? (meta.subagent as Record<string, unknown>) : {};
-        const name =
-          kind === 'shell'
-            ? (shellName(meta) ?? e.tool ?? 'shell')
-            : kind === 'mcp'
-              ? [str(meta.server), e.tool].filter(Boolean).join('.')
-              : kind === 'sub'
-                ? (str(sub.type) ?? 'subagent')
-                : (e.tool ?? e.type);
-        turn.events.push({
-          seq: e.seq,
-          kind,
-          at: e.ts,
-          name,
-          detail: kind === 'mcp' ? (e.tool ?? '') : '',
-          ok: e.type === 'tool.failed' ? false : e.ok,
-          running: false,
-          ms: e.durationMs,
-          path: e.path,
-          op: str(meta.op),
-          added: num(meta.added),
-          removed: num(meta.removed),
-          locked: false,
-          managed: false,
-          calls: num(sub.toolCalls),
-          files: num(sub.files),
-          pct: num(meta.pct),
-          content: null,
-        });
+        turn.events.push(timelineEvent(e, meta));
         tlById.set(e.id, turn.events[turn.events.length - 1]!);
         turnById.set(e.id, turn);
         turn.end = e.ts;
@@ -478,35 +528,10 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       else {
         const tl = record.eid ? tlById.get(record.eid) : undefined;
         if (!tl) continue;
-        const files: ContentFile[] = (record.files ?? []).map((f) => ({
-          path: f.path,
-          op: f.op,
-          added: f.added,
-          removed: f.removed,
-          diff: f.diff ?? null,
-          redacted: f.redacted === true,
-        }));
-        const prev = tl.content;
-        tl.content = {
-          input: record.input ?? prev?.input ?? null,
-          output: record.output ?? prev?.output ?? null,
-          command: record.command ?? prev?.command ?? null,
-          files: [...(prev?.files ?? []), ...files],
-        };
+        applyCallContent(tl, record);
       }
     }
-    // The tool call and its file edits share one hook payload: show each diff on its own file row.
-    for (const turn of turns)
-      for (const tl of turn.events) {
-        if (tl.kind === 'file' || !tl.content?.files.length) continue;
-        const rest: ContentFile[] = [];
-        for (const f of tl.content.files) {
-          const row = turn.events.find((x) => x.kind === 'file' && !x.content && x.path && (f.path === x.path || f.path.endsWith(`/${x.path}`)));
-          if (row) row.content = { input: null, output: null, command: null, files: [f] };
-          else rest.push(f);
-        }
-        tl.content.files = rest;
-      }
+    for (const turn of turns) spreadFileDiffs(turn.events);
 
     // Locked and managed flags come from the derived policy events and the per-file table.
     const lockedSet = new Set(files.filter((f) => f.locked).map((f) => f.path));
@@ -644,4 +669,74 @@ export async function readWorkflowPage(wsParam?: string): Promise<WorkflowPageDa
 /** Recent sessions for the ⌘K palette (shell.js PAL `k_session`). */
 export async function recentSessionEntries(limit = 5): Promise<{ id: string; tool: string }[]> {
   return withDb(async (db) => (await listSessions(db, { limit })).map((s) => ({ id: s.id, tool: s.targetId })), [] as { id: string; tool: string }[]);
+}
+
+/* ------------------------------------------------------------- live stream */
+
+/** One new event for the live stream. `row` is null for turn and reply events: those change the turn layout, so the page re-renders. */
+export interface StreamRow {
+  seq: number;
+  row: TimelineEvent | null;
+}
+
+const STRUCTURAL = new Set(['turn.start', 'turn.stop', 'turn.error', 'agent.reply', 'agent.thought']);
+
+/** Ingests the spool. The stream hub calls it once per tick for all clients. */
+export function ingestForLive() {
+  safeIngest();
+}
+
+/** Cheap digest of the whole sessions table for the list stream. Null when there is no database yet. */
+export async function readListWatermark(): Promise<string | null> {
+  return withDb(async (db) => sessionsWatermark(db), null);
+}
+
+/** Row stamp and highest event seq of one session, from a primary-key lookup and an index lookup. Null when it does not exist. */
+export async function readSessionMark(id: string): Promise<{ stamp: string; status: SessionStatus; maxSeq: number } | null> {
+  return withDb(async (db) => {
+    const row = await getSession(db, id);
+    if (!row) return null;
+    const status = (['running', 'idle', 'ended', 'error'].includes(row.status) ? row.status : 'ended') as SessionStatus;
+    return { stamp: liveStamp([row]), status, maxSeq: sessionMaxSeq(db, id) };
+  }, null);
+}
+
+/**
+ * Events of one session after `after`, shaped like the timeline rows. Reads only the new events and only their stored
+ * content; the content is already redacted when it was recorded, the same as on the page.
+ */
+export async function readStreamRows(id: string, after: number, limit = 500): Promise<{ rows: StreamRow[]; last: number }> {
+  return withDb(
+    async (db) => {
+      const events = await listSessionEventsAfter(db, id, after, limit);
+      if (events.length === 0) return { rows: [], last: after };
+      const rows: StreamRow[] = [];
+      const tl: TimelineEvent[] = [];
+      const byId = new Map<string, TimelineEvent>();
+      for (const e of events) {
+        if (STRUCTURAL.has(e.type)) rows.push({ seq: e.seq, row: null });
+        else if (KIND[e.type]) {
+          const row = timelineEvent(e, parseMeta(e.metaJson));
+          rows.push({ seq: e.seq, row });
+          tl.push(row);
+          byId.set(e.id, row);
+        }
+      }
+      if (tl.length > 0) {
+        const ids = new Set(byId.keys());
+        for (const record of readSessionContent(db, home(), id, { eventIds: ids })) {
+          const row = record.eid ? byId.get(record.eid) : undefined;
+          if (row && record.kind !== 'prompt' && record.kind !== 'reply' && record.kind !== 'thought') applyCallContent(row, record);
+        }
+        spreadFileDiffs(tl);
+        const files = await listSessionFiles(db, id);
+        const locked = new Set(files.filter((f) => f.locked).map((f) => f.path));
+        const managed = new Set(files.filter((f) => f.managed).map((f) => f.path));
+        for (const row of tl)
+          if (row.kind === 'file' && row.path) Object.assign(row, { locked: locked.has(row.path), managed: managed.has(row.path) && !locked.has(row.path) });
+      }
+      return { rows, last: events[events.length - 1]!.seq };
+    },
+    { rows: [], last: after }
+  );
 }

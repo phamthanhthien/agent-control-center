@@ -67,9 +67,13 @@ export {
   listHookHealth,
   listMcpCalls,
   listSessionEvents,
+  listSessionEventsAfter,
   listSessionFiles,
   listSessions,
   sessionKpis,
+  sessionMaxSeq,
+  sessionsWatermark,
+  type AgentEventRow,
   type SessionFilter,
   type SessionKpis,
 } from './sessions.js';

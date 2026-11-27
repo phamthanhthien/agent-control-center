@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { LiveBadge, useLiveRefresh } from '@/components/acc/live';
 import { Tip } from '@/components/acc/tip';
@@ -9,7 +9,7 @@ import { BackLink } from '@/components/acc/back-link';
 import { HintLine, L } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { S } from '@/lib/dict/sessions';
-import type { SessionDetailData, TimelineEvent, TimelineKind } from '@/lib/sessions';
+import type { SessionDetailData, StreamRow, TimelineEvent, TimelineKind, TimelineTurn } from '@/lib/sessions';
 import { CallContent, TurnReply, TurnTexts, eventText, turnText } from './session-content';
 import { TimelineViewer } from './session-timeline';
 import { Clock, RulesChip, StatusChip, fmtDur, toolInfo, useS } from './sessions-common';
@@ -146,6 +146,17 @@ function FileList({ items, icon, empty }: { items: { path: string; n: number }[]
   );
 }
 
+/** Page turns plus the rows streamed since: those newer than the page's own rows go to the end of the last turn. */
+function withStreamed(turns: TimelineTurn[], streamed: TimelineEvent[]): TimelineTurn[] {
+  if (streamed.length === 0) return turns;
+  const known = turns.reduce((m, t) => t.events.reduce((n, e) => Math.max(n, e.seq), m), 0);
+  const fresh = streamed.filter((e) => e.seq > known);
+  if (fresh.length === 0) return turns;
+  const last = turns[turns.length - 1];
+  if (!last) return [{ start: fresh[0]!.at, end: null, events: fresh, prompt: null, reply: null, thoughts: [] }];
+  return [...turns.slice(0, -1), { ...last, events: [...last.events, ...fresh] }];
+}
+
 export function SessionDetailView({ data }: { data: SessionDetailData }) {
   const s = useS();
   const [toolLabel, toolIcon] = toolInfo(data.tool);
@@ -153,23 +164,30 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
   const reason = data.endReason ? (['user', 'exit', 'idle', 'no-stop-event'].includes(data.endReason) ? s(`d.end.${data.endReason}`) : data.endReason) : null;
   const running = data.status === 'running';
   // Running and idle sessions can still get events; an ended one stops polling.
-  const live = useLiveRefresh({ enabled: running || data.status === 'idle', stamp: data.stamp, session: data.id });
+  // New rows arrive over SSE and are appended here; a refreshed page brings the same rows from the server, which wins.
+  const [streamed, setStreamed] = useState<TimelineEvent[]>([]);
+  const onRows = useCallback((rows: StreamRow[]) => {
+    setStreamed((prev) => [...prev, ...rows.flatMap((r) => (r.row ? [r.row] : []))]);
+  }, []);
+  const since = useMemo(() => data.events.reduce((m, e) => Math.max(m, e.seq), 0), [data.events]);
+  const live = useLiveRefresh({ enabled: running || data.status === 'idle', stamp: data.stamp, session: data.id, since, onRows });
+  const allTurns = useMemo(() => withStreamed(data.turns, streamed), [data.turns, streamed]);
   const none = <span className="text-muted-foreground">{s('d.none')}</span>;
-  const nTurns = data.turns.length;
+  const nTurns = allTurns.length;
   const c = data.counters;
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   // Search keeps a turn when its prompt, reply or any call matches, and then shows only the matching calls.
   const turns = useMemo(() => {
-    if (!q) return data.turns.map((t, i) => ({ t, i, events: t.events }));
-    return data.turns
+    if (!q) return allTurns.map((t, i) => ({ t, i, events: t.events }));
+    return allTurns
       .map((t, i) => {
         const own = turnText(t).includes(q);
         const events = t.events.filter((e) => eventText(e).includes(q));
         return { t, i, events: own ? t.events : events, hit: own || events.length > 0 };
       })
       .filter((x) => x.hit);
-  }, [data.turns, q]);
+  }, [allTurns, q]);
   const banner = data.content.state === 'off' ? 'c.ban.off' : data.content.expired ? 'c.ban.expired' : data.content.records === 0 ? 'c.ban.none' : null;
   return (
     <div data-page="session" className="mx-auto max-w-[1440px] space-y-4">
@@ -185,7 +203,7 @@ export function SessionDetailView({ data }: { data: SessionDetailData }) {
             <span>
               <StatusChip status={data.status} prefix="d" />
             </span>
-            <LiveBadge on={live} />
+            <LiveBadge state={live} />
             {data.inferred ? (
               <span>
                 <Tip k="inferred_session" className="tag">
