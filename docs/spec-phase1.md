@@ -1,7 +1,7 @@
 # Agent Control Center (ACC) — Spec Phase 1: Dùng hằng ngày được thật + theo dõi phiên agent
 
 > Trạng thái: Draft v0.2 · 26/11/2026 (nội dung phiên, A5 thay mới) · Owner: Thiên
-> Phạm vi đã được anh duyệt (25/11/2026): (1) theo dõi phiên agent qua hooks, (2) trang Workflow cho Spec Kit, (3) dogfood 1–2 tuần trên `example-repo`, `example-repo`, `example-repo`. Phần "dashboard dễ dùng" (nhãn dễ hiểu, thẻ Next steps, checklist bắt đầu) **đã được anh hoãn ngày 25/11**, không thuộc Phase 1.
+> Phạm vi đã được anh duyệt (25/11/2026): (1) theo dõi phiên agent qua hooks, (2) trang Workflow cho Spec Kit, (3) dogfood 1–2 tuần trên `example-repo`, `example-repo`, `example-repo` (thêm `example-repo` ngày 27/11, xem §16.2 d). Phần "dashboard dễ dùng" (nhãn dễ hiểu, thẻ Next steps, checklist bắt đầu) **đã được anh hoãn ngày 25/11**, không thuộc Phase 1.
 > Dựa trên: `docs/spec-phase0.md` v0.5 (§7 adapter, §9.3 chống sửa tay, §13 DB, §14 canonical events). Phase 1 **kéo phần telemetry từ "Phase 2" của spec Phase 0 lên**, chỉ chạy local.
 > Effort: 1 người + Kiro làm UI. ~12 ngày code + 1–2 tuần dogfood (§17).
 > Mọi thông tin về hook ở §4–§5 được kiểm chứng từ docs chính thức ngày 25/11/2026. Chỗ nào docs không ghi rõ được đánh dấu **[chưa kiểm chứng]**; spec không tự đặt tên field.
@@ -769,6 +769,15 @@ acc hooks status --json | jq '.[] | select(.workspace=="example-repo")'
 acc hooks probe on                                               # ngày 1: ghi tên key payload của Kiro IDE
 ```
 Thử: mở repo bằng Kiro IDE, panel Agent Hooks phải thấy các hook `acc-*` cạnh 2 hook auth của anh; chạy một task trong Kiro spec → kiểm tra `PostTaskExec`. Kiro CLI: `kiro-cli chat`, một prompt ngắn rồi thoát → phải có `SessionEnd`.
+
+**d) `example-repo`** (Spec Kit 0.12, Kiro IDE; thêm ngày 27/11/2026 sau khi theo dõi một phiên Kiro thật)
+```bash
+R=~/Development/example-corp/example-repo
+acc workspace add example-repo $R --profile fe-nextjs --delivery local
+acc sync example-repo && acc hooks install example-repo
+git -C $R status --short
+```
+Thử: chat một task ngắn trong Kiro, rồi `acc sessions --ws example-repo`. Mỗi lần gọi shell chỉ ra một sự kiện `shell.exec` (lệnh đầu của chuỗi), và một lần ghi file chỉ tính một lần sửa.
 
 ### 16.3 Mỗi ngày
 - Sáng: mở Agent sessions, lọc "Sửa file bị khoá" và "Không lấy rules"; chạy `acc hooks status` nếu thấy phiên bị thiếu.
