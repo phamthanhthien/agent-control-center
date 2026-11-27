@@ -13,6 +13,9 @@ import { S } from '@/lib/dict/sessions';
 import { applyStream } from '@/lib/timeline';
 import type { SessionDetailData, SessionLive, StreamRow } from '@/lib/sessions';
 import type { HandoffCard } from '@/lib/handoff';
+import { RecallList } from '@/components/acc/recall-list';
+import { useLocale } from '@/lib/prefs';
+import type { SessionRecalls } from '@/lib/memory';
 import { HandoffCardView } from './handoff-card';
 import { eventText, turnText } from './session-content';
 import { TimelineViewer } from './session-timeline';
@@ -51,7 +54,7 @@ function FileList({ items, icon, empty }: { items: { path: string; n: number }[]
   );
 }
 
-export function SessionDetailView({ data, handoff }: { data: SessionDetailData; handoff?: HandoffCard }) {
+export function SessionDetailView({ data, handoff, recalls }: { data: SessionDetailData; handoff?: HandoffCard; recalls?: SessionRecalls }) {
   const s = useS();
   const [toolLabel, toolIcon] = toolInfo(data.tool);
   const surface = data.surface === 'ide' ? 'IDE' : data.surface === 'cli' ? 'CLI' : '';
@@ -255,6 +258,8 @@ export function SessionDetailView({ data, handoff }: { data: SessionDetailData; 
       </div>
 
       {handoff ? <HandoffCardView card={handoff} /> : null}
+
+      {recalls ? <SessionMemoryLoaded recalls={recalls} /> : null}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7" aria-label="Counters">
         <Counter k="d.k.turns" v={c.turns} />
@@ -466,5 +471,38 @@ function LocalDay({ iso, nowMs }: { iso: string; nowMs: number }) {
     <>
       {label} <Clock iso={iso} />
     </>
+  );
+}
+
+const MEMORY_LOADED = {
+  title: { en: 'Memory loaded', vi: 'Memory đã nạp' },
+  hint: {
+    en: 'The memories ACC handed to this session: at the start through the hook, and when the agent asked.',
+    vi: 'Các mục trí nhớ ACC đã đưa vào phiên này: lúc bắt đầu qua hook, và khi agent hỏi.',
+  },
+  empty: { en: 'No memory was loaded into this session.', vi: 'Chưa có memory nào được nạp vào phiên này.' },
+};
+
+function SessionMemoryLoaded({ recalls }: { recalls: SessionRecalls }) {
+  const lang = useLocale();
+  return (
+    <RecallList
+      id="s-memory-loaded"
+      title={MEMORY_LOADED.title[lang]}
+      description={MEMORY_LOADED.hint[lang]}
+      empty={MEMORY_LOADED.empty[lang]}
+      nowMs={recalls.nowMs}
+      hideSession
+      items={recalls.rows.map((row) => ({
+        id: row.id,
+        createdAt: row.createdAt,
+        path: row.path,
+        rank: row.rank,
+        score: row.score,
+        memoryId: row.memoryId,
+        text: row.text,
+        type: row.type,
+      }))}
+    />
   );
 }

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { BackLink } from '@/components/acc/back-link';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
+import { RecallList } from '@/components/acc/recall-list';
 import { Ago, Stamp } from '@/components/pages/monitor/common';
 import { editMemoryAction, mergeMemoryAction, restoreVersionAction } from '@/lib/memory-actions';
 import type { MemoryDetailData, VersionView } from '@/lib/memory';
@@ -394,32 +395,21 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
         </section>
       ) : null}
 
-      <section className="card overflow-hidden" aria-labelledby="d-recalls">
-        <div className="border-b px-4 py-3">
-          <h2 id="d-recalls" className="text-[15px] font-semibold">
-            {t('recalls')} <span className="mono text-xs font-normal text-muted-foreground">{data.recallCount}</span>
-          </h2>
-        </div>
-        {data.recalls.length === 0 ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">{t('noRecalls')}</p>
-        ) : (
-          <ul className="divide-y text-[13px]">
-            {data.recalls.map((recall) => (
-              <li key={recall.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
-                <Ago iso={recall.createdAt} nowMs={data.nowMs} className="text-muted-foreground" />
-                <span className="tag">{recall.path}</span>
-                {recall.rank !== null ? <span className="mono text-xs">#{recall.rank}</span> : null}
-                {recall.score !== null ? <span className="mono text-xs text-muted-foreground">{recall.score.toFixed(2)}</span> : null}
-                {recall.sessionId ? (
-                  <Link className="mono ml-auto text-xs hover:underline" href={`/sessions/${encodeURIComponent(recall.sessionId)}`}>
-                    {recall.sessionId.slice(0, 8)}
-                  </Link>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <RecallList
+        id="d-recalls"
+        title={t('recalls')}
+        empty={t('noRecalls')}
+        total={data.recallCount}
+        nowMs={data.nowMs}
+        items={data.recalls.map((recall) => ({
+          id: recall.id,
+          createdAt: recall.createdAt,
+          path: recall.path,
+          rank: recall.rank,
+          score: recall.score,
+          sessionId: recall.sessionId,
+        }))}
+      />
       <p className="text-xs text-muted-foreground">
         <Link className="hover:underline" href="/memory">
           {t('all')}

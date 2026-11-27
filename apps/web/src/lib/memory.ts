@@ -8,6 +8,7 @@ import {
   diffVersions,
   getMemoryDetail,
   getProjectProfile,
+  injectUsage,
   listExtractRuns,
   listMemories,
   listMemorySettings,
@@ -25,6 +26,7 @@ import {
   type ConflictView,
   type DiffPart,
   type ExtractRunRow,
+  type InjectUsageRow,
   type LlmUsage,
   type MemoryCounts,
   type MemoryDetail,
@@ -340,6 +342,8 @@ export interface MemorySettingsData {
   runs: ExtractRunRow[];
   /** Pairs and stale memories waiting in the review queue. */
   waiting: number;
+  /** How much of the 4 KB session-start block each repo uses (handoff, profile, memory). */
+  inject: InjectUsageRow[];
 }
 
 /** Extraction switches, today's LLM calls against the limits, and the last runs. */
@@ -351,6 +355,7 @@ export function readMemorySettings(): MemorySettingsData {
     usage: [],
     runs: [],
     waiting: 0,
+    inject: [],
   };
   return withDb((db) => {
     const global = memorySettings(db, '*');
@@ -375,6 +380,19 @@ export function readMemorySettings(): MemorySettingsData {
       usage: llmUsage(db),
       runs: listExtractRuns(db, { limit: 60 }),
       waiting: memoryCounts(db).review + memoryCounts(db).pairs,
+      inject: injectUsage(db, accHome()),
     };
   }, fallback);
+}
+
+/* ------------------------------------------------------------------ Memory loaded into a session */
+
+export interface SessionRecalls {
+  nowMs: number;
+  rows: RecallLogRow[];
+}
+
+/** Memories handed to one session (hook at session start, first prompt, `memory_search`, `resume_context`), newest first. */
+export function readSessionRecalls(sessionId: string): SessionRecalls {
+  return withDb((db) => ({ nowMs: Date.now(), rows: listRecentRecalls(db, { sessionId, limit: 100 }) }), { nowMs: Date.now(), rows: [] });
 }

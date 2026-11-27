@@ -2,6 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Badge } from '@acc/ui/components/badge';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@acc/ui/components/card';
+import { UsageMeter } from '@acc/ui/components/usage-meter';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { Ago } from '@/components/pages/monitor/common';
@@ -63,6 +66,22 @@ const T = {
   trigger: { en: 'Trigger', vi: 'Lý do' },
   detail: { en: 'Detail', vi: 'Chi tiết' },
   waiting: { en: 'waiting in To review', vi: 'đang chờ ở Chờ duyệt' },
+  budget: { en: 'Session-start block', vi: 'Khối nạp đầu phiên' },
+  budgetHint: {
+    en: 'What a new session is handed: the handoff (2 KB), the project profile (0.5 KB) and up to 8 memories (1.5 KB), 4 KB in all. It is computed ahead of time, so the hook only reads a file.',
+    vi: 'Những gì phiên mới được nạp: bàn giao (2 KB), hồ sơ project (0,5 KB) và tối đa 8 mục trí nhớ (1,5 KB), tổng 4 KB. Khối này tính sẵn, nên hook chỉ đọc một file.',
+  },
+  budgetTotal: { en: 'Total', vi: 'Tổng' },
+  budgetHandoff: { en: 'Handoff', vi: 'Bàn giao' },
+  budgetProfile: { en: 'Profile', vi: 'Hồ sơ' },
+  budgetMemory: { en: 'Memory', vi: 'Trí nhớ' },
+  budgetEmpty: {
+    en: 'No repo injects a block yet. Turn on Memory inject for a repo with `acc memory inject on`.',
+    vi: 'Chưa repo nào nạp khối này. Bật bằng `acc memory inject on` cho repo.',
+  },
+  itemsShort: { en: 'items', vi: 'mục' },
+  injectOff: { en: 'memory inject off', vi: 'nạp memory tắt' },
+  handoffOff: { en: 'handoff inject off', vi: 'nạp bàn giao tắt' },
 } satisfies Record<string, Pair>;
 
 type TKey = keyof typeof T;
@@ -241,6 +260,43 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
           </>
         ) : null}
       </section>
+
+      <Card aria-labelledby="h-mem-budget" data-slot="inject-budget">
+        <CardHeader className="border-b">
+          <CardTitle>
+            <h2 id="h-mem-budget" className="text-[15px] font-semibold">
+              {t('budget')}
+            </h2>
+          </CardTitle>
+          <CardDescription>{t('budgetHint')}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-6 lg:grid-cols-2">
+          {data.inject.length === 0 ? <p className="text-[13px] text-muted-foreground">{t('budgetEmpty')}</p> : null}
+          {data.inject.map((row) => (
+            <div key={row.workspaceId} className="grid content-start gap-3" data-repo={row.workspaceId}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mono text-[13px] font-medium">
+                  <R kind="repo">{row.workspaceId}</R>
+                </span>
+                {row.branch ? (
+                  <Badge variant="outline" className="mono">
+                    {row.branch}
+                  </Badge>
+                ) : null}
+                <Badge variant="secondary" className="tabular-nums">
+                  {row.items} {t('itemsShort')}
+                </Badge>
+                {!row.memoryInject ? <Badge variant="ghost">{t('injectOff')}</Badge> : null}
+                {!row.handoffInject ? <Badge variant="ghost">{t('handoffOff')}</Badge> : null}
+              </div>
+              <UsageMeter label={t('budgetTotal')} used={row.totalBytes} max={row.maxBytes} unit=" B" />
+              <UsageMeter label={t('budgetHandoff')} used={row.handoffBytes} max={row.handoffMax} unit=" B" />
+              <UsageMeter label={t('budgetProfile')} used={row.profileBytes} max={row.profileMax} unit=" B" />
+              <UsageMeter label={t('budgetMemory')} used={row.memoryBytes} max={row.memoryMax} unit=" B" />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       <section className="card" aria-labelledby="h-mem-log">
         <div className="border-b px-4 py-3">
