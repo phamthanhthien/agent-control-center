@@ -11,12 +11,22 @@ function pascal(native: string): string {
   return CANONICAL_NATIVE[native.toLowerCase()] ?? `${native.charAt(0).toUpperCase()}${native.slice(1)}`;
 }
 
-/** camelCase natives only come from kiro-cli 2.x agent hooks. PascalCase ones need the ACP client name to tell the CLI from the IDE. */
-function surfaceOf(native: string, env: Record<string, string | undefined>): AgentEvent['surface'] {
+/**
+ * camelCase natives only come from kiro-cli 2.x agent hooks. PascalCase ones come from the IDE or CLI V3. The CLI sets
+ * `KIRO_CLI_ACP_CLIENT_NAME` (`kiro-cli*`) plus `KIRO_VERSION` and `KIRO_SESSION_ID` in the hook env, the IDE sets none of
+ * them and its session ids start with `sess_`. So a PascalCase hook without any CLI marker is the IDE.
+ */
+export function kiroSurface(native: string, env: Record<string, string | undefined>, sessionKey?: string | null): AgentEvent['surface'] {
   if (/^[a-z]/.test(native)) return 'cli';
   const client = env.KIRO_CLI_ACP_CLIENT_NAME;
-  if (!client) return 'unknown';
-  return client.startsWith('kiro-cli') ? 'cli' : 'ide';
+  if (client) return client.startsWith('kiro-cli') ? 'cli' : 'ide';
+  if (env.KIRO_VERSION || env.KIRO_SESSION_ID) return 'cli';
+  if (sessionKey && !sessionKey.startsWith('sess_')) return 'unknown';
+  return 'ide';
+}
+
+function surfaceOf(native: string, env: Record<string, string | undefined>, sessionKey: string | null): AgentEvent['surface'] {
+  return kiroSurface(native, env, sessionKey);
 }
 
 function kiroBase(native: string, type: AgentEventType, p: Json, env: Record<string, string | undefined>): AgentEvent {
@@ -25,7 +35,7 @@ function kiroBase(native: string, type: AgentEventType, p: Json, env: Record<str
   const event: AgentEvent = {
     v: 1,
     target: 'kiro',
-    surface: surfaceOf(native, env),
+    surface: surfaceOf(native, env, str(p.session_id) ?? null),
     native,
     type,
     ts: Date.now(),

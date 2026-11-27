@@ -87,6 +87,11 @@ describe('Kiro normalizer', () => {
     expect(first(normalizeKiro('SessionEnd', kiroFixtures.SessionStart, env)).surface).toBe('unknown');
     expect(first(normalizeKiro('SessionEnd', kiroFixtures.SessionStart, { ...env, KIRO_CLI_ACP_CLIENT_NAME: 'kiro-cli' })).surface).toBe('cli');
     expect(first(normalizeKiro('SessionEnd', kiroFixtures.SessionStart, { ...env, KIRO_CLI_ACP_CLIENT_NAME: 'kiro-ide' })).surface).toBe('ide');
+    // The IDE sets no CLI marker and uses `sess_` ids; a CLI hook carries KIRO_VERSION.
+    const ideStart = { ...kiroFixtures.SessionStart, session_id: 'sess_05148981-d013-4791-a7ce-e3776178be68' };
+    expect(first(normalizeKiro('SessionStart', ideStart, env)).surface).toBe('ide');
+    expect(first(normalizeKiro('PostToolUse', { ...ideStart, tool_name: 'readFile' }, env)).surface).toBe('ide');
+    expect(first(normalizeKiro('SessionStart', ideStart, { ...env, KIRO_VERSION: '2.27.1' })).surface).toBe('cli');
     const shell = normalizeKiro('PostToolUse', kiroFixtures.PostToolUseShell, env);
     expect(shell[1]?.shell).toEqual({ program: 'npm', sub: 'run' });
     expect(first(normalizeKiro('PostToolUse', kiroFixtures.PostToolUseMcp, env)).mcp).toMatchObject({ server: 'acc', tool: 'get_rules' });

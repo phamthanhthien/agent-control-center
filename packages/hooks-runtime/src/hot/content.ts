@@ -1,5 +1,6 @@
 import type { AgentEvent, ContentEdit, ContentKind, ContentRecord } from '@acc/core';
 import { REDACTED_FILE_NOTE, capText, commandTouchesSensitive, inputPaths, isSensitivePath, redactJson, redactText } from './redact.js';
+import { kiroSurface } from './kiro.js';
 import { ident, rec, relPath, str, toPosix, type Json } from './util.js';
 
 /**
@@ -25,16 +26,14 @@ export function rootOf(target: string, p: Json, env: Record<string, string | und
   return str(p.cwd, 400) ?? str(env.CLAUDE_PROJECT_DIR, 400) ?? str(env.ACC_CWD, 400);
 }
 
-function contentSurfaceOf(target: string, native: string, env: Record<string, string | undefined>): ContentRecord['surface'] {
-  if (target !== 'kiro') return 'unknown';
-  if (/^[a-z]/.test(native)) return 'cli';
-  const client = env.KIRO_CLI_ACP_CLIENT_NAME;
-  return client ? (client.startsWith('kiro-cli') ? 'cli' : 'ide') : 'unknown';
+function contentSurfaceOf(target: string, native: string, env: Record<string, string | undefined>, sessionKey: string | null): ContentRecord['surface'] {
+  return target === 'kiro' ? kiroSurface(native, env, sessionKey) : 'unknown';
 }
 
 function contentBase(target: string, native: string, kind: ContentKind, p: Json, env: Record<string, string | undefined>, ts: number): ContentRecord {
-  const record: ContentRecord = { v: 1, cid: newCid(), ts, target, surface: contentSurfaceOf(target, native, env), native, sessionKey: null, kind };
+  const record: ContentRecord = { v: 1, cid: newCid(), ts, target, surface: 'unknown', native, sessionKey: null, kind };
   record.sessionKey = str(p.session_id) ?? str(p.conversation_id) ?? null;
+  record.surface = contentSurfaceOf(target, native, env, record.sessionKey);
   const turn = str(p.generation_id) ?? str(p.prompt_id) ?? str(p.turn_id);
   if (turn) record.turnKey = turn;
   const root = rootOf(target, p, env);
