@@ -186,7 +186,7 @@ export function StatesView() {
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="card overflow-hidden">
             <div className="relative h-0.5 overflow-hidden bg-muted">
-              <i className="skel absolute inset-y-0 left-0 w-1/3" style={{ background: 'var(--primary)', borderRadius: 0 }} />
+              <i className="absolute inset-y-0 left-0 w-1/3 animate-pulse rounded-none bg-primary" />
             </div>
             <div className="border-b px-4 py-3">
               <Skel className="h-4 w-40" />
@@ -285,7 +285,7 @@ export function StatesView() {
                 <Icon n="info" />
               </span>
             </div>
-            <div className="acc-tip acc-tip-demo" role="presentation">
+            <div className="max-w-xs rounded-md border bg-popover px-3 py-2 text-[12px] text-popover-foreground shadow-md" role="presentation">
               <b>Delivery</b>: how generated files live in the repo. <b>local</b>: kept out of git through <code>.git/info/exclude</code>. <b>committed</b>:
               generated files are committed.
             </div>
@@ -298,7 +298,7 @@ export function StatesView() {
                 <Icon n="info" />
               </span>
             </div>
-            <div className="acc-tip acc-tip-demo" role="presentation">
+            <div className="max-w-xs rounded-md border bg-popover px-3 py-2 text-[12px] text-popover-foreground shadow-md" role="presentation">
               <b>Content mode</b>: how many rules are written as files. <b>full</b>, <b>hybrid</b> or <b>mcp-only</b>.
             </div>
           </div>

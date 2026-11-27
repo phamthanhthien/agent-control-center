@@ -381,7 +381,6 @@ function SourceFilter({ sources, value, onChange }: { sources: string[]; value: 
       <span>{v('ls_col_source')}</span>
       <FormSelect
         value={value}
-        triggerClassName="inp"
         aria-label={v('ls_col_source')}
         onValueChange={onChange}
         options={[{ value: 'all', label: v('ls_ext_all') }, { value: 'core', label: v('ls_ext_core') }, ...sources.map((id) => ({ value: id, label: id }))]}

@@ -194,7 +194,6 @@ function ReposPanel({ data }: { data: MonitorData }) {
         <FormSelect
           id="fad"
           value={ad}
-          triggerClassName="fld"
           onValueChange={setAd}
           options={[{ value: 'all', label: m('ws.ad.all') }, ...ADAPTERS.map((a) => ({ value: a.id, label: a.name }))]}
         />
@@ -205,7 +204,6 @@ function ReposPanel({ data }: { data: MonitorData }) {
         <FormSelect
           id="sort"
           value={sort}
-          triggerClassName="fld"
           onValueChange={(v) => setSort(v as typeof sort)}
           options={[
             { value: 'drift', label: m('ws.sort.drift') },

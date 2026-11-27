@@ -225,53 +225,11 @@
   .card {
     @apply rounded-lg border bg-card text-card-foreground;
   }
-  .btn {
-    @apply inline-flex h-8 items-center gap-1.5 rounded-md border bg-secondary px-3.5 text-[13px] font-medium text-secondary-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
-  }
-  .btn-p {
-    @apply border-transparent bg-primary text-primary-foreground hover:bg-primary/90;
-  }
-  .btn-g {
-    @apply border-transparent bg-transparent hover:bg-accent;
-  }
-  .inp {
-    @apply h-8 rounded-md border border-input bg-transparent px-3.5 text-[13px] placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
-  }
-  .chip {
-    @apply inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap;
-    color: var(--c);
-    background: color-mix(in oklab, var(--c) 12%, transparent);
-    border-color: color-mix(in oklab, var(--c) 30%, transparent);
-  }
-  .st-synced {
-    --c: var(--synced);
-  }
-  .st-drift {
-    --c: var(--drift);
-  }
-  .st-error {
-    --c: var(--error);
-  }
-  .st-disabled {
-    --c: var(--disabled);
-  }
-  .st-running {
-    --c: var(--running);
-  }
-  .st-primary {
-    --c: var(--primary);
-  }
   .tag {
     @apply inline-flex items-center gap-1 rounded-sm border bg-muted px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-muted-foreground;
   }
   .kbd {
     @apply rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground;
-  }
-  .th {
-    @apply h-8 bg-muted px-3.5 text-left text-xs font-medium text-muted-foreground;
-  }
-  .td {
-    @apply h-9 border-t px-3.5 text-[13px];
   }
   .navi {
     @apply flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
@@ -296,16 +254,6 @@
   }
 
   /* Classes defined by single mockup pages. Same name and rules as the page that owns them. */
-  .seg {
-    @apply inline-flex rounded-md border bg-muted p-0.5 text-[13px];
-  }
-  .seg button {
-    @apply h-7 rounded-sm px-3 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
-  }
-  .seg button[aria-pressed='true'],
-  .seg button[aria-selected='true'] {
-    @apply bg-background font-medium text-foreground shadow-sm;
-  }
   .fchip {
     @apply inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-xs text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
   }
@@ -333,9 +281,6 @@
   .tag-on {
     @apply border-primary/30 bg-primary/10 text-primary;
   }
-  .fld {
-    @apply h-8 rounded-md border bg-background px-3.5 text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
-  }
   .dl-add {
     background: color-mix(in oklab, var(--diff-add) 13%, transparent);
   }
@@ -358,79 +303,16 @@
   }
 
   /* Page-scoped overrides: <div data-page="..."> on the route root. */
-  [data-page='mcp'] .td {
+  [data-page='mcp'] [data-slot='table-cell'] {
     @apply h-11 align-middle;
   }
-  [data-page='workspaces'] .th {
+  [data-page='workspaces'] [data-slot='table-head'] {
     @apply whitespace-nowrap;
-  }
-  [data-page='targets'] .btn-d {
-    @apply border-error/40 bg-error/10 text-error hover:bg-error/20;
-    filter: none;
-  }
-  [data-page='targets'] .inp {
-    @apply w-full;
-  }
-  [data-page='mcp'] .sw,
-  [data-page='targets'] .sw {
-    @apply relative h-5 w-9 shrink-0 rounded-full border bg-input transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
-    top: auto;
-    left: auto;
-  }
-  [data-page='mcp'] .sw::after,
-  [data-page='targets'] .sw::after {
-    content: '';
-    @apply absolute top-0.5 left-0.5 size-3.5 rounded-full bg-foreground transition-transform;
-  }
-  [data-page='mcp'] .sw[aria-checked='true'],
-  [data-page='targets'] .sw[aria-checked='true'] {
-    @apply border-transparent bg-primary;
-  }
-  [data-page='mcp'] .sw[aria-checked='true']::after,
-  [data-page='targets'] .sw[aria-checked='true']::after {
-    transform: translateX(1rem);
-    @apply bg-primary-foreground;
   }
 }
 
 /* ---- docs/design/mockups/shell.css (verbatim) ---- */
 /* Shared extras for all mockups (not covered by tokens.css). Loaded after Tailwind's inline styles. */
-
-/* Switch (role="switch") */
-.sw {
-  position: relative;
-  width: 32px;
-  height: 18px;
-  flex: none;
-  border-radius: 9999px;
-  background: var(--input);
-  transition: background 0.15s;
-}
-.sw:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.sw span {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--background);
-  transition: transform 0.15s;
-}
-.sw[aria-checked='true'] {
-  background: var(--primary);
-}
-.sw[aria-checked='true'] span {
-  transform: translateX(14px);
-}
-.sw[aria-disabled='true'],
-.sw:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 
 /* Running pulse (replaces spin under reduced motion) */
 @keyframes pulse-dot {
@@ -445,24 +327,9 @@
 .pulse {
   animation: pulse-dot 1.6s ease-in-out infinite;
 }
-@keyframes skel {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-.skel {
-  background: var(--muted);
-  border-radius: 6px;
-  animation: skel 1.6s ease-in-out infinite;
-}
-
 /* Theme / language / option toggles in the top bar and settings */
 [data-theme][aria-pressed='true'],
-[data-pref][aria-pressed='true']:not(.btn-p) {
+[data-pref][aria-pressed='true'] {
   background: var(--background);
   color: var(--foreground);
   box-shadow: 0 1px 2px rgb(0 0 0/0.15);
@@ -493,23 +360,7 @@ details > summary::-webkit-details-marker {
   display: none;
 }
 
-/* Destructive button */
-.btn-d {
-  border-color: transparent;
-  background: var(--error);
-  color: var(--background);
-}
-.btn-d:hover {
-  filter: brightness(1.08);
-}
-.btn[aria-disabled='true'],
-.btn:disabled,
-.btn-p:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-/* Tooltip (shadcn Tooltip look, popover tokens). Built by shell.js from data-tip. */
+/* Tooltip trigger chrome (Tip component). */
 .tip-wrap {
   display: inline-flex;
   vertical-align: middle;
@@ -539,70 +390,12 @@ details > summary::-webkit-details-marker {
 .tip-t {
   cursor: help;
 }
-.acc-tip {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 100;
-  max-width: 20rem;
-  width: max-content;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: 0 4px 14px rgb(0 0 0/0.25);
-  font-size: 12px;
-  line-height: 1.45;
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: normal;
-  text-align: left;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(2px);
-  transition:
-    opacity 0.12s ease,
-    transform 0.12s ease,
-    visibility 0.12s;
-}
-.acc-tip[data-side='bottom'] {
-  transform: translateY(-2px);
-}
-.acc-tip.on {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: none;
-}
-.acc-tip b {
-  font-weight: 600;
-}
-.acc-tip code {
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-.acc-tip.acc-tip-demo {
-  position: static;
-  display: inline-block;
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .acc-tip {
-    transition: none;
-    transform: none;
-  }
-}
 
 /* Density preference (Settings → Appearance) */
-html[data-density='compact'] .td {
+html[data-density='compact'] [data-slot='table-cell'] {
   height: 2rem;
 }
-html[data-density='compact'] .th {
+html[data-density='compact'] [data-slot='table-head'] {
   height: 1.75rem;
 }
 
@@ -715,24 +508,6 @@ html,
 }
 
 /* ---- page <style> blocks (verbatim, from the mockup that owns them) ---- */
-/* agent-console.html */
-[data-page='console'] .seg button[aria-pressed='true'] {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: transparent;
-}
-[data-page='console'] .seg button {
-  border-radius: 0;
-}
-[data-page='console'] .seg button:first-child {
-  border-radius: 6px 0 0 6px;
-}
-[data-page='console'] .seg button:last-child {
-  border-radius: 0 6px 6px 0;
-}
-[data-page='console'] .seg button + button {
-  margin-left: -1px;
-}
 @keyframes blink {
   50% {
     opacity: 0;
@@ -857,17 +632,6 @@ html,
 .ph.r {
   border-color: var(--running);
   background: color-mix(in oklab, var(--running) 40%, transparent);
-}
-.bar {
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--muted);
-  overflow: hidden;
-}
-.bar > i {
-  display: block;
-  height: 100%;
-  background: var(--primary);
 }
 /* workflow.html */
 .step[aria-pressed='true'] {

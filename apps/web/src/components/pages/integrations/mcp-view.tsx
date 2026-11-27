@@ -50,7 +50,7 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
 
       {section === 'mcp' && lint.length > 0 ? (
         <div
-          className="st-error flex items-start gap-3 rounded-lg border px-4 py-3"
+          className="flex items-start gap-3 rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-error"
           style={{ borderColor: 'color-mix(in oklab,var(--c) 35%,transparent)', background: 'color-mix(in oklab,var(--c) 10%,transparent)' }}
           role="alert"
         >

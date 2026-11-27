@@ -262,7 +262,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
             Profile
             <FormSelect
               value={profile}
-              triggerClassName="inp mt-1 w-full"
+              triggerClassName="mt-1 w-full"
               allowEmpty={!data.profiles.length}
               emptyLabel="—"
               onValueChange={setProfile}
@@ -273,7 +273,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
             Delivery
             <FormSelect
               value={delivery}
-              triggerClassName="inp mt-1 w-full"
+              triggerClassName="mt-1 w-full"
               onValueChange={setDelivery}
               options={[
                 { value: 'local', label: 'local' },
@@ -285,7 +285,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
             Content mode
             <FormSelect
               value={content}
-              triggerClassName="inp mt-1 w-full"
+              triggerClassName="mt-1 w-full"
               onValueChange={setContent}
               options={[
                 { value: 'hybrid', label: 'hybrid' },

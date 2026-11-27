@@ -79,7 +79,7 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                 <FormSelect
                   id="repo"
                   value={repo}
-                  triggerClassName="inp w-full"
+                  triggerClassName="w-full"
                   onValueChange={setRepo}
                   options={data.repos.map((id) => ({ value: id, label: redactText(id) }))}
                 />
@@ -112,7 +112,6 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                 <FormSelect
                   id="sp"
                   value={saved}
-                  triggerClassName="inp"
                   allowEmpty
                   emptyLabel="Choose…"
                   onValueChange={(next) => {

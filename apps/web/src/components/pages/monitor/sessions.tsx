@@ -202,7 +202,6 @@ export function SessionsView({ data }: { data: SessionsData }) {
         <FormSelect
           id={id}
           value={value}
-          triggerClassName="inp"
           allowEmpty={Boolean(empty)}
           emptyLabel={empty?.[1]}
           onValueChange={(v) => setParam(key, v === '30' && key === 'range' ? null : v || null)}

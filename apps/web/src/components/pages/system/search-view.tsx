@@ -88,7 +88,7 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
             <FormSelect
               value={refineMode}
               size="sm"
-              triggerClassName="inp h-7 text-xs"
+              triggerClassName="h-7 text-xs"
               aria-label="Mode"
               onValueChange={setRefineMode}
               options={['any', 'always', 'glob', 'auto', 'manual'].map((x) => ({ value: x, label: x }))}
@@ -99,7 +99,7 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
             <FormSelect
               value={refineScope}
               size="sm"
-              triggerClassName="inp h-7 text-xs"
+              triggerClassName="h-7 text-xs"
               aria-label="Scope"
               onValueChange={setRefineScope}
               options={['any', 'workspace', 'user'].map((x) => ({ value: x, label: x }))}
@@ -110,7 +110,7 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
             <FormSelect
               value={refineAdapter}
               size="sm"
-              triggerClassName="inp h-7 text-xs"
+              triggerClassName="h-7 text-xs"
               aria-label="Adapter"
               onValueChange={setRefineAdapter}
               options={['any', 'Cursor', 'Kiro', 'AGENTS.md'].map((x) => ({ value: x, label: x }))}
