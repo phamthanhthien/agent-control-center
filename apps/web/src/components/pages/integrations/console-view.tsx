@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Icon } from '@/components/acc/icon';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { R, useRedact } from '@/components/acc/redact';
 import { SoonButton } from '@/components/acc/soon-button';
 import type { ConsoleData } from '@/lib/data/integrations';
@@ -176,10 +177,10 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                 <h2 id="h-out" className="text-[15px] font-semibold">
                   Output
                 </h2>
-                <span className="chip st-disabled">
+                <StatusBadge kind="disabled">
                   <Icon n="minus" />
                   Idle
-                </span>
+                </StatusBadge>
               </div>
             </div>
             <div className="max-h-[460px] space-y-3 overflow-auto p-4 text-[13px]" aria-live="polite">

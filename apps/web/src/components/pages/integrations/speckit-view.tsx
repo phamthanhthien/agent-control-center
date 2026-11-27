@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@acc/ui/components/button';
+import { Tag } from '@acc/ui/components/tag';
 import { Confirm } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
 import { installSpeckit, type ActionResult } from '@/lib/actions';
 import type { SpeckitData } from '@/lib/data/integrations';
@@ -129,18 +131,18 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
                           <span className="flex gap-1">
                             {ws.integrations.length === 0 ? <span className="text-xs text-muted-foreground">—</span> : null}
                             {ws.integrations.map((key) => (
-                              <span key={key} className="tag mono">
+                              <Tag key={key} className="mono">
                                 {key}
-                              </span>
+                              </Tag>
                             ))}
                           </span>
                         </td>
                         <td className="td mono text-xs">{ws.preset ?? '—'}</td>
                         <td className="td">
-                          <span className="chip st-disabled" title="Written by Spec Kit, not by ACC">
+                          <StatusBadge kind="disabled" title="Written by Spec Kit, not by ACC">
                             <Icon n="minus" />
                             Spec Kit owns
-                          </span>
+                          </StatusBadge>
                         </td>
                       </>
                     ) : (
@@ -149,10 +151,10 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
                         <td className="td text-xs text-muted-foreground">not installed</td>
                         <td className="td">
                           {ws.pathMissing ? (
-                            <span className="chip st-error">
+                            <StatusBadge kind="error">
                               <Icon n="x" />
                               Path missing
-                            </span>
+                            </StatusBadge>
                           ) : (
                             <span className="text-xs text-muted-foreground">—</span>
                           )}
@@ -203,20 +205,20 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
                     <td className="td text-muted-foreground">{c.amended ?? '—'}</td>
                     <td className="td">
                       {c.status === 'present' ? (
-                        <span className="chip st-synced">
+                        <StatusBadge kind="synced">
                           <Icon n="check" />
                           Present
-                        </span>
+                        </StatusBadge>
                       ) : c.status === 'behind' ? (
-                        <span className="chip st-drift">
+                        <StatusBadge kind="drift">
                           <Icon n="alert" />
                           Behind {c.latest}
-                        </span>
+                        </StatusBadge>
                       ) : (
-                        <span className="chip st-disabled">
+                        <StatusBadge kind="disabled">
                           <Icon n="minus" />
                           None
-                        </span>
+                        </StatusBadge>
                       )}
                     </td>
                   </tr>

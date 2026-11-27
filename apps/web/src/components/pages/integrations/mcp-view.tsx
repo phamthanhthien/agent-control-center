@@ -2,16 +2,15 @@
 
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Badge } from '@acc/ui/components/badge';
+import { Tag } from '@acc/ui/components/tag';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
 import { SoonButton } from '@/components/acc/soon-button';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
 import { HINTS } from '@/lib/dict/integrations';
 import type { McpData } from '@/lib/data/integrations';
-
-function Dv({ short, on }: { short: string; on: boolean }) {
-  return <span className={`dv ${on ? 'dv-on' : 'dv-off'}`}>{short}</span>;
-}
 
 function Sw({ label, initial }: { label: string; initial: boolean }) {
   const [on, setOn] = useState(initial);
@@ -41,7 +40,7 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
           </Button>
           <SoonButton hint="Coming later: servers are defined in registry/mcp/servers.yaml">
             <Icon n="plus" />
-            Add server<span className="tag ml-1">Coming later</span>
+            Add server<Tag className="ml-1">Coming later</Tag>
           </SoonButton>
         </div>
       </div>
@@ -86,7 +85,9 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
               Delivery:
               {adapters.map((adapter) => (
                 <span key={adapter.id} className="contents">
-                  <Dv short={adapter.short} on={adapter.on} />
+                  <Badge variant={adapter.on ? 'deviceOn' : 'deviceOff'} size="device">
+                    {adapter.short}
+                  </Badge>
                   {adapter.name}{' '}
                 </span>
               ))}
@@ -123,7 +124,7 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
                       {server.source ? (
                         <>
                           {' '}
-                          <span className="tag text-primary">source of truth</span>
+                          <Tag className="text-primary">source of truth</Tag>
                         </>
                       ) : null}
                     </td>
@@ -138,37 +139,39 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
                       ))}
                     </td>
                     <td className="td">
-                      {server.profiles.length === 0 ? <span className="tag">—</span> : null}
+                      {server.profiles.length === 0 ? <Tag>—</Tag> : null}
                       {server.profiles.map((profile) => (
                         <span key={profile}>
-                          <span className="tag">{profile}</span>{' '}
+                          <Tag>{profile}</Tag>{' '}
                         </span>
                       ))}
-                      {server.scopeUser ? <span className="tag">scope: user</span> : null}
+                      {server.scopeUser ? <Tag>scope: user</Tag> : null}
                     </td>
                     <td className="td">
                       <span className="inline-flex gap-1">
                         {adapters.map((adapter, index) => (
-                          <Dv key={adapter.id} short={adapter.short} on={server.delivery[index] ?? false} />
+                          <Badge key={adapter.id} variant={(server.delivery[index] ?? false) ? 'deviceOn' : 'deviceOff'} size="device">
+                            {adapter.short}
+                          </Badge>
                         ))}
                       </span>
                     </td>
                     <td className="td">
                       {!server.enabled ? (
-                        <Tip k="st_disabled" className="chip st-disabled">
+                        <StatusBadge kind="disabled" tip="st_disabled">
                           <Icon n="minus" />
                           Disabled
-                        </Tip>
+                        </StatusBadge>
                       ) : server.lint ? (
-                        <span className="chip st-error">
+                        <StatusBadge kind="error">
                           <Icon n="x" />
                           {server.lint}
-                        </span>
+                        </StatusBadge>
                       ) : (
-                        <Tip k="st_synced" className="chip st-synced">
+                        <StatusBadge kind="synced" tip="st_synced">
                           <Icon n="check" />
                           Synced
-                        </Tip>
+                        </StatusBadge>
                       )}
                     </td>
                   </tr>
@@ -242,15 +245,15 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
                       <td className="td text-muted-foreground">—</td>
                       <td className="td">
                         {hook.drift > 0 ? (
-                          <span className="chip st-drift">
+                          <StatusBadge kind="drift">
                             <Icon n="alert" />
                             Drift {hook.drift}
-                          </span>
+                          </StatusBadge>
                         ) : (
-                          <Tip k="st_synced" className="chip st-synced">
+                          <StatusBadge kind="synced" tip="st_synced">
                             <Icon n="check" />
                             Synced
-                          </Tip>
+                          </StatusBadge>
                         )}
                       </td>
                     </tr>
@@ -284,26 +287,28 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
             <ul className="divide-y text-[13px]">
               {hookAdapters.map((adapter) => (
                 <li key={adapter.name} className={`flex items-center gap-3 px-4 py-3 ${adapter.on ? '' : 'text-muted-foreground'}`.trim()}>
-                  <Dv short={adapter.short} on={adapter.on} />
+                  <Badge variant={adapter.on ? 'deviceOn' : 'deviceOff'} size="device">
+                    {adapter.short}
+                  </Badge>
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{adapter.name}</p>
                     <p className={`mono truncate text-xs ${adapter.on ? 'text-muted-foreground' : ''}`.trim()}>{adapter.path}</p>
                   </div>
                   {!adapter.on ? (
-                    <Tip k="st_disabled" className="chip st-disabled">
+                    <StatusBadge kind="disabled" tip="st_disabled">
                       <Icon n="minus" />
                       Disabled
-                    </Tip>
+                    </StatusBadge>
                   ) : adapter.drift > 0 ? (
-                    <span className="chip st-drift">
+                    <StatusBadge kind="drift">
                       <Icon n="alert" />
                       {adapter.drift} drift
-                    </span>
+                    </StatusBadge>
                   ) : (
-                    <span className="chip st-synced">
+                    <StatusBadge kind="synced">
                       <Icon n="check" />
                       {adapter.hooks} hooks
-                    </span>
+                    </StatusBadge>
                   )}
                 </li>
               ))}

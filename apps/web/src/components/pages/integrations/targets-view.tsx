@@ -8,7 +8,9 @@ import { Confirm } from '@/components/acc/confirm';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
+import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
+import { Tag } from '@acc/ui/components/tag';
 import { toggleTarget } from '@/lib/actions';
 import { HINTS } from '@/lib/dict/integrations';
 import type { TargetCard, TargetsData } from '@/lib/data/integrations';
@@ -47,26 +49,26 @@ function Switch({ card, on, setOn }: { card: TargetCard; on: boolean; setOn: (on
   );
 }
 
-function Chip({ card, on }: { card: TargetCard; on: boolean }) {
+function TargetStatus({ card, on }: { card: TargetCard; on: boolean }) {
   if (!on)
     return (
-      <Tip k="st_disabled" className="chip st-disabled">
+      <StatusBadge kind="disabled" tip="st_disabled">
         <Icon n="minus" />
         Disabled
-      </Tip>
+      </StatusBadge>
     );
   if (card.drift > 0)
     return (
-      <span className="chip st-drift">
+      <StatusBadge kind="drift">
         <Icon n="alert" />
         Drift {card.drift}
-      </span>
+      </StatusBadge>
     );
   return (
-    <Tip k="st_synced" className="chip st-synced">
+    <StatusBadge kind="synced" tip="st_synced">
       <Icon n="check" />
       Synced
-    </Tip>
+    </StatusBadge>
   );
 }
 
@@ -84,7 +86,7 @@ function Card({ card, onRemove }: { card: TargetCard; onRemove: (card: TargetCar
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px] font-semibold">
             {card.name}
-            {card.custom ? <span className="tag ml-1"> custom</span> : null}
+            {card.custom ? <Tag className="ml-1"> custom</Tag> : null}
           </h2>
           <p className="mono text-xs text-muted-foreground">{card.meta}</p>
         </div>
@@ -92,9 +94,9 @@ function Card({ card, onRemove }: { card: TargetCard; onRemove: (card: TargetCar
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
         {card.tags.map((tag) => (
-          <span key={tag.label} className={`tag ${tag.on && !off ? 'tag-on' : ''}`.trim()}>
+          <Tag key={tag.label} active={tag.on && !off}>
             {tag.label}
-          </span>
+          </Tag>
         ))}
       </div>
       <dl className={`mt-3 grid grid-cols-2 gap-y-1 text-xs ${off ? 'text-muted-foreground' : ''}`.trim()}>
@@ -103,7 +105,7 @@ function Card({ card, onRemove }: { card: TargetCard; onRemove: (card: TargetCar
         ))}
       </dl>
       <div className="mt-3 flex items-center gap-2 border-t pt-3">
-        <Chip card={card} on={on} />
+        <TargetStatus card={card} on={on} />
         <span className="ml-auto" />
         {card.custom ? (
           <Button type="button" variant="destructive" onClick={() => onRemove(card)}>
@@ -227,25 +229,25 @@ export function TargetsView({ data }: { data: TargetsData }) {
                   {row.cells.map((cell, index) => (
                     <td key={matrix.columns[index]?.id} className="td">
                       {cell.kind === 'ok' ? (
-                        <span className="chip st-synced">
+                        <StatusBadge kind="synced">
                           <Icon n="check" />
                           ok
-                        </span>
+                        </StatusBadge>
                       ) : cell.kind === 'drift' ? (
-                        <span className="chip st-drift">
+                        <StatusBadge kind="drift">
                           <Icon n="alert" />
                           {cell.n}
-                        </span>
+                        </StatusBadge>
                       ) : cell.kind === 'skipped' ? (
-                        <span className="chip st-disabled" title={`${cell.n} files already tracked in git`}>
+                        <StatusBadge kind="disabled" title={`${cell.n} files already tracked in git`}>
                           <Icon n="minus" />
                           {cell.n} skipped
-                        </span>
+                        </StatusBadge>
                       ) : (
-                        <span className="chip st-disabled">
+                        <StatusBadge kind="disabled">
                           <Icon n="minus" />
                           off
-                        </span>
+                        </StatusBadge>
                       )}
                     </td>
                   ))}
