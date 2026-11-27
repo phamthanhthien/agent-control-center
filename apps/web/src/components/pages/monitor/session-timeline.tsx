@@ -301,10 +301,10 @@ function ToolButton({
     <Tooltip>
       {/* The span keeps the tooltip working on a disabled button. */}
       <TooltipTrigger render={<span className="inline-flex" />}>
-        <button type="button" className="btn" data-pref aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+        <Button type="button" variant="secondary" data-pref aria-pressed={pressed} disabled={disabled} onClick={onClick}>
           <Icon n={icon} />
           {label}
-        </button>
+        </Button>
       </TooltipTrigger>
       <TooltipContent>{tip}</TooltipContent>
     </Tooltip>
@@ -398,10 +398,10 @@ function Scroller({ turns, count, total, ended, className }: { turns: ShownTurn[
         <TurnList turns={turns} count={count} />
       </div>
       {fresh > 0 ? (
-        <button type="button" className="btn btn-p absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md" onClick={() => toBottom(true)}>
+        <Button type="button" variant="default" className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md" onClick={() => toBottom(true)}>
           <Icon n="chevd" />
           {s('tl.jump', { n: fresh })}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

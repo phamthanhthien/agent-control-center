@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { LiveBadge, useLiveRefresh } from '@/components/acc/live';
 import { Tip } from '@/components/acc/tip';
@@ -239,10 +241,10 @@ export function SessionDetailView({ data, handoff }: { data: SessionDetailData; 
               <FileList items={data.managedFiles} icon="file" empty={s('d.c.clean')} />
             </div>
             {data.lockedFiles.length || data.managedFiles.length ? (
-              <Link className="btn w-full justify-center" href="/workspaces#drift">
+              <Button variant="secondary" className="w-full justify-center" render={<Link href="/workspaces#drift" />} nativeButton={false}>
                 <Icon n="gitcompare" />
                 {s('d.c.drift')}
-              </Link>
+              </Button>
             ) : null}
           </div>
         </section>
@@ -295,9 +297,9 @@ export function SessionDetailView({ data, handoff }: { data: SessionDetailData; 
           ) : (
             <p className="text-xs text-muted-foreground">{s('c.noted')}</p>
           )}
-          <input
+          <Input
             type="search"
-            className="fld w-full max-w-md"
+            className="w-full max-w-md"
             placeholder={s('c.search')}
             aria-label={s('c.search')}
             value={query}

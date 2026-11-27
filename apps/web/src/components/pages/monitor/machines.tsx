@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Icon } from '@/components/acc/icon';
+import { SoonButton } from '@/components/acc/soon-button';
 import { R } from '@/components/acc/redact';
 import type { MonitorData, RepoStatus } from '@/lib/data/monitor';
 import { Ago, Stamp } from './common';
@@ -50,16 +51,10 @@ export function MachinesView({ data }: { data: MonitorData }) {
         </div>
         <div className="flex items-center gap-2">
           <span className="mono hidden text-xs text-muted-foreground lg:inline">acc init</span>
-          <button
-            type="button"
-            className="btn"
-            disabled
-            aria-disabled="true"
-            title="Machines are detected automatically when you run acc init on them. There is no manual add."
-          >
+          <SoonButton hint="Machines are detected automatically when you run acc init on them. There is no manual add.">
             <Icon n="plus" />
             Add machine<span className="tag ml-1">Not available</span>
-          </button>
+          </SoonButton>
         </div>
       </div>
 

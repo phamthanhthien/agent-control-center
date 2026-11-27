@@ -3,7 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
 import { Icon } from '@/components/acc/icon';
+import { SoonButton } from '@/components/acc/soon-button';
 import { Tip } from '@/components/acc/tip';
 import { Confirm, CopyButton } from '@/components/acc/confirm';
 import { HintLine, L } from '@/components/acc/i18n';
@@ -148,10 +151,10 @@ function ReposPanel({ data }: { data: MonitorData }) {
         <label className="sr-only" htmlFor="q">
           {m('ws.search')}
         </label>
-        <input
+        <Input
           id="q"
           type="search"
-          className="fld w-64"
+          className="w-64"
           placeholder={m('ws.search.ph')}
           autoComplete="off"
           value={q}
@@ -159,15 +162,16 @@ function ReposPanel({ data }: { data: MonitorData }) {
         />
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Status filter">
           {chips.map(([k, n]) => (
-            <button
+            <Button
               key={k}
               type="button"
-              className="btn h-8 aria-pressed:border-transparent aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              variant="secondary"
+              className="aria-pressed:border-transparent aria-pressed:bg-primary aria-pressed:text-primary-foreground"
               aria-pressed={f === k}
               onClick={() => setF(k)}
             >
               {m(`ws.f.${k}`)} <span className="tabular-nums opacity-70">{n}</span>
-            </button>
+            </Button>
           ))}
         </div>
         <label className="sr-only" htmlFor="fad">
@@ -266,10 +270,10 @@ function ReposPanel({ data }: { data: MonitorData }) {
                   </td>
                   <td className="td py-2 text-right">
                     {r.status === 'running' ? (
-                      <button type="button" className="btn" disabled aria-disabled="true">
+                      <Button type="button" variant="secondary" disabled aria-disabled="true">
                         <Icon n="loader" className="animate-spin" />
                         {m('ws.syncing')}
-                      </button>
+                      </Button>
                     ) : (
                       <Confirm
                         k="syncRepo"
@@ -277,10 +281,10 @@ function ReposPanel({ data }: { data: MonitorData }) {
                         vars={{ adapters: r.adapters.map((id) => adapterInfo(id)?.name ?? id) }}
                         action={syncWorkspace.bind(null, r.id)}
                         trigger={
-                          <button type="button" className="btn" aria-label={m('ws.syncrepo', { r: r.id })}>
+                          <Button type="button" variant="secondary" aria-label={m('ws.syncrepo', { r: r.id })}>
                             <Icon n="refresh" />
                             {r.status === 'error' ? m('ws.retry') : m('ws.sync')}
-                          </button>
+                          </Button>
                         }
                       />
                     )}
@@ -295,9 +299,10 @@ function ReposPanel({ data }: { data: MonitorData }) {
         <Icon n="search" className="mx-auto size-8 text-muted-foreground" />
         <p className="mt-2 text-sm font-medium">{m('ws.empty')}</p>
         <p className="text-xs text-muted-foreground">{m('ws.empty.h')}</p>
-        <button
+        <Button
           type="button"
-          className="btn mt-3"
+          variant="secondary"
+          className="mt-3"
           onClick={() => {
             setQ('');
             setF('all');
@@ -305,7 +310,7 @@ function ReposPanel({ data }: { data: MonitorData }) {
           }}
         >
           {m('ws.clear')}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -377,17 +382,17 @@ function DriftPanel({ data }: { data: MonitorData }) {
               cli="acc restore --all"
               action={restoreAll}
               trigger={
-                <button type="button" className="btn">
+                <Button type="button" variant="secondary">
                   <Icon n="refresh" />
                   Restore all {open.length}
-                </button>
+                </Button>
               }
             />
           ) : (
-            <button type="button" className="btn" disabled aria-disabled="true">
+            <Button type="button" variant="secondary" disabled aria-disabled="true">
               <Icon n="refresh" />
               Restore all 0
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -440,18 +445,18 @@ function DriftPanel({ data }: { data: MonitorData }) {
               {cur ? `acc sync ${cur.workspaceId} --force${cur.targetId ? ` --target ${cur.targetId}` : ''}` : 'acc sync --force'}
             </span>
             <span className="ml-auto"></span>
-            <button type="button" className="btn" disabled aria-disabled="true" title={m('ws.nodiff')}>
+            <SoonButton hint={m('ws.nodiff')}>
               <Icon n="copy" />
               Copy diff
-            </button>
-            <button type="button" className="btn" disabled aria-disabled="true" title="Opening a file from the dashboard is not available yet">
+            </SoonButton>
+            <SoonButton hint="Opening a file from the dashboard is not available yet">
               <Icon n="file" />
               Open file
-            </button>
-            <button type="button" className="btn" disabled aria-disabled="true" title="Soon: open a PR against registry/ from a local edit">
+            </SoonButton>
+            <SoonButton hint="Soon: open a PR against registry/ from a local edit">
               <Icon n="ext" />
               Contribute as PR<span className="tag ml-1">soon</span>
-            </button>
+            </SoonButton>
             {cur ? (
               <Confirm
                 k="restore"
@@ -459,17 +464,17 @@ function DriftPanel({ data }: { data: MonitorData }) {
                 vars={{ files: open.filter((d) => d.workspaceId === cur.workspaceId).length, rulesVersion: data.rulesVersion ?? undefined }}
                 action={restoreWorkspace.bind(null, cur.workspaceId)}
                 trigger={
-                  <button type="button" className="btn btn-p">
+                  <Button type="button" variant="default">
                     <Icon n="refresh" />
                     Restore from source
-                  </button>
+                  </Button>
                 }
               />
             ) : (
-              <button type="button" className="btn btn-p" disabled aria-disabled="true">
+              <Button type="button" variant="default" disabled aria-disabled="true">
                 <Icon n="refresh" />
                 Restore from source
-              </button>
+              </Button>
             )}
           </div>
         </div>

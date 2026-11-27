@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { Confirm } from '@/components/acc/confirm';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
@@ -176,14 +177,14 @@ export function OverviewView({ data }: { data: OverviewData }) {
             return { ok: true, message };
           }}
           trigger={
-            <button type="button" className="btn btn-p" disabled={repos.length === 0}>
+            <Button type="button" variant="default" disabled={repos.length === 0}>
               <Tip raw="acc sync --all">
                 <span className="inline-flex items-center gap-1.5">
                   <Icon n="refresh" />
                   {v('ov_sync_all')}
                 </span>
               </Tip>
-            </button>
+            </Button>
           }
         />
       </div>
@@ -206,9 +207,9 @@ export function OverviewView({ data }: { data: OverviewData }) {
               <li key={item.key} className="flex items-center gap-3 px-5 py-3">
                 <span className={`chip ${item.tone}`}>{item.chip}</span>
                 <p className="flex-1 text-[13px]">{item.body}</p>
-                <Link className="btn" href={item.action.href}>
+                <Button variant="secondary" render={<Link href={item.action.href} />} nativeButton={false}>
                   {item.action.label}
-                </Link>
+                </Button>
               </li>
             ))}
           </ul>

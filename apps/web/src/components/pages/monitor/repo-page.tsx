@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { Confirm } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
@@ -87,14 +88,14 @@ export function RepoPage({ data }: { data: RepoPageData }) {
           vars={{ adapters: monitor.targets.filter((t) => t.enabled).map((t) => ADAPTERS.find((a) => a.id === t.id)?.name ?? t.id) }}
           action={syncWorkspace.bind(null, repo.id)}
           trigger={
-            <button type="button" className="btn btn-p shrink-0">
+            <Button type="button" variant="default" className="shrink-0">
               <Tip raw={sync}>
                 <span className="inline-flex items-center gap-1.5">
                   <Icon n="refresh" />
                   {v('ws_sync')}
                 </span>
               </Tip>
-            </button>
+            </Button>
           }
         />
       </div>
@@ -366,9 +367,9 @@ function DriftTab({ data }: { data: RepoPageData }) {
             vars={{ files: open.length, rulesVersion: monitor.rulesVersion ?? undefined }}
             action={restoreWorkspace.bind(null, repo.id)}
             trigger={
-              <button type="button" className="btn">
+              <Button type="button" variant="secondary">
                 {v('ws_drift_restore')}
-              </button>
+              </Button>
             }
           />
         ) : null}

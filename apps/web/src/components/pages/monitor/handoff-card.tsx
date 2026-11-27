@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { useLocale, usePrefs } from '@/lib/prefs';
@@ -95,12 +96,24 @@ export function Hidden({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function ResumeButton({ data, className = 'btn btn-p' }: { data: HandoffCardData; className?: string }) {
+export function ResumeButton({
+  data,
+  variant = 'default',
+  size = 'default',
+  className,
+}: {
+  data: HandoffCardData;
+  variant?: ComponentProps<typeof Button>['variant'];
+  size?: ComponentProps<typeof Button>['size'];
+  className?: string;
+}) {
   const h = useH();
   const [done, setDone] = useState(false);
   return (
-    <button
+    <Button
       type="button"
+      variant={variant}
+      size={size}
       className={className}
       onClick={() => {
         // Redact names only hides what is on screen. The copy is for pasting into a tool, so it carries the real brief.
@@ -112,7 +125,7 @@ export function ResumeButton({ data, className = 'btn btn-p' }: { data: HandoffC
     >
       <Icon n={done ? 'tick' : 'copy'} />
       {done ? h('copied') : h('copy')}
-    </button>
+    </Button>
   );
 }
 
@@ -140,10 +153,10 @@ export function HandoffCardView({ card, showThreads = true }: { card: HandoffCar
         {card.state === 'ok' ? (
           <div className="flex flex-wrap items-center gap-2">
             {showThreads ? (
-              <Link className="btn" href="/threads">
+              <Button variant="secondary" render={<Link href="/threads" />} nativeButton={false}>
                 <Icon n="gitbranch" />
                 {h('threads')}
-              </Link>
+              </Button>
             ) : null}
             <ResumeButton data={card.data} />
           </div>
