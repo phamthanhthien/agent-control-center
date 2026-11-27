@@ -1,0 +1,297 @@
+'use server';
+
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { headers } from 'next/headers';
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { assertLocalHost, assertWorkspaceId } from '@acc/cli';
+import {
+  MEMORY_TYPES,
+  MemoryError,
+  addMemory,
+  applyImport,
+  approveMemory,
+  archiveMemory,
+  clearDeletionProposal,
+  closeDatabase,
+  deleteMemory,
+  editMemory,
+  forgetMemory,
+  mergeMemories,
+  openDatabase,
+  pinMemory,
+  planImport,
+  purgeForgotten,
+  rejectMemory,
+  restoreMemory,
+  restoreVersion,
+  scanAndStoreGraph,
+  setManualProfile,
+  setMemorySetting,
+  type AccDatabase,
+  type ImportPlanItem,
+} from '@acc/db';
+import type { ActionResult } from '@/lib/actions';
+
+/* Memory actions of the dashboard. Every one checks the request is local, validates its input, and writes only to ~/.acc/acc.db. */
+
+const IMPORT_MAX = 2 * 1024 * 1024;
+const idSchema = z
+  .string()
+  .min(6)
+  .max(40)
+  .regex(/^[0-9A-Za-z]+$/, 'Invalid memory id');
+const typeSchema = z.enum(MEMORY_TYPES);
+const scopeSchema = z.enum(['global', 'repo']);
+
+async function local(): Promise<void> {
+  assertLocalHost((await headers()).get('host'));
+}
+
+function withDb<T>(fn: (db: AccDatabase) => T): T {
+  const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
+  try {
+    return fn(db);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+function refresh(id?: string): void {
+  revalidatePath('/memory');
+  if (id) revalidatePath(`/memory/${id}`);
+  revalidatePath('/workspaces', 'layout');
+}
+
+async function guard(work: () => ActionResult | Promise<ActionResult>, fallback: string): Promise<ActionResult> {
+  try {
+    await local();
+    return await work();
+  } catch (error) {
+    if (error instanceof z.ZodError) return { ok: false, message: error.issues.map((issue) => issue.message).join('; ') };
+    if (error instanceof MemoryError) return { ok: false, message: error.message };
+    return { ok: false, message: error instanceof Error ? error.message : fallback };
+  }
+}
+
+const addSchema = z.object({
+  text: z.string().min(1, 'Write the memory first').max(2000),
+  type: typeSchema,
+  scope: scopeSchema,
+  workspace: z.string().nullable().optional(),
+  pending: z.boolean().optional(),
+});
+
+export async function addMemoryAction(input: z.input<typeof addSchema>): Promise<ActionResult & { id?: string }> {
+  return guard(() => {
+    const parsed = addSchema.parse(input);
+    const workspace = parsed.workspace ? assertWorkspaceId(parsed.workspace) : null;
+    const result = withDb((db) =>
+      addMemory(db, { text: parsed.text, type: parsed.type, scope: parsed.scope, workspace, method: 'user', status: parsed.pending ? 'pending' : 'active' })
+    );
+    refresh();
+    return { ok: true, id: result.memory.id, message: result.action === 'created' ? 'Memory added.' : 'Already known: merged into the existing memory.' };
+  }, 'Could not add the memory');
+}
+
+const editSchema = z.object({
+  text: z.string().max(2000).optional(),
+  type: typeSchema.optional(),
+  scope: scopeSchema.optional(),
+  workspace: z.string().optional(),
+  reason: z.string().max(200).optional(),
+});
+
+export async function editMemoryAction(id: string, patch: z.input<typeof editSchema>): Promise<ActionResult> {
+  return guard(() => {
+    const memoryId = idSchema.parse(id);
+    const parsed = editSchema.parse(patch);
+    const workspace = parsed.workspace ? assertWorkspaceId(parsed.workspace) : undefined;
+    const memory = withDb((db) =>
+      editMemory(db, memoryId, { text: parsed.text, type: parsed.type, scope: parsed.scope, workspace }, { reason: parsed.reason })
+    );
+    refresh(memoryId);
+    return { ok: true, message: `Saved as version ${memory.version}.` };
+  }, 'Could not save the memory');
+}
+
+export type BulkOp = 'approve' | 'reject' | 'pin' | 'unpin' | 'archive' | 'restore' | 'forget' | 'delete' | 'clear-proposal';
+
+const bulkSchema = z.object({
+  op: z.enum(['approve', 'reject', 'pin', 'unpin', 'archive', 'restore', 'forget', 'delete', 'clear-proposal']),
+  ids: z.array(idSchema).min(1, 'Pick at least one memory').max(200, 'Too many at once'),
+});
+
+/** One action on one or many memories. Stops at the first failure and tells which one; earlier ones stay done. */
+export async function memoryBulkAction(op: BulkOp, ids: string[]): Promise<ActionResult> {
+  return guard(() => {
+    const parsed = bulkSchema.parse({ op, ids });
+    const done = withDb((db) => {
+      let count = 0;
+      for (const id of parsed.ids) {
+        if (parsed.op === 'approve') approveMemory(db, id);
+        else if (parsed.op === 'reject') rejectMemory(db, id);
+        else if (parsed.op === 'pin') pinMemory(db, id, true);
+        else if (parsed.op === 'unpin') pinMemory(db, id, false);
+        else if (parsed.op === 'archive') archiveMemory(db, id);
+        else if (parsed.op === 'restore') restoreMemory(db, id);
+        else if (parsed.op === 'forget') forgetMemory(db, id);
+        else if (parsed.op === 'clear-proposal') clearDeletionProposal(db, id);
+        else deleteMemory(db, id);
+        count += 1;
+      }
+      return count;
+    });
+    refresh(parsed.ids.length === 1 ? parsed.ids[0] : undefined);
+    const verb: Record<BulkOp, string> = {
+      approve: 'Approved',
+      reject: 'Rejected',
+      pin: 'Pinned',
+      unpin: 'Unpinned',
+      archive: 'Archived',
+      restore: 'Restored',
+      forget: 'Forgot',
+      delete: 'Deleted for good',
+      'clear-proposal': 'Kept',
+    };
+    return { ok: true, message: `${verb[parsed.op]} ${done} ${done === 1 ? 'memory' : 'memories'}.` };
+  }, 'Action failed');
+}
+
+export async function mergeMemoryAction(keepId: string, foldId: string): Promise<ActionResult> {
+  return guard(() => {
+    const keep = idSchema.parse(keepId);
+    const fold = idSchema.parse(foldId);
+    withDb((db) => mergeMemories(db, keep, fold));
+    refresh(keep);
+    revalidatePath(`/memory/${fold}`);
+    return { ok: true, message: 'Merged. The other memory is kept as superseded.' };
+  }, 'Could not merge');
+}
+
+export async function restoreVersionAction(id: string, version: number): Promise<ActionResult> {
+  return guard(() => {
+    const memoryId = idSchema.parse(id);
+    const memory = withDb((db) => restoreVersion(db, memoryId, z.number().int().min(1).parse(version)));
+    refresh(memoryId);
+    return { ok: true, message: `Version ${version} restored as version ${memory.version}.` };
+  }, 'Could not restore the version');
+}
+
+const importSchema = z.object({
+  content: z.string().max(IMPORT_MAX, 'The file is larger than 2 MB'),
+  fileName: z.string().max(200).optional(),
+  format: z.enum(['markdown', 'acc-json', 'agentmemory', 'repo']).optional(),
+  scope: scopeSchema.optional(),
+  type: typeSchema.optional(),
+  workspace: z.string().optional(),
+});
+
+export type ImportInput = z.input<typeof importSchema>;
+
+export interface ImportPreview {
+  format: string;
+  counts: { create: number; merge: number; skip: number };
+  warnings: string[];
+  items: Omit<ImportPlanItem, 'record'>[];
+  shown: number;
+}
+
+const SHOWN = 100;
+
+function repoPathOf(db: AccDatabase, workspace: string): string {
+  const row = db.$sqlite.prepare('SELECT path FROM workspaces WHERE id = ?').get(workspace) as { path: string } | undefined;
+  if (!row) throw new Error(`Unknown repo ${workspace}`);
+  return row.path;
+}
+
+/** What an import would do. Writes nothing. `format: repo` reads AGENTS.md, rules and steering of the chosen repo. */
+export async function previewImportAction(input: ImportInput): Promise<ActionResult & { preview?: ImportPreview }> {
+  return guard(() => {
+    const parsed = importSchema.parse(input);
+    const workspace = parsed.workspace ? assertWorkspaceId(parsed.workspace) : undefined;
+    const preview = withDb((db) => {
+      const plan = planImport(db, parsed.content, {
+        ...parsed,
+        workspace,
+        repoPath: parsed.format === 'repo' && workspace ? repoPathOf(db, workspace) : undefined,
+      });
+      return {
+        format: plan.format,
+        counts: plan.counts,
+        warnings: plan.warnings,
+        items: plan.items.slice(0, SHOWN).map((item) => ({
+          text: item.text,
+          type: item.type,
+          scope: item.scope,
+          workspace: item.workspace,
+          from: item.from,
+          truncated: item.truncated,
+          action: item.action,
+          reason: item.reason,
+          existingId: item.existingId,
+          existingText: item.existingText,
+        })),
+        shown: Math.min(SHOWN, plan.items.length),
+      };
+    });
+    return { ok: true, message: `${preview.counts.create} to add, ${preview.counts.merge} already known, ${preview.counts.skip} skipped.`, preview };
+  }, 'Could not read the file');
+}
+
+/** Write an import. The file is read again and planned again, so what is written is what the database looks like now. */
+export async function commitImportAction(input: ImportInput): Promise<ActionResult> {
+  return guard(() => {
+    const parsed = importSchema.parse(input);
+    const workspace = parsed.workspace ? assertWorkspaceId(parsed.workspace) : undefined;
+    const result = withDb((db) => {
+      const plan = planImport(db, parsed.content, {
+        ...parsed,
+        workspace,
+        repoPath: parsed.format === 'repo' && workspace ? repoPathOf(db, workspace) : undefined,
+      });
+      return applyImport(db, plan, { label: parsed.fileName });
+    });
+    refresh();
+    return { ok: true, message: `Imported: ${result.created} added, ${result.merged} merged into existing, ${result.skipped} skipped.` };
+  }, 'Import failed');
+}
+
+export async function scanGraphAction(): Promise<ActionResult> {
+  return guard(() => {
+    const result = withDb((db) => scanAndStoreGraph(db));
+    refresh();
+    return {
+      ok: true,
+      message: `Scanned ${result.workspaces.length} repos: ${result.entities} entities, ${result.edges} edges, ${result.links} new memory links.`,
+    };
+  }, 'Scan failed');
+}
+
+export async function setProfileAction(workspace: string, text: string | null): Promise<ActionResult> {
+  return guard(() => {
+    const id = assertWorkspaceId(workspace);
+    withDb((db) => setManualProfile(db, id, text === null ? null : z.string().max(2000).parse(text)));
+    refresh();
+    return { ok: true, message: text?.trim() ? 'Profile saved. It stays through later scans.' : 'Hand-written profile removed.' };
+  }, 'Could not save the profile');
+}
+
+/** Memory switches of one repo (`*` is every repo). */
+export async function setMemorySwitchAction(workspace: string, key: 'enabled' | 'inject', on: boolean): Promise<ActionResult> {
+  return guard(() => {
+    const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
+    withDb((db) => setMemorySetting(db, target, key, on ? 'on' : 'off'));
+    refresh();
+    return { ok: true, message: `Memory ${key === 'inject' ? 'inject ' : ''}is ${on ? 'on' : 'off'} for ${target === '*' ? 'every repo' : target}.` };
+  }, 'Could not change the switch');
+}
+
+export async function purgeMemoryAction(): Promise<ActionResult> {
+  return guard(() => {
+    const result = withDb((db) => purgeForgotten(db));
+    refresh();
+    return { ok: true, message: `Purged ${result.memories} forgotten memories and ${result.recalls} old recall rows.` };
+  }, 'Purge failed');
+}

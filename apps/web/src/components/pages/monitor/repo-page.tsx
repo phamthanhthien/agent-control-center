@@ -14,6 +14,8 @@ import { openDrift as openDriftEvents } from '@/lib/drift';
 import type { MonitorData, MRepo } from '@/lib/data/monitor';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/data/switches';
 import type { HandoffCard } from '@/lib/handoff';
+import type { RepoMemoryData } from '@/lib/memory';
+import { RepoMemoryTab } from '@/components/pages/memory/repo-memory';
 import type { HookHealthRow, SessionRow, WorkflowFeature } from '@/lib/sessions';
 import { HandoffCardView } from './handoff-card';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, deliveryLabel, modeLabel } from './common';
@@ -31,6 +33,8 @@ export interface RepoPageData {
   health: HookHealthRow[];
   features: WorkflowFeature[];
   handoff: HandoffCard;
+  /** Loaded only for the Memory tab. */
+  memory: RepoMemoryData | null;
 }
 
 export function RepoPage({ data }: { data: RepoPageData }) {
@@ -38,7 +42,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
   const router = useRouter();
   const { monitor, repo, tab } = data;
   const open = openDriftEvents(monitor, repo.id);
-  const counts: Partial<Record<RepoTab, number>> = { drift: open.length, sessions: data.sessions.length };
+  const counts: Partial<Record<RepoTab, number>> = { drift: open.length, sessions: data.sessions.length, memory: data.memory?.counts.all };
   const sync = `acc sync ${repo.id}`;
   return (
     <div data-page="repo" className="mx-auto max-w-6xl pb-28">
@@ -119,6 +123,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
         {tab === 'tools' ? <ToolsTab data={data} /> : null}
         {tab === 'drift' ? <DriftTab data={data} /> : null}
         {tab === 'sessions' ? <SessionsTab data={data} /> : null}
+        {tab === 'memory' && data.memory ? <RepoMemoryTab data={data.memory} /> : null}
         {tab === 'speckit' ? <SpeckitTab data={data} /> : null}
       </section>
     </div>

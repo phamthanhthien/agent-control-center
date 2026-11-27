@@ -1,11 +1,12 @@
 import type { V4Key } from '@/lib/dict/v4';
 import type { IconName } from './icon-paths';
 
-/** The v4 sidebar: five destinations (docs/design/mockups/v4/index.html). */
+/** The v4 sidebar: five destinations plus Memory (docs/design/mockups/v4/index.html). */
 export const NAV: { key: V4Key; id: string; href: string; icon: IconName }[] = [
   { key: 'nav_overview', id: 'overview', href: '/', icon: 'home' },
   { key: 'nav_sessions', id: 'sessions', href: '/sessions', icon: 'messages' },
   { key: 'nav_workspaces', id: 'workspaces', href: '/workspaces', icon: 'folder' },
+  { key: 'nav_memory', id: 'memory', href: '/memory', icon: 'db' },
   { key: 'nav_library', id: 'library', href: '/library/rules', icon: 'book' },
   { key: 'nav_settings', id: 'settings', href: '/settings/health', icon: 'settings' },
 ];
@@ -91,6 +92,11 @@ export function routeMeta(pathname: string): RouteMeta {
   }
   if (first === 'threads')
     return { parent: 'sessions', trail: [['nav_sessions', '/sessions']], title: 'page_threads', titleIsKey: true, back: ['back_to_sessions', '/sessions'] };
+  if (first === 'memory') {
+    return second
+      ? { parent: 'memory', trail: [['nav_memory', '/memory']], title: second, titleIsKey: false, back: ['back_to_memory', '/memory'] }
+      : { parent: 'memory', trail: [], title: 'nav_memory', titleIsKey: true };
+  }
   if (first === 'workspaces') {
     return second
       ? { parent: 'workspaces', trail: [['nav_workspaces', '/workspaces']], title: second, titleIsKey: false, redactTitle: true }

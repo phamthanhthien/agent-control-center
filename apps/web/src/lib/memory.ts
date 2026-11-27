@@ -1,0 +1,302 @@
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import {
+  MEMORY_STATUSES,
+  MEMORY_TYPES,
+  closeDatabase,
+  diffVersions,
+  getMemoryDetail,
+  getProjectProfile,
+  listMemories,
+  listRecentRecalls,
+  listVersions,
+  memoryCounts,
+  memorySettings,
+  memoryWorkspaces,
+  openDatabase,
+  profileText,
+  readGraph,
+  type AccDatabase,
+  type DiffPart,
+  type MemoryCounts,
+  type MemoryDetail,
+  type MemoryFilter,
+  type MemoryRow,
+  type MemoryScope,
+  type MemorySettings,
+  type MemoryStatus,
+  type MemoryType,
+  type RecallLogRow,
+} from '@acc/db';
+
+import { MEMORY_TABS, type MemoryTab } from '@/lib/memory-shared';
+
+/* Read helpers for the Memory pages and the repo Memory tab (docs/spec-memory.md §8.1). Server only. PRIVACY: nothing leaves the machine. */
+
+export { MEMORY_TABS, type MemoryTab };
+export const PAGE_SIZE = 50;
+
+export interface MemoryParams {
+  tab?: string;
+  repo?: string;
+  scope?: string;
+  type?: string;
+  status?: string;
+  method?: string;
+  tool?: string;
+  pinned?: string;
+  since?: string;
+  q?: string;
+  page?: string;
+}
+
+export interface GraphRepoSummary {
+  workspace: string;
+  kinds: Record<string, number>;
+  profile: string | null;
+  manual: boolean;
+  updatedAt: string | null;
+}
+
+export interface GraphTabData {
+  repos: GraphRepoSummary[];
+  edges: number;
+  links: { kind: string; src: string; dst: string }[];
+}
+
+export interface MemoryListData {
+  nowMs: number;
+  tab: MemoryTab;
+  rows: MemoryRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: MemoryCounts;
+  repos: { workspace: string | null; count: number }[];
+  /** Every registered repo, for the add, import and export forms. */
+  allRepos: string[];
+  tools: string[];
+  filters: Required<Pick<MemoryParams, 'repo' | 'scope' | 'type' | 'status' | 'method' | 'tool' | 'pinned' | 'since' | 'q'>>;
+  graph: GraphTabData | null;
+  recalls: RecallLogRow[];
+  /** Pending, conflicting and stale ones are marked in the list. */
+  proposedDeletes: number;
+}
+
+function accHome(): string {
+  return process.env.ACC_HOME ?? path.join(homedir(), '.acc');
+}
+
+function withDb<T>(fn: (db: AccDatabase) => T, fallback: T): T {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return fallback;
+  const db = openDatabase(file);
+  try {
+    return fn(db);
+  } catch {
+    return fallback;
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+const EMPTY_COUNTS: MemoryCounts = { all: 0, active: 0, pending: 0, archived: 0, superseded: 0, forgotten: 0, review: 0 };
+
+function oneOf<T extends string>(value: string | undefined, allowed: readonly T[]): T | undefined {
+  return allowed.includes(value as T) ? (value as T) : undefined;
+}
+
+/** Date in `YYYY-MM-DD` to the start of that day, UTC. Anything else is ignored. */
+function sinceOf(value: string | undefined): string | undefined {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : undefined;
+}
+
+function graphTab(db: AccDatabase): GraphTabData {
+  const view = readGraph(db);
+  const byRepo = new Map<string, GraphRepoSummary>();
+  const names = new Map(view.entities.map((entity) => [entity.id, entity]));
+  for (const entity of view.entities) {
+    const row = byRepo.get(entity.workspace) ?? { workspace: entity.workspace, kinds: {}, profile: null, manual: false, updatedAt: null };
+    row.kinds[entity.kind] = (row.kinds[entity.kind] ?? 0) + 1;
+    byRepo.set(entity.workspace, row);
+  }
+  for (const row of byRepo.values()) {
+    const profile = getProjectProfile(db, row.workspace);
+    row.profile = profile ? profileText(profile) : null;
+    row.manual = Boolean(profile?.manualSummary?.trim());
+    row.updatedAt = profile?.updatedAt ?? null;
+  }
+  const links = view.edges
+    .filter((edge) => edge.kind.startsWith('shares_'))
+    .slice(0, 60)
+    .map((edge) => ({
+      kind: edge.kind,
+      src: names.get(edge.src)?.name ?? edge.src,
+      dst: `${names.get(edge.dst)?.workspace ?? ''} · ${names.get(edge.dst)?.name ?? edge.dst}`,
+    }));
+  return { repos: [...byRepo.values()].sort((a, b) => a.workspace.localeCompare(b.workspace)), edges: view.edges.length, links };
+}
+
+/** The `/memory` page: one tab of memories, with the filters from the URL. */
+export function readMemoryList(params: MemoryParams): MemoryListData {
+  const tab = oneOf(params.tab, MEMORY_TABS) ?? 'all';
+  const filters = {
+    repo: params.repo ?? '',
+    scope: oneOf(params.scope, ['global', 'repo'] as const) ?? '',
+    type: oneOf(params.type, MEMORY_TYPES) ?? '',
+    status: oneOf(params.status, MEMORY_STATUSES) ?? '',
+    method: oneOf(params.method, ['user', 'agent', 'auto-rule', 'llm', 'import'] as const) ?? '',
+    tool: params.tool ?? '',
+    pinned: params.pinned === '1' ? '1' : '',
+    since: sinceOf(params.since) ? (params.since ?? '') : '',
+    q: (params.q ?? '').slice(0, 200),
+  };
+  const page = Math.max(1, Number(params.page) || 1);
+  const fallback: MemoryListData = {
+    nowMs: Date.now(),
+    tab,
+    rows: [],
+    total: 0,
+    page,
+    pageSize: PAGE_SIZE,
+    counts: EMPTY_COUNTS,
+    repos: [],
+    allRepos: [],
+    tools: [],
+    filters,
+    graph: null,
+    recalls: [],
+    proposedDeletes: 0,
+  };
+  return withDb((db) => {
+    const filter: MemoryFilter = {
+      workspace: filters.repo || undefined,
+      scope: (filters.scope || undefined) as MemoryScope | undefined,
+      type: (filters.type || undefined) as MemoryType | undefined,
+      method: (filters.method || undefined) as MemoryFilter['method'],
+      tool: filters.tool || undefined,
+      pinned: filters.pinned ? true : undefined,
+      since: sinceOf(params.since),
+      q: filters.q || undefined,
+      limit: PAGE_SIZE,
+      offset: (page - 1) * PAGE_SIZE,
+    };
+    let status: MemoryStatus[] = ['active', 'pending'];
+    if (tab === 'archive') status = ['archived', 'superseded', 'forgotten'];
+    if (filters.status) status = [filters.status as MemoryStatus];
+    const list = tab === 'graph' || tab === 'recalls' ? { rows: [], total: 0 } : listMemories(db, { ...filter, status });
+    let rows = list.rows;
+    let total = list.total;
+    if (tab === 'review') {
+      // Waiting for a person: pending, conflicting, stale, or an agent asked to delete it.
+      const all = listMemories(db, { ...filter, status: ['active', 'pending'], limit: 500 }).rows.filter(
+        (row) => row.status === 'pending' || row.conflict || row.stale || row.deleteProposedAt
+      );
+      total = all.length;
+      rows = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    }
+    const tools = (
+      db.$sqlite.prepare('SELECT DISTINCT a.target_id AS tool FROM memory_sources s JOIN agent_sessions a ON a.id = s.session_id ORDER BY 1').all() as {
+        tool: string;
+      }[]
+    ).map((row) => row.tool);
+    return {
+      ...fallback,
+      rows,
+      total,
+      counts: memoryCounts(db),
+      repos: memoryWorkspaces(db),
+      allRepos: (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id),
+      tools,
+      graph: tab === 'graph' ? graphTab(db) : null,
+      recalls: tab === 'recalls' ? listRecentRecalls(db, { limit: 100, workspace: filters.repo || undefined }) : [],
+      proposedDeletes: (
+        db.$sqlite.prepare("SELECT COUNT(*) AS n FROM memories WHERE delete_proposed_at IS NOT NULL AND status IN ('active', 'pending')").get() as { n: number }
+      ).n,
+    };
+  }, fallback);
+}
+
+export interface VersionView {
+  version: number;
+  text: string;
+  type: MemoryType;
+  scope: MemoryScope;
+  changedBy: string;
+  reason: string | null;
+  createdAt: string;
+  /** Word diff against the previous version; null for the first one. */
+  diff: DiffPart[] | null;
+}
+
+export interface MemoryDetailData extends Omit<MemoryDetail, 'versions'> {
+  nowMs: number;
+  versions: VersionView[];
+  repos: string[];
+}
+
+/** One memory with its versions (and diffs), sources, entities, recalls and related memories. */
+export function readMemoryDetail(id: string): MemoryDetailData | null {
+  return withDb<MemoryDetailData | null>((db) => {
+    const detail = getMemoryDetail(db, id);
+    if (!detail) return null;
+    const asc = listVersions(db, detail.memory.id).sort((a, b) => a.version - b.version);
+    const versions: VersionView[] = asc
+      .map((row, index) => ({
+        version: row.version,
+        text: row.text,
+        type: row.type,
+        scope: row.scope,
+        changedBy: row.changedBy,
+        reason: row.reason,
+        createdAt: row.createdAt,
+        diff: index === 0 ? null : diffVersions(db, detail.memory.id, asc[index - 1]!.version, row.version),
+      }))
+      .reverse();
+    const repos = (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id);
+    return { ...detail, nowMs: Date.now(), versions, repos };
+  }, null);
+}
+
+export interface RepoMemoryData {
+  workspace: string;
+  nowMs: number;
+  settings: MemorySettings;
+  /** Hand-written summary when there is one, else the generated one. */
+  profile: string | null;
+  profileManual: string | null;
+  /** What an agent working in this repo sees: the repo's memories plus the global ones. */
+  rows: MemoryRow[];
+  total: number;
+  counts: MemoryCounts;
+  recalls: RecallLogRow[];
+}
+
+export function readRepoMemory(workspace: string): RepoMemoryData {
+  const fallback: RepoMemoryData = {
+    workspace,
+    nowMs: Date.now(),
+    settings: { enabled: true, inject: false, llmProvider: null, dailyLlmLimit: 20 },
+    profile: null,
+    profileManual: null,
+    rows: [],
+    total: 0,
+    counts: EMPTY_COUNTS,
+    recalls: [],
+  };
+  return withDb((db) => {
+    const list = listMemories(db, { visibleIn: workspace, status: ['active', 'pending'], limit: 100 });
+    const profile = getProjectProfile(db, workspace);
+    return {
+      ...fallback,
+      settings: memorySettings(db, workspace),
+      profile: profile ? profileText(profile) || null : null,
+      profileManual: profile?.manualSummary ?? null,
+      rows: list.rows,
+      total: list.total,
+      counts: memoryCounts(db, workspace),
+      recalls: listRecentRecalls(db, { limit: 15, workspace }),
+    };
+  }, fallback);
+}

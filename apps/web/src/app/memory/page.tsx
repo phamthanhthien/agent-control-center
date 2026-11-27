@@ -1,0 +1,18 @@
+import { Suspense } from 'react';
+import { connection } from 'next/server';
+import { ListFallback } from '@/components/page-fallback';
+import { MemoryView } from '@/components/pages/memory/memory-view';
+import { readMemoryList, type MemoryParams } from '@/lib/memory';
+
+export default function MemoryPage({ searchParams }: { searchParams: Promise<MemoryParams> }) {
+  return (
+    <Suspense fallback={<ListFallback rows={8} />}>
+      <Memory searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Memory({ searchParams }: { searchParams: Promise<MemoryParams> }) {
+  await connection();
+  return <MemoryView data={readMemoryList(await searchParams)} />;
+}

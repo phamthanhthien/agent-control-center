@@ -1,0 +1,230 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { Icon } from '@/components/acc/icon';
+import { Ago } from '@/components/pages/monitor/common';
+import { scanGraphAction, setMemorySwitchAction, setProfileAction } from '@/lib/memory-actions';
+import type { RepoMemoryData } from '@/lib/memory';
+import { useLocale } from '@/lib/prefs';
+import { RecallTable } from './memory-view';
+import { MemoryActions, MemoryLink, MemoryText, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner } from './memory-parts';
+
+/* Repo page > Memory tab (docs/spec-memory.md §8.1): what an agent working in this repo sees. Quick view and quick edit, not a separate store. */
+
+type Pair = { en: string; vi: string };
+
+const T = {
+  hint: {
+    en: 'What an agent sees when it works in this repo: this repo’s memories plus the global ones.',
+    vi: 'Những gì agent thấy khi làm việc ở repo này: mục của repo cùng các mục toàn cục.',
+  },
+  on: { en: 'Memory for this repo', vi: 'Trí nhớ cho repo này' },
+  onHint: {
+    en: 'Off stops extraction and recall here. Global memories from other repos are not recalled here either.',
+    vi: 'Tắt thì không rút trích và không nạp ở repo này. Mục toàn cục từ repo khác cũng không được nạp vào đây.',
+  },
+  inject: { en: 'Inject at session start', vi: 'Nạp đầu phiên' },
+  injectHint: { en: 'Puts the profile and the top memories into a new session.', vi: 'Đưa hồ sơ và các mục hàng đầu vào phiên mới.' },
+  profile: { en: 'Project profile', vi: 'Hồ sơ project' },
+  noProfile: { en: 'No profile yet. Scan to build one from the code.', vi: 'Chưa có hồ sơ. Quét để tạo từ code.' },
+  manual: { en: 'Written by hand', vi: 'Viết tay' },
+  edit: { en: 'Edit', vi: 'Sửa' },
+  save: { en: 'Save', vi: 'Lưu' },
+  cancel: { en: 'Cancel', vi: 'Huỷ' },
+  clear: { en: 'Back to generated', vi: 'Về bản tự sinh' },
+  scan: { en: 'Scan code', vi: 'Quét code' },
+  profileHint: {
+    en: 'At most 500 bytes. A hand-written profile is kept when the code is scanned again.',
+    vi: 'Tối đa 500 byte. Hồ sơ viết tay được giữ khi quét code lại.',
+  },
+  memories: { en: 'Memories', vi: 'Mục trí nhớ' },
+  empty: { en: 'No memories for this repo yet.', vi: 'Repo này chưa có mục nào.' },
+  openAll: { en: 'Open in Memory', vi: 'Mở trong Trí nhớ' },
+  more: { en: 'Showing {n} of {total}.', vi: 'Hiện {n} trên {total}.' },
+  recent: { en: 'Recently recalled', vi: 'Nạp gần đây' },
+  review: { en: 'to review', vi: 'chờ duyệt' },
+} satisfies Record<string, Pair>;
+
+type TKey = keyof typeof T;
+const useT = () => {
+  const lang = useLocale();
+  return (k: TKey) => T[k][lang] ?? T[k].en;
+};
+
+function Switch({ workspace, field, on, label, hint }: { workspace: string; field: 'enabled' | 'inject'; on: boolean; label: string; hint: string }) {
+  const runner = useRunner();
+  return (
+    <div className="flex items-start gap-3">
+      <button
+        type="button"
+        className="sw mt-0.5"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        disabled={runner.pending}
+        onClick={() => runner.run(() => setMemorySwitchAction(workspace, field, !on))}
+      >
+        <span />
+      </button>
+      <div>
+        <p className="text-[13px] font-medium">{label}</p>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+        <RunnerMessage runner={runner} />
+      </div>
+    </div>
+  );
+}
+
+function Profile({ data }: { data: RepoMemoryData }) {
+  const t = useT();
+  const runner = useRunner();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(data.profile ?? '');
+  const bytes = new TextEncoder().encode(text).length;
+  return (
+    <section className="card space-y-3 p-4" aria-labelledby="rm-profile">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="rm-profile" className="text-[15px] font-semibold">
+          {t('profile')}
+        </h2>
+        {data.profileManual ? <span className="tag">{t('manual')}</span> : null}
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          <button type="button" className="btn" disabled={runner.pending} onClick={() => runner.run(() => scanGraphAction())}>
+            <Icon n="refresh" />
+            {t('scan')}
+          </button>
+          {!editing ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setText(data.profile ?? '');
+                setEditing(true);
+              }}
+            >
+              <Icon n="pencil" />
+              {t('edit')}
+            </button>
+          ) : null}
+        </span>
+      </div>
+      {editing ? (
+        <form
+          className="space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            runner.run(
+              () => setProfileAction(data.workspace, text),
+              (result) => result.ok && setEditing(false)
+            );
+          }}
+        >
+          <textarea className="inp mono h-28 w-full py-2 text-xs" value={text} onChange={(e) => setText(e.target.value)} aria-label={t('profile')} />
+          <p className="text-xs text-muted-foreground">
+            {t('profileHint')} <span className="mono">{bytes}/500</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="btn btn-p" disabled={runner.pending || bytes > 500}>
+              {t('save')}
+            </button>
+            <button type="button" className="btn btn-g" onClick={() => setEditing(false)}>
+              {t('cancel')}
+            </button>
+            {data.profileManual ? (
+              <button
+                type="button"
+                className="btn btn-g"
+                disabled={runner.pending}
+                onClick={() =>
+                  runner.run(
+                    () => setProfileAction(data.workspace, null),
+                    (result) => result.ok && setEditing(false)
+                  )
+                }
+              >
+                {t('clear')}
+              </button>
+            ) : null}
+          </div>
+        </form>
+      ) : data.profile ? (
+        <pre className="mono text-xs whitespace-pre-wrap">
+          <MemoryText>{data.profile}</MemoryText>
+        </pre>
+      ) : (
+        <p className="text-[13px] text-muted-foreground">{t('noProfile')}</p>
+      )}
+      <RunnerMessage runner={runner} />
+    </section>
+  );
+}
+
+export function RepoMemoryTab({ data }: { data: RepoMemoryData }) {
+  const t = useT();
+  const m = useMT();
+  const runner = useRunner();
+  return (
+    <div className="space-y-4">
+      <p className="text-[13px] text-muted-foreground">{t('hint')}</p>
+      <div className="card grid gap-4 p-4 md:grid-cols-2">
+        <Switch workspace={data.workspace} field="enabled" on={data.settings.enabled} label={t('on')} hint={t('onHint')} />
+        <Switch workspace={data.workspace} field="inject" on={data.settings.inject} label={t('inject')} hint={t('injectHint')} />
+      </div>
+      <Profile key={`${data.profile ?? ''}|${data.profileManual ?? ''}`} data={data} />
+      <section className="card overflow-hidden" aria-labelledby="rm-list">
+        <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+          <h2 id="rm-list" className="text-[15px] font-semibold">
+            {t('memories')} <span className="mono text-xs font-normal text-muted-foreground">{data.total}</span>
+          </h2>
+          {data.counts.review > 0 ? (
+            <span className="chip st-drift">
+              {data.counts.review} {t('review')}
+            </span>
+          ) : null}
+          <RunnerMessage runner={runner} />
+          <Link className="btn ml-auto" href={`/memory?repo=${encodeURIComponent(data.workspace)}`}>
+            {t('openAll')}
+          </Link>
+        </div>
+        {data.rows.length === 0 ? (
+          <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{t('empty')}</p>
+        ) : (
+          <ul className="divide-y">
+            {data.rows.map((row) => (
+              <li key={row.id} className="flex flex-wrap items-start gap-3 px-4 py-2.5">
+                <TypeTag type={row.type} />
+                <div className="min-w-0 flex-1 text-[13px] leading-snug">
+                  <MemoryLink id={row.id}>
+                    <MemoryText>{row.text}</MemoryText>
+                  </MemoryLink>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <ScopeCell memory={row} />
+                    <span className="mono">{row.confidence.toFixed(2)}</span>
+                    <Ago iso={row.updatedAt} nowMs={data.nowMs} />
+                    <StateChips memory={row} />
+                  </div>
+                </div>
+                <MemoryActions memory={row} runner={runner} compact />
+              </li>
+            ))}
+          </ul>
+        )}
+        {data.total > data.rows.length ? (
+          <p className="border-t px-4 py-2 text-xs text-muted-foreground">
+            {t('more').replace('{n}', String(data.rows.length)).replace('{total}', String(data.total))}
+          </p>
+        ) : null}
+      </section>
+      {data.recalls.length > 0 ? (
+        <section className="space-y-2" aria-labelledby="rm-recent">
+          <h2 id="rm-recent" className="text-[15px] font-semibold">
+            {t('recent')}
+          </h2>
+          <RecallTable rows={data.recalls} nowMs={data.nowMs} />
+        </section>
+      ) : null}
+      <span className="sr-only">{m('title')}</span>
+    </div>
+  );
+}
