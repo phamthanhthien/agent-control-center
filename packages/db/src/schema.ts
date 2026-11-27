@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const workspaces = sqliteTable('workspaces', {
   id: text('id').primaryKey(),
@@ -314,3 +314,150 @@ export const handoffCleared = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.branch] })]
 );
+
+/* ---------------------------------------------------------------- memory layer (docs/spec-memory.md §9) */
+
+export const memories = sqliteTable(
+  'memories',
+  {
+    id: text('id').primaryKey(),
+    text: text('text').notNull(),
+    /** Folded text (lowercase, no diacritics) used for exact duplicate checks. */
+    textNorm: text('text_norm').notNull(),
+    /** decision | fix | convention | lesson | fact */
+    type: text('type').notNull(),
+    /** global | repo */
+    scope: text('scope').notNull(),
+    originWorkspace: text('origin_workspace'),
+    /** active | pending | archived | superseded | forgotten */
+    status: text('status').notNull(),
+    confidence: real('confidence').notNull(),
+    strength: real('strength').notNull().default(1),
+    count: integer('count').notNull().default(1),
+    pinned: integer('pinned').notNull().default(0),
+    stale: integer('stale').notNull().default(0),
+    conflict: integer('conflict').notNull().default(0),
+    version: integer('version').notNull().default(1),
+    /** user | agent | auto-rule | llm | import */
+    originMethod: text('origin_method').notNull(),
+    lastUsedAt: text('last_used_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    supersededBy: text('superseded_by'),
+    forgottenAt: text('forgotten_at'),
+    deleteProposedAt: text('delete_proposed_at'),
+  },
+  (t) => [
+    index('memories_status_updated').on(t.status, t.updatedAt),
+    index('memories_workspace').on(t.originWorkspace, t.status),
+    index('memories_norm').on(t.textNorm, t.type),
+  ]
+);
+
+export const memoryVersions = sqliteTable(
+  'memory_versions',
+  {
+    memoryId: text('memory_id').notNull(),
+    version: integer('version').notNull(),
+    text: text('text').notNull(),
+    type: text('type').notNull(),
+    scope: text('scope').notNull(),
+    changedBy: text('changed_by').notNull(),
+    reason: text('reason'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.memoryId, t.version] })]
+);
+
+export const memorySources = sqliteTable(
+  'memory_sources',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    memoryId: text('memory_id').notNull(),
+    sessionId: text('session_id'),
+    turnIndex: integer('turn_index'),
+    eventId: text('event_id'),
+    method: text('method').notNull(),
+    /** 1 once the session is gone (content kept 30 days, the memory outlives it). */
+    expired: integer('expired').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('memory_sources_memory').on(t.memoryId), index('memory_sources_session').on(t.sessionId)]
+);
+
+export const memoryRecalls = sqliteTable(
+  'memory_recalls',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    memoryId: text('memory_id').notNull(),
+    sessionId: text('session_id'),
+    /** hook-start | hook-prompt | mcp-search | resume_context */
+    path: text('path').notNull(),
+    rank: integer('rank'),
+    score: real('score'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('memory_recalls_memory').on(t.memoryId, t.createdAt), index('memory_recalls_created').on(t.createdAt)]
+);
+
+export const memoryEntities = sqliteTable(
+  'memory_entities',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    workspace: text('workspace').notNull(),
+    metaJson: text('meta_json'),
+  },
+  (t) => [index('memory_entities_workspace').on(t.workspace, t.kind)]
+);
+
+export const memoryEdges = sqliteTable(
+  'memory_edges',
+  {
+    src: text('src').notNull(),
+    dst: text('dst').notNull(),
+    kind: text('kind').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.src, t.dst, t.kind] })]
+);
+
+export const memoryEntityLinks = sqliteTable(
+  'memory_entity_links',
+  {
+    memoryId: text('memory_id').notNull(),
+    entityId: text('entity_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.memoryId, t.entityId] }), index('memory_entity_links_entity').on(t.entityId)]
+);
+
+export const projectProfiles = sqliteTable('project_profiles', {
+  workspace: text('workspace').primaryKey(),
+  autoJson: text('auto_json').notNull(),
+  summary: text('summary').notNull(),
+  manualSummary: text('manual_summary'),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const memoryExtractRuns = sqliteTable(
+  'memory_extract_runs',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sessionId: text('session_id').notNull(),
+    lastEventId: text('last_event_id'),
+    method: text('method').notNull(),
+    status: text('status').notNull(),
+    error: text('error'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('memory_extract_runs_session').on(t.sessionId, t.id)]
+);
+
+export const memorySettings = sqliteTable('memory_settings', {
+  workspaceId: text('workspace_id').primaryKey(),
+  enabled: text('enabled'),
+  inject: text('inject'),
+  llmProvider: text('llm_provider'),
+  dailyLlmLimit: integer('daily_llm_limit'),
+  updatedAt: text('updated_at').notNull(),
+});

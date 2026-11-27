@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
+import { MEMORY_DDL, assertFts5 } from './memory/ddl.js';
 import { runDataMigrations, tightenPermissions } from './migrations.js';
 import * as schema from './schema.js';
 
@@ -259,7 +260,9 @@ export function openDatabase(file: string): AccDatabase {
   sqlite.exec('PRAGMA auto_vacuum = INCREMENTAL;');
   sqlite.exec('PRAGMA journal_mode = WAL;');
   sqlite.exec('PRAGMA busy_timeout = 3000;');
+  assertFts5(sqlite);
   sqlite.exec(MIGRATION);
+  sqlite.exec(MEMORY_DDL);
   upgradeColumns(sqlite);
   if (file !== ':memory:') {
     runDataMigrations(sqlite);
