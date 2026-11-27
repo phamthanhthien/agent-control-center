@@ -151,15 +151,24 @@ const StepRow = memo(function StepRow({ step, turnId }: { step: Step; turnId: st
   const open = expandable && ui.stepOpen(e.seq);
   const secs = e.kind === 'sub' || e.kind === 'compact' ? null : e.ms;
   return (
-    <li className="group/step">
+    <li className={`group/step ${open ? 'bg-muted/30 shadow-[inset_2px_0_0_var(--primary)]' : ''}`}>
       <button
         type="button"
         disabled={!expandable}
         aria-expanded={expandable ? open : undefined}
         title={expandable ? s('tl.expand') : undefined}
         onClick={() => ui.toggleStep(e.seq, turnId)}
-        className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none enabled:hover:bg-muted/50 disabled:cursor-default"
+        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none enabled:hover:bg-muted/60 disabled:cursor-default"
       >
+        {/* Chevron leads the row, like the turn header, so it sits next to what it expands. */}
+        {expandable ? (
+          <Icon
+            n="chev"
+            className={`size-3.5 shrink-0 transition-transform ${open ? 'rotate-90 text-primary' : 'text-muted-foreground group-hover/step:text-foreground'}`}
+          />
+        ) : (
+          <span className="size-3.5 shrink-0" />
+        )}
         <span title={s(`d.l.${e.kind}`)} className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground">
           <Icon n={ICON[e.kind]} />
         </span>
@@ -176,11 +185,6 @@ const StepRow = memo(function StepRow({ step, turnId }: { step: Step; turnId: st
           <Clock iso={e.at} seconds />
         </span>
         <StatusDot step={step} />
-        {expandable ? (
-          <Icon n="chev" className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`} />
-        ) : (
-          <span className="size-3.5 shrink-0" />
-        )}
       </button>
       {open ? <CallContent e={detailed} programs={step.command ? [] : step.programs} /> : null}
     </li>
@@ -436,10 +440,12 @@ export function TimelineViewer({ turns, count, total, ended, searching, head }: 
         <Scroller turns={turns} count={count} total={total} ended={ended} className="max-h-[60vh] min-h-48 rounded-md border p-2" />
       </div>
       <Dialog open={full} onOpenChange={setFull}>
+        {/* data-side switches the animate-ui popup from the centered flip-in to a slide in from the right edge. */}
         <DialogContent
+          data-side="right"
           showCloseButton={false}
           aria-describedby={undefined}
-          className="top-0 right-0 left-auto flex h-dvh w-[min(78vw,1200px)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none rounded-l-xl p-0 sm:max-w-none"
+          className="top-0 right-0 left-auto flex h-dvh w-[min(78vw,1200px)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none rounded-l-xl border-l p-0 shadow-2xl sm:max-w-none"
         >
           <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3">
             <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2 text-[15px] font-semibold">

@@ -65,15 +65,16 @@ export function CodeBlock({ text, label }: { text: string; label: string }) {
     });
   };
   return (
-    <div className="overflow-hidden rounded-md border bg-muted/40">
-      <div className="flex items-center justify-between gap-2 border-b px-2.5 py-1 text-xs text-muted-foreground">
-        <span>{label}</span>
+    // Recessed well on the page background: in dark mode --border equals --muted, so a muted fill hid the edges.
+    <div className="overflow-hidden rounded-md border border-foreground/15 bg-background">
+      <div className="flex items-center justify-between gap-2 border-b border-foreground/10 bg-muted/60 px-2.5 py-1 text-xs">
+        <span className="font-medium text-foreground/85">{label}</span>
         <Button type="button" variant="ghost" size="xs" onClick={copy} aria-label={`${s('tl.copy')}: ${label}`}>
           <Icon n={copied ? 'check' : 'copy'} />
           {copied ? s('tl.copied') : s('tl.copy')}
         </Button>
       </div>
-      <pre className="mono max-h-64 scrollbar-thin overflow-auto p-2.5 text-xs leading-relaxed break-words whitespace-pre-wrap">{text}</pre>
+      <pre className="mono max-h-64 scrollbar-thin overflow-auto p-2.5 text-xs leading-relaxed break-words whitespace-pre-wrap text-foreground">{text}</pre>
     </div>
   );
 }
@@ -136,7 +137,8 @@ export function CallContent({ e, programs = [] }: { e: TimelineEvent; programs?:
   const c = e.content;
   if (!c && programs.length === 0) return null;
   return (
-    <div className="space-y-2 border-t bg-muted/20 px-3 py-2.5">
+    // pl-8 lines the panel up with the kind icon (past the chevron), so it reads as that row's detail.
+    <div className="space-y-2 pt-1 pr-3 pb-3 pl-8">
       {c?.command ? (
         <CodeBlock text={c.command} label={s('c.command')} />
       ) : programs.length > 0 ? (
