@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
 import { BackLink } from '@/components/acc/back-link';
 import { CopyButton } from '@/components/acc/confirm';
+import { SoonButton } from '@/components/acc/soon-button';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
@@ -60,19 +62,14 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="flex flex-wrap justify-end gap-2">
-              <button
-                className="btn"
-                disabled
-                aria-disabled="true"
-                title="Coming later: rule authoring in the UI. Phase 1 is read-only; edit the file in registry/rules/."
-              >
+              <SoonButton hint="Coming later: rule authoring in the UI. Phase 1 is read-only; edit the file in registry/rules/.">
                 <Icon n="file" />
                 Edit rule<span className="tag ml-1">Coming later</span>
-              </button>
-              <a className="btn" href={rule.editorUrl}>
+              </SoonButton>
+              <Button variant="secondary" render={<a href={rule.editorUrl} />} nativeButton={false}>
                 <Icon n="ext" />
                 Open in editor
-              </a>
+              </Button>
             </div>
             <p className="max-w-xs text-right text-xs text-muted-foreground">
               Rules live in git under <span className="mono">registry/</span>. Edit the file, commit, then release a new{' '}

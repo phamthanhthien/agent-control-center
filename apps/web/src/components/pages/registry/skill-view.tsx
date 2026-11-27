@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { Button } from '@acc/ui/components/button';
 import { BackLink } from '@/components/acc/back-link';
 import { CopyButton } from '@/components/acc/confirm';
+import { SoonButton } from '@/components/acc/soon-button';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
 import { Tip } from '@/components/acc/tip';
@@ -37,14 +39,14 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
             </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
-            <button className="btn" disabled aria-disabled="true" title="Coming later: skill authoring in the UI. Edit the files in registry/skills/.">
+            <SoonButton hint="Coming later: skill authoring in the UI. Edit the files in registry/skills/.">
               <Icon n="file" />
               Edit skill<span className="tag ml-1">Coming later</span>
-            </button>
-            <a className="btn" href={`vscode://file/${detail.folder}`}>
+            </SoonButton>
+            <Button variant="secondary" render={<a href={`vscode://file/${detail.folder}`} />} nativeButton={false}>
               <Icon n="ext" />
               Open folder
-            </a>
+            </Button>
           </div>
         </div>
       </section>

@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import type { AgentsData, TargetKey } from '@/lib/data/registry';
 import { Avatar, TARGET_META } from './parts';
@@ -34,14 +36,14 @@ export function AgentsView({ data }: { data: AgentsData }) {
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/settings/ai-tools" className="btn">
+          <Button variant="secondary" render={<Link href="/settings/ai-tools" />} nativeButton={false}>
             <Icon n="plug" />
             Manage adapters
-          </Link>
-          <button className="btn" disabled aria-disabled="true" title="Coming later: create agent profiles as files in registry/agents/">
+          </Button>
+          <SoonButton hint="Coming later: create agent profiles as files in registry/agents/">
             <Icon n="plus" />
             New agent<span className="tag ml-1">Coming later</span>
-          </button>
+          </SoonButton>
         </div>
       </div>
 

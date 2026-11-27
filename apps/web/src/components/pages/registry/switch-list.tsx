@@ -2,6 +2,9 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { Button } from '@acc/ui/components/button';
+import { Input } from '@acc/ui/components/input';
+import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
@@ -116,9 +119,9 @@ export function RulesList({ data }: { data: SwitchData }) {
           <h1 className="text-xl font-semibold">{v('lr_title')}</h1>
           <p className="mt-1 text-[13px] text-muted-foreground">{v('lr_sub')}</p>
         </div>
-        <button type="button" className="btn" disabled aria-disabled="true" title={v('lr_new_hint')}>
+        <SoonButton hint={v('lr_new_hint')}>
           {v('lr_new')} <span className="tag">{v('lr_later')}</span>
-        </button>
+        </SoonButton>
       </div>
       <Toolbar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} />
       <div className="card mt-4 overflow-hidden">
@@ -180,8 +183,8 @@ function Toolbar({ filter, setFilter, query, setQuery }: { filter: Filter; setFi
   ];
   return (
     <div className="mt-5 flex items-center gap-2">
-      <input
-        className="inp w-72"
+      <Input
+        className="w-72"
         type="search"
         data-search
         placeholder={v('sw_filter_ph')}
@@ -454,9 +457,9 @@ function Drawer({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; ite
           <h2 className="text-[15px] font-semibold">{item.title}</h2>
           <p className="mono text-xs text-muted-foreground">{item.id}</p>
         </div>
-        <button type="button" className="btn btn-g px-2" aria-label={v('dr_close')} onClick={onClose}>
+        <Button type="button" variant="ghost" className="px-2" aria-label={v('dr_close')} onClick={onClose}>
           <Icon n="x" />
-        </button>
+        </Button>
       </div>
       <dl className="mt-4 grid grid-cols-[7rem_1fr] gap-y-2 text-[13px]">
         <dt className="text-muted-foreground">{v('dr_default')}</dt>
@@ -503,13 +506,13 @@ function Drawer({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; ite
         </ul>
       )}
       <div className="mt-6 flex gap-2">
-        <Link className="btn" href={detailHref}>
+        <Button variant="secondary" render={<Link href={detailHref} />} nativeButton={false}>
           {v('dr_full_page')}
-        </Link>
-        <button type="button" className="btn btn-g" onClick={() => void navigator.clipboard?.writeText(item.sourcePath)}>
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => void navigator.clipboard?.writeText(item.sourcePath)}>
           <Icon n="copy" />
           {v('dr_copy_path')}
-        </button>
+        </Button>
       </div>
     </aside>
   );

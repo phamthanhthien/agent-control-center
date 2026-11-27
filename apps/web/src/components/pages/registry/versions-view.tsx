@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { Tip } from '@/components/acc/tip';
@@ -62,10 +63,10 @@ export function VersionsView({ data }: { data: VersionsData }) {
         </div>
         <div className="flex items-center gap-2">
           <span className="mono hidden text-xs text-muted-foreground lg:inline">git tag rules@{nextMinor(data.latest)} &amp;&amp; acc sync --all</span>
-          <button className="btn" disabled aria-disabled="true" title="Coming later: cut a release from the UI. Tag it in git for now.">
+          <SoonButton hint="Coming later: cut a release from the UI. Tag it in git for now.">
             <Icon n="tag" />
             New release<span className="tag ml-1">Coming later</span>
-          </button>
+          </SoonButton>
         </div>
       </div>
 
