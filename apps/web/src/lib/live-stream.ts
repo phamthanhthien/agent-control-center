@@ -1,4 +1,4 @@
-import type { SessionStatus, StreamRow } from '@/lib/sessions';
+import type { SessionLive, StreamRow } from '@/lib/sessions';
 
 /* Server-Sent Events for the live sessions pages. One shared hub watches the database for as long as at least one client is
  * connected, so any number of tabs cost one ingest and a few indexed lookups per tick, never a re-read of whole sessions. */
@@ -9,13 +9,14 @@ export interface LiveSource {
   ingest(): void;
   /** Cheap digest of the whole sessions table (aggregate query). */
   listMark(): Promise<string | null>;
-  /** Row stamp and highest event seq of one session. Null when it does not exist. */
-  sessionMark(id: string): Promise<{ stamp: string; status: SessionStatus; maxSeq: number } | null>;
+  /** Row stamp, status, counters and highest event seq of one session. Null when it does not exist. */
+  sessionMark(id: string): Promise<({ stamp: string } & SessionLive) | null>;
   /** Events after `after`, shaped like timeline rows, and the highest seq read. */
   rows(id: string, after: number): Promise<{ rows: StreamRow[]; last: number }>;
 }
 
-export type LiveMessage = { event: 'session'; data: { id?: string; stamp: string; status?: SessionStatus } } | { event: 'event'; id: number; data: StreamRow };
+/** `session` data of a list stream carries only the stamp; the one of a session stream also carries the live header numbers. */
+export type LiveMessage = { event: 'session'; data: { id?: string; stamp: string } & Partial<SessionLive> } | { event: 'event'; id: number; data: StreamRow };
 
 export interface LiveSubscriber {
   /** Session id for a session stream; absent for the sessions list stream. */
@@ -23,6 +24,8 @@ export interface LiveSubscriber {
   /** Highest event seq the client already has. Only used by session streams. */
   after: number;
   send(message: LiveMessage): void;
+  /** Set by the hub once the client got the current state of its session. */
+  primed?: boolean;
 }
 
 export interface LiveHub {
@@ -81,8 +84,12 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
         if (!mark) continue;
         const targets = snapshot.filter((s) => s.session === id && subs.has(s));
         const prev = sessionStamp.get(id);
-        if (prev !== undefined && prev !== mark.stamp)
-          for (const sub of targets) deliver(sub, { event: 'session', data: { id, stamp: mark.stamp, status: mark.status } });
+        const changed = prev !== undefined && prev !== mark.stamp;
+        // A new client first gets the current header numbers, so it never has to ask the page for them.
+        for (const sub of targets) {
+          if (changed || !sub.primed) deliver(sub, { event: 'session', data: { id, ...mark } });
+          sub.primed = true;
+        }
         sessionStamp.set(id, mark.stamp);
         // Clients may be at different positions (resume): read once per distinct position.
         const reads = new Map<number, Promise<{ rows: StreamRow[]; last: number }>>();

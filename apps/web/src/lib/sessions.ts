@@ -235,6 +235,10 @@ export interface TimelineEvent {
   calls: number | null;
   files: number | null;
   pct: number | null;
+  /** Tool use id from the hook payload; null on tools that send none (Kiro). Ties a shell row to its tool call. */
+  useId: string | null;
+  /** Turn key from the hook payload, when the tool sends one. */
+  turn: string | null;
   /** Session content of the call (already redacted when it was recorded). Null when content is off or not recorded. */
   content: EventContent | null;
 }
@@ -259,6 +263,8 @@ export interface ContentFile {
 export interface TimelineTurn {
   start: string;
   end: string | null;
+  /** Turn key from the hook payload (or a counter); streamed rows find their turn with it. */
+  key: string | null;
   events: TimelineEvent[];
   prompt: string | null;
   reply: string | null;
@@ -395,6 +401,8 @@ export function timelineEvent(e: AgentEventRow, meta: Record<string, unknown>): 
     calls: num(sub.toolCalls),
     files: num(sub.files),
     pct: num(meta.pct),
+    useId: str(meta.useId),
+    turn: str(meta.turn),
     content: null,
   };
 }
@@ -470,7 +478,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
     const stored = readSessionContent(db, home(), s.id);
     const tlById = new Map<string, TimelineEvent>();
     const turnById = new Map<string, TimelineTurn>();
-    const blank = (at: string): TimelineTurn => ({ start: at, end: null, events: [], prompt: null, reply: null, thoughts: [] });
+    const blank = (at: string): TimelineTurn => ({ start: at, end: null, key: null, events: [], prompt: null, reply: null, thoughts: [] });
     for (const e of events) {
       const meta = parseMeta(e.metaJson);
       if (e.type === 'turn.start') {
@@ -485,6 +493,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
         if (!turn) {
           turn = blank(e.ts);
           byKey.set(key, turn);
+          turn.key = key;
           turns.push(turn);
         }
         turnById.set(e.id, turn);
@@ -498,6 +507,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
         if (!turn) {
           turn = blank(e.ts);
           byKey.set(key, turn);
+          turn.key = key;
           turns.push(turn);
         }
         turn.events.push(timelineEvent(e, meta));
@@ -673,10 +683,30 @@ export async function recentSessionEntries(limit = 5): Promise<{ id: string; too
 
 /* ------------------------------------------------------------- live stream */
 
-/** One new event for the live stream. `row` is null for turn and reply events: those change the turn layout, so the page re-renders. */
+/** A turn or reply event of the live stream. The client store folds it into its turns the same way the page does. */
+export interface StreamTurn {
+  type: 'turn.start' | 'turn.stop' | 'turn.error' | 'agent.reply' | 'agent.thought';
+  at: string;
+  /** Turn key from the hook payload, when there is one. */
+  key: string | null;
+  /** Prompt, reply or thought text from the stored content (already redacted). Null when content is off. */
+  text: string | null;
+}
+
+/** One new event for the live stream: a timeline row, or a turn event in `turn`. */
 export interface StreamRow {
   seq: number;
   row: TimelineEvent | null;
+  turn?: StreamTurn;
+}
+
+/** Live header numbers of a session, sent with every session message. */
+export interface SessionLive {
+  status: SessionStatus;
+  endedAt: string | null;
+  lastEventAt: string;
+  maxSeq: number;
+  counters: SessionDetailData['counters'];
 }
 
 const STRUCTURAL = new Set(['turn.start', 'turn.stop', 'turn.error', 'agent.reply', 'agent.thought']);
@@ -692,12 +722,27 @@ export async function readListWatermark(): Promise<string | null> {
 }
 
 /** Row stamp and highest event seq of one session, from a primary-key lookup and an index lookup. Null when it does not exist. */
-export async function readSessionMark(id: string): Promise<{ stamp: string; status: SessionStatus; maxSeq: number } | null> {
+export async function readSessionMark(id: string): Promise<({ stamp: string } & SessionLive) | null> {
   return withDb(async (db) => {
     const row = await getSession(db, id);
     if (!row) return null;
     const status = (['running', 'idle', 'ended', 'error'].includes(row.status) ? row.status : 'ended') as SessionStatus;
-    return { stamp: liveStamp([row]), status, maxSeq: sessionMaxSeq(db, id) };
+    return {
+      stamp: liveStamp([row]),
+      status,
+      endedAt: row.endedAt,
+      lastEventAt: row.lastEventAt,
+      maxSeq: sessionMaxSeq(db, id),
+      counters: {
+        turns: row.turns,
+        calls: row.toolCalls,
+        fail: row.toolFailures,
+        files: row.fileEdits,
+        mcp: row.mcpCalls,
+        sub: row.subagents,
+        ctx: row.contextPeakPct,
+      },
+    };
   }, null);
 }
 
@@ -713,13 +758,25 @@ export async function readStreamRows(id: string, after: number, limit = 500): Pr
       const rows: StreamRow[] = [];
       const tl: TimelineEvent[] = [];
       const byId = new Map<string, TimelineEvent>();
+      const structural = new Map<string, StreamTurn>();
       for (const e of events) {
-        if (STRUCTURAL.has(e.type)) rows.push({ seq: e.seq, row: null });
-        else if (KIND[e.type]) {
+        if (STRUCTURAL.has(e.type)) {
+          const meta = parseMeta(e.metaJson);
+          const turn: StreamTurn = { type: e.type as StreamTurn['type'], at: e.ts, key: str(meta.turn), text: null };
+          rows.push({ seq: e.seq, row: null, turn });
+          structural.set(e.id, turn);
+        } else if (KIND[e.type]) {
           const row = timelineEvent(e, parseMeta(e.metaJson));
           rows.push({ seq: e.seq, row });
           tl.push(row);
           byId.set(e.id, row);
+        }
+      }
+      if (structural.size > 0) {
+        for (const record of readSessionContent(db, home(), id, { eventIds: new Set(structural.keys()) })) {
+          const turn = record.eid ? structural.get(record.eid) : undefined;
+          if (turn && record.text && (record.kind === 'prompt' || record.kind === 'reply' || record.kind === 'thought'))
+            turn.text = turn.text ? `${turn.text}\n\n${record.text}` : record.text;
         }
       }
       if (tl.length > 0) {

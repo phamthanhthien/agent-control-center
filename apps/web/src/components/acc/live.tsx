@@ -1,9 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/lib/prefs';
-import type { StreamRow } from '@/lib/sessions';
+import type { SessionLive, StreamRow } from '@/lib/sessions';
 
 const POLL_MS = 2500;
 /** Failed connections in a row before the page gives up on SSE and polls. */
@@ -11,8 +11,6 @@ const MAX_FAILS = 4;
 const BACKOFF_MS = [1000, 2000, 4000, 8000];
 /** While polling, try the stream again after this long. */
 const RETRY_STREAM_MS = 60_000;
-/** Latest a header refresh waits after the last change, so a burst of events costs one render. */
-const HEADER_REFRESH_MS = 2500;
 const LAYOUT_REFRESH_MS = 400;
 
 /** `live`: stream open. `reconnecting`: stream lost, trying again. `polling`: stream gave up, 2.5 s polling instead. */
@@ -26,23 +24,28 @@ export interface LiveOptions {
   session?: string;
   /** Highest event seq already on the page. New rows come after it. */
   since?: number;
-  /** New timeline rows, appended to the timeline without re-rendering the page. */
+  /** New timeline rows and turn events, folded into the client store without re-rendering the page. */
   onRows?: (rows: StreamRow[]) => void;
+  /** Current status and counters of the session, sent when the stream opens and whenever they change. */
+  onSession?: (live: SessionLive) => void;
 }
 
 /**
- * Keeps a server-rendered page current over Server-Sent Events while `enabled` and the tab is visible. New timeline rows
- * go to `onRows`; changes to the list, to the header counts or to the turn layout trigger one throttled
- * `router.refresh()`. The stream closes when the tab is hidden or `enabled` turns false, reconnects with backoff, and
+ * Keeps a page current over Server-Sent Events while `enabled` and the tab is visible. On a session page everything
+ * arrives over the stream: rows and turn events go to `onRows`, status and counters to `onSession`, and the page asks
+ * the server for a fresh render only once, when the session ends. The sessions list triggers one throttled
+ * `router.refresh()` per change. The stream closes when the tab is hidden or `enabled` turns false, reconnects with backoff, and
  * falls back to the old 2.5 s polling of `/api/live` after repeated failures. Returns the state for the Live indicator.
  */
-export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows }: LiveOptions): LiveState {
+export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows, onSession }: LiveOptions): LiveState {
   const router = useRouter();
   const [visible, setVisible] = useState(true);
   const [state, setState] = useState<LiveState>('off');
   const known = useRef(stamp);
   const lastSeq = useRef(since);
   const rowsCb = useRef(onRows);
+  const sessionCb = useRef(onSession);
+  const endedSeen = useRef(false);
 
   useEffect(() => {
     known.current = stamp;
@@ -52,6 +55,7 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows }: L
   }, [since]);
   useEffect(() => {
     rowsCb.current = onRows;
+    sessionCb.current = onSession;
   });
 
   useEffect(() => {
@@ -78,7 +82,7 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows }: L
       if (refreshTimer || stopped) return;
       refreshTimer = setTimeout(() => {
         refreshTimer = undefined;
-        if (!stopped) router.refresh();
+        if (!stopped) startTransition(() => router.refresh());
       }, delay);
     };
 
@@ -93,7 +97,7 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows }: L
         if (!stopped && body.stamp && body.stamp !== known.current) {
           // Do not refresh again for the same change while the new render is in flight.
           known.current = body.stamp;
-          router.refresh();
+          startTransition(() => router.refresh());
         }
       } catch {
         // The dashboard may be restarting. The next probe tries again.
@@ -141,20 +145,28 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows }: L
       es.onopen = () => {
         fails = 0;
         setState('live');
-        void probe();
+        // A session stream sends its current state first. Only the list needs a probe for what changed before it connected.
+        if (!session) void probe();
       };
       es.addEventListener('event', (ev) => {
         const row = JSON.parse((ev as MessageEvent<string>).data) as StreamRow;
         if (row.seq <= lastSeq.current) return;
         lastSeq.current = row.seq;
-        if (row.row) rowsCb.current?.([row]);
-        // Turn and reply events change the layout of the turns: render them on the server.
-        else refreshSoon(LAYOUT_REFRESH_MS);
+        if (row.row || row.turn) rowsCb.current?.([row]);
       });
       es.addEventListener('session', (ev) => {
-        const body = JSON.parse((ev as MessageEvent<string>).data) as { status?: string };
-        if (!session) refreshSoon(LAYOUT_REFRESH_MS);
-        else refreshSoon(body.status === 'ended' ? LAYOUT_REFRESH_MS : HEADER_REFRESH_MS);
+        const body = JSON.parse((ev as MessageEvent<string>).data) as Partial<SessionLive>;
+        if (!session) {
+          refreshSoon(LAYOUT_REFRESH_MS);
+          return;
+        }
+        if (body.status && body.counters) sessionCb.current?.(body as SessionLive);
+        if (body.status === 'running') endedSeen.current = false;
+        // The end of a session is the one time the server render is needed: end reason, final duration, file table.
+        if ((body.status === 'ended' || body.status === 'error') && !endedSeen.current) {
+          endedSeen.current = true;
+          refreshSoon(LAYOUT_REFRESH_MS);
+        }
       });
       es.onerror = () => lost();
     };

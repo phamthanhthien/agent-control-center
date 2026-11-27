@@ -20,6 +20,8 @@ const row = (seq: number): TimelineEvent => ({
   calls: null,
   files: null,
   pct: null,
+  useId: null,
+  turn: null,
   content: null,
 });
 
@@ -39,7 +41,14 @@ function fakeSource() {
     async sessionMark(id) {
       state.marks += 1;
       if (id !== 's1') return null;
-      return { stamp: `s1-${events.length}`, status: 'running', maxSeq: events.at(-1)?.seq ?? 0 };
+      return {
+        stamp: `s1-${events.length}`,
+        status: 'running',
+        endedAt: null,
+        lastEventAt: '2026-11-27T04:00:00.000Z',
+        maxSeq: events.at(-1)?.seq ?? 0,
+        counters: { turns: 0, calls: events.length, fail: 0, files: 0, mcp: 0, sub: 0, ctx: null },
+      };
     },
     async rows(_id, after) {
       state.reads.push(after);
@@ -95,7 +104,9 @@ describe('live stream', () => {
     const got: LiveMessage[] = [];
     const off = hub.subscribe({ session: 's1', after: 0, send: (m) => got.push(m) });
     await new Promise((r) => setTimeout(r, 40));
-    expect(got).toEqual([]);
+    // The first message is the current state of the session, so the client needs no page refresh for its header.
+    expect(got.map((m) => m.event)).toEqual(['session']);
+    expect(got[0]).toMatchObject({ data: { id: 's1', status: 'running', maxSeq: 0 } });
     fake.spool.push(1, 2);
     await wait(() => got.filter((m) => m.event === 'event').length === 2);
     expect(got.filter((m) => m.event === 'event').map((m) => (m as { id: number }).id)).toEqual([1, 2]);
