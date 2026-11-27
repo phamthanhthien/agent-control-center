@@ -174,6 +174,51 @@ describe('computeHandoffs', () => {
     closeDatabase(f.db);
   });
 
+  it('names every tool of a mixed Kiro IDE and CLI thread, who edited each file and who left changes uncommitted', async () => {
+    const f = fixture();
+    // The CLI edits src/a.ts, then the IDE (PascalCase hooks, sess_ id, no CLI marker in the env) edits src/b.ts.
+    const cli = { cwd: f.repo, session_id: 'cli-1' };
+    await hook(f, 'kiro', 'agentSpawn', { ...cli, hook_event_name: 'agentSpawn' });
+    await hook(f, 'kiro', 'postToolUse', {
+      ...cli,
+      hook_event_name: 'postToolUse',
+      tool_name: 'write',
+      tool_input: { command: 'create', path: 'src/a.ts', content: 'a\n' },
+      tool_response: { items: [{ Text: 'ok' }] },
+    });
+    const ide = { cwd: f.repo, session_id: 'sess_ide-1' };
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await hook(f, 'kiro', 'SessionStart', { ...ide, hook_event_name: 'SessionStart' });
+    await hook(f, 'kiro', 'PostFileSave', { ...ide, hook_event_name: 'PostFileSave', file_path: path.join(f.repo, 'src', 'b.ts') });
+    ingest(f);
+    const sessions = f.db.$sqlite.prepare('SELECT native_id AS id, surface FROM agent_sessions ORDER BY started_at').all() as { id: string; surface: string }[];
+    expect(sessions).toEqual([
+      { id: 'cli-1', surface: 'cli' },
+      { id: 'sess_ide-1', surface: 'ide' },
+    ]);
+    computeHandoffs(f.db, {
+      accHome: f.home,
+      now: Date.now() + MINUTE,
+      git: () => ({ branch: 'feature/update', lastCommit: null, uncommitted: ['M src/b.ts', '?? src/a.ts', '?? notes.txt'], diffStat: null, files: [] }),
+    });
+    const row = getHandoff(f.db, 'app', 'feature/update')!;
+    expect(row.auto.tools).toEqual(['Kiro IDE', 'Kiro CLI']);
+    const a = row.auto.files.find((file) => file.path === 'src/a.ts');
+    const b = row.auto.files.find((file) => file.path === 'src/b.ts');
+    expect(a?.by).toBe('Kiro CLI');
+    expect(b?.by).toBe('Kiro IDE');
+    const text = renderHandoff(row);
+    expect(text.split('\n')[0]).toContain('(Kiro IDE + Kiro CLI)');
+    expect(text).toMatch(/- src\/b\.ts .*· Kiro IDE \(session \w+\)/);
+    expect(text).toMatch(/- M src\/b\.ts · đang sửa dở bởi Kiro IDE \(session \w+\)/);
+    expect(text).toMatch(/- \?\? src\/a\.ts · đang sửa dở bởi Kiro CLI/);
+    // A file nobody edited through an agent has no owner.
+    expect(text).toMatch(/- \?\? notes\.txt$/m);
+    expect(renderInject(row)).toContain('Đang sửa dở: src/b.ts (Kiro IDE)');
+    expect(Buffer.byteLength(renderInject(row))).toBeLessThanOrEqual(2048);
+    closeDatabase(f.db);
+  });
+
   it('mirrors files privately and prints at most 2 KB for a session start', async () => {
     const f = fixture('example-repo');
     await kiroTurn(f, { finish: false });

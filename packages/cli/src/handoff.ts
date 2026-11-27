@@ -15,7 +15,7 @@ import {
   renderHandoff,
   renderResumePrompt,
   setHandoffSetting,
-  toolLabel,
+  threadToolsLabel,
   writeHandoffFiles,
   type AccDatabase,
   type HandoffRow,
@@ -90,7 +90,7 @@ export function formatHandoffList(rows: HandoffRow[]): string {
   return rows
     .map(
       (row) =>
-        `${row.status.padEnd(11)} ${row.workspaceId} · ${row.branch}${row.spec ? ` · ${row.spec}` : ''} · ${when(row.updatedAt)} · ${toolLabel(row.lastTool, row.lastSurface)}`
+        `${row.status.padEnd(11)} ${row.workspaceId} · ${row.branch}${row.spec ? ` · ${row.spec}` : ''} · ${when(row.updatedAt)} · ${threadToolsLabel(row)}`
     )
     .join('\n');
 }

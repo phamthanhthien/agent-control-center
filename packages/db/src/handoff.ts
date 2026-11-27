@@ -40,10 +40,20 @@ export interface HandoffAuto {
   interrupted: { at: string; tool: string; prompt?: string } | null;
   firstPrompt?: string;
   lastPrompt?: string;
-  files: { path: string; added: number; removed: number; edits: number }[];
+  /** `by` and `session` name the session that edited the file last. Absent for files that only git knows about. */
+  files: { path: string; added: number; removed: number; edits: number; by?: string; session?: string }[];
+  /** Every tool and surface that worked on the thread, most recent first (`Kiro CLI`, `Kiro IDE`). Absent on rows from before 27/11. */
+  tools?: string[];
   failedCommands: { command: string; count: number; at: string }[];
   spec: { feature: string; stage: string; tasksDone: number; tasksTotal: number; openTasks: string[] } | null;
-  git: { branch: string; lastCommit: string | null; uncommitted: string[]; diffStat: string | null } | null;
+  git: {
+    branch: string;
+    lastCommit: string | null;
+    uncommitted: string[];
+    /** For uncommitted lines whose file an agent session edited: who left it unfinished. Keyed by the line. */
+    uncommittedBy?: Record<string, { by: string; session: string }>;
+    diffStat: string | null;
+  } | null;
   sessions: number;
   turns: number;
   lastEventAt: string;
@@ -270,6 +280,34 @@ function openTasksOf(repo: string, feature: string): string[] {
   }
 }
 
+/** Path of a `git status --porcelain` line (trimmed): `M a`, `?? dir/`, `R old -> new`. */
+export function porcelainPath(line: string): string {
+  const rest = line.trim().replace(/^\S+\s+/, '');
+  const target = rest.includes(' -> ') ? (rest.split(' -> ').pop() ?? rest) : rest;
+  return target.replace(/^"|"$/g, '');
+}
+
+interface Editor {
+  session: string;
+  by: string;
+  at: string;
+}
+
+/** Match each uncommitted line to the session that last edited that file (or a file under that untracked folder). */
+function uncommittedBy(lines: string[], editors: Map<string, Editor>): { uncommittedBy?: Record<string, { by: string; session: string }> } {
+  const out: Record<string, { by: string; session: string }> = {};
+  for (const line of lines) {
+    const target = porcelainPath(line);
+    let found: Editor | undefined;
+    for (const [file, editor] of editors) {
+      const hit = file === target || (target.endsWith('/') && file.startsWith(target));
+      if (hit && (!found || editor.at > found.at)) found = editor;
+    }
+    if (found) out[redactText(line)] = { by: found.by, session: found.session };
+  }
+  return Object.keys(out).length > 0 ? { uncommittedBy: out } : {};
+}
+
 function computeThread(
   db: AccDatabase,
   options: { accHome: string; now: number; git: GitProbe },
@@ -318,6 +356,18 @@ function computeThread(
     )
     .all(...ids) as unknown as { program: string | null; sub: string | null; n: number; at: string }[];
 
+  // Who edited what: the session with the newest edit of each file.
+  const labelOf = new Map(sessions.map((session) => [session.id, toolLabel(session.target, session.surface)]));
+  const editors = db.$sqlite
+    .prepare(`SELECT path, session_id AS session, last_at AS at FROM agent_session_files WHERE session_id IN (${marks}) ORDER BY last_at`)
+    .all(...ids) as unknown as { path: string; session: string; at: string }[];
+  const lastEditor = new Map<string, Editor>();
+  for (const row of editors) lastEditor.set(row.path, { session: row.session, by: labelOf.get(row.session) ?? 'không rõ', at: row.at });
+  const tools = [...sessions]
+    .sort((a, b) => (a.lastEventAt < b.lastEventAt ? 1 : -1))
+    .map((session) => toolLabel(session.target, session.surface))
+    .filter((label, index, all) => all.indexOf(label) === index);
+
   const turns = sessions.reduce((sum, session) => sum + session.turns, 0);
   const feature = db.$sqlite
     .prepare('SELECT feature_id AS feature, stage, tasks_total AS total, tasks_done AS done FROM spec_features WHERE workspace_id = ? AND feature_id = ?')
@@ -337,10 +387,20 @@ function computeThread(
         branch: facts.branch ?? branch,
         lastCommit: cut(facts.lastCommit ?? undefined, 160) ?? null,
         uncommitted: facts.uncommitted.map((line) => redactText(line)),
+        ...uncommittedBy(facts.uncommitted, lastEditor),
         diffStat: facts.diffStat,
       }
     : null;
-  const files = fileRows.map((row) => ({ path: redactText(row.path), added: Number(row.added), removed: Number(row.removed), edits: Number(row.edits) }));
+  const files = fileRows.map((row) => {
+    const editor = lastEditor.get(row.path);
+    return {
+      path: redactText(row.path),
+      added: Number(row.added),
+      removed: Number(row.removed),
+      edits: Number(row.edits),
+      ...(editor ? { by: editor.by, session: editor.session } : {}),
+    };
+  });
   // Files changed on the branch but not through an agent edit event (for example by hand or by a shell command).
   for (const file of facts?.files ?? []) {
     if (files.length >= MAX_FILES) break;
@@ -353,6 +413,7 @@ function computeThread(
     ...(first ? { firstPrompt: cut(first, 300) } : {}),
     ...(lastPrompt ? { lastPrompt: cut(lastPrompt, PROMPT_CUT) } : {}),
     files,
+    tools,
     failedCommands: failRows.map((row) => ({ command: [row.program, row.sub].filter(Boolean).join(' ') || 'command', count: Number(row.n), at: row.at })),
     spec: feature
       ? {
@@ -627,6 +688,12 @@ export function toolLabel(tool: string | null, surface: string | null): string {
   return surface === 'cli' ? `${name} CLI` : surface === 'ide' ? `${name} IDE` : name;
 }
 
+/** `Kiro IDE + Kiro CLI` when a thread mixed tools, otherwise the one tool of the last session. */
+export function threadToolsLabel(row: HandoffRow): string {
+  const tools = row.auto.tools;
+  return tools && tools.length > 1 ? tools.join(' + ') : toolLabel(row.lastTool, row.lastSurface);
+}
+
 function stamp(iso: string): string {
   const d = new Date(iso);
   const pad = (n: number): string => String(n).padStart(2, '0');
@@ -648,7 +715,7 @@ export function renderHandoff(row: HandoffRow): string {
   const { auto, narrative } = row;
   const stale = narrativeIsStale(row) ? ' (cũ hơn phần tự động)' : '';
   const lines: string[] = [
-    `# Bàn giao · ${row.workspaceId} · ${row.branch}${row.spec ? ` · ${row.spec}` : ''} · cập nhật ${stamp(row.updatedAt)} (${toolLabel(row.lastTool, row.lastSurface)})`,
+    `# Bàn giao · ${row.workspaceId} · ${row.branch}${row.spec ? ` · ${row.spec}` : ''} · cập nhật ${stamp(row.updatedAt)} (${threadToolsLabel(row)})`,
     `Trạng thái: ${statusLine(row)}`,
     '',
     `## Mục tiêu${narrative?.goal ? stale : ''}`,
@@ -664,7 +731,11 @@ export function renderHandoff(row: HandoffRow): string {
   if (narrative?.notes) lines.push('', '## Ghi chú', narrative.notes);
   lines.push('', '## File đã đổi');
   if (auto.files.length === 0) lines.push('(không có)');
-  for (const file of auto.files) lines.push(`- ${file.path} (+${file.added}/-${file.removed})${file.edits === 0 ? ' · từ git' : ''}`);
+  const mixed = (auto.tools?.length ?? 0) > 1;
+  for (const file of auto.files) {
+    const who = mixed && file.by ? ` · ${file.by}${file.session ? ` (session ${file.session})` : ''}` : '';
+    lines.push(`- ${file.path} (+${file.added}/-${file.removed})${file.edits === 0 ? ' · từ git' : ''}${who}`);
+  }
   lines.push('', '## Lệnh lỗi gần đây');
   if (auto.failedCommands.length === 0) lines.push('(không có)');
   for (const command of auto.failedCommands) lines.push(`- ${command.command} (${command.count} lần, gần nhất ${stamp(command.at)})`);
@@ -676,12 +747,28 @@ export function renderHandoff(row: HandoffRow): string {
     lines.push('', '## Git', `Nhánh: ${auto.git.branch}`);
     if (auto.git.lastCommit) lines.push(`Commit cuối: ${auto.git.lastCommit}`);
     if (auto.git.diffStat) lines.push(`So với nhánh gốc:${auto.git.diffStat}`);
-    if (auto.git.uncommitted.length > 0) lines.push('Chưa commit:', ...auto.git.uncommitted.slice(0, 15).map((line) => `- ${line}`));
+    if (auto.git.uncommitted.length > 0) {
+      const by = auto.git.uncommittedBy ?? {};
+      lines.push(
+        'Chưa commit:',
+        ...auto.git.uncommitted.slice(0, 15).map((line) => `- ${line}${by[line] ? ` · đang sửa dở bởi ${by[line].by} (session ${by[line].session})` : ''}`)
+      );
+    }
   }
   if (auto.interrupted?.prompt || auto.lastPrompt) {
     lines.push('', '## Prompt cuối', auto.interrupted?.prompt ?? auto.lastPrompt ?? '');
   }
   return `${redactText(lines.join('\n')).trim()}\n`;
+}
+
+/** One line for the inject: uncommitted files an agent session left unfinished, with who. Empty when nobody is known. */
+function unfinishedLine(auto: HandoffAuto): string[] {
+  const by = auto.git?.uncommittedBy;
+  if (!by) return [];
+  const items = Object.entries(by)
+    .slice(0, 4)
+    .map(([line, who]) => `${porcelainPath(line)} (${who.by})`);
+  return items.length > 0 ? [`Đang sửa dở: ${items.join(', ')}`] : [];
 }
 
 /** At most 2 KB, printed at session start by the hook. Cuts the least useful lines first. */
@@ -690,7 +777,7 @@ export function renderInject(row: HandoffRow): string {
   const goal = narrative?.goal ?? auto.firstPrompt ?? '(chưa ghi)';
   const next = narrative?.next ?? (auto.interrupted?.prompt ? `làm tiếp yêu cầu bị ngắt: ${auto.interrupted.prompt}` : '(chưa ghi)');
   const parts: string[] = [
-    `[ACC handoff · ${row.workspaceId} · ${row.branch} · ${stamp(row.updatedAt)} · ${toolLabel(row.lastTool, row.lastSurface)}]`,
+    `[ACC handoff · ${row.workspaceId} · ${row.branch} · ${stamp(row.updatedAt)} · ${threadToolsLabel(row)}]`,
     `Trạng thái: ${statusLine(row)}.`,
     `Mục tiêu: ${cut(goal, 400)}`,
     ...(narrative?.done ? [`Đã làm: ${cut(narrative.done, 300)}`] : []),
@@ -704,6 +791,7 @@ export function renderInject(row: HandoffRow): string {
             .join(', ')}`,
         ]
       : []),
+    ...unfinishedLine(auto),
     ...(auto.failedCommands.length > 0
       ? [
           `Lệnh lỗi: ${auto.failedCommands

@@ -28,6 +28,8 @@ export interface HandoffCardData {
   /** Tool that wrote it last (`kiro`, `cursor`) and its surface. */
   tool: string | null;
   surface: string | null;
+  /** Every tool and surface of the thread, most recent first. More than one means the thread mixed tools. */
+  tools: string[];
   goal: string | null;
   next: string | null;
   /** When the turn that was cut off started, while it has not been followed by a finished turn. */
@@ -80,6 +82,7 @@ export function toCard(row: HandoffRow): HandoffCardData {
     updatedAt: row.updatedAt,
     tool: row.lastTool,
     surface: row.lastSurface,
+    tools: auto.tools ?? [],
     goal: narrative?.goal ?? auto.firstPrompt ?? null,
     next: narrative?.next ?? (auto.interrupted?.prompt ? auto.interrupted.prompt : null),
     interruptedAt: auto.interrupted?.at ?? null,

@@ -107,6 +107,7 @@ export {
   resumeContext,
   saveNarrative,
   setHandoffSetting,
+  threadToolsLabel,
   toolLabel,
   writeHandoffFiles,
   type ComputeOptions,

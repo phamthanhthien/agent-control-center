@@ -171,7 +171,8 @@ function HandoffBody({ data, nowMs }: { data: HandoffCardData; nowMs: number }) 
         <Row label={h('goal')}>{data.goal ? <Hidden>{data.goal}</Hidden> : unset}</Row>
         <Row label={h('next')}>{data.next ? <Hidden>{data.next}</Hidden> : unset}</Row>
         <Row label={h('updated')}>
-          <Ago iso={data.updatedAt} nowMs={nowMs} /> · {h('by')} <span className="mono">{toolName(data.tool, data.surface)}</span>
+          <Ago iso={data.updatedAt} nowMs={nowMs} /> · {h('by')}{' '}
+          <span className="mono">{data.tools.length > 1 ? data.tools.join(' + ') : toolName(data.tool, data.surface)}</span>
         </Row>
         <Row label={h('branch')}>
           <span className="mono inline-flex items-center gap-1.5">
