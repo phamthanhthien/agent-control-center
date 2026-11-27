@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { closeDatabase, driftEvents, openDatabase } from '@acc/db';
-import { destinationFor, initAcc, statusRepo, syncRepo } from './engine.js';
+import { destinationFor, initAcc, statusRepo, syncRepo, writeAtomic } from './engine.js';
 import { run } from './index.js';
 import type { OutputFile } from '@acc/core';
 
@@ -14,6 +14,20 @@ const previous = process.env.ACC_HOME;
 afterEach(() => {
   if (previous === undefined) delete process.env.ACC_HOME;
   else process.env.ACC_HOME = previous;
+});
+
+describe('writeAtomic', () => {
+  it('leaves a file with identical content untouched so IDEs do not reload it', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'acc-atomic-'));
+    const file = path.join(dir, 'mcp.json');
+    expect(writeAtomic(file, '{}\n')).toBe(true);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(file, old, old);
+    expect(writeAtomic(file, '{}\n')).toBe(false);
+    expect(statSync(file).mtimeMs).toBe(old.getTime());
+    expect(writeAtomic(file, '{"a":1}\n')).toBe(true);
+    expect(readFileSync(file, 'utf8')).toBe('{"a":1}\n');
+  });
 });
 
 describe('acc sync', () => {

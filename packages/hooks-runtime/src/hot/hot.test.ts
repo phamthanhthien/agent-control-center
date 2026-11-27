@@ -8,7 +8,7 @@ import type { AgentEvent } from '@acc/core';
 import { bundleHook } from '../bundle.js';
 import { SENTINEL, claudeFixtures, codexFixtures, cursorFixtures, kiroCliFixtures, kiroFixtures } from '../fixtures.js';
 import { normalizeClaude, normalizeCodex } from './claude.js';
-import { normalizeCursor } from './cursor.js';
+import { cursorSurface, normalizeCursor } from './cursor.js';
 import { normalizeKiro } from './kiro.js';
 import { runHook, stdoutFor } from './run.js';
 import { exitCodeOf, parseShell, relPath } from './util.js';
@@ -18,6 +18,16 @@ const first = (events: AgentEvent[]): AgentEvent => {
   expect(events.length).toBeGreaterThan(0);
   return events[0] as AgentEvent;
 };
+
+describe('Cursor surface', () => {
+  it('tells the IDE from cursor-agent by the process environment', () => {
+    expect(cursorSurface({ VSCODE_PID: '123' })).toBe('ide');
+    expect(cursorSurface({ __CFBundleIdentifier: 'com.todesktop.230313mzl4w4u92' })).toBe('ide');
+    expect(cursorSurface({ CURSOR_CLI: '1' })).toBe('cli');
+    expect(cursorSurface({})).toBe('unknown');
+    expect(first(normalizeCursor('stop', cursorFixtures.sessionStart, { VSCODE_PID: '1' })).surface).toBe('ide');
+  });
+});
 
 describe('Cursor normalizer', () => {
   it('maps session, tool, mcp, edit and compact events', () => {

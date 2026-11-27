@@ -286,6 +286,28 @@ describe('ingestSpool', () => {
     closeDatabase(f.db);
   });
 
+  it('creates a session from a lone stop event of an unknown conversation, and clears `error` once a later turn runs', async () => {
+    const f = fixture();
+    // Yesterday's failed turn is the first thing ACC sees of this conversation.
+    writeSpool(f, [ev({ type: 'turn.error', native: 'stop', ts: NOW - DAY, sessionKey: 'resumed' }, f.repo)]);
+    ingestSpool(f.db, { ...base, spoolDir: f.spool });
+    expect(await listSessions(f.db)).toMatchObject([{ nativeId: 'resumed', status: 'error', inferred: false }]);
+    // The user reopens the chat: a new prompt and a completed turn land in the same session.
+    writeSpool(
+      f,
+      [
+        ev({ type: 'turn.start', native: 'beforeSubmitPrompt', ts: NOW - 4000, sessionKey: 'resumed' }, f.repo),
+        ev({ type: 'turn.stop', native: 'stop', ts: NOW - 1000, sessionKey: 'resumed' }, f.repo),
+      ],
+      '20261125-cursor-2.ndjson'
+    );
+    ingestSpool(f.db, { ...base, spoolDir: f.spool });
+    const sessions = await listSessions(f.db);
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]?.status).toBe('running');
+    closeDatabase(f.db);
+  });
+
   it('flags managed and locked edits and records agent-session drift with the session id', async () => {
     const f = fixture();
     const rel = '.cursor/rules/acc/line-endings.mdc';

@@ -157,11 +157,22 @@ export function isTracked(repo: string, relativePath: string): boolean {
   }
 }
 
-export function writeAtomic(file: string, content: string): void {
+/**
+ * Writes `content` through a temporary file. Returns false and leaves the file untouched when it already holds exactly
+ * this content: IDEs watch `hooks.json` and `mcp.json` and reload (and restart MCP servers) on every rewrite, so a
+ * no-op sync at each session start must not change the mtime.
+ */
+export function writeAtomic(file: string, content: string): boolean {
+  try {
+    if (existsSync(file) && readFileSync(file, 'utf8') === content) return false;
+  } catch {
+    // Unreadable: fall through and write.
+  }
   mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.acc-tmp`;
   writeFileSync(temporary, content);
   renameSync(temporary, file);
+  return true;
 }
 
 export interface SyncResult {

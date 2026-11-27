@@ -697,7 +697,11 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       ended: string | null;
       reason: string | null;
     }[];
-    const errorCount = sqlite.prepare("SELECT COUNT(*) AS n FROM agent_events WHERE session_id = ? AND type = 'turn.error'");
+    // A failed turn marks the session `error` only until the next turn starts or stops: a chat resumed after an old failure is live again.
+    const errorCount = sqlite.prepare(
+      `SELECT COUNT(*) AS n FROM agent_events e WHERE e.session_id = ? AND e.type = 'turn.error'
+         AND NOT EXISTS (SELECT 1 FROM agent_events o WHERE o.session_id = e.session_id AND o.seq > e.seq AND o.type IN ('turn.start', 'turn.stop'))`
+    );
     for (const session of open) {
       const failed = ((errorCount.get(session.id) as { n: number }).n ?? 0) > 0 || /error/i.test(session.reason ?? '');
       const age = now - Date.parse(session.last);

@@ -1,13 +1,27 @@
 import type { AgentEvent, AgentEventType } from '@acc/core';
 import { argKeys, categoryOf, countLines, exitCodeOf, firstShell, ident, num, rec, relPath, str, type Json, type ShellMode } from './util.js';
 
+/** Cursor IDE hooks run under the editor's extension host (VSCODE_* variables, Cursor's bundle id on macOS); `cursor-agent` runs from a terminal. */
+export function cursorSurface(env: Record<string, string | undefined>): 'ide' | 'cli' | 'unknown' {
+  if (
+    env.VSCODE_PID ||
+    env.VSCODE_CWD ||
+    env.VSCODE_IPC_HOOK ||
+    env.CURSOR_TRACE_ID ||
+    /^com\.(todesktop\.230313mzl4w4u92|anysphere\.cursor)$/.test(env.__CFBundleIdentifier ?? '')
+  )
+    return 'ide';
+  if (env.CURSOR_CLI || env.CURSOR_AGENT_CLI) return 'cli';
+  return 'unknown';
+}
+
 function base(native: string, type: AgentEventType, p: Json, env: Record<string, string | undefined>): AgentEvent {
   const roots = Array.isArray(p.workspace_roots) ? p.workspace_roots : [];
   const root = str(roots[0], 400) ?? str(p.cwd, 400) ?? str(env.CURSOR_PROJECT_DIR, 400) ?? str(env.ACC_CWD, 400);
   const event: AgentEvent = {
     v: 1,
     target: 'cursor',
-    surface: 'unknown',
+    surface: cursorSurface(env),
     native,
     type,
     ts: Date.now(),
