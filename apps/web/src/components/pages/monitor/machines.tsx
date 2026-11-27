@@ -7,6 +7,7 @@ import { SoonButton } from '@/components/acc/soon-button';
 import { R } from '@/components/acc/redact';
 import { StatusBadge } from '@/components/acc/status-badge';
 import type { MonitorData, RepoStatus } from '@/lib/data/monitor';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Ago, Stamp } from './common';
 
 const num = (v: string | null) => (v ?? '').split('.').map((x) => Number.parseInt(x, 10) || 0);
@@ -157,58 +158,56 @@ export function MachinesView({ data }: { data: MonitorData }) {
             Workspaces
           </Link>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="th">Machine</th>
-                <th className="th">Workspace</th>
-                <th className="th">Path</th>
-                <th className="th">Rules</th>
-                <th className="th">Status</th>
-                <th className="th">Last sync</th>
-                <th className="th text-right">Drift</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ mc, repo, run, d, status }) => (
-                <tr key={`${mc.id}/${repo.id}`} className="hover:bg-accent/50">
-                  <td className="td mono">
-                    <R kind="machine">{mc.id}</R>
-                  </td>
-                  <td className="td mono">
-                    <Link href={`/workspaces/${encodeURIComponent(repo.id)}`} className="hover:underline">
-                      <R>{repo.id}</R>
-                    </Link>
-                  </td>
-                  <td className={`td mono text-xs ${mc.current && repo.pathMissing ? 'text-error' : 'text-muted-foreground'}`}>
-                    {mc.current ? repo.pathMissing ? 'path not found' : <R>{repo.displayPath}</R> : '—'}
-                  </td>
-                  <td className="td mono">{run.rulesVersion}</td>
-                  <td className="td">
-                    {status === 'behind' ? (
-                      <Chip kind="drift" label={`Behind ${rulesVersion}`} />
-                    ) : status === 'drift' ? (
-                      <Chip kind="drift" label="Drift" />
-                    ) : status === 'synced' ? (
-                      <Chip kind="synced" label="Synced" />
-                    ) : status === 'running' ? (
-                      <Chip kind="running" label="Syncing" />
-                    ) : status === 'error' ? (
-                      <Chip kind="error" label="Error" />
-                    ) : (
-                      <Chip kind="disabled" label="Disabled" />
-                    )}
-                  </td>
-                  <td className="td text-muted-foreground">
-                    <Ago iso={run.startedAt} nowMs={nowMs} />
-                  </td>
-                  <td className="td text-right tabular-nums">{status === 'error' && mc.current && repo.pathMissing ? '—' : d}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Machine</TableHead>
+              <TableHead>Workspace</TableHead>
+              <TableHead>Path</TableHead>
+              <TableHead>Rules</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Last sync</TableHead>
+              <TableHead className="text-right">Drift</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map(({ mc, repo, run, d, status }) => (
+              <TableRow key={`${mc.id}/${repo.id}`} className="hover:bg-accent/50">
+                <TableCell className="mono">
+                  <R kind="machine">{mc.id}</R>
+                </TableCell>
+                <TableCell className="mono">
+                  <Link href={`/workspaces/${encodeURIComponent(repo.id)}`} className="hover:underline">
+                    <R>{repo.id}</R>
+                  </Link>
+                </TableCell>
+                <TableCell className={`mono text-xs ${mc.current && repo.pathMissing ? 'text-error' : 'text-muted-foreground'}`}>
+                  {mc.current ? repo.pathMissing ? 'path not found' : <R>{repo.displayPath}</R> : '—'}
+                </TableCell>
+                <TableCell className="mono">{run.rulesVersion}</TableCell>
+                <TableCell>
+                  {status === 'behind' ? (
+                    <Chip kind="drift" label={`Behind ${rulesVersion}`} />
+                  ) : status === 'drift' ? (
+                    <Chip kind="drift" label="Drift" />
+                  ) : status === 'synced' ? (
+                    <Chip kind="synced" label="Synced" />
+                  ) : status === 'running' ? (
+                    <Chip kind="running" label="Syncing" />
+                  ) : status === 'error' ? (
+                    <Chip kind="error" label="Error" />
+                  ) : (
+                    <Chip kind="disabled" label="Disabled" />
+                  )}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  <Ago iso={run.startedAt} nowMs={nowMs} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{status === 'error' && mc.current && repo.pathMissing ? '—' : d}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
         {rows.length === 0 ? (
           <p className="px-4 py-8 text-center text-xs text-muted-foreground">
             No sync runs recorded yet. Run <span className="mono">acc sync</span> in a repo.

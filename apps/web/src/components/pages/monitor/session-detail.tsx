@@ -21,6 +21,8 @@ import type { HandoffCard } from '@/lib/handoff';
 import { RecallList } from '@/components/acc/recall-list';
 import { useLocale } from '@/lib/prefs';
 import type { SessionRecalls } from '@/lib/memory';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { HandoffCardView } from './handoff-card';
 import { eventText, turnText } from './session-content';
 import { TimelineViewer } from './session-timeline';
@@ -357,55 +359,61 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
             </h2>
             <HintLine t={S['hint.d.files']!} />
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <L t={S['d.f.path']!} as="th" className="th" />
-                  <L t={S['d.f.edits']!} as="th" className="th text-right" />
-                  <th className="th text-right">+ / −</th>
-                  <L t={S['d.f.flags']!} as="th" className="th" />
-                  <L t={S['d.f.last']!} as="th" className="th" />
-                </tr>
-              </thead>
-              <tbody>
-                {data.files.map((f) => (
-                  <tr key={f.path} className="hover:bg-accent/50">
-                    <td className="td mono text-xs">{f.path}</td>
-                    <td className="td mono text-right text-xs">{f.edits}</td>
-                    <td className="td mono text-right text-xs">
-                      {f.added === null && f.removed === null ? (
-                        '—'
-                      ) : (
-                        <>
-                          <span className="text-diff-add">+{f.added ?? 0}</span> <span className="text-diff-del">−{f.removed ?? 0}</span>
-                        </>
-                      )}
-                    </td>
-                    <td className="td">
-                      <span className="flex gap-1">
-                        {f.locked ? (
-                          <StatusBadge kind="error" tip="locked_edit">
-                            <Icon n="lock" />
-                            {s('d.fl.locked')}
-                          </StatusBadge>
-                        ) : null}
-                        {f.managed ? (
-                          <Tip k="managed_edit" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
-                            {s('d.fl.managed')}
-                          </Tip>
-                        ) : null}
-                        {!f.managed && !f.locked ? <span className="text-muted-foreground">—</span> : null}
-                      </span>
-                    </td>
-                    <td className="td mono text-xs text-muted-foreground">
-                      <Clock iso={f.lastAt} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>
+                  <L t={S['d.f.path']!} />
+                </TableHead>
+                <TableHead className="text-right">
+                  <L t={S['d.f.edits']!} />
+                </TableHead>
+                <TableHead className="text-right">+ / −</TableHead>
+                <TableHead>
+                  <L t={S['d.f.flags']!} />
+                </TableHead>
+                <TableHead>
+                  <L t={S['d.f.last']!} />
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.files.map((f) => (
+                <TableRow key={f.path} className="hover:bg-accent/50">
+                  <TableCell className="mono text-xs">{f.path}</TableCell>
+                  <TableCell className="mono text-right text-xs">{f.edits}</TableCell>
+                  <TableCell className="mono text-right text-xs">
+                    {f.added === null && f.removed === null ? (
+                      '—'
+                    ) : (
+                      <>
+                        <span className="text-diff-add">+{f.added ?? 0}</span> <span className="text-diff-del">−{f.removed ?? 0}</span>
+                      </>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <span className="flex gap-1">
+                      {f.locked ? (
+                        <StatusBadge kind="error" tip="locked_edit">
+                          <Icon n="lock" />
+                          {s('d.fl.locked')}
+                        </StatusBadge>
+                      ) : null}
+                      {f.managed ? (
+                        <Tip k="managed_edit" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
+                          {s('d.fl.managed')}
+                        </Tip>
+                      ) : null}
+                      {!f.managed && !f.locked ? <span className="text-muted-foreground">—</span> : null}
+                    </span>
+                  </TableCell>
+                  <TableCell className="mono text-xs text-muted-foreground">
+                    <Clock iso={f.lastAt} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
           {data.files.length === 0 ? <L t={S['d.f.none']!} as="div" className="px-4 py-6 text-center text-[13px] text-muted-foreground" /> : null}
         </section>
         <section className="card h-fit p-4 text-[13px]" aria-labelledby="h-priv">
@@ -421,49 +429,66 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
         </section>
       </div>
 
-      <details className="card">
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-          <Icon n="chev" className="size-4 transition-transform [details[open]>summary_&]:rotate-90" />
-          <h2 className="text-[15px] font-semibold">
-            <L t={S['d.dbg']!} />
-          </h2>
-          <Tag>{data.events.length}</Tag>
-          <L t={S['d.dbg.h']!} className="ml-auto text-xs text-muted-foreground" />
-        </summary>
-        <div className="overflow-x-auto border-t">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="th text-right">#</th>
-                <L t={S['d.e.time']!} as="th" className="th" />
-                <L t={S['d.e.type']!} as="th" className="th" />
-                <L t={S['d.e.native']!} as="th" className="th" />
-                <L t={S['d.e.tool']!} as="th" className="th" />
-                <L t={S['d.f.path']!} as="th" className="th" />
-                <th className="th">ok</th>
-                <th className="th text-right">ms</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.events.map((e) => (
-                <tr key={e.seq}>
-                  <td className="td mono text-right text-xs text-muted-foreground">{e.seq}</td>
-                  <td className="td mono text-xs">
-                    <Clock iso={e.at} seconds />
-                  </td>
-                  <td className="td mono text-xs">{e.type}</td>
-                  <td className="td mono text-xs text-muted-foreground">{e.native}</td>
-                  <td className="td mono text-xs">{e.program ?? e.tool ?? '—'}</td>
-                  <td className="td mono text-xs">{e.path ?? '—'}</td>
-                  <td className="td mono text-xs">{e.ok === null ? '—' : String(e.ok)}</td>
-                  <td className="td mono text-right text-xs">{e.ms ?? '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
+      <DebugEvents events={data.events} />
     </div>
+  );
+}
+
+function DebugEvents({ events }: { events: SessionDetailData['events'] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible className="card" open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="flex w-full cursor-pointer list-none items-center gap-2 px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <Icon n="chev" className={cn('size-4 transition-transform', open && 'rotate-90')} />
+        <h2 className="text-[15px] font-semibold">
+          <L t={S['d.dbg']!} />
+        </h2>
+        <Tag>{events.length}</Tag>
+        <L t={S['d.dbg.h']!} className="ml-auto text-xs text-muted-foreground" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-t">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="text-right">#</TableHead>
+              <TableHead>
+                <L t={S['d.e.time']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['d.e.type']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['d.e.native']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['d.e.tool']!} />
+              </TableHead>
+              <TableHead>
+                <L t={S['d.f.path']!} />
+              </TableHead>
+              <TableHead>ok</TableHead>
+              <TableHead className="text-right">ms</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {events.map((e) => (
+              <TableRow key={e.seq}>
+                <TableCell className="mono text-right text-xs text-muted-foreground">{e.seq}</TableCell>
+                <TableCell className="mono text-xs">
+                  <Clock iso={e.at} seconds />
+                </TableCell>
+                <TableCell className="mono text-xs">{e.type}</TableCell>
+                <TableCell className="mono text-xs text-muted-foreground">{e.native}</TableCell>
+                <TableCell className="mono text-xs">{e.program ?? e.tool ?? '—'}</TableCell>
+                <TableCell className="mono text-xs">{e.path ?? '—'}</TableCell>
+                <TableCell className="mono text-xs">{e.ok === null ? '—' : String(e.ok)}</TableCell>
+                <TableCell className="mono text-right text-xs">{e.ms ?? '—'}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

@@ -1,8 +1,10 @@
 import type { CSSProperties, HTMLAttributes } from 'react';
+import { Skeleton } from '@acc/ui/components/skeleton';
 import { cn } from '@acc/ui/lib/utils';
 
+/** Loading block — re-exports shadcn Skeleton with the old `Skel` name. */
 export function Skel({ className, style, ...props }: { className?: string; style?: CSSProperties } & HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('skel', className)} style={style} {...props} />;
+  return <Skeleton className={cn(className)} style={style} {...props} />;
 }
 
 export function SearchTriggerFallback() {

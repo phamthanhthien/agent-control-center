@@ -1,5 +1,6 @@
 'use client';
 
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Icon } from '@/components/acc/icon';
 import type { SpeckitExtension } from '@/lib/data/integrations';
 
@@ -21,25 +22,25 @@ export function SpeckitExtensionsView({ items }: { items: SpeckitExtension[] }) 
         </div>
       ) : (
         <div className="card overflow-hidden">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="th">Extension</th>
-                <th className="th">Files</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Extension</TableHead>
+                <TableHead>Files</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {items.map((item) => (
-                <tr key={item.id}>
-                  <td className="td">
+                <TableRow key={item.id}>
+                  <TableCell>
                     <p className="font-medium">{item.title ?? item.id}</p>
                     <p className="mono text-xs text-muted-foreground">{item.id}</p>
-                  </td>
-                  <td className="td mono text-xs text-muted-foreground">{item.files.join(' · ') || '—'}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="mono text-xs text-muted-foreground">{item.files.join(' · ') || '—'}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
     </div>

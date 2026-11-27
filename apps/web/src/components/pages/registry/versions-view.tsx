@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Tag } from '@acc/ui/components/tag';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
 import { KpiNumber } from '@/components/kpi-number';
@@ -184,39 +185,39 @@ export function VersionsView({ data }: { data: VersionsData }) {
                 Machines
               </Link>
             </div>
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">Workspace</th>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Workspace</TableHead>
                   {data.machines.map((m) => (
-                    <th key={m} className="th">
+                    <TableHead key={m}>
                       <R kind="machine">{m}</R>
-                    </th>
+                    </TableHead>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {data.matrix.map((row) => (
-                  <tr key={row.id} className="hover:bg-accent/50">
-                    <td className="td mono">
+                  <TableRow key={row.id} className="hover:bg-accent/50">
+                    <TableCell className="mono">
                       <Link href={`/workspaces/${row.id}`} className="hover:underline">
                         <R kind="repo">{row.id}</R>
                       </Link>
-                    </td>
+                    </TableCell>
                     {row.cells.map((c, i) => (
-                      <td key={i} className="td">
+                      <TableCell key={i}>
                         <Cell c={c} latest={data.latest} />
-                      </td>
+                      </TableCell>
                     ))}
-                  </tr>
+                  </TableRow>
                 ))}
                 {data.matrix.length === 0 ? (
-                  <tr>
-                    <td className="td text-xs text-muted-foreground">No workspaces registered yet.</td>
-                  </tr>
+                  <TableRow>
+                    <TableCell className="text-xs text-muted-foreground">No workspaces registered yet.</TableCell>
+                  </TableRow>
                 ) : null}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
               &quot;Behind&quot; means rules version below the latest release. It uses the drift color and the label &quot;Behind {data.latest}&quot;.
             </p>

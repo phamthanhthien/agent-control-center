@@ -5,9 +5,10 @@ import { badgeVariants } from '@acc/ui/components/badge';
 import { Tag } from '@acc/ui/components/tag';
 import { cn } from '@acc/ui/lib/utils';
 import { Button } from '@acc/ui/components/button';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { BackLink } from '@/components/acc/back-link';
-import { CopyButton } from '@/components/acc/confirm';
+import { CopyButton } from '@/components/acc/copy-button';
 import { SoonButton } from '@/components/acc/soon-button';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
@@ -16,8 +17,8 @@ import type { SkillDetail } from '@/lib/data/registry';
 import { REGISTRY_DICT } from '@/lib/dict/registry';
 import { Avatar, Markdown, ModeTag, TARGET_META, kb } from './parts';
 
-const KEY = 'td mono text-xs text-muted-foreground';
-const MEAN = 'td text-xs text-muted-foreground';
+const KEY = 'mono text-xs text-muted-foreground';
+const MEAN = 'text-xs text-muted-foreground';
 
 export function SkillView({ detail }: { detail: SkillDetail }) {
   const { skill } = detail;
@@ -64,49 +65,49 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
               </h2>
               <HintLine t={REGISTRY_DICT['sk.fm']} />
             </div>
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th w-40">Key</th>
-                  <th className="th">Value</th>
-                  <th className="th">Meaning</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className={KEY}>name</td>
-                  <td className="td mono">{skill.name}</td>
-                  <td className={MEAN}>Folder name and id</td>
-                </tr>
-                <tr>
-                  <td className={KEY}>description</td>
-                  <td className="td text-xs">{skill.description}</td>
-                  <td className={MEAN}>What the agent reads to decide when to load it</td>
-                </tr>
-                <tr>
-                  <td className={KEY}>invocation</td>
-                  <td className="td">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-40">Key</TableHead>
+                  <TableHead>Value</TableHead>
+                  <TableHead>Meaning</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow>
+                  <TableCell className={KEY}>name</TableCell>
+                  <TableCell className="mono">{skill.name}</TableCell>
+                  <TableCell className={MEAN}>Folder name and id</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>description</TableCell>
+                  <TableCell className="text-xs">{skill.description}</TableCell>
+                  <TableCell className={MEAN}>What the agent reads to decide when to load it</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>invocation</TableCell>
+                  <TableCell>
                     <ModeTag mode={skill.invocation} />
-                  </td>
-                  <td className={MEAN}>
+                  </TableCell>
+                  <TableCell className={MEAN}>
                     auto: agent picks it. manual: only when you call it
                     <Tip k="rulemode" />
-                  </td>
-                </tr>
-                <tr>
-                  <td className={KEY}>tags</td>
-                  <td className="td">
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>tags</TableCell>
+                  <TableCell>
                     <span className="inline-flex gap-1">{skill.tags.length ? skill.tags.map((t) => <Tag key={t}>{t}</Tag>) : '—'}</span>
-                  </td>
-                  <td className={MEAN}>Filters in the library</td>
-                </tr>
-                <tr>
-                  <td className={KEY}>owner</td>
-                  <td className="td">—</td>
-                  <td className={MEAN}>Who maintains it</td>
-                </tr>
-              </tbody>
-            </table>
+                  </TableCell>
+                  <TableCell className={MEAN}>Filters in the library</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className={KEY}>owner</TableCell>
+                  <TableCell>—</TableCell>
+                  <TableCell className={MEAN}>Who maintains it</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
           </section>
 
           <section className="card" aria-labelledby="h-md">
@@ -134,33 +135,33 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 {detail.files.length} files · {kb(detail.totalBytes)}
               </span>
             </div>
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">Path</th>
-                  <th className="th">Role</th>
-                  <th className="th text-right">Size</th>
-                  <th className="th">Loaded</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Path</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead className="text-right">Size</TableHead>
+                  <TableHead>Loaded</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {detail.files.map((f) => (
-                  <tr key={f.path} className="hover:bg-accent/50">
-                    <td className="td mono text-xs">
+                  <TableRow key={f.path} className="hover:bg-accent/50">
+                    <TableCell className="mono text-xs">
                       <span className="inline-flex items-center gap-1.5">
                         <Icon n={f.script ? 'term' : 'file'} className="text-muted-foreground" />
                         {f.path}
                       </span>
-                    </td>
-                    <td className="td text-xs text-muted-foreground">{f.role}</td>
-                    <td className="td text-right text-xs tabular-nums">{kb(f.bytes)}</td>
-                    <td className="td">
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{f.role}</TableCell>
+                    <TableCell className="text-right text-xs tabular-nums">{kb(f.bytes)}</TableCell>
+                    <TableCell>
                       <Tag>{f.always ? 'always with skill' : 'on demand'}</Tag>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </section>
         </div>
 

@@ -4,19 +4,24 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { FormSelect } from '@/components/acc/form-select';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
 import { Icon } from '@/components/acc/icon';
 import { SoonButton } from '@/components/acc/soon-button';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
 import { Tag } from '@acc/ui/components/tag';
-import { Confirm, CopyButton } from '@/components/acc/confirm';
+import { Confirm } from '@/components/acc/confirm';
+import { EmptyState } from '@/components/acc/empty-state';
 import { HintLine, L } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { useHash } from '@/components/shell';
 import { restoreWorkspace, syncWorkspace } from '@/lib/actions';
 import { M } from '@/lib/dict/monitor';
 import type { MonitorData, MRepo } from '@/lib/data/monitor';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
+import { Segmented } from '@/components/acc/segmented';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, deliveryLabel, modeLabel, useM } from './common';
 
 const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
@@ -48,32 +53,36 @@ export function WorkspacesView({ data }: { data: MonitorData }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="seg" role="tablist" id="tabs" aria-label="Workspaces views" onKeyDown={onKey}>
-            <button
-              type="button"
-              role="tab"
-              id="tab-repos"
-              aria-controls="p-repos"
-              aria-selected={tab === 'repos'}
-              tabIndex={tab === 'repos' ? 0 : -1}
-              onClick={() => go('repos', false)}
-            >
-              <L t={M['ws.tab.repos']!} /> <span className="text-muted-foreground tabular-nums">{data.repos.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="tab-drift"
-              aria-controls="p-drift"
-              aria-selected={tab === 'drift'}
-              tabIndex={tab === 'drift' ? 0 : -1}
-              onClick={() => go('drift', false)}
-            >
-              <L t={M['ws.drift']!} />{' '}
-              <StatusBadge kind="drift" className="ml-1 py-0">
-                {open.length}
-              </StatusBadge>
-            </button>
+          <div id="tabs" onKeyDown={onKey}>
+            <Segmented
+              role="tablist"
+              aria-label="Workspaces views"
+              value={tab}
+              onValueChange={(next) => go(next as 'repos' | 'drift', false)}
+              options={[
+                {
+                  value: 'repos',
+                  id: 'tab-repos',
+                  label: (
+                    <>
+                      <L t={M['ws.tab.repos']!} /> <span className="text-muted-foreground tabular-nums">{data.repos.length}</span>
+                    </>
+                  ),
+                },
+                {
+                  value: 'drift',
+                  id: 'tab-drift',
+                  label: (
+                    <>
+                      <L t={M['ws.drift']!} />{' '}
+                      <StatusBadge kind="drift" className="ml-1 py-0">
+                        {open.length}
+                      </StatusBadge>
+                    </>
+                  ),
+                },
+              ]}
+            />
           </div>
         </div>
       </div>
@@ -153,9 +162,9 @@ function ReposPanel({ data }: { data: MonitorData }) {
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5">
-        <label className="sr-only" htmlFor="q">
+        <Label className="sr-only" htmlFor="q">
           {m('ws.search')}
-        </label>
+        </Label>
         <Input
           id="q"
           type="search"
@@ -179,65 +188,68 @@ function ReposPanel({ data }: { data: MonitorData }) {
             </Button>
           ))}
         </div>
-        <label className="sr-only" htmlFor="fad">
+        <Label className="sr-only" htmlFor="fad">
           {m('ws.adapter')}
-        </label>
-        <select id="fad" className="fld" value={ad} onChange={(e) => setAd(e.target.value)}>
-          <option value="all">{m('ws.ad.all')}</option>
-          {ADAPTERS.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
+        </Label>
+        <FormSelect
+          id="fad"
+          value={ad}
+          onValueChange={setAd}
+          options={[{ value: 'all', label: m('ws.ad.all') }, ...ADAPTERS.map((a) => ({ value: a.id, label: a.name }))]}
+        />
         <span className="ml-auto"></span>
-        <label className="text-xs text-muted-foreground" htmlFor="sort">
+        <Label className="text-xs text-muted-foreground" htmlFor="sort">
           {m('ws.sort')}
-        </label>
-        <select id="sort" className="fld" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-          <option value="drift">{m('ws.sort.drift')}</option>
-          <option value="name">{m('ws.sort.name')}</option>
-          <option value="sync">{m('ws.sort.sync')}</option>
-        </select>
+        </Label>
+        <FormSelect
+          id="sort"
+          value={sort}
+          onValueChange={(v) => setSort(v as typeof sort)}
+          options={[
+            { value: 'drift', label: m('ws.sort.drift') },
+            { value: 'name', label: m('ws.sort.name') },
+            { value: 'sync', label: m('ws.sort.sync') },
+          ]}
+        />
       </div>
-      <div className={`overflow-x-auto ${list.length ? '' : 'hidden'}`}>
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <th className="th">{m('ws.c.status')}</th>
-              <th className="th">{m('ws.c.repo')}</th>
-              <th className="th">
+      <div className={list.length ? '' : 'hidden'}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{m('ws.c.status')}</TableHead>
+              <TableHead>{m('ws.c.repo')}</TableHead>
+              <TableHead>
                 <span>{m('ws.c.adapters')}</span>
                 <Tip k="adapters_count" />
-              </th>
-              <th className="th">
+              </TableHead>
+              <TableHead>
                 <span>{m('ws.c.content')}</span>
                 <Tip k="content" />
-              </th>
-              <th className="th">
+              </TableHead>
+              <TableHead>
                 Delivery
                 <Tip k="delivery" />
-              </th>
-              <th className="th">
+              </TableHead>
+              <TableHead>
                 <span>{m('ws.c.rules')}</span>
                 <Tip k="rulesver" />
-              </th>
-              <th className="th">
+              </TableHead>
+              <TableHead>
                 <span>{m('ws.c.last')}</span>
                 <Tip k="last_sync" /> · <span>{m('ws.c.machine')}</span>
                 <Tip k="machine" />
-              </th>
-              <th className="th">
+              </TableHead>
+              <TableHead>
                 <span className="sr-only">{m('ws.c.action')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {list.map((r) => {
               const mode = modeLabel(r.contentMode);
               const dl = deliveryLabel(r.delivery);
               return (
-                <tr
+                <TableRow
                   key={r.id}
                   className="cursor-pointer hover:bg-accent/50"
                   onClick={(e) => {
@@ -245,10 +257,10 @@ function ReposPanel({ data }: { data: MonitorData }) {
                     router.push(`/workspaces/${encodeURIComponent(r.id)}`);
                   }}
                 >
-                  <td className="td py-2">
+                  <TableCell className="py-2">
                     <StatusChip status={r.status} drift={r.drift} />
-                  </td>
-                  <td className="td py-2">
+                  </TableCell>
+                  <TableCell className="py-2">
                     <Link
                       href={`/workspaces/${encodeURIComponent(r.id)}`}
                       className="mono font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -258,22 +270,22 @@ function ReposPanel({ data }: { data: MonitorData }) {
                     <p className={`mono text-xs ${r.pathMissing ? 'text-error' : 'text-muted-foreground'}`}>
                       {r.pathMissing ? m('ws.nopath') : <R>{r.displayPath}</R>}
                     </p>
-                  </td>
-                  <td className="td py-2">
+                  </TableCell>
+                  <TableCell className="py-2">
                     <AdapterIcons r={r} />
-                  </td>
-                  <td className="td mono py-2">
+                  </TableCell>
+                  <TableCell className="mono py-2">
                     <Tip k={MODE_TIP[mode] ?? 'content'}>{mode}</Tip>
-                  </td>
-                  <td className="td py-2 text-xs">
+                  </TableCell>
+                  <TableCell className="py-2 text-xs">
                     <Tip k={`delivery_${dl === 'committed' ? 'committed' : 'local'}`}>{dl}</Tip>
-                  </td>
-                  <td className="td mono py-2">{r.rulesVersion ?? '—'}</td>
-                  <td className="td py-2 text-xs">
+                  </TableCell>
+                  <TableCell className="mono py-2">{r.rulesVersion ?? '—'}</TableCell>
+                  <TableCell className="py-2 text-xs">
                     <Ago iso={r.lastSyncAt} nowMs={data.nowMs} />
                     <p className="mono text-muted-foreground">{r.lastMachine ? <R kind="machine">{r.lastMachine}</R> : '—'}</p>
-                  </td>
-                  <td className="td py-2 text-right">
+                  </TableCell>
+                  <TableCell className="py-2 text-right">
                     {r.status === 'running' ? (
                       <Button type="button" variant="secondary" disabled aria-disabled="true">
                         <Icon n="loader" className="animate-spin" />
@@ -293,12 +305,12 @@ function ReposPanel({ data }: { data: MonitorData }) {
                         }
                       />
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       <div className={`px-4 py-12 text-center ${list.length ? 'hidden' : ''}`}>
         <Icon n="search" className="mx-auto size-8 text-muted-foreground" />
@@ -422,14 +434,15 @@ function DriftPanel({ data }: { data: MonitorData }) {
                 </p>
               ) : null}
             </div>
-            <div className="seg" role="tablist">
-              <button type="button" role="tab" aria-selected={view === 'unified'} onClick={() => setView('unified')}>
-                Unified
-              </button>
-              <button type="button" role="tab" aria-selected={view === 'split'} onClick={() => setView('split')}>
-                Split
-              </button>
-            </div>
+            <Segmented
+              role="tablist"
+              value={view}
+              onValueChange={(next) => setView(next as 'unified' | 'split')}
+              options={[
+                { value: 'unified', label: 'Unified' },
+                { value: 'split', label: 'Split' },
+              ]}
+            />
           </div>
           <div className="flex items-start gap-2 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
             <Icon n="lock" className="mt-0.5 text-primary" />
@@ -485,21 +498,14 @@ function DriftPanel({ data }: { data: MonitorData }) {
         </div>
       ) : null}
       {cur ? null : (
-        <div className="card grid place-items-center content-center gap-2 px-6 py-8 text-center">
-          <span className="grid size-11 place-items-center rounded-full bg-synced/15 text-synced">
-            <Icon n="check" className="size-6" />
-          </span>
-          <h3 className="text-[15px] font-semibold">
-            {data.repos.length === 1 ? 'No drift, the workspace is synced' : `No drift, all ${data.repos.length} workspaces synced`}
-          </h3>
-          <p className="max-w-sm text-[13px] text-muted-foreground">
-            Every generated file matches rules@{data.rulesVersion ?? '—'}. Nothing to diff or restore.
-          </p>
-          <div className="mt-1 flex items-center gap-2 rounded-md border bg-muted px-3 py-1.5">
-            <code className="mono text-xs">acc sync --all --dry-run</code>
-            <CopyButton text="acc sync --all --dry-run" />
-          </div>
-        </div>
+        <EmptyState
+          icon="check"
+          tone="bg-synced/15 text-synced"
+          title={data.repos.length === 1 ? 'No drift, the workspace is synced' : `No drift, all ${data.repos.length} workspaces synced`}
+          text={`Every generated file matches rules@${data.rulesVersion ?? '—'}. Nothing to diff or restore.`}
+          cli="acc sync --all --dry-run"
+          className="card grid place-items-center content-center gap-2 px-6 py-8 text-center"
+        />
       )}
     </div>
   );

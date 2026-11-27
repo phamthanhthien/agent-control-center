@@ -3,7 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@acc/ui/components/button';
-import { Confirm, CopyButton } from '@/components/acc/confirm';
+import { Confirm } from '@/components/acc/confirm';
+import { CopyButton } from '@/components/acc/copy-button';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
 import { applySwitchChanges, type ApplySwitchResult } from '@/lib/actions';

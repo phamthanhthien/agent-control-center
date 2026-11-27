@@ -7,6 +7,7 @@ import { Textarea } from '@acc/ui/components/textarea';
 import { Tag } from '@acc/ui/components/tag';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
+import { StatusSwitch } from '@/components/acc/status-switch';
 import { Ago } from '@/components/pages/monitor/common';
 import { scanGraphAction, setMemorySwitchAction, setProfileAction } from '@/lib/memory-actions';
 import type { RepoMemoryData } from '@/lib/memory';
@@ -66,17 +67,13 @@ function Switch({ workspace, field, on, label, hint }: { workspace: string; fiel
   const runner = useRunner();
   return (
     <div className="flex items-start gap-3">
-      <button
-        type="button"
-        className="sw mt-0.5"
-        role="switch"
-        aria-checked={on}
+      <StatusSwitch
+        className="mt-0.5"
+        checked={on}
         aria-label={label}
         disabled={runner.pending}
-        onClick={() => runner.run(() => setMemorySwitchAction(workspace, field, !on))}
-      >
-        <span />
-      </button>
+        onCheckedChange={(next) => runner.run(() => setMemorySwitchAction(workspace, field, next))}
+      />
       <div>
         <p className="text-[13px] font-medium">{label}</p>
         <p className="text-xs text-muted-foreground">{hint}</p>

@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Button } from '@acc/ui/components/button';
+import { FormSelect } from '@/components/acc/form-select';
+import { Segmented } from '@/components/acc/segmented';
+import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
@@ -14,40 +16,19 @@ const AGENTS = ['Cursor', 'Kiro', 'Claude Code', 'Codex'];
 const AGENT_ID: Record<string, string> = { Cursor: 'cursor', Kiro: 'kiro', 'Claude Code': 'claude-code', Codex: 'codex' };
 const MODES = ['ask', 'agent', 'plan'];
 
-function Seg({
-  label,
-  id,
-  items,
-  value,
-  onChange,
-  px,
-}: {
-  label: string;
-  id: string;
-  items: string[];
-  value: string;
-  onChange: (v: string) => void;
-  px?: boolean;
-}) {
+function Seg({ label, id, items, value, onChange }: { label: string; id: string; items: string[]; value: string; onChange: (v: string) => void }) {
   return (
     <div>
       <p className="lbl mb-1.5" id={id}>
         {label}
       </p>
-      <div className="seg flex" role="group" aria-labelledby={id}>
-        {items.map((item) => (
-          <Button
-            key={item}
-            type="button"
-            variant="secondary"
-            className={`flex-1 justify-center ${px ? 'px-2' : ''}`.trim()}
-            aria-pressed={value === item}
-            onClick={() => onChange(item)}
-          >
-            {item}
-          </Button>
-        ))}
-      </div>
+      <Segmented
+        value={value}
+        onValueChange={onChange}
+        options={items.map((item) => ({ value: item, label: item }))}
+        aria-labelledby={id}
+        className="flex w-full"
+      />
     </div>
   );
 }
@@ -86,7 +67,7 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
           <section className="card p-4" aria-label="Run configuration">
             <div className="grid gap-4 md:grid-cols-3">
               <div>
-                <label htmlFor="repo" className="lbl mb-1.5 block">
+                <Label htmlFor="repo" className="lbl mb-1.5 block">
                   Repo{' '}
                   <Link
                     href={repo ? `/workspaces/${encodeURIComponent(repo)}` : '/workspaces'}
@@ -94,16 +75,16 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                   >
                     open detail
                   </Link>
-                </label>
-                <select id="repo" className="inp w-full" value={repo} onChange={(e) => setRepo(e.target.value)}>
-                  {data.repos.map((id) => (
-                    <option key={id} value={id}>
-                      {redactText(id)}
-                    </option>
-                  ))}
-                </select>
+                </Label>
+                <FormSelect
+                  id="repo"
+                  value={repo}
+                  triggerClassName="w-full"
+                  onValueChange={setRepo}
+                  options={data.repos.map((id) => ({ value: id, label: redactText(id) }))}
+                />
               </div>
-              <Seg label="Agent" id="l-agent" items={AGENTS} value={agent} onChange={setAgent} px />
+              <Seg label="Agent" id="l-agent" items={AGENTS} value={agent} onChange={setAgent} />
               <Seg label="Mode" id="l-mode" items={MODES} value={mode} onChange={setMode} />
             </div>
             <div className="mt-4">
@@ -125,32 +106,27 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                 Prompt
               </h2>
               <div className="flex items-center gap-2">
-                <label htmlFor="sp" className="text-xs text-muted-foreground">
+                <Label htmlFor="sp" className="text-xs text-muted-foreground">
                   Saved prompts <span className="mono">registry/prompts/</span>
-                </label>
-                <select
+                </Label>
+                <FormSelect
                   id="sp"
-                  className="inp"
                   value={saved}
-                  onChange={(e) => {
-                    setSaved(e.target.value);
-                    const found = data.prompts.find((item) => item.id === e.target.value);
+                  allowEmpty
+                  emptyLabel="Choose…"
+                  onValueChange={(next) => {
+                    setSaved(next);
+                    const found = data.prompts.find((item) => item.id === next);
                     if (found) setPrompt(found.body);
                   }}
-                >
-                  <option value="">Choose…</option>
-                  {data.prompts.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.id}
-                    </option>
-                  ))}
-                </select>
+                  options={data.prompts.map((item) => ({ value: item.id, label: item.id }))}
+                />
               </div>
             </div>
             <div className="space-y-3 p-4">
-              <label htmlFor="prompt" className="sr-only">
+              <Label htmlFor="prompt" className="sr-only">
                 Prompt text
-              </label>
+              </Label>
               <Textarea id="prompt" rows={5} value={prompt} onChange={(e) => setPrompt(e.target.value)} className="mono p-3 text-[12.5px]" />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">

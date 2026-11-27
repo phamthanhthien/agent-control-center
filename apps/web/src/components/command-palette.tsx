@@ -1,8 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut, CommandTextInput } from '@acc/ui/components/command';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { Icon } from '@/components/acc/icon';
 import { useT } from '@/components/acc/i18n';
@@ -11,7 +12,9 @@ import type { SearchEntry } from '@/lib/dashboard';
 
 export type { SearchEntry };
 
-/** Rows of the palette list (shell.js paletteMarkup). Shared with the static frame on /search. */
+const GROUPS: SearchEntry['group'][] = ['k_page', 'k_rule', 'k_skill', 'k_prompt', 'k_agent', 'k_ws', 'k_session'];
+
+/** Rows of the palette list. Shared with the static frame on /search (keep non-cmdk markup there). */
 export function PaletteList({ entries, query, sel, onPick }: { entries: SearchEntry[]; query: string; sel: number; onPick?: (href: string) => void }) {
   const t = useT();
   const rows = filterEntries(entries, query, t);
@@ -54,21 +57,25 @@ function filterEntries(entries: SearchEntry[], query: string, t: (k: string) => 
   return entries.filter((r) => !q || (r.group === 'k_page' ? t(r.label) : r.label).toLowerCase().includes(q));
 }
 
+function entryLabel(entry: SearchEntry, t: (k: string) => string) {
+  return entry.group === 'k_page' ? t(entry.label) : entry.label;
+}
+
 export function CommandPalette({ entries }: { entries: SearchEntry[] }) {
   const t = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [sel, setSel] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-  const rows = useMemo(() => filterEntries(entries, query, t), [entries, query, t]);
+  const byGroup = useMemo(() => {
+    const map = new Map<SearchEntry['group'], SearchEntry[]>();
+    for (const group of GROUPS) map.set(group, []);
+    for (const entry of entries) map.get(entry.group)?.push(entry);
+    return map;
+  }, [entries]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        setQuery('');
-        setSel(0);
         setOpen(true);
       }
     };
@@ -87,11 +94,7 @@ export function CommandPalette({ entries }: { entries: SearchEntry[] }) {
         type="button"
         id="acc-pal-open"
         variant="secondary"
-        onClick={() => {
-          setQuery('');
-          setSel(0);
-          setOpen(true);
-        }}
+        onClick={() => setOpen(true)}
         className="mx-auto w-full max-w-sm min-w-0 justify-start font-normal text-muted-foreground"
       >
         <Icon n="search" />
@@ -101,42 +104,48 @@ export function CommandPalette({ entries }: { entries: SearchEntry[] }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
-          initialFocus={input}
           className="top-[12vh] w-[min(36rem,92vw)] max-w-none translate-y-0 gap-0 overflow-hidden rounded-xl border bg-popover p-0 text-popover-foreground shadow-lg ring-0 sm:max-w-none"
         >
           <DialogTitle className="sr-only">{t('search')}</DialogTitle>
-          <div className="flex items-center gap-2 border-b px-3">
-            <Icon n="search" className="text-muted-foreground" />
-            <input
-              ref={input}
-              id="acc-pal-q"
-              className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-              placeholder={t('pal_ph')}
-              value={query}
-              aria-label={t('search')}
-              autoComplete="off"
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setSel(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  setSel((s) => Math.min(s + 1, rows.length - 1));
-                } else if (e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  setSel((s) => Math.max(s - 1, 0));
-                } else if (e.key === 'Enter' && rows[sel]) {
-                  go(rows[sel].href);
-                }
-              }}
-            />
-            <span className="kbd">Esc</span>
-          </div>
-          <div id="acc-pal-list" role="listbox" className="max-h-80 overflow-auto pb-2">
-            <PaletteList entries={entries} query={query} sel={sel} onPick={go} />
-          </div>
-          <div className="border-t bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">{t('pal_hint')}</div>
+          <Command className="rounded-none bg-transparent p-0" loop>
+            <div className="flex items-center gap-2 border-b px-3">
+              <Icon n="search" className="text-muted-foreground" />
+              <CommandTextInput id="acc-pal-q" placeholder={t('pal_ph')} aria-label={t('search')} autoComplete="off" />
+              <span className="kbd">Esc</span>
+            </div>
+            <CommandList id="acc-pal-list" className="max-h-80 pb-2">
+              <CommandEmpty className="px-3 py-6 text-[13px] text-muted-foreground">{t('pal_empty')}</CommandEmpty>
+              {GROUPS.map((group) => {
+                const rows = byGroup.get(group) ?? [];
+                if (!rows.length) return null;
+                return (
+                  <CommandGroup
+                    key={group}
+                    heading={t(group)}
+                    className="**:[[cmdk-group-heading]]:lbl p-0 **:[[cmdk-group-heading]]:px-3 **:[[cmdk-group-heading]]:pt-3 **:[[cmdk-group-heading]]:pb-1"
+                  >
+                    {rows.map((r) => (
+                      <CommandItem
+                        key={r.href + r.label}
+                        value={`${entryLabel(r, t)} ${r.meta} ${r.href}`}
+                        onSelect={() => go(r.href)}
+                        className="gap-2 rounded-none px-3 py-1.5 text-[13px] data-selected:bg-accent"
+                      >
+                        <Icon n={r.icon} className="text-muted-foreground" />
+                        <span className={`${r.group === 'k_page' ? '' : 'mono'} flex-1 truncate`}>
+                          {r.group === 'k_page' ? t(r.label) : r.group === 'k_ws' ? <R kind="repo">{r.label}</R> : r.label}
+                        </span>
+                        <CommandShortcut className="tracking-normal text-muted-foreground">
+                          <R>{r.meta}</R>
+                        </CommandShortcut>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                );
+              })}
+            </CommandList>
+            <div className="border-t bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">{t('pal_hint')}</div>
+          </Command>
         </DialogContent>
       </Dialog>
     </>

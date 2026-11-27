@@ -2,14 +2,17 @@
 
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Checkbox } from '@acc/ui/components/checkbox';
 import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
+import { FormSelect } from '@/components/acc/form-select';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { commitImportAction, previewImportAction, type ImportPreview } from '@/lib/memory-actions';
 import { useLocale } from '@/lib/prefs';
-import { MemoryText, RunnerMessage, useRunner } from './memory-parts';
+import { MEMORY_TYPES, MemoryText, RunnerMessage, useRunner, type MemoryType } from './memory-parts';
 
 /* Import and export (docs/spec-memory.md §8.3, §8.4). Import always shows a preview first; nothing is written until Import. */
 
@@ -48,7 +51,6 @@ const T = {
   withArchived: { en: 'Include archived', vi: 'Gồm cả lưu trữ' },
 } satisfies Record<string, Pair>;
 
-const TYPES = ['decision', 'fix', 'convention', 'lesson', 'fact'] as const;
 const ACTION_MARK: Record<string, string> = { create: '+', merge: '=', skip: '–' };
 
 export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRepo?: string }) {
@@ -69,7 +71,7 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
     fileName,
     format: format || undefined,
     scope,
-    type: (type || undefined) as (typeof TYPES)[number] | undefined,
+    type: (type || undefined) as MemoryType | undefined,
     workspace: workspace || undefined,
   });
   const ready = format === 'repo' ? Boolean(workspace) : content.trim().length > 0;
@@ -86,59 +88,66 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
     <div className="card space-y-3 p-4" role="region" aria-label={t('import')}>
       <p className="text-[13px] text-muted-foreground">{t('importHint')}</p>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="space-y-1 text-xs">
+        <Label className="space-y-1 text-xs">
           <span className="block text-muted-foreground">{t('file')}</span>
           <Input type="file" accept=".md,.markdown,.txt,.json" className="h-auto py-1" onChange={(e) => void onFile(e.target.files?.[0])} />
-        </label>
-        <label className="space-y-1 text-xs">
+        </Label>
+        <Label className="space-y-1 text-xs">
           <span className="block text-muted-foreground">{t('format')}</span>
-          <select
-            className="inp"
+          <FormSelect
             value={format}
-            onChange={(e) => {
-              setFormat(e.target.value as typeof format);
+            onValueChange={(v) => {
+              setFormat(v as typeof format);
               setPreview(null);
             }}
-          >
-            <option value="">{t('auto')}</option>
-            <option value="markdown">Markdown</option>
-            <option value="acc-json">ACC JSON</option>
-            <option value="agentmemory">agentmemory</option>
-            <option value="repo">{t('repoFiles')}</option>
-          </select>
-        </label>
-        <label className="space-y-1 text-xs">
+            allowEmpty
+            emptyLabel={t('auto')}
+            aria-label={t('format')}
+            options={[
+              { value: 'markdown', label: 'Markdown' },
+              { value: 'acc-json', label: 'ACC JSON' },
+              { value: 'agentmemory', label: 'agentmemory' },
+              { value: 'repo', label: t('repoFiles') },
+            ]}
+          />
+        </Label>
+        <Label className="space-y-1 text-xs">
           <span className="block text-muted-foreground">{t('scope')}</span>
-          <select className="inp" value={scope} onChange={(e) => setScope(e.target.value as 'global' | 'repo')}>
-            <option value="global">{t('global')}</option>
-            <option value="repo">{t('repo')}</option>
-          </select>
-        </label>
-        <label className="space-y-1 text-xs">
+          <FormSelect
+            value={scope}
+            onValueChange={(v) => setScope(v as 'global' | 'repo')}
+            aria-label={t('scope')}
+            options={[
+              { value: 'global', label: t('global') },
+              { value: 'repo', label: t('repo') },
+            ]}
+          />
+        </Label>
+        <Label className="space-y-1 text-xs">
           <span className="block text-muted-foreground">{t('fromRepo')}</span>
-          <select className="inp" value={workspace} onChange={(e) => setWorkspace(e.target.value)}>
-            <option value="">{t('none')}</option>
-            {repos.map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1 text-xs">
+          <FormSelect
+            value={workspace}
+            onValueChange={setWorkspace}
+            allowEmpty
+            emptyLabel={t('none')}
+            aria-label={t('fromRepo')}
+            options={repos.map((id) => ({ value: id, label: id }))}
+          />
+        </Label>
+        <Label className="space-y-1 text-xs">
           <span className="block text-muted-foreground">{t('type')}</span>
-          <select className="inp" value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">{t('auto')}</option>
-            {TYPES.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </label>
+          <FormSelect
+            value={type}
+            onValueChange={setType}
+            allowEmpty
+            emptyLabel={t('auto')}
+            aria-label={t('type')}
+            options={MEMORY_TYPES.map((item) => ({ value: item, label: item }))}
+          />
+        </Label>
       </div>
       {format !== 'repo' ? (
-        <label className="block space-y-1 text-xs">
+        <Label className="block space-y-1 text-xs">
           <span className="block text-muted-foreground">{t('paste')}</span>
           <Textarea
             className="mono h-28"
@@ -150,7 +159,7 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
             }}
             spellCheck={false}
           />
-        </label>
+        </Label>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -243,21 +252,22 @@ export function ExportPanel({ repos }: { repos: string[] }) {
     <div className="card space-y-3 p-4" role="region" aria-label={t('export')}>
       <p className="text-[13px] text-muted-foreground">{t('exportHint')}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="sr-only" htmlFor="export-repo">
+        <Label className="sr-only" htmlFor="export-repo">
           {t('fromRepo')}
-        </label>
-        <select id="export-repo" className="inp" value={repo} onChange={(e) => setRepo(e.target.value)}>
-          <option value="">{t('allRepos')}</option>
-          {repos.map((id) => (
-            <option key={id} value={id}>
-              {id}
-            </option>
-          ))}
-        </select>
-        <label className="inline-flex items-center gap-2 text-[13px]">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+        </Label>
+        <FormSelect
+          id="export-repo"
+          value={repo}
+          onValueChange={setRepo}
+          allowEmpty
+          emptyLabel={t('allRepos')}
+          aria-label={t('fromRepo')}
+          options={repos.map((id) => ({ value: id, label: id }))}
+        />
+        <Label className="inline-flex items-center gap-2 text-[13px]">
+          <Checkbox checked={all} onCheckedChange={(checked) => setAll(checked === true)} />
           {t('withArchived')}
-        </label>
+        </Label>
         <Button render={<a href={query('json')} download />} nativeButton={false} variant="secondary">
           <Icon n="download" />
           JSON

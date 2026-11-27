@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Label } from '@acc/ui/components/label';
 import { Tag } from '@acc/ui/components/tag';
+import { FormSelect } from '@/components/acc/form-select';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
@@ -12,6 +14,10 @@ import type { ActionResult } from '@/lib/actions';
 import { memoryBulkAction, type BulkOp } from '@/lib/memory-actions';
 import { useLocale, usePrefs } from '@/lib/prefs';
 import type { MemoryRow } from '@acc/db';
+
+/** Shared memory type list (Add/Edit/Import). */
+export const MEMORY_TYPES = ['decision', 'fix', 'convention', 'lesson', 'fact'] as const;
+export type MemoryType = (typeof MEMORY_TYPES)[number];
 
 /* Shared pieces of the Memory pages and the repo Memory tab (docs/spec-memory.md §8). Copy lives here as en/vi pairs. */
 
@@ -255,5 +261,77 @@ export function MemoryLink({ id, children }: { id: string; children: React.React
     <Link className="hover:underline" href={`/memory/${encodeURIComponent(id)}`}>
       {children}
     </Link>
+  );
+}
+
+/**
+ * Shared type / scope / workspace controls for Add and Edit memory forms (audit B8).
+ * Callers keep text, reason, pending, and submit chrome outside.
+ */
+export function MemoryFields({
+  type,
+  onTypeChange,
+  scope,
+  onScopeChange,
+  workspace,
+  onWorkspaceChange,
+  repos,
+  scopeGlobalLabel,
+  scopeRepoLabel,
+  typeLabels,
+  repoRequired = false,
+  trailing,
+}: {
+  type: string;
+  onTypeChange: (value: string) => void;
+  scope: 'global' | 'repo' | string;
+  onScopeChange: (value: 'global' | 'repo') => void;
+  workspace: string;
+  onWorkspaceChange: (value: string) => void;
+  repos: string[];
+  scopeGlobalLabel: string;
+  scopeRepoLabel: string;
+  typeLabels?: (type: MemoryType) => string;
+  repoRequired?: boolean;
+  trailing?: ReactNode;
+}) {
+  const m = useMT();
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Label className="text-xs">
+        <span className="sr-only">{m('type')}</span>
+        <FormSelect
+          value={type}
+          onValueChange={onTypeChange}
+          aria-label={m('type')}
+          options={MEMORY_TYPES.map((x) => ({ value: x, label: typeLabels ? typeLabels(x) : m(`type.${x}` as MKey) }))}
+        />
+      </Label>
+      <Label className="text-xs">
+        <span className="sr-only">{m('where')}</span>
+        <FormSelect
+          value={scope}
+          onValueChange={(next) => onScopeChange(next as 'global' | 'repo')}
+          aria-label={m('where')}
+          options={[
+            { value: 'global', label: scopeGlobalLabel },
+            { value: 'repo', label: scopeRepoLabel },
+          ]}
+        />
+      </Label>
+      <Label className="text-xs">
+        <span className="sr-only">Repo</span>
+        <FormSelect
+          value={workspace}
+          onValueChange={onWorkspaceChange}
+          aria-label="Repo"
+          allowEmpty
+          emptyLabel="—"
+          options={repos.map((id) => ({ value: id, label: id }))}
+        />
+        {repoRequired ? <span className="sr-only">required when scope is repo</span> : null}
+      </Label>
+      {trailing}
+    </div>
   );
 }

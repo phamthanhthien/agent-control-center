@@ -7,8 +7,12 @@ import { CONFIRM as BASE_CONFIRM, type ConfirmKey as BaseConfirmKey } from '@/li
 import { V } from '@/lib/dict/v4';
 import type { ActionResult } from '@/lib/actions';
 import { useLocale } from '@/lib/prefs';
+import { CopyButton } from './copy-button';
 import { useT } from './i18n';
 import { Icon } from './icon';
+
+/** Prefer `@/components/acc/copy-button`; re-export kept for existing imports. */
+export { CopyButton };
 
 export type ConfirmKey = BaseConfirmKey | 'applySwitches' | 'applySwitch';
 type ConfirmEntry = { en: readonly string[]; vi: readonly string[]; cli: string; danger?: boolean };
@@ -120,28 +124,6 @@ export function ConfirmBody({
         </Button>
       </div>
     </div>
-  );
-}
-
-export function CopyButton({ text, className }: { text: string; className?: string }) {
-  const t = useT();
-  const [done, setDone] = useState(false);
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      className={className}
-      aria-label={t('copy')}
-      onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
-          setDone(true);
-          setTimeout(() => setDone(false), 1200);
-        });
-      }}
-    >
-      <Icon n={done ? 'tick' : 'copy'} />
-    </Button>
   );
 }
 

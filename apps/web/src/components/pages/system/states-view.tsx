@@ -3,9 +3,12 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
-import { CopyButton, Confirm, ConfirmBody } from '@/components/acc/confirm';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
+import { Confirm, ConfirmBody } from '@/components/acc/confirm';
+import { EmptyState } from '@/components/acc/empty-state';
 import { HintLine } from '@/components/acc/i18n';
-import { Icon, type IconName } from '@/components/acc/icon';
+import { Icon } from '@/components/acc/icon';
+import { Skel } from '@/components/page-fallback';
 import { R } from '@/components/acc/redact';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
@@ -14,25 +17,6 @@ import { SYSTEM_DICT } from '@/lib/dict/system';
 const neutral = 'bg-muted text-muted-foreground';
 const ok = 'bg-synced/15 text-synced';
 const bad = 'bg-error/15 text-error';
-
-function E({ icon, tone, title, text, cli, action }: { icon: IconName; tone: string; title: string; text: ReactNode; cli?: string; action?: ReactNode }) {
-  return (
-    <div className="card grid place-items-center gap-2 px-6 py-8 text-center">
-      <span className={`grid size-11 place-items-center rounded-full ${tone}`}>
-        <Icon n={icon} className="size-6" />
-      </span>
-      <h3 className="text-[15px] font-semibold">{title}</h3>
-      <p className="max-w-sm text-[13px] text-muted-foreground">{text}</p>
-      {cli ? (
-        <div className="mt-1 flex items-center gap-2 rounded-md border bg-muted px-3 py-1.5">
-          <code className="mono text-xs">{cli}</code>
-          <CopyButton text={cli} />
-        </div>
-      ) : null}
-      {action ? <div className="mt-1 flex gap-2">{action}</div> : null}
-    </div>
-  );
-}
 
 const M = ({ children }: { children: ReactNode }) => <span className="mono">{children}</span>;
 
@@ -52,7 +36,7 @@ export function StatesView() {
           Empty states
         </h2>
         <div className="grid gap-4 md:grid-cols-2" id="empty">
-          <E
+          <EmptyState
             icon="folder"
             tone={neutral}
             title="No workspaces yet"
@@ -64,7 +48,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="check"
             tone={ok}
             title="No drift, all 5 workspaces synced"
@@ -77,7 +61,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="activity"
             tone={neutral}
             title="No events yet"
@@ -89,7 +73,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="server"
             tone={neutral}
             title="MCP server is not running"
@@ -113,7 +97,7 @@ export function StatesView() {
           Error states
         </h2>
         <div className="grid gap-4 md:grid-cols-2" id="err">
-          <E
+          <EmptyState
             icon="db"
             tone={bad}
             title="Database is locked"
@@ -131,7 +115,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="folder"
             tone={bad}
             title="Registry not found"
@@ -147,7 +131,7 @@ export function StatesView() {
               </Button>
             }
           />
-          <E
+          <EmptyState
             icon="alert"
             tone={bad}
             title="Adapter failed to render"
@@ -169,7 +153,7 @@ export function StatesView() {
               </>
             }
           />
-          <E
+          <EmptyState
             icon="plug"
             tone={bad}
             title="MCP disconnected"
@@ -202,39 +186,39 @@ export function StatesView() {
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="card overflow-hidden">
             <div className="relative h-0.5 overflow-hidden bg-muted">
-              <i className="skel absolute inset-y-0 left-0 w-1/3" style={{ background: 'var(--primary)', borderRadius: 0 }} />
+              <i className="absolute inset-y-0 left-0 w-1/3 animate-pulse rounded-none bg-primary" />
             </div>
             <div className="border-b px-4 py-3">
-              <div className="skel h-4 w-40" />
+              <Skel className="h-4 w-40" />
             </div>
-            <table className="w-full border-collapse" aria-busy="true" aria-label="Loading workspaces">
-              <thead>
-                <tr>
-                  <th className="th w-28">Status</th>
-                  <th className="th">Workspace</th>
-                  <th className="th w-20">Rules</th>
-                  <th className="th w-28">Last sync</th>
-                </tr>
-              </thead>
-              <tbody id="skrows">
+            <Table aria-busy="true" aria-label="Loading workspaces">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-28">Status</TableHead>
+                  <TableHead>Workspace</TableHead>
+                  <TableHead className="w-20">Rules</TableHead>
+                  <TableHead className="w-28">Last sync</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody id="skrows">
                 {Array.from({ length: 5 }, (_, i) => (
-                  <tr key={i}>
-                    <td className="td">
-                      <div className="skel h-5 w-20" style={{ borderRadius: 9999 }} />
-                    </td>
-                    <td className="td">
-                      <div className="skel h-4" style={{ width: `${60 + ((i * 37) % 35)}%` }} />
-                    </td>
-                    <td className="td">
-                      <div className="skel h-4 w-10" />
-                    </td>
-                    <td className="td">
-                      <div className="skel h-4 w-16" />
-                    </td>
-                  </tr>
+                  <TableRow key={i}>
+                    <TableCell>
+                      <Skel className="h-5 w-20" style={{ borderRadius: 9999 }} />
+                    </TableCell>
+                    <TableCell>
+                      <Skel className="h-4" style={{ width: `${60 + ((i * 37) % 35)}%` }} />
+                    </TableCell>
+                    <TableCell>
+                      <Skel className="h-4 w-10" />
+                    </TableCell>
+                    <TableCell>
+                      <Skel className="h-4 w-16" />
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
               Table skeleton: rows match final column widths. A 2 px top bar shows background refetch while old data stays visible.
             </p>
@@ -243,9 +227,9 @@ export function StatesView() {
             <div className="grid grid-cols-2 gap-4">
               {[0, 1].map((i) => (
                 <div key={i} className="card space-y-2 p-4">
-                  <div className="skel h-3 w-24" />
-                  <div className="skel h-7 w-16" />
-                  <div className="skel h-3 w-32" />
+                  <Skel className="h-3 w-24" />
+                  <Skel className="h-7 w-16" />
+                  <Skel className="h-3 w-32" />
                 </div>
               ))}
             </div>
@@ -301,7 +285,7 @@ export function StatesView() {
                 <Icon n="info" />
               </span>
             </div>
-            <div className="acc-tip acc-tip-demo" role="presentation">
+            <div className="max-w-xs rounded-md border bg-popover px-3 py-2 text-[12px] text-popover-foreground shadow-md" role="presentation">
               <b>Delivery</b>: how generated files live in the repo. <b>local</b>: kept out of git through <code>.git/info/exclude</code>. <b>committed</b>:
               generated files are committed.
             </div>
@@ -314,7 +298,7 @@ export function StatesView() {
                 <Icon n="info" />
               </span>
             </div>
-            <div className="acc-tip acc-tip-demo" role="presentation">
+            <div className="max-w-xs rounded-md border bg-popover px-3 py-2 text-[12px] text-popover-foreground shadow-md" role="presentation">
               <b>Content mode</b>: how many rules are written as files. <b>full</b>, <b>hybrid</b> or <b>mcp-only</b>.
             </div>
           </div>

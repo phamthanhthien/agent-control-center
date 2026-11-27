@@ -4,11 +4,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Confirm } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
 import { installSpeckit, type ActionResult } from '@/lib/actions';
+import { Progress } from '@acc/ui/components/progress';
 import type { SpeckitData } from '@/lib/data/integrations';
 
 export function SpeckitView({ data }: { data: SpeckitData }) {
@@ -109,70 +111,68 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
             </h2>
             <span className="text-xs text-muted-foreground">Key = adapter&apos;s Spec Kit key</span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">Workspace</th>
-                  <th className="th">Integrations</th>
-                  <th className="th">Preset</th>
-                  <th className="th">Files</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.workspaces.map((ws) => (
-                  <tr key={ws.id} className={`${ws.pathMissing ? 'opacity-80' : ''} hover:bg-accent/50`}>
-                    <td className="td mono">
-                      <R>{ws.id}</R>
-                    </td>
-                    {ws.installed ? (
-                      <>
-                        <td className="td">
-                          <span className="flex gap-1">
-                            {ws.integrations.length === 0 ? <span className="text-xs text-muted-foreground">—</span> : null}
-                            {ws.integrations.map((key) => (
-                              <Tag key={key} className="mono">
-                                {key}
-                              </Tag>
-                            ))}
-                          </span>
-                        </td>
-                        <td className="td mono text-xs">{ws.preset ?? '—'}</td>
-                        <td className="td">
-                          <StatusBadge kind="disabled" title="Written by Spec Kit, not by ACC">
-                            <Icon n="minus" />
-                            Spec Kit owns
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Workspace</TableHead>
+                <TableHead>Integrations</TableHead>
+                <TableHead>Preset</TableHead>
+                <TableHead>Files</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.workspaces.map((ws) => (
+                <TableRow key={ws.id} className={`${ws.pathMissing ? 'opacity-80' : ''} hover:bg-accent/50`}>
+                  <TableCell className="mono">
+                    <R>{ws.id}</R>
+                  </TableCell>
+                  {ws.installed ? (
+                    <>
+                      <TableCell>
+                        <span className="flex gap-1">
+                          {ws.integrations.length === 0 ? <span className="text-xs text-muted-foreground">—</span> : null}
+                          {ws.integrations.map((key) => (
+                            <Tag key={key} className="mono">
+                              {key}
+                            </Tag>
+                          ))}
+                        </span>
+                      </TableCell>
+                      <TableCell className="mono text-xs">{ws.preset ?? '—'}</TableCell>
+                      <TableCell>
+                        <StatusBadge kind="disabled" title="Written by Spec Kit, not by ACC">
+                          <Icon n="minus" />
+                          Spec Kit owns
+                        </StatusBadge>
+                      </TableCell>
+                    </>
+                  ) : (
+                    <>
+                      <TableCell className="text-xs text-muted-foreground">—</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">not installed</TableCell>
+                      <TableCell>
+                        {ws.pathMissing ? (
+                          <StatusBadge kind="error">
+                            <Icon n="x" />
+                            Path missing
                           </StatusBadge>
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="td text-xs text-muted-foreground">—</td>
-                        <td className="td text-xs text-muted-foreground">not installed</td>
-                        <td className="td">
-                          {ws.pathMissing ? (
-                            <StatusBadge kind="error">
-                              <Icon n="x" />
-                              Path missing
-                            </StatusBadge>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </td>
-                      </>
-                    )}
-                  </tr>
-                ))}
-                {total === 0 ? (
-                  <tr>
-                    <td className="td text-muted-foreground" colSpan={4}>
-                      No repositories yet. Run acc sync in a repo.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    </>
+                  )}
+                </TableRow>
+              ))}
+              {total === 0 ? (
+                <TableRow>
+                  <TableCell className="text-muted-foreground" colSpan={4}>
+                    No repositories yet. Run acc sync in a repo.
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
           <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
             Spec Kit files such as <span className="mono">.specify/</span> are shown as foreign: ACC never rewrites them and does not count them as drift.
           </p>
@@ -185,54 +185,52 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
             </h2>
             <span className="mono text-xs text-muted-foreground">.specify/memory/constitution.md</span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">Workspace</th>
-                  <th className="th">Version</th>
-                  <th className="th">Last amended</th>
-                  <th className="th">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.constitutions.map((c) => (
-                  <tr key={c.id} className="hover:bg-accent/50">
-                    <td className="td mono">
-                      <R>{c.id}</R>
-                    </td>
-                    <td className={`td mono ${c.version ? '' : 'text-muted-foreground'}`.trim()}>{c.version ?? '—'}</td>
-                    <td className="td text-muted-foreground">{c.amended ?? '—'}</td>
-                    <td className="td">
-                      {c.status === 'present' ? (
-                        <StatusBadge kind="synced">
-                          <Icon n="check" />
-                          Present
-                        </StatusBadge>
-                      ) : c.status === 'behind' ? (
-                        <StatusBadge kind="drift">
-                          <Icon n="alert" />
-                          Behind {c.latest}
-                        </StatusBadge>
-                      ) : (
-                        <StatusBadge kind="disabled">
-                          <Icon n="minus" />
-                          None
-                        </StatusBadge>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {total === 0 ? (
-                  <tr>
-                    <td className="td text-muted-foreground" colSpan={4}>
-                      No repositories yet. Run acc sync in a repo.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Workspace</TableHead>
+                <TableHead>Version</TableHead>
+                <TableHead>Last amended</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.constitutions.map((c) => (
+                <TableRow key={c.id} className="hover:bg-accent/50">
+                  <TableCell className="mono">
+                    <R>{c.id}</R>
+                  </TableCell>
+                  <TableCell className={`mono ${c.version ? '' : 'text-muted-foreground'}`.trim()}>{c.version ?? '—'}</TableCell>
+                  <TableCell className="text-muted-foreground">{c.amended ?? '—'}</TableCell>
+                  <TableCell>
+                    {c.status === 'present' ? (
+                      <StatusBadge kind="synced">
+                        <Icon n="check" />
+                        Present
+                      </StatusBadge>
+                    ) : c.status === 'behind' ? (
+                      <StatusBadge kind="drift">
+                        <Icon n="alert" />
+                        Behind {c.latest}
+                      </StatusBadge>
+                    ) : (
+                      <StatusBadge kind="disabled">
+                        <Icon n="minus" />
+                        None
+                      </StatusBadge>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+              {total === 0 ? (
+                <TableRow>
+                  <TableCell className="text-muted-foreground" colSpan={4}>
+                    No repositories yet. Run acc sync in a repo.
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
           <div className="flex items-center gap-2 border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
             Run <span className="mono rounded-sm border bg-muted px-1.5 py-0.5 text-foreground">/speckit.constitution</span> in the agent to create or amend.
             ACC only reads it.
@@ -261,60 +259,56 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
             <span className="hidden md:inline">Phases: specify · clarify · plan · tasks · implement · review</span>
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="th">Workspace</th>
-                <th className="th">Spec</th>
-                <th className="th">Phases</th>
-                <th className="th w-56">Tasks</th>
-                <th className="th">Agent</th>
-                <th className="th">Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.specs.map((spec) => (
-                <tr key={`${spec.workspace}/${spec.name}`} className="hover:bg-accent/50">
-                  <td className="td mono">
-                    <R>{spec.workspace}</R>
-                  </td>
-                  <td className="td">
-                    <Link href={`/workspaces/${encodeURIComponent(spec.workspace)}?tab=speckit`} className="mono text-xs text-primary hover:underline">
-                      specs/{spec.name}
-                    </Link>
-                  </td>
-                  <td className="td">
-                    <span className="flex gap-1.5">
-                      {spec.phases.map((phase, index) => (
-                        <i key={index} className={`ph ${phase}`.trim()} />
-                      ))}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Workspace</TableHead>
+              <TableHead>Spec</TableHead>
+              <TableHead>Phases</TableHead>
+              <TableHead className="w-56">Tasks</TableHead>
+              <TableHead>Agent</TableHead>
+              <TableHead>Updated</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.specs.map((spec) => (
+              <TableRow key={`${spec.workspace}/${spec.name}`} className="hover:bg-accent/50">
+                <TableCell className="mono">
+                  <R>{spec.workspace}</R>
+                </TableCell>
+                <TableCell>
+                  <Link href={`/workspaces/${encodeURIComponent(spec.workspace)}?tab=speckit`} className="mono text-xs text-primary hover:underline">
+                    specs/{spec.name}
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  <span className="flex gap-1.5">
+                    {spec.phases.map((phase, index) => (
+                      <i key={index} className={`ph ${phase}`.trim()} />
+                    ))}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <Progress value={spec.total ? Math.round((spec.done / spec.total) * 100) : 0} className="w-32 gap-0" />
+                    <span className="mono text-xs tabular-nums">
+                      {spec.done} / {spec.total || '—'}
                     </span>
-                  </td>
-                  <td className="td">
-                    <div className="flex items-center gap-2">
-                      <div className="bar w-32">
-                        <i style={{ width: `${spec.total ? Math.round((spec.done / spec.total) * 100) : 0}%` }} />
-                      </div>
-                      <span className="mono text-xs tabular-nums">
-                        {spec.done} / {spec.total || '—'}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="td text-xs text-muted-foreground">—</td>
-                  <td className="td text-muted-foreground">{spec.updated}</td>
-                </tr>
-              ))}
-              {data.specs.length === 0 ? (
-                <tr>
-                  <td className="td text-muted-foreground" colSpan={6}>
-                    No specs/* folders found in the registered workspaces.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">—</TableCell>
+                <TableCell className="text-muted-foreground">{spec.updated}</TableCell>
+              </TableRow>
+            ))}
+            {data.specs.length === 0 ? (
+              <TableRow>
+                <TableCell className="text-muted-foreground" colSpan={6}>
+                  No specs/* folders found in the registered workspaces.
+                </TableCell>
+              </TableRow>
+            ) : null}
+          </TableBody>
+        </Table>
         <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
           Progress is read from <span className="mono">specs/*</span> on disk (files present, task checkboxes).
         </p>

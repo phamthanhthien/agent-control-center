@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
+import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
 import { BackLink } from '@/components/acc/back-link';
 import { Icon } from '@/components/acc/icon';
@@ -14,7 +15,19 @@ import { Ago, Stamp } from '@/components/pages/monitor/common';
 import { editMemoryAction, mergeMemoryAction, restoreVersionAction } from '@/lib/memory-actions';
 import type { MemoryDetailData, VersionView } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';
-import { MemoryActions, MemoryLink, MemoryText, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner, type MKey } from './memory-parts';
+import {
+  MemoryActions,
+  MemoryFields,
+  MemoryLink,
+  MemoryText,
+  RunnerMessage,
+  ScopeCell,
+  StateChips,
+  TypeTag,
+  useMT,
+  useRunner,
+  type MKey,
+} from './memory-parts';
 
 type Pair = { en: string; vi: string };
 
@@ -73,7 +86,6 @@ const useT = () => {
   return (k: TKey) => T[k][lang] ?? T[k].en;
 };
 
-const TYPES = ['decision', 'fix', 'convention', 'lesson', 'fact'] as const;
 const FORGET_DAYS = 30;
 
 function Diff({ version }: { version: VersionView }) {
@@ -119,49 +131,34 @@ function EditForm({ data, onDone }: { data: MemoryDetailData; onDone: () => void
         );
       }}
     >
-      <label className="block space-y-1 text-xs">
+      <Label className="block space-y-1 text-xs">
         <span className="sr-only">{m('text')}</span>
         <Textarea className="h-24 text-[14px]" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} required />
         <span className="mono text-muted-foreground">{text.length}/300</span>
-      </label>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="text-xs">
-          <span className="sr-only">{m('type')}</span>
-          <select className="inp" value={type} onChange={(e) => setType(e.target.value as typeof type)}>
-            {TYPES.map((x) => (
-              <option key={x} value={x}>
-                {m(`type.${x}` as MKey)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs">
-          <span className="sr-only">{t('scope')}</span>
-          <select className="inp" value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}>
-            <option value="global">{t('global')}</option>
-            <option value="repo">{t('thisRepo')}</option>
-          </select>
-        </label>
-        <label className="text-xs">
-          <span className="sr-only">Repo</span>
-          <select className="inp" value={workspace} onChange={(e) => setWorkspace(e.target.value)} required={scope === 'repo'}>
-            <option value="">—</option>
-            {data.repos.map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Input
-          className="min-w-48 flex-1"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder={t('reason')}
-          aria-label={t('reason')}
-          maxLength={200}
-        />
-      </div>
+      </Label>
+      <MemoryFields
+        type={type}
+        onTypeChange={(v) => setType(v as typeof type)}
+        scope={scope}
+        onScopeChange={(v) => setScope(v as typeof scope)}
+        workspace={workspace}
+        onWorkspaceChange={setWorkspace}
+        repos={data.repos}
+        scopeGlobalLabel={t('global')}
+        scopeRepoLabel={t('thisRepo')}
+        typeLabels={(x) => m(`type.${x}` as MKey)}
+        repoRequired={scope === 'repo'}
+        trailing={
+          <Input
+            className="min-w-48 flex-1"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder={t('reason')}
+            aria-label={t('reason')}
+            maxLength={200}
+          />
+        }
+      />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="default" disabled={runner.pending || !changed || !text.trim()}>
           {t('save')}

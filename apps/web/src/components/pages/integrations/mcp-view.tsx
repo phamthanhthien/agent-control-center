@@ -4,17 +4,20 @@ import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Badge } from '@acc/ui/components/badge';
 import { Tag } from '@acc/ui/components/tag';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { HintLine } from '@/components/acc/i18n';
 import { Icon } from '@/components/acc/icon';
 import { SoonButton } from '@/components/acc/soon-button';
 import { StatusBadge } from '@/components/acc/status-badge';
+import { StatusSwitch } from '@/components/acc/status-switch';
 import { Tip } from '@/components/acc/tip';
+import { Segmented } from '@/components/acc/segmented';
 import { HINTS } from '@/lib/dict/integrations';
 import type { McpData } from '@/lib/data/integrations';
 
 function Sw({ label, initial }: { label: string; initial: boolean }) {
   const [on, setOn] = useState(initial);
-  return <button type="button" className="sw" role="switch" aria-checked={on} aria-label={label} onClick={() => setOn(!on)} />;
+  return <StatusSwitch checked={on} aria-label={label} onCheckedChange={setOn} />;
 }
 
 const TABS = ['All', 'Policy', 'Telemetry · P2'];
@@ -47,7 +50,7 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
 
       {section === 'mcp' && lint.length > 0 ? (
         <div
-          className="st-error flex items-start gap-3 rounded-lg border px-4 py-3"
+          className="flex items-start gap-3 rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-error"
           style={{ borderColor: 'color-mix(in oklab,var(--c) 35%,transparent)', background: 'color-mix(in oklab,var(--c) 10%,transparent)' }}
           role="alert"
         >
@@ -93,99 +96,97 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
               ))}
             </p>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="th w-16">Enabled</th>
-                  <th className="th">Server</th>
-                  <th className="th">
-                    Transport
-                    <Tip k="transport" />
-                  </th>
-                  <th className="th">Command / URL</th>
-                  <th className="th">Env</th>
-                  <th className="th">Profiles</th>
-                  <th className="th">
-                    Delivery
-                    <Tip k="delivery" />
-                  </th>
-                  <th className="th">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {servers.map((server) => (
-                  <tr key={server.id} className={`${server.enabled ? '' : 'text-muted-foreground'} hover:bg-accent/50`}>
-                    <td className="td">
-                      <Sw label={`Enable ${server.id}`} initial={server.enabled} />
-                    </td>
-                    <td className="td">
-                      <b>{server.id}</b>
-                      {server.source ? (
-                        <>
-                          {' '}
-                          <Tag className="text-primary">source of truth</Tag>
-                        </>
-                      ) : null}
-                    </td>
-                    <td className="td">
-                      <Tip k={`transport_${server.transport}`}>{server.transport}</Tip>
-                    </td>
-                    <td className="td mono text-xs">{server.command}</td>
-                    <td className="td text-muted-foreground">
-                      {server.env.length === 0 ? '—' : null}
-                      {server.env.map((name) => (
-                        <span key={name} className="env">{`\${env:${name}}`}</span>
-                      ))}
-                    </td>
-                    <td className="td">
-                      {server.profiles.length === 0 ? <Tag>—</Tag> : null}
-                      {server.profiles.map((profile) => (
-                        <span key={profile}>
-                          <Tag>{profile}</Tag>{' '}
-                        </span>
-                      ))}
-                      {server.scopeUser ? <Tag>scope: user</Tag> : null}
-                    </td>
-                    <td className="td">
-                      <span className="inline-flex gap-1">
-                        {adapters.map((adapter, index) => (
-                          <Badge key={adapter.id} variant={(server.delivery[index] ?? false) ? 'deviceOn' : 'deviceOff'} size="device">
-                            {adapter.short}
-                          </Badge>
-                        ))}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-16">Enabled</TableHead>
+                <TableHead>Server</TableHead>
+                <TableHead>
+                  Transport
+                  <Tip k="transport" />
+                </TableHead>
+                <TableHead>Command / URL</TableHead>
+                <TableHead>Env</TableHead>
+                <TableHead>Profiles</TableHead>
+                <TableHead>
+                  Delivery
+                  <Tip k="delivery" />
+                </TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {servers.map((server) => (
+                <TableRow key={server.id} className={`${server.enabled ? '' : 'text-muted-foreground'} hover:bg-accent/50`}>
+                  <TableCell>
+                    <Sw label={`Enable ${server.id}`} initial={server.enabled} />
+                  </TableCell>
+                  <TableCell>
+                    <b>{server.id}</b>
+                    {server.source ? (
+                      <>
+                        {' '}
+                        <Tag className="text-primary">source of truth</Tag>
+                      </>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>
+                    <Tip k={`transport_${server.transport}`}>{server.transport}</Tip>
+                  </TableCell>
+                  <TableCell className="mono text-xs">{server.command}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {server.env.length === 0 ? '—' : null}
+                    {server.env.map((name) => (
+                      <span key={name} className="env">{`\${env:${name}}`}</span>
+                    ))}
+                  </TableCell>
+                  <TableCell>
+                    {server.profiles.length === 0 ? <Tag>—</Tag> : null}
+                    {server.profiles.map((profile) => (
+                      <span key={profile}>
+                        <Tag>{profile}</Tag>{' '}
                       </span>
-                    </td>
-                    <td className="td">
-                      {!server.enabled ? (
-                        <StatusBadge kind="disabled" tip="st_disabled">
-                          <Icon n="minus" />
-                          Disabled
-                        </StatusBadge>
-                      ) : server.lint ? (
-                        <StatusBadge kind="error">
-                          <Icon n="x" />
-                          {server.lint}
-                        </StatusBadge>
-                      ) : (
-                        <StatusBadge kind="synced" tip="st_synced">
-                          <Icon n="check" />
-                          Synced
-                        </StatusBadge>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {servers.length === 0 ? (
-                  <tr>
-                    <td className="td text-muted-foreground" colSpan={8}>
-                      No servers in registry/mcp/servers.yaml.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
+                    ))}
+                    {server.scopeUser ? <Tag>scope: user</Tag> : null}
+                  </TableCell>
+                  <TableCell>
+                    <span className="inline-flex gap-1">
+                      {adapters.map((adapter, index) => (
+                        <Badge key={adapter.id} variant={(server.delivery[index] ?? false) ? 'deviceOn' : 'deviceOff'} size="device">
+                          {adapter.short}
+                        </Badge>
+                      ))}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    {!server.enabled ? (
+                      <StatusBadge kind="disabled" tip="st_disabled">
+                        <Icon n="minus" />
+                        Disabled
+                      </StatusBadge>
+                    ) : server.lint ? (
+                      <StatusBadge kind="error">
+                        <Icon n="x" />
+                        {server.lint}
+                      </StatusBadge>
+                    ) : (
+                      <StatusBadge kind="synced" tip="st_synced">
+                        <Icon n="check" />
+                        Synced
+                      </StatusBadge>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+              {servers.length === 0 ? (
+                <TableRow>
+                  <TableCell className="text-muted-foreground" colSpan={8}>
+                    No servers in registry/mcp/servers.yaml.
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
           <p className="border-t px-4 py-2 text-xs text-muted-foreground">
             Secrets appear only as <span className="mono">{'${env:NAME}'}</span> references.
           </p>
@@ -203,71 +204,68 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
                 </h2>
                 <HintLine t={HINTS['mh.hk']} />
               </div>
-              <div className="seg" role="tablist">
-                {TABS.map((label, index) => (
-                  <button key={label} type="button" role="tab" aria-selected={tab === index} onClick={() => setTab(index)}>
-                    {label}
-                  </button>
+              <Segmented
+                role="tablist"
+                value={String(tab)}
+                onValueChange={(next) => setTab(Number(next))}
+                options={TABS.map((label, index) => ({ value: String(index), label }))}
+              />
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-16">Enabled</TableHead>
+                  <TableHead>Hook</TableHead>
+                  <TableHead>Canonical event</TableHead>
+                  <TableHead>
+                    Native event per adapter
+                    <Tip k="adapter" />
+                  </TableHead>
+                  <TableHead>Policy</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {hooks.map((hook) => (
+                  <TableRow key={`${hook.name}:${hook.event}`} className="hover:bg-accent/50">
+                    <TableCell>
+                      <Sw label={`Enable ${hook.name}`} initial />
+                    </TableCell>
+                    <TableCell>
+                      <b>{hook.name}</b>
+                      <p className="mono text-xs text-muted-foreground">{hook.command}</p>
+                    </TableCell>
+                    <TableCell className="mono text-xs">{hook.canonical}</TableCell>
+                    <TableCell className="text-xs">
+                      <Tip k={`hook_${hook.event}`} as="span" className="mono">
+                        {hook.event}
+                      </Tip>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">—</TableCell>
+                    <TableCell>
+                      {hook.drift > 0 ? (
+                        <StatusBadge kind="drift">
+                          <Icon n="alert" />
+                          Drift {hook.drift}
+                        </StatusBadge>
+                      ) : (
+                        <StatusBadge kind="synced" tip="st_synced">
+                          <Icon n="check" />
+                          Synced
+                        </StatusBadge>
+                      )}
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr>
-                    <th className="th w-16">Enabled</th>
-                    <th className="th">Hook</th>
-                    <th className="th">Canonical event</th>
-                    <th className="th">
-                      Native event per adapter
-                      <Tip k="adapter" />
-                    </th>
-                    <th className="th">Policy</th>
-                    <th className="th">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {hooks.map((hook) => (
-                    <tr key={`${hook.name}:${hook.event}`} className="hover:bg-accent/50">
-                      <td className="td">
-                        <Sw label={`Enable ${hook.name}`} initial />
-                      </td>
-                      <td className="td">
-                        <b>{hook.name}</b>
-                        <p className="mono text-xs text-muted-foreground">{hook.command}</p>
-                      </td>
-                      <td className="td mono text-xs">{hook.canonical}</td>
-                      <td className="td text-xs">
-                        <Tip k={`hook_${hook.event}`} as="span" className="mono">
-                          {hook.event}
-                        </Tip>
-                      </td>
-                      <td className="td text-muted-foreground">—</td>
-                      <td className="td">
-                        {hook.drift > 0 ? (
-                          <StatusBadge kind="drift">
-                            <Icon n="alert" />
-                            Drift {hook.drift}
-                          </StatusBadge>
-                        ) : (
-                          <StatusBadge kind="synced" tip="st_synced">
-                            <Icon n="check" />
-                            Synced
-                          </StatusBadge>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {hooks.length === 0 ? (
-                    <tr>
-                      <td className="td text-muted-foreground" colSpan={6}>
-                        No hooks in registry/hooks/.
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
+                {hooks.length === 0 ? (
+                  <TableRow>
+                    <TableCell className="text-muted-foreground" colSpan={6}>
+                      No hooks in registry/hooks/.
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </Table>
             <div className="flex items-start gap-2 border-t bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
               <Icon n="alert" className="mt-0.5 text-drift" />
               <p>

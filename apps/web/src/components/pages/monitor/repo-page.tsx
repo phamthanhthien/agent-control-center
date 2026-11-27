@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { FormSelect } from '@/components/acc/form-select';
 import { Button } from '@acc/ui/components/button';
+import { Label } from '@acc/ui/components/label';
 import { Confirm } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { useV } from '@/components/acc/i18n';
@@ -20,10 +22,13 @@ import type { HandoffCard } from '@/lib/handoff';
 import type { RepoMemoryData } from '@/lib/memory';
 import { RepoMemoryTab } from '@/components/pages/memory/repo-memory';
 import type { HookHealthRow, SessionRow, WorkflowFeature } from '@/lib/sessions';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { HandoffCardView } from './handoff-card';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, deliveryLabel, modeLabel } from './common';
 import { RulesChip, ToolCell } from './sessions-common';
 import { DecidedBy, ResultChip, LockIcon, storedChoice, useChoice, useResult, type SwitchItem } from '@/components/pages/registry/switch-parts';
+import { Segmented } from '@/components/acc/segmented';
+import { Progress } from '@acc/ui/components/progress';
 import { REPO_TABS, type RepoTab } from './repo-tabs';
 
 export interface RepoPageData {
@@ -52,21 +57,16 @@ export function RepoPage({ data }: { data: RepoPageData }) {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
-            <label className="sr-only" htmlFor="repo-switcher">
+            <Label className="sr-only" htmlFor="repo-switcher">
               {v('ws_switcher')}
-            </label>
-            <select
+            </Label>
+            <FormSelect
               id="repo-switcher"
-              className="mono -ml-1 max-w-full rounded-md bg-transparent px-1 text-xl font-semibold hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               value={repo.id}
-              onChange={(e) => router.push(`/workspaces/${encodeURIComponent(e.target.value)}?tab=${tab}`)}
-            >
-              {data.repoIds.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
+              triggerClassName="mono -ml-1 max-w-full h-auto border-0 bg-transparent px-1 text-xl font-semibold shadow-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              onValueChange={(id) => router.push(`/workspaces/${encodeURIComponent(id)}?tab=${tab}`)}
+              options={data.repoIds.map((id) => ({ value: id, label: id }))}
+            />
             <StatusChip status={repo.status} drift={repo.drift} />
           </div>
           <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] text-muted-foreground">
@@ -197,34 +197,28 @@ function RulesTab({ data }: { data: RepoPageData }) {
               : v('ws_sk_not_set_up', { path: data.repo.path })}
           </p>
         </div>
-        <div className="seg" role="group">
-          {options.map(([key, label]) => (
-            <button key={key} type="button" aria-pressed={show === key} onClick={() => setShow(key)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented value={show} onValueChange={(next) => setShow(next as Show)} options={options.map(([key, label]) => ({ value: key, label }))} />
       </div>
       <div className="card mt-4 overflow-hidden">
         {rows.length === 0 ? (
           <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">{v('lr_empty')}</p>
         ) : (
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="th">{v('ws_col_rule')}</th>
-                <th className="th">{v('ws_col_global')}</th>
-                <th className="th">{v('ws_col_repo')}</th>
-                <th className="th">{v('ws_col_result')}</th>
-                <th className="th">{v('ws_col_by')}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{v('ws_col_rule')}</TableHead>
+                <TableHead>{v('ws_col_global')}</TableHead>
+                <TableHead>{v('ws_col_repo')}</TableHead>
+                <TableHead>{v('ws_col_result')}</TableHead>
+                <TableHead>{v('ws_col_by')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((item) => (
                 <RuleLine key={`${item.kind}:${item.id}`} item={item} repoId={repoId} show={show} pending={stagedHere.has(`${item.kind}:${item.id}`)} />
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
       </div>
     </>
@@ -243,8 +237,8 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
   const stored = storedChoice(item, repoId);
   const label: Record<Choice, string> = { inherit: v('sw_inherit'), on: v('sw_on'), off: v('sw_off') };
   return (
-    <tr className={result.on ? '' : 'text-muted-foreground'} data-rule={item.id}>
-      <td className="td">
+    <TableRow className={result.on ? '' : 'text-muted-foreground'} data-rule={item.id}>
+      <TableCell>
         <p className={`font-medium ${result.on ? 'text-foreground' : ''}`}>{item.kind === 'rule' ? item.title : item.id}</p>
         <p className="mono text-xs text-muted-foreground">
           {item.id}
@@ -256,38 +250,32 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
             </Tag>
           ) : null}
         </p>
-      </td>
-      <td className="td text-xs">
+      </TableCell>
+      <TableCell className="text-xs">
         {item.projectWorkspace ? '—' : globalResult.on ? v('sw_on') : v('sw_off')} {global !== 'inherit' && !item.locked ? <Tag>{v('sw_changed')}</Tag> : null}
-      </td>
-      <td className="td">
+      </TableCell>
+      <TableCell>
         {item.locked ? (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <LockIcon />
             {v('sw_locked')}
           </span>
         ) : (
-          <div className="seg" role="group" aria-label={item.id}>
-            {(['inherit', 'on', 'off'] as const).map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                aria-pressed={own === choice}
-                onClick={() => stage({ kind: item.kind, id: item.id, workspaceId: repoId, state: choice }, stored)}
-              >
-                {label[choice]}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            aria-label={item.id}
+            value={own}
+            onValueChange={(next) => stage({ kind: item.kind, id: item.id, workspaceId: repoId, state: next as Choice }, stored)}
+            options={(['inherit', 'on', 'off'] as const).map((choice) => ({ value: choice, label: label[choice] }))}
+          />
         )}
-      </td>
-      <td className="td">
+      </TableCell>
+      <TableCell>
         <ResultChip on={result.on} />
-      </td>
-      <td className="td text-xs">
+      </TableCell>
+      <TableCell className="text-xs">
         {pending ? <StatusBadge kind="primary">{v('sw_pending')}</StatusBadge> : <DecidedBy by={result.decidedBy} kind={item.kind} />}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -300,16 +288,16 @@ function ToolsTab({ data }: { data: RepoPageData }) {
     <>
       <p className="text-xs text-muted-foreground">{v('ws_tools_hint')}</p>
       <div className="card mt-4 overflow-hidden">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <th className="th">{v('ws_tools_col_tool')}</th>
-              <th className="th">{v('ws_tools_state')}</th>
-              <th className="th">{v('ws_tools_col_writes')}</th>
-              <th className="th">{v('ws_tools_col_hooks')}</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{v('ws_tools_col_tool')}</TableHead>
+              <TableHead>{v('ws_tools_state')}</TableHead>
+              <TableHead>{v('ws_tools_col_writes')}</TableHead>
+              <TableHead>{v('ws_tools_col_hooks')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {ADAPTERS.map((adapter) => {
               const target = monitor.targets.find((t) => t.id === adapter.id);
               const enabled = target?.enabled ?? false;
@@ -317,20 +305,20 @@ function ToolsTab({ data }: { data: RepoPageData }) {
               const rows = health.filter((h) => h.tool === adapter.id && h.repo === repo.id);
               const hook = rows.some((h) => h.status === 'ok') ? 'ok' : rows.some((h) => h.status === 'bad') ? 'bad' : 'off';
               return (
-                <tr key={adapter.id}>
-                  <td className="td">
+                <TableRow key={adapter.id}>
+                  <TableCell>
                     <span className="inline-flex items-center gap-2 font-medium">
                       <span className={`grid size-5 place-items-center rounded-md text-[10px] font-semibold ${ADAPTER_BADGE[adapter.chart]}`}>
                         {adapter.letter}
                       </span>
                       {adapter.name}
                     </span>
-                  </td>
-                  <td className="td">
+                  </TableCell>
+                  <TableCell>
                     <StatusBadge kind={enabled ? (wrote ? 'synced' : 'drift') : 'disabled'}>{enabled ? v('sw_on') : v('sw_off')}</StatusBadge>
-                  </td>
-                  <td className="td mono text-xs text-muted-foreground">{adapter.out}</td>
-                  <td className="td">
+                  </TableCell>
+                  <TableCell className="mono text-xs text-muted-foreground">{adapter.out}</TableCell>
+                  <TableCell>
                     {!enabled ? (
                       <span className="text-xs text-muted-foreground">—</span>
                     ) : hook === 'ok' ? (
@@ -340,12 +328,12 @@ function ToolsTab({ data }: { data: RepoPageData }) {
                     ) : (
                       <span className="text-xs text-muted-foreground">{v('ws_hooks_none')}</span>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </>
   );
@@ -406,36 +394,36 @@ function SessionsTab({ data }: { data: RepoPageData }) {
   return (
     <>
       <div className="card overflow-hidden">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <th className="th">{v('ws_sessions_col_tool')}</th>
-              <th className="th">{v('ws_sessions_col_started')}</th>
-              <th className="th">{v('ws_sessions_col_rules')}</th>
-              <th className="th text-right">{v('ws_sessions_col_calls')}</th>
-              <th className="th text-right">{v('ws_sessions_col_files')}</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{v('ws_sessions_col_tool')}</TableHead>
+              <TableHead>{v('ws_sessions_col_started')}</TableHead>
+              <TableHead>{v('ws_sessions_col_rules')}</TableHead>
+              <TableHead className="text-right">{v('ws_sessions_col_calls')}</TableHead>
+              <TableHead className="text-right">{v('ws_sessions_col_files')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((s) => (
-              <tr key={s.id} className="hover:bg-accent/40">
-                <td className="td">
+              <TableRow key={s.id} className="hover:bg-accent/40">
+                <TableCell>
                   <Link href={`/sessions/${encodeURIComponent(s.id)}`} className="hover:underline">
                     <ToolCell tool={s.tool} />
                   </Link>
-                </td>
-                <td className="td text-muted-foreground">
+                </TableCell>
+                <TableCell className="text-muted-foreground">
                   <Ago iso={s.startedAt} nowMs={data.monitor.nowMs} />
-                </td>
-                <td className="td">
+                </TableCell>
+                <TableCell>
                   <RulesChip source={s.rules} />
-                </td>
-                <td className="td text-right tabular-nums">{s.calls}</td>
-                <td className="td text-right tabular-nums">{s.files}</td>
-              </tr>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{s.calls}</TableCell>
+                <TableCell className="text-right tabular-nums">{s.files}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       <Link className="mt-3 inline-block text-[13px] text-primary hover:underline" href={`/sessions#repo=${encodeURIComponent(data.repo.id)}`}>
         {v('ws_sessions_all')}
@@ -458,9 +446,7 @@ function SpeckitTab({ data }: { data: RepoPageData }) {
           <div key={f.id} className="flex items-center gap-4 px-4 py-3">
             <span className="mono flex-1 truncate text-[13px]">{f.id}</span>
             <Tag>{f.stage}</Tag>
-            <div className="h-1.5 w-40 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
-            </div>
+            <Progress value={pct} className="w-40 gap-0 [&_[data-slot=progress-track]]:h-1.5" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} />
             <span className="w-14 text-right text-xs text-muted-foreground">{f.tasksTotal ? `${f.tasksDone}/${f.tasksTotal}` : '—'}</span>
             <Link
               className="text-xs text-primary hover:underline"

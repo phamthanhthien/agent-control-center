@@ -7,6 +7,7 @@ import { R } from '@/components/acc/redact';
 import { useLocale } from '@/lib/prefs';
 import type { HandoffCardData, ThreadsData } from '@/lib/handoff';
 import { Ago } from './common';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { HandoffChip, Hidden, ResumeButton, toolName, useH } from './handoff-card';
 
 /* Threads: one row per repo and branch, with the open ones (running, cut off, turn done) first (docs/spec-handoff.md §8). */
@@ -35,68 +36,66 @@ const T = {
   session: { en: 'Last session', vi: 'Phiên cuối' },
 } satisfies Record<string, Pair>;
 
-function Table({ rows, nowMs }: { rows: HandoffCardData[]; nowMs: number }) {
+function ThreadsTable({ rows, nowMs }: { rows: HandoffCardData[]; nowMs: number }) {
   const lang = useLocale();
   const t = (k: keyof typeof T) => T[k][lang] ?? T[k].en;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse">
-        <thead>
-          <tr>
-            <th className="th">{t('repo')}</th>
-            <th className="th">{t('branch')}</th>
-            <th className="th">{t('status')}</th>
-            <th className="th">{t('goal')}</th>
-            <th className="th">{t('next')}</th>
-            <th className="th">{t('updated')}</th>
-            <th className="th" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={`${row.workspace}/${row.branch}/${row.spec}`}>
-              <td className="td mono text-xs">
-                <Link className="hover:underline" href={`/workspaces/${encodeURIComponent(row.workspace)}`}>
-                  <R kind="repo">{row.workspace}</R>
-                </Link>
-              </td>
-              <td className="td mono text-xs">
-                {row.branch}
-                {row.spec ? <span className="text-muted-foreground"> · {row.spec}</span> : null}
-              </td>
-              <td className="td">
-                <HandoffChip status={row.status} />
-              </td>
-              <td className="td max-w-[22rem] truncate text-[13px]">
-                {row.goal ? <Hidden>{row.goal}</Hidden> : <span className="text-muted-foreground">—</span>}
-              </td>
-              <td className="td max-w-[22rem] truncate text-[13px]">
-                {row.next ? <Hidden>{row.next}</Hidden> : <span className="text-muted-foreground">—</span>}
-              </td>
-              <td className="td text-[13px] whitespace-nowrap text-muted-foreground">
-                <Ago iso={row.updatedAt} nowMs={nowMs} /> · {toolName(row.tool, row.surface)}
-              </td>
-              <td className="td">
-                <span className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                  {row.lastSessionId ? (
-                    <Button
-                      variant="ghost"
-                      size="compact"
-                      className="whitespace-nowrap"
-                      render={<Link href={`/sessions/${encodeURIComponent(row.lastSessionId)}`} />}
-                      nativeButton={false}
-                    >
-                      {t('session')}
-                    </Button>
-                  ) : null}
-                  <ResumeButton data={row} variant="secondary" size="compact" className="whitespace-nowrap" />
-                </span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{t('repo')}</TableHead>
+          <TableHead>{t('branch')}</TableHead>
+          <TableHead>{t('status')}</TableHead>
+          <TableHead>{t('goal')}</TableHead>
+          <TableHead>{t('next')}</TableHead>
+          <TableHead>{t('updated')}</TableHead>
+          <TableHead />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={`${row.workspace}/${row.branch}/${row.spec}`}>
+            <TableCell className="mono text-xs">
+              <Link className="hover:underline" href={`/workspaces/${encodeURIComponent(row.workspace)}`}>
+                <R kind="repo">{row.workspace}</R>
+              </Link>
+            </TableCell>
+            <TableCell className="mono text-xs">
+              {row.branch}
+              {row.spec ? <span className="text-muted-foreground"> · {row.spec}</span> : null}
+            </TableCell>
+            <TableCell>
+              <HandoffChip status={row.status} />
+            </TableCell>
+            <TableCell className="max-w-[22rem] truncate text-[13px]">
+              {row.goal ? <Hidden>{row.goal}</Hidden> : <span className="text-muted-foreground">—</span>}
+            </TableCell>
+            <TableCell className="max-w-[22rem] truncate text-[13px]">
+              {row.next ? <Hidden>{row.next}</Hidden> : <span className="text-muted-foreground">—</span>}
+            </TableCell>
+            <TableCell className="text-[13px] whitespace-nowrap text-muted-foreground">
+              <Ago iso={row.updatedAt} nowMs={nowMs} /> · {toolName(row.tool, row.surface)}
+            </TableCell>
+            <TableCell>
+              <span className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                {row.lastSessionId ? (
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    className="whitespace-nowrap"
+                    render={<Link href={`/sessions/${encodeURIComponent(row.lastSessionId)}`} />}
+                    nativeButton={false}
+                  >
+                    {t('session')}
+                  </Button>
+                ) : null}
+                <ResumeButton data={row} variant="secondary" size="compact" className="whitespace-nowrap" />
+              </span>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -122,7 +121,7 @@ export function ThreadsView({ data }: { data: ThreadsData }) {
             </h2>
             <p className="text-xs text-muted-foreground">{h('hint')}</p>
           </div>
-          {open.length > 0 ? <Table rows={open} nowMs={data.nowMs} /> : <p className="px-4 py-3 text-[13px] text-muted-foreground">{t('noOpen')}</p>}
+          {open.length > 0 ? <ThreadsTable rows={open} nowMs={data.nowMs} /> : <p className="px-4 py-3 text-[13px] text-muted-foreground">{t('noOpen')}</p>}
         </section>
       ) : null}
       {ended.length > 0 ? (
@@ -132,7 +131,7 @@ export function ThreadsView({ data }: { data: ThreadsData }) {
               {t('ended')} <span className="mono text-xs font-normal text-muted-foreground">{ended.length}</span>
             </h2>
           </div>
-          <Table rows={ended} nowMs={data.nowMs} />
+          <ThreadsTable rows={ended} nowMs={data.nowMs} />
         </section>
       ) : null}
     </div>
