@@ -293,3 +293,62 @@ export function getMemoryDetail(db: AccDatabase, idOrPrefix: string): MemoryDeta
     supersededByMemory: memory.supersededBy ? getMemory(db, memory.supersededBy) : null,
   };
 }
+
+/* ------------------------------------------------------------------ recall log */
+
+export interface RecallLogRow {
+  id: number;
+  memoryId: string;
+  text: string;
+  type: MemoryType;
+  workspace: string | null;
+  sessionId: string | null;
+  path: string;
+  rank: number | null;
+  score: number | null;
+  createdAt: string;
+}
+
+/** Latest recalls across all memories (spec §6.4): which memory went into which session, when and by which path. */
+export function listRecentRecalls(db: AccDatabase, options: { limit?: number; workspace?: string; sessionId?: string } = {}): RecallLogRow[] {
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+  if (options.workspace) {
+    clauses.push("(m.scope = 'global' OR m.origin_workspace = ?)");
+    params.push(options.workspace);
+  }
+  if (options.sessionId) {
+    clauses.push('r.session_id = ?');
+    params.push(options.sessionId);
+  }
+  const rows = db.$sqlite
+    .prepare(
+      `SELECT r.id, r.memory_id, m.text, m.type, m.origin_workspace, r.session_id, r.path, r.rank, r.score, r.created_at
+         FROM memory_recalls r JOIN memories m ON m.id = r.memory_id ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''}
+        ORDER BY r.created_at DESC, r.id DESC LIMIT ?`
+    )
+    .all(...params, Math.max(1, Math.min(options.limit ?? 100, 500))) as {
+    id: number;
+    memory_id: string;
+    text: string;
+    type: string;
+    origin_workspace: string | null;
+    session_id: string | null;
+    path: string;
+    rank: number | null;
+    score: number | null;
+    created_at: string;
+  }[];
+  return rows.map((row) => ({
+    id: row.id,
+    memoryId: row.memory_id,
+    text: row.text,
+    type: row.type as MemoryType,
+    workspace: row.origin_workspace,
+    sessionId: row.session_id,
+    path: row.path,
+    rank: row.rank,
+    score: row.score,
+    createdAt: row.created_at,
+  }));
+}

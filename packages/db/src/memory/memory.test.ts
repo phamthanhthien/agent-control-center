@@ -18,6 +18,7 @@ import {
   getMemory,
   getMemoryDetail,
   listMemories,
+  listRecentRecalls,
   listVersions,
   memoryCounts,
   memorySettings,
@@ -527,5 +528,22 @@ describe('settings', () => {
     setMemorySetting(db, 'eshop', 'llm_provider', 'cursor');
     expect(memorySettings(db, 'eshop')).toMatchObject({ enabled: true, inject: true, llmProvider: 'cursor' });
     expect(memorySettings(db, 'seller').enabled).toBe(false);
+  });
+});
+
+describe('recall log', () => {
+  it('lists the latest recalls with the memory text and the session', () => {
+    const a = addMemory(db, { ...base, text: 'Recall me from the log' }).memory;
+    const b = addMemory(db, { type: 'convention', scope: 'global', text: 'A global memory in the log' }).memory;
+    recordRecalls(db, [{ memoryId: a.id, path: 'hook-start', rank: 1, score: 0.8, sessionId: 's1' }], Date.parse('2026-11-27T09:00:00Z'));
+    recordRecalls(db, [{ memoryId: b.id, path: 'mcp-search', rank: 2, score: 0.4, sessionId: 's1' }], Date.parse('2026-11-27T09:40:00Z'));
+    const all = listRecentRecalls(db);
+    expect(all.map((row) => [row.path, row.sessionId, row.memoryId])).toEqual([
+      ['mcp-search', 's1', b.id],
+      ['hook-start', 's1', a.id],
+    ]);
+    expect(listRecentRecalls(db, { workspace: 'seller' }).map((row) => row.memoryId)).toEqual([b.id]);
+    expect(listRecentRecalls(db, { sessionId: 'nope' })).toEqual([]);
+    expect(getMemory(db, a.id)!.lastUsedAt).toBe('2026-11-27T09:00:00.000Z');
   });
 });
