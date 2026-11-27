@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { commandTouchesSensitive, inputPaths, isSensitivePath, redactJson, redactText, redactValue } from './redact.js';
-import { parseShells, splitCommandChain } from './util.js';
+import { firstShell, splitCommandChain } from './util.js';
 
 const FAKE_GH = `ghp_${'x'.repeat(36)}`;
 
@@ -116,13 +116,11 @@ describe('shell chains', () => {
     expect(splitCommandChain('npm run build 2>&1 | tail')).toEqual(['npm run build 2>&1', 'tail']);
   });
 
-  it('records each program and subcommand of a chain', () => {
-    expect(parseShells('cd /tmp && pnpm test && git commit -m "x && y"', 'program+sub')).toEqual([
-      { program: 'cd' },
-      { program: 'pnpm', sub: 'test' },
-      { program: 'git', sub: 'commit' },
-    ]);
-    expect(parseShells('(cd a; make)', 'program')).toEqual([{ program: 'cd' }, { program: 'make' }]);
-    expect(parseShells('x', 'off')).toEqual([]);
+  it('records only the first command of a chain', () => {
+    expect(firstShell('cd /tmp && pnpm test && git commit -m "x && y"', 'program+sub')).toEqual({ program: 'cd' });
+    expect(firstShell('git status | head -2; ls', 'program+sub')).toEqual({ program: 'git', sub: 'status' });
+    expect(firstShell('(cd a; make)', 'program')).toEqual({ program: 'cd' });
+    expect(firstShell('x', 'off')).toBeUndefined();
+    expect(firstShell('   ', 'program')).toBeUndefined();
   });
 });

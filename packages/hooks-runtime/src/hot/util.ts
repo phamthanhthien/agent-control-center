@@ -91,7 +91,20 @@ const SUBCOMMANDS: Record<string, string[]> = {
   node: [],
 };
 
-/** Program name plus an allowlisted subcommand. Arguments are never read past the second token. */
+/**
+ * Global flags that take a separate value, per program. `git -C repo commit` has the subcommand after `-C repo`.
+ * Flags written as `--flag=value` carry their value already; unknown flags are skipped on their own.
+ */
+const VALUE_FLAGS: Record<string, string[]> = {
+  git: ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix'],
+  pnpm: ['-C', '--dir', '--filter', '-F', '--workspace-dir', '--config'],
+  npm: ['--prefix', '-C', '--workspace', '-w', '--userconfig'],
+  yarn: ['--cwd'],
+  turbo: ['--filter', '--cwd', '--dir', '--env-mode', '--cache-dir'],
+  acc: ['--ws', '--target', '--home'],
+};
+
+/** Program name plus an allowlisted subcommand. Arguments are never read except to find that subcommand. */
 export function parseShell(command: unknown, mode: ShellMode): { program: string; sub?: string } | undefined {
   if (mode === 'off' || typeof command !== 'string') return undefined;
   const tokens = command.trim().slice(0, 2000).split(/\s+/);
@@ -101,9 +114,18 @@ export function parseShell(command: unknown, mode: ShellMode): { program: string
   const program = (first.split(/[\\/]/).pop() ?? '').replace(/\.(exe|cmd|bat|ps1)$/i, '');
   if (!/^[A-Za-z0-9._+-]{1,40}$/.test(program)) return { program: 'unknown' };
   if (mode === 'program') return { program };
-  const next = tokens[index + 1] ?? '';
   const allowed = SUBCOMMANDS[program];
-  if (allowed && !next.startsWith('-') && allowed.includes(next)) return { program, sub: next };
+  if (!allowed || allowed.length === 0) return { program };
+  const valueFlags = VALUE_FLAGS[program] ?? [];
+  // The first token that is not a flag (or the value of a value-taking flag) is the subcommand candidate.
+  for (let i = index + 1; i < tokens.length && i <= index + 8; i += 1) {
+    const token = tokens[i] ?? '';
+    if (token.startsWith('-')) {
+      if (valueFlags.includes(token)) i += 1;
+      continue;
+    }
+    return allowed.includes(token) ? { program, sub: token } : { program };
+  }
   return { program };
 }
 
@@ -150,14 +172,14 @@ export function splitCommandChain(command: string): string[] {
     .slice(0, 12);
 }
 
-/** One entry per command of a chain: `cd /tmp && pnpm test | tee out` gives cd, pnpm test, tee. */
-export function parseShells(command: unknown, mode: ShellMode): { program: string; sub?: string }[] {
-  if (mode === 'off' || typeof command !== 'string') return [];
-  const all = splitCommandChain(command)
-    .map((part) => parseShell(part, mode))
-    .filter((item): item is { program: string; sub?: string } => item !== undefined);
-  const known = all.filter((item) => item.program !== 'unknown');
-  return known.length > 0 ? known : all.slice(0, 1);
+/**
+ * One entry per tool call: only the first command of a chain counts (`cd /tmp && pnpm test | tee out` gives `cd`),
+ * so a chained call is not counted once per segment (spec-phase1 §8.4).
+ */
+export function firstShell(command: unknown, mode: ShellMode): { program: string; sub?: string } | undefined {
+  if (mode === 'off' || typeof command !== 'string') return undefined;
+  const [head] = splitCommandChain(command);
+  return head === undefined ? undefined : parseShell(head, mode);
 }
 
 const CATEGORIES: Record<string, ToolCategory> = {};

@@ -67,18 +67,14 @@ describe('Kiro CLI content (payloads captured on kiro-cli 2.27.1)', () => {
     expect(JSON.stringify(write)).not.toContain(SENTINEL);
   });
 
-  it('derives file.edit with line counts and one shell.exec per program from the metadata normalizer', () => {
+  it('derives file.edit with line counts and one shell.exec per call from the metadata normalizer', () => {
     const create = normalizeKiro('postToolUse', f.postToolUseCreate, env);
     expect(create.map((event) => event.type)).toEqual(['tool.call', 'file.edit']);
     expect(create[1]?.file).toEqual({ path: 'b.txt', op: 'create', added: 3, removed: 0 });
     const replace = normalizeKiro('postToolUse', f.postToolUseStrReplace, env);
     expect(replace[1]?.file).toEqual({ path: 'a.txt', op: 'edit', added: 1, removed: 1 });
     const shell = normalizeKiro('postToolUse', f.postToolUseShell, env);
-    expect(shell.filter((event) => event.type === 'shell.exec').map((event) => event.shell)).toEqual([
-      { program: 'cd' },
-      { program: 'pnpm', sub: 'test' },
-      { program: 'git', sub: 'commit' },
-    ]);
+    expect(shell.filter((event) => event.type === 'shell.exec').map((event) => event.shell)).toEqual([{ program: 'cd' }]);
     expect(normalizeKiro('userPromptSubmit', f.userPromptSubmit, env)[0]?.type).toBe('turn.start');
     expect(JSON.stringify(normalizeKiro('userPromptSubmit', f.userPromptSubmit, env))).not.toContain('Read a.txt');
   });

@@ -117,12 +117,27 @@ describe('Kiro normalizer', () => {
   });
 });
 
+describe('chained shell commands', () => {
+  it('emit one shell.exec per tool call, for the first program only', () => {
+    const payload = { cwd: '/x', session_id: 's1', tool_name: 'execute_bash', tool_input: { command: 'git -C repo commit -m x && pnpm test | tee out; ls' } };
+    const events = normalizeKiro('PostToolUse', payload, env);
+    expect(events.filter((event) => event.type === 'shell.exec')).toHaveLength(1);
+    expect(events.find((event) => event.type === 'shell.exec')?.shell).toEqual({ program: 'git', sub: 'commit' });
+    const cursor = normalizeCursor('postToolUse', { tool_name: 'Shell', tool_input: { command: 'cd a && make' } }, env);
+    expect(cursor.filter((event) => event.type === 'shell.exec').map((event) => event.shell)).toEqual([{ program: 'cd' }]);
+  });
+});
+
 describe('redaction helpers', () => {
   it('keeps only program and an allowlisted subcommand', () => {
     expect(parseShell(`curl -H "Authorization: Bearer ${SENTINEL}" https://x`, 'program+sub')).toEqual({ program: 'curl' });
     expect(parseShell('FOO=bar pnpm test --filter x', 'program+sub')).toEqual({ program: 'pnpm', sub: 'test' });
     expect(parseShell(`git ${SENTINEL}`, 'program+sub')).toEqual({ program: 'git' });
-    expect(parseShell('git -C /tmp status', 'program+sub')).toEqual({ program: 'git' });
+    expect(parseShell('git -C /tmp status', 'program+sub')).toEqual({ program: 'git', sub: 'status' });
+    expect(parseShell('git -C repo commit -m x', 'program+sub')).toEqual({ program: 'git', sub: 'commit' });
+    expect(parseShell('git --no-pager -c core.pager=cat log', 'program+sub')).toEqual({ program: 'git', sub: 'log' });
+    expect(parseShell('pnpm --filter @acc/web -r test', 'program+sub')).toEqual({ program: 'pnpm', sub: 'test' });
+    expect(parseShell('git --git-dir=.git diff', 'program+sub')).toEqual({ program: 'git', sub: 'diff' });
     expect(parseShell('"C:\\Program Files\\nodejs\\node.exe" build.js', 'program+sub')).toEqual({ program: 'Program' });
     expect(parseShell('pnpm test', 'program')).toEqual({ program: 'pnpm' });
     expect(parseShell('pnpm test', 'off')).toBeUndefined();

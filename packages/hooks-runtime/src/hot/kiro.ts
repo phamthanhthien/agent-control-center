@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentEventType } from '@acc/core';
-import { argKeys, categoryOf, countLines, ident, parseShells, rec, relPath, str, type Json, type ShellMode } from './util.js';
+import { argKeys, categoryOf, countLines, ident, firstShell, rec, relPath, str, type Json, type ShellMode } from './util.js';
 
 /**
  * kiro-cli 2.x names events in camelCase (`postToolUse`, `agentSpawn`), the IDE and CLI V3 in PascalCase (`PostToolUse`,
@@ -90,7 +90,8 @@ export function normalizeKiro(rawNative: string, payload: unknown, env: Record<s
       event.tool = { name: toolName, category, ok: true };
       const out = [event];
       if (category === 'shell') {
-        for (const shell of parseShells(rec(p.tool_input).command, shellMode)) {
+        const shell = firstShell(rec(p.tool_input).command, shellMode);
+        if (shell) {
           const exec = kiroBase(native, 'shell.exec', p, env);
           exec.shell = shell;
           exec.tool = { name: toolName, category };

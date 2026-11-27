@@ -6,5 +6,5 @@ export { NORMALIZERS, runHook, stdoutFor, type StdinLike } from './hot/run.js';
 export { accHomeDir, appendContent, contentEnabledFor, contentSpoolFile, readContentRoots, spoolFile } from './hot/spool.js';
 export { buildContent, outputText, splitPatch } from './hot/content.js';
 export { REDACTED_FILE_NOTE, capText, commandTouchesSensitive, inputPaths, isSensitivePath, redactJson, redactText, redactValue } from './hot/redact.js';
-export { parseShell, parseShells, relPath, splitCommandChain } from './hot/util.js';
+export { parseShell, firstShell, relPath, splitCommandChain } from './hot/util.js';
 export { SHIM_NAME, builtShimSource, installShim, resyncScriptPath, shimCommand, shimExec, shimPath } from './shim.js';
