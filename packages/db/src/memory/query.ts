@@ -136,6 +136,8 @@ export interface MemoryCounts {
   forgotten: number;
   /** Pending, conflicting, stale or proposed for deletion: what needs a person to look. */
   review: number;
+  /** Open pairs the LLM could not judge (spec §4.4): both memories stay as they are until a person looks. */
+  pairs: number;
 }
 
 export function memoryCounts(db: AccDatabase, workspace?: string): MemoryCounts {
@@ -152,6 +154,16 @@ export function memoryCounts(db: AccDatabase, workspace?: string): MemoryCounts 
       )
       .get(...(workspace ? [workspace] : [])) as { n: number }
   ).n;
+  const pairs = (
+    db.$sqlite
+      .prepare(
+        `SELECT COUNT(*) AS n FROM memory_conflicts c JOIN memories a ON a.id = c.new_id JOIN memories b ON b.id = c.old_id
+          WHERE c.status = 'open' AND c.kind = 'review' AND a.status IN ('active', 'pending') AND b.status IN ('active', 'pending')${
+            workspace ? " AND (a.origin_workspace = ? OR a.scope = 'global')" : ''
+          }`
+      )
+      .get(...(workspace ? [workspace] : [])) as { n: number }
+  ).n;
   const get = (key: string) => by[key] ?? 0;
   return {
     all: get('active') + get('pending'),
@@ -161,6 +173,7 @@ export function memoryCounts(db: AccDatabase, workspace?: string): MemoryCounts 
     superseded: get('superseded'),
     forgotten: get('forgotten'),
     review,
+    pairs,
   };
 }
 
