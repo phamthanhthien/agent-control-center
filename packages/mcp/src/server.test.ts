@@ -223,6 +223,13 @@ describe('memory tools', () => {
     insert.run('01OTHER', 'Hydration errors in the seller table need suppressHydrationWarning', 'x2', 'fix', 'repo', 'other', now, now);
     insert.run('01GLOBAL', 'Hydration problems usually mean server and client render different markup', 'x3', 'lesson', 'global', null, now, now);
     seed.$sqlite.prepare("INSERT INTO memory_fts (rowid, text, entities) SELECT rowid, lower(text), '' FROM memories").run();
+    // A running Kiro session of this repo, and an older Cursor one: a saved memory names the Kiro session as its source.
+    const stamp = new Date().toISOString();
+    const session = seed.$sqlite.prepare(
+      "INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, started_at, last_event_at, status, turns) VALUES (?, ?, ?, 0, 'cli', 'app', 'm1', 'me', ?, ?, 'running', ?)"
+    );
+    session.run('01SESSIONKIRO', 'kiro', 'native-kiro', stamp, stamp, 4);
+    session.run('01SESSIONCURSOR', 'cursor', 'native-cursor', stamp, stamp, 2);
     closeDatabase(seed);
     const transport = new StdioClientTransport({
       command: process.execPath,
@@ -247,6 +254,14 @@ describe('memory tools', () => {
     const secret = `ghp_${'z'.repeat(36)}`;
     const saved = await call('memory_save', { text: `Deploys fail when ${secret} is missing, set it in CI`, type: 'fix' });
     expect(saved).toMatchObject({ saved: true, action: 'created', type: 'fix', scope: 'repo', status: 'active' });
+    const sourced = openDatabase(path.join(accHome, 'acc.db'));
+    const source = sourced.$sqlite.prepare('SELECT session_id, turn_index, method FROM memory_sources WHERE memory_id = ?').get(String(saved.id)) as {
+      session_id: string | null;
+      turn_index: number | null;
+      method: string;
+    };
+    closeDatabase(sourced);
+    expect(source).toEqual({ session_id: '01SESSIONKIRO', turn_index: 4, method: 'agent' });
     expect(JSON.stringify(await call('memory_search', { query: 'deploys fail' }))).not.toContain(secret);
     expect(await call('memory_save', { text: 'x'.repeat(400) })).toMatchObject({ saved: false });
     expect(await call('memory_save', { text: 'Deploys fail when a token is missing, set it in CI', type: 'fix' })).toMatchObject({ saved: true });

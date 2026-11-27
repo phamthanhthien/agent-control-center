@@ -162,7 +162,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         entities: z.array(z.string()).optional(),
       },
     },
-    async (args, ctx) => text(memorySaveTool(ctx.scope, args, savedByAgent))
+    async (args, ctx) => text(memorySaveTool(ctx.scope, args, savedByAgent, server.server.getClientVersion()?.name))
   );
   tool(
     'memory_forget',

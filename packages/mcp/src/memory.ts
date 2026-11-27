@@ -4,10 +4,11 @@ import path from 'node:path';
 import {
   MEMORY_TYPES,
   MemoryError,
-  addMemory,
+  addMemoryChecked,
   closeDatabase,
   forgetMemory,
   getMemory,
+  latestActiveSession,
   listSources,
   memorySettings,
   openDatabase,
@@ -16,7 +17,7 @@ import {
   searchMemories,
   type MemoryType,
 } from '@acc/db';
-import type { Scope } from './tools.js';
+import { freshen, toolOf, type Scope } from './tools.js';
 
 /*
  * MCP tools of the memory layer (docs/spec-memory.md §6.3, §8.7). They answer from ~/.acc/acc.db and never throw: a missing
@@ -94,7 +95,7 @@ export interface MemorySaveArgs {
  * something already known is folded into it. `created` collects the ids this connection made, so `memory_forget` knows
  * which ones the agent may remove itself.
  */
-export function memorySaveTool(scope: Scope, args: MemorySaveArgs, created: Set<string>) {
+export function memorySaveTool(scope: Scope, args: MemorySaveArgs, created: Set<string>, client?: string) {
   const reason = unavailable(scope);
   if (reason) return { saved: false, reason };
   const db = openDatabase(accDbFile());
@@ -103,16 +104,28 @@ export function memorySaveTool(scope: Scope, args: MemorySaveArgs, created: Set<
     if (workspace && !memorySettings(db, workspace).enabled) return { saved: false, reason: 'Memory is off for this repo.' };
     const wanted = args.scope === 'global' || args.scope === 'repo' ? args.scope : undefined;
     const memoryScope = wanted === 'repo' && !workspace ? 'global' : (wanted ?? (workspace ? 'repo' : 'global'));
-    const result = addMemory(db, {
+    // The server does not know which session it serves: the source is the latest running session of this client's tool in the repo.
+    if (workspace) freshen(db);
+    const session = workspace ? latestActiveSession(db, workspace, toolOf(client).tool) : null;
+    const result = addMemoryChecked(db, {
       text: String(args.text ?? ''),
       type: parseType(args.type) ?? 'fact',
       scope: memoryScope,
       workspace: workspace ?? null,
       method: 'agent',
+      source: session ? { sessionId: session.sessionId, turnIndex: session.turn, eventId: session.eventId, method: 'agent' } : undefined,
       entities: Array.isArray(args.entities) ? args.entities.filter((item): item is string => typeof item === 'string').slice(0, 10) : undefined,
     });
     created.add(result.memory.id);
-    return { saved: true, id: result.memory.id, action: result.action, type: result.memory.type, scope: result.memory.scope, status: result.memory.status };
+    return {
+      saved: true,
+      id: result.memory.id,
+      action: result.action,
+      type: result.memory.type,
+      scope: result.memory.scope,
+      status: result.memory.status,
+      ...(result.memory.conflict ? { conflict: true, note: 'This contradicts an active memory, so it waits for a person to confirm it.' } : {}),
+    };
   } catch (error) {
     if (error instanceof MemoryError) return { saved: false, reason: error.message };
     throw error;

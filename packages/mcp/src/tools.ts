@@ -406,7 +406,7 @@ function threadOf(db: ReturnType<typeof openDatabase>, cwd: string, scope: Scope
 }
 
 /** The hooks may have spooled events the dashboard or the periodic agent has not ingested yet. Best effort. */
-function freshen(db: ReturnType<typeof openDatabase>): void {
+export function freshen(db: ReturnType<typeof openDatabase>): void {
   try {
     const home = accHomeDir();
     const machine = /^machineId:\s*(\S+)/m.exec(readFileSync(path.join(home, 'machine.yaml'), 'utf8'))?.[1] ?? 'local';
@@ -417,7 +417,7 @@ function freshen(db: ReturnType<typeof openDatabase>): void {
   }
 }
 
-function toolOf(client: string | undefined): { tool?: string; surface?: string } {
+export function toolOf(client: string | undefined): { tool?: string; surface?: string } {
   const name = (client ?? '').toLowerCase();
   if (name.includes('kiro')) return { tool: 'kiro', surface: name.includes('cli') ? 'cli' : undefined };
   if (name.includes('cursor')) return { tool: 'cursor' };
