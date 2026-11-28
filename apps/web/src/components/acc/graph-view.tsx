@@ -10,7 +10,7 @@ import { layoutGraph } from '@/lib/graph-layout';
  * styles per kind. Kinds differ by shape as well as colour. Drag to pan, buttons to zoom, click a node to select it.
  */
 
-export type GraphShape = 'square' | 'diamond' | 'circle' | 'triangle' | 'ring';
+export type GraphShape = 'square' | 'diamond' | 'circle' | 'triangle' | 'ring' | 'hexagon';
 
 export interface GraphKindStyle {
   shape: GraphShape;
@@ -32,6 +32,10 @@ export interface GraphViewNode {
   group?: string | null;
   /** Bigger when more is attached to it. */
   weight?: number;
+  /** Draw the label without hover or selection. */
+  alwaysLabel?: boolean;
+  /** Drawn with a halo when the node can be opened (drill-down). */
+  open?: boolean;
 }
 
 export interface GraphViewLink {
@@ -52,6 +56,13 @@ function Glyph({ shape, size, color, selected }: { shape: GraphShape; size: numb
   const r = size;
   if (shape === 'square') return <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={2} {...common} />;
   if (shape === 'diamond') return <polygon points={`0,${-r * 1.25} ${r * 1.25},0 0,${r * 1.25} ${-r * 1.25},0`} {...common} />;
+  if (shape === 'hexagon')
+    return (
+      <polygon
+        points={`${-r * 1.2},0 ${-r * 0.6},${-r * 1.05} ${r * 0.6},${-r * 1.05} ${r * 1.2},0 ${r * 0.6},${r * 1.05} ${-r * 0.6},${r * 1.05}`}
+        {...common}
+      />
+    );
   if (shape === 'triangle') return <polygon points={`0,${-r * 1.2} ${r * 1.15},${r} ${-r * 1.15},${r}`} {...common} />;
   return <circle r={r} {...common} />;
 }
@@ -85,7 +96,7 @@ export function GraphView({
       layoutGraph(
         nodes.map((node) => ({ id: node.id, group: node.group })),
         links,
-        { width: W, height: H }
+        { width: W, height: H, padX: 110 }
       ),
     [nodes, links]
   );
@@ -185,15 +196,16 @@ export function GraphView({
                 opacity={dim(node.id) ? 0.2 : 1}
                 className="cursor-pointer"
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => onSelect(selected ? null : node.id)}
+                onClick={() => onSelect(node.id)}
                 onPointerEnter={() => setHover(node.id)}
                 onPointerLeave={() => setHover(null)}
               >
                 <title>{node.label}</title>
+                {node.open ? <circle r={size + 5} fill="none" stroke={style.color} strokeWidth={1} strokeDasharray="2 3" opacity={0.7} /> : null}
                 <Glyph shape={style.shape} size={size} color={style.color} selected={selected} />
-                {showLabels && (node.kind === 'repo' || selected || node.id === hover || (node.kind === 'package' && zoom >= 1.3)) ? (
+                {showLabels && (node.alwaysLabel || selected || node.id === hover) ? (
                   <text y={size + 12} textAnchor="middle" className="fill-foreground text-[11px]" paintOrder="stroke" stroke="var(--card)" strokeWidth={3}>
-                    {node.label.length > 34 ? `${node.label.slice(0, 33)}…` : node.label}
+                    {node.label.length > 40 ? `${node.label.slice(0, 39)}…` : node.label}
                   </text>
                 ) : null}
               </g>

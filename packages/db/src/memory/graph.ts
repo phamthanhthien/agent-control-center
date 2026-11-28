@@ -191,9 +191,13 @@ export function readGraph(db: AccDatabase, workspace?: string): GraphView {
   return { entities, edges: plainRows(edges) };
 }
 
+/** Kinds of node the map can hold. `service` is reserved for backend services (none are scanned yet). */
+export const GRAPH_NODE_KINDS = ['repo', 'package', 'module', 'lib', 'service', 'memory'] as const;
+export type GraphNodeKind = (typeof GRAPH_NODE_KINDS)[number];
+
 export interface GraphNode {
   id: string;
-  /** `repo`, `package`, `module`, `lib` for scanned entities; `memory` for a stored memory. */
+  /** `repo`, `package`, `module`, `lib` (and later `service`) for scanned entities; `memory` for a stored memory. */
   kind: string;
   label: string;
   /** Repo the node belongs to (for a memory: the repo it came from, null for none). */
@@ -201,6 +205,10 @@ export interface GraphNode {
   /** Entities: how many memories name them. Memories: how many entities they name. */
   memories: number;
   memory?: { id: string; type: string; status: string; count: number; scope: string };
+  /** Repo nodes: how many sessions ran in it. */
+  sessions?: number;
+  /** Memory nodes: the latest sessions it came from (up to 5). */
+  sessionIds?: string[];
 }
 
 export interface GraphLinkView {
@@ -218,7 +226,8 @@ export interface GraphMap {
 }
 
 export const GRAPH_NODE_CAP = 600;
-const GRAPH_MEMORY_CAP = 200;
+const GRAPH_MEMORY_CAP = 1500;
+const UNASSIGNED = 'unassigned';
 
 /**
  * The graph the dashboard draws: repos, packages, modules, libs, the memories that name them, and the edges between them.
@@ -274,33 +283,60 @@ export function readGraphMap(db: AccDatabase, options: { workspace?: string; cap
   }));
   const links: GraphLinkView[] = allEdges.filter((edge) => ids.has(edge.src) && ids.has(edge.dst));
 
-  const linked = sqlite
+  const sessionCounts = new Map(
+    (sqlite.prepare('SELECT workspace_id AS ws, COUNT(*) AS n FROM agent_sessions GROUP BY workspace_id').all() as { ws: string; n: number }[]).map((row) => [
+      row.ws,
+      Number(row.n),
+    ])
+  );
+  for (const node of nodes) if (node.kind === 'repo') node.sessions = sessionCounts.get(node.workspace ?? '') ?? 0;
+
+  // Every live memory of the repos shown (linked to an entity or not), so the drill-down can group the unlinked ones.
+  const rows = sqlite
     .prepare(
-      `SELECT m.id, m.text, m.type, m.status, m.count, m.scope, m.origin_workspace AS workspace, l.entity_id AS entityId FROM memory_entity_links l
-         JOIN memories m ON m.id = l.memory_id WHERE m.status IN ('active', 'pending') ORDER BY m.pinned DESC, m.count DESC, m.updated_at DESC`
+      `SELECT m.id, m.text, m.type, m.status, m.count, m.scope, m.origin_workspace AS workspace FROM memories m
+        WHERE m.status IN ('active', 'pending') AND (m.origin_workspace IS NULL OR m.origin_workspace <> ?)
+        ORDER BY m.pinned DESC, m.count DESC, m.updated_at DESC`
     )
-    .all() as { id: string; text: string; type: string; status: string; count: number; scope: string; workspace: string | null; entityId: string }[];
-  const memoryNodes = new Map<string, GraphNode>();
-  for (const row of linked) {
+    .all(UNASSIGNED) as { id: string; text: string; type: string; status: string; count: number; scope: string; workspace: string | null }[];
+  const entityLinks = new Map<string, string[]>();
+  for (const row of sqlite.prepare('SELECT memory_id AS memoryId, entity_id AS entityId FROM memory_entity_links').all() as {
+    memoryId: string;
+    entityId: string;
+  }[]) {
     if (!ids.has(row.entityId)) continue;
-    let node = memoryNodes.get(row.id);
-    if (!node) {
-      if (memoryNodes.size >= GRAPH_MEMORY_CAP) {
-        omitted += 1;
-        continue;
-      }
-      node = {
-        id: `memory:${row.id}`,
-        kind: 'memory',
-        label: row.text.length > 140 ? `${row.text.slice(0, 139)}…` : row.text,
-        workspace: row.workspace,
-        memories: 0,
-        memory: { id: row.id, type: row.type, status: row.status, count: row.count, scope: row.scope },
-      };
-      memoryNodes.set(row.id, node);
-    }
-    node.memories += 1;
-    links.push({ src: node.id, dst: row.entityId, kind: 'mentions' });
+    (entityLinks.get(row.memoryId) ?? entityLinks.set(row.memoryId, []).get(row.memoryId)!).push(row.entityId);
   }
-  return { nodes: [...nodes, ...memoryNodes.values()], links, omitted };
+  const sessionsOf = new Map<string, string[]>();
+  for (const row of sqlite
+    .prepare(
+      'SELECT s.memory_id AS memoryId, s.session_id AS sessionId FROM memory_sources s JOIN agent_sessions a ON a.id = s.session_id WHERE s.session_id IS NOT NULL ORDER BY a.last_event_at DESC'
+    )
+    .all() as { memoryId: string; sessionId: string }[]) {
+    const list = sessionsOf.get(row.memoryId) ?? sessionsOf.set(row.memoryId, []).get(row.memoryId)!;
+    if (list.length < 5 && !list.includes(row.sessionId)) list.push(row.sessionId);
+  }
+  const memoryNodes: GraphNode[] = [];
+  for (const row of rows) {
+    const linked = entityLinks.get(row.id) ?? [];
+    // With one repo picked, keep its memories and the ones that name something in the picture.
+    const inScope = !options.workspace ? true : row.workspace === options.workspace || linked.length > 0;
+    if (!inScope) continue;
+    if (memoryNodes.length >= GRAPH_MEMORY_CAP) {
+      omitted += 1;
+      continue;
+    }
+    const node: GraphNode = {
+      id: `memory:${row.id}`,
+      kind: 'memory',
+      label: row.text.length > 140 ? `${row.text.slice(0, 139)}…` : row.text,
+      workspace: row.workspace,
+      memories: linked.length,
+      memory: { id: row.id, type: row.type, status: row.status, count: row.count, scope: row.scope },
+      sessionIds: sessionsOf.get(row.id) ?? [],
+    };
+    memoryNodes.push(node);
+    for (const entityId of linked) links.push({ src: node.id, dst: entityId, kind: 'mentions' });
+  }
+  return { nodes: [...nodes, ...memoryNodes], links, omitted };
 }

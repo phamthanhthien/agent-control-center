@@ -20,6 +20,8 @@ export interface LayoutOptions {
   width: number;
   height: number;
   iterations?: number;
+  /** Space kept free at the left and right edge, for labels. */
+  padX?: number;
 }
 
 function seeded(seed: number): () => number {
@@ -42,6 +44,7 @@ function hash(text: string): number {
  */
 export function layoutGraph(nodes: LayoutNode[], links: LayoutLink[], options: LayoutOptions): Map<string, Point> {
   const { width, height } = options;
+  const padX = options.padX ?? 40;
   const count = nodes.length;
   const out = new Map<string, Point>();
   if (count === 0) return out;
@@ -110,7 +113,7 @@ export function layoutGraph(nodes: LayoutNode[], links: LayoutLink[], options: L
       const speed = Math.sqrt(vx[a]! * vx[a]! + vy[a]! * vy[a]!);
       const limit = 24 * heat + 1;
       const scale = speed > limit ? limit / speed : 1;
-      x[a] = Math.min(width - 40, Math.max(40, x[a]! + vx[a]! * scale));
+      x[a] = Math.min(width - padX, Math.max(padX, x[a]! + vx[a]! * scale));
       y[a] = Math.min(height - 40, Math.max(40, y[a]! + vy[a]! * scale));
       vx[a] = vx[a]! * 0.55;
       vy[a] = vy[a]! * 0.55;

@@ -7,17 +7,19 @@ import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Tag } from '@acc/ui/components/tag';
 import { FormSelect } from '@/components/acc/form-select';
-import type { GraphMap, GraphNode } from '@acc/db';
-import { GraphLegend, GraphView, type GraphKindStyle, type GraphLinkStyle, type GraphViewLink, type GraphViewNode } from '@/components/acc/graph-view';
+import type { GraphMap } from '@acc/db';
+import { GraphLegend, GraphView, type GraphKindStyle, type GraphLinkStyle, type GraphViewNode } from '@/components/acc/graph-view';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
+import { buildModel, memoriesUnder, visibleGraph, type DrillNode } from '@/lib/graph-drill';
 import { scanGraphAction } from '@/lib/memory-actions';
 import { useLocale, usePrefs } from '@/lib/prefs';
 import { MemoryText, RunnerMessage, TypeTag, useRunner } from './memory-parts';
 
 /*
- * The Graph tab of /memory and the graph on a repo's Memory tab (docs/spec-memory.md §8.1): repos, packages, modules and libraries
- * found in the code, the memories that name them, and the edges between them (what a repo contains, uses and shares with another).
+ * The Graph tab of /memory and the graph on a repo's Memory tab (docs/spec-memory.md §8.1). It opens on repos and the libraries
+ * they share. Click a repo to open its packages, a package to open its modules, a module to see its memories. The panel on the right
+ * describes the selected node only.
  */
 
 type Pair = { en: string; vi: string };
@@ -30,36 +32,44 @@ const T = {
   },
   empty: { en: 'No graph yet. Scan the repos to build it.', vi: 'Chưa có đồ thị. Quét repo để tạo.' },
   nothing: { en: 'Nothing matches these filters.', vi: 'Không có gì khớp bộ lọc.' },
-  search: { en: 'Find a node or memory', vi: 'Tìm nút hoặc mục' },
+  search: { en: 'Find a repo, package, module or memory', vi: 'Tìm repo, package, module hoặc mục' },
   repo: { en: 'Repo', vi: 'Repo' },
   anyRepo: { en: 'All repos', vi: 'Mọi repo' },
   show: { en: 'Show', vi: 'Hiện' },
-  edges: { en: 'Edges', vi: 'Cạnh' },
   nodes: { en: 'nodes', vi: 'nút' },
   links: { en: 'links', vi: 'cạnh' },
+  collapse: { en: 'Collapse all', vi: 'Thu gọn hết' },
   omitted: { en: '{n} more left out to keep it readable. Pick one repo to see its full graph.', vi: 'Còn {n} nút được ẩn để dễ đọc. Chọn một repo để xem đủ.' },
   picture: {
     en: 'Graph of repos, packages, libraries and the memories that name them',
     vi: 'Đồ thị repo, package, thư viện và các mục trí nhớ nhắc tới chúng',
   },
-  pick: { en: 'Click a node to see what is attached to it.', vi: 'Bấm một nút để xem những gì gắn với nó.' },
+  howTo: {
+    en: 'Click a repo to open its packages, a package to open its modules, a module to see its memories. A dashed ring marks a node you can open.',
+    vi: 'Bấm repo để mở package, bấm package để mở module, bấm module để xem các mục. Vòng nét đứt là nút mở được.',
+  },
+  pick: { en: 'Select a node to see what is attached to it.', vi: 'Chọn một nút để xem những gì gắn với nó.' },
   open: { en: 'Open memory', vi: 'Mở mục' },
+  openRepo: { en: 'Open repo page', vi: 'Mở trang repo' },
   inRepo: { en: 'In repo', vi: 'Thuộc repo' },
-  named: { en: 'Memories that name it', vi: 'Mục nhắc tới nó' },
-  connected: { en: 'Connected to', vi: 'Nối với' },
+  memories: { en: 'memories', vi: 'mục' },
+  sessions: { en: 'sessions', vi: 'phiên' },
+  fromSessions: { en: 'From sessions', vi: 'Từ các phiên' },
+  inside: { en: 'Inside', vi: 'Bên trong' },
+  linked: { en: 'Memories', vi: 'Trí nhớ' },
+  privateLibs: { en: 'Libraries used only here', vi: 'Thư viện chỉ dùng ở đây' },
+  usedBy: { en: 'Shared by', vi: 'Dùng chung bởi' },
   seen: { en: 'seen', vi: 'gặp' },
-  list: { en: 'All nodes', vi: 'Mọi nút' },
+  expand: { en: 'Open', vi: 'Mở' },
+  close: { en: 'Close', vi: 'Đóng' },
   clear: { en: 'Clear selection', vi: 'Bỏ chọn' },
   'kind.repo': { en: 'Repo', vi: 'Repo' },
   'kind.package': { en: 'Package', vi: 'Package' },
   'kind.module': { en: 'Module', vi: 'Module' },
-  'kind.lib': { en: 'Library', vi: 'Thư viện' },
+  'kind.lib': { en: 'Shared library', vi: 'Thư viện dùng chung' },
+  'kind.service': { en: 'Service', vi: 'Service' },
   'kind.memory': { en: 'Memory', vi: 'Mục trí nhớ' },
-  'link.contains': { en: 'contains', vi: 'chứa' },
-  'link.uses': { en: 'uses', vi: 'dùng' },
-  'link.depends_on': { en: 'depends on', vi: 'phụ thuộc' },
-  'link.shares': { en: 'shared between repos', vi: 'dùng chung giữa repo' },
-  'link.mentions': { en: 'memory names it', vi: 'mục nhắc tới' },
+  'kind.other': { en: 'Memories with no module', vi: 'Mục chưa gắn module' },
 } satisfies Record<string, Pair>;
 
 type TKey = keyof typeof T;
@@ -70,26 +80,26 @@ function useT() {
 }
 
 const KINDS: Record<string, GraphKindStyle> = {
-  repo: { shape: 'square', color: 'var(--chart-1)', size: 8 },
-  package: { shape: 'diamond', color: 'var(--chart-2)', size: 5.5 },
-  module: { shape: 'ring', color: 'var(--chart-3)', size: 4.5 },
-  lib: { shape: 'triangle', color: 'var(--chart-4)', size: 5 },
+  repo: { shape: 'square', color: 'var(--chart-1)', size: 9 },
+  package: { shape: 'diamond', color: 'var(--chart-2)', size: 6 },
+  module: { shape: 'ring', color: 'var(--chart-3)', size: 5 },
+  lib: { shape: 'triangle', color: 'var(--chart-4)', size: 6 },
+  service: { shape: 'hexagon', color: 'var(--chart-2)', size: 7 },
+  other: { shape: 'hexagon', color: 'var(--chart-5)', size: 6 },
   memory: { shape: 'circle', color: 'var(--chart-5)', size: 4.5 },
 };
 
 const LINKS: Record<string, GraphLinkStyle> = {
-  contains: { color: 'var(--border)' },
-  uses: { color: 'var(--border)' },
-  depends_on: { color: 'var(--muted-foreground)' },
-  shares_lib: { color: 'var(--primary)', dashed: true, width: 1.6 },
-  shares_package: { color: 'var(--primary)', dashed: true, width: 1.6 },
+  contains: { color: 'var(--muted-foreground)', width: 1 },
+  uses: { color: 'var(--primary)', dashed: true, width: 1 },
   mentions: { color: 'var(--chart-5)', width: 0.8 },
 };
 
-const KIND_ORDER = ['repo', 'package', 'module', 'lib', 'memory'] as const;
-const LINK_GROUPS = ['contains', 'uses', 'depends_on', 'shares', 'mentions'] as const;
-const LINK_GROUP_OF = (kind: string): (typeof LINK_GROUPS)[number] => (kind.startsWith('shares_') ? 'shares' : (kind as (typeof LINK_GROUPS)[number]));
-const LIST_MAX = 120;
+const KIND_ORDER = ['repo', 'package', 'module', 'lib', 'service', 'other', 'memory'] as const;
+/** Kinds a person can switch off. `other` follows `memory`. */
+const FILTER_KINDS = ['package', 'module', 'lib', 'service', 'memory'] as const;
+/** Labels of packages and modules are drawn while the picture has no more nodes than this. */
+const LABEL_LIMIT = 40;
 
 function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -122,62 +132,68 @@ export function GraphPanel({
   const params = useSearchParams();
   const [{ redact }] = usePrefs();
   const runner = useRunner();
+  const model = useMemo(() => buildModel(map), [map]);
   const [q, setQ] = useState('');
   const [hiddenKinds, setHiddenKinds] = useState<Set<string>>(new Set());
-  const [hiddenLinks, setHiddenLinks] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
+  // With a single repo the picture opens on its packages already.
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    const repoIds = model.roots.filter((id) => model.nodes.get(id)?.kind === 'repo');
+    const own = repo ? repoIds.filter((id) => model.nodes.get(id)?.workspace === repo) : [];
+    return new Set(own.length > 0 ? own : repoIds.length === 1 ? repoIds : []);
+  });
 
-  const flip = (set: Set<string>, setter: (next: Set<string>) => void, key: string) => {
-    const next = new Set(set);
+  const view = useMemo(() => visibleGraph(model, { expanded, q, hiddenKinds }), [model, expanded, q, hiddenKinds]);
+  const shown = useMemo(() => new Map(view.nodes.map((node) => [node.id, node])), [view.nodes]);
+  const chosen = selected ? (model.nodes.get(selected) ?? null) : null;
+
+  const flip = (key: string) => {
+    const next = new Set(hiddenKinds);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    setter(next);
+    setHiddenKinds(next);
+  };
+  const toggleOpen = (id: string) => {
+    const next = new Set(expanded);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setExpanded(next);
+  };
+  const select = (id: string | null) => {
+    setSelected(id);
+    if (!id) return;
+    const next = new Set(expanded);
+    // Show the path to the node, so a pick from the side panel is never hidden.
+    for (let at = model.nodes.get(id)?.parent; at; at = model.nodes.get(at)?.parent) next.add(at);
+    if (model.nodes.get(id)?.expandable) {
+      // A second click on the selected node closes it.
+      if (next.has(id) && selected === id) next.delete(id);
+      else next.add(id);
+    }
+    setExpanded(next);
   };
 
-  const byId = useMemo(() => new Map(map.nodes.map((node) => [node.id, node])), [map.nodes]);
-  const shownLinks = useMemo(() => map.links.filter((link) => !hiddenLinks.has(LINK_GROUP_OF(link.kind))), [map.links, hiddenLinks]);
-  const { nodes, links } = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    let keep = map.nodes.filter((node) => !hiddenKinds.has(node.kind));
-    if (needle) {
-      const hit = new Set(
-        keep.filter((node) => node.label.toLowerCase().includes(needle) || (node.workspace ?? '').toLowerCase().includes(needle)).map((node) => node.id)
-      );
-      const withNeighbours = new Set(hit);
-      for (const link of shownLinks) {
-        if (hit.has(link.src)) withNeighbours.add(link.dst);
-        if (hit.has(link.dst)) withNeighbours.add(link.src);
-      }
-      keep = keep.filter((node) => withNeighbours.has(node.id));
-    }
-    const ids = new Set(keep.map((node) => node.id));
-    return { nodes: keep, links: shownLinks.filter((link) => ids.has(link.src) && ids.has(link.dst)) };
-  }, [map.nodes, shownLinks, hiddenKinds, q]);
-
-  const labelOf = (node: GraphNode): string =>
-    node.kind === 'memory' ? (redact ? '•••' : node.label) : redact && node.kind === 'repo' ? 'repo-•••' : node.label;
+  const kindLabel = (kind: string): string => t(`kind.${kind}` as TKey);
+  const nameOf = (node: Pick<DrillNode, 'kind' | 'label'>): string => {
+    if (node.kind === 'memory') return redact ? '•••' : node.label;
+    if (node.kind === 'repo' && redact) return 'repo-•••';
+    return node.label;
+  };
+  const crowded = view.nodes.length > LABEL_LIMIT;
   const viewNodes: GraphViewNode[] = useMemo(
-    () => nodes.map((node) => ({ id: node.id, kind: node.kind, group: node.workspace, weight: node.memories, label: labelOf(node) })),
+    () =>
+      view.nodes.map((node) => ({
+        id: node.id,
+        kind: node.kind,
+        group: node.workspace,
+        weight: node.kind === 'memory' ? 0 : node.memories,
+        label: node.kind === 'repo' && node.memories > 0 ? `${nameOf(node)} · ${node.memories}` : nameOf(node),
+        alwaysLabel: node.kind === 'repo' || node.kind === 'lib' || node.kind === 'other' || (!crowded && node.kind !== 'memory'),
+        open: node.expandable && !node.expanded,
+      })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nodes, redact]
+    [view.nodes, redact, crowded]
   );
-  const viewLinks: GraphViewLink[] = links;
-  const kindLabels = Object.fromEntries(KIND_ORDER.map((kind) => [kind, t(`kind.${kind}` as TKey)]));
-  const present = new Set(map.nodes.map((node) => node.kind));
-  const presentLinks = new Set(map.links.map((link) => LINK_GROUP_OF(link.kind)));
-  const chosen = selected ? byId.get(selected) : undefined;
-
-  const neighbours = useMemo(() => {
-    if (!selected) return [] as GraphNode[];
-    const ids = new Set<string>();
-    for (const link of map.links) {
-      if (link.src === selected) ids.add(link.dst);
-      if (link.dst === selected) ids.add(link.src);
-    }
-    return [...ids].map((id) => byId.get(id)).filter((node): node is GraphNode => Boolean(node));
-  }, [selected, map.links, byId]);
-  const memoriesOf = neighbours.filter((node) => node.kind === 'memory');
-  const others = neighbours.filter((node) => node.kind !== 'memory');
 
   const setRepo = (value: string) => {
     const next = new URLSearchParams(params.toString());
@@ -186,8 +202,138 @@ export function GraphPanel({
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
-  const nodeName = (node: GraphNode) =>
-    node.kind === 'memory' ? <MemoryText>{node.label}</MemoryText> : <R kind={node.kind === 'repo' ? 'repo' : undefined}>{node.label}</R>;
+  const present = new Set<string>(map.nodes.map((node) => node.kind));
+  if (model.nodes.size > 0 && [...model.nodes.values()].some((node) => node.kind === 'other')) present.add('other');
+  const legendKinds = KIND_ORDER.filter((kind) => present.has(kind));
+  const memoryKind = (node: DrillNode) => node.kind === 'memory';
+
+  const childButton = (id: string) => {
+    const node = model.nodes.get(id)!;
+    return (
+      <li key={id}>
+        <button type="button" className="tag text-left hover:underline" onClick={() => select(id)}>
+          {memoryKind(node) ? <MemoryText>{node.label}</MemoryText> : nameOf(node)}
+        </button>
+      </li>
+    );
+  };
+
+  const detail = () => {
+    if (!chosen) return <p className="text-[13px] text-muted-foreground">{t('pick')}</p>;
+    const memory = chosen.source?.memory;
+    const children = chosen.childIds.map((id) => model.nodes.get(id)!).filter((node) => node.kind !== 'memory');
+    const below = chosen.kind === 'memory' ? [] : memoriesUnder(model, chosen.id, 10);
+    const libs = chosen.kind === 'repo' ? (model.privateLibs.get(chosen.workspace ?? '') ?? []) : [];
+    const owners =
+      chosen.kind === 'lib' ? chosen.owners.map((id) => model.nodes.get(id)).filter((node): node is NonNullable<typeof node> => Boolean(node)) : [];
+    return (
+      <section className="space-y-3" aria-live="polite">
+        <div className="flex flex-wrap items-center gap-2">
+          {memory ? <TypeTag type={memory.type as never} /> : <Tag>{kindLabel(chosen.kind)}</Tag>}
+          <Button type="button" variant="ghost" size="compact" className="ml-auto" onClick={() => setSelected(null)}>
+            {t('clear')}
+          </Button>
+        </div>
+        <p className="text-[13px] leading-snug font-medium break-words">
+          {memoryKind(chosen) ? <MemoryText>{chosen.label}</MemoryText> : chosen.kind === 'repo' ? <R kind="repo">{chosen.label}</R> : nameOf(chosen)}
+        </p>
+        {chosen.workspace && chosen.kind !== 'repo' ? (
+          <p className="text-xs text-muted-foreground">
+            {t('inRepo')}{' '}
+            <span className="mono">
+              <R kind="repo">{chosen.workspace}</R>
+            </span>
+          </p>
+        ) : null}
+        {chosen.kind !== 'memory' ? (
+          <p className="mono text-xs text-muted-foreground">
+            {chosen.memories} {t('memories')}
+            {chosen.kind === 'repo' && chosen.source?.sessions !== undefined ? ` · ${chosen.source.sessions} ${t('sessions')}` : ''}
+          </p>
+        ) : null}
+        {memory ? (
+          <>
+            <p className="mono text-xs text-muted-foreground">
+              {memory.status} · {t('seen')} {memory.count}×
+            </p>
+            <Button render={<Link href={`/memory/${encodeURIComponent(memory.id)}`} />} nativeButton={false} variant="default" size="compact">
+              <Icon n="ext" />
+              {t('open')}
+            </Button>
+            {chosen.source?.sessionIds?.length ? (
+              <div className="space-y-1">
+                <p className="lbl">{t('fromSessions')}</p>
+                <ul className="flex flex-wrap gap-1">
+                  {chosen.source.sessionIds.map((id) => (
+                    <li key={id}>
+                      <Link className="tag mono hover:underline" href={`/sessions/${encodeURIComponent(id)}`}>
+                        {id.slice(0, 8)}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        {chosen.kind === 'repo' && chosen.workspace ? (
+          <Button
+            render={<Link href={`/workspaces/${encodeURIComponent(chosen.workspace)}?tab=memory`} />}
+            nativeButton={false}
+            variant="secondary"
+            size="compact"
+          >
+            <Icon n="ext" />
+            {t('openRepo')}
+          </Button>
+        ) : null}
+        {chosen.expandable ? (
+          <Button type="button" variant="secondary" size="compact" onClick={() => toggleOpen(chosen.id)}>
+            <Icon n={expanded.has(chosen.id) ? 'minus' : 'plus'} />
+            {expanded.has(chosen.id) ? t('close') : t('expand')}
+          </Button>
+        ) : null}
+        {owners.length > 0 ? (
+          <div className="space-y-1">
+            <p className="lbl">{t('usedBy')}</p>
+            <ul className="flex flex-wrap gap-1">{owners.map((node) => childButton(node.id))}</ul>
+          </div>
+        ) : null}
+        {children.length > 0 ? (
+          <div className="space-y-1">
+            <p className="lbl">{t('inside')}</p>
+            <ul className="flex max-h-40 flex-wrap gap-1 overflow-auto">{children.slice(0, 60).map((node) => childButton(node.id))}</ul>
+          </div>
+        ) : null}
+        {libs.length > 0 ? (
+          <div className="space-y-1">
+            <p className="lbl">{t('privateLibs')}</p>
+            <ul className="flex flex-wrap gap-1">
+              {libs.slice(0, 30).map((name) => (
+                <li key={name}>
+                  <Tag>{name}</Tag>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {below.length > 0 ? (
+          <div className="space-y-1">
+            <p className="lbl">{t('linked')}</p>
+            <ul className="space-y-1">
+              {below.map((node) => (
+                <li key={node.id} className="text-[13px] leading-snug">
+                  <button type="button" className="text-left hover:underline" onClick={() => select(node.id)}>
+                    <MemoryText>{node.label}</MemoryText>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </section>
+    );
+  };
 
   return (
     <div className="space-y-3">
@@ -209,7 +355,7 @@ export function GraphPanel({
             <div className="relative">
               <Icon n="search" className="pointer-events-none absolute top-2 left-2.5 text-muted-foreground" />
               <Input
-                className="w-60 pl-8"
+                className="w-72 pl-8"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 aria-label={t('search')}
@@ -233,127 +379,47 @@ export function GraphPanel({
               </>
             ) : null}
             <span className="lbl ml-2">{t('show')}</span>
-            {KIND_ORDER.filter((kind) => present.has(kind)).map((kind) => (
-              <Toggle key={kind} on={!hiddenKinds.has(kind)} onClick={() => flip(hiddenKinds, setHiddenKinds, kind)}>
-                {kindLabels[kind]}
+            {FILTER_KINDS.filter((kind) => present.has(kind)).map((kind) => (
+              <Toggle key={kind} on={!hiddenKinds.has(kind)} onClick={() => flip(kind)}>
+                {kindLabel(kind)}
               </Toggle>
             ))}
-            <span className="lbl ml-2">{t('edges')}</span>
-            {LINK_GROUPS.filter((group) => presentLinks.has(group)).map((group) => (
-              <Toggle key={group} on={!hiddenLinks.has(group)} onClick={() => flip(hiddenLinks, setHiddenLinks, group)}>
-                {t(`link.${group}` as TKey)}
-              </Toggle>
-            ))}
+            <Button type="button" variant="ghost" size="compact" className="ml-auto" disabled={expanded.size === 0} onClick={() => setExpanded(new Set())}>
+              <Icon n="minus" />
+              {t('collapse')}
+            </Button>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <GraphLegend kinds={Object.fromEntries(KIND_ORDER.filter((kind) => present.has(kind)).map((kind) => [kind, KINDS[kind]!]))} labels={kindLabels} />
+            <GraphLegend
+              kinds={Object.fromEntries(legendKinds.map((kind) => [kind, KINDS[kind]!]))}
+              labels={Object.fromEntries(legendKinds.map((kind) => [kind, kindLabel(kind)]))}
+            />
             <span className="mono text-xs text-muted-foreground">
-              {nodes.length} {t('nodes')} · {links.length} {t('links')}
+              {view.nodes.length} {t('nodes')} · {view.links.length} {t('links')}
             </span>
           </div>
+          <p className="text-xs text-muted-foreground">{t('howTo')}</p>
           {map.omitted > 0 ? <p className="text-xs text-muted-foreground">{t('omitted').replace('{n}', String(map.omitted))}</p> : null}
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            {nodes.length === 0 ? (
+            {view.nodes.length === 0 ? (
               <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">{t('nothing')}</p>
             ) : (
               <GraphView
                 nodes={viewNodes}
-                links={viewLinks}
+                links={view.links}
                 kinds={KINDS}
                 linkKinds={LINKS}
-                selectedId={selected && ids(nodes).has(selected) ? selected : null}
-                onSelect={setSelected}
+                selectedId={selected && shown.has(selected) ? selected : null}
+                onSelect={select}
                 label={t('picture')}
               />
             )}
-            <aside className="card max-h-[34rem] space-y-3 overflow-auto p-3" aria-label={t('list')}>
-              {chosen ? (
-                <section className="space-y-2" aria-live="polite">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {chosen.kind === 'memory' && chosen.memory ? (
-                      <TypeTag type={chosen.memory.type as never} />
-                    ) : (
-                      <Tag>{kindLabels[chosen.kind] ?? chosen.kind}</Tag>
-                    )}
-                    <Button type="button" variant="ghost" size="compact" className="ml-auto" onClick={() => setSelected(null)}>
-                      {t('clear')}
-                    </Button>
-                  </div>
-                  <p className="text-[13px] leading-snug font-medium break-words">{nodeName(chosen)}</p>
-                  {chosen.workspace ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t('inRepo')} <span className="mono">{<R kind="repo">{chosen.workspace}</R>}</span>
-                    </p>
-                  ) : null}
-                  {chosen.kind === 'memory' && chosen.memory ? (
-                    <>
-                      <p className="mono text-xs text-muted-foreground">
-                        {chosen.memory.status} · {t('seen')} {chosen.memory.count}×
-                      </p>
-                      <Button render={<Link href={`/memory/${encodeURIComponent(chosen.memory.id)}`} />} nativeButton={false} variant="default" size="compact">
-                        <Icon n="ext" />
-                        {t('open')}
-                      </Button>
-                    </>
-                  ) : null}
-                  {memoriesOf.length > 0 ? (
-                    <div className="space-y-1">
-                      <p className="lbl">{t('named')}</p>
-                      <ul className="space-y-1">
-                        {memoriesOf.map((node) => (
-                          <li key={node.id} className="text-[13px] leading-snug">
-                            <button type="button" className="text-left hover:underline" onClick={() => setSelected(node.id)}>
-                              <MemoryText>{node.label}</MemoryText>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  {others.length > 0 ? (
-                    <div className="space-y-1">
-                      <p className="lbl">{t('connected')}</p>
-                      <ul className="flex flex-wrap gap-1">
-                        {others.slice(0, 40).map((node) => (
-                          <li key={node.id}>
-                            <button type="button" className="tag hover:underline" onClick={() => setSelected(node.id)}>
-                              {nodeName(node)}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                </section>
-              ) : (
-                <p className="text-[13px] text-muted-foreground">{t('pick')}</p>
-              )}
-              <div className="space-y-1 border-t pt-2">
-                <p className="lbl">{t('list')}</p>
-                <ul className="space-y-0.5">
-                  {nodes.slice(0, LIST_MAX).map((node) => (
-                    <li key={node.id}>
-                      <button
-                        type="button"
-                        aria-pressed={node.id === selected}
-                        className={`flex w-full items-center gap-2 rounded px-1.5 py-0.5 text-left text-xs hover:bg-accent ${node.id === selected ? 'bg-accent' : ''}`}
-                        onClick={() => setSelected(node.id === selected ? null : node.id)}
-                      >
-                        <span className="lbl w-14 shrink-0">{kindLabels[node.kind] ?? node.kind}</span>
-                        <span className="min-w-0 flex-1 truncate">{nodeName(node)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            <aside className="card max-h-[34rem] overflow-auto p-3" aria-label={t('pick')}>
+              {detail()}
             </aside>
           </div>
         </>
       )}
     </div>
   );
-}
-
-function ids(nodes: GraphNode[]): Set<string> {
-  return new Set(nodes.map((node) => node.id));
 }

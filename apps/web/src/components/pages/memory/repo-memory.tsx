@@ -231,7 +231,7 @@ export function RepoMemoryTab({ data }: { data: RepoMemoryData }) {
             </h2>
             <p className="text-xs text-muted-foreground">{t('graphHint')}</p>
           </div>
-          <GraphPanel map={data.graph} />
+          <GraphPanel map={data.graph} repo={data.workspace} />
         </section>
       ) : null}
       {data.recalls.length > 0 ? (
