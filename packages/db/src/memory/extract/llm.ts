@@ -152,7 +152,7 @@ export interface ParseResult {
 }
 
 /** The first balanced JSON array in a text, or null. */
-function firstArray(text: string): string | null {
+export function firstArray(text: string): string | null {
   const start = text.indexOf('[');
   if (start < 0) return null;
   let depth = 0;

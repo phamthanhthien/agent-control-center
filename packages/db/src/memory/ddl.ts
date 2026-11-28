@@ -136,6 +136,19 @@ CREATE TABLE IF NOT EXISTS memory_promotions (
   sessions integer,
   created_at text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS memory_llm_review (
+  memory_id text PRIMARY KEY NOT NULL,
+  tag text NOT NULL CHECK (tag IN ('keep', 'merge', 'rewrite', 'reject')),
+  reason text NOT NULL,
+  confidence real NOT NULL,
+  target_id text,
+  proposed_text text,
+  tool text NOT NULL,
+  memory_version integer NOT NULL,
+  reviewed_at text NOT NULL,
+  applied_at text
+);
+CREATE INDEX IF NOT EXISTS memory_llm_review_tag ON memory_llm_review (tag);
 CREATE TABLE IF NOT EXISTS memory_settings (
   workspace_id text PRIMARY KEY NOT NULL,
   enabled text CHECK (enabled IS NULL OR enabled IN ('on', 'off')),

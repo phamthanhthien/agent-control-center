@@ -673,7 +673,7 @@ function removeRows(db: AccDatabase, id: string): void {
   const row = sqlite.prepare('SELECT rowid AS rid FROM memories WHERE id = ?').get(id) as { rid: number } | undefined;
   if (row) sqlite.prepare('DELETE FROM memory_fts WHERE rowid = ?').run(row.rid);
   dropVector(db, id, row?.rid ?? null);
-  for (const table of ['memory_versions', 'memory_sources', 'memory_recalls', 'memory_entity_links'])
+  for (const table of ['memory_versions', 'memory_sources', 'memory_recalls', 'memory_entity_links', 'memory_llm_review'])
     sqlite.prepare(`DELETE FROM ${table} WHERE memory_id = ?`).run(id);
   sqlite.prepare('UPDATE memories SET superseded_by = NULL WHERE superseded_by = ?').run(id);
   sqlite.prepare('DELETE FROM memories WHERE id = ?').run(id);

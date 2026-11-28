@@ -104,7 +104,7 @@ export function makeContext(options: ExtractOptions): ExtractContext {
   };
 }
 
-function availability(ctx: ExtractContext, provider: Provider): Availability {
+export function availability(ctx: ExtractContext, provider: Provider): Availability {
   let known = ctx.available.get(provider);
   if (!known) {
     known = ctx.check(provider);
@@ -115,9 +115,9 @@ function availability(ctx: ExtractContext, provider: Provider): Availability {
 
 /* ------------------------------------------------------------------ run log */
 
-interface RunRecord {
+export interface RunRecord {
   sessionId: string;
-  method: 'rule' | 'llm' | 'judge';
+  method: 'rule' | 'llm' | 'judge' | 'review';
   status: 'ok' | 'error' | 'unavailable' | 'skipped';
   lastEventId?: string | null;
   error?: string | null;
@@ -130,7 +130,7 @@ interface RunRecord {
   now: number;
 }
 
-function recordRun(db: AccDatabase, run: RunRecord): void {
+export function recordRun(db: AccDatabase, run: RunRecord): void {
   db.$sqlite
     .prepare(
       `INSERT INTO memory_extract_runs (session_id, last_event_id, method, status, error, created_at, tool, workspace_id, items, input_bytes, duration_ms, trigger)
@@ -160,7 +160,9 @@ function startOfLocalDay(now: number): number {
 /** LLM calls a provider has made since local midnight. Calls that never reached the CLI do not count. */
 export function llmCallsToday(db: AccDatabase, provider: Provider, now: number = Date.now()): number {
   const row = db.$sqlite
-    .prepare("SELECT COUNT(*) AS n FROM memory_extract_runs WHERE tool = ? AND method IN ('llm', 'judge') AND status IN ('ok', 'error') AND created_at >= ?")
+    .prepare(
+      "SELECT COUNT(*) AS n FROM memory_extract_runs WHERE tool = ? AND method IN ('llm', 'judge', 'review') AND status IN ('ok', 'error') AND created_at >= ?"
+    )
     .get(provider, new Date(startOfLocalDay(now)).toISOString()) as { n: number };
   return Number(row.n);
 }
@@ -327,7 +329,7 @@ export function parseVerdicts(stdout: string, count: number): (Verdict | null)[]
 }
 
 /** Whether another LLM call is allowed for this provider now: limit of the day, cap of this invocation, install and login. */
-function llmAllowed(
+export function llmAllowed(
   db: AccDatabase,
   ctx: ExtractContext,
   provider: Provider,
