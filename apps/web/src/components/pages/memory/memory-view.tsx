@@ -51,6 +51,7 @@ const T = {
   anyTool: { en: 'Any tool', vi: 'Mọi tool' },
   since: { en: 'Since', vi: 'Từ ngày' },
   pinnedOnly: { en: 'Pinned only', vi: 'Chỉ mục ghim' },
+  showUnassigned: { en: 'Show unassigned', vi: 'Hiện mục chưa gán repo' },
   clear: { en: 'Clear filters', vi: 'Xoá bộ lọc' },
   add: { en: 'Add memory', vi: 'Thêm mục' },
   addText: { en: 'One sentence that makes sense on its own (max 300 characters)', vi: 'Một câu tự đủ nghĩa (tối đa 300 ký tự)' },
@@ -208,6 +209,10 @@ function FilterBar({ data }: { data: MemoryListData }) {
       <Label className="inline-flex items-center gap-1.5 text-[13px]">
         <Checkbox checked={f.pinned === '1'} onCheckedChange={(checked) => set('pinned', checked === true ? '1' : null)} />
         {t('pinnedOnly')}
+      </Label>
+      <Label className="inline-flex items-center gap-1.5 text-[13px]">
+        <Checkbox checked={f.unassigned === '1'} onCheckedChange={(checked) => set('unassigned', checked === true ? '1' : null)} />
+        {t('showUnassigned')}
       </Label>
       {active ? (
         <Button render={<Link href={`${pathname}?tab=${data.tab}`} scroll={false} />} nativeButton={false} variant="ghost">

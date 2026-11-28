@@ -67,6 +67,7 @@ export interface MemoryParams {
   method?: string;
   tool?: string;
   pinned?: string;
+  unassigned?: string;
   since?: string;
   q?: string;
   page?: string;
@@ -100,7 +101,7 @@ export interface MemoryListData {
   /** Every registered repo, for the add, import and export forms. */
   allRepos: string[];
   tools: string[];
-  filters: Required<Pick<MemoryParams, 'repo' | 'scope' | 'type' | 'status' | 'method' | 'tool' | 'pinned' | 'since' | 'q'>>;
+  filters: Required<Pick<MemoryParams, 'repo' | 'scope' | 'type' | 'status' | 'method' | 'tool' | 'pinned' | 'unassigned' | 'since' | 'q'>>;
   graph: GraphTabData | null;
   recalls: RecallLogRow[];
   /** Pending, conflicting and stale ones are marked in the list. */
@@ -199,6 +200,7 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
     method: oneOf(params.method, ['user', 'agent', 'auto-rule', 'llm', 'import'] as const) ?? '',
     tool: params.tool ?? '',
     pinned: params.pinned === '1' ? '1' : '',
+    unassigned: params.unassigned === '1' ? '1' : '',
     since: sinceOf(params.since) ? (params.since ?? '') : '',
     q: (params.q ?? '').slice(0, 200),
   };
@@ -231,6 +233,7 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
       method: (filters.method || undefined) as MemoryFilter['method'],
       tool: filters.tool || undefined,
       pinned: filters.pinned ? true : undefined,
+      includeUnassigned: filters.unassigned ? true : undefined,
       since: sinceOf(params.since),
       q: filters.q || undefined,
       limit: PAGE_SIZE,
@@ -264,7 +267,7 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
       ...fallback,
       rows,
       total,
-      counts: memoryCounts(db),
+      counts: memoryCounts(db, undefined, { includeUnassigned: Boolean(filters.unassigned) }),
       repos: memoryWorkspaces(db),
       allRepos: (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id),
       tools,

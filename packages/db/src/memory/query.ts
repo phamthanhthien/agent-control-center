@@ -32,6 +32,8 @@ export interface MemoryFilter {
   conflict?: boolean;
   /** Agent asked to delete this memory and a person has not answered. */
   deleteProposed?: boolean;
+  /** Memories of imported sessions that belong to no registered repo (`unassigned`) are hidden unless this is set or `workspace` names them. */
+  includeUnassigned?: boolean;
   since?: string;
   until?: string;
   /** Full-text query. */
@@ -40,6 +42,10 @@ export interface MemoryFilter {
   limit?: number;
   offset?: number;
 }
+
+/** Folder-less imports live under this origin workspace (see `import/write.ts`). */
+const UNASSIGNED = 'unassigned';
+const UNASSIGNED_HIDDEN = `(m.origin_workspace IS NULL OR m.origin_workspace <> '${UNASSIGNED}')`;
 
 export const DEFAULT_STATUSES: MemoryStatus[] = ['active', 'pending'];
 
@@ -62,6 +68,8 @@ function buildWhere(filter: MemoryFilter): Where | null {
   if (filter.workspace) {
     clauses.push('m.origin_workspace = ?');
     params.push(filter.workspace);
+  } else if (!filter.includeUnassigned) {
+    clauses.push(UNASSIGNED_HIDDEN);
   }
   if (filter.visibleIn) {
     clauses.push("(m.scope = 'global' OR m.origin_workspace = ?)");
@@ -142,16 +150,21 @@ export interface MemoryCounts {
   pairs: number;
 }
 
-export function memoryCounts(db: AccDatabase, workspace?: string): MemoryCounts {
+export function memoryCounts(db: AccDatabase, workspace?: string, options: { includeUnassigned?: boolean } = {}): MemoryCounts {
+  // Without a repo, memories of the `unassigned` bucket stay out of the counts unless asked for.
+  const hide = !workspace && !options.includeUnassigned;
+  const notUnassigned = `(origin_workspace IS NULL OR origin_workspace <> '${UNASSIGNED}')`;
   const rows = db.$sqlite
-    .prepare(`SELECT status, COUNT(*) AS n FROM memories ${workspace ? "WHERE origin_workspace = ? OR scope = 'global'" : ''} GROUP BY status`)
+    .prepare(
+      `SELECT status, COUNT(*) AS n FROM memories ${workspace ? "WHERE origin_workspace = ? OR scope = 'global'" : hide ? `WHERE ${notUnassigned}` : ''} GROUP BY status`
+    )
     .all(...(workspace ? [workspace] : [])) as { status: string; n: number }[];
   const by = Object.fromEntries(rows.map((row) => [row.status, row.n])) as Record<string, number>;
   const review = (
     db.$sqlite
       .prepare(
         `SELECT COUNT(*) AS n FROM memories WHERE status IN ('active', 'pending') AND (status = 'pending' OR conflict = 1 OR stale = 1 OR delete_proposed_at IS NOT NULL)${
-          workspace ? " AND (origin_workspace = ? OR scope = 'global')" : ''
+          workspace ? " AND (origin_workspace = ? OR scope = 'global')" : hide ? ` AND ${notUnassigned}` : ''
         }`
       )
       .get(...(workspace ? [workspace] : [])) as { n: number }

@@ -38,7 +38,7 @@ function exportRows(db: AccDatabase, filter: ExportFilter): MemoryRow[] {
   const wanted = (Array.isArray(status) ? status : [status]).filter((item) => item !== 'forgotten');
   const rows: MemoryRow[] = [];
   for (let offset = 0; ; offset += 500) {
-    const page = listMemories(db, { ...filter, status: wanted, sort: 'created', limit: 500, offset });
+    const page = listMemories(db, { includeUnassigned: true, ...filter, status: wanted, sort: 'created', limit: 500, offset });
     rows.push(...page.rows);
     if (offset + 500 >= page.total) break;
   }
