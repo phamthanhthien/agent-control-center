@@ -20,6 +20,7 @@ import { CONTENT_RETENTION_DAYS, type ContentEdit, type ContentRecord, type Stor
 import { capText, redactText } from '@acc/hooks-runtime';
 import type { AccDatabase } from './client.js';
 import { mapWorkspace } from './ingest.js';
+import { plainRows } from './plain.js';
 
 /*
  * Session content store (spec-phase1 §8.5).
@@ -396,11 +397,13 @@ export interface ContentIndexRow {
 }
 
 export function contentIndex(db: AccDatabase, sessionId: string): ContentIndexRow[] {
-  return db.$sqlite
-    .prepare(
-      'SELECT id, event_id AS eventId, ts, kind, file, member_offset AS offset, member_length AS length, line, size FROM agent_content WHERE session_id = ? ORDER BY ts, id'
-    )
-    .all(sessionId) as unknown as ContentIndexRow[];
+  return plainRows(
+    db.$sqlite
+      .prepare(
+        'SELECT id, event_id AS eventId, ts, kind, file, member_offset AS offset, member_length AS length, line, size FROM agent_content WHERE session_id = ? ORDER BY ts, id'
+      )
+      .all(sessionId) as unknown as ContentIndexRow[]
+  );
 }
 
 /** Every stored record of a session, in time order. Members are decompressed once each. */

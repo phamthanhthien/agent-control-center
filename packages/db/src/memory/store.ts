@@ -2,6 +2,7 @@ import { matchEntities, type GraphEntity } from '@acc/core';
 import { diffWords } from 'diff';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
+import { plainRows } from '../plain.js';
 import { cleanMemoryText, foldText, ftsQuery, isNegative, normalizeForMatch, similarity, tokenize } from './text.js';
 import {
   FORGET_RETENTION_DAYS,
@@ -207,11 +208,12 @@ export function linkMemoryEntities(db: AccDatabase, id: string, extraNames: stri
 }
 
 export function memoryEntities(db: AccDatabase, id: string): MemoryEntityRow[] {
-  return db.$sqlite
+  const rows = db.$sqlite
     .prepare(
       'SELECT e.id, e.kind, e.name, e.workspace FROM memory_entity_links l JOIN memory_entities e ON e.id = l.entity_id WHERE l.memory_id = ? ORDER BY e.kind, e.name'
     )
     .all(id) as unknown as MemoryEntityRow[];
+  return plainRows(rows);
 }
 
 /* ------------------------------------------------------------------ versions and sources */

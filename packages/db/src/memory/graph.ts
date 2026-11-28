@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { buildProfile, linkRepos, renderProfile, scanRepo, type GraphEdge, type ProjectProfileAuto, type RepoGraph } from '@acc/core';
 import type { AccDatabase } from '../client.js';
+import { plainRows } from '../plain.js';
 import { inTransaction, linkMemoryEntities, reindexMemory } from './store.js';
 
 export interface StoredProfile {
@@ -175,17 +176,19 @@ export interface GraphView {
 
 /** Stored graph for the dashboard (spec M4 shows it; M1 only persists and exposes it). */
 export function readGraph(db: AccDatabase, workspace?: string): GraphView {
-  const entities = db.$sqlite
-    .prepare(
-      `SELECT e.id, e.kind, e.name, e.workspace, (SELECT COUNT(*) FROM memory_entity_links l WHERE l.entity_id = e.id) AS memories
+  const entities = plainRows(
+    db.$sqlite
+      .prepare(
+        `SELECT e.id, e.kind, e.name, e.workspace, (SELECT COUNT(*) FROM memory_entity_links l WHERE l.entity_id = e.id) AS memories
          FROM memory_entities e ${workspace ? 'WHERE e.workspace = ?' : ''} ORDER BY e.workspace, e.kind, e.name`
-    )
-    .all(...(workspace ? [workspace] : [])) as GraphView['entities'];
+      )
+      .all(...(workspace ? [workspace] : [])) as GraphView['entities']
+  );
   const ids = new Set(entities.map((entity) => entity.id));
   const edges = (db.$sqlite.prepare('SELECT src, dst, kind FROM memory_edges ORDER BY kind, src, dst').all() as GraphView['edges']).filter(
     (edge) => ids.has(edge.src) || ids.has(edge.dst)
   );
-  return { entities, edges };
+  return { entities, edges: plainRows(edges) };
 }
 
 export interface GraphNode {
