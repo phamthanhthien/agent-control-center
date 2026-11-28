@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Dialog as SheetPrimitive } from '@base-ui/react/dialog';
 import { cn } from 'cn';
+import { inferNativeButton } from '../lib/native-button';
 
 import { Button } from '@acc/ui/components/button';
 import { XIcon } from 'lucide-react';
@@ -11,8 +12,8 @@ function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
 }
 
-function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
-  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
+function SheetTrigger({ nativeButton, ...props }: SheetPrimitive.Trigger.Props) {
+  return <SheetPrimitive.Trigger data-slot="sheet-trigger" nativeButton={nativeButton ?? inferNativeButton(props.render, [Button])} {...props} />;
 }
 
 function SheetClose({ ...props }: SheetPrimitive.Close.Props) {

@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from '@animate-ui/react/primitives/base-ui/dialog';
 import { cn } from 'cn';
+import { inferNativeButton } from '../lib/native-button';
 
 import { Button } from './button';
 import { XIcon } from 'lucide-react';
@@ -11,8 +12,8 @@ function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 
-function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
+function DialogTrigger({ nativeButton, ...props }: DialogPrimitive.Trigger.Props) {
+  return <DialogPrimitive.Trigger data-slot="dialog-trigger" nativeButton={nativeButton ?? inferNativeButton(props.render, [Button])} {...props} />;
 }
 
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
