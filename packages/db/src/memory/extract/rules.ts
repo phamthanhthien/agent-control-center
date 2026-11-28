@@ -33,6 +33,11 @@ function clip(value: string, max: number): string {
 
 /* ------------------------------------------------------------------ fixes */
 
+/** An absolute path of this machine (home folder, temp folder, drive letter) tells nothing to another session. */
+const MACHINE_PATH = /(?:^|[\s"'=(])(?:\/(?:Users|home|private|var|tmp|opt)\/|[A-Za-z]:\\)/;
+/** Files outside the repo are stored as `<outside>/…`; they are not part of the project. */
+const OUTSIDE = /^<outside>/;
+
 /** The same command, compared by its normalised text. */
 function sameCommand(a: string, b: string): boolean {
   return a === b;
@@ -49,11 +54,13 @@ export function detectFixes(slice: SessionSlice): Candidate[] {
   for (let i = 0; i < actions.length; i += 1) {
     const failed = actions[i]!;
     if (failed.kind !== 'shell' || failed.ok !== false) continue;
+    // A stopped command or one tied to this machine's paths is noise, not knowledge.
+    if (failed.interrupted || MACHINE_PATH.test(failed.display)) continue;
     const edits: string[] = [];
     for (let j = i + 1; j < actions.length; j += 1) {
       const step = actions[j]!;
       if (step.kind === 'edit') {
-        if (!edits.includes(step.path)) edits.push(step.path);
+        if (!OUTSIDE.test(step.path) && !edits.includes(step.path)) edits.push(step.path);
       } else if (step.kind === 'shell' && sameCommand(step.key, failed.key)) {
         if (step.ok === false) {
           // Still failing: the later failure starts its own attempt.

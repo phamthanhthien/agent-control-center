@@ -49,6 +49,8 @@ export type Action =
       ok: boolean | null;
       /** First useful error line, when the repo keeps content. */
       error?: string;
+      /** The command was stopped (Ctrl-C, kill, timeout), so its failure says nothing about the code. */
+      interrupted?: boolean;
     }
   | { kind: 'edit'; ts: number; turn: number; eventId: string | null; path: string };
 
@@ -108,6 +110,15 @@ export function exitCodeOf(output: string | undefined): number | null {
   if (!output) return null;
   const head = EXIT_STATUS.exec(output) ?? EXIT_ANYWHERE.exec(output.slice(-400));
   return head ? Number(head[1]) : null;
+}
+
+const INTERRUPTED = /\b(interrupted|killed|SIGINT|SIGTERM|SIGKILL|aborted|cancell?ed|timed out|timeout)\b/i;
+const INTERRUPT_CODES = new Set([130, 137, 143]);
+
+/** Whether a command run was stopped from outside: an exit code from a signal, or output that says so. */
+export function wasInterrupted(output: string | undefined, code: number | null): boolean {
+  if (code !== null && INTERRUPT_CODES.has(code)) return true;
+  return output ? INTERRUPTED.test(output.slice(-600)) : false;
 }
 
 const ERROR_LINE = /\b(error|failed|failure|cannot|can't|not found|unable|exception|TS\d{3,5}|ERR!|FAIL)\b/i;
@@ -221,7 +232,15 @@ export function loadSlice(db: AccDatabase, sessionId: string, options: LoadOptio
         const key = normalizeCommand(command);
         if (event) claimed.add(event.id);
         if (owner) claimed.add(owner.id);
-        actions.push({ kind: 'shell', ...base, key, display: key, ok, error: ok === false ? firstErrorLine(record.output) : undefined });
+        actions.push({
+          kind: 'shell',
+          ...base,
+          key,
+          display: key,
+          ok,
+          error: ok === false ? firstErrorLine(record.output) : undefined,
+          interrupted: ok === false && wasInterrupted(record.output, code) ? true : undefined,
+        });
       }
     }
   }
