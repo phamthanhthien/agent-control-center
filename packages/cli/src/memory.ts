@@ -53,6 +53,7 @@ import { flagValues, parseArgs, type ParsedArgs } from './args.js';
 import { accHome } from './engine.js';
 import { selectWorkspaces } from './hooks.js';
 import { extractCommand } from './memoryExtract.js';
+import { reviewCommand } from './memoryReview.js';
 import { promoteMemory } from './memoryPromote.js';
 import { kickMemoryEmbedding, vectorsCommand } from './memoryVectors.js';
 
@@ -92,10 +93,12 @@ export const MEMORY_USAGE = `Usage:
   acc memory extract [--session <id>] [--no-llm] [--llm-cap kiro=n,cursor=n]    read the sessions that are due now
   acc memory extract --backfill [--days 30] [--no-llm] [--llm-cap cursor=5]      sessions of the last days, newest first
   acc memory runs [--limit n] [--json]  |  acc memory maintain                  extraction log; fading, stale, purge
+  acc memory review [--repo <id>] [--dry-run] [--again] [--tool kiro|cursor] [--json]   LLM tags pending memories (keep, merge, rewrite, reject); changes no status
+  acc memory review apply <id>                                apply the rewrite or merge the LLM proposed
   acc memory embed [--limit n]  |  acc memory vectors on|off|status          vectors for hybrid search (model downloads on first run)
 Import shows a preview and writes nothing until you add --yes.`;
 
-const VALUE_FLAGS = ['id', 'repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace', 'session', 'days', 'llm-cap'];
+const VALUE_FLAGS = ['id', 'repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace', 'session', 'days', 'llm-cap', 'tool'];
 
 function withDb<T>(fn: (db: AccDatabase) => T): T {
   const db = openDatabase(path.join(accHome(), 'acc.db'));
@@ -247,6 +250,7 @@ const CHANGES_BLOCK = new Set([
   'purge',
   'maintain',
   'extract',
+  'review',
   'promote',
   'unassigned',
 ]);
@@ -604,6 +608,7 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
   }
 
   if (sub === 'extract' || sub === 'runs' || sub === 'maintain') return extractCommand(parsed, sub);
+  if (sub === 'review') return reviewCommand(parsed);
   if (sub === 'embed' || sub === 'vectors') return vectorsCommand(parsed, sub);
 
   return MEMORY_USAGE;

@@ -245,6 +245,41 @@ describe('acc memory extract', () => {
   });
 });
 
+describe('acc memory review', () => {
+  function standIn(answer: unknown): void {
+    const bin = path.join(root, 'bin');
+    mkdirSync(bin, { recursive: true });
+    const script = `#!/usr/bin/env node\nconst a = process.argv.slice(2);\nif (a[0] === 'whoami' || a[0] === 'status') { console.log('Logged in as test'); process.exit(0); }\nrequire('node:fs').appendFileSync(${JSON.stringify(path.join(root, 'review.log'))}, a[0] + '\\n');\nconsole.log(${JSON.stringify(JSON.stringify(answer))});\n`;
+    writeFileSync(path.join(bin, 'kiro-stand-in'), script, { mode: 0o755 });
+    process.env.ACC_KIRO_CLI = path.join(bin, 'kiro-stand-in');
+  }
+
+  it('dry run shows the prompt and calls nothing; a run tags memories and changes no status', async () => {
+    if (process.platform === 'win32') return;
+    await run(['add', 'Use pnpm workspaces for all packages of the shop.', '--type', 'decision', '--pending']);
+    await run(['add', 'Right now the build is running in the terminal.', '--type', 'fact', '--pending']);
+    standIn([
+      { id: 'M1', tag: 'keep', reason: 'lasting decision', confidence: 0.9 },
+      { id: 'M2', tag: 'reject', reason: 'task status', confidence: 0.8 },
+    ]);
+    try {
+      const dry = await run(['review', '--dry-run', '--tool', 'kiro']);
+      expect(dry).toMatch(/2 pending memories to review in 1 call/);
+      expect(dry).toContain('M1 [decision] Use pnpm workspaces');
+      expect(() => readFileSync(path.join(root, 'review.log'), 'utf8')).toThrow();
+      const out = await run(['review', '--tool', 'kiro']);
+      expect(out).toMatch(/reviewed 2 in 1 call: 1 keep, 0 merge, 0 rewrite, 1 reject/);
+      expect(out).toMatch(/reject\s+0\.80\s+Right now the build[\s\S]*task status/);
+      expect(readFileSync(path.join(root, 'review.log'), 'utf8').trim().split('\n')).toHaveLength(1);
+      expect(await run(['list', '--status', 'pending'])).toContain('Right now the build');
+      expect(await run(['review', '--tool', 'kiro'])).toMatch(/^nothing to review/);
+      await expect(run(['review', 'apply', (await run(['list', '--status', 'pending'])).slice(0, 12)])).rejects.toThrow(/Only a rewrite or a merge/);
+    } finally {
+      delete process.env.ACC_KIRO_CLI;
+    }
+  });
+});
+
 describe('acc memory promote, unassigned and doctor', () => {
   function seenIn(prefix: string, count: number): void {
     const db = openDatabase(path.join(root, 'acc-home', 'acc.db'));
