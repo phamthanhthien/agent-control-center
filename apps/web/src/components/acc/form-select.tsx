@@ -44,8 +44,11 @@ export function FormSelect({
   'aria-label'?: string;
 }) {
   const internal = value === emptyValue && allowEmpty ? FORM_SELECT_EMPTY : value;
+  // `items` lets Base UI resolve the label of the selected value, so the sentinel never shows as text.
+  const items = [...(allowEmpty ? [{ value: FORM_SELECT_EMPTY, label: emptyLabel }] : []), ...options.map((opt) => ({ value: opt.value, label: opt.label }))];
   return (
     <Select
+      items={items}
       value={internal || undefined}
       onValueChange={(next) => {
         if (next == null) return;
