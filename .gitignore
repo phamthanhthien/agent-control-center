@@ -35,3 +35,4 @@ Thumbs.db
 *.acc-bak
 .cursor/rules/acc/
 .cursor/rules/agentmemory.mdc
+.agents/tasks/*/screenshots/
