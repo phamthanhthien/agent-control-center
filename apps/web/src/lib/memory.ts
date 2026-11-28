@@ -10,6 +10,8 @@ import {
   getMemoryDetail,
   getProjectProfile,
   getPromotion,
+  getReviews,
+  reviewCandidates,
   injectUsage,
   listExtractRuns,
   listPromotionSuggestions,
@@ -35,6 +37,7 @@ import {
   type ExtractRunRow,
   type GraphMap,
   type InjectUsageRow,
+  type LlmReview,
   type LlmUsage,
   type MemoryCounts,
   type MemoryDoctor,
@@ -70,6 +73,7 @@ export interface MemoryParams {
   unassigned?: string;
   since?: string;
   q?: string;
+  rtag?: string;
   page?: string;
 }
 
@@ -114,6 +118,26 @@ export interface MemoryListData {
   promotions: PromotionSuggestion[];
   /** To review tab: the drafts memories were promoted to, newest first. */
   promoted: PromotedView[];
+  /** To review tab: what the LLM review says about the waiting memories. */
+  review: ReviewData;
+}
+
+/** The LLM's tag for a pending memory, with the text of the memory a `merge` points at. */
+export interface ReviewView extends LlmReview {
+  targetText: string | null;
+}
+
+/** To review tab: the LLM review of the waiting memories. */
+export interface ReviewData {
+  /** Review of each waiting memory that has a current one, by memory id. */
+  byId: Record<string, ReviewView>;
+  /** How many waiting memories carry each tag (`none`: not reviewed yet). Counted before the tag filter. */
+  counts: Record<'keep' | 'merge' | 'rewrite' | 'reject' | 'none', number>;
+  /** Pending memories a review would send now (not reviewed yet, repo with content on). */
+  unreviewed: number;
+  usage: LlmUsage[];
+  /** Active tag filter. */
+  tag: string;
 }
 
 export interface PromotedView extends PromotionRow {
@@ -224,6 +248,7 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
     stale: [],
     promotions: [],
     promoted: [],
+    review: { byId: {}, counts: { keep: 0, merge: 0, rewrite: 0, reject: 0, none: 0 }, unreviewed: 0, usage: [], tag: '' },
   };
   return withDb((db) => {
     const filter: MemoryFilter = {
@@ -247,13 +272,34 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
     let total = list.total;
     let conflicts: ConflictView[] = [];
     let stale: MemoryRow[] = [];
+    let review: ReviewData = fallback.review;
     if (tab === 'review') {
       // Waiting for a person. Pairs and stale memories have their own panels; the table keeps the unconfirmed ones and the deletes an agent asked for.
       const all = listMemories(db, { ...filter, status: ['active', 'pending'], limit: 500 }).rows;
       stale = all.filter((row) => row.stale);
       const waiting = all.filter((row) => (row.status === 'pending' && !row.conflict) || row.deleteProposedAt);
-      total = waiting.length;
-      rows = waiting.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+      const reviews = getReviews(
+        db,
+        waiting.map((row) => row.id)
+      );
+      const counts = { keep: 0, merge: 0, rewrite: 0, reject: 0, none: 0 };
+      for (const row of waiting) counts[reviews.get(row.id)?.tag ?? 'none'] += 1;
+      const rtag = oneOf(params.rtag, ['keep', 'merge', 'rewrite', 'reject', 'none'] as const) ?? '';
+      const shown = rtag ? waiting.filter((row) => (reviews.get(row.id)?.tag ?? 'none') === rtag) : waiting;
+      total = shown.length;
+      rows = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+      const byId: Record<string, ReviewView> = {};
+      for (const row of rows) {
+        const found = reviews.get(row.id);
+        if (found) byId[row.id] = { ...found, targetText: found.targetId ? (getMemory(db, found.targetId)?.text ?? null) : null };
+      }
+      review = {
+        byId,
+        counts,
+        unreviewed: reviewCandidates(db, { workspace: filters.repo || undefined }).length,
+        usage: llmUsage(db),
+        tag: rtag,
+      };
       conflicts = listOpenConflicts(db).filter(
         (pair) => !filters.repo || pair.newer.originWorkspace === filters.repo || pair.older.originWorkspace === filters.repo
       );
@@ -280,6 +326,7 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
       stale,
       promotions: tab === 'review' ? listPromotionSuggestions(db, { workspace: filters.repo || undefined }) : [],
       promoted: tab === 'review' ? promotedViews(db, filters.repo || undefined) : [],
+      review,
     };
   }, fallback);
 }

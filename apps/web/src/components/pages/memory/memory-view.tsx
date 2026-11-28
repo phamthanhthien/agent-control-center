@@ -21,6 +21,7 @@ import { Ago } from '@/components/pages/monitor/common';
 import { ExportPanel, ImportPanel } from './memory-import';
 import { GraphPanel } from './memory-graph';
 import { ReviewPanel } from './memory-review';
+import { LlmReview } from './memory-llm-review';
 import {
   MEMORY_TYPES,
   MemoryActions,
@@ -626,7 +627,9 @@ export function MemoryView({ data }: { data: MemoryListData }) {
                 hasRows={data.rows.length > 0}
               />
             ) : null}
-            {data.rows.length === 0 ? (
+            {data.tab === 'review' && (data.rows.length > 0 || data.review.tag) ? (
+              <LlmReview data={data} />
+            ) : data.rows.length === 0 ? (
               data.tab === 'review' && (data.conflicts.length > 0 || data.stale.length > 0 || data.promotions.length > 0 || data.promoted.length > 0) ? null : (
                 <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">
                   {filtered ? t('emptyFilter') : data.tab === 'review' ? t('emptyReview') : t('empty')}

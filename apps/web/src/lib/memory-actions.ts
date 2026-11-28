@@ -11,7 +11,9 @@ import {
   MemoryError,
   acknowledgeStale,
   addMemoryChecked,
+  ReviewError,
   applyImport,
+  applyReview,
   approveMemory,
   archiveMemory,
   clearDeletionProposal,
@@ -28,6 +30,9 @@ import {
   refreshMemoryInject,
   registerUnassignedFolder,
   rejectMemory,
+  reviewBatch,
+  reviewCandidates,
+  llmUsage,
   restoreMemory,
   resolveConflict,
   restoreVersion,
@@ -83,7 +88,7 @@ async function guard(work: () => ActionResult | Promise<ActionResult>, fallback:
     return await work();
   } catch (error) {
     if (error instanceof z.ZodError) return { ok: false, message: error.issues.map((issue) => issue.message).join('; ') };
-    if (error instanceof MemoryError) return { ok: false, message: error.message };
+    if (error instanceof MemoryError || error instanceof ReviewError) return { ok: false, message: error.message };
     return { ok: false, message: error instanceof Error ? error.message : fallback };
   }
 }
@@ -427,4 +432,74 @@ export async function registerUnassignedAction(folder: string): Promise<ActionRe
       message: `${result.created ? 'Registered' : 'Added to'} ${result.workspace}: ${result.assigned} sessions assigned. The rules read ${result.extracted?.sessions ?? 0} now (${result.extracted?.created ?? 0} new memories); the LLM pass is queued.`,
     };
   }, 'Could not register the folder');
+}
+
+export interface ReviewStep extends ActionResult {
+  /** `ok`: a call was made. `done`: nothing was left. Anything else is why it stopped. */
+  status?: string;
+  reviewed?: number;
+  dropped?: number;
+  tags?: Record<'keep' | 'merge' | 'rewrite' | 'reject', number>;
+  /** Pending memories still unreviewed after this call. */
+  remaining?: number;
+  /** Memories this run started with, so the client can show progress. */
+  total?: number;
+  usage?: { provider: string; used: number; limit: number }[];
+}
+
+const reviewSchema = z.object({
+  workspace: z.string().optional(),
+  again: z.boolean().optional(),
+  startedAt: z.string().datetime().optional(),
+});
+
+/**
+ * One LLM call of the review (up to 25 pending memories). The page calls it again until `remaining` is 0, which gives it
+ * progress to show and a way to stop. The LLM only tags: no status changes here. Counts against the daily LLM limit.
+ */
+export async function reviewStepAction(input: z.input<typeof reviewSchema>): Promise<ReviewStep> {
+  return guard(() => {
+    const parsed = reviewSchema.parse(input);
+    const workspace = parsed.workspace ? assertWorkspaceId(parsed.workspace) : undefined;
+    const home = process.env.ACC_HOME ?? path.join(homedir(), '.acc');
+    const startedAt = parsed.startedAt ?? new Date().toISOString();
+    const result = withDb((db) => {
+      const total = reviewCandidates(db, { workspace, again: parsed.again, startedAt }).length;
+      const step = reviewBatch(db, { accHome: home, workspace, again: parsed.again, startedAt });
+      return { total, step, usage: llmUsage(db) };
+    });
+    revalidatePath('/memory');
+    revalidatePath('/settings/memory');
+    const { step } = result;
+    const base = { total: result.total, usage: result.usage, remaining: step.remaining };
+    if (step.status === 'ok')
+      return {
+        ok: true,
+        ...base,
+        status: 'ok',
+        reviewed: step.reviewed,
+        dropped: step.dropped,
+        tags: step.tags,
+        message: `${step.reviewed} tagged by ${step.provider}${step.dropped ? `, ${step.dropped} answers dropped` : ''}.`,
+      };
+    if (step.status === 'done') return { ok: true, ...base, status: 'done', reviewed: 0, message: 'Nothing is waiting for a review.' };
+    const why: Record<string, string> = {
+      limit: 'The daily LLM limit is reached. Raise it in Settings → Memory or try tomorrow.',
+      capped: 'The call cap of this run is reached.',
+      unavailable: step.error ?? 'The CLI is not installed or not logged in.',
+      off: 'LLM is off for this repo (Settings → Memory).',
+      error: step.error ?? 'The CLI call failed.',
+    };
+    return { ok: false, ...base, status: step.status, message: why[step.status] ?? `Stopped: ${step.status}.` };
+  }, 'Review failed');
+}
+
+/** Apply the rewrite or the merge the LLM proposed for one memory. The memory stays pending (a rewrite) or is folded into its target (a merge). */
+export async function applyReviewAction(id: string): Promise<ActionResult> {
+  return guard(() => {
+    const memoryId = idSchema.parse(id);
+    const memory = withDb((db) => applyReview(db, memoryId));
+    refresh(memoryId);
+    return { ok: true, message: memory.id === memoryId ? 'Rewritten. It still waits for your approval.' : 'Merged into the other memory.' };
+  }, 'Could not apply the review');
 }
