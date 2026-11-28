@@ -1,6 +1,7 @@
 import type { AccDatabase } from '../client.js';
 import { ftsQuery } from './text.js';
 import { rankMemories, type MemoryHit } from './rank.js';
+import { queryEmbedding, type HybridOptions } from './vector/search.js';
 import { getMemory, listRecalls, listSources, listVersions, memoryEntities, resolveMemoryId, toMemory } from './store.js';
 import type {
   MemoryEntityRow,
@@ -198,6 +199,8 @@ export interface SearchOptions {
   type?: MemoryType;
   status?: MemoryStatus[];
   limit?: number;
+  /** Embedding of `query`: ranks hybrid. */
+  queryVector?: Float32Array | null;
 }
 
 /**
@@ -205,7 +208,20 @@ export interface SearchOptions {
  * strength, type and recency; pending memories discounted and flagged `unconfirmed`. Forgotten memories are not indexed.
  */
 export function searchMemories(db: AccDatabase, options: SearchOptions): MemoryHit[] {
-  return rankMemories(db, { query: options.query, workspace: options.workspace, type: options.type, status: options.status, limit: options.limit });
+  return rankMemories(db, {
+    query: options.query,
+    workspace: options.workspace,
+    type: options.type,
+    status: options.status,
+    limit: options.limit,
+    queryVector: options.queryVector,
+  });
+}
+
+/** `searchMemories` with the query embedded first (hybrid ranking). Falls back to BM25 when vectors are unavailable. */
+export async function searchMemoriesHybrid(db: AccDatabase, options: SearchOptions, hybrid: HybridOptions): Promise<MemoryHit[]> {
+  const queryVector = await queryEmbedding(db, options.query, hybrid);
+  return searchMemories(db, { ...options, queryVector });
 }
 
 /* ------------------------------------------------------------------ detail */

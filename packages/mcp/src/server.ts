@@ -148,7 +148,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         limit: z.number().int().optional(),
       },
     },
-    async (args, ctx) => text(memorySearchTool(ctx.scope, args, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(await memorySearchTool(ctx.scope, args, server.server.getClientVersion()?.name))
   );
   tool(
     'memory_save',

@@ -15,7 +15,7 @@ import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
 import { R } from '@/components/acc/redact';
 import { Ago } from '@/components/pages/monitor/common';
-import { setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction } from '@/lib/memory-actions';
+import { setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction, setVectorsAction } from '@/lib/memory-actions';
 import type { MemorySettingsData } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';
 import { MemoryDoctorCard } from './memory-doctor';
@@ -91,6 +91,21 @@ const T = {
   itemsShort: { en: 'items', vi: 'mục' },
   injectOff: { en: 'memory inject off', vi: 'nạp memory tắt' },
   handoffOff: { en: 'handoff inject off', vi: 'nạp bàn giao tắt' },
+  hybrid: { en: 'Hybrid search', vi: 'Tìm kiếm lai' },
+  hybridHint: {
+    en: 'Adds search by meaning to word search, so a Vietnamese question finds an English memory. It uses a local model (multilingual-e5-small, about 135 MB, downloaded once) and runs only in the background and in memory_search, never in a hook. When the model or sqlite-vec is missing, search uses words only.',
+    vi: 'Thêm tìm theo nghĩa vào tìm theo từ, nên câu hỏi tiếng Việt tìm được trí nhớ tiếng Anh. Dùng model chạy local (multilingual-e5-small, khoảng 135 MB, tải một lần), chỉ chạy nền và trong memory_search, không bao giờ trong hook. Khi thiếu model hoặc sqlite-vec, tìm kiếm chỉ dùng từ.',
+  },
+  hybridSwitch: { en: 'Use vectors in search', vi: 'Dùng vector khi tìm kiếm' },
+  hybridState: { en: 'State', vi: 'Trạng thái' },
+  hybridActive: { en: 'Active', vi: 'Đang dùng' },
+  hybridOff: { en: 'Words only', vi: 'Chỉ dùng từ' },
+  hybridModel: { en: 'Model', vi: 'Model' },
+  hybridModelOn: { en: 'on disk', vi: 'đã có' },
+  hybridModelOff: { en: 'not on disk', vi: 'chưa tải' },
+  hybridExt: { en: 'sqlite-vec', vi: 'sqlite-vec' },
+  hybridVectors: { en: 'Vectors', vi: 'Vector' },
+  hybridWaiting: { en: 'waiting', vi: 'đang chờ' },
 } satisfies Record<string, Pair>;
 
 type TKey = keyof typeof T;
@@ -171,6 +186,58 @@ function RepoSwitch({ workspace, on }: { workspace: string; on: boolean }) {
       disabled={runner.pending}
       onCheckedChange={(next) => runner.run(() => setMemorySwitchAction(workspace, 'enabled', next))}
     />
+  );
+}
+
+function HybridSwitch({ on }: { on: boolean }) {
+  const runner = useRunner();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <StatusSwitch checked={on} aria-label="Hybrid search" disabled={runner.pending} onCheckedChange={(next) => runner.run(() => setVectorsAction(next))} />
+      <RunnerMessage runner={runner} />
+    </span>
+  );
+}
+
+function HybridCard({ vectors }: { vectors: NonNullable<MemorySettingsData['doctor']>['vectors'] }) {
+  const t = useT();
+  if (!vectors) return null;
+  const mb = (vectors.modelBytes / 1e6).toFixed(0);
+  return (
+    <Card aria-labelledby="h-mem-hybrid" data-slot="hybrid-search">
+      <CardHeader className="border-b">
+        <CardTitle>
+          <h2 id="h-mem-hybrid" className="text-[15px] font-semibold">
+            {t('hybrid')}
+          </h2>
+        </CardTitle>
+        <CardDescription>{t('hybridHint')}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-[13px] font-medium">{t('hybridSwitch')}</p>
+          <HybridSwitch on={vectors.enabled} />
+        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[13px]">
+          <dt className="text-muted-foreground">{t('hybridState')}</dt>
+          <dd>
+            <Badge variant={vectors.active ? 'secondary' : 'outline'}>{vectors.active ? t('hybridActive') : t('hybridOff')}</Badge>
+            {vectors.reason ? <span className="ml-2 text-xs text-muted-foreground">{vectors.reason}</span> : null}
+          </dd>
+          <dt className="text-muted-foreground">{t('hybridModel')}</dt>
+          <dd className="mono text-xs">
+            {vectors.model} · {vectors.modelPresent ? `${t('hybridModelOn')} (${mb} MB)` : t('hybridModelOff')}
+          </dd>
+          <dt className="text-muted-foreground">{t('hybridExt')}</dt>
+          <dd className="mono text-xs">{vectors.extension ? vectors.extensionVersion : (vectors.extensionError ?? '—')}</dd>
+          <dt className="text-muted-foreground">{t('hybridVectors')}</dt>
+          <dd className="mono text-xs">
+            {vectors.vectors} · {vectors.pending} {t('hybridWaiting')}
+            {vectors.lastError ? ` · ${vectors.lastError}` : ''}
+          </dd>
+        </dl>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -263,6 +330,8 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
           </>
         ) : null}
       </section>
+
+      <HybridCard vectors={data.doctor?.vectors} />
 
       <Card aria-labelledby="h-mem-budget" data-slot="inject-budget">
         <CardHeader className="border-b">

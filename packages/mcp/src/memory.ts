@@ -16,7 +16,7 @@ import {
   recordRecalls,
   refreshMemoryInject,
   resolveMemoryId,
-  searchMemories,
+  searchMemoriesHybrid,
   type MemoryType,
 } from '@acc/db';
 import { accHomeDir, freshen, toolOf, type Scope } from './tools.js';
@@ -49,7 +49,7 @@ export interface MemorySearchArgs {
 }
 
 /** `memory_search`: what ACC remembers about a topic, for the repo the agent works in plus everything global. */
-export function memorySearchTool(scope: Scope, args: MemorySearchArgs, client?: string) {
+export async function memorySearchTool(scope: Scope, args: MemorySearchArgs, client?: string) {
   const reason = unavailable(scope);
   if (reason) return { memories: [], reason };
   const query = String(args.query ?? '').trim();
@@ -58,7 +58,12 @@ export function memorySearchTool(scope: Scope, args: MemorySearchArgs, client?: 
   try {
     const workspace = args.repo || scope.workspaceId;
     if (workspace && !memorySettings(db, workspace).enabled) return { memories: [], reason: 'Memory is off for this repo.' };
-    const hits = searchMemories(db, { query, workspace, type: parseType(args.type), limit: Math.min(Math.max(Number(args.limit) || 5, 1), 20) });
+    // Hybrid: BM25 plus vector similarity when the model is on disk and the vectors exist; plain BM25 otherwise.
+    const hits = await searchMemoriesHybrid(
+      db,
+      { query, workspace, type: parseType(args.type), limit: Math.min(Math.max(Number(args.limit) || 5, 1), 20) },
+      { accHome: path.dirname(accDbFile()) }
+    );
     // The server does not know which session it serves: the log names the latest running session of this client's tool in the repo.
     let sessionId: string | null = null;
     if (workspace) {

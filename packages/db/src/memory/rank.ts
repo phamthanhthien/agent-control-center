@@ -2,6 +2,7 @@ import { matchEntities, type GraphEntity } from '@acc/core';
 import type { AccDatabase } from '../client.js';
 import { ftsQuery } from './text.js';
 import { toMemory } from './store.js';
+import { nearestMemories, vecReady } from './vector/vec.js';
 import type { MemoryRow, MemoryStatus, MemoryType } from './types.js';
 
 /*
@@ -12,7 +13,12 @@ import type { MemoryRow, MemoryStatus, MemoryType } from './types.js';
  *   pinned first; pending x 0.7; a text that only names `<outside>/` paths x 0.6; archived, forgotten and superseded are never candidates.
  *
  * `search` is BM25 (FTS5) relative to the best hit. `entity match` is a memory linked to a package, module or file the query
- * names (the graph of §7; the project profile is built from the same entities). There is no vector term until M5.
+ * names (the graph of §7; the project profile is built from the same entities).
+ *
+ * Hybrid (M5): when the caller passes the embedding of the query, memories close to it by cosine similarity join the candidates
+ * and lift `search`: search = 1 - (1 - bm25) x (1 - 0.7 x vector), so a memory that matches by words keeps the score it had and
+ * one that only matches by meaning scores up to 0.7 x 0.35. Without a query vector (extension or model missing, switch off, a
+ * hook) the formula is exactly the BM25 one above.
  */
 
 export const RANK_WEIGHTS = { search: 0.35, repo: 0.2, entity: 0.15, confidence: 0.1, strength: 0.1, type: 0.05, recency: 0.05 } as const;
@@ -27,6 +33,18 @@ const TYPE_WEIGHT: Record<MemoryType, number> = { decision: 1, convention: 1, fi
 const RECENCY_HALF_DAYS = 30;
 const FTS_CANDIDATES = 60;
 const FILL_CANDIDATES = 120;
+const VECTOR_CANDIDATES = 60;
+/** At most this many vector-only candidates, and none further than `VECTOR_SPREAD` cosine below the best one: e5 scores unrelated text high. */
+export const VECTOR_TOP = 5;
+export const VECTOR_SPREAD = 0.04;
+/** Weight of the vector term inside `search` (see the formula above). */
+export const VECTOR_BLEND = 0.7;
+/**
+ * e5 cosine similarities sit in a narrow high band even for unrelated text. Below `VECTOR_MIN_COSINE` a memory is not a
+ * candidate; the term scales linearly from `VECTOR_FLOOR_COSINE` (0) to 1 (1).
+ */
+export const VECTOR_MIN_COSINE = 0.82;
+export const VECTOR_FLOOR_COSINE = 0.78;
 const DAY = 86_400_000;
 
 export interface RankOptions {
@@ -43,6 +61,8 @@ export interface RankOptions {
    * must match the query to be a candidate.
    */
   fill?: boolean;
+  /** Embedding of `query` (see `queryEmbedding`). Absent: BM25 only. */
+  queryVector?: Float32Array | null;
   /** Leave out code facts the project profile already prints (stack, commands, layout). */
   skipProfileFacts?: boolean;
   now?: number;
@@ -53,6 +73,8 @@ export interface MemoryHit {
   /** 0 to 1: weighted parts above, times 0.7 when pending. Pinned memories sort first whatever the score. */
   score: number;
   rank: number;
+  /** Cosine similarity to the query vector, when the ranking was hybrid and this memory has a vector. */
+  cosine?: number;
   /** True for a memory nobody confirmed yet. Callers print it as "chưa xác nhận". */
   unconfirmed: boolean;
 }
@@ -103,9 +125,10 @@ function recency(memory: MemoryRow, now: number): number {
 }
 
 /** Score of one candidate. Exported so tests and the dashboard can show the parts. */
-export function scoreMemory(memory: MemoryRow, parts: { search: number; sameRepo: boolean; entity: number; now: number }): number {
+export function scoreMemory(memory: MemoryRow, parts: { search: number; vector?: number; sameRepo: boolean; entity: number; now: number }): number {
+  const search = 1 - (1 - parts.search) * (1 - VECTOR_BLEND * (parts.vector ?? 0));
   const base =
-    RANK_WEIGHTS.search * parts.search +
+    RANK_WEIGHTS.search * search +
     RANK_WEIGHTS.repo * (parts.sameRepo ? 1 : 0) +
     RANK_WEIGHTS.entity * parts.entity +
     RANK_WEIGHTS.confidence * Math.min(1, memory.confidence) +
@@ -119,7 +142,8 @@ export function rankMemories(db: AccDatabase, options: RankOptions): MemoryHit[]
   const now = options.now ?? Date.now();
   const query = options.query ?? '';
   const match = query.trim() ? ftsQuery(query) : null;
-  if (!match && !options.fill) return [];
+  const queryVector = options.queryVector && vecReady(db) ? options.queryVector : null;
+  if (!match && !queryVector && !options.fill) return [];
   const statuses = options.status?.length ? options.status : (['active', 'pending'] as MemoryStatus[]);
   const clauses = [`m.status IN (${statuses.map(() => '?').join(', ')})`];
   const params: (string | number)[] = [...statuses];
@@ -133,7 +157,7 @@ export function rankMemories(db: AccDatabase, options: RankOptions): MemoryHit[]
   }
   const where = clauses.join(' AND ');
 
-  const candidates = new Map<string, { memory: MemoryRow; bm: number }>();
+  const candidates = new Map<string, { memory: MemoryRow; bm: number; cosine?: number }>();
   if (match) {
     const rows = db.$sqlite
       .prepare(
@@ -142,6 +166,22 @@ export function rankMemories(db: AccDatabase, options: RankOptions): MemoryHit[]
       )
       .all(match, ...params, FTS_CANDIDATES) as unknown as Raw[];
     for (const row of rows) candidates.set(row.id, { memory: toMemory(row), bm: Math.max(0, -(row.bm ?? 0)) });
+  }
+  if (queryVector) {
+    const all = nearestMemories(db, queryVector, VECTOR_CANDIDATES);
+    const top = all[0]?.cosine ?? 0;
+    const near = all.filter((hit) => hit.cosine >= VECTOR_MIN_COSINE && hit.cosine >= top - VECTOR_SPREAD).slice(0, VECTOR_TOP);
+    if (near.length > 0) {
+      const rows = db.$sqlite
+        .prepare(`SELECT m.* FROM memories m WHERE ${where} AND m.id IN (${near.map(() => '?').join(', ')})`)
+        .all(...params, ...near.map((hit) => hit.memoryId)) as unknown as Raw[];
+      const cosines = new Map(near.map((hit) => [hit.memoryId, hit.cosine]));
+      for (const row of rows) {
+        const known = candidates.get(row.id);
+        if (known) known.cosine = cosines.get(row.id);
+        else candidates.set(row.id, { memory: toMemory(row), bm: 0, cosine: cosines.get(row.id) });
+      }
+    }
   }
   if (options.fill) {
     // Priors only: the repo's own memories first, then global ones, pinned ahead of both.
@@ -162,11 +202,12 @@ export function rankMemories(db: AccDatabase, options: RankOptions): MemoryHit[]
     .map((item) => {
       const score = scoreMemory(item.memory, {
         search: item.bm / best,
+        vector: item.cosine === undefined ? 0 : Math.min(1, Math.max(0, (item.cosine - VECTOR_FLOOR_COSINE) / (1 - VECTOR_FLOOR_COSINE))),
         sameRepo: Boolean(options.workspace) && item.memory.originWorkspace === options.workspace,
         entity: linked.get(item.memory.id) ?? 0,
         now,
       });
-      return { memory: item.memory, score };
+      return { memory: item.memory, score, cosine: item.cosine };
     });
   scored.sort(
     (a, b) =>
@@ -180,6 +221,7 @@ export function rankMemories(db: AccDatabase, options: RankOptions): MemoryHit[]
     memory: hit.memory,
     score: Math.round(hit.score * 1000) / 1000,
     rank: index + 1,
+    ...(hit.cosine === undefined ? {} : { cosine: Math.round(hit.cosine * 1000) / 1000 }),
     unconfirmed: hit.memory.status === 'pending',
   }));
 }

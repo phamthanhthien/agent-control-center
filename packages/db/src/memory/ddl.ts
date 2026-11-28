@@ -3,7 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 /**
  * Memory layer tables (docs/spec-memory.md §9). Created with the rest of the schema when the database opens.
  *
- * `memory_vectors` is left to M5: it needs the sqlite-vec extension, which is not loaded at migration time.
+ * `memory_vec` (sqlite-vec) is created by `loadVectorExtension` when the extension loads; `memory_embeddings` below records what
+ * was embedded and works without it.
  * `memory_fts` is an external-content-less FTS5 table whose rowid is the rowid of the `memories` row. The text is stored
  * folded (lowercase, no diacritics, `đ` as `d`) so Vietnamese with and without accents matches.
  */
@@ -141,6 +142,18 @@ CREATE TABLE IF NOT EXISTS memory_settings (
   inject text CHECK (inject IS NULL OR inject IN ('on', 'off')),
   llm_provider text CHECK (llm_provider IS NULL OR llm_provider IN ('kiro', 'cursor', 'off')),
   daily_llm_limit integer,
+  vectors text CHECK (vectors IS NULL OR vectors IN ('on', 'off')),
+  updated_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memory_embeddings (
+  memory_id text PRIMARY KEY NOT NULL,
+  model text NOT NULL,
+  text_norm text NOT NULL,
+  embedded_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memory_vector_meta (
+  key text PRIMARY KEY NOT NULL,
+  value text,
   updated_at text NOT NULL
 );
 `;

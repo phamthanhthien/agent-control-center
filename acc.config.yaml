@@ -14,8 +14,8 @@ targets:
   - { id: cursor, use: builtin:cursor, enabled: true }
   - { id: kiro, use: builtin:kiro, enabled: true }
   - { id: agents-md, use: builtin:agents-md, enabled: true, options: { mode: overview } }
-  - { id: claude-code, use: builtin:claude-code, enabled: false }
-  - { id: codex, use: builtin:codex, enabled: false }
+  - { id: claude-code, use: builtin:claude-code, enabled: true }
+  - { id: codex, use: builtin:codex, enabled: true }
   # Custom in-repo adapter (package @acc/adapters-<name>):
   # - { id: copilot, use: ./packages/adapters/copilot }
 

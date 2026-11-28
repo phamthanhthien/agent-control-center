@@ -24,8 +24,10 @@
   "dependencies": {
     "@acc/core": "workspace:*",
     "@acc/hooks-runtime": "workspace:*",
+    "@huggingface/transformers": "^4.3.2",
     "diff": "^9.0.0",
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "sqlite-vec": "0.1.9"
   },
   "devDependencies": {
     "@acc/config": "workspace:*",

@@ -53,3 +53,34 @@ export function withExtractLock<T>(accHome: string, fn: () => T, now: number = D
 export function extractRunning(accHome: string, now: number = Date.now()): boolean {
   return lockHeld(path.join(accHome, EXTRACT_LOCK), now);
 }
+
+/** Name of the lock file of the background embedding job (`acc memory embed`). */
+export const EMBED_LOCK = 'memory-embed.run';
+
+export function embedRunning(accHome: string, now: number = Date.now()): boolean {
+  return lockHeld(path.join(accHome, EMBED_LOCK), now);
+}
+
+/** Run an async `fn` when no other embedding job runs; otherwise return `null` without waiting. */
+export async function withEmbedLock<T>(accHome: string, fn: () => Promise<T>, now: number = Date.now()): Promise<T | null> {
+  const file = path.join(accHome, EMBED_LOCK);
+  mkdirSync(accHome, { recursive: true });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const fd = openSync(file, 'wx');
+      writeSync(fd, `${process.pid}\n${new Date(now).toISOString()}\n`);
+      closeSync(fd);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return null;
+      if (lockHeld(file, now)) return null;
+      rmSync(file, { force: true });
+      if (attempt === 1) return null;
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    rmSync(file, { force: true });
+  }
+}

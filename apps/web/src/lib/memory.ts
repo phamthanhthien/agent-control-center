@@ -434,7 +434,7 @@ export function readMemorySettings(): MemorySettingsData {
       waiting: memoryCounts(db).review + memoryCounts(db).pairs,
       inject: injectUsage(db, accHome()),
       unassigned: listUnassignedFolders(db),
-      doctor: memoryDoctor(db),
+      doctor: memoryDoctor(db, { accHome: accHome() }),
     };
   }, fallback);
 }

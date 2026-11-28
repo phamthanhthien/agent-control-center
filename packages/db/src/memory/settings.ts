@@ -57,7 +57,7 @@ export function listMemorySettings(db: AccDatabase): ({ workspaceId: string } & 
   return ids.map((workspaceId) => ({ workspaceId, ...resolve(all, workspaceId) }));
 }
 
-export type MemorySettingKey = 'enabled' | 'inject' | 'llm_provider' | 'daily_llm_limit';
+export type MemorySettingKey = 'enabled' | 'inject' | 'llm_provider' | 'daily_llm_limit' | 'vectors';
 
 /** `workspaceId` `'*'` sets the global switch. A `null` value removes the override. */
 export function setMemorySetting(db: AccDatabase, workspaceId: string, key: MemorySettingKey, value: string | number | null, now: number = Date.now()): void {
@@ -66,4 +66,10 @@ export function setMemorySetting(db: AccDatabase, workspaceId: string, key: Memo
       `INSERT INTO memory_settings (workspace_id, ${key}, updated_at) VALUES (?, ?, ?) ON CONFLICT (workspace_id) DO UPDATE SET ${key} = excluded.${key}, updated_at = excluded.updated_at`
     )
     .run(workspaceId, value, new Date(now).toISOString());
+}
+
+/** Hybrid (vector) search switch. One global switch, on unless the `*` row says off. */
+export function vectorsEnabled(db: AccDatabase): boolean {
+  const row = db.$sqlite.prepare("SELECT vectors FROM memory_settings WHERE workspace_id = '*'").get() as { vectors: string | null } | undefined;
+  return (row?.vectors ?? 'on') === 'on';
 }

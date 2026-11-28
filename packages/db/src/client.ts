@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { MEMORY_DDL, assertFts5 } from './memory/ddl.js';
+import { loadVectorExtension } from './memory/vector/vec.js';
 import { runDataMigrations, tightenPermissions } from './migrations.js';
 import * as schema from './schema.js';
 
@@ -256,6 +257,11 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   { table: 'memory_extract_runs', column: 'items', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN items integer' },
   { table: 'memory_extract_runs', column: 'input_bytes', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN input_bytes integer' },
   { table: 'memory_extract_runs', column: 'duration_ms', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN duration_ms integer' },
+  {
+    table: 'memory_settings',
+    column: 'vectors',
+    ddl: "ALTER TABLE memory_settings ADD COLUMN vectors text CHECK (vectors IS NULL OR vectors IN ('on', 'off'))",
+  },
   { table: 'memory_extract_runs', column: 'trigger', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN trigger text' },
 ];
 
@@ -270,7 +276,7 @@ export type AccDatabase = SqliteRemoteDatabase<typeof schema> & { $sqlite: Datab
 
 export function openDatabase(file: string): AccDatabase {
   if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
-  const sqlite = new DatabaseSync(file);
+  const sqlite = new DatabaseSync(file, { allowExtension: true });
   // Only takes effect on a new file; lets prune hand space back with incremental_vacuum (spec-phase1 §8.3).
   sqlite.exec('PRAGMA auto_vacuum = INCREMENTAL;');
   sqlite.exec('PRAGMA journal_mode = WAL;');
@@ -279,6 +285,8 @@ export function openDatabase(file: string): AccDatabase {
   sqlite.exec(MIGRATION);
   sqlite.exec(MEMORY_DDL);
   upgradeColumns(sqlite);
+  // Needs the memory tables above. A failure leaves vectors off and search on BM25.
+  loadVectorExtension(sqlite);
   if (file !== ':memory:') {
     runDataMigrations(sqlite);
     tightenPermissions(file);

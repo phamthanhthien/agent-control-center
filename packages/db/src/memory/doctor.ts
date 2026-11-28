@@ -6,6 +6,7 @@ import { listExtractRuns, type ExtractRunRow } from './extract/runs.js';
 import { listPromotionSuggestions } from './promote.js';
 import { memoryCounts, type MemoryCounts } from './query.js';
 import { listMemorySettings } from './settings.js';
+import { vectorStatus, type VectorStatus } from './vector/embed.js';
 
 /** What `acc memory doctor` prints and Settings → Memory can show: counts, the queue, today's LLM calls and the last runs. */
 export interface MemoryDoctor {
@@ -26,13 +27,15 @@ export interface MemoryDoctor {
   runs: { last: ExtractRunRow[]; lastOkAt: string | null; errors24h: number; total: number };
   graph: { entities: number; edges: number; profiles: number; links: number };
   repos: { total: number; memoryOn: number; injectOn: number };
+  /** Hybrid search: model on disk, vectors stored, why it is off. Present when the caller passes `accHome`. */
+  vectors?: VectorStatus;
 }
 
 function count(db: AccDatabase, sql: string, ...params: (string | number)[]): number {
   return Number((db.$sqlite.prepare(sql).get(...params) as { n: number }).n);
 }
 
-export function memoryDoctor(db: AccDatabase, options: { now?: number; runs?: number } = {}): MemoryDoctor {
+export function memoryDoctor(db: AccDatabase, options: { now?: number; runs?: number; accHome?: string } = {}): MemoryDoctor {
   const now = options.now ?? Date.now();
   const counts = memoryCounts(db);
   const due = pendingSessions(db, { now });
@@ -70,5 +73,6 @@ export function memoryDoctor(db: AccDatabase, options: { now?: number; runs?: nu
       links: count(db, 'SELECT COUNT(*) AS n FROM memory_entity_links'),
     },
     repos: { total: settings.length, memoryOn: settings.filter((row) => row.enabled).length, injectOn: settings.filter((row) => row.inject).length },
+    ...(options.accHome ? { vectors: vectorStatus(db, options.accHome) } : {}),
   };
 }

@@ -3,6 +3,7 @@ import { ftsQuery, isNegative, similarity, tokenize } from '../text.js';
 import { addMemory, approveMemory, getMemory, inTransaction, mergeMemories, reindexMemory } from '../store.js';
 import type { MemoryRow } from '../types.js';
 import type { AddMemoryInput } from '../store.js';
+import { nearestMemories, vectorOf } from '../vector/vec.js';
 
 /*
  * Duplicates and contradictions (docs/spec-memory.md §4.4). ACC settles the clear cases itself; the unclear ones go to an
@@ -167,23 +168,43 @@ export interface RelatedMemory {
   similarity: number;
   overlap: Overlap;
   sharedEntities: number;
+  /** Cosine similarity of the two stored vectors, when both memories are embedded. */
+  cosine?: number;
 }
 
 const RELATED_LIMIT = 30;
+/**
+ * Two memories this close by meaning are worth a second look even when they share no words (a paraphrase, another language).
+ * On real memories 0.97 and up were paraphrases of one fact; 0.90 to 0.94 were only the same topic.
+ */
+export const NEAR_COSINE = 0.95;
+const NEAR_LIMIT = 8;
 
 /** Live memories close to this one by words and entities. FTS narrows the field; the rest is decided in code. */
 export function relatedMemories(db: AccDatabase, memory: MemoryRow, statuses: string[] = ['active', 'pending']): RelatedMemory[] {
   const sqlite = db.$sqlite;
   const query = ftsQuery(subjectTokens(memory.text).slice(0, 12).join(' '));
-  if (!query) return [];
   const marks = statuses.map(() => '?').join(', ');
-  const rows = sqlite
-    .prepare(
-      `SELECT m.id FROM memory_fts JOIN memories m ON m.rowid = memory_fts.rowid
-        WHERE memory_fts MATCH ? AND m.id != ? AND m.status IN (${marks})
-        ORDER BY bm25(memory_fts, 1.0, 0.5) LIMIT ${RELATED_LIMIT}`
-    )
-    .all(query, memory.id, ...statuses) as { id: string }[];
+  const rows = query
+    ? (sqlite
+        .prepare(
+          `SELECT m.id FROM memory_fts JOIN memories m ON m.rowid = memory_fts.rowid
+            WHERE memory_fts MATCH ? AND m.id != ? AND m.status IN (${marks})
+            ORDER BY bm25(memory_fts, 1.0, 0.5) LIMIT ${RELATED_LIMIT}`
+        )
+        .all(query, memory.id, ...statuses) as { id: string }[])
+    : [];
+  // Extra signal: neighbours by meaning, from the vector stored for this memory (no model needed here).
+  const cosines = new Map<string, number>();
+  const own = vectorOf(db, memory.id);
+  if (own) {
+    for (const hit of nearestMemories(db, own, NEAR_LIMIT + 1)) {
+      if (hit.memoryId === memory.id || hit.cosine < NEAR_COSINE) continue;
+      cosines.set(hit.memoryId, hit.cosine);
+      if (!rows.some((row) => row.id === hit.memoryId)) rows.push({ id: hit.memoryId });
+    }
+  }
+  if (rows.length === 0) return [];
   const sharedEntities = sqlite.prepare(
     'SELECT COUNT(*) AS n FROM memory_entity_links a JOIN memory_entity_links b ON a.entity_id = b.entity_id WHERE a.memory_id = ? AND b.memory_id = ?'
   );
@@ -193,7 +214,9 @@ export function relatedMemories(db: AccDatabase, memory: MemoryRow, statuses: st
     if (!other) continue;
     // A repo memory of another repo says nothing about this one, unless one of the two is global.
     if (other.scope === 'repo' && memory.scope === 'repo' && other.originWorkspace !== memory.originWorkspace) continue;
+    if (!statuses.includes(other.status)) continue;
     out.push({
+      ...(cosines.has(row.id) ? { cosine: cosines.get(row.id) } : {}),
       memory: other,
       similarity: similarity(memory.text, other.text),
       overlap: overlapOf(memory.text, other.text),
@@ -262,13 +285,35 @@ export function scanNewMemory(db: AccDatabase, id: string, now: number = Date.no
     const alike =
       candidate.similarity < 0.8 &&
       (candidate.overlap.shared.length >= 3 || (candidate.overlap.shared.length >= 2 && candidate.overlap.ratio >= 0.6) || candidate.sharedEntities > 0);
-    if (alike && candidate.overlap.shared.length >= 1) undecided.push(candidate);
+    const byMeaning = (candidate.cosine ?? 0) >= NEAR_COSINE && candidate.similarity < 0.8;
+    if ((alike && candidate.overlap.shared.length >= 1) || byMeaning) undecided.push(candidate);
   }
   undecided.sort((a, b) => b.overlap.ratio - a.overlap.ratio || b.similarity - a.similarity);
   for (const candidate of undecided.slice(0, MAX_AMBIGUOUS_PER_MEMORY)) {
     scan.ambiguous.push({ newId: memory.id, oldId: candidate.memory.id, newText: memory.text, oldText: candidate.memory.text });
   }
   return scan;
+}
+
+/**
+ * Pairs that only the vectors see: the new memory and an older one are `NEAR_COSINE` close by meaning but the words did not
+ * bring them together (a paraphrase, another language). Returned for a judge, like the lexical pairs of `scanNewMemory`, which
+ * is not run again here. Nothing is returned for a memory the rules wrote from the repo (stack, commands, layout).
+ */
+export function scanByMeaning(db: AccDatabase, id: string): AmbiguousPair[] {
+  const memory = getMemory(db, id);
+  if (!memory || (memory.status !== 'active' && memory.status !== 'pending') || memory.originMethod === 'auto-rule') return [];
+  return relatedMemories(db, memory)
+    .filter(
+      (candidate) =>
+        (candidate.cosine ?? 0) >= NEAR_COSINE &&
+        candidate.similarity < 0.8 &&
+        candidate.memory.originMethod !== 'auto-rule' &&
+        !pairKnown(db, memory.id, candidate.memory.id)
+    )
+    .sort((a, b) => (b.cosine ?? 0) - (a.cosine ?? 0))
+    .slice(0, MAX_AMBIGUOUS_PER_MEMORY)
+    .map((candidate) => ({ newId: memory.id, oldId: candidate.memory.id, newText: memory.text, oldText: candidate.memory.text }));
 }
 
 /**

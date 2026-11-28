@@ -38,7 +38,7 @@ import {
   restoreMemory,
   restoreVersion,
   scanAndStoreGraph,
-  searchMemories,
+  searchMemoriesHybrid,
   setManualProfile,
   setMemorySetting,
   type AccDatabase,
@@ -54,6 +54,7 @@ import { accHome } from './engine.js';
 import { selectWorkspaces } from './hooks.js';
 import { extractCommand } from './memoryExtract.js';
 import { promoteMemory } from './memoryPromote.js';
+import { kickMemoryEmbedding, vectorsCommand } from './memoryVectors.js';
 
 /*
  * `acc memory` (docs/spec-memory.md §8.7). Everything is local: the memories live in ~/.acc/acc.db.
@@ -91,6 +92,7 @@ export const MEMORY_USAGE = `Usage:
   acc memory extract [--session <id>] [--no-llm] [--llm-cap kiro=n,cursor=n]    read the sessions that are due now
   acc memory extract --backfill [--days 30] [--no-llm] [--llm-cap cursor=5]      sessions of the last days, newest first
   acc memory runs [--limit n] [--json]  |  acc memory maintain                  extraction log; fading, stale, purge
+  acc memory embed [--limit n]  |  acc memory vectors on|off|status          vectors for hybrid search (model downloads on first run)
 Import shows a preview and writes nothing until you add --yes.`;
 
 const VALUE_FLAGS = ['id', 'repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace', 'session', 'days', 'llm-cap'];
@@ -255,7 +257,11 @@ export async function memoryCommand(args: string[], cwd: string = process.cwd())
   const sub = parseArgs(args, VALUE_FLAGS).positional[0] ?? 'list';
   if (CHANGES_BLOCK.has(sub) && existsSync(path.join(accHome(), 'acc.db'))) {
     try {
-      withDb((db) => refreshMemoryInject(db, accHome()));
+      withDb((db) => {
+        refreshMemoryInject(db, accHome());
+        // New and edited memories get their vector in the background; a search ignores a stale one meanwhile.
+        kickMemoryEmbedding(db);
+      });
     } catch {
       // The block is refreshed again by the next tick.
     }
@@ -311,11 +317,22 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
     const query = parsed.positional.slice(1).join(' ').trim();
     if (!query) return MEMORY_USAGE;
     const workspace = parsed.flags.all === true ? undefined : ((await repoOf(parsed, cwd)) ?? undefined);
-    return run((db) => {
-      const hits = searchMemories(db, { query, workspace, type: typeOf(one(parsed, 'type')), limit: Number(one(parsed, 'limit')) || 8 });
+    // Hybrid: the query is embedded when the model is on disk; otherwise this is the BM25 ranking.
+    const db = openDatabase(path.join(accHome(), 'acc.db'));
+    try {
+      const hits = await searchMemoriesHybrid(
+        db,
+        { query, workspace, type: typeOf(one(parsed, 'type')), limit: Number(one(parsed, 'limit')) || 8 },
+        { accHome: accHome() }
+      );
       if (json) return JSON.stringify(hits, null, 2);
       return hits.length ? hits.map((hit) => `${hit.score.toFixed(2)}  ${line(hit.memory)}`).join('\n') : 'no matches';
-    });
+    } catch (error) {
+      if (error instanceof MemoryError) throw new Error(error.message);
+      throw error;
+    } finally {
+      db.$sqlite.close();
+    }
   }
 
   if (sub === 'show') {
@@ -555,7 +572,7 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
 
   if (sub === 'doctor') {
     return run((db) => {
-      const report = memoryDoctor(db);
+      const report = memoryDoctor(db, { accHome: accHome() });
       if (json) return JSON.stringify(report, null, 2);
       const c = report.counts;
       const q = report.queue;
@@ -566,6 +583,11 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
         `unassigned: ${q.unassignedSessions} sessions in ${q.unassignedFolders} folders (acc memory unassigned)`,
         `LLM today: ${report.llm.map((item) => `${item.provider} ${item.used}/${item.limit}`).join(', ')}`,
         `graph: ${report.graph.entities} entities, ${report.graph.edges} edges, ${report.graph.profiles} profiles, ${report.graph.links} memory links`,
+        ...(report.vectors
+          ? [
+              `vectors: ${report.vectors.active ? 'on' : 'off'}${report.vectors.reason ? ` (${report.vectors.reason})` : ''}; ${report.vectors.vectors} stored, ${report.vectors.pending} waiting, model ${report.vectors.modelPresent ? 'present' : 'missing'}`,
+            ]
+          : []),
         `runs: ${report.runs.total} logged, last ok ${report.runs.lastOkAt ?? 'never'}, ${report.runs.errors24h} errors in 24 h`,
       ];
       for (const item of report.runs.last)
@@ -582,6 +604,7 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
   }
 
   if (sub === 'extract' || sub === 'runs' || sub === 'maintain') return extractCommand(parsed, sub);
+  if (sub === 'embed' || sub === 'vectors') return vectorsCommand(parsed, sub);
 
   return MEMORY_USAGE;
 }

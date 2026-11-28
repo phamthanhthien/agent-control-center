@@ -3,6 +3,7 @@ import { diffWords } from 'diff';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
 import { plainRows } from '../plain.js';
+import { dropVector } from './vector/vec.js';
 import { cleanMemoryText, foldText, ftsQuery, isNegative, normalizeForMatch, similarity, tokenize } from './text.js';
 import {
   FORGET_RETENTION_DAYS,
@@ -671,6 +672,7 @@ function removeRows(db: AccDatabase, id: string): void {
   const sqlite = db.$sqlite;
   const row = sqlite.prepare('SELECT rowid AS rid FROM memories WHERE id = ?').get(id) as { rid: number } | undefined;
   if (row) sqlite.prepare('DELETE FROM memory_fts WHERE rowid = ?').run(row.rid);
+  dropVector(db, id, row?.rid ?? null);
   for (const table of ['memory_versions', 'memory_sources', 'memory_recalls', 'memory_entity_links'])
     sqlite.prepare(`DELETE FROM ${table} WHERE memory_id = ?`).run(id);
   sqlite.prepare('UPDATE memories SET superseded_by = NULL WHERE superseded_by = ?').run(id);

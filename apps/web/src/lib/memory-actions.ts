@@ -319,6 +319,15 @@ export async function setMemorySwitchAction(workspace: string, key: 'enabled' | 
   }, 'Could not change the switch');
 }
 
+/** Hybrid (vector) search switch. Global. */
+export async function setVectorsAction(on: boolean): Promise<ActionResult> {
+  return guard(() => {
+    withDb((db) => setMemorySetting(db, '*', 'vectors', on ? 'on' : 'off'));
+    refresh();
+    return { ok: true, message: on ? 'Hybrid search is on. Memories are embedded in the background.' : 'Hybrid search is off. Search uses words only.' };
+  }, 'Could not change the switch');
+}
+
 export async function purgeMemoryAction(): Promise<ActionResult> {
   return guard(() => {
     const result = withDb((db) => purgeForgotten(db));

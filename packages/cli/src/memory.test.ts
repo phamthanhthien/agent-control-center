@@ -330,4 +330,20 @@ describe('acc memory promote, unassigned and doctor', () => {
     expect(report.counts.active).toBe(1);
     expect(report.queue).toHaveProperty('unassignedSessions', 0);
   });
+
+  it('shows why vector search is off, switches it, and keeps searching by words without the model', async () => {
+    await run(['add', 'Use TanStack Query for client state', '--type', 'decision']);
+    const status = await run(['vectors', 'status']);
+    expect(status).toMatch(/vector search: off \(The embedding model is not on disk yet\.\)/);
+    expect(status).toMatch(/sqlite-vec: v\d/);
+    expect(status).toContain('vectors: 0 stored, 1 waiting');
+    expect(JSON.parse(await run(['vectors', 'status', '--json']))).toMatchObject({ enabled: true, extension: true, modelPresent: false, pending: 1 });
+    expect(await run(['doctor'])).toMatch(/vectors: off \(The embedding model is not on disk yet\.\); 0 stored, 1 waiting, model missing/);
+
+    expect(await run(['vectors', 'off'])).toBe('vector search off');
+    expect(await run(['vectors', 'status'])).toMatch(/vector search: off \(Vector search is switched off\.\)/);
+    expect(await run(['embed'])).toContain('vector search is off');
+    expect(await run(['vectors', 'on'])).toBe('vector search on');
+    expect(await run(['search', 'tanstack'])).toContain('TanStack Query');
+  });
 });

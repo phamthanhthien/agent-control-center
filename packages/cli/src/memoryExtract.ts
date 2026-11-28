@@ -24,6 +24,7 @@ import {
 } from '@acc/db';
 import { flagValues, type ParsedArgs } from './args.js';
 import { accHome } from './engine.js';
+import { kickMemoryEmbedding } from './memoryVectors.js';
 
 /*
  * Extraction from sessions (docs/spec-memory.md §4.2). `tick` and `ingest` start a detached `acc memory extract --auto` when a
@@ -67,6 +68,7 @@ export function memoryHousekeeping(): void {
     try {
       maintainIfDue(db, accHome());
       refreshMemoryInject(db, accHome());
+      kickMemoryEmbedding(db);
     } finally {
       db.$sqlite.close();
     }
@@ -156,6 +158,8 @@ export async function extractCommand(parsed: ParsedArgs, sub: string): Promise<s
       return { kind: 'runs' as const, runs: batch.runs };
     });
     if (!outcome) return auto ? '' : 'another extraction is already running';
+    // New memories get their vector in the background.
+    kickMemoryEmbedding(db);
     if (auto) return '';
     if (outcome.kind === 'backfill') return json ? JSON.stringify(outcome.result, null, 2) : formatBackfill(outcome.result);
     if (json) return JSON.stringify(outcome.runs, null, 2);
