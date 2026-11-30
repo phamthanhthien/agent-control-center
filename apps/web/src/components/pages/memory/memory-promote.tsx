@@ -82,22 +82,22 @@ export function PromotionSection({ items, nowMs, runner }: { items: PromotionSug
                 variant={item.suggested === 'rule' ? 'default' : 'secondary'}
                 size="compact"
                 disabled={runner.pending}
+                aria-label={item.suggested === 'rule' ? `${t('asRule')} (${t('suggested')})` : t('asRule')}
                 onClick={promote(item, 'rule')}
               >
                 <Icon n="shield" />
                 {t('asRule')}
-                {item.suggested === 'rule' ? <span className="sr-only"> ({t('suggested')})</span> : null}
               </Button>
               <Button
                 type="button"
                 variant={item.suggested === 'skill' ? 'default' : 'secondary'}
                 size="compact"
                 disabled={runner.pending}
+                aria-label={item.suggested === 'skill' ? `${t('asSkill')} (${t('suggested')})` : t('asSkill')}
                 onClick={promote(item, 'skill')}
               >
                 <Icon n="wand" />
                 {t('asSkill')}
-                {item.suggested === 'skill' ? <span className="sr-only"> ({t('suggested')})</span> : null}
               </Button>
               <Button
                 type="button"

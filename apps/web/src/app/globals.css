@@ -205,6 +205,9 @@
     @apply border-border outline-ring/50;
   }
   body {
+    /* Match v4 mockup shell: scroll stays inside #main, not the window */
+    height: 100%;
+    overflow: hidden;
     @apply bg-background font-sans text-foreground antialiased;
   }
   code,
