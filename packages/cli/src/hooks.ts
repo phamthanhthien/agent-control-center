@@ -19,7 +19,7 @@ import { codexHooks, renderCodexHooks } from '@acc/adapters-codex';
 import { cursorHooks, renderCursorHooks } from '@acc/adapters-cursor';
 import { kiroCliHooks, kiroHooks, renderKiroHooks } from '@acc/adapters-kiro';
 import { openDatabase, listHookHealth, workspaces as workspacesTable } from '@acc/db';
-import { accHome, destinationFor, resolveAccRoot, isTracked, kiroCliAgent, writeAtomic } from './engine.js';
+import { accHome, destinationFor, resolveAccRoot, isTracked, kiroCliAgent, writeAtomic, writeCliPointer } from './engine.js';
 import { hookNode, probeActive, probeFlagPath, setProbe, setTelemetry } from './telemetry.js';
 import { ingestNow } from './sessions.js';
 
@@ -244,6 +244,7 @@ export function installHooks(options: InstallOptions): InstallResult {
   const items = planInstall(options);
   if (options.dryRun) return { shim: null, items, dryRun: true };
   const shim = installShim(accHome());
+  writeCliPointer();
   const state = readState();
   const node = hookNode(options.node);
   for (const item of items) {

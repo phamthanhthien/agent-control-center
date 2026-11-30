@@ -1,8 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { openDatabase } from '@acc/db';
-import { loadMcpServers, loadRegistry, materialize, type McpServer, type OutputFile } from '@acc/core';
+import { randomUUID } from 'node:crypto';
+import { closeDatabase, openDatabase } from '@acc/db';
+import { contentHash, loadConfig, loadMcpServers, loadRegistry, materialize, type McpServer, type OutputFile } from '@acc/core';
+import { renderClaudeMcp } from '@acc/adapters-claude-code';
+import { renderCodexMcp } from '@acc/adapters-codex';
 import { renderCursorHooks } from '@acc/adapters-cursor';
 import { renderKiro, renderKiroHooks } from '@acc/adapters-kiro';
 import {
@@ -12,10 +15,12 @@ import {
   destinationFor,
   installShimOnce,
   kiroCliAgent,
+  readMachine,
   removeOldMcpKey,
   resolveAccRoot,
   resolveMcpServers,
   writeAtomic,
+  writeCliPointer,
 } from './engine.js';
 import { hookNode, readTelemetryConfig } from './telemetry.js';
 
@@ -23,7 +28,7 @@ export interface UserInstallOptions {
   dryRun?: boolean;
   home?: string;
   accRoot?: string;
-  /** Targets to install for. Default: cursor and kiro. */
+  /** Targets to install for. Default: cursor and kiro for the handoff rule and hooks, every enabled target for the MCP entry. */
   targets?: string[];
   /** Repo folders whose workspace-level MCP files are checked for the old `acc` entry. Default: the registered workspaces. */
   workspacePaths?: string[];
@@ -44,12 +49,91 @@ export function userMcpServers(servers: McpServer[]): McpServer[] {
   }));
 }
 
+/** Workspace id the user-level files are recorded under in `managed_files`. Not a repo, so no workspace row exists for it. */
+export const USER_WORKSPACE_ID = 'user';
+
+/** The user-level MCP file of every target that has one: Cursor, Kiro, Claude Code (`~/.claude.json`) and Codex (`~/.codex/config.toml`). */
 function userMcpFiles(servers: McpServer[]): OutputFile[] {
   const patch = Object.fromEntries(servers.map((server) => [server.id, { command: server.command, args: server.args, url: server.url }]));
+  const json = (path: string, targetId: string): OutputFile => ({
+    path,
+    scope: 'user',
+    targetId,
+    format: 'json-merge',
+    mergeKey: 'mcpServers',
+    content: JSON.stringify(patch),
+  });
   return [
-    { path: '.cursor/mcp.json', scope: 'user', targetId: 'cursor', format: 'json-merge', mergeKey: 'mcpServers', content: JSON.stringify(patch) },
-    { path: '.kiro/settings/mcp.json', scope: 'user', targetId: 'kiro', format: 'json-merge', mergeKey: 'mcpServers', content: JSON.stringify(patch) },
+    json('.cursor/mcp.json', 'cursor'),
+    json('.kiro/settings/mcp.json', 'kiro'),
+    ...renderClaudeMcp(servers).map((file) => ({ ...file, scope: 'user' as const })),
+    ...renderCodexMcp(servers).map((file) => ({ ...file, scope: 'user' as const })),
   ];
+}
+
+/** Targets that are enabled in `acc.config.yaml` and have a user-level MCP file. */
+function enabledMcpTargets(accRoot: string): string[] {
+  try {
+    const config = loadConfig(path.join(accRoot, 'acc.config.yaml'));
+    return config.targets
+      .filter((target) => target.enabled)
+      .map((target) => (target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id));
+  } catch {
+    return ['cursor', 'kiro'];
+  }
+}
+
+/** The part of an MCP file ACC owns: the ACC server entry (JSON) or the marked region (TOML). Other servers never count as drift. */
+function managedPart(file: OutputFile, text: string): string {
+  if (file.format === 'toml-region') {
+    const match = /# >>> agent-control-center[\s\S]*?# <<< agent-control-center/.exec(text);
+    return match?.[0] ?? '';
+  }
+  try {
+    const entry = (JSON.parse(text) as { mcpServers?: Record<string, unknown> }).mcpServers?.[MCP_KEY];
+    return entry === undefined ? '' : JSON.stringify(entry);
+  } catch {
+    return '';
+  }
+}
+
+/** Record the ACC entry of one user-level MCP file the way workspace files are recorded: a managed row, plus drift events when the entry was changed or lost. */
+function recordUserMcp(db: ReturnType<typeof openDatabase>, file: OutputFile, destination: string, before: string, after: string, machineId: string): void {
+  const hash = contentHash(managedPart(file, after));
+  const previous = db.$sqlite.prepare('SELECT hash FROM managed_files WHERE workspace_id = ? AND path = ?').get(USER_WORKSPACE_ID, destination) as
+    { hash: string } | undefined;
+  const now = new Date().toISOString();
+  const actual = managedPart(file, before);
+  if (previous && contentHash(actual) !== previous.hash) {
+    const insert = db.$sqlite.prepare(
+      'INSERT INTO drift_events (id, workspace_id, machine_id, path, expected_hash, actual_hash, detected_by, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const found = actual ? contentHash(actual) : null;
+    insert.run(randomUUID(), USER_WORKSPACE_ID, machineId, destination, previous.hash, found, 'detected', null);
+    insert.run(randomUUID(), USER_WORKSPACE_ID, machineId, destination, previous.hash, found, 'restored', now);
+  }
+  db.$sqlite
+    .prepare(
+      `INSERT INTO managed_files (workspace_id, path, target_id, sync_run_id, scope, hash, status) VALUES (?, ?, ?, 'user-install', 'user', ?, 'managed')
+       ON CONFLICT (workspace_id, path) DO UPDATE SET hash = excluded.hash, status = 'managed', sync_run_id = 'user-install', target_id = excluded.target_id`
+    )
+    .run(USER_WORKSPACE_ID, destination, file.targetId, hash);
+}
+
+/** Record the user-level MCP entries in acc.db when it exists. Never creates the database and never fails the install. */
+function recordUserEntries(records: { file: OutputFile; destination: string; before: string; after: string }[]): void {
+  const dbFile = path.join(accHome(), 'acc.db');
+  if (!existsSync(dbFile)) return;
+  let db: ReturnType<typeof openDatabase> | undefined;
+  try {
+    db = openDatabase(dbFile);
+    const machineId = readMachine()?.machineId ?? 'unknown';
+    for (const record of records) recordUserMcp(db, record.file, record.destination, record.before, record.after, machineId);
+  } catch {
+    // The files are already written; recording is best effort.
+  } finally {
+    if (db) closeDatabase(db);
+  }
 }
 
 /** Folders of the registered workspaces, from acc.db. Empty when there is no database yet. */
@@ -67,18 +151,20 @@ function registeredWorkspacePaths(): string[] {
 }
 
 /**
- * `acc sync --user`: one ACC MCP entry, telemetry hooks and the global `session-handoff` rule in the home folder, for Cursor
- * and Kiro. A workspace install keeps working and wins for its repo (same key, workspace config overrides user config).
+ * `acc init` and `acc sync --user`: one ACC MCP entry in the user-level MCP file of every enabled target (absolute node and
+ * `acc.js` of this machine, since these files are in no repo), plus telemetry hooks and the global `session-handoff` rule for
+ * Cursor and Kiro. A workspace entry with the same key wins for its repo in every agent, see the README.
  */
 export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] {
   const home = options.home ?? homedir();
   const accRoot = options.accRoot ?? resolveAccRoot(process.cwd());
   const targets = new Set(options.targets ?? ['cursor', 'kiro']);
+  const mcpTargets = new Set(options.targets ?? enabledMcpTargets(accRoot));
   const servers = userMcpServers(resolveMcpServers(loadMcpServers(accRoot)));
   const registry = loadRegistry(accRoot);
   const handoff = registry.rules.filter((rule) => rule.id === 'session-handoff');
   const telemetry = readTelemetryConfig().enabled ? { node: hookNode(), shim: installShimOnce() } : undefined;
-  const files: OutputFile[] = userMcpFiles(servers).filter((file) => targets.has(file.targetId));
+  const files: OutputFile[] = userMcpFiles(servers).filter((file) => mcpTargets.has(file.targetId));
   if (targets.has('kiro')) {
     files.push(...renderKiro(handoff).map((file) => ({ ...file, scope: 'user' as const })));
   }
@@ -99,10 +185,12 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
     if (targets.has('kiro')) files.push(...renderKiroHooks(hooks, { telemetry, scope: 'user', cliAgent: kiroCliAgent() }));
   }
   const actions: UserInstallAction[] = [];
+  const mcpRecords: { file: OutputFile; destination: string; before: string; after: string }[] = [];
   for (const file of files) {
     const destination = destinationFor(file, home, home);
     const existing = existsSync(destination) ? readFileSync(destination, 'utf8') : '';
     const next = materialize(existing, file);
+    if (file.mergeKey === 'mcpServers' || file.path === '.codex/config.toml') mcpRecords.push({ file, destination, before: existing, after: next });
     if (next === existing) {
       actions.push({ path: destination, status: 'unchanged' });
       continue;
@@ -113,14 +201,19 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
     }
     actions.push({ path: destination, status: 'written' });
   }
-  for (const file of userMcpFiles(servers).filter((item) => targets.has(item.targetId))) {
+  if (!options.dryRun && mcpRecords.length > 0) {
+    // The hook repairs the entries from this pointer when the node or the package moves (see hot/mcpRepair.ts).
+    writeCliPointer();
+    recordUserEntries(mcpRecords);
+  }
+  for (const file of userMcpFiles(servers).filter((item) => item.format === 'json-merge' && mcpTargets.has(item.targetId))) {
     const destination = destinationFor(file, home, home);
     if (removeOldMcpKey(destination, options.dryRun)) actions.push({ path: destination, status: 'removed-old-key' });
   }
   // A workspace install made before the key was renamed still carries an `acc` entry. The user-level server serves every repo
   // now, so the stale entry would start a second server under the old name. Backed up once; a clean file is not rewritten.
   const relatives = userMcpFiles(servers)
-    .filter((item) => targets.has(item.targetId))
+    .filter((item) => (item.targetId === 'cursor' || item.targetId === 'kiro') && mcpTargets.has(item.targetId))
     .map((item) => item.path);
   for (const folder of options.workspacePaths ?? registeredWorkspacePaths()) {
     if (!existsSync(folder)) continue;

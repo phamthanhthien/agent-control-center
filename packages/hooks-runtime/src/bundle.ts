@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Source order matters: each module may only use names from the ones before it. */
-export const HOT_MODULES = ['util', 'redact', 'content', 'cursor', 'claude', 'kiro', 'spool', 'handoff', 'run', 'main'];
+export const HOT_MODULES = ['util', 'redact', 'content', 'cursor', 'claude', 'kiro', 'spool', 'mcpRepair', 'handoff', 'run', 'main'];
 
 /**
  * Where the hot sources are, looked up from the module that holds `bundleHook`:

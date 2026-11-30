@@ -7,6 +7,7 @@ import { accBinPath, kiroCliAgent } from './engine.js';
 import { hooksStatus, listWorkspaces, type WorkspaceRef } from './hooks.js';
 
 const MCP_FILES = ['.cursor/mcp.json', '.kiro/settings/mcp.json', '.mcp.json'];
+const MCP_USER_FILES = ['.cursor/mcp.json', '.kiro/settings/mcp.json', '.claude.json', '.codex/config.toml'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface DoctorCheckOptions {
@@ -42,37 +43,62 @@ export function detectKiroCliVersion(): string | null {
   }
 }
 
-function mcpEntry(file: string): { command?: string; args?: string[] } | null {
+interface McpEntryShape {
+  command?: string;
+  args?: string[];
+}
+
+/** The ACC entry of a JSON MCP file, or of the marked region ACC writes into `~/.codex/config.toml`. */
+function mcpEntry(file: string): McpEntryShape | null {
   try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8')) as { mcpServers?: Record<string, { command?: string; args?: string[] }> };
+    const text = readFileSync(file, 'utf8');
+    if (file.endsWith('.toml')) {
+      const region = /# >>> agent-control-center[\s\S]*?# <<< agent-control-center/.exec(text)?.[0];
+      const command = region ? /^command = (".*")$/m.exec(region)?.[1] : undefined;
+      const args = region ? /^args = (\[.*\])$/m.exec(region)?.[1] : undefined;
+      return command ? { command: JSON.parse(command) as string, ...(args ? { args: JSON.parse(args) as string[] } : {}) } : null;
+    }
+    const parsed = JSON.parse(text) as { mcpServers?: Record<string, McpEntryShape> };
     return parsed.mcpServers?.['agent-control-center'] ?? parsed.mcpServers?.acc ?? null;
   } catch {
     return null;
   }
 }
 
+/**
+ * One MCP file. A bare command is the only case that needs `acc` on PATH. An absolute command goes stale when node or the
+ * package moves; `fix` says what rewrites it.
+ */
+function mcpLine(label: string, entry: McpEntryShape, pathEnv: string, fix: string): string {
+  if (!entry.command) return `ok mcp ${label}`;
+  if (!path.isAbsolute(entry.command)) {
+    return onPath(entry.command, pathEnv)
+      ? `warn mcp ${label} runs bare "${entry.command}": this shell finds it, agents started from an app may not (${fix} writes an absolute command, except in committed or tracked files)`
+      : `warn mcp ${label} runs bare "${entry.command}" and it is not on PATH, so the agent has no ACC tools: put acc on PATH (npm i -g @phamthanhthien/acc) or ${fix}`;
+  }
+  if (!executable(entry.command)) return `warn mcp ${label} command ${entry.command} is not executable (node moved or removed?): ${fix} rewrites it`;
+  if (entry.args?.[0] && path.isAbsolute(entry.args[0]) && !existsSync(entry.args[0]))
+    return `warn mcp ${label} script ${entry.args[0]} does not exist: ${fix} rewrites it`;
+  return `ok mcp ${label}`;
+}
+
 /** The ACC MCP entry of every managed config must start on the PATH the agent uses, not the one of this shell. */
-function mcpChecks(workspaces: WorkspaceRef[], pathEnv: string): string[] {
+function mcpChecks(workspaces: WorkspaceRef[], pathEnv: string, home: string): string[] {
   const lines: string[] = [];
   for (const workspace of workspaces) {
     for (const rel of MCP_FILES) {
       const file = path.join(workspace.path, ...rel.split('/'));
       if (!existsSync(file)) continue;
       const entry = mcpEntry(file);
-      if (!entry?.command) continue;
-      const label = `${workspace.id}/${rel}`;
-      if (!path.isAbsolute(entry.command)) {
-        lines.push(
-          onPath(entry.command, pathEnv)
-            ? `warn mcp ${label} runs bare "${entry.command}": this shell finds it, agents started from an app may not (acc sync writes absolute paths)`
-            : `warn mcp ${label} runs bare "${entry.command}" and it is not on PATH, so the agent has no ACC tools: run acc sync`
-        );
-      } else if (!executable(entry.command)) {
-        lines.push(`warn mcp ${label} command ${entry.command} is not executable: run acc sync`);
-      } else if (entry.args?.[0] && path.isAbsolute(entry.args[0]) && !existsSync(entry.args[0])) {
-        lines.push(`warn mcp ${label} script ${entry.args[0]} does not exist: run acc sync`);
-      } else lines.push(`ok mcp ${label}`);
+      if (entry) lines.push(mcpLine(`${workspace.id}/${rel}`, entry, pathEnv, 'acc sync'));
     }
+  }
+  // User-level files are in no repo: `acc init` writes them and the session-start hook repairs them.
+  for (const rel of MCP_USER_FILES) {
+    const file = path.join(home, ...rel.split('/'));
+    if (!existsSync(file)) continue;
+    const entry = mcpEntry(file);
+    if (entry) lines.push(mcpLine(`~/${rel}`, entry, pathEnv, 'acc init (or acc sync for a repo file)'));
   }
   return lines;
 }
@@ -136,9 +162,7 @@ export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<st
   const home = options.home ?? homedir();
   const pathEnv = options.pathEnv ?? process.env.PATH ?? '';
   const version = options.kiroVersion === undefined ? detectKiroCliVersion() : options.kiroVersion;
-  const lines = [...mcpChecks(workspaces, pathEnv), ...kiroChecks(workspaces, home, version), ...speckitChecks(workspaces)];
-  if (!onPath('acc', pathEnv))
-    lines.push('warn acc is not on PATH: install it with npm i -g @phamthanhthien/acc (configs written by acc sync use absolute paths, so agents still work)');
+  const lines = [...mcpChecks(workspaces, pathEnv, home), ...kiroChecks(workspaces, home, version), ...speckitChecks(workspaces)];
   const bin = options.accBin ?? accBinPath();
   if (bin.split(/[\\/]/).includes('_npx'))
     lines.push(

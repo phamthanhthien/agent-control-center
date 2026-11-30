@@ -156,6 +156,24 @@ export function resolveMcpServers(servers: McpServer[], node = process.execPath,
   return servers.map((server) => (server.command === 'acc' ? { ...server, command: node, args: [bin, ...(server.args ?? [])] } : server));
 }
 
+/**
+ * Files that are committed (`delivery: commit`) must not carry a path of this machine, so they keep the bare `acc` from the
+ * registry. Everything ACC leaves out of git gets the absolute command.
+ */
+export function mcpServersForDelivery(servers: McpServer[], delivery: 'local' | 'commit'): McpServer[] {
+  return delivery === 'commit' ? servers : resolveMcpServers(servers);
+}
+
+/** Where the session-start hook finds the CLI that `acc init` / `acc sync --user` last wrote into the user-level MCP files. */
+export function cliPointerPath(): string {
+  return path.join(accHome(), 'bin', 'acc-cli.json');
+}
+
+/** Remember which node and `acc.js` the user-level MCP entries point at, so the hook can repair them. Rewrites only on change. */
+export function writeCliPointer(node = process.execPath, bin = accBinPath()): boolean {
+  return writeAtomic(cliPointerPath(), `${JSON.stringify({ node, bin }, null, 2)}\n`);
+}
+
 export { findAccRoot, resolveAccRoot };
 
 export function isTracked(repo: string, relativePath: string): boolean {
@@ -366,7 +384,8 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const allSkills = skillsForMode(registry.skills, mode);
   const selected = allRules.filter((rule) => ruleSwitchedOn(rule, workspaceId, switches));
   const skills = allSkills.filter((skill) => skillSwitchedOn(skill, workspaceId, switches));
-  const servers = mcpServersFor(resolveMcpServers(loadMcpServers(accRoot)), workspaceId);
+  const delivery = options.delivery ?? config.defaults.delivery;
+  const servers = mcpServersFor(mcpServersForDelivery(loadMcpServers(accRoot), delivery), workspaceId);
   const hooks = loadHooks(accRoot);
   const enabled = config.targets.filter((target) => target.enabled);
   // Telemetry hooks follow the machine switch: `acc hooks install` / `acc telemetry on` turn it on.
@@ -406,7 +425,6 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     selected.length === allRules.length && skills.length === allSkills.length
       ? []
       : renderAll(allRules, allSkills).filter((file) => !keptPaths.has(`${file.scope}:${file.path}`));
-  const delivery = options.delivery ?? config.defaults.delivery;
   const machine = readMachine() ?? detectMachine(accRoot);
   const planned = files.map((file) => {
     const tracked = isTracked(repo, file.path);

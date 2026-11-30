@@ -182,7 +182,8 @@ describe('acc doctor checks', () => {
     expect(text).toContain('warn mcp d2c/.kiro/settings/mcp.json command /nope/node is not executable');
     expect(text).toContain('warn kiro-cli hooks are off');
     expect(text).toContain('warn hooks d2c kiro IDE: installed, no event ever arrived');
-    expect(text).toContain('warn acc is not on PATH: install it with npm i -g @phamthanhthien/acc');
+    // Only a written command that is still bare needs acc on PATH; a global "acc is not on PATH" line is gone.
+    expect(text).not.toContain('warn acc is not on PATH');
     expect(text).not.toContain('npx cache');
   });
 

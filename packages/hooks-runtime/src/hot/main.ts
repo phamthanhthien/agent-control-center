@@ -1,5 +1,6 @@
 import { writeSync } from 'node:fs';
 import { handoffStdout, requestTick } from './handoff.js';
+import { mcpNoteStdout, mcpRepairNote } from './mcpRepair.js';
 import { HARD_TIMEOUT_MS, runHook, stdoutFor } from './run.js';
 import { accHomeDir } from './spool.js';
 
@@ -11,8 +12,10 @@ function finish(root?: string, sessionKey?: string | null): void {
   finished = true;
   try {
     // Session start / first Cursor prompt may print the repo handoff (docs/spec-handoff.md §6); else the tool's default.
-    const handoff = handoffStdout(argv[0] ?? '', argv[1] ?? '', accHomeDir(process.env), root ?? process.cwd(), Date.now(), sessionKey);
-    const out = handoff || stdoutFor(argv[0] ?? '', argv[1] ?? '');
+    // At session start, repair a stale ACC entry in the user-level MCP files and tell the agent in one line.
+    const note = mcpRepairNote(argv[0] ?? '', argv[1] ?? '', accHomeDir(process.env));
+    const handoff = handoffStdout(argv[0] ?? '', argv[1] ?? '', accHomeDir(process.env), root ?? process.cwd(), Date.now(), sessionKey, note);
+    const out = handoff || mcpNoteStdout(argv[0] ?? '', argv[1] ?? '', note) || stdoutFor(argv[0] ?? '', argv[1] ?? '');
     if (out) writeSync(1, out);
     requestTick(argv[0] ?? '', argv[1] ?? '', accHomeDir(process.env), root ?? process.cwd(), Date.now());
   } catch {

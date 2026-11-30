@@ -127,7 +127,7 @@ record('sync wrote .cursor/mcp.json', existsSync(path.join(repo, '.cursor', 'mcp
 step('acc hooks install <fake repo>', ...acc('hooks', 'install', path.basename(repo)));
 step('acc hooks status', ...acc('hooks', 'status'));
 const doctor = step('acc doctor', ...acc('doctor'), {
-  excludes: ['fail ', 'warn root', 'warn acc is not on PATH'],
+  excludes: ['fail ', 'warn root'],
   includes: ['the registry packaged with this install'],
 });
 record('doctor: hook script matches this CLI', doctor.stdout.includes('ok hook script matches this CLI'), doctor.stdout);

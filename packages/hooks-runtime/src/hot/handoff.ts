@@ -296,7 +296,15 @@ function cutLines(text: string, max: number): string {
  * The whole output stays within INJECT_MAX_BYTES (JSON escapes included): handoff 2 KB, profile 0.5 KB, memory 1.5 KB; when it
  * is still too long the memory is cut first, then the profile, then the handoff.
  */
-export function handoffStdout(target: string, native: string, home: string, root: string | undefined, now: number, conversationId?: string | null): string {
+export function handoffStdout(
+  target: string,
+  native: string,
+  home: string,
+  root: string | undefined,
+  now: number,
+  conversationId?: string | null,
+  note = ''
+): string {
   const kiroStart = target === 'kiro' && (native === 'agentSpawn' || native === 'SessionStart');
   const cursorStart = target === 'cursor' && native === 'sessionStart';
   const cursorPrompt = target === 'cursor' && native === 'beforeSubmitPrompt';
@@ -308,7 +316,8 @@ export function handoffStdout(target: string, native: string, home: string, root
   // sessionStart must not claim. If beforeSubmitPrompt already claimed, skip to avoid a second copy.
   if (cursorStart && hasInjectClaim(home, conversationId)) return '';
   // One byte less: the printed output ends with a newline, and a handoff alone has always stayed within 2 KB.
-  const handoff = handoffText(home, root, now, HANDOFF_MAX_BYTES - 1).trimEnd();
+  // `note` is the one-line MCP self-repair message (hot/mcpRepair.ts); it rides in front of the handoff.
+  const handoff = [note, handoffText(home, root, now, HANDOFF_MAX_BYTES - 1).trimEnd()].filter(Boolean).join('\n');
   const parts = memoryParts(home, root);
   const sections = [handoff, parts.profile, parts.memory];
   if (sections.every((section) => !section)) return '';

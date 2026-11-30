@@ -18,7 +18,9 @@ pnpm exec acc mcp serve
 pnpm --filter @acc/web dev
 ```
 
-`acc init` writes `~/.acc/machine.yaml` and `~/.acc/acc.db`. `acc sync` writes managed files for the enabled adapters and records hashes. `acc mcp serve` speaks MCP over stdio. The dashboard is the Next.js app; its sync and restore actions only accept requests to `127.0.0.1`.
+`acc init` writes `~/.acc/machine.yaml` and `~/.acc/acc.db`, and adds the ACC MCP entry to the user-level MCP file of every enabled target (see [The MCP command](#the-mcp-command)). `acc sync` writes managed files for the enabled adapters and records hashes. `acc mcp serve` speaks MCP over stdio. The dashboard is the Next.js app; its sync and restore actions only accept requests to `127.0.0.1`.
+
+`pnpm exec acc` does not put `acc` on the PATH, and none of this needs it to: the MCP entries that `acc init` and `acc sync` write start the server with the absolute node binary and the absolute `bin/acc.js` of the CLI that wrote them.
 
 Other checks:
 
@@ -47,7 +49,7 @@ Put this in `~/.npmrc` (or a project `.npmrc`), with your own token:
 //npm.pkg.github.com/:_authToken=YOUR_GITHUB_TOKEN
 ```
 
-Install it globally, so `acc` is on the PATH and has a stable install folder. `registry/mcp/servers.yaml` starts the MCP server with `acc`; `acc sync` writes that as the node binary plus the absolute path of the installed `bin/acc.js`, and `acc hooks install` copies the hook script from the same install:
+Install it globally, so `acc` is on the PATH and has a stable install folder. `registry/mcp/servers.yaml` starts the MCP server with `acc`; `acc init` and `acc sync` write that as the node binary plus the absolute path of the installed `bin/acc.js`, and `acc hooks install` copies the hook script from the same install:
 
 ```sh
 npm i -g @phamthanhthien/acc
@@ -77,9 +79,33 @@ From the repo you want the agent to work in (this repo is a valid target):
 pnpm exec acc sync .
 ```
 
-That merges an `acc` server into `.cursor/mcp.json` and `.kiro/settings/mcp.json` without removing servers you added. The command is `acc mcp serve`, so `acc` must be on the PATH the agent uses (`pnpm exec acc`, or the `acc` shim from `node_modules/.bin` after `pnpm build`).
+That merges an `agent-control-center` server into `.cursor/mcp.json`, `.kiro/settings/mcp.json`, `.mcp.json` (Claude Code) and `.codex/config.toml` without removing servers you added. In Cursor, open Settings → MCP and enable **agent-control-center**. A new chat should see `get_rules`, `get_skill`, `search`, `list_prompts`, `get_prompt`, `sync_status`, `get_workflow`, and `get_constitution`, plus resources `acc://rules/…`, `acc://skills/…`, and `acc://constitution`. The bootstrap rule tells the agent to call `get_rules` before editing. Session start hooks run `acc sync --quiet` and restore locked files such as the bootstrap rule.
 
-In Cursor, open Settings → MCP and enable **acc**. In Kiro, the same server is under `.kiro/settings/mcp.json`. A new chat should see `get_rules`, `get_skill`, `search`, `list_prompts`, `get_prompt`, `sync_status`, `get_workflow`, and `get_constitution`, plus resources `acc://rules/…`, `acc://skills/…`, and `acc://constitution`. The bootstrap rule tells the agent to call `get_rules` before editing. Session start hooks run `acc sync --quiet` and restore locked files such as the bootstrap rule.
+### The MCP command
+
+Agents start an MCP server with their own PATH, which often has no `acc` (a clone, `npx`, a GUI app that does not see the nvm or npm global bin folder). So ACC never relies on it. Every absolute path is worked out on the machine that writes the file (`process.execPath`, the location of the running `acc.js`), never hardcoded in the registry or the code.
+
+| Where                                                                                                       | What `acc` writes                                                              |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Repo MCP files, `delivery: local` (default). They are in `.git/info/exclude`, so they never reach git.      | `<absolute node> <absolute acc.js> mcp serve --workspace <repo>`               |
+| Repo MCP files, `delivery: commit`. They are meant to be committed.                                         | `acc mcp serve --workspace <repo>`: portable, no path of this machine.         |
+| A repo MCP file already tracked by git                                                                      | Nothing. ACC skips tracked files (`tracked-skipped`), so no path lands in it.  |
+| User-level files (`~/.cursor/mcp.json`, `~/.kiro/settings/mcp.json`, `~/.claude.json`, `~/.codex/config.toml`) | `<absolute node> <absolute acc.js> mcp serve`, written by `acc init`.          |
+
+`acc init` (once per machine, again after you move or reinstall ACC) writes the user-level entry for every enabled target, merges only the `agent-control-center` key, keeps every other server and key, and records the entry in `acc.db` so drift is detected. Running it again changes nothing. `acc sync --user` does the same without the machine setup.
+
+Which entry wins when a repo file and a user file both define `agent-control-center`: the repo file, in every agent, and the whole entry is used (fields are not merged). Kiro: workspace over user ([MCP configuration](https://kiro.dev/docs/mcp/configuration/)). Cursor: project over global ([MCP integrations](https://cursor.com/help/customization/mcp)). Claude Code: local, then project, then user ([MCP scopes](https://code.claude.com/docs/en/mcp)). Codex: a trusted project's `.codex/config.toml` over `~/.codex/config.toml` ([config basics](https://developers.openai.com/codex/local-config)). So with `delivery: local` both entries start the server. With `delivery: commit` or a tracked file that says `acc`, the repo entry wins and needs `acc` on the PATH the agent uses:
+
+- global install: `npm i -g @phamthanhthien/acc`
+- from a clone, after `pnpm build`: `cd packages/acc && npm link` (puts `acc` in the npm global bin folder, which is on the PATH when `npm` is). `pnpm link --global` printed only its usage text with pnpm 10 here, so it is not recommended.
+
+#### When the written command goes stale
+
+Node upgraded under nvm, or the package moved. Three things handle it:
+
+- `acc doctor` checks the ACC entry in every repo MCP file and in the four user-level files. A command or script that no longer exists is reported with the fix: `acc init` (user-level files) or `acc sync` (repo files). A bare `acc` only produces a warning when it is a written command and `acc` is not on PATH.
+- The session-start hook repairs the user-level entry by itself. `acc init`, `acc sync --user` and `acc hooks install` record the node and `acc.js` they run from in `~/.acc/bin/acc-cli.json`. At the start of each agent session the hook compares the ACC entry in the four user-level files with it, and rewrites that entry (only that entry) when its command or script is missing or different. It does a few `stat` and file reads, prints one line when it repaired something, and never blocks the session. It never touches repo files, tracked files or other servers, and it leaves a bare `acc` entry alone. Repairs are logged in `~/.acc/mcp-repair.log`.
+- Limit: the hook is started with an absolute node path too. If that node binary is gone, the hook cannot run and nothing repairs the entry. Run `acc init` (user-level files) or `acc sync` (repo files) from a working install, or follow what `acc doctor` says.
 
 ## Layout
 
