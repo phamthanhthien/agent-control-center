@@ -343,30 +343,38 @@ export const GL: Record<string, { en: string; vi: string }> = {
   },
 };
 
+/*
+ * Confirm dialog copy. Placeholders are filled at render time from real data (see `fillConfirm` in components/acc/confirm.tsx):
+ *   {name}               the value, or nothing when it is unknown
+ *   {name|fallback}      the value, or the fallback text when it is unknown
+ *   {name: with % |fb}   when known, the text with % replaced by the value (the fallback otherwise), so a sentence
+ *                        can drop a whole clause instead of printing an empty value.
+ * Names: repo, machine, rules (rules@<version>), preset, presetVersion, files, workspaces, adapters, n.
+ */
 export const CONFIRM = {
   restore: {
     en: [
-      'Restore 3 files from source?',
-      'The hand edits in example-repo will be overwritten with the files generated from rules@1.3.0. Review the diff first. This cannot be undone from the UI.',
+      'Restore {files|files} from source?',
+      'The hand edits in {repo|this workspace} will be overwritten with the files generated from {rules|the registry rules}. Review the diff first. This cannot be undone from the UI.',
       'Restore from source',
     ],
     vi: [
-      'Khôi phục 3 file từ nguồn?',
-      'Các chỉnh sửa tay trong example-repo sẽ bị ghi đè bằng file sinh từ rules@1.3.0. Hãy xem diff trước. Không hoàn tác được từ giao diện.',
+      'Khôi phục {files|các file} từ nguồn?',
+      'Các chỉnh sửa tay trong {repo|workspace này} sẽ bị ghi đè bằng file sinh từ {rules|rules trong registry}. Hãy xem diff trước. Không hoàn tác được từ giao diện.',
       'Khôi phục từ nguồn',
     ],
-    cli: 'acc sync example-repo --force',
+    cli: 'acc sync {repo|<workspace>} --force',
     danger: true,
   },
   syncAll: {
     en: [
-      'Sync all 5 workspaces?',
-      'Runs sync for every registered workspace on my-machine-01 at rules@1.3.0. Files tracked by git are left alone (tracked-skipped). Drifted files are reported, not overwritten.',
+      'Sync {workspaces|all workspaces}?',
+      'Runs sync for every registered workspace{machine: on %}{rules: at %}. Files tracked by git are left alone (tracked-skipped). Drifted files are reported, not overwritten.',
       'Sync all',
     ],
     vi: [
-      'Đồng bộ cả 5 workspace?',
-      'Chạy sync cho mọi workspace đã đăng ký trên my-machine-01 ở rules@1.3.0. File đã được git theo dõi sẽ không bị đụng tới (tracked-skipped). File drift chỉ được báo cáo, không bị ghi đè.',
+      'Đồng bộ {workspaces|tất cả workspace}?',
+      'Chạy sync cho mọi workspace đã đăng ký{machine: trên %}{rules: ở %}. File đã được git theo dõi sẽ không bị đụng tới (tracked-skipped). File drift chỉ được báo cáo, không bị ghi đè.',
       'Đồng bộ tất cả',
     ],
     cli: 'acc sync --all',
@@ -374,16 +382,16 @@ export const CONFIRM = {
   },
   syncRepo: {
     en: [
-      'Sync example-repo?',
-      'Writes generated files for the enabled adapters (Cursor, Kiro, AGENTS.md). Run the dry run first to see the file list.',
+      'Sync {repo|this workspace}?',
+      'Writes generated files for the enabled adapters{adapters: (%)}. Run the dry run first to see the file list.',
       'Sync repo',
     ],
     vi: [
-      'Đồng bộ example-repo?',
-      'Ghi các file sinh cho adapter đang bật (Cursor, Kiro, AGENTS.md). Nên chạy dry run trước để xem danh sách file.',
+      'Đồng bộ {repo|workspace này}?',
+      'Ghi các file sinh cho adapter đang bật{adapters: (%)}. Nên chạy dry run trước để xem danh sách file.',
       'Đồng bộ repo',
     ],
-    cli: 'acc sync example-repo',
+    cli: 'acc sync {repo|<workspace>}',
     danger: false,
   },
   disableTarget: {
@@ -397,21 +405,21 @@ export const CONFIRM = {
       'ACC ngừng cập nhật các file đã sinh của adapter trong workspace này. File đã có trên đĩa vẫn giữ nguyên. Có thể bật lại bất cứ lúc nào.',
       'Tắt adapter',
     ],
-    cli: 'acc target disable cursor --workspace example-repo',
+    cli: 'acc target disable <adapter>{repo: --workspace %}',
     danger: false,
   },
   speckitUpdate: {
     en: [
-      'Update preset example-repo to 1.3.0?',
-      'Re-applies the preset in 4 workspaces. Files owned by Spec Kit (.specify/, command files) are rewritten by Spec Kit itself; ACC only records the new version.',
+      'Update{preset: preset %| the preset}{presetVersion: to %}?',
+      'Re-applies the preset in {workspaces|every workspace that uses it}. Files owned by Spec Kit (.specify/, command files) are rewritten by Spec Kit itself; ACC only records the new version.',
       'Update preset',
     ],
     vi: [
-      'Cập nhật preset example-repo lên 1.3.0?',
-      'Áp dụng lại preset cho 4 workspace. File do Spec Kit quản lý (.specify/, file lệnh) do chính Spec Kit ghi lại; ACC chỉ ghi nhận phiên bản mới.',
+      'Cập nhật{preset: preset %| preset}{presetVersion: lên %}?',
+      'Áp dụng lại preset cho {workspaces|mọi workspace đang dùng nó}. File do Spec Kit quản lý (.specify/, file lệnh) do chính Spec Kit ghi lại; ACC chỉ ghi nhận phiên bản mới.',
       'Cập nhật preset',
     ],
-    cli: 'acc speckit preset update example-repo',
+    cli: 'acc speckit preset update{preset: %}',
     danger: false,
   },
   installHooks: {

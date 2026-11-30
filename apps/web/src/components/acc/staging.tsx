@@ -39,7 +39,7 @@ export function useStaging(): StagingValue {
   return value;
 }
 
-/** `acc rule off docs-english --workspace example-repo` */
+/** `acc rule off docs-english --workspace admin-portal` */
 export function cliFor(change: StagedChange): string {
   return `acc ${change.kind} ${change.state} ${change.id}${change.workspaceId ? ` --workspace ${change.workspaceId}` : ''}`;
 }

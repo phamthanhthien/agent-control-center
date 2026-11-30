@@ -29,7 +29,7 @@ const CONFIRM: Record<ConfirmKey, ConfirmEntry> = {
   applySwitch: switchConfirm('cf_title_one'),
 };
 
-/** Real values for the sample numbers and names in the shell.js CONFIRM copy. */
+/** Real values for the placeholders in the confirm copy (see the comment above CONFIRM in `@/lib/shell-dict`). */
 export type ConfirmVars = {
   files?: number;
   workspaces?: number;
@@ -37,35 +37,49 @@ export type ConfirmVars = {
   rulesVersion?: string;
   adapters?: string[];
   preset?: string;
-  /** null removes the sample version ("to 1.3.0") when the target version is unknown. */
+  /** Target version of a preset update. Unknown or null drops the "to <version>" clause. */
   presetVersion?: string | null;
   /** Replaces `{n}` in the switch confirm copy. */
   count?: number;
 };
 
+const PLACEHOLDER = /\{(\w+)(?::([^|}]*))?(?:\|([^}]*))?\}/g;
+
+function filesText(n: number, lang: 'en' | 'vi') {
+  return lang === 'vi' ? `${n} file` : `${n} file${n === 1 ? '' : 's'}`;
+}
+
+function workspacesText(n: number, lang: 'en' | 'vi') {
+  if (lang === 'vi') return n === 1 ? '1 workspace' : `cả ${n} workspace`;
+  return n === 1 ? 'the 1 workspace' : `all ${n} workspaces`;
+}
+
+/** Values by placeholder name for one language. A name that is missing here is unknown. */
+function confirmValues(lang: 'en' | 'vi', repo?: string, vars: ConfirmVars = {}): Record<string, string | undefined> {
+  const n = vars.workspaces;
+  return {
+    repo,
+    machine: vars.machine,
+    rules: vars.rulesVersion ? `rules@${vars.rulesVersion}` : undefined,
+    preset: vars.preset,
+    presetVersion: vars.presetVersion ?? undefined,
+    files: vars.files === undefined ? undefined : filesText(vars.files, lang),
+    workspaces: n === undefined ? undefined : workspacesText(n, lang),
+    adapters: vars.adapters ? (vars.adapters.length ? vars.adapters.join(', ') : 'none') : undefined,
+    n: vars.count === undefined ? undefined : String(vars.count),
+  };
+}
+
 /**
- * Replace the mockup sample values in confirm copy (shell.js `confirmMarkup` only swaps the repo name) with real ones.
- * Values that are not passed keep the mockup text, which only happens on the /states reference page.
+ * Fill the placeholders of a confirm template: `{name}`, `{name|fallback}` and `{name: text with % |fallback}`.
+ * An unknown value without a fallback leaves nothing behind, so the sentence still reads correctly.
  */
-function sub(text: string, repo?: string, vars: ConfirmVars = {}) {
-  let out = repo ? text.split('example-repo').join(repo) : text;
-  if (vars.count !== undefined) out = out.split('{n}').join(String(vars.count));
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  if (vars.files !== undefined) out = out.replace(/\b3 files\b/g, plural(vars.files, 'file')).replace(/\b3 file\b/g, `${vars.files} file`);
-  if (vars.workspaces !== undefined) {
-    const n = vars.workspaces;
-    out = out
-      .replace(/\ball 5 workspaces\b/g, n === 1 ? 'the 1 workspace' : `all ${n} workspaces`)
-      .replace(/\b[45] workspaces\b/g, plural(n, 'workspace'))
-      .replace(/\b[45] workspace\b/g, `${n} workspace`);
-  }
-  if (vars.machine) out = out.split('my-machine-01').join(vars.machine);
-  if (vars.rulesVersion) out = out.split('rules@1.3.0').join(`rules@${vars.rulesVersion}`);
-  if (vars.adapters) out = out.split('Cursor, Kiro, AGENTS.md').join(vars.adapters.length ? vars.adapters.join(', ') : 'none');
-  if (vars.preset) out = out.split('example-repo').join(vars.preset);
-  if (vars.presetVersion) out = out.split(' 1.3.0?').join(` ${vars.presetVersion}?`);
-  if (vars.presetVersion === null) out = out.replace(/ (to|lên) 1\.3\.0\?/, '?');
-  return out;
+export function fillConfirm(text: string, values: Record<string, string | undefined>): string {
+  return text.replace(PLACEHOLDER, (_match, name: string, withValue: string | undefined, fallback: string | undefined) => {
+    const value = values[name];
+    if (value === undefined || value === '') return fallback ?? '';
+    return withValue === undefined ? value : withValue.split('%').join(value);
+  });
 }
 
 /** Body of the confirm dialog (shell.js `confirmMarkup`). Also used statically on states.html. */
@@ -94,7 +108,9 @@ export function ConfirmBody({
   const t = useT();
   const c = CONFIRM[k];
   const s = c[lang] ?? c.en;
-  const command = cli ?? sub(c.cli, repo, vars);
+  const values = confirmValues(lang, repo, vars);
+  const sub = (text: string) => fillConfirm(text, values);
+  const command = cli ?? sub(c.cli);
   return (
     <div className="w-[min(30rem,92vw)]">
       <div className="space-y-3 p-5">
@@ -103,8 +119,8 @@ export function ConfirmBody({
             <Icon n={c.danger ? 'alert' : 'refresh'} />
           </span>
           <div>
-            <Title className="text-[15px] font-semibold">{sub(s[0], repo, vars)}</Title>
-            <Desc className="mt-1 text-[13px] text-muted-foreground">{sub(s[1], repo, vars)}</Desc>
+            <Title className="text-[15px] font-semibold">{sub(s[0])}</Title>
+            <Desc className="mt-1 text-[13px] text-muted-foreground">{sub(s[1])}</Desc>
           </div>
         </div>
         <div>
@@ -120,7 +136,7 @@ export function ConfirmBody({
           {t('cancel')}
         </Button>
         <Button type="button" variant={c.danger ? 'destructive' : 'default'} onClick={onOk} disabled={pending}>
-          {sub(s[2], repo, vars)}
+          {sub(s[2])}
         </Button>
       </div>
     </div>
