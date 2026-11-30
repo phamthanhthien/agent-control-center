@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { loadConfig, loadMcpServers } from '@acc/core';
+import { ACC_REGISTRY_ENV, loadConfig, loadMcpServers } from '@acc/core';
 import { buildRuleBrief } from '@acc/core';
 import {
   databaseBackup,
@@ -139,6 +139,9 @@ Usage:
   acc content purge [--workspace <id>] [--before <date>] [--yes]
   acc release patch|minor|major
   acc --help
+
+Global option:
+  --registry <dir>   use this folder (acc.config.yaml and registry/) as the ACC root; same as ACC_ROOT or ACC_REGISTRY
 `;
 
 /** Already in acc.db, or listed in a local acc.config.yaml `workspaces`. Folders such as a scratch dir or a git worktree are not. */
@@ -152,8 +155,30 @@ export async function isRegisteredRepo(repo: string): Promise<boolean> {
   return (await listWorkspaces().catch(() => [])).some((item) => path.resolve(item.path) === full);
 }
 
-export async function run(argv: string[]): Promise<void> {
-  const [command, ...rest] = argv;
+/**
+ * Global option `--registry <dir>` (or `--registry=<dir>`): an ACC root, same as `ACC_ROOT`. It is removed from the
+ * arguments and stored in `ACC_REGISTRY`, which `resolveAccRoot` reads, so child processes and every command see it.
+ */
+export function takeRegistryFlag(argv: string[], env: NodeJS.ProcessEnv = process.env): string[] {
+  const rest: string[] = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i] ?? '';
+    if (arg === '--registry') {
+      const value = argv[i + 1];
+      if (!value || value.startsWith('--')) throw new Error('--registry needs a folder with acc.config.yaml and registry/');
+      env[ACC_REGISTRY_ENV] = path.resolve(value);
+      i += 1;
+    } else if (arg.startsWith('--registry=')) {
+      const value = arg.slice('--registry='.length);
+      if (!value) throw new Error('--registry needs a folder with acc.config.yaml and registry/');
+      env[ACC_REGISTRY_ENV] = path.resolve(value);
+    } else rest.push(arg);
+  }
+  return rest;
+}
+
+export async function run(args: string[]): Promise<void> {
+  const [command, ...rest] = takeRegistryFlag(args);
   if (!command || command === '--help' || command === '-h') {
     process.stdout.write(CLI_HELP);
     return;

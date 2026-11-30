@@ -40,6 +40,14 @@ describe('resolveAccRoot', () => {
     expect(resolveAccRoot(makeRoot(temp()), { env, packagedFrom: fakePackage().from })).toBe(explicit);
   });
 
+  it('treats ACC_REGISTRY like ACC_ROOT and lets it win', () => {
+    const registry = makeRoot(temp());
+    const root = makeRoot(temp());
+    expect(resolveAccRoot(temp(), { env: { ACC_REGISTRY: registry }, packagedFrom: NOWHERE })).toBe(registry);
+    expect(resolveAccRoot(temp(), { env: { ACC_REGISTRY: registry, ACC_ROOT: root }, packagedFrom: NOWHERE })).toBe(registry);
+    expect(() => resolveAccRoot(temp(), { env: { ACC_REGISTRY: temp() }, packagedFrom: NOWHERE })).toThrow(/ACC_REGISTRY/);
+  });
+
   it('throws when ACC_ROOT has no acc.config.yaml', () => {
     expect(() => resolveAccRoot(temp(), { env: { ACC_ROOT: temp() }, packagedFrom: NOWHERE })).toThrow(/ACC_ROOT/);
   });

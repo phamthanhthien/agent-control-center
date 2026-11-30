@@ -5,6 +5,8 @@ import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  ACC_REGISTRY_ENV,
+  ACC_ROOT_ENV,
   classifyDisk,
   contentHash,
   findAccRoot,
@@ -14,6 +16,7 @@ import {
   loadMcpServers,
   loadRegistry,
   materialize,
+  packagedAccRoot,
   parseRule,
   resolveArtifactState,
   ruleSubject,
@@ -106,14 +109,29 @@ export function setKiroCliAgent(name: string | undefined): void {
   writeMachine(next);
 }
 
-export function initAcc(start: string): MachineInfo {
-  // `acc init` inside a clone records that clone; elsewhere it uses the normal lookup.
-  let root: string;
+export interface InitOptions {
+  env?: NodeJS.ProcessEnv;
+  /** Module URL the packaged `pack/` is located from. Tests pass a fake package. */
+  packagedFrom?: string;
+}
+
+/**
+ * Which folder `acc init` records as `accPath`: an explicit `ACC_REGISTRY`/`ACC_ROOT`, else the clone found by walking up
+ * from `start`, else the `pack/` that ships inside the published package, else the normal lookup.
+ */
+export function initRoot(start: string, options: InitOptions = {}): string {
+  const env = options.env ?? process.env;
+  if (env[ACC_REGISTRY_ENV] || env[ACC_ROOT_ENV])
+    return resolveAccRoot(start, { env, ...(options.packagedFrom ? { packagedFrom: options.packagedFrom } : {}) });
   try {
-    root = findAccRoot(start);
+    return findAccRoot(start);
   } catch {
-    root = resolveAccRoot(start);
+    return packagedAccRoot(options.packagedFrom) ?? resolveAccRoot(start, { env, ...(options.packagedFrom ? { packagedFrom: options.packagedFrom } : {}) });
   }
+}
+
+export function initAcc(start: string, options: InitOptions = {}): MachineInfo {
+  const root = initRoot(start, options);
   const current = readMachine();
   const info = { ...detectMachine(root, current?.machineId, current?.telemetry), ...(current?.kiroCliAgent ? { kiroCliAgent: current.kiroCliAgent } : {}) };
   writeMachine(info);
@@ -123,8 +141,9 @@ export function initAcc(start: string): MachineInfo {
 }
 
 /** Absolute path of `packages/cli/bin/acc.js`, the entry that runs wherever `acc` is not on PATH. */
-export function accBinPath(): string {
-  return fileURLToPath(new URL('../bin/acc.js', import.meta.url));
+export function accBinPath(from: string = import.meta.url): string {
+  // `packages/cli/dist/engine.js` and the published `dist/index.js` both sit one folder below the folder that holds `bin/`.
+  return fileURLToPath(new URL('../bin/acc.js', from));
 }
 
 /**

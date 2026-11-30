@@ -7,6 +7,9 @@ import { parse as parseYaml } from 'yaml';
 /** Environment variable that points at an ACC root: a folder holding `acc.config.yaml` and `registry/`. */
 export const ACC_ROOT_ENV = 'ACC_ROOT';
 
+/** Same as `ACC_ROOT`; the `--registry <dir>` CLI flag sets it. It wins over `ACC_ROOT` when both are set. */
+export const ACC_REGISTRY_ENV = 'ACC_REGISTRY';
+
 /** Folder name of the registry copy that ships inside the npm package, next to the bundled `dist/`. */
 export const PACKAGED_ROOT_DIR = 'pack';
 
@@ -80,7 +83,7 @@ function monorepoRoot(from: string): string | null {
 
 /**
  * The one lookup for the ACC root (the folder with `acc.config.yaml` and `registry/`). Order:
- * 1. `ACC_ROOT`, when set. It must hold `acc.config.yaml`, otherwise this throws.
+ * 1. `ACC_REGISTRY` (the `--registry` flag), then `ACC_ROOT`, when set. It must hold `acc.config.yaml`, otherwise this throws.
  * 2. `accPath` in `<ACC_HOME>/machine.yaml`, while that folder still holds `acc.config.yaml`.
  * 3. The packaged copy (`pack/`, see `packagedAccRoot`).
  * 4. Walk up from `start` (default: the current directory).
@@ -88,10 +91,11 @@ function monorepoRoot(from: string): string | null {
  */
 export function resolveAccRoot(start: string = process.cwd(), options: ResolveRootOptions = {}): string {
   const env = options.env ?? process.env;
-  const explicit = env[ACC_ROOT_ENV];
-  if (explicit) {
+  for (const name of [ACC_REGISTRY_ENV, ACC_ROOT_ENV]) {
+    const explicit = env[name];
+    if (!explicit) continue;
     const dir = path.resolve(explicit);
-    if (!hasAccConfig(dir)) throw new Error(`${ACC_ROOT_ENV}=${explicit} has no acc.config.yaml`);
+    if (!hasAccConfig(dir)) throw new Error(`${name}=${explicit} has no acc.config.yaml`);
     return dir;
   }
   const known = machineAccPath(env);

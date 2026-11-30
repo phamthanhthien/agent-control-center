@@ -1,4 +1,5 @@
 export {
+  ACC_REGISTRY_ENV,
   ACC_ROOT_ENV,
   PACKAGED_ROOT_DIR,
   findAccRoot,

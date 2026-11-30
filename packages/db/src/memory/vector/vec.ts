@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
@@ -35,15 +35,27 @@ type NodeRequire = (id: string) => unknown;
 export function nativeRequire(from: string = import.meta.url): NodeRequire {
   const { createRequire } = process.getBuiltinModule('node:module');
   const bases: string[] = [];
-  try {
-    bases.push(from.startsWith('file:') ? fileURLToPath(from) : from);
-  } catch {
-    // An unusable URL: the fallbacks below cover it.
+  const add = (base: string | null): void => {
+    if (base && path.isAbsolute(base) && !bases.includes(base)) bases.push(base);
+  };
+  const toPath = (url: string): string | null => {
+    try {
+      return url.startsWith('file:') ? fileURLToPath(url) : url;
+    } catch {
+      return null;
+    }
+  };
+  // 1. The require base the caller passed, 2. the location of this module (the bundle in the published package).
+  add(toPath(from));
+  add(toPath(import.meta.url));
+  // 3. The published package's own package.json: sqlite-vec is installed next to it or in its node_modules.
+  for (const file of [toPath(from), toPath(import.meta.url)]) {
+    const pkg = file ? publishedPackageJson(file) : null;
+    if (pkg) add(pkg);
   }
-  bases.push(path.join(process.cwd(), 'noop.js'));
+  add(path.join(process.cwd(), 'noop.js'));
   let lastError: unknown;
   for (const base of bases) {
-    if (!path.isAbsolute(base)) continue;
     const req = createRequire(base) as NodeRequire & { resolve(id: string): string };
     try {
       req.resolve(VEC_PACKAGE);
@@ -52,7 +64,7 @@ export function nativeRequire(from: string = import.meta.url): NodeRequire {
       lastError = error;
     }
   }
-  // Searching from the workspace layout covers a bundle whose own location is not on disk.
+  // 4. The workspace layout covers a bundle whose own location is not on disk.
   const root = path.resolve(process.cwd(), existsSync(path.join(process.cwd(), 'packages', 'db')) ? '.' : '../..');
   const req = createRequire(path.join(root, 'packages', 'db', 'package.json')) as NodeRequire & { resolve(id: string): string };
   try {
@@ -60,6 +72,25 @@ export function nativeRequire(from: string = import.meta.url): NodeRequire {
     return req;
   } catch {
     throw lastError instanceof Error ? lastError : new Error(`Cannot resolve ${VEC_PACKAGE}`);
+  }
+}
+
+/** Name of the published CLI package. Its `package.json` marks the folder sqlite-vec is installed for. */
+export const PUBLISHED_PACKAGE = '@phamthanhthien/acc';
+
+/** Walk up from a file inside the published package to that package's `package.json`, or null outside of it. */
+export function publishedPackageJson(file: string): string | null {
+  let dir = path.dirname(file);
+  for (;;) {
+    const candidate = path.join(dir, 'package.json');
+    try {
+      if (existsSync(candidate) && (JSON.parse(readFileSync(candidate, 'utf8')) as { name?: unknown }).name === PUBLISHED_PACKAGE) return candidate;
+    } catch {
+      // An unreadable package.json is not the one we look for.
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
   }
 }
 
