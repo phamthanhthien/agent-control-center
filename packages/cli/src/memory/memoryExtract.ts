@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   backfill,
   extractRunning,
@@ -22,9 +21,10 @@ import {
   type Provider,
   type SessionRun,
 } from '@acc/db';
-import { flagValues, type ParsedArgs } from './args.js';
-import { accHome } from './engine.js';
+import { flagValues, type ParsedArgs } from '../args.js';
+import { accHome } from '../commands/engine.js';
 import { kickMemoryEmbedding } from './memoryVectors.js';
+import { accBinPath } from '../accBin.js';
 
 /*
  * Extraction from sessions (docs/spec-memory.md §4.2). `tick` and `ingest` start a detached `acc memory extract --auto` when a
@@ -32,7 +32,7 @@ import { kickMemoryEmbedding } from './memoryVectors.js';
  */
 
 function entry(): string {
-  return fileURLToPath(new URL('../bin/acc.js', import.meta.url));
+  return accBinPath();
 }
 
 function dbFile(): string {

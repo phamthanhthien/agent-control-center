@@ -5,8 +5,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { accBinPath, initAcc, removeLegacyKiroHooks, resolveMcpServers, setKiroCliAgent, statusRepo, syncRepo } from './engine.js';
-import { doctorChecks } from './doctorChecks.js';
-import { hooksStatus, installHooks, uninstallHooks, type WorkspaceRef } from './hooks.js';
+import { doctorChecks } from '../doctor/doctorChecks.js';
+import { hooksStatus, installHooks, uninstallHooks, type WorkspaceRef } from '../hooks/hooks.js';
 
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME };
 

@@ -12,7 +12,7 @@ import {
   type PromotionKind,
   type PromotionRow,
 } from '@acc/db';
-import { resolveAccRoot } from './engine.js';
+import { resolveAccRoot } from '../commands/engine.js';
 
 /*
  * Promote a memory to an ACC rule or skill draft (docs/spec-memory.md §8.6). The draft is written the way `acc rule new` and

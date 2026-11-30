@@ -5,10 +5,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@acc/core';
 import { closeDatabase, openDatabase } from '@acc/db';
-import { initAcc } from './engine.js';
-import { run } from './index.js';
+import { initAcc } from '../commands/engine.js';
+import { run } from '../index.js';
 import { parseSince, sessionDetail, sessionsCommand, sessionsList } from './sessionsView.js';
-import { workflowCommand, workflowStatus } from './workflow.js';
+import { workflowCommand, workflowStatus } from '../commands/workflow.js';
 
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME };
 

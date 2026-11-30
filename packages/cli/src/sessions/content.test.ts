@@ -5,8 +5,8 @@ import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { runHook } from '@acc/hooks-runtime';
-import { initAcc } from './engine.js';
-import { run } from './index.js';
+import { initAcc } from '../commands/engine.js';
+import { run } from '../index.js';
 import { parseBefore } from './content.js';
 
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME };

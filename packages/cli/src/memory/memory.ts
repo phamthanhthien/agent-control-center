@@ -50,9 +50,9 @@ import {
   type MemoryStatus,
   type MemoryType,
 } from '@acc/db';
-import { flagValues, parseArgs, type ParsedArgs } from './args.js';
-import { accHome } from './engine.js';
-import { selectWorkspaces } from './hooks.js';
+import { flagValues, parseArgs, type ParsedArgs } from '../args.js';
+import { accHome } from '../commands/engine.js';
+import { selectWorkspaces } from '../hooks/hooks.js';
 import { extractCommand } from './memoryExtract.js';
 import { reviewCommand } from './memoryReview.js';
 import { promoteMemory } from './memoryPromote.js';

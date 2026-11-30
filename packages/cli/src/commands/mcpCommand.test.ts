@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { accBinPath, cliPointerPath, initAcc, statusRepo, syncRepo } from './engine.js';
-import { doctorChecks } from './doctorChecks.js';
+import { doctorChecks } from '../doctor/doctorChecks.js';
 import { syncUser, USER_WORKSPACE_ID } from './userInstall.js';
 
 const previous = process.env.ACC_HOME;

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { generateRepoRules, getPrompt, getRules, getSkill, listPrompts, searchContent } from '@acc/mcp';
 import { initAcc, syncRepo } from './engine.js';
-import { run } from './index.js';
+import { run } from '../index.js';
 import { applySwitchChanges, formatArtifactList, loadSwitchCatalog, readAllSwitches } from './switches.js';
 import { speckitRepoStatus } from './speckit.js';
 

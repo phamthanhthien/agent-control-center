@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ACC_REGISTRY_ENV } from '@acc/core';
 import { accBinPath, initAcc, initRoot } from './engine.js';
-import { takeRegistryFlag } from './index.js';
+import { takeRegistryFlag } from '../index.js';
 
 const made: string[] = [];
 let savedHome: string | undefined;

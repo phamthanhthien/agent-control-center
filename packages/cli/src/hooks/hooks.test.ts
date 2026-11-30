@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
-import { initAcc } from './engine.js';
+import { initAcc } from '../commands/engine.js';
 import { hooksStatus, installHooks, planInstall, probeCommand, uninstallHooks, type WorkspaceRef } from './hooks.js';
-import { run } from './index.js';
+import { run } from '../index.js';
 import { readTelemetryConfig } from './telemetry.js';
 
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME };
@@ -191,7 +191,7 @@ describe('acc hooks install', () => {
     expect(read(path.join(env.repo, '.cursor', 'hooks.json'))).toContain('\\"/opt/n/bin/node\\" ');
     const before = (JSON.parse(read(path.join(env.repo, '.cursor', 'hooks.json'))) as { hooks: Record<string, unknown[]> }).hooks.afterFileEdit?.length;
     expect(before).toBe(1);
-    const { syncRepo } = await import('./engine.js');
+    const { syncRepo } = await import('../commands/engine.js');
     await syncRepo(env.repo, { accRoot: process.cwd() });
     const after = (JSON.parse(read(path.join(env.repo, '.cursor', 'hooks.json'))) as { hooks: Record<string, unknown[]> }).hooks;
     expect(after.afterFileEdit).toHaveLength(1);

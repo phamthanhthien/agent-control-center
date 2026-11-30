@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { closeDatabase, driftEvents, openDatabase } from '@acc/db';
 import { destinationFor, initAcc, statusRepo, syncRepo, writeAtomic } from './engine.js';
-import { run } from './index.js';
+import { run } from '../index.js';
 import type { OutputFile } from '@acc/core';
 
 const previous = process.env.ACC_HOME;

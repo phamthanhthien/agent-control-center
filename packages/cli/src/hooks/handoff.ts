@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   clearHandoffs,
   computeHandoffs,
@@ -21,12 +20,13 @@ import {
   type HandoffRow,
 } from '@acc/db';
 import { builtShimSource, installShim, shimPath } from '@acc/hooks-runtime';
-import { flagValues, parseArgs } from './args.js';
-import { accHome } from './engine.js';
+import { flagValues, parseArgs } from '../args.js';
+import { accHome } from '../commands/engine.js';
 import { selectWorkspaces } from './hooks.js';
-import { memoryHousekeeping } from './memoryExtract.js';
-import { accEntry, ingestNow } from './sessions.js';
+import { memoryHousekeeping } from '../memory/memoryExtract.js';
+import { accEntry, ingestNow } from '../sessions/sessions.js';
 import { hookNode } from './telemetry.js';
+import { accBinPath } from '../accBin.js';
 
 /*
  * `acc handoff` (docs/spec-handoff.md §8). Everything automatic happens in ingest and in the hook; these commands are for
@@ -188,7 +188,7 @@ export function installIngestAgent(options: { home?: string; node?: string; acc?
   const plist = agentPlistPath(options.home ?? homedir());
   const text = renderAgentPlist({
     node: hookNode(options.node),
-    acc: options.acc ?? fileURLToPath(new URL('../bin/acc.js', import.meta.url)),
+    acc: options.acc ?? accBinPath(),
     home: accHome(),
   });
   if (options.force) rmSync(optOutFile(), { force: true });

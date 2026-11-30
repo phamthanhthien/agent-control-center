@@ -12,7 +12,7 @@ import {
   type ContentSummary,
   type PurgeResult,
 } from '@acc/db';
-import { accHome } from './engine.js';
+import { accHome } from '../commands/engine.js';
 
 /*
  * `acc content on|off|status|purge` (spec-phase1 §8.5, owner decisions of 26/11/2026).

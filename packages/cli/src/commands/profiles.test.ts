@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { lintAll } from './commands.js';
-import { doctorChecks } from './doctorChecks.js';
+import { doctorChecks } from '../doctor/doctorChecks.js';
 import { initAcc, readMachine, setKiroCliAgent } from './engine.js';
 
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME, user: process.env.USERPROFILE };

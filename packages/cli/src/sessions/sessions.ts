@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { loadMcpServers, loadRegistry, parseRule } from '@acc/core';
 import {
   computeHandoffs,
@@ -18,13 +17,14 @@ import {
   type PurgeResult,
 } from '@acc/db';
 import { readFileSync } from 'node:fs';
-import { detectMachine, accHome, resolveAccRoot, readMachine } from './engine.js';
-import { kickMemoryExtraction } from './memoryExtract.js';
-import { readTelemetryConfig, spoolDir } from './telemetry.js';
+import { detectMachine, accHome, resolveAccRoot, readMachine } from '../commands/engine.js';
+import { kickMemoryExtraction } from '../memory/memoryExtract.js';
+import { readTelemetryConfig, spoolDir } from '../hooks/telemetry.js';
+import { accBinPath } from '../accBin.js';
 
 /** The CLI entry the hooks start for `acc handoff tick`. */
 export function accEntry(): string {
-  return fileURLToPath(new URL('../bin/acc.js', import.meta.url));
+  return accBinPath();
 }
 
 function accRootOrNull(): string | null {

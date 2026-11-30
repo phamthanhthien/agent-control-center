@@ -1,7 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   countPendingEmbeddings,
   embedPending,
@@ -21,8 +20,9 @@ import {
   type AccDatabase,
   type VectorStatus,
 } from '@acc/db';
-import { flagValues, type ParsedArgs } from './args.js';
-import { accHome } from './engine.js';
+import { flagValues, type ParsedArgs } from '../args.js';
+import { accHome } from '../commands/engine.js';
+import { accBinPath } from '../accBin.js';
 
 /*
  * Vectors for hybrid search (docs/spec-memory.md §14 Q12). Embedding runs in a detached `acc memory embed --auto` that the tick,
@@ -31,7 +31,7 @@ import { accHome } from './engine.js';
  */
 
 function entry(): string {
-  return fileURLToPath(new URL('../bin/acc.js', import.meta.url));
+  return accBinPath();
 }
 
 function dbFile(): string {

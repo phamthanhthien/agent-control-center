@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { getSession, listMcpCalls, listSessionEvents, listSessionFiles, listSessions, openDatabase, type AccDatabase, type SessionFilter } from '@acc/db';
-import { accHome } from './engine.js';
-import { flagValues, parseArgs } from './args.js';
+import { accHome } from '../commands/engine.js';
+import { flagValues, parseArgs } from '../args.js';
 import { ingestNow } from './sessions.js';
 
 // @acc/db does not export its row types, so derive them from the read API.

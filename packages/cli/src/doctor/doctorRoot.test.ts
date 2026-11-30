@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { doctorRoot } from './engine.js';
+import { doctorRoot } from '../commands/engine.js';
 
 function temp(): string {
   return mkdtempSync(path.join(tmpdir(), 'acc-doctor-root-'));

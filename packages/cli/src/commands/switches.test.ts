@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { databaseBackup } from './commands.js';
 import { accBinPath, initAcc, mcpServersFor, resolveMcpServers, syncRepo } from './engine.js';
-import { run } from './index.js';
+import { run } from '../index.js';
 import { SwitchValidationError, applySwitchChanges, artifactRows, doctorReport, lintStoredSwitches, loadSwitchCatalog, readAllSwitches } from './switches.js';
 
 const previous = process.env.ACC_HOME;

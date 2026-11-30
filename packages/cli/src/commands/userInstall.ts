@@ -22,7 +22,7 @@ import {
   writeAtomic,
   writeCliPointer,
 } from './engine.js';
-import { hookNode, readTelemetryConfig } from './telemetry.js';
+import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
 
 export interface UserInstallOptions {
   dryRun?: boolean;

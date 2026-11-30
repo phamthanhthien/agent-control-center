@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { readSpecFeatures, type SpecFeature } from '@acc/core';
-import { listWorkspaces, type WorkspaceRef } from './hooks.js';
-import { parseArgs } from './args.js';
+import { listWorkspaces, type WorkspaceRef } from '../hooks/hooks.js';
+import { parseArgs } from '../args.js';
 
 export interface WorkflowWorkspace {
   workspaceId: string;

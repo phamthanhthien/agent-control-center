@@ -16,7 +16,7 @@ import {
   scaffoldSkill,
   setTargetEnabled,
   speckitInstall,
-} from './commands.js';
+} from './commands/commands.js';
 import {
   SwitchValidationError,
   doctorReport,
@@ -25,27 +25,27 @@ import {
   lintStoredSwitches,
   loadSwitchCatalog,
   readAllSwitches,
-} from './switches.js';
-import { dashboardCommand } from './dashboard.js';
-import { syncUser } from './userInstall.js';
-import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './engine.js';
-import { doctorChecks } from './doctorChecks.js';
+} from './commands/switches.js';
+import { dashboardCommand } from './commands/dashboard.js';
+import { syncUser } from './commands/userInstall.js';
+import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './commands/engine.js';
+import { doctorChecks } from './doctor/doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
-import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './rulesScan.js';
-import { speckitRepoStatus } from './speckit.js';
-import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks.js';
-import { formatIngest, ingestNow, pruneNow } from './sessions.js';
-import { backupContent, contentStatus, formatContentStatus, parseBefore, purgeNow, refreshContentRoots, setWorkspaceContent } from './content.js';
-import { IMPORT_USAGE, sessionsImportCommand } from './sessionsImport.js';
-import { sessionsCommand } from './sessionsView.js';
-import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './handoff.js';
-import { MEMORY_USAGE, memoryCommand } from './memory.js';
-import { workflowCommand } from './workflow.js';
-import { readTelemetryConfig, setTelemetry } from './telemetry.js';
+import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './commands/rulesScan.js';
+import { speckitRepoStatus } from './commands/speckit.js';
+import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks/hooks.js';
+import { formatIngest, ingestNow, pruneNow } from './sessions/sessions.js';
+import { backupContent, contentStatus, formatContentStatus, parseBefore, purgeNow, refreshContentRoots, setWorkspaceContent } from './sessions/content.js';
+import { IMPORT_USAGE, sessionsImportCommand } from './sessions/sessionsImport.js';
+import { sessionsCommand } from './sessions/sessionsView.js';
+import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './hooks/handoff.js';
+import { MEMORY_USAGE, memoryCommand } from './memory/memory.js';
+import { workflowCommand } from './commands/workflow.js';
+import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
-export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './guard.js';
-export { findAccRoot, initAcc, resolveAccRoot, restoreRepo, syncRepo } from './engine.js';
+export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
+export { findAccRoot, initAcc, resolveAccRoot, restoreRepo, syncRepo } from './commands/engine.js';
 export {
   SwitchValidationError,
   applySwitchChanges,
@@ -66,15 +66,15 @@ export {
   type SwitchChange,
   type SwitchChangeRow,
   type WorkspaceSync,
-} from './switches.js';
-export { listTargets, setTargetEnabled, type TargetState } from './targets.js';
-export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatus } from './speckit.js';
-export { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath, type ScanResult } from './rulesScan.js';
-export { lintAll } from './commands.js';
-export { draftId, promoteMemory, type PromoteResult } from './memoryPromote.js';
-export { installHooks, planInstall, uninstallHooks, hooksStatus, selectWorkspaces, listWorkspaces, type WorkspaceRef } from './hooks.js';
-export { ingestNow, pruneNow, lockedPredicate } from './sessions.js';
-export { contentStatus, purgeNow, refreshContentRoots, setWorkspaceContent, type ContentStatusRow } from './content.js';
+} from './commands/switches.js';
+export { listTargets, setTargetEnabled, type TargetState } from './commands/targets.js';
+export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatus } from './commands/speckit.js';
+export { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath, type ScanResult } from './commands/rulesScan.js';
+export { lintAll } from './commands/commands.js';
+export { draftId, promoteMemory, type PromoteResult } from './memory/memoryPromote.js';
+export { installHooks, planInstall, uninstallHooks, hooksStatus, selectWorkspaces, listWorkspaces, type WorkspaceRef } from './hooks/hooks.js';
+export { ingestNow, pruneNow, lockedPredicate } from './sessions/sessions.js';
+export { contentStatus, purgeNow, refreshContentRoots, setWorkspaceContent, type ContentStatusRow } from './sessions/content.js';
 export {
   formatSessionDetail,
   formatSessions,
@@ -84,9 +84,9 @@ export {
   sessionsList,
   type SessionDetail,
   type SessionsListOptions,
-} from './sessionsView.js';
-export { formatWorkflow, workflowCommand, workflowStatus, type WorkflowWorkspace } from './workflow.js';
-export { readTelemetryConfig, setTelemetry, spoolDir } from './telemetry.js';
+} from './sessions/sessionsView.js';
+export { formatWorkflow, workflowCommand, workflowStatus, type WorkflowWorkspace } from './commands/workflow.js';
+export { readTelemetryConfig, setTelemetry, spoolDir } from './hooks/telemetry.js';
 export {
   agentStatus,
   copyToClipboard,
@@ -96,7 +96,7 @@ export {
   installIngestAgent,
   renderAgentPlist,
   uninstallIngestAgent,
-} from './handoff.js';
+} from './hooks/handoff.js';
 
 export const CLI_HELP = `acc — Agent Control Center
 

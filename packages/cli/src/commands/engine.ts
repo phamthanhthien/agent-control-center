@@ -3,7 +3,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   ACC_REGISTRY_ENV,
   ACC_ROOT_ENV,
@@ -34,7 +33,7 @@ import {
 } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, readSwitches, replaceSpeckitIndex, syncRuns, workspaces, writeContentRoots } from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
-import { hookNode, readTelemetryConfig } from './telemetry.js';
+import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
 import { planSpeckitCopies, SPECKIT_COPY_PATH, staleSpeckitCopies } from './speckitSync.js';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
@@ -43,6 +42,7 @@ import { renderCursor, renderCursorHooks, renderCursorMcp, renderCursorSkills } 
 import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@acc/adapters-kiro';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { and, eq, type InferSelectModel } from 'drizzle-orm';
+import { accBinPath } from '../accBin.js';
 
 export interface MachineInfo {
   machineId: string;
@@ -149,11 +149,7 @@ export function initAcc(start: string, options: InitOptions = {}): MachineInfo {
   return info;
 }
 
-/** Absolute path of `packages/cli/bin/acc.js`, the entry that runs wherever `acc` is not on PATH. */
-export function accBinPath(from: string = import.meta.url): string {
-  // `packages/cli/dist/engine.js` and the published `dist/index.js` both sit one folder below the folder that holds `bin/`.
-  return fileURLToPath(new URL('../bin/acc.js', from));
-}
+export { accBinPath };
 
 /**
  * `registry/mcp/servers.yaml` says `command: acc`. Agents start MCP servers with their own PATH, where `acc` is

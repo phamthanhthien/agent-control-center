@@ -8,7 +8,7 @@ import { builtShimSource, installShim, shimPath } from '@acc/hooks-runtime';
 import { renderClaudeHooks } from '@acc/adapters-claude-code';
 import { renderCursorHooks } from '@acc/adapters-cursor';
 import { materialize } from '@acc/core';
-import { doctor, initAcc } from './engine.js';
+import { doctor, initAcc } from '../commands/engine.js';
 
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME, user: process.env.USERPROFILE };
 const telemetry = { node: 'node', shim: '/x/.acc/bin/acc-hook.mjs' };

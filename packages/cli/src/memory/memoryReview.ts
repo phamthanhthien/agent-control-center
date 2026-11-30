@@ -16,8 +16,8 @@ import {
   type Provider,
   type ReviewTag,
 } from '@acc/db';
-import { flagValues, type ParsedArgs } from './args.js';
-import { accHome } from './engine.js';
+import { flagValues, type ParsedArgs } from '../args.js';
+import { accHome } from '../commands/engine.js';
 
 /*
  * `acc memory review` runs the LLM review of pending memories (same core as the dashboard button).

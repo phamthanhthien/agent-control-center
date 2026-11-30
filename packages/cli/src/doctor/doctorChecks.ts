@@ -4,8 +4,8 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { hooksFileEntryCount, loadProfiles, readSpeckitInstall, SPECKIT_NOT_SET_UP, unknownProfileWarnings } from '@acc/core';
 import { openDatabase } from '@acc/db';
-import { accBinPath, accHome, kiroCliAgent, resolveAccRoot } from './engine.js';
-import { hooksStatus, listWorkspaces, type WorkspaceRef } from './hooks.js';
+import { accBinPath, accHome, kiroCliAgent, resolveAccRoot } from '../commands/engine.js';
+import { hooksStatus, listWorkspaces, type WorkspaceRef } from '../hooks/hooks.js';
 
 const MCP_FILES = ['.cursor/mcp.json', '.kiro/settings/mcp.json', '.mcp.json'];
 const MCP_USER_FILES = ['.cursor/mcp.json', '.kiro/settings/mcp.json', '.claude.json', '.codex/config.toml'];

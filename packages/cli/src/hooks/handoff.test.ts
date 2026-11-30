@@ -6,10 +6,10 @@ import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { runHook } from '@acc/hooks-runtime';
-import { initAcc } from './engine.js';
+import { initAcc } from '../commands/engine.js';
 import { agentPlistPath, agentStatus, handoffCommand, installIngestAgent, renderAgentPlist, uninstallIngestAgent } from './handoff.js';
 import { setTelemetry } from './telemetry.js';
-import { refreshContentRoots } from './content.js';
+import { refreshContentRoots } from '../sessions/content.js';
 
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME, clip: process.env.ACC_NO_CLIPBOARD };
 const FAKE_GH = `ghp_${'x'.repeat(36)}`;
