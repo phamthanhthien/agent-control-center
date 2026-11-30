@@ -17,4 +17,5 @@ Draft from `acc rules scan` facts. Review before turning it on.
 - `@acc/db`: `acc.db` access. `@acc/adapters-<tool>`: render canonical rules and skills into one tool's files. `@acc/cli`: commands and `syncRepo`. `@acc/mcp`: the stdio server. `@acc/hooks-runtime`: the hook shim. `@acc/ui`: shared components. `@acc/config`: eslint, prettier and tsconfig presets.
 - Dependencies point from `cli`, `mcp` and `apps/web` down to `core` and `db`. `pnpm check:cycles` fails on a cycle between workspaces; fix the direction instead of adding an exception.
 - `apps/web` reads through `@acc/cli`, `@acc/core` and the helpers exported by `@acc/db`. Switch and delivery logic stays in `@acc/core`; the dashboard does not re-implement it.
+- `packages/db/src` keeps `index`, `client`, `schema`, `migrations`, `ids` and `plain` at its root, with `sessions/` (sessions, ingest, handoff, content, prune, mcp, workspaceAuto), `registry/` (search, speckit, switches), `memory/` and `import/`. `index.ts` re-exports the same names as before.
 - Tests sit next to the code as `*.test.ts` and run from the repo root with Vitest (`packages/**` and `apps/web/src/**`).

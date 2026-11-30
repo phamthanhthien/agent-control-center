@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import type { AccDatabase } from './client.js';
+import type { AccDatabase } from '../client.js';
 
 export const DEFAULT_RETENTION_DAYS = 180;
 const BATCH = 5000;

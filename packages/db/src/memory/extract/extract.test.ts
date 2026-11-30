@@ -4,7 +4,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase, type AccDatabase } from '../../client.js';
-import { setContentState } from '../../content.js';
+import { setContentState } from '../../sessions/content.js';
 import { addMemory, approveMemory, getMemory, listMemories, listSources, pinMemory, recordRecalls, setMemorySetting, type MemoryRow } from '../index.js';
 import { addMemoryChecked, contradicts, listOpenConflicts, resolveConflict, scanNewMemory, settlePair } from './conflicts.js';
 import { ARCHIVE_BELOW, archiveStalePending, decayMemories, detectStale, maintainIfDue, pathsIn, runMaintenance, strengthAfter } from './lifecycle.js';

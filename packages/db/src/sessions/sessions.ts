@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, gte, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
-import type { AccDatabase } from './client.js';
-import { GHOST_PREDICATE } from './migrations.js';
-import { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls } from './schema.js';
+import type { AccDatabase } from '../client.js';
+import { GHOST_PREDICATE } from '../migrations.js';
+import { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls } from '../schema.js';
 
 export type AgentSessionRow = InferSelectModel<typeof agentSessions>;
 export type AgentEventRow = InferSelectModel<typeof agentEvents>;

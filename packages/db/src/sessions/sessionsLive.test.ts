@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { closeDatabase, defaultSourcePaths, fillNativeSessionMeta, listSessions, openDatabase, readKiroNativeMeta, sessionsWatermark } from './index.js';
-import type { AccDatabase } from './index.js';
+import { closeDatabase, defaultSourcePaths, fillNativeSessionMeta, listSessions, openDatabase, readKiroNativeMeta, sessionsWatermark } from '../index.js';
+import type { AccDatabase } from '../index.js';
 
 const NOW = Date.parse('2026-11-30T04:00:00.000Z');
 const IDE_ID = 'sess_9865d704-83b3-49e8-af9e-e19e45819bd6';

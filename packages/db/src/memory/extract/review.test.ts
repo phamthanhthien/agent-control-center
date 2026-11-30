@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase, type AccDatabase } from '../../client.js';
-import { setContentState } from '../../content.js';
+import { setContentState } from '../../sessions/content.js';
 import { addMemory, getMemory, listMemories, setMemorySetting } from '../index.js';
 import type { Runner } from './llm.js';
 import { applyReview, getReviews, parseReviews, planReview, reviewAll, reviewBatch, reviewCandidates, ReviewError } from './review.js';

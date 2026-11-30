@@ -1,5 +1,5 @@
 import type { ArtifactKind, ArtifactSwitch, SwitchChoice } from '@acc/core';
-import type { AccDatabase } from './client.js';
+import type { AccDatabase } from '../client.js';
 
 export type SwitchChoiceOrInherit = SwitchChoice | 'inherit';
 

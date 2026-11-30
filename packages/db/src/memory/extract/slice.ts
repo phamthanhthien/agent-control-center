@@ -1,6 +1,6 @@
 import type { StoredContent } from '@acc/core';
 import type { AccDatabase } from '../../client.js';
-import { contentStateOf, readSessionContent } from '../../content.js';
+import { contentStateOf, readSessionContent } from '../../sessions/content.js';
 
 /*
  * The part of a session an extraction run looks at (docs/spec-memory.md §4.1, §4.2): the events after the cursor of the last

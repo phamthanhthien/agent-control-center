@@ -1,5 +1,5 @@
 import type { SpeckitInstall, SpeckitSkill } from '@acc/core';
-import type { AccDatabase } from './client.js';
+import type { AccDatabase } from '../client.js';
 
 export interface IndexedSpeckitSkill extends SpeckitSkill {
   workspaceId: string;

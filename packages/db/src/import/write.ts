@@ -3,10 +3,10 @@ import path from 'node:path';
 import type { ContentEdit, ContentRecord } from '@acc/core';
 import { capText, firstShell, isSensitivePath, redactJson, redactText } from '@acc/hooks-runtime';
 import type { AccDatabase } from '../client.js';
-import { CONTENT_DIR, contentStateOf, storeSessionContent, toStored, type ContentItem } from '../content.js';
+import { CONTENT_DIR, contentStateOf, storeSessionContent, toStored, type ContentItem } from '../sessions/content.js';
 import { ulid } from '../ids.js';
 import { exitCodeOf } from '../memory/extract/slice.js';
-import { mapWorkspace } from '../ingest.js';
+import { mapWorkspace } from '../sessions/ingest.js';
 import type { ImportedSession, Step } from './common.js';
 
 /*

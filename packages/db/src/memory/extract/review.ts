@@ -1,5 +1,5 @@
 import type { AccDatabase } from '../../client.js';
-import { contentStateOf } from '../../content.js';
+import { contentStateOf } from '../../sessions/content.js';
 import { memorySettings } from '../settings.js';
 import { editMemory, getMemory, mergeMemories } from '../store.js';
 import { MEMORY_TEXT_MAX, type MemoryRow } from '../types.js';

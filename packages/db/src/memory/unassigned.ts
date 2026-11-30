@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { AccDatabase } from '../client.js';
 import { extractImported } from '../import/extract.js';
 import { UNASSIGNED_WORKSPACE } from '../import/write.js';
-import { ensureWorkspace, repoRootOf } from '../workspaceAuto.js';
+import { ensureWorkspace, repoRootOf } from '../sessions/workspaceAuto.js';
 import { MIN_TURNS } from './extract/pipeline.js';
 import { MemoryError } from './types.js';
 

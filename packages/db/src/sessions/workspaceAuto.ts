@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AccDatabase } from './client.js';
+import type { AccDatabase } from '../client.js';
 
 /**
  * Names of the ACC MCP server as clients know it. `agent-control-center` is the current key; `acc` is the key used before

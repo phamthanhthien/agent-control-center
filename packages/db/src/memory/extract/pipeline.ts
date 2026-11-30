@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { buildProfile, scanRepo, type ProjectProfileAuto } from '@acc/core';
 import type { AccDatabase } from '../../client.js';
-import { INTERRUPT_AFTER_MS } from '../../handoff.js';
+import { INTERRUPT_AFTER_MS } from '../../sessions/handoff.js';
 import { getProjectProfile } from '../graph.js';
 import { memorySettings } from '../settings.js';
 import { addMemory, editMemory, getMemory } from '../store.js';

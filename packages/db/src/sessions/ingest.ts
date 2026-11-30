@@ -2,11 +2,11 @@ import { existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync
 import path from 'node:path';
 import { contentHash } from '@acc/core';
 import type { AgentEvent } from '@acc/core';
-import type { AccDatabase } from './client.js';
-import { ulid } from './ids.js';
+import type { AccDatabase } from '../client.js';
+import { ulid } from '../ids.js';
 import { matchMcpCalls } from './mcp.js';
 import { ACC_MCP_SERVER_NAMES, ensureWorkspace, repoRootOf } from './workspaceAuto.js';
-import { GHOST_MAX_MS } from './migrations.js';
+import { GHOST_MAX_MS } from '../migrations.js';
 import { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneResult } from './prune.js';
 
 /** A session with no event for 30 minutes is idle (26/11/2026: was 10 minutes). */

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
-import { repoRootOf } from '../workspaceAuto.js';
+import { repoRootOf } from '../sessions/workspaceAuto.js';
 import {
   ACTIVE_MS,
   asText,

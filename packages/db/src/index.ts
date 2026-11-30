@@ -9,7 +9,7 @@ export {
   tightenPermissions,
   type DataMigrationResult,
 } from './migrations.js';
-export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './search.js';
+export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './registry/search.js';
 export { driftEvents, managedFiles, syncRuns, workspaces } from './schema.js';
 export { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls, specFeatures } from './schema.js';
 export { artifactSwitchChanges, artifactSwitches, speckitInstalls, speckitSkills } from './schema.js';
@@ -20,7 +20,7 @@ export {
   replaceSpeckitIndex,
   type IndexedSpeckitInstall,
   type IndexedSpeckitSkill,
-} from './speckit.js';
+} from './registry/speckit.js';
 export {
   applySwitchBatch,
   listSwitchChanges,
@@ -31,9 +31,9 @@ export {
   type SwitchChangeRow,
   type SwitchChoiceOrInherit,
   type SwitchContext,
-} from './switches.js';
+} from './registry/switches.js';
 export { ulid } from './ids.js';
-export { ACC_MCP_SERVER_NAMES, ensureWorkspace, isGitRepo, repoRootOf } from './workspaceAuto.js';
+export { ACC_MCP_SERVER_NAMES, ensureWorkspace, isGitRepo, repoRootOf } from './sessions/workspaceAuto.js';
 export { agentContent, workspaceContent } from './schema.js';
 export {
   CONTENT_DIR,
@@ -60,7 +60,7 @@ export {
   type ContentSummary,
   type PurgeOptions,
   type PurgeResult,
-} from './content.js';
+} from './sessions/content.js';
 export {
   IDLE_AFTER_MS,
   END_AFTER_IDLE_MS,
@@ -72,9 +72,9 @@ export {
   mapWorkspace,
   type IngestOptions,
   type IngestResult,
-} from './ingest.js';
-export { MATCH_WINDOW_MS, logMcpCall, matchMcpCalls, type McpCallInput } from './mcp.js';
-export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './prune.js';
+} from './sessions/ingest.js';
+export { MATCH_WINDOW_MS, logMcpCall, matchMcpCalls, type McpCallInput } from './sessions/mcp.js';
+export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './sessions/prune.js';
 export {
   getSession,
   listHookHealth,
@@ -89,7 +89,7 @@ export {
   type AgentEventRow,
   type SessionFilter,
   type SessionKpis,
-} from './sessions.js';
+} from './sessions/sessions.js';
 export {
   HANDOFF_DIR,
   HANDOFF_RETENTION_DAYS,
@@ -123,7 +123,7 @@ export {
   type HandoffSettings,
   type HandoffStatus,
   type ResumeContext,
-} from './handoff.js';
+} from './sessions/handoff.js';
 export { handoffSessions, handoffSettings as handoffSettingsTable, handoffs } from './schema.js';
 export * from './memory/index.js';
 export * from './import/index.js';

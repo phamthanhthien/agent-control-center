@@ -16,7 +16,7 @@ import {
   splitMemoryFile,
 } from '@acc/hooks-runtime';
 import type { AccDatabase } from '../client.js';
-import { handoffSettings, listHandoffs, onHandoffFilesWritten, renderInject, type HandoffRow } from '../handoff.js';
+import { handoffSettings, listHandoffs, onHandoffFilesWritten, renderInject, type HandoffRow } from '../sessions/handoff.js';
 import { getProjectProfile, profileText } from './graph.js';
 import { rankMemories } from './rank.js';
 import { agentStatuses, listMemorySettings, memorySettings } from './settings.js';

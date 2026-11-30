@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { runHook } from '@acc/hooks-runtime';
-import { closeDatabase, openDatabase, type AccDatabase } from './client.js';
+import { closeDatabase, openDatabase, type AccDatabase } from '../client.js';
 import {
   contentStateOf,
   contentSummary,

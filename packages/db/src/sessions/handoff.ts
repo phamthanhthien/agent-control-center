@@ -3,9 +3,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync
 import path from 'node:path';
 import { HANDOFF_MAX_BYTES, INJECT_MAX_AGE_MS, branchSlug, cutBytes, redactText } from '@acc/hooks-runtime';
 import { configInjectDefault } from '@acc/core';
-import type { AccDatabase } from './client.js';
+import type { AccDatabase } from '../client.js';
 import { contentIndex, contentStateOf, readSessionContent } from './content.js';
-import { ulid } from './ids.js';
+import { ulid } from '../ids.js';
 
 /*
  * Session handoff (docs/spec-handoff.md). A thread is one repo plus one branch. ACC keeps a short brief per thread so a new

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { closeDatabase, openDatabase } from './client.js';
+import { closeDatabase, openDatabase } from '../client.js';
 import { ensureWorkspace, repoRootOf } from './workspaceAuto.js';
 
 function tempDir(): string {

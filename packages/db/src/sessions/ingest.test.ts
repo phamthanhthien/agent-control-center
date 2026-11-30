@@ -19,8 +19,8 @@ import {
   sessionKpis,
   sessionMaxSeq,
   sessionsWatermark,
-} from './index.js';
-import type { AccDatabase } from './index.js';
+} from '../index.js';
+import type { AccDatabase } from '../index.js';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-11-25T10:00:00.000Z');

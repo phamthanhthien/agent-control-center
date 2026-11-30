@@ -1,5 +1,5 @@
 import type { AccDatabase } from '../client.js';
-import { mapWorkspace } from '../ingest.js';
+import { mapWorkspace } from '../sessions/ingest.js';
 import {
   IMPORT_SOURCES,
   TempArea,

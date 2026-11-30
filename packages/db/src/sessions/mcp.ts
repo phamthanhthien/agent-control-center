@@ -1,5 +1,5 @@
-import type { AccDatabase } from './client.js';
-import { ulid } from './ids.js';
+import type { AccDatabase } from '../client.js';
+import { ulid } from '../ids.js';
 import { ACC_MCP_SERVER_NAMES } from './workspaceAuto.js';
 
 export interface McpCallInput {

@@ -18,9 +18,9 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { createTwoFilesPatch } from 'diff';
 import { CONTENT_RETENTION_DAYS, type ContentEdit, type ContentRecord, type StoredContent } from '@acc/core';
 import { capText, redactText } from '@acc/hooks-runtime';
-import type { AccDatabase } from './client.js';
+import type { AccDatabase } from '../client.js';
 import { mapWorkspace } from './ingest.js';
-import { plainRows } from './plain.js';
+import { plainRows } from '../plain.js';
 
 /*
  * Session content store (spec-phase1 §8.5).

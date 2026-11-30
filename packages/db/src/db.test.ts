@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { replaceRegistryIndex, searchRegistryIndex } from './search.js';
+import { replaceRegistryIndex, searchRegistryIndex } from './registry/search.js';
 import { closeDatabase, managedFiles, openDatabase, syncRuns, workspaces } from './index.js';
 
 describe('sqlite schema', () => {

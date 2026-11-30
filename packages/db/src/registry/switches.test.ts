@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applySwitchBatch, closeDatabase, listSwitchChanges, openDatabase, readSwitches, removeSwitch, setSwitch } from './index.js';
+import { applySwitchBatch, closeDatabase, listSwitchChanges, openDatabase, readSwitches, removeSwitch, setSwitch } from '../index.js';
 
 const context = { source: 'cli' as const, machineId: 'm1' };
 
