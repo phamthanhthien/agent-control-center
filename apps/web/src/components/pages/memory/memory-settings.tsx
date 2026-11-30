@@ -15,7 +15,7 @@ import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
 import { R } from '@/components/acc/redact';
 import { Ago } from '@/components/pages/monitor/common';
-import { setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction, setVectorsAction } from '@/lib/memory-actions';
+import { setConfirmedOnlyAction, setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction, setVectorsAction } from '@/lib/memory-actions';
 import type { MemorySettingsData } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';
 import { MemoryDoctorCard } from './memory-doctor';
@@ -91,6 +91,11 @@ const T = {
   itemsShort: { en: 'items', vi: 'mục' },
   injectOff: { en: 'memory inject off', vi: 'nạp memory tắt' },
   handoffOff: { en: 'handoff inject off', vi: 'nạp bàn giao tắt' },
+  confirmedOnly: { en: 'Only inject confirmed memories', vi: 'Chỉ nạp các mục đã xác nhận' },
+  confirmedOnlyHint: {
+    en: 'Session start, resume_context and memory_search leave out memories nobody confirmed yet, so agents get less wrong context. Pending memories stay in the To review tab. memory_search can still ask for them with includePending.',
+    vi: 'Đầu phiên, resume_context và memory_search bỏ qua các mục chưa ai xác nhận, để agent nhận ít ngữ cảnh sai hơn. Mục chờ vẫn nằm ở tab Cần duyệt. memory_search vẫn lấy được chúng bằng includePending.',
+  },
   hybrid: { en: 'Hybrid search', vi: 'Tìm kiếm lai' },
   hybridHint: {
     en: 'Adds search by meaning to word search, so a Vietnamese question finds an English memory. It uses a local model (multilingual-e5-small, about 135 MB, downloaded once) and runs only in the background and in memory_search, never in a hook. When the model or sqlite-vec is missing, search uses words only.',
@@ -189,6 +194,21 @@ function RepoSwitch({ workspace, on }: { workspace: string; on: boolean }) {
   );
 }
 
+function ConfirmedOnlySwitch({ on }: { on: boolean }) {
+  const runner = useRunner();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <StatusSwitch
+        checked={on}
+        aria-label={T.confirmedOnly.en}
+        disabled={runner.pending}
+        onCheckedChange={(next) => runner.run(() => setConfirmedOnlyAction(next))}
+      />
+      <RunnerMessage runner={runner} />
+    </span>
+  );
+}
+
 function HybridSwitch({ on }: { on: boolean }) {
   const runner = useRunner();
   return (
@@ -280,6 +300,13 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
               <p className="text-xs text-muted-foreground">{t('limitHint')}</p>
             </div>
             <LimitInput workspace="*" value={data.global.dailyLlmLimit} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+            <div className="max-w-xl min-w-0">
+              <p className="text-[13px] font-medium">{t('confirmedOnly')}</p>
+              <p className="text-xs text-muted-foreground">{t('confirmedOnlyHint')}</p>
+            </div>
+            <ConfirmedOnlySwitch on={data.global.confirmedOnly} />
           </div>
           <div className="flex flex-wrap items-center gap-6 px-4 py-3">
             <span className="lbl">{t('today')}</span>

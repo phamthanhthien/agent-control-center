@@ -140,12 +140,13 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     'memory_search',
     {
       description:
-        'Search long-term memory: decisions, fixes, conventions and lessons from earlier sessions in any tool. Call it when you hit an error, before an architecture decision, or when working in unfamiliar code. Results carry id, type, status (a pending one is marked chưa xác nhận), confidence and source.',
+        'Search long-term memory: decisions, fixes, conventions and lessons from earlier sessions in any tool. Call it when you hit an error, before an architecture decision, or when working in unfamiliar code. Only confirmed memories are returned unless includePending is true; then a pending one is marked chưa xác nhận. Results carry id, type, status, confidence and source.',
       inputSchema: {
         query: z.string(),
         repo: z.string().optional(),
         type: z.enum(['decision', 'fix', 'convention', 'lesson', 'fact']).optional(),
         limit: z.number().int().optional(),
+        includePending: z.boolean().optional(),
       },
     },
     async (args, ctx) => text(await memorySearchTool(ctx.scope, args, server.server.getClientVersion()?.name))

@@ -5,6 +5,7 @@ import {
   MEMORY_TYPES,
   MemoryError,
   addMemoryChecked,
+  agentStatuses,
   closeDatabase,
   forgetMemory,
   getMemory,
@@ -46,6 +47,8 @@ export interface MemorySearchArgs {
   repo?: string;
   type?: string;
   limit?: number;
+  /** Also return memories nobody confirmed yet (labelled). Default: confirmed only, unless the repo turned that off. */
+  includePending?: boolean;
 }
 
 /** `memory_search`: what ACC remembers about a topic, for the repo the agent works in plus everything global. */
@@ -61,7 +64,13 @@ export async function memorySearchTool(scope: Scope, args: MemorySearchArgs, cli
     // Hybrid: BM25 plus vector similarity when the model is on disk and the vectors exist; plain BM25 otherwise.
     const hits = await searchMemoriesHybrid(
       db,
-      { query, workspace, type: parseType(args.type), limit: Math.min(Math.max(Number(args.limit) || 5, 1), 20) },
+      {
+        query,
+        workspace,
+        type: parseType(args.type),
+        status: agentStatuses(db, workspace, args.includePending === true),
+        limit: Math.min(Math.max(Number(args.limit) || 5, 1), 20),
+      },
       { accHome: path.dirname(accDbFile()) }
     );
     // The server does not know which session it serves: the log names the latest running session of this client's tool in the repo.

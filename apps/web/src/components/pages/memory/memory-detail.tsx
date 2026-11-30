@@ -11,6 +11,7 @@ import { BackLink } from '@/components/acc/back-link';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { RecallList } from '@/components/acc/recall-list';
+import { UsageSummary } from '@/components/acc/memory-usage';
 import { Ago, Stamp } from '@/components/pages/monitor/common';
 import { editMemoryAction, mergeMemoryAction, restoreVersionAction } from '@/lib/memory-actions';
 import type { MemoryDetailData, VersionView } from '@/lib/memory';
@@ -412,6 +413,7 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
         </section>
       ) : null}
 
+      <UsageSummary id="d-usage" usage={data.usage} sessions={data.recallSessions} nowMs={data.nowMs} />
       <RecallList
         id="d-recalls"
         title={t('recalls')}

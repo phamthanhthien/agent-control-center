@@ -324,6 +324,23 @@ export async function setMemorySwitchAction(workspace: string, key: 'enabled' | 
   }, 'Could not change the switch');
 }
 
+/** "Only inject confirmed memories": one switch for every repo. Rewrites the session-start blocks right away. */
+export async function setConfirmedOnlyAction(on: boolean): Promise<ActionResult> {
+  return guard(() => {
+    withDb((db) => {
+      setMemorySetting(db, '*', 'confirmed_only', on ? 'on' : 'off');
+      refreshMemoryInject(db, process.env.ACC_HOME ?? path.join(homedir(), '.acc'));
+    });
+    refresh();
+    return {
+      ok: true,
+      message: on
+        ? 'Session start and memory_search now use confirmed memories only.'
+        : 'Session start and memory_search also use memories nobody confirmed yet.',
+    };
+  }, 'Could not change the switch');
+}
+
 /** Hybrid (vector) search switch. Global. */
 export async function setVectorsAction(on: boolean): Promise<ActionResult> {
   return guard(() => {

@@ -5,6 +5,7 @@ export * from './query.js';
 export * from './rank.js';
 export * from './inject.js';
 export * from './recallLog.js';
+export * from './usage.js';
 export * from './export.js';
 export * from './import.js';
 export * from './graph.js';

@@ -38,11 +38,13 @@ import {
   type MemoryType,
 } from './memory-parts';
 import type { RecallLogRow } from '@acc/db';
+import { UsageCell, UsedByAgents } from '@/components/acc/memory-usage';
 
 type Pair = { en: string; vi: string };
 
 const T = {
   search: { en: 'Search memories', vi: 'Tìm trong trí nhớ' },
+  recalled: { en: 'Recalled', vi: 'Được nạp' },
   repo: { en: 'Repo', vi: 'Repo' },
   anyRepo: { en: 'All repos', vi: 'Mọi repo' },
   anyScope: { en: 'Any scope', vi: 'Mọi phạm vi' },
@@ -363,6 +365,7 @@ function MemoryTable({ data }: { data: MemoryListData }) {
             <TableHead>{m('where')}</TableHead>
             <TableHead className="text-right">{m('confidence')}</TableHead>
             <TableHead className="text-right">{m('seen')}</TableHead>
+            <TableHead className="text-right">{t('recalled')}</TableHead>
             <TableHead>{m('updated')}</TableHead>
             <TableHead />
           </TableRow>
@@ -391,6 +394,9 @@ function MemoryTable({ data }: { data: MemoryListData }) {
               </TableCell>
               <TableCell className="mono text-right text-xs">{row.confidence.toFixed(2)}</TableCell>
               <TableCell className="mono text-right text-xs">{row.count}×</TableCell>
+              <TableCell className="text-right">
+                <UsageCell usage={data.usage[row.id]} nowMs={data.nowMs} />
+              </TableCell>
               <TableCell className="whitespace-nowrap text-muted-foreground">
                 <Ago iso={row.updatedAt} nowMs={data.nowMs} />
               </TableCell>
@@ -608,6 +614,7 @@ export function MemoryView({ data }: { data: MemoryListData }) {
         {data.tab === 'recalls' ? (
           <>
             <FilterBar data={data} />
+            <UsedByAgents recalled={data.used.recalled} neverRecalled={data.used.neverRecalled} nowMs={data.nowMs} />
             <RecallTable rows={data.recalls} nowMs={data.nowMs} />
           </>
         ) : null}

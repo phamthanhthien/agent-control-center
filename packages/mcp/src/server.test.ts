@@ -171,6 +171,11 @@ describe('handoff tools', () => {
         "INSERT INTO memories (id, text, text_norm, type, scope, origin_workspace, status, confidence, strength, count, pinned, stale, conflict, version, origin_method, created_at, updated_at) VALUES ('01EXPORT', 'The export button reuses the shared table component', 'x', 'decision', 'repo', 'app', 'pending', 0.7, 1, 1, 0, 0, 0, 1, 'llm', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z')"
       )
       .run();
+    seed.$sqlite
+      .prepare(
+        "INSERT INTO memories (id, text, text_norm, type, scope, origin_workspace, status, confidence, strength, count, pinned, stale, conflict, version, origin_method, created_at, updated_at) VALUES ('01CONFIRMED', 'The export button is covered by a Playwright test', 'x', 'decision', 'repo', 'app', 'active', 0.9, 1, 1, 0, 0, 0, 1, 'user', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z')"
+      )
+      .run();
     seed.$sqlite.prepare("INSERT INTO memory_fts (rowid, text, entities) SELECT rowid, lower(text), '' FROM memories").run();
     closeDatabase(seed);
     const transport = new StdioClientTransport({
@@ -198,9 +203,16 @@ describe('handoff tools', () => {
     expect(resumed).toContain('Write the tests');
     expect(resumed).not.toContain(secret);
     expect(resumed).toContain('feature/update');
-    // The memories that fit the thread come with it, a pending one marked, and the call is logged as a recall.
+    // The confirmed memories that fit the thread come with it, a pending one does not, and the call is logged as a recall.
     const memories = (await call('resume_context')) as { memories?: { id: string; label?: string; status: string }[] };
-    expect(memories.memories).toEqual([expect.objectContaining({ id: '01EXPORT', status: 'pending', label: 'chưa xác nhận' })]);
+    expect(memories.memories).toEqual([expect.objectContaining({ id: '01CONFIRMED', status: 'active' })]);
+    // memory_search: confirmed only by default; includePending adds the unconfirmed one, marked.
+    const plain = (await call('memory_search', { query: 'export button' })) as { memories: { id: string }[] };
+    expect(plain.memories.map((item) => item.id)).toEqual(['01CONFIRMED']);
+    const withPending = (await call('memory_search', { query: 'export button', includePending: true })) as { memories: { id: string; label?: string }[] };
+    expect(withPending.memories).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: '01CONFIRMED' }), expect.objectContaining({ id: '01EXPORT', label: 'chưa xác nhận' })])
+    );
     const logged = openDatabase(path.join(accHome, 'acc.db'));
     expect((logged.$sqlite.prepare("SELECT COUNT(*) AS n FROM memory_recalls WHERE path = 'resume_context'").get() as { n: number }).n).toBeGreaterThan(0);
     closeDatabase(logged);

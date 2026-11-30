@@ -490,5 +490,6 @@ export const memorySettings = sqliteTable('memory_settings', {
   inject: text('inject'),
   llmProvider: text('llm_provider'),
   dailyLlmLimit: integer('daily_llm_limit'),
+  confirmedOnly: text('confirmed_only'),
   updatedAt: text('updated_at').notNull(),
 });

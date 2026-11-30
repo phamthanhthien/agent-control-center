@@ -38,6 +38,7 @@ import {
   restoreMemory,
   restoreVersion,
   scanAndStoreGraph,
+  agentStatuses,
   searchMemoriesHybrid,
   setManualProfile,
   setMemorySetting,
@@ -66,7 +67,7 @@ const INJECT_BYTES = 4096;
 
 export const MEMORY_USAGE = `Usage:
   acc memory list [--repo <id>] [--scope global|repo] [--type t] [--status s|all] [--pinned] [--limit n] [--json]
-  acc memory search <query> [--repo <id>] [--all] [--type t] [--limit n] [--json]
+  acc memory search <query> [--repo <id>] [--all] [--type t] [--limit n] [--include-pending] [--json]
   acc memory show <id> [--json]
   acc memory add "<text>" [--type decision|fix|convention|lesson|fact] [--scope global|repo] [--repo <id>] [--pending]
   acc memory edit <id> [--text "<text>"] [--type t] [--scope s] [--repo <id>]
@@ -79,6 +80,7 @@ export const MEMORY_USAGE = `Usage:
   acc memory export [--repo <id>] [--format json|md] [--all] [--output <file>]
   acc memory on|off [--repo <id> | --all]
   acc memory inject on|off [--repo <id> | --all]
+  acc memory confirmed-only on|off [--repo <id> | --all]      session-start block and search use confirmed memories only (default on)
   acc memory inject show [--repo <id> | --all] [--branch <name>]      the block a session start prints, with sizes
   acc memory llm kiro|cursor|off [--repo <id> | --all]
   acc memory graph scan [--repo <id>]  |  acc memory graph show [--repo <id>]
@@ -326,7 +328,13 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
     try {
       const hits = await searchMemoriesHybrid(
         db,
-        { query, workspace, type: typeOf(one(parsed, 'type')), limit: Number(one(parsed, 'limit')) || 8 },
+        {
+          query,
+          workspace,
+          type: typeOf(one(parsed, 'type')),
+          status: agentStatuses(db, workspace, parsed.flags['include-pending'] === true),
+          limit: Number(one(parsed, 'limit')) || 8,
+        },
         { accHome: accHome() }
       );
       if (json) return JSON.stringify(hits, null, 2);
@@ -471,6 +479,18 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
     return `memory ${key === 'inject' ? 'inject ' : ''}${value} for ${target === '*' ? 'every repo' : target}`;
   }
 
+  if (sub === 'confirmed-only') {
+    const value = parsed.positional[1];
+    if (value !== 'on' && value !== 'off') return MEMORY_USAGE;
+    const target = parsed.flags.all === true ? '*' : await repoOf(parsed, cwd, true);
+    if (!target) throw new Error('Pass --repo <id>, or run this inside a registered repo.');
+    run((db) => {
+      setMemorySetting(db, target, 'confirmed_only', value);
+      refreshMemoryInject(db, accHome());
+    });
+    return `confirmed-only ${value} for ${target === '*' ? 'every repo' : target}`;
+  }
+
   if (sub === 'llm') {
     const value = parsed.positional[1];
     if (value !== 'kiro' && value !== 'cursor' && value !== 'off' && value !== 'auto') return MEMORY_USAGE;
@@ -525,7 +545,8 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
     return run((db) => {
       const counts = memoryCounts(db);
       const rows = listMemorySettings(db).map(
-        (row) => `${row.workspaceId}: memory ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}, llm ${row.llmProvider ?? 'auto'}`
+        (row) =>
+          `${row.workspaceId}: memory ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}, confirmed-only ${row.confirmedOnly ? 'on' : 'off'}, llm ${row.llmProvider ?? 'auto'}`
       );
       return [
         `${counts.active} active, ${counts.pending} pending, ${counts.archived} archived, ${counts.forgotten} forgotten, ${counts.review} to review, ${listOpenConflicts(db).length} pairs to compare`,

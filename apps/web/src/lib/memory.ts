@@ -22,6 +22,9 @@ import {
   listOpenConflicts,
   llmUsage,
   listRecentRecalls,
+  memoryUsage,
+  usedByAgents,
+  type MemoryUsage,
   listVersions,
   memoryCounts,
   memoryDoctor,
@@ -93,6 +96,13 @@ export interface GraphTabData {
   links: { kind: string; src: string; dst: string }[];
 }
 
+export interface UsedByAgentsData {
+  recalled: { id: string; text: string; type: string; usage: MemoryUsage }[];
+  neverRecalled: { id: string; text: string; type: string; usage: MemoryUsage }[];
+}
+
+const NO_USED: UsedByAgentsData = { recalled: [], neverRecalled: [] };
+
 export interface MemoryListData {
   nowMs: number;
   tab: MemoryTab;
@@ -108,6 +118,10 @@ export interface MemoryListData {
   filters: Required<Pick<MemoryParams, 'repo' | 'scope' | 'type' | 'status' | 'method' | 'tool' | 'pinned' | 'unassigned' | 'since' | 'q'>>;
   graph: GraphTabData | null;
   recalls: RecallLogRow[];
+  /** Recall counts of the memories in the table, by memory id. */
+  usage: Record<string, MemoryUsage>;
+  /** Recall log tab: active memories agents were handed (most first) and the ones never handed out. */
+  used: UsedByAgentsData;
   /** Pending, conflicting and stale ones are marked in the list. */
   proposedDeletes: number;
   /** To review tab: pairs of memories that contradict each other, or that ACC could not compare without an LLM. */
@@ -182,6 +196,12 @@ function sinceOf(value: string | undefined): string | undefined {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : undefined;
 }
 
+function usedView(db: AccDatabase, workspace?: string): UsedByAgentsData {
+  const view = usedByAgents(db, { workspace, limit: 30 });
+  const flat = (rows: typeof view.recalled) => rows.map((row) => ({ id: row.memory.id, text: row.memory.text, type: row.memory.type, usage: row.usage }));
+  return { recalled: flat(view.recalled), neverRecalled: flat(view.neverRecalled) };
+}
+
 function graphTab(db: AccDatabase, workspace?: string): GraphTabData {
   const view = readGraph(db);
   const byRepo = new Map<string, GraphRepoSummary>();
@@ -243,6 +263,8 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
     filters,
     graph: null,
     recalls: [],
+    usage: {},
+    used: NO_USED,
     proposedDeletes: 0,
     conflicts: [],
     stale: [],
@@ -319,6 +341,13 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
       tools,
       graph: tab === 'graph' ? graphTab(db, filters.repo || undefined) : null,
       recalls: tab === 'recalls' ? listRecentRecalls(db, { limit: 100, workspace: filters.repo || undefined }) : [],
+      usage: Object.fromEntries(
+        memoryUsage(
+          db,
+          rows.map((row) => row.id)
+        )
+      ),
+      used: tab === 'recalls' ? usedView(db, filters.repo || undefined) : NO_USED,
       proposedDeletes: (
         db.$sqlite.prepare("SELECT COUNT(*) AS n FROM memories WHERE delete_proposed_at IS NOT NULL AND status IN ('active', 'pending')").get() as { n: number }
       ).n,
@@ -394,7 +423,7 @@ export function readRepoMemory(workspace: string): RepoMemoryData {
   const fallback: RepoMemoryData = {
     workspace,
     nowMs: Date.now(),
-    settings: { enabled: true, inject: false, llmProvider: null, dailyLlmLimit: 20 },
+    settings: { enabled: true, inject: false, llmProvider: null, dailyLlmLimit: 20, confirmedOnly: true },
     profile: null,
     profileManual: null,
     rows: [],
@@ -433,7 +462,7 @@ export interface MemoryRepoSetting {
 
 export interface MemorySettingsData {
   nowMs: number;
-  global: { enabled: boolean; llmProvider: string | null; dailyLlmLimit: number };
+  global: { enabled: boolean; llmProvider: string | null; dailyLlmLimit: number; confirmedOnly: boolean };
   repos: MemoryRepoSetting[];
   usage: LlmUsage[];
   runs: ExtractRunRow[];
@@ -450,7 +479,7 @@ export interface MemorySettingsData {
 export function readMemorySettings(): MemorySettingsData {
   const fallback: MemorySettingsData = {
     nowMs: Date.now(),
-    global: { enabled: true, llmProvider: null, dailyLlmLimit: 20 },
+    global: { enabled: true, llmProvider: null, dailyLlmLimit: 20, confirmedOnly: true },
     repos: [],
     usage: [],
     runs: [],
@@ -471,7 +500,7 @@ export function readMemorySettings(): MemorySettingsData {
     );
     return {
       nowMs: Date.now(),
-      global: { enabled: global.enabled, llmProvider: own.get('*') ?? null, dailyLlmLimit: global.dailyLlmLimit },
+      global: { enabled: global.enabled, llmProvider: own.get('*') ?? null, dailyLlmLimit: global.dailyLlmLimit, confirmedOnly: global.confirmedOnly },
       repos: listMemorySettings(db).map((row) => ({
         workspaceId: row.workspaceId,
         enabled: row.enabled,

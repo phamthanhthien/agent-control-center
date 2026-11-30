@@ -2,6 +2,7 @@ import type { AccDatabase } from '../client.js';
 import { ftsQuery } from './text.js';
 import { rankMemories, type MemoryHit } from './rank.js';
 import { queryEmbedding, type HybridOptions } from './vector/search.js';
+import { emptyUsage, memoryRecallSessions, memoryUsage, type MemorySessionUse, type MemoryUsage } from './usage.js';
 import { getMemory, listRecalls, listSources, listVersions, memoryEntities, resolveMemoryId, toMemory } from './store.js';
 import type {
   MemoryEntityRow,
@@ -246,6 +247,10 @@ export interface MemoryDetail {
   entities: MemoryEntityRow[];
   recalls: MemoryRecallRow[];
   recallCount: number;
+  /** How often, when last, to how many sessions and by which path agents were handed it. */
+  usage: MemoryUsage;
+  /** Distinct sessions that were handed it, newest first. */
+  recallSessions: MemorySessionUse[];
   /** Other memories that share an entity or read alike. */
   related: MemoryRow[];
   supersededByMemory: MemoryRow | null;
@@ -287,6 +292,8 @@ export function getMemoryDetail(db: AccDatabase, idOrPrefix: string): MemoryDeta
     entities,
     recalls: listRecalls(db, id, 50),
     recallCount,
+    usage: memoryUsage(db, [id]).get(id) ?? emptyUsage(id),
+    recallSessions: memoryRecallSessions(db, id),
     related: [...related.values()],
     supersededByMemory: memory.supersededBy ? getMemory(db, memory.supersededBy) : null,
   };

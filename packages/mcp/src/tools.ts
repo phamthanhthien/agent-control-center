@@ -28,6 +28,7 @@ import {
   MEMORY_BLOCK_ITEMS,
   memorySettings,
   profileText,
+  agentStatuses,
   rankMemories,
   recordRecalls,
   threadQuery,
@@ -466,6 +467,7 @@ function memoryContext(db: ReturnType<typeof openDatabase>, thread: HandoffThrea
     const hits = rankMemories(db, {
       query: threadQuery(row, thread.branch),
       workspace: thread.workspaceId,
+      status: agentStatuses(db, thread.workspaceId),
       fill: true,
       skipProfileFacts: true,
       limit: MEMORY_BLOCK_ITEMS,

@@ -1,5 +1,6 @@
 import type { AccDatabase } from '../client.js';
 import { INJECT_DEFAULT_WORKSPACES } from '../handoff.js';
+import type { MemoryStatus } from './types.js';
 
 export type LlmProvider = 'kiro' | 'cursor' | 'off';
 
@@ -10,6 +11,8 @@ export interface MemorySettings {
   /** Which CLI extracts memories with an LLM. `null` follows the tool of the session (spec §4.3). */
   llmProvider: LlmProvider | null;
   dailyLlmLimit: number;
+  /** Session-start block and `memory_search` use confirmed (`active`) memories only. On unless switched off. */
+  confirmedOnly: boolean;
 }
 
 export const DEFAULT_DAILY_LLM_LIMIT = 20;
@@ -20,14 +23,14 @@ interface Row {
   inject: string | null;
   llm_provider: string | null;
   daily_llm_limit: number | null;
+  confirmed_only: string | null;
 }
 
 function rows(db: AccDatabase): Map<string, Row> {
   return new Map(
-    (db.$sqlite.prepare('SELECT workspace_id, enabled, inject, llm_provider, daily_llm_limit FROM memory_settings').all() as unknown as Row[]).map((row) => [
-      row.workspace_id,
-      row,
-    ])
+    (
+      db.$sqlite.prepare('SELECT workspace_id, enabled, inject, llm_provider, daily_llm_limit, confirmed_only FROM memory_settings').all() as unknown as Row[]
+    ).map((row) => [row.workspace_id, row])
   );
 }
 
@@ -43,6 +46,7 @@ function resolve(all: Map<string, Row>, workspaceId: string): MemorySettings {
     inject: enabled && inject,
     llmProvider: provider,
     dailyLlmLimit: own?.daily_llm_limit ?? global?.daily_llm_limit ?? DEFAULT_DAILY_LLM_LIMIT,
+    confirmedOnly: (own?.confirmed_only ?? global?.confirmed_only ?? 'on') === 'on',
   };
 }
 
@@ -51,13 +55,22 @@ export function memorySettings(db: AccDatabase, workspaceId: string): MemorySett
   return resolve(rows(db), workspaceId);
 }
 
+/**
+ * Statuses a read for an agent may return: `active` only while the repo (or the global row) asks for confirmed memories,
+ * unless the caller opted in to pending ones. Setting off returns both, like before.
+ */
+export function agentStatuses(db: AccDatabase, workspaceId: string | null | undefined, includePending = false): MemoryStatus[] {
+  const confirmedOnly = memorySettings(db, workspaceId || '*').confirmedOnly;
+  return confirmedOnly && !includePending ? ['active'] : ['active', 'pending'];
+}
+
 export function listMemorySettings(db: AccDatabase): ({ workspaceId: string } & MemorySettings)[] {
   const all = rows(db);
   const ids = (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id);
   return ids.map((workspaceId) => ({ workspaceId, ...resolve(all, workspaceId) }));
 }
 
-export type MemorySettingKey = 'enabled' | 'inject' | 'llm_provider' | 'daily_llm_limit' | 'vectors';
+export type MemorySettingKey = 'enabled' | 'inject' | 'llm_provider' | 'daily_llm_limit' | 'vectors' | 'confirmed_only';
 
 /** `workspaceId` `'*'` sets the global switch. A `null` value removes the override. */
 export function setMemorySetting(db: AccDatabase, workspaceId: string, key: MemorySettingKey, value: string | number | null, now: number = Date.now()): void {

@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS memory_settings (
   llm_provider text CHECK (llm_provider IS NULL OR llm_provider IN ('kiro', 'cursor', 'off')),
   daily_llm_limit integer,
   vectors text CHECK (vectors IS NULL OR vectors IN ('on', 'off')),
+  confirmed_only text CHECK (confirmed_only IS NULL OR confirmed_only IN ('on', 'off')),
   updated_at text NOT NULL
 );
 CREATE TABLE IF NOT EXISTS memory_embeddings (

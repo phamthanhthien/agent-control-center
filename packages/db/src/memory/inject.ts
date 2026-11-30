@@ -19,7 +19,7 @@ import type { AccDatabase } from '../client.js';
 import { handoffSettings, listHandoffs, onHandoffFilesWritten, renderInject, type HandoffRow } from '../handoff.js';
 import { getProjectProfile, profileText } from './graph.js';
 import { rankMemories } from './rank.js';
-import { listMemorySettings, memorySettings } from './settings.js';
+import { agentStatuses, listMemorySettings, memorySettings } from './settings.js';
 import type { MemoryRow } from './types.js';
 
 /*
@@ -93,7 +93,15 @@ export interface MemoryBlockOptions {
 export function renderMemoryBlock(db: AccDatabase, workspace: string, options: MemoryBlockOptions = {}): { text: string; ids: string[] } {
   const maxItems = options.maxItems ?? MEMORY_MAX_ITEMS;
   const maxBytes = options.maxBytes ?? MEMORY_MAX_BYTES;
-  const hits = rankMemories(db, { query: options.query, workspace, fill: true, skipProfileFacts: true, limit: maxItems, now: options.now });
+  const hits = rankMemories(db, {
+    query: options.query,
+    workspace,
+    status: agentStatuses(db, workspace),
+    fill: true,
+    skipProfileFacts: true,
+    limit: maxItems,
+    now: options.now,
+  });
   if (hits.length === 0) return { text: '', ids: [] };
   // The header names the count, so size it for two digits and fill the lines first.
   const placeholder = `${MEMORY_HEADER} · ${workspace} · 99 mục]`;

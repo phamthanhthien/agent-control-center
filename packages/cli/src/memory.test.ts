@@ -116,7 +116,7 @@ describe('acc memory', () => {
     expect(await run(['inject', 'on'])).toContain('inject on for eshop');
     expect(await run(['llm', 'cursor', '--all'])).toContain('cursor');
     const status = await run(['status']);
-    expect(status).toContain('eshop: memory off, inject off, llm cursor');
+    expect(status).toContain('eshop: memory off, inject off, confirmed-only on, llm cursor');
     await run(['on']);
     expect(await run(['status'])).toContain('eshop: memory on, inject on');
   });
@@ -140,11 +140,19 @@ describe('acc memory', () => {
     await run(['add', 'Use TanStack Query for client state', '--type', 'decision']);
     await run(['add', 'Prefer small pull requests', '--type', 'convention', '--pending']);
     const file = path.join(root, 'acc-home', 'memory-inject', 'eshop', '_.txt');
+    // Confirmed memories only by default: the pending one is not in the block, and nothing backfills it.
+    expect(readFileSync(file, 'utf8')).toContain('[ACC memory · eshop · 1 mục]');
+    expect(readFileSync(file, 'utf8')).not.toContain('Prefer small pull requests');
+    expect(await run(['confirmed-only', 'off'])).toContain('confirmed-only off for eshop');
     expect(readFileSync(file, 'utf8')).toContain('[ACC memory · eshop · 2 mục]');
     const shown = await run(['inject', 'show', '--repo', 'eshop']);
     expect(shown).toMatch(/# eshop {2}\(total \d+\/4096 B; handoff 0\/2048 B, profile 0\/512 B, memory \d+\/1536 B, 2 items\)/);
     expect(shown).toContain('- (decision) Use TanStack Query for client state [mem:');
     expect(shown).toContain('(convention, chưa xác nhận) Prefer small pull requests');
+    expect(await run(['confirmed-only', 'on'])).toContain('confirmed-only on for eshop');
+    expect(await run(['inject', 'show', '--repo', 'eshop'])).not.toContain('chưa xác nhận');
+    expect(await run(['search', 'pull requests'])).toBe('no matches');
+    expect(await run(['search', 'pull requests', '--include-pending'])).toContain('Prefer small pull requests');
     await run(['inject', 'off']);
     expect(() => readFileSync(file, 'utf8')).toThrow();
   });

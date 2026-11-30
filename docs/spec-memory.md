@@ -94,7 +94,7 @@ Dùng dữ liệu ACC đã có (agent_sessions, agent_events: prompt, tool call,
 | `memory_save` của agent, hoặc anh nói rõ "ghi nhớ" | Mục mâu thuẫn với mục đang `active` |
 | Mục bất kỳ gặp lại ở ≥ 2 phiên khác nhau | `decision`/`convention` phạm vi repo do LLM suy ra lần đầu |
 
-- Mục `pending` **vẫn được nạp**, có nhãn `(chưa xác nhận)`, xếp sau mục `active`.
+- Mục `pending` **không được nạp** vào khối đầu phiên, `resume_context` và `memory_search` khi bật "Only inject confirmed memories" (mặc định bật, cột `confirmed_only` của `memory_settings`, CLI `acc memory confirmed-only on|off`). Tắt công tắc thì `pending` được nạp lại, có nhãn `(chưa xác nhận)`, xếp sau mục `active`. `memory_search` nhận `includePending` để lấy cả mục chờ.
 - `pending` không được đụng tới (không duyệt, không nạp, không gặp lại) **14 ngày** → `archived` (ẩn, khôi phục được).
 - Dashboard có hàng chờ duyệt: duyệt / sửa rồi duyệt / bỏ, chọn nhiều cùng lúc.
 
@@ -116,7 +116,7 @@ Mọi lần sửa (của anh, của agent, do gộp/thay thế) tạo một bả
 ### 6.1 Tự nạp đầu phiên
 - Dùng chung đường inject của handoff (spec-handoff §6): Kiro `agentSpawn`/IDE `SessionStart`, Cursor CLI `sessionStart`, Cursor IDE `beforeSubmitPrompt` (một lần mỗi conversation, file `~/.acc/inject-seen/`).
 - Khối nạp theo thứ tự: **handoff (≤ 2 KB, giữ nguyên)** → **hồ sơ project (≤ 0,5 KB)** → **trí nhớ (≤ 1,5 KB, tối đa 8 mục)**. Tổng ≤ 4 KB (~1.000 token). Hết ngân sách thì cắt từ cuối.
-- Định dạng: `[ACC memory · <repo> · 6 mục]` rồi mỗi mục một dòng `- (fix) … [mem:01J…]`, mục chưa duyệt có `(chưa xác nhận)`.
+- Định dạng: `[ACC memory · <repo> · 6 mục]` rồi mỗi mục một dòng `- (fix) … [mem:01J…]`, mục chưa duyệt (chỉ khi tắt confirmed-only) có `(chưa xác nhận)`.
 - Bật sẵn cho 4 repo chính như handoff; tắt được theo repo.
 
 ### 6.2 Xếp hạng

@@ -7,6 +7,7 @@ import { closeDatabase, openDatabase, type AccDatabase } from '../client.js';
 import {
   RECALL_SPOOL_DIR,
   addMemory,
+  agentStatuses,
   approveMemory,
   archiveMemory,
   forgetMemory,
@@ -208,6 +209,7 @@ describe('the hook output', () => {
 
   it('prints the profile and the memory for Kiro and Cursor, within 4 KB, labels pending ones, and notes the recall', () => {
     const home = path.join(dir, 'home');
+    setMemorySetting(db, '*', 'confirmed_only', 'off');
     seed(home);
     const now = Date.now();
     const kiro = handoffStdout('kiro', 'agentSpawn', home, repo, now, 'kiro-s1');
@@ -276,6 +278,38 @@ describe('the hook output', () => {
     expect(parts.memory.startsWith('[ACC memory')).toBe(true);
   });
 
+  it('prints confirmed memories only by default and does not backfill with pending ones', () => {
+    const home = path.join(dir, 'home');
+    seed(home);
+    const kiro = handoffStdout('kiro', 'agentSpawn', home, repo, Date.now(), 'kiro-s2');
+    expect(kiro).toContain('[ACC memory · eshop · 2 mục]');
+    expect(kiro).not.toContain('chưa xác nhận');
+    expect(kiro).not.toContain('TanStack');
+    const pinnedPending = add('Pinned but still unconfirmed note', { status: 'pending', method: 'llm' });
+    pinMemory(db, pinnedPending.id);
+    expect(previewInject(db, 'eshop').memory).not.toContain('Pinned but still unconfirmed');
+    // With only pending memories left the block is empty.
+    for (const row of db.$sqlite.prepare("SELECT id FROM memories WHERE status = 'active'").all() as { id: string }[]) archiveMemory(db, row.id);
+    expect(previewInject(db, 'eshop').memory).toBe('');
+    expect(rankMemories(db, { workspace: 'eshop', fill: true, status: agentStatuses(db, 'eshop') })).toEqual([]);
+    expect(rankMemories(db, { workspace: 'eshop', fill: true, status: agentStatuses(db, 'eshop', true) }).length).toBeGreaterThan(0);
+  });
+
+  it('follows the repo setting, then the global one, and rewrites the file when the switch changes', () => {
+    const home = path.join(dir, 'home');
+    seed(home);
+    const file = path.join(home, 'memory-inject', 'eshop', '_.txt');
+    expect(readFileSync(file, 'utf8')).not.toContain('TanStack');
+    setMemorySetting(db, '*', 'confirmed_only', 'off');
+    expect(agentStatuses(db, 'eshop')).toEqual(['active', 'pending']);
+    setMemorySetting(db, 'eshop', 'confirmed_only', 'on');
+    expect(agentStatuses(db, 'eshop')).toEqual(['active']);
+    setMemorySetting(db, 'eshop', 'confirmed_only', null);
+    expect(agentStatuses(db, 'eshop')).toEqual(['active', 'pending']);
+    writeMemoryInjectFiles(db, home);
+    expect(readFileSync(file, 'utf8')).toContain('TanStack');
+  });
+
   it('shows the budget in the usage rows and in the preview', () => {
     const home = path.join(dir, 'home');
     seed(home);
@@ -284,7 +318,7 @@ describe('the hook output', () => {
     expect(preview.memoryBytes).toBeLessThanOrEqual(1536);
     expect(preview.profileBytes).toBeLessThanOrEqual(512);
     const [row] = injectUsage(db, home).filter((item) => item.workspaceId === 'eshop');
-    expect(row).toMatchObject({ memoryInject: true, items: 3, maxBytes: 4096, memoryMax: 1536 });
+    expect(row).toMatchObject({ memoryInject: true, items: 2, maxBytes: 4096, memoryMax: 1536 });
     expect(row!.memoryBytes).toBe(preview.memoryBytes);
   });
 });

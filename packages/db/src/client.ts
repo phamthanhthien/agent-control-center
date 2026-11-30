@@ -262,6 +262,11 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
     column: 'vectors',
     ddl: "ALTER TABLE memory_settings ADD COLUMN vectors text CHECK (vectors IS NULL OR vectors IN ('on', 'off'))",
   },
+  {
+    table: 'memory_settings',
+    column: 'confirmed_only',
+    ddl: "ALTER TABLE memory_settings ADD COLUMN confirmed_only text CHECK (confirmed_only IS NULL OR confirmed_only IN ('on', 'off'))",
+  },
   { table: 'memory_extract_runs', column: 'trigger', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN trigger text' },
 ];
 
