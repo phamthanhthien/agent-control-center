@@ -21,20 +21,20 @@ targets:
 
 speckit:
   version: '1.x' # pin a concrete version when installed
-  specsDelivery: local # T1
+  specsDelivery: local # specs/<feature>/ stay out of git (.git/info/exclude)
   preset:
     path: registry/speckit/preset
     priority: 10
     constitutionSync: true
-    constitution: shared # T4
+    constitution: shared # one constitution for every repo; allowRepoOverride lets a repo override it
     allowRepoOverride: true
   extensions:
     - { path: registry/speckit/extensions/security-review }
-  kiroSpecs: keep # T5
+  kiroSpecs: keep # keep existing .kiro/specs next to Spec Kit, do not migrate them
 
 # Workspaces are registered in acc.db by `acc sync <repo>`; the folder name is the workspace id. An optional local
 # `workspaces: [{ id, profile, delivery }]` list is still read (it sets the profile of a newly registered repo).
 # Profiles (display-only) are personal: put a `profiles:` block in ~/.acc/machine.yaml. A `profiles:` block here is still read.
 
 sync:
-  trackedFiles: skip # T2 (skip | adopt)
+  trackedFiles: skip # skip | adopt: files already tracked by git are left alone (tracked-skipped) unless adopted
