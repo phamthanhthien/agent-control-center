@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { lintRegistry, packagedAccRoot, parseAgent, parseRule, parseSkill, type LintIssue } from '@acc/core';
+import { lintRegistry, loadProfiles, packagedAccRoot, unknownProfileWarnings, parseAgent, parseRule, parseSkill, type LintIssue } from '@acc/core';
 import { openDatabase } from '@acc/db';
 import { accHome, resolveAccRoot } from './engine.js';
 import { speckitInstall, speckitStatus } from './speckit.js';
@@ -123,8 +123,12 @@ Describe ${name}.
 /** Registry lint with each repo's constitution available for the overlap warning. */
 export function lintAll(start: string): LintIssue[] {
   const workspacePaths: Record<string, string> = {};
-  for (const item of storedWorkspaces()) workspacePaths[item.id] = item.path;
-  return lintRegistry(resolveAccRoot(start), { workspacePaths });
+  const stored = storedWorkspaces();
+  for (const item of stored) workspacePaths[item.id] = item.path;
+  const root = resolveAccRoot(start);
+  const issues = lintRegistry(root, { workspacePaths });
+  for (const message of unknownProfileWarnings(stored, loadProfiles(root))) issues.push({ file: 'machine.yaml', message, severity: 'warn' });
+  return issues;
 }
 
 export function lintAfterScaffold(start: string): LintIssue[] {

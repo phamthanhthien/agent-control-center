@@ -4,6 +4,7 @@ import { arch, homedir } from 'node:os';
 import path from 'node:path';
 import { headers } from 'next/headers';
 import { contentStatus } from '@acc/cli';
+import { loadProfiles } from '@acc/core';
 import { readCatalog } from '@/lib/catalog';
 import { readHandoffSwitches, type HandoffSwitches } from '@/lib/handoff';
 import { readDashboard, readLocalMachine, searchEntries, type SearchEntry } from '@/lib/dashboard';
@@ -307,7 +308,7 @@ export async function readOnboardingData(): Promise<OnboardingData> {
       counts: `${reg.rules.length} rules · ${reg.skills.length} skills · ${reg.prompts.length} prompts · ${reg.agents.length} agents`,
       version: config.rulesVersion,
     };
-    profiles = Object.keys(config.profiles ?? {});
+    profiles = Object.keys(loadProfiles(root));
     defaults = { profile: profiles[0] ?? '', delivery: config.defaults.delivery, content: config.defaults.contentMode };
     for (const target of config.targets) targets[target.id] = target.enabled;
   } catch {

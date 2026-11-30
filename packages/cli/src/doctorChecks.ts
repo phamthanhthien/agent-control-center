@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { hooksFileEntryCount, readSpeckitInstall, SPECKIT_NOT_SET_UP } from '@acc/core';
-import { accBinPath, kiroCliAgent } from './engine.js';
+import { hooksFileEntryCount, loadProfiles, readSpeckitInstall, SPECKIT_NOT_SET_UP, unknownProfileWarnings } from '@acc/core';
+import { openDatabase } from '@acc/db';
+import { accBinPath, accHome, kiroCliAgent, resolveAccRoot } from './engine.js';
 import { hooksStatus, listWorkspaces, type WorkspaceRef } from './hooks.js';
 
 const MCP_FILES = ['.cursor/mcp.json', '.kiro/settings/mcp.json', '.mcp.json'];
@@ -156,6 +157,26 @@ async function silenceChecks(workspaces: WorkspaceRef[], home: string, now: numb
   return lines;
 }
 
+/** A workspace row whose `profile_id` is not configured is a warning. No profiles at all is fine. */
+function profileChecks(start: string): string[] {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return [];
+  try {
+    const db = openDatabase(file);
+    try {
+      const rows = db.$sqlite.prepare('SELECT id, profile_id AS profileId FROM workspaces WHERE profile_id IS NOT NULL').all() as unknown as {
+        id: string;
+        profileId: string;
+      }[];
+      return unknownProfileWarnings(rows, loadProfiles(resolveAccRoot(start))).map((message) => `warn ${message}`);
+    } finally {
+      db.$sqlite.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
 /** Checks that need the workspace list and the DB; `doctor()` in engine.ts stays synchronous and file-only. */
 export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<string[]> {
   const workspaces = options.workspaces ?? (await listWorkspaces());
@@ -168,6 +189,7 @@ export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<st
     lines.push(
       `warn acc runs from the npx cache (${bin}): acc sync and acc hooks install write that path, and npm can clear or replace it. Install with npm i -g @phamthanhthien/acc`
     );
+  lines.push(...profileChecks(process.cwd()));
   lines.push(...(await silenceChecks(workspaces, home, options.now ?? Date.now())));
   return lines;
 }

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { resolveAccRoot, speckitStatus } from '@acc/cli';
-import { lintRegistry, loadConfig, loadMcpServers, loadRegistry } from '@acc/core';
+import { lintRegistry, loadConfig, loadMcpServers, loadProfiles, loadRegistry } from '@acc/core';
 import { closeDatabase, managedFiles, openDatabase } from '@acc/db';
 import { homedir } from 'node:os';
 import { readDashboard } from '@/lib/dashboard';
@@ -285,7 +285,7 @@ export async function readMcpData(): Promise<McpData> {
   ].map((adapter) => ({ ...adapter, on: enabledTarget(adapter.id) && adapterInfo(root, `builtin:${adapter.id}`).caps.mcp }));
   const raw = safeRead(path.join(root, 'registry', 'mcp', 'servers.yaml'));
   const blocks = serverBlocks(raw);
-  const profiles = (config.profiles ?? {}) as Record<string, { mcp?: string[] }>;
+  const profiles = loadProfiles(root) as Record<string, { mcp?: string[] }>;
   const lint = lintRegistry(root).map((issue) => ({ file: issue.file, message: issue.message }));
   const servers: McpServerRow[] = loadMcpServers(root).map((server) => {
     const block = blocks[server.id] ?? '';

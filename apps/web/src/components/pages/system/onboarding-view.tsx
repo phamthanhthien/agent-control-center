@@ -88,7 +88,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
   const chosen = TARGETS.filter((t) => targets[t.id]);
   const chosenIds = chosen.map((t) => t.id).join(' ');
   const initLine = `acc init --registry ${regPath}`;
-  const wsLine = ws ? `acc workspace add ${wsPath} --profile ${profile} --delivery ${delivery} --content ${content}` : '';
+  const wsLine = ws ? `acc workspace add ${wsPath} ${profile ? `--profile ${profile} ` : ''}--delivery ${delivery} --content ${content}` : '';
   const tgtLine = ws && chosenIds ? `acc target enable ${chosenIds} --workspace ${ws}` : '';
   const toolsFound = data.tools.filter((t) => t.found).map((t) => t.key);
   const CLI: string[][] = [
@@ -258,17 +258,17 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
           </p>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
-          <Label className="block text-xs font-medium">
-            Profile
-            <FormSelect
-              value={profile}
-              triggerClassName="mt-1 w-full"
-              allowEmpty={!data.profiles.length}
-              emptyLabel="—"
-              onValueChange={setProfile}
-              options={data.profiles.map((p) => ({ value: p, label: p }))}
-            />
-          </Label>
+          {data.profiles.length > 0 ? (
+            <Label className="block text-xs font-medium">
+              Profile
+              <FormSelect
+                value={profile}
+                triggerClassName="mt-1 w-full"
+                onValueChange={setProfile}
+                options={data.profiles.map((p) => ({ value: p, label: p }))}
+              />
+            </Label>
+          ) : null}
           <Label className="block text-xs font-medium">
             Delivery
             <FormSelect
@@ -341,7 +341,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
         <dt className="text-muted-foreground">Registry</dt>
         <dd className="mono">{regPath || '—'}</dd>
         <dt className="text-muted-foreground">Workspace</dt>
-        <dd className="mono">{ws ? <R>{`${ws} · ${profile} · ${delivery} · ${content}`}</R> : '—'}</dd>
+        <dd className="mono">{ws ? <R>{[ws, profile, delivery, content].filter(Boolean).join(' · ')}</R> : '—'}</dd>
         <dt className="text-muted-foreground">Targets</dt>
         <dd>{chosen.map((t) => t.label).join(', ') || '—'}</dd>
       </dl>

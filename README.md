@@ -113,6 +113,20 @@ Rules about one repo of yours (`acc rules scan <workspace>` writes the facts, an
 
 `defaults.inject` in `acc.config.yaml` (`on` or `off`, default `off`) decides whether a repo with no setting of its own injects its handoff and memory into a new session. `acc handoff inject on|off --workspace <id>` and the memory setting per repo win over it.
 
+## Personal profiles
+
+`profiles:` (display-only: the dashboard onboarding dropdown and the profile tags in the MCP view; `acc sync` does not read them) is personal setup data. It lives in `<ACC_HOME>/machine.yaml` (default `~/.acc/machine.yaml`), next to `machineId` and `accPath`, so it works for a packaged install and is never committed or packaged. `acc.config.yaml` has no `profiles:` block (`check:pack` fails if the packaged one has it). A `profiles:` block in the root `acc.config.yaml` is still read for clone users, and a profile with the same id in `machine.yaml` wins. With no profiles, the dashboard shows no profile dropdown and `acc lint`/`acc doctor` say nothing; they warn when a workspace in `acc.db` has a `profile_id` that is not configured.
+
+```yaml
+# ~/.acc/machine.yaml
+profiles:
+  my-profile:
+    include: { tags: [base, ts] }
+    skills: [workflow-plan]
+    mcp: [codegraph]
+    speckit: true
+```
+
 ## Layout
 
 `registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The spec is [`docs/spec-phase0.md`](docs/spec-phase0.md). The approved design is in `docs/design/`.

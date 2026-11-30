@@ -54,6 +54,8 @@ export interface MachineInfo {
   telemetry?: Record<string, unknown>;
   /** kiro-cli agent that receives ACC's hooks (`~/.kiro/agents/<name>.json`). Unset: no kiro-cli hooks are written. */
   kiroCliAgent?: string;
+  /** Personal profiles (display-only), kept as the user wrote them. Merged over `profiles:` of acc.config.yaml by `loadProfiles`. */
+  profiles?: Record<string, unknown>;
 }
 
 const BUILTIN: Record<string, (rules: ReturnType<typeof rulesForMode>, version: string) => OutputFile[]> = {
@@ -88,6 +90,7 @@ export function readMachine(): MachineInfo | null {
     accPath: raw.accPath,
     ...(raw.telemetry && typeof raw.telemetry === 'object' ? { telemetry: raw.telemetry as Record<string, unknown> } : {}),
     ...(typeof raw.kiroCliAgent === 'string' && raw.kiroCliAgent ? { kiroCliAgent: raw.kiroCliAgent } : {}),
+    ...(raw.profiles && typeof raw.profiles === 'object' ? { profiles: raw.profiles as Record<string, unknown> } : {}),
   };
 }
 
@@ -135,7 +138,11 @@ export function initRoot(start: string, options: InitOptions = {}): string {
 export function initAcc(start: string, options: InitOptions = {}): MachineInfo {
   const root = initRoot(start, options);
   const current = readMachine();
-  const info = { ...detectMachine(root, current?.machineId, current?.telemetry), ...(current?.kiroCliAgent ? { kiroCliAgent: current.kiroCliAgent } : {}) };
+  const info = {
+    ...detectMachine(root, current?.machineId, current?.telemetry),
+    ...(current?.kiroCliAgent ? { kiroCliAgent: current.kiroCliAgent } : {}),
+    ...(current?.profiles ? { profiles: current.profiles } : {}),
+  };
   writeMachine(info);
   const db = openDatabase(path.join(accHome(), 'acc.db'));
   db.$sqlite.close();

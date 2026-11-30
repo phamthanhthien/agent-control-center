@@ -72,9 +72,16 @@ function withDatabase<T>(work: (db: AccDatabase) => T): T {
   }
 }
 
-export function storedWorkspaces(): { id: string; path: string }[] {
+export function storedWorkspaces(): { id: string; path: string; profileId: string | null }[] {
   if (!existsSync(databaseFile())) return [];
-  return withDatabase((db) => db.$sqlite.prepare('SELECT id, path FROM workspaces ORDER BY id').all() as unknown as { id: string; path: string }[]);
+  return withDatabase(
+    (db) =>
+      db.$sqlite.prepare('SELECT id, path, profile_id AS profileId FROM workspaces ORDER BY id').all() as unknown as {
+        id: string;
+        path: string;
+        profileId: string | null;
+      }[]
+  );
 }
 
 /** Spec Kit skills found in any synced repo, one entry per name. */

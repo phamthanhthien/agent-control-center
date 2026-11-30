@@ -14,6 +14,7 @@ export {
   type ResolvedAccRoot,
   configInjectDefault,
 } from './root.js';
+export { loadProfiles, machineFilePath, machineProfiles, mergeProfiles, unknownProfileWarnings, type ProfileMap } from './profiles.js';
 export { lintRegistry, type LintIssue, type LintOptions } from './lint.js';
 export {
   CONSTITUTION_PATH,

@@ -64,6 +64,13 @@ for (const file of files) {
 for (const file of files) if (file.endsWith('acc.config.yaml') && file !== 'pack/acc.config.yaml') problems.push(`${file}: acc.config.yaml outside pack/`);
 if (!files.includes('pack/acc.config.yaml') || !files.includes('dist/bin.js') || !files.includes('bin/acc.js'))
   problems.push('pack/acc.config.yaml, dist/bin.js or bin/acc.js is missing');
+// Profiles are personal setup data: they live in <ACC_HOME>/machine.yaml, never in the packaged config.
+try {
+  const packagedConfig = readFileSync(path.join(pkgDir, 'pack', 'acc.config.yaml'), 'utf8');
+  if (/^profiles\s*:/m.test(packagedConfig)) problems.push('pack/acc.config.yaml: has a profiles: key (personal profiles belong in ~/.acc/machine.yaml)');
+} catch {
+  // A missing pack/acc.config.yaml is reported above when --json lists no such file.
+}
 
 process.stdout.write(`${files.length} files, ${size} bytes packed, ${unpackedSize} bytes unpacked\n`);
 if (problems.length > 0) {
