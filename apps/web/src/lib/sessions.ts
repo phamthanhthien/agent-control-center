@@ -42,8 +42,12 @@ export interface SessionRow {
   endedAt: string | null;
   lastEventAt: string;
   durationMs: number;
-  /** Calendar days between the local day of the start and today (0 = today). */
+  /** Calendar days between the local day of the last activity and today (0 = today). Range filters and the Today KPI use it. */
   d: number;
+  /** Calendar days between the local day of the start and today. Differs from `d` for a chat that went on across days. */
+  startD: number;
+  /** Chat title copied from the agent's own session file (Kiro) or imported; null when unknown. */
+  title: string | null;
   status: SessionStatus;
   mode: string | null;
   model: string | null;
@@ -123,7 +127,9 @@ function toRow(s: DbSession, nowMs: number): SessionRow {
     endedAt: s.endedAt,
     lastEventAt: s.lastEventAt,
     durationMs: Math.max(0, end - start),
-    d: daysAgo(s.startedAt, nowMs),
+    d: daysAgo(s.lastEventAt, nowMs),
+    startD: daysAgo(s.startedAt, nowMs),
+    title: s.title,
     status: (['running', 'idle', 'ended', 'error'].includes(s.status) ? s.status : 'ended') as SessionStatus,
     mode: s.mode,
     model: s.model,
@@ -137,12 +143,30 @@ function toRow(s: DbSession, nowMs: number): SessionRow {
   };
 }
 
-type StampRow = Pick<DbSession, 'id' | 'status' | 'lastEventAt' | 'endedAt' | 'turns' | 'toolCalls' | 'fileEdits' | 'mcpCalls' | 'subagents' | 'toolFailures'>;
+type StampRow = Pick<
+  DbSession,
+  'id' | 'status' | 'title' | 'model' | 'lastEventAt' | 'endedAt' | 'turns' | 'toolCalls' | 'fileEdits' | 'mcpCalls' | 'subagents' | 'toolFailures'
+>;
 
 /** Short digest of everything on a session row that the pages show and that moves while a session runs. */
 export function liveStamp(rows: StampRow[]): string {
   const text = rows
-    .map((r) => [r.id, r.status, r.lastEventAt, r.endedAt ?? '', r.turns, r.toolCalls, r.toolFailures, r.fileEdits, r.mcpCalls, r.subagents].join(':'))
+    .map((r) =>
+      [
+        r.id,
+        r.status,
+        r.title ?? '',
+        r.model ?? '',
+        r.lastEventAt,
+        r.endedAt ?? '',
+        r.turns,
+        r.toolCalls,
+        r.toolFailures,
+        r.fileEdits,
+        r.mcpCalls,
+        r.subagents,
+      ].join(':')
+    )
     .join('|');
   return `${rows.length}-${createHash('sha1').update(text).digest('hex').slice(0, 12)}`;
 }
@@ -161,7 +185,7 @@ export async function readLiveStamp(id?: string): Promise<string | null> {
       const row = await getSession(db, id);
       return row ? liveStamp([row]) : null;
     }
-    return liveStamp(await listSessions(db, { since: new Date(Date.now() - LIST_SINCE_DAYS * DAY), limit: LIST_LIMIT }));
+    return liveStamp(await listSessions(db, { since: new Date(Date.now() - LIST_SINCE_DAYS * DAY), limit: LIST_LIMIT, pinLive: true }));
   }, null);
 }
 
@@ -207,7 +231,7 @@ export async function readSessions(): Promise<SessionsData> {
   const nowMs = Date.now();
   safeIngest();
   const since = new Date(nowMs - LIST_SINCE_DAYS * DAY);
-  const [rows, health] = await Promise.all([withDb((db) => listSessions(db, { since, limit: LIST_LIMIT }), [] as DbSession[]), readHealth()]);
+  const [rows, health] = await Promise.all([withDb((db) => listSessions(db, { since, limit: LIST_LIMIT, pinLive: true }), [] as DbSession[]), readHealth()]);
   const sessions = rows.map((row) => toRow(row, nowMs));
   const installed = health.some((row) => row.status !== 'off');
   let state: SessionsState = 'data';
@@ -325,6 +349,7 @@ export interface SessionDetailData {
   status: SessionStatus;
   inferred: boolean;
   imported: boolean;
+  title: string | null;
   rules: RulesSource;
   ruleIds: string[];
   lockedFiles: { path: string; n: number }[];
@@ -587,6 +612,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       status,
       inferred: s.inferred,
       imported: s.source === 'import',
+      title: s.title,
       rules: (['mcp', 'mcp_est', 'files', 'none'].includes(s.rulesSource) ? s.rulesSource : 'none') as RulesSource,
       ruleIds: [...ruleIds],
       lockedFiles: files.filter((f) => f.locked).map((f) => ({ path: f.path, n: f.edits })),

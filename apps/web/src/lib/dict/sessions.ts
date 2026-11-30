@@ -72,6 +72,7 @@ export const S: Dict = {
   's.yday': { en: 'Yesterday', vi: 'Hôm qua' },
   's.dago': { en: '{n} days ago', vi: '{n} ngày trước' },
   's.inferred': { en: 'Inferred', vi: 'Suy ra' },
+  's.last': { en: 'last', vi: 'gần nhất' },
   's.imported': { en: 'Imported', vi: 'Đã nhập' },
   's.none': { en: 'No sessions match these filters.', vi: 'Không có phiên nào khớp bộ lọc.' },
   's.show': { en: 'Showing {a} of {b} sessions', vi: 'Hiện {a} trên {b} phiên' },

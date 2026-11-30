@@ -4,6 +4,8 @@ import { liveStamp } from './sessions';
 const row = {
   id: 's1',
   status: 'running',
+  title: null as string | null,
+  model: null as string | null,
   lastEventAt: '2026-11-27T03:10:00.000Z',
   endedAt: null,
   turns: 1,
@@ -21,5 +23,7 @@ describe('liveStamp', () => {
     expect(liveStamp([{ ...row, toolCalls: 3, lastEventAt: '2026-11-27T03:10:05.000Z' }])).not.toBe(base);
     expect(liveStamp([{ ...row, status: 'ended', endedAt: '2026-11-27T03:11:00.000Z' }])).not.toBe(base);
     expect(liveStamp([row, { ...row, id: 's2' }])).not.toBe(base);
+    expect(liveStamp([{ ...row, title: 'Seller cart' }])).not.toBe(base);
+    expect(liveStamp([{ ...row, model: 'claude-opus-5.5' }])).not.toBe(base);
   });
 });

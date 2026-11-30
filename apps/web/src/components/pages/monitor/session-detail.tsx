@@ -131,6 +131,11 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
               </Badge>
             ) : null}
           </h1>
+          {data.title ? (
+            <p className="mt-0.5 text-sm font-medium">
+              <R>{data.title}</R>
+            </p>
+          ) : null}
           <HintLine t={S['hint.d.sub']!} className="text-[13px] text-muted-foreground" />
         </div>
         <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sessions show {data.id}</span>

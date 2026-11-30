@@ -21,6 +21,7 @@ import { HintLine, L, useV } from '@/components/acc/i18n';
 import { R } from '@/components/acc/redact';
 import { useHash } from '@/components/shell';
 import { S } from '@/lib/dict/sessions';
+import { inRange, isToday } from '@/lib/sessions-range';
 import type { HookHealthRow, SessionRow, SessionsData } from '@/lib/sessions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
@@ -44,7 +45,7 @@ function clearParams() {
 
 function Kpis({ sessions }: { sessions: SessionRow[] }) {
   const s = useS();
-  const today = sessions.filter((x) => x.d === 0);
+  const today = sessions.filter(isToday);
   const n = today.length;
   const got = today.filter((x) => x.rules === 'mcp' || x.rules === 'mcp_est').length;
   const lock = today.filter((x) => x.locked > 0).length;
@@ -180,7 +181,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
   const locked = p.get('locked') === '1';
   const rows = sessions.filter(
     (x) =>
-      x.d <= range &&
+      inRange(x, range) &&
       (!repo || x.repo === repo) &&
       (!tool || x.tool === tool) &&
       (!feature || x.feature === feature) &&
@@ -410,6 +411,11 @@ export function SessionsView({ data }: { data: SessionsData }) {
                           {s('s.imported')}
                         </Badge>
                       ) : null}
+                      {x.title ? (
+                        <span className="block max-w-[32ch] truncate text-xs text-muted-foreground">
+                          <R>{x.title}</R>
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="mono text-xs whitespace-nowrap">
                       {x.originPath && x.repo === 'unassigned' ? (
@@ -421,7 +427,12 @@ export function SessionsView({ data }: { data: SessionsData }) {
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
-                      <DayClock iso={x.startedAt} d={x.d} />
+                      <DayClock iso={x.startedAt} d={x.startD} />
+                      {x.startD !== x.d ? (
+                        <span className="block text-xs">
+                          {s('s.last')} <DayClock iso={x.lastEventAt} d={x.d} />
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="mono text-xs">
                       {fmtDur(x.durationMs)}

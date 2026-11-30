@@ -235,6 +235,8 @@ export const V = {
   ws_sessions_none: { en: 'No sessions recorded for this repo yet.', vi: 'Chưa ghi nhận phiên nào cho repo này.' },
   ws_sessions_all: { en: 'All sessions for this repo', vi: 'Mọi phiên của repo này' },
   ws_sessions_col_tool: { en: 'Tool', vi: 'Công cụ' },
+  ws_sessions_col_status: { en: 'Status', vi: 'Trạng thái' },
+  ws_sessions_last: { en: 'last', vi: 'gần nhất' },
   ws_sessions_col_started: { en: 'Started', vi: 'Bắt đầu' },
   ws_sessions_col_rules: { en: 'Rules', vi: 'Rule' },
   ws_sessions_col_calls: { en: 'Tool calls', vi: 'Lệnh gọi' },

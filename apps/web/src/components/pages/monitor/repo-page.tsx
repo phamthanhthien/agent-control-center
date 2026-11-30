@@ -25,7 +25,7 @@ import type { HookHealthRow, SessionRow, WorkflowFeature } from '@/lib/sessions'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { HandoffCardView } from './handoff-card';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, deliveryLabel, modeLabel } from './common';
-import { RulesChip, ToolCell } from './sessions-common';
+import { RulesChip, StatusChip as SessionStatusChip, ToolCell } from './sessions-common';
 import { DecidedBy, ResultChip, LockIcon, storedChoice, useChoice, useResult, type SwitchItem } from '@/components/pages/registry/switch-parts';
 import { Segmented } from '@/components/acc/segmented';
 import { Progress } from '@acc/ui/components/progress';
@@ -402,6 +402,7 @@ function SessionsTab({ data }: { data: RepoPageData }) {
               <TableHead>{v('ws_sessions_col_rules')}</TableHead>
               <TableHead className="text-right">{v('ws_sessions_col_calls')}</TableHead>
               <TableHead className="text-right">{v('ws_sessions_col_files')}</TableHead>
+              <TableHead>{v('ws_sessions_col_status')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -411,15 +412,28 @@ function SessionsTab({ data }: { data: RepoPageData }) {
                   <Link href={`/sessions/${encodeURIComponent(s.id)}`} className="hover:underline">
                     <ToolCell tool={s.tool} />
                   </Link>
+                  {s.title ? (
+                    <span className="block max-w-[36ch] truncate text-xs text-muted-foreground">
+                      <R>{s.title}</R>
+                    </span>
+                  ) : null}
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   <Ago iso={s.startedAt} nowMs={data.monitor.nowMs} />
+                  {s.startD !== s.d ? (
+                    <span className="block text-xs">
+                      {v('ws_sessions_last')} <Ago iso={s.lastEventAt} nowMs={data.monitor.nowMs} />
+                    </span>
+                  ) : null}
                 </TableCell>
                 <TableCell>
                   <RulesChip source={s.rules} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{s.calls}</TableCell>
                 <TableCell className="text-right tabular-nums">{s.files}</TableCell>
+                <TableCell>
+                  <SessionStatusChip status={s.status} />
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
