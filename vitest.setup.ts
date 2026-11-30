@@ -1,0 +1,9 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+// Every test file starts with its own ACC_HOME. Without it, resolveAccRoot reads accPath from the real
+// ~/.acc/machine.yaml, and a test that writes to the resolved root (acc release, acc rule new) edits the real checkout.
+process.env.ACC_HOME = mkdtempSync(path.join(tmpdir(), 'acc-test-home-'));
+delete process.env.ACC_ROOT;
+delete process.env.ACC_REGISTRY;

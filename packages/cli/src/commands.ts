@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { lintRegistry, parseAgent, parseRule, parseSkill, type LintIssue } from '@acc/core';
+import { lintRegistry, packagedAccRoot, parseAgent, parseRule, parseSkill, type LintIssue } from '@acc/core';
 import { openDatabase } from '@acc/db';
 import { accHome, resolveAccRoot } from './engine.js';
 import { speckitInstall, speckitStatus } from './speckit.js';
@@ -144,6 +144,12 @@ function bumpVersion(current: string, level: 'patch' | 'minor' | 'major'): strin
 
 export function releaseRegistry(start: string, level: 'patch' | 'minor' | 'major'): { version: string; tagged: boolean } {
   const root = resolveAccRoot(start);
+  // The registry inside an installed package is read-only: releasing there would edit node_modules and could tag an unrelated repo.
+  if (root.split(path.sep).includes('node_modules') || root === packagedAccRoot()) {
+    throw new Error(
+      'acc release only works in a clone of the repository. The registry packaged with an install is read-only; use --registry <clone> or run it from the clone.'
+    );
+  }
   const configPath = path.join(root, 'acc.config.yaml');
   const text = readFileSync(configPath, 'utf8');
   const current = /^rulesVersion:\s*(\S+)/m.exec(text)?.[1];

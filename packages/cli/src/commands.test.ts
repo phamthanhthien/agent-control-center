@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   databaseBackup,
   databaseMigrate,
@@ -18,6 +18,12 @@ import { listTargets, setTargetEnabled } from './targets.js';
 import { SPECIFY_INIT_ARGS, speckitInstall, speckitStatus } from './speckit.js';
 
 const previous = process.env.ACC_HOME;
+
+// Without a temp ACC_HOME, resolveAccRoot would take accPath from the real ~/.acc/machine.yaml and the release test
+// would bump, commit and tag the real checkout instead of the temp root.
+beforeEach(() => {
+  process.env.ACC_HOME = mkdtempSync(path.join(tmpdir(), 'acc-cmd-home-'));
+});
 
 afterEach(() => {
   if (previous === undefined) delete process.env.ACC_HOME;
@@ -96,5 +102,14 @@ describe('acc commands', () => {
     expect(released).toEqual({ version: '1.0.1', tagged: true });
     expect(readFileSync(path.join(root, 'acc.config.yaml'), 'utf8')).toContain('rulesVersion: 1.0.1');
     expect(execFileSync('git', ['tag', '--list', 'rules@1.0.1'], { cwd: root, encoding: 'utf8' }).trim()).toBe('rules@1.0.1');
+  });
+
+  it('refuses to release a registry that sits inside node_modules', () => {
+    const base = mkdtempSync(path.join(tmpdir(), 'acc-release-pkg-'));
+    const pack = path.join(base, 'node_modules', '@phamthanhthien', 'acc', 'pack');
+    mkdirSync(path.join(pack, 'registry'), { recursive: true });
+    writeFileSync(path.join(pack, 'acc.config.yaml'), 'rulesVersion: 1.0.0\n');
+    expect(() => releaseRegistry(pack, 'patch')).toThrow(/only works in a clone/);
+    expect(readFileSync(path.join(pack, 'acc.config.yaml'), 'utf8')).toBe('rulesVersion: 1.0.0\n');
   });
 });
