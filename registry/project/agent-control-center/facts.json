@@ -291,20 +291,32 @@
       "dir": "apps/web/src",
       "children": [
         "app",
+        "app/api",
         "app/console",
         "app/library",
+        "app/memory",
         "app/search",
         "app/sessions",
         "app/settings",
         "app/states",
+        "app/threads",
         "app/workspaces",
         "components",
-        "components/acc",
-        "components/animate-ui",
-        "components/pages",
+        "components/common",
+        "components/layout",
+        "features",
+        "features/console",
+        "features/library",
+        "features/memory",
+        "features/overview",
+        "features/search",
+        "features/sessions",
+        "features/settings",
+        "features/states",
+        "features/workspaces",
         "lib",
-        "lib/data",
-        "lib/dict"
+        "lib/i18n",
+        "lib/server"
       ]
     },
     {
@@ -333,7 +345,7 @@
     },
     {
       "dir": "packages/cli/src",
-      "children": []
+      "children": ["commands", "doctor", "hooks", "memory", "sessions"]
     },
     {
       "dir": "packages/config/src",
@@ -341,11 +353,11 @@
     },
     {
       "dir": "packages/core/src",
-      "children": ["speckit"]
+      "children": ["config", "memory", "memory/graph", "registry", "speckit"]
     },
     {
       "dir": "packages/db/src",
-      "children": []
+      "children": ["import", "memory", "memory/extract", "memory/vector", "registry", "sessions"]
     },
     {
       "dir": "packages/hooks-runtime/src",
