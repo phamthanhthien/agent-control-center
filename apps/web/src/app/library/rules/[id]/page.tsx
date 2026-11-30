@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import { DetailFallback } from '@/components/page-fallback';
+import { DetailFallback } from '@/components/common/page-fallback';
 import { RuleView } from '@/features/library/components/rule-view';
 import { readRuleDetail } from '@/features/library/server/registry';
 

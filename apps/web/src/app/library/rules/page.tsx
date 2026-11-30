@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
-import { ListFallback } from '@/components/page-fallback';
-import { HashRedirect } from '@/components/acc/hash-redirect';
+import { ListFallback } from '@/components/common/page-fallback';
+import { HashRedirect } from '@/components/layout/hash-redirect';
 import { RulesList } from '@/features/library/components/switch-list';
 import { readSwitchData } from '@/lib/server/switches';
 

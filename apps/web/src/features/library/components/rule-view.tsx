@@ -6,18 +6,18 @@ import { badgeVariants } from '@acc/ui/components/badge';
 import { Tag } from '@acc/ui/components/tag';
 import { cn } from '@acc/ui/lib/utils';
 import { Button } from '@acc/ui/components/button';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { StatusBadge } from '@/components/acc/status-badge';
-import { BackLink } from '@/components/acc/back-link';
-import { CopyButton } from '@/components/acc/copy-button';
-import { SoonButton } from '@/components/acc/soon-button';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
+import { StatusBadge } from '@/components/common/status-badge';
+import { BackLink } from '@/components/common/back-link';
+import { CopyButton } from '@/components/common/copy-button';
+import { SoonButton } from '@/components/common/soon-button';
 import { HintLine } from '@/lib/i18n/use-i18n';
-import { Icon } from '@/components/acc/icon';
-import { R } from '@/components/acc/redact';
-import { Tip } from '@/components/acc/tip';
+import { Icon } from '@/components/common/icon';
+import { R } from '@/components/common/redact';
+import { Tip } from '@/components/common/tip';
 import type { RuleDetail } from '@/features/library/server/registry';
 import { REGISTRY_DICT } from '@/features/library/dict';
-import { Segmented } from '@/components/acc/segmented';
+import { Segmented } from '@/components/common/segmented';
 import { Markdown, ModeTag } from './parts';
 
 const SEG = [

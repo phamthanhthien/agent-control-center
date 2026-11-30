@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
-import { ListFallback } from '@/components/page-fallback';
+import { ListFallback } from '@/components/common/page-fallback';
 import { WorkspacesView } from '@/features/workspaces/components/workspaces';
 import { readMonitor } from '@/lib/server/monitor';
 

@@ -2,10 +2,10 @@
 
 import { useState, useTransition } from 'react';
 import { Button } from '@acc/ui/components/button';
-import { Icon } from '@/components/acc/icon';
+import { Icon } from '@/components/common/icon';
 import { useV } from '@/lib/i18n/use-i18n';
-import { Tip } from '@/components/acc/tip';
-import { R } from '@/components/acc/redact';
+import { Tip } from '@/components/common/tip';
+import { R } from '@/components/common/redact';
 import { Ago } from '@/components/common/repo-common';
 import { runDoctor } from '@/lib/server/actions';
 import type { HealthData, HealthLevel } from '@/lib/server/health';

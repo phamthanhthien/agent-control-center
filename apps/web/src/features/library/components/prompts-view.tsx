@@ -5,10 +5,10 @@ import { useState } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { StatusBadge } from '@/components/acc/status-badge';
-import { SoonButton } from '@/components/acc/soon-button';
-import { Icon } from '@/components/acc/icon';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
+import { StatusBadge } from '@/components/common/status-badge';
+import { SoonButton } from '@/components/common/soon-button';
+import { Icon } from '@/components/common/icon';
 import type { PromptsData, TargetKey } from '@/features/library/server/registry';
 import { Avatar, TARGET_META } from './parts';
 

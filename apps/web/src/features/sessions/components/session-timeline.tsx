@@ -4,9 +4,9 @@ import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo,
 import { Button } from '@acc/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
-import { Icon, type IconName } from '@/components/acc/icon';
-import { StatusBadge } from '@/components/acc/status-badge';
-import { Tip } from '@/components/acc/tip';
+import { Icon, type IconName } from '@/components/common/icon';
+import { StatusBadge } from '@/components/common/status-badge';
+import { Tip } from '@/components/common/tip';
 import { badgeVariants } from '@acc/ui/components/badge';
 import { cn } from '@acc/ui/lib/utils';
 import { usePrefs } from '@/lib/prefs';

@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import { DetailFallback } from '@/components/page-fallback';
+import { DetailFallback } from '@/components/common/page-fallback';
 import { RepoPage } from '@/features/workspaces/components/repo-page';
 import { REPO_TABS, type RepoTab } from '@/features/workspaces/components/repo-tabs';
 import { readMonitor } from '@/lib/server/monitor';

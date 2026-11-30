@@ -5,9 +5,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut, CommandTextInput } from '@acc/ui/components/command';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
-import { Icon } from '@/components/acc/icon';
+import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
-import { R } from '@/components/acc/redact';
+import { R } from '@/components/common/redact';
 import type { SearchEntry } from '@/lib/server/dashboard';
 
 export type { SearchEntry };

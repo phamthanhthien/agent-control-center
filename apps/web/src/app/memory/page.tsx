@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
-import { ListFallback } from '@/components/page-fallback';
+import { ListFallback } from '@/components/common/page-fallback';
 import { MemoryView } from '@/features/memory/components/memory-view';
 import { readMemoryList, type MemoryParams } from '@/features/memory/server/memory';
 

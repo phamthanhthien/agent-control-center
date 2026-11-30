@@ -1,5 +1,5 @@
-import { SETTINGS_NAV } from '@/components/acc/nav';
-import { Subnav } from '@/components/acc/subnav';
+import { SETTINGS_NAV } from '@/components/layout/nav';
+import { Subnav } from '@/components/layout/subnav';
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   return (

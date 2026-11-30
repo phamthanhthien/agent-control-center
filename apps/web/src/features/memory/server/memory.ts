@@ -58,7 +58,7 @@ import {
 } from '@acc/db';
 
 import { MEMORY_TABS, type MemoryTab } from '@/features/memory/lib/memory-shared';
-import type { SessionRecalls } from '@/components/acc/recall-list';
+import type { SessionRecalls } from '@/components/common/recall-list';
 
 /* Read helpers for the Memory pages and the repo Memory tab (docs/spec-memory.md §8.1). Server only. PRIVACY: nothing leaves the machine. */
 

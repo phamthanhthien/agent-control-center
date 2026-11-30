@@ -4,16 +4,16 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Tag } from '@acc/ui/components/tag';
-import { StatusBadge } from '@/components/acc/status-badge';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@acc/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { TooltipProvider } from '@acc/ui/components/tooltip';
-import { PageTransition } from '@/components/animate-ui/components/page-transition';
-import { Icon } from '@/components/acc/icon';
+import { PageTransition } from './page-transition';
+import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
-import { NAV, routeMeta } from '@/components/acc/nav';
-import { R, RedactNamesProvider } from '@/components/acc/redact';
-import { StagingProvider } from '@/components/acc/staging';
+import { NAV, routeMeta } from './nav';
+import { R, RedactNamesProvider } from '@/components/common/redact';
+import { StagingProvider } from '@/components/common/staging';
 
 export type ShellMachine = { id: string; platform: string; current: boolean };
 

@@ -1,8 +1,8 @@
 'use client';
 
 import { Fragment, type ReactNode } from 'react';
-import { Icon } from '@/components/acc/icon';
-import { StatusBadge } from '@/components/acc/status-badge';
+import { Icon } from './icon';
+import { StatusBadge } from './status-badge';
 import { pick, type Text } from '@/lib/i18n/use-i18n';
 import { useLocale } from '@/lib/prefs';
 import { M } from '@/lib/i18n/repo';

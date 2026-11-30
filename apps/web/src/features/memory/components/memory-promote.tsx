@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
 import type { PromotionSuggestion } from '@acc/db';
-import { Icon } from '@/components/acc/icon';
+import { Icon } from '@/components/common/icon';
 import { Ago } from '@/components/common/repo-common';
 import { dismissPromotionAction, promoteMemoryAction } from '@/features/memory/server/actions';
 import type { PromotedView } from '@/features/memory/server/memory';

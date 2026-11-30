@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
-import { Icon } from '@/components/acc/icon';
-import { StatusBadge } from '@/components/acc/status-badge';
+import { Icon } from '@/components/common/icon';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Ago } from '@/components/common/repo-common';
 import { memoryBulkAction, resolveConflictAction } from '@/features/memory/server/actions';
 import { useLocale } from '@/lib/prefs';

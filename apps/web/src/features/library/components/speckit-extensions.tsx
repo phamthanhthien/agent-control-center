@@ -1,7 +1,7 @@
 'use client';
 
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { Icon } from '@/components/acc/icon';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
+import { Icon } from '@/components/common/icon';
 import type { SpeckitExtension } from '@/lib/server/integrations';
 
 /** Library › Spec Kit › Extensions: what lives in registry/speckit/extensions/. */

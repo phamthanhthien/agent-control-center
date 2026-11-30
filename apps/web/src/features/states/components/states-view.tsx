@@ -3,15 +3,15 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { Confirm, ConfirmBody } from '@/components/acc/confirm';
-import { EmptyState } from '@/components/acc/empty-state';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
+import { Confirm, ConfirmBody } from '@/components/common/confirm';
+import { EmptyState } from '@/components/common/empty-state';
 import { HintLine } from '@/lib/i18n/use-i18n';
-import { Icon } from '@/components/acc/icon';
-import { Skel } from '@/components/page-fallback';
-import { R } from '@/components/acc/redact';
-import { StatusBadge } from '@/components/acc/status-badge';
-import { Tip } from '@/components/acc/tip';
+import { Icon } from '@/components/common/icon';
+import { Skel } from '@/components/common/page-fallback';
+import { R } from '@/components/common/redact';
+import { StatusBadge } from '@/components/common/status-badge';
+import { Tip } from '@/components/common/tip';
 import { SYSTEM_DICT } from '@/features/states/dict';
 
 const neutral = 'bg-muted text-muted-foreground';

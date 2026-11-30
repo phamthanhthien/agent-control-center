@@ -4,16 +4,16 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
-import { FormSelect } from '@/components/acc/form-select';
+import { FormSelect } from '@/components/common/form-select';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
-import { SoonButton } from '@/components/acc/soon-button';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { Icon } from '@/components/acc/icon';
+import { SoonButton } from '@/components/common/soon-button';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
+import { Icon } from '@/components/common/icon';
 import { useV } from '@/lib/i18n/use-i18n';
-import { R } from '@/components/acc/redact';
+import { R } from '@/components/common/redact';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/server/switches';
-import { Segmented } from '@/components/acc/segmented';
+import { Segmented } from '@/components/common/segmented';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@acc/ui/components/sheet';
 import {
   DecidedBy,

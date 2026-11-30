@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
-import { DetailFallback } from '@/components/page-fallback';
+import { DetailFallback } from '@/components/common/page-fallback';
 import { VersionsView } from '@/features/library/components/versions-view';
 import { readVersions } from '@/features/library/server/registry';
 

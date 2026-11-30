@@ -5,7 +5,7 @@ import { Suspense } from 'react';
 import { usePathname } from 'next/navigation';
 import { useT } from '@/lib/i18n/use-i18n';
 import { Icon } from './icon';
-import { routeMeta } from './nav';
+import { routeMeta } from '@/components/layout/nav';
 
 /** "← Back to …" link shell.js inserts before the h1 of a detail page. */
 export function BackLink() {

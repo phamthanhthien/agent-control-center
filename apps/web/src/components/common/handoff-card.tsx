@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { useState, type ComponentProps } from 'react';
 import { Button } from '@acc/ui/components/button';
-import { Icon, type IconName } from '@/components/acc/icon';
-import { R } from '@/components/acc/redact';
-import { StatusBadge } from '@/components/acc/status-badge';
+import { Icon, type IconName } from './icon';
+import { R } from './redact';
+import { StatusBadge } from './status-badge';
 import { Tag } from '@acc/ui/components/tag';
 import { useLocale, usePrefs } from '@/lib/prefs';
 import type { HandoffCard, HandoffCardData, HandoffStatus } from '@/lib/server/handoff';

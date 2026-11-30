@@ -2,11 +2,11 @@
 
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/acc/data-table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/common/data-table';
 import type { UnassignedFolder } from '@acc/db';
-import { Icon } from '@/components/acc/icon';
+import { Icon } from '@/components/common/icon';
 import { Ago } from '@/components/common/repo-common';
-import { useRedact } from '@/components/acc/redact';
+import { useRedact } from '@/components/common/redact';
 import { registerUnassignedAction } from '@/features/memory/server/actions';
 import { useLocale } from '@/lib/prefs';
 import { RunnerMessage, useRunner } from './memory-parts';

@@ -1,11 +1,11 @@
 'use client';
 
 import type { ArtifactState } from '@acc/core';
-import { StatusBadge } from '@/components/acc/status-badge';
-import { StatusSwitch } from '@/components/acc/status-switch';
-import { Icon } from '@/components/acc/icon';
+import { StatusBadge } from './status-badge';
+import { StatusSwitch } from './status-switch';
+import { Icon } from './icon';
 import { useV } from '@/lib/i18n/use-i18n';
-import { useStaging, type Choice, type SwitchKind } from '@/components/acc/staging';
+import { useStaging, type Choice, type SwitchKind } from './staging';
 import type { SpeckitSkillInfo } from '@/lib/server/switches';
 
 /* Shared pieces of the Library and Workspace switch UIs. Resolution itself is done on the server by @acc/core;

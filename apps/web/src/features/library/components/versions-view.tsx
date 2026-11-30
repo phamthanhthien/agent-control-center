@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { Tag } from '@acc/ui/components/tag';
-import { SoonButton } from '@/components/acc/soon-button';
-import { Icon } from '@/components/acc/icon';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { StatusBadge } from '@/components/acc/status-badge';
-import { R } from '@/components/acc/redact';
-import { KpiNumber } from '@/components/kpi-number';
+import { SoonButton } from '@/components/common/soon-button';
+import { Icon } from '@/components/common/icon';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
+import { StatusBadge } from '@/components/common/status-badge';
+import { R } from '@/components/common/redact';
+import { KpiNumber } from '@/components/common/kpi-number';
 import type { MatrixCell, VersionsData } from '@/features/library/server/registry';
 
 function Cell({ c, latest }: { c: MatrixCell; latest: string }) {

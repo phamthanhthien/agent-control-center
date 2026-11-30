@@ -3,21 +3,21 @@
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { Button } from '@acc/ui/components/button';
-import { Confirm } from '@/components/acc/confirm';
-import { Icon, type IconName } from '@/components/acc/icon';
+import { Confirm } from '@/components/common/confirm';
+import { Icon, type IconName } from '@/components/common/icon';
 import { useV } from '@/lib/i18n/use-i18n';
-import { R } from '@/components/acc/redact';
-import { Tip } from '@/components/acc/tip';
-import { KpiNumber } from '@/components/kpi-number';
+import { R } from '@/components/common/redact';
+import { Tip } from '@/components/common/tip';
+import { KpiNumber } from '@/components/common/kpi-number';
 import { syncWorkspace } from '@/lib/server/actions';
 import { openDrift as openDriftEvents } from '@/lib/drift';
 import type { MonitorData, MRepo } from '@/lib/server/monitor';
 import type { SwitchData } from '@/lib/server/switches';
 import type { HookHealthRow, SessionRow } from '@/lib/server/sessions';
-import { StatusBadge } from '@/components/acc/status-badge';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Ago, StatusChip, useAgoText } from '@/components/common/repo-common';
 import { storedChoice } from '@/components/common/switch-parts';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { toolInfo } from '@/components/common/sessions-common';
 
 export interface OverviewData {

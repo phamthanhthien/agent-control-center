@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { OverviewView } from '@/features/overview/components/overview-v4';
-import { CardGridFallback } from '@/components/page-fallback';
+import { CardGridFallback } from '@/components/common/page-fallback';
 import { readMonitor } from '@/lib/server/monitor';
 import { readSwitchData } from '@/lib/server/switches';
 import { readSessions } from '@/lib/server/sessions';

@@ -3,9 +3,9 @@ import { Geist, Geist_Mono } from 'next/font/google';
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { AnimateUIProvider } from '@animate-ui/react/provider';
-import { CommandPalette } from '@/components/command-palette';
-import { SearchTriggerFallback } from '@/components/page-fallback';
-import { Shell } from '@/components/shell';
+import { CommandPalette } from '@/components/layout/command-palette';
+import { SearchTriggerFallback } from '@/components/common/page-fallback';
+import { Shell } from '@/components/layout/shell';
 import { readShellData, searchEntries } from '@/lib/server/dashboard';
 import './globals.css';
 

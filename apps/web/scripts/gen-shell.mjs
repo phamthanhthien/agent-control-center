@@ -1,4 +1,4 @@
-// Regenerates src/components/acc/icon-paths.ts and src/lib/i18n/shell-dict.ts from docs/design/mockups/shell.js (I, T, GL, CONFIRM).
+// Regenerates src/components/common/icon-paths.ts and src/lib/i18n/shell-dict.ts from docs/design/mockups/shell.js (I, T, GL, CONFIRM).
 import { readFileSync, writeFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ function literal(name) {
 
 const out = (p, text) => writeFileSync(`${root}/apps/web/src/${p}`, text);
 out(
-  'components/acc/icon-paths.ts',
+  'components/common/icon-paths.ts',
   `/* Generated from docs/design/mockups/shell.js (I map). Do not edit by hand. */\nexport const ICONS = ${JSON.stringify(literal('I'), null, 2)} as const;\n\nexport type IconName = keyof typeof ICONS;\n`
 );
 out(

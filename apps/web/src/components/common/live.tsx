@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { startTransition, useEffect, useRef, useState } from 'react';
-import { StatusBadge } from '@/components/acc/status-badge';
+import { StatusBadge } from './status-badge';
 import { useLocale } from '@/lib/prefs';
 import type { SessionLive, StreamRow } from '@/lib/server/sessions';
 

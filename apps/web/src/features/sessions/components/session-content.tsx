@@ -6,7 +6,7 @@ import 'react-diff-view/style/index.css';
 import { Button } from '@acc/ui/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
 import { cn } from '@acc/ui/lib/utils';
-import { Icon } from '@/components/acc/icon';
+import { Icon } from '@/components/common/icon';
 import { usePrefs } from '@/lib/prefs';
 import { renderMarkdown } from '@/lib/markdown';
 import type { ContentFile, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';

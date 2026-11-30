@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
-import { Icon } from '@/components/acc/icon';
+import { Icon } from '@/components/common/icon';
 import { layoutGraph } from '@/features/memory/lib/graph-layout';
 
 /*

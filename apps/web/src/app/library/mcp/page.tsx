@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
-import { DetailFallback } from '@/components/page-fallback';
+import { DetailFallback } from '@/components/common/page-fallback';
 import { McpView } from '@/features/library/components/mcp-view';
 import { readMcpData } from '@/lib/server/integrations';
 

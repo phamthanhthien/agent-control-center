@@ -2,14 +2,14 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { FormSelect } from '@/components/acc/form-select';
-import { Segmented } from '@/components/acc/segmented';
+import { FormSelect } from '@/components/common/form-select';
+import { Segmented } from '@/components/common/segmented';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
-import { Icon } from '@/components/acc/icon';
-import { StatusBadge } from '@/components/acc/status-badge';
-import { R, useRedact } from '@/components/acc/redact';
-import { SoonButton } from '@/components/acc/soon-button';
+import { Icon } from '@/components/common/icon';
+import { StatusBadge } from '@/components/common/status-badge';
+import { R, useRedact } from '@/components/common/redact';
+import { SoonButton } from '@/components/common/soon-button';
 import type { ConsoleData } from '@/lib/server/integrations';
 
 const AGENTS = ['Cursor', 'Kiro', 'Claude Code', 'Codex'];

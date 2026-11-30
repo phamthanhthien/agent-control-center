@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Suspense } from 'react';
-import { Icon } from '@/components/acc/icon';
+import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
-import type { SubGroup } from '@/components/acc/nav';
+import type { SubGroup } from './nav';
 import type { V4Key } from '@/lib/i18n/v4';
 
 /** Secondary navigation column of Library and Settings (v4 `subnav`). `counts` is keyed by item slug. */
