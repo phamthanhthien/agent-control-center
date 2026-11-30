@@ -1,6 +1,22 @@
 # Agent Control Center
 
-Agent Control Center (ACC) keeps rules, skills, prompts, and MCP config in `registry/` and renders them into Cursor, Kiro, Claude Code, Codex, and `AGENTS.md`. The default mode is hybrid: critical rules and a bootstrap rule are files, and the agent loads the rest from the local `acc` MCP server.
+ACC is a local CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on.
+
+**What it does**
+
+- **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the local `acc` MCP server (hybrid mode).
+- **No silent drift.** ACC records a hash of every file it writes. Hand edits show up as drift, and `acc sync` restores them only when you ask. Files already tracked by git in the repo are left alone.
+- **Handoff between sessions and tools.** Hooks record what each agent session did. The next session, in the same or another tool, starts with the goal, the decisions and the next step (`resume_context`).
+- **Memory per repo.** Decisions, fixes and conventions are saved as short memories and searched by words and by meaning. Only confirmed memories are injected by default.
+- **Dashboard.** `acc dashboard` shows repos, sessions, drift, memory and settings on `127.0.0.1`.
+
+**Who it is for**
+
+A developer who uses more than one AI coding agent across several repos and wants them to follow the same rules and remember the same things. It is a personal tool: data stays on your machine (`~/.acc`), with no ACC server and no account. It is not a team or multi-machine product.
+
+**What it is not**
+
+It is not an agent and does not replace the agents' own settings. It writes their config files and answers their MCP calls. The only optional LLM step, `acc memory review`, runs through an agent CLI you already use.
 
 ## Requirements
 
