@@ -13,7 +13,7 @@ import {
   type HooksFormat,
   type OutputFile,
 } from '@acc/core';
-import { hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
+import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { claudeHooks, renderClaudeHooks } from '@acc/adapters-claude-code';
 import { codexHooks, renderCodexHooks } from '@acc/adapters-codex';
 import { cursorHooks, renderCursorHooks } from '@acc/adapters-cursor';
@@ -387,9 +387,10 @@ export async function hooksStatus(options: {
   const shim = shimPath(accHome());
   let shimState: 'ok' | 'missing' | 'outdated' = existsSync(shim) ? 'ok' : 'missing';
   if (shimState === 'ok') {
-    const built = new URL('../../hooks-runtime/dist/acc-hook.mjs', import.meta.url);
     try {
-      if (existsSync(built) && readFileSync(built, 'utf8') !== readFileSync(shim, 'utf8')) shimState = 'outdated';
+      // The monorepo build and the published package both keep the built hook next to the hooks-runtime module.
+      const built = builtShimSource();
+      if (readFileSync(built, 'utf8') !== readFileSync(shim, 'utf8')) shimState = 'outdated';
     } catch {
       // Cannot compare: report what we know.
     }

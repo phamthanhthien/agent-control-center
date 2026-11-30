@@ -1,0 +1,42 @@
+{
+  "name": "@phamthanhthien/acc",
+  "version": "0.1.0",
+  "description": "Agent Control Center: one registry of rules, skills and MCP config rendered into Cursor, Kiro, Claude Code and Codex",
+  "type": "module",
+  "bin": {
+    "acc": "./bin/acc.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "pack"
+  ],
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "lint": "eslint .",
+    "prepack": "node scripts/build.mjs",
+    "pack": "npm pack"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "diff": "^9.0.0",
+    "drizzle-orm": "0.45.4",
+    "sqlite-vec": "0.1.9",
+    "yaml": "^2.8.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@acc/cli": "workspace:*",
+    "@acc/config": "workspace:*",
+    "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
+    "eslint": "catalog:"
+  }
+}

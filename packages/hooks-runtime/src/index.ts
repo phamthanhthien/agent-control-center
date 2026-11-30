@@ -1,4 +1,5 @@
-export { hookCommand } from './command.js';
+export { accBinFor, hookCommand } from './command.js';
+export { HOT_MODULES, bundleHook, hotDir } from './bundle.js';
 export { normalizeClaude, normalizeCodex } from './hot/claude.js';
 export { normalizeCursor } from './hot/cursor.js';
 export { normalizeKiro } from './hot/kiro.js';

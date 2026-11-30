@@ -1,15 +1,23 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Source order matters: each module may only use names from the ones before it. */
-const MODULES = ['util', 'redact', 'content', 'cursor', 'claude', 'kiro', 'spool', 'handoff', 'run', 'main'];
+export const HOT_MODULES = ['util', 'redact', 'content', 'cursor', 'claude', 'kiro', 'spool', 'handoff', 'run', 'main'];
 
-function hotDir(): string {
-  // Works from src/ and from dist/: the package ships both, and the hot sources live in src/hot.
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  return path.basename(here) === 'dist' ? path.join(here, '..', 'src', 'hot') : path.join(here, 'hot');
+/**
+ * Where the hot sources are, looked up from the module that holds `bundleHook`:
+ * - `src/hot` next to this file (running from `src/`, or tests),
+ * - `../src/hot` (monorepo `dist/`),
+ * - `../pack/hot` (the published package, where `dist/` is one bundle and `pack/hot` is copied at pack time).
+ */
+export function hotDir(from: string = import.meta.url): string {
+  const here = path.dirname(fileURLToPath(from));
+  const candidates = [path.join(here, 'hot'), path.join(here, '..', 'src', 'hot'), path.join(here, '..', 'pack', 'hot')];
+  const found = candidates.find((dir) => existsSync(path.join(dir, 'main.ts')));
+  if (!found) throw new Error(`acc hook sources not found (looked in ${candidates.join(', ')})`);
+  return found;
 }
 
 interface ImportSpec {
@@ -22,11 +30,10 @@ interface ImportSpec {
  * Concatenate the hot-path modules into one dependency-free ESM file. The sources use only `node:` imports and
  * relative imports, so a regex pass is enough and no bundler dependency is needed.
  */
-export function bundleHook(): string {
-  const dir = hotDir();
+export function bundleHook(dir: string = hotDir()): string {
   const imports = new Map<string, ImportSpec>();
   const bodies: string[] = [];
-  for (const name of MODULES) {
+  for (const name of HOT_MODULES) {
     const source = readFileSync(path.join(dir, `${name}.ts`), 'utf8');
     const stripped = stripTypeScriptTypes(source, { mode: 'strip' });
     const body = stripped
