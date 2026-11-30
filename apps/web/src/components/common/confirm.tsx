@@ -11,7 +11,7 @@ import { CopyButton } from './copy-button';
 import { useT } from '@/lib/i18n/use-i18n';
 import { Icon } from './icon';
 
-/** Prefer `@/components/acc/copy-button`; re-export kept for existing imports. */
+/** Prefer `@/components/common/copy-button`; re-export kept for existing imports. */
 export { CopyButton };
 
 export type ConfirmKey = BaseConfirmKey | 'applySwitches' | 'applySwitch';

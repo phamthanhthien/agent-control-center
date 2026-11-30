@@ -145,7 +145,7 @@ profiles:
 
 ## Layout
 
-`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The spec is [`docs/spec-phase0.md`](docs/spec-phase0.md). The approved design is in `docs/design/`.
+`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules (see `registry/project/agent-control-center/web-conventions.md`). The spec is [`docs/spec-phase0.md`](docs/spec-phase0.md). The approved design is in `docs/design/`.
 
 ## Commits
 
