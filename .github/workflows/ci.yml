@@ -58,3 +58,57 @@ jobs:
 
       - name: Hook hot path benchmark
         run: pnpm --filter @acc/hooks-runtime exec node scripts/bench.mjs 100 --enforce
+
+  # Builds the publishable package, packs it, and installs the tarball like a user would. It never publishes.
+  pack:
+    name: Pack and install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p tarball
+          pnpm --filter @phamthanhthien/acc exec npm pack --pack-destination ../../tarball
+          ls -l tarball
+
+      - name: Tarball contents (no personal files, no native binaries, no sharp)
+        run: pnpm --filter @phamthanhthien/acc check:pack
+
+      - name: Install the tarball and run it (temp ACC_HOME, with the dashboard)
+        shell: bash
+        run: node packages/acc/scripts/pack-install-check.mjs --tarball-dir tarball --dashboard --port 3999
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+
+      - name: Install the tarball from a path with a space
+        if: runner.os == 'macOS'
+        shell: bash
+        run: node packages/acc/scripts/pack-install-check.mjs --tarball-dir tarball --space
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}

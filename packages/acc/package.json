@@ -22,7 +22,10 @@
     "build": "node scripts/build.mjs",
     "lint": "eslint .",
     "prepack": "node scripts/build.mjs --web",
-    "pack": "npm pack"
+    "pack": "npm pack",
+    "check:pack": "node scripts/check-pack.mjs",
+    "check:install": "node scripts/pack-install-check.mjs",
+    "version:bump": "node scripts/bump.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

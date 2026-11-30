@@ -36,6 +36,39 @@ The publishable CLI is `packages/acc` (`@phamthanhthien/acc`): `pnpm build`, the
 
 More commands: `acc db path|migrate|backup|reset`, `acc rule new`, `acc skill new`, `acc agent new`, `acc target list|enable|disable`, `acc speckit status|install`, and `acc release patch|minor|major`. `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|all] [--since 30d] [--dry-run] [--extract]` reads the chat history the agents keep for themselves (read-only, SQLite files are copied first) into ACC sessions marked `imported`, and a second run adds nothing. `acc db reset` asks for confirmation (`--yes` skips the prompt). Drift detection and restore are stored in `drift_events` and shown on Activity and the repo page.
 
+## Install from GitHub Packages
+
+ACC is a personal tool. The owner installs the private package `@phamthanhthien/acc` (scope `@phamthanhthien`) on his own machine. It needs Node.js 22.16 or newer. The package is private: it is not on npmjs.com and needs a GitHub token with `read:packages`.
+
+Put this in `~/.npmrc` (or a project `.npmrc`), with your own token:
+
+```
+@phamthanhthien:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=YOUR_GITHUB_TOKEN
+```
+
+Install it globally, so `acc` is on the PATH and has a stable install folder. `registry/mcp/servers.yaml` starts the MCP server with `acc`; `acc sync` writes that as the node binary plus the absolute path of the installed `bin/acc.js`, and `acc hooks install` copies the hook script from the same install:
+
+```sh
+npm i -g @phamthanhthien/acc
+acc init
+acc sync .
+acc hooks install
+acc dashboard
+```
+
+`npx @phamthanhthien/acc <command>` is fine to try one command. It does not put `acc` on the PATH, and the paths it writes point into the npx cache, which npm can clear or replace, so the MCP server and the hooks stop working. Do not set ACC up with `npx`.
+
+After upgrading the package, run `acc hooks install` again. `acc doctor` warns when the installed hook script is older than the one in the package, when `acc` is not on the PATH or runs from the npx cache, and when the registry in use is not the one packaged with the install (for example an old `accPath` in `~/.acc/machine.yaml`).
+
+To edit the registry from a clone and still use the installed CLI, pass `--registry <clone>` or set `ACC_REGISTRY`.
+
+Maintainer notes:
+
+- `pnpm release:package patch|minor|major` only bumps `packages/acc/package.json`. Commit it and push the tag `acc-v<version>`; the `Publish` workflow checks that the tag matches, builds, checks the tarball, and publishes with `secrets.GITHUB_TOKEN`. Nothing publishes without that tag.
+- `pnpm --filter @phamthanhthien/acc check:pack` lists what `npm pack` would ship and fails on personal files, native binaries or `sharp`. `pnpm --filter @phamthanhthien/acc check:install -- --tarball <file>` installs a tarball into a temp prefix with a temp `ACC_HOME` and runs the CLI.
+- `acc release` is for the rules version (`rules@x.y.z`) and refuses to run on the registry inside an installed package.
+
 ## Use the MCP server in Cursor or Kiro
 
 From the repo you want the agent to work in (this repo is a valid target):

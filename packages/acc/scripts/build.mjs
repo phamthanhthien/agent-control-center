@@ -75,9 +75,12 @@ copyFileSync(shim, path.join(dist, 'acc-hook.mjs'));
 // The registry that ships with the package. It is copied here, not committed a second time.
 mkdirSync(pack, { recursive: true });
 copyFileSync(path.join(repo, 'acc.config.yaml'), path.join(pack, 'acc.config.yaml'));
+// registry/project/<workspace>/ holds rules about the owner's own repos (work repos included). They are machine-specific,
+// so they stay in the clone: use `--registry <clone>` to get them. scripts/check-pack.mjs fails if they ship.
+const projectRules = path.join(repo, 'registry', 'project');
 cpSync(path.join(repo, 'registry'), path.join(pack, 'registry'), {
   recursive: true,
-  filter: (source) => path.basename(source) !== '.DS_Store',
+  filter: (source) => path.basename(source) !== '.DS_Store' && source !== projectRules && !source.startsWith(`${projectRules}${path.sep}`),
 });
 
 // Sources of the hook shim: `bundleHook()` concatenates them at run time, so they ship next to the bundle.
@@ -106,8 +109,10 @@ if (existsSync(path.join(standalone, 'server.js'))) {
   const to = path.join(dashboard, 'apps', 'web');
   mkdirSync(to, { recursive: true });
   // Only the server, its package.json and .next: the traced copies of src/ and the config files are not needed to run it.
-  for (const name of ['server.js', 'package.json', '.next']) cpSync(path.join(standalone, name), path.join(to, name), { recursive: true });
-  cpSync(path.join(web, '.next', 'static'), path.join(to, '.next', 'static'), { recursive: true });
+  // `*.nft.json` (trace lists, about 1.6 MB of file paths) and the empty server `.map` stubs are not read at run time.
+  const runtimeOnly = (source) => !source.endsWith('.nft.json') && !source.endsWith('.map');
+  for (const name of ['server.js', 'package.json', '.next']) cpSync(path.join(standalone, name), path.join(to, name), { recursive: true, filter: runtimeOnly });
+  cpSync(path.join(web, '.next', 'static'), path.join(to, '.next', 'static'), { recursive: true, filter: runtimeOnly });
 } else if (withWeb) {
   process.stderr.write(`${standalone}/server.js is missing after the web build\n`);
   process.exit(1);

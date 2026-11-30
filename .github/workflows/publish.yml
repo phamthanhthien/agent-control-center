@@ -1,0 +1,73 @@
+name: Publish
+
+# Publishes @phamthanhthien/acc to GitHub Packages, only when a tag `acc-v<version>` is pushed.
+# The tag must match packages/acc/package.json. Bump it with `pnpm release:package patch|minor|major`, commit, then tag.
+# The job uses the built-in GITHUB_TOKEN. If the package needs another credential, the owner adds a secret and
+# replaces `secrets.GITHUB_TOKEN` below; no token is stored in the repository.
+on:
+  push:
+    tags:
+      - 'acc-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish @phamthanhthien/acc
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@phamthanhthien'
+
+      - name: Tag matches package version
+        shell: bash
+        run: |
+          version="$(node -p "require('./packages/acc/package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "acc-v$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match packages/acc/package.json version $version (expected acc-v$version)" >&2
+            exit 1
+          fi
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p tarball
+          pnpm --filter @phamthanhthien/acc exec npm pack --pack-destination ../../tarball
+
+      - name: Check the tarball
+        run: pnpm --filter @phamthanhthien/acc check:pack
+
+      - name: Install the tarball and run it
+        shell: bash
+        run: node packages/acc/scripts/pack-install-check.mjs --tarball-dir tarball --dashboard --port 3999
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+
+      - name: Publish the verified tarball
+        shell: bash
+        run: npm publish tarball/*.tgz
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

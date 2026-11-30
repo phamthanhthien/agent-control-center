@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { hooksFileEntryCount, readSpeckitInstall, SPECKIT_NOT_SET_UP } from '@acc/core';
-import { kiroCliAgent } from './engine.js';
+import { accBinPath, kiroCliAgent } from './engine.js';
 import { hooksStatus, listWorkspaces, type WorkspaceRef } from './hooks.js';
 
 const MCP_FILES = ['.cursor/mcp.json', '.kiro/settings/mcp.json', '.mcp.json'];
@@ -17,6 +17,8 @@ export interface DoctorCheckOptions {
   /** Output of `kiro-cli --version`, or null when kiro-cli is not installed. Defaults to running it. */
   kiroVersion?: string | null;
   now?: number;
+  /** Path of the running `bin/acc.js`. Defaults to `accBinPath()`. */
+  accBin?: string;
 }
 
 function executable(file: string): boolean {
@@ -135,7 +137,13 @@ export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<st
   const pathEnv = options.pathEnv ?? process.env.PATH ?? '';
   const version = options.kiroVersion === undefined ? detectKiroCliVersion() : options.kiroVersion;
   const lines = [...mcpChecks(workspaces, pathEnv), ...kiroChecks(workspaces, home, version), ...speckitChecks(workspaces)];
-  if (!onPath('acc', pathEnv)) lines.push('warn acc is not on PATH (configs written by acc sync use absolute paths, so agents still work)');
+  if (!onPath('acc', pathEnv))
+    lines.push('warn acc is not on PATH: install it with npm i -g @phamthanhthien/acc (configs written by acc sync use absolute paths, so agents still work)');
+  const bin = options.accBin ?? accBinPath();
+  if (bin.split(/[\\/]/).includes('_npx'))
+    lines.push(
+      `warn acc runs from the npx cache (${bin}): acc sync and acc hooks install write that path, and npm can clear or replace it. Install with npm i -g @phamthanhthien/acc`
+    );
   lines.push(...(await silenceChecks(workspaces, home, options.now ?? Date.now())));
   return lines;
 }

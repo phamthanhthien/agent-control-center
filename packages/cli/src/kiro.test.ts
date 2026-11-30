@@ -182,6 +182,15 @@ describe('acc doctor checks', () => {
     expect(text).toContain('warn mcp d2c/.kiro/settings/mcp.json command /nope/node is not executable');
     expect(text).toContain('warn kiro-cli hooks are off');
     expect(text).toContain('warn hooks d2c kiro IDE: installed, no event ever arrived');
+    expect(text).toContain('warn acc is not on PATH: install it with npm i -g @phamthanhthien/acc');
+    expect(text).not.toContain('npx cache');
+  });
+
+  it('warns when acc runs from the npx cache', async () => {
+    const env = setup();
+    const accBin = path.join(env.home, '.npm', '_npx', 'abc123', 'node_modules', '@phamthanhthien', 'acc', 'bin', 'acc.js');
+    const lines = await doctorChecks({ workspaces: [env.workspace], home: env.home, pathEnv: '/nonexistent', kiroVersion: null, accBin });
+    expect(lines.some((line) => line.startsWith('warn acc runs from the npx cache') && line.includes(accBin))).toBe(true);
   });
 
   it('passes a working absolute command, a V3 CLI, and warns when the last event is older than 24 h', async () => {

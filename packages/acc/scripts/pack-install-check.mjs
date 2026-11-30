@@ -1,0 +1,213 @@
+// Installs a packed @phamthanhthien/acc into a temp prefix and runs the CLI from there.
+// Everything lives under one temp folder: the npm prefix, ACC_HOME, HOME and a fake git repo. Nothing touches the real home.
+// Usage: node scripts/pack-install-check.mjs [--tarball <file> | --tarball-dir <dir with one .tgz>] [--space] [--dashboard [--port 3999]] [--keep]
+//   --space      put the temp folder under a directory whose name contains a space
+//   --dashboard  also start `acc dashboard` on 127.0.0.1 and request the pages (needs a tarball built with the dashboard)
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import process from 'node:process';
+import { clearTimeout, setTimeout } from 'node:timers';
+
+const { fetch } = globalThis;
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+const win = process.platform === 'win32';
+const pkgDir = path.join(import.meta.dirname, '..');
+
+const base = mkdtempSync(path.join(tmpdir(), flag('--space') ? 'acc pack check ' : 'acc-pack-check-'));
+const work = flag('--space') ? path.join(base, 'with space') : base;
+mkdirSync(work, { recursive: true });
+const prefix = path.join(work, 'prefix');
+const binDir = win ? prefix : path.join(prefix, 'bin');
+const home = path.join(work, 'home');
+const accHome = path.join(work, 'acc-home');
+const repo = path.join(work, 'fake-repo');
+for (const dir of [home, accHome, repo]) mkdirSync(dir, { recursive: true });
+
+const env = {
+  ...process.env,
+  HOME: home,
+  USERPROFILE: home,
+  ACC_HOME: accHome,
+  PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+  NO_COLOR: '1',
+  NPM_CONFIG_UPDATE_NOTIFIER: 'false',
+};
+delete env.ACC_ROOT;
+delete env.ACC_REGISTRY;
+
+const results = [];
+let failed = false;
+function record(name, ok, detail) {
+  results.push({ name, ok });
+  if (!ok) failed = true;
+  process.stdout.write(
+    `${ok ? 'PASS' : 'FAIL'} ${name}${
+      detail
+        ? `\n${detail
+            .trim()
+            .split('\n')
+            .map((line) => `     ${line}`)
+            .join('\n')}`
+        : ''
+    }\n`
+  );
+}
+
+function run(command, args, options = {}) {
+  const out = spawnSync(command, args, {
+    cwd: options.cwd ?? work,
+    env: options.env ?? env,
+    encoding: 'utf8',
+    shell: win,
+    timeout: options.timeout ?? 180_000,
+  });
+  return { status: out.status, stdout: out.stdout ?? '', stderr: out.stderr ?? '' };
+}
+
+function step(name, command, args, expectation = {}) {
+  const out = run(command, args, expectation);
+  const text = `${out.stdout}${out.stderr}`;
+  const okStatus = expectation.status === undefined ? out.status === 0 : out.status === expectation.status;
+  const okText = (expectation.includes ?? []).every((needle) => text.includes(needle));
+  const okAbsent = (expectation.excludes ?? []).every((needle) => !text.includes(needle));
+  record(name, okStatus && okText && okAbsent, `exit ${out.status}\n${text.slice(0, 1500)}`);
+  return out;
+}
+
+// 1. Tarball: the one given, or a fresh `npm pack` (the prepack script builds the dashboard unless --ignore-scripts is passed).
+let tarball = option('--tarball');
+const tarballDir = option('--tarball-dir');
+if (!tarball && tarballDir) {
+  const found = readdirSync(tarballDir).filter((name) => name.endsWith('.tgz'));
+  if (found.length !== 1) {
+    process.stderr.write(`expected one .tgz in ${tarballDir}, found ${found.length}\n`);
+    process.exit(1);
+  }
+  tarball = path.join(tarballDir, found[0]);
+}
+if (!tarball) {
+  const packed = run('npm', ['pack', '--pack-destination', work, '--json'], { cwd: pkgDir });
+  if (packed.status !== 0) {
+    process.stderr.write(packed.stderr);
+    process.exit(1);
+  }
+  tarball = path.join(work, JSON.parse(packed.stdout)[0].filename.replace(/^.*\//, ''));
+}
+tarball = path.resolve(tarball);
+process.stdout.write(`tarball ${tarball} (${statSync(tarball).size} bytes)\nwork dir ${work}\n`);
+
+// 2. Global-style install into a temp prefix, so the real global prefix is never used.
+const install = run('npm', ['install', '--global', '--prefix', prefix, '--no-audit', '--no-fund', tarball], { timeout: 600_000 });
+record('npm install --global --prefix <tmp>', install.status === 0, `exit ${install.status}\n${install.stderr.slice(-1500)}`);
+if (install.status !== 0) process.exit(1);
+
+const acc = (...args) => ['acc', args];
+const installed = path.join(win ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules'), '@phamthanhthien', 'acc');
+record(
+  'installed package has pack/ and dist/',
+  existsSync(path.join(installed, 'pack', 'acc.config.yaml')) && existsSync(path.join(installed, 'dist', 'bin.js'))
+);
+
+// 3. CLI from the install.
+step('acc --help', ...acc('--help'), { includes: ['acc init', 'acc dashboard'] });
+step('acc init', ...acc('init'));
+const machine = readFileSync(path.join(accHome, 'machine.yaml'), 'utf8');
+record('machine.yaml accPath is the packaged pack/', machine.includes('pack') && !machine.includes('agent-control-center'), machine);
+
+// 4. A fake git repo (never a real workspace).
+run('git', ['init', '-q'], { cwd: repo });
+writeFileSync(path.join(repo, 'README.md'), '# fake\n');
+step('acc sync <fake repo>', ...acc('sync', repo));
+record('sync wrote .cursor/mcp.json', existsSync(path.join(repo, '.cursor', 'mcp.json')));
+step('acc hooks install <fake repo>', ...acc('hooks', 'install', path.basename(repo)));
+step('acc hooks status', ...acc('hooks', 'status'));
+const doctor = step('acc doctor', ...acc('doctor'), {
+  excludes: ['fail ', 'warn root', 'warn acc is not on PATH'],
+  includes: ['the registry packaged with this install'],
+});
+record('doctor: hook script matches this CLI', doctor.stdout.includes('ok hook script matches this CLI'), doctor.stdout);
+step('acc sessions', ...acc('sessions'));
+step('acc memory doctor', ...acc('memory', 'doctor'));
+
+// 5. --registry / ACC_REGISTRY point at another folder.
+const custom = path.join(work, 'custom registry');
+cpSync(path.join(installed, 'pack'), custom, { recursive: true });
+step('acc --registry <dir> doctor', ...acc('--registry', custom, 'doctor'), { includes: [`root ${custom} (from ACC_REGISTRY)`] });
+step('ACC_REGISTRY=<dir> acc doctor', 'acc', ['doctor'], { env: { ...env, ACC_REGISTRY: custom }, includes: [`root ${custom} (from ACC_REGISTRY)`] });
+// A machine.yaml accPath left over from a clone: doctor names the source and warns (the resolve order is unchanged).
+const machineFile = path.join(accHome, 'machine.yaml');
+const machineText = readFileSync(machineFile, 'utf8');
+writeFileSync(machineFile, machineText.replace(/^accPath:.*(?:\r?\n[ \t]+.*)*/m, `accPath: ${JSON.stringify(custom)}`));
+step('doctor warns about a stale machine.yaml accPath', ...acc('doctor'), {
+  includes: ['(from machine.yaml accPath), not the registry packaged with this install'],
+});
+writeFileSync(machineFile, machineText);
+
+// 6. `acc mcp serve` answers an initialize request and exits when stdin closes.
+await new Promise((resolve) => {
+  const child = spawn('acc', ['mcp', 'serve'], { cwd: work, env, shell: win, stdio: ['pipe', 'pipe', 'pipe'] });
+  let out = '';
+  let err = '';
+  child.stdout.on('data', (chunk) => (out += chunk));
+  child.stderr.on('data', (chunk) => (err += chunk));
+  const guard = setTimeout(() => {
+    child.kill();
+    record('acc mcp serve answers initialize and exits on stdin close', false, `timeout\n${out}\n${err}`);
+    resolve();
+  }, 60_000);
+  child.on('exit', (code) => {
+    clearTimeout(guard);
+    record(
+      'acc mcp serve answers initialize and exits on stdin close',
+      out.includes('"protocolVersion"') && code === 0,
+      `exit ${code}\n${out.slice(0, 400)}\n${err.slice(0, 400)}`
+    );
+    resolve();
+  });
+  child.stdin.write(
+    `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'pack-check', version: '0' } } })}\n`
+  );
+  setTimeout(() => child.stdin.end(), 3000);
+});
+
+// 7. The dashboard, from the packaged copy.
+if (flag('--dashboard')) {
+  const port = Number(option('--port') ?? 3999);
+  const child = spawn('acc', ['dashboard', '--no-open', '--port', String(port)], { cwd: work, env, shell: win, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = '';
+  child.stdout.on('data', (chunk) => (log += chunk));
+  child.stderr.on('data', (chunk) => (log += chunk));
+  const deadline = Date.now() + 90_000;
+  let ready = false;
+  while (Date.now() < deadline && !ready) {
+    ready = await fetch(`http://127.0.0.1:${port}/`).then(
+      (res) => res.status === 200,
+      () => false
+    );
+    if (!ready) await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  record('acc dashboard answers on 127.0.0.1', ready, log);
+  if (ready) {
+    for (const route of ['/memory', '/sessions', '/settings/health']) {
+      const res = await fetch(`http://127.0.0.1:${port}${route}`);
+      record(`dashboard ${route} is 200`, res.status === 200);
+    }
+    const memory = await (await fetch(`http://127.0.0.1:${port}/settings/memory`)).text();
+    // Loaded: the sqlite-vec row shows the extension version (`v0.1.9`); otherwise it shows the load error or a dash.
+    const vec = /sqlite-vec<\/dt><dd[^>]*>([^<]*)<\/dd>/.exec(memory)?.[1] ?? '(row not found)';
+    record('dashboard Settings > Memory: sqlite-vec is loaded', /^v?\d+\.\d+/.test(vec.trim()), `sqlite-vec row: ${vec}`);
+  }
+  // Stop only the process this script started.
+  if (win) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
+  else child.kill('SIGTERM');
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+}
+
+if (!flag('--keep')) rmSync(base, { recursive: true, force: true });
+process.stdout.write(`\n${results.filter((r) => r.ok).length}/${results.length} checks passed\n`);
+process.exit(failed ? 1 : 0);

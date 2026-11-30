@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,9 @@ import {
   parseRule,
   resolveArtifactState,
   ruleSubject,
+  describeAccRoot,
   resolveAccRoot,
+  runsFromInstalledPackage,
   rulesForMode,
   skillsForMode,
   updateExcludeBlock,
@@ -566,13 +568,50 @@ export async function restoreRepo(repoInput: string): Promise<SyncResult> {
   return syncRepo(repoInput, { dryRun: false });
 }
 
-export function doctor(start: string): string[] {
+const ROOT_SOURCE_LABEL = {
+  env: 'environment',
+  'machine.yaml': 'machine.yaml accPath',
+  packaged: 'packaged pack/',
+  cwd: 'current directory',
+  clone: 'clone',
+} as const;
+
+function sameDir(a: string, b: string): boolean {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return path.resolve(a) === path.resolve(b);
+  }
+}
+
+function rootOptions(options: { packagedFrom?: string; env?: NodeJS.ProcessEnv }): { packagedFrom?: string; env?: NodeJS.ProcessEnv } {
+  return { ...(options.packagedFrom ? { packagedFrom: options.packagedFrom } : {}), ...(options.env ? { env: options.env } : {}) };
+}
+
+/** Which registry is in use and where it came from; warns when an installed package reads a registry that is not its own. */
+export function doctorRoot(start: string, options: { packagedFrom?: string; env?: NodeJS.ProcessEnv } = {}): string[] {
+  const found = describeAccRoot(start, rootOptions(options));
+  const label = found.source === 'env' ? `${found.envName ?? 'environment'}` : ROOT_SOURCE_LABEL[found.source];
+  const line = `root ${found.root} (from ${label})`;
+  if (found.source === 'packaged' || found.source === 'env' || !runsFromInstalledPackage(options.packagedFrom)) return [`ok ${line}`];
+  const own = packagedAccRoot(options.packagedFrom);
+  // `acc init` from the package records its own pack/ as accPath; that is the packaged registry, maybe behind a symlink.
+  if (own && sameDir(own, found.root)) return [`ok ${line}, the registry packaged with this install`];
+  const hint =
+    found.source === 'machine.yaml'
+      ? 'accPath in machine.yaml points at it; to use the packaged registry remove accPath from machine.yaml or set it to the packaged pack/ folder'
+      : 'run acc from outside that folder, or pass --registry';
+  return [`warn ${line}, not the registry packaged with this install${own ? ` (${own})` : ''}: ${hint}`];
+}
+
+export function doctor(start: string, options: { packagedFrom?: string; env?: NodeJS.ProcessEnv } = {}): string[] {
   const lines: string[] = [];
   const major = Number(process.versions.node.split('.')[0]);
   const minor = Number(process.versions.node.split('.')[1]);
   lines.push(major > 22 || (major === 22 && minor >= 16) ? `ok node ${process.versions.node}` : `fail node ${process.versions.node} needs >=22.16`);
   try {
-    const root = resolveAccRoot(start);
+    lines.push(...doctorRoot(start, options));
+    const root = describeAccRoot(start, rootOptions(options)).root;
     const config = loadConfig(path.join(root, 'acc.config.yaml'));
     const registry = loadRegistry(root);
     lines.push(`ok config rules@${config.rulesVersion}`);

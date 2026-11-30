@@ -16,6 +16,7 @@
     "format:check": "prettier --check --ignore-unknown .",
     "lint": "turbo run lint",
     "prepare": "husky",
+    "release:package": "pnpm --filter @phamthanhthien/acc version:bump",
     "test": "vitest run",
     "typecheck": "turbo run typecheck"
   },

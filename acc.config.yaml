@@ -1,5 +1,5 @@
-# Example configuration for Agent Control Center.
-# Scaffold only: the CLI does not load this file yet.
+# Configuration for Agent Control Center. The CLI, the MCP server and the dashboard load it from the ACC root
+# (see resolveAccRoot: --registry / ACC_REGISTRY / ACC_ROOT, machine.yaml accPath, the packaged pack/, the clone).
 # Paths use registry/ (spec §4.1). Defaults from spec §10.1 plus the
 # temporary decisions in spec §17 are included.
 

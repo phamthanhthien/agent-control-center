@@ -2,12 +2,16 @@ export {
   ACC_REGISTRY_ENV,
   ACC_ROOT_ENV,
   PACKAGED_ROOT_DIR,
+  describeAccRoot,
   findAccRoot,
   hasAccConfig,
   machineAccPath,
   packagedAccRoot,
   resolveAccRoot,
+  runsFromInstalledPackage,
+  type AccRootSource,
   type ResolveRootOptions,
+  type ResolvedAccRoot,
 } from './root.js';
 export { lintRegistry, type LintIssue, type LintOptions } from './lint.js';
 export {

@@ -81,32 +81,53 @@ function monorepoRoot(from: string): string | null {
   }
 }
 
+/** Where `resolveAccRoot` found the root. */
+export type AccRootSource = 'env' | 'machine.yaml' | 'packaged' | 'cwd' | 'clone';
+
+export interface ResolvedAccRoot {
+  root: string;
+  source: AccRootSource;
+  /** The variable that supplied the root when `source` is `env`. */
+  envName?: string;
+}
+
+/** True when the `pack/` copy this module would use sits inside a `node_modules` folder, so ACC runs from an installed package. */
+export function runsFromInstalledPackage(from?: string): boolean {
+  const packaged = packagedAccRoot(from);
+  return packaged !== null && packaged.split(path.sep).includes('node_modules');
+}
+
 /**
- * The one lookup for the ACC root (the folder with `acc.config.yaml` and `registry/`). Order:
+ * The one lookup for the ACC root (the folder with `acc.config.yaml` and `registry/`), with the source it came from. Order:
  * 1. `ACC_REGISTRY` (the `--registry` flag), then `ACC_ROOT`, when set. It must hold `acc.config.yaml`, otherwise this throws.
  * 2. `accPath` in `<ACC_HOME>/machine.yaml`, while that folder still holds `acc.config.yaml`.
  * 3. The packaged copy (`pack/`, see `packagedAccRoot`).
  * 4. Walk up from `start` (default: the current directory).
  * 5. The clone this module was loaded from, when it is a monorepo checkout.
  */
-export function resolveAccRoot(start: string = process.cwd(), options: ResolveRootOptions = {}): string {
+export function describeAccRoot(start: string = process.cwd(), options: ResolveRootOptions = {}): ResolvedAccRoot {
   const env = options.env ?? process.env;
   for (const name of [ACC_REGISTRY_ENV, ACC_ROOT_ENV]) {
     const explicit = env[name];
     if (!explicit) continue;
     const dir = path.resolve(explicit);
     if (!hasAccConfig(dir)) throw new Error(`${name}=${explicit} has no acc.config.yaml`);
-    return dir;
+    return { root: dir, source: 'env', envName: name };
   }
   const known = machineAccPath(env);
-  if (known && hasAccConfig(known)) return known;
+  if (known && hasAccConfig(known)) return { root: known, source: 'machine.yaml' };
   const packaged = packagedAccRoot(options.packagedFrom);
-  if (packaged) return packaged;
+  if (packaged) return { root: packaged, source: 'packaged' };
   try {
-    return findAccRoot(start);
+    return { root: findAccRoot(start), source: 'cwd' };
   } catch (error) {
     const clone = monorepoRoot(options.packagedFrom ?? import.meta.url);
-    if (clone) return clone;
+    if (clone) return { root: clone, source: 'clone' };
     throw error;
   }
+}
+
+/** The root only; see `describeAccRoot` for the lookup order. */
+export function resolveAccRoot(start: string = process.cwd(), options: ResolveRootOptions = {}): string {
+  return describeAccRoot(start, options).root;
 }
