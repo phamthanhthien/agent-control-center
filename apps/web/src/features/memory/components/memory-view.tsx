@@ -13,9 +13,9 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { FormSelect } from '@/components/acc/form-select';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
-import { addMemoryAction, memoryBulkAction, purgeMemoryAction, type BulkOp } from '@/lib/memory-actions';
-import type { GraphTabData, MemoryListData } from '@/lib/memory';
-import { MEMORY_TABS, type MemoryTab } from '@/lib/memory-shared';
+import { addMemoryAction, memoryBulkAction, purgeMemoryAction, type BulkOp } from '@/features/memory/server/actions';
+import type { GraphTabData, MemoryListData } from '@/features/memory/server/memory';
+import { MEMORY_TABS, type MemoryTab } from '@/features/memory/lib/memory-shared';
 import { useLocale } from '@/lib/prefs';
 import { Ago } from '@/components/common/repo-common';
 import { ExportPanel, ImportPanel } from './memory-import';
@@ -26,8 +26,6 @@ import {
   MEMORY_TYPES,
   MemoryActions,
   MemoryFields,
-  MemoryLink,
-  MemoryText,
   RunnerMessage,
   ScopeCell,
   StateChips,
@@ -37,8 +35,9 @@ import {
   type MKey,
   type MemoryType,
 } from './memory-parts';
+import { MemoryLink, MemoryText } from '@/components/common/memory-text';
 import type { RecallLogRow } from '@acc/db';
-import { UsageCell, UsedByAgents } from '@/components/acc/memory-usage';
+import { UsageCell, UsedByAgents } from './memory-usage';
 
 type Pair = { en: string; vi: string };
 

@@ -11,24 +11,13 @@ import { BackLink } from '@/components/acc/back-link';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { RecallList } from '@/components/acc/recall-list';
-import { UsageSummary } from '@/components/acc/memory-usage';
+import { UsageSummary } from './memory-usage';
 import { Ago, Stamp } from '@/components/common/repo-common';
-import { editMemoryAction, mergeMemoryAction, restoreVersionAction } from '@/lib/memory-actions';
-import type { MemoryDetailData, VersionView } from '@/lib/memory';
+import { editMemoryAction, mergeMemoryAction, restoreVersionAction } from '@/features/memory/server/actions';
+import type { MemoryDetailData, VersionView } from '@/features/memory/server/memory';
 import { useLocale } from '@/lib/prefs';
-import {
-  MemoryActions,
-  MemoryFields,
-  MemoryLink,
-  MemoryText,
-  RunnerMessage,
-  ScopeCell,
-  StateChips,
-  TypeTag,
-  useMT,
-  useRunner,
-  type MKey,
-} from './memory-parts';
+import { MemoryActions, MemoryFields, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner, type MKey } from './memory-parts';
+import { MemoryLink, MemoryText } from '@/components/common/memory-text';
 
 type Pair = { en: string; vi: string };
 

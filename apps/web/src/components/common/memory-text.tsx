@@ -1,0 +1,28 @@
+'use client';
+
+import Link from 'next/link';
+import { useLocale, usePrefs } from '@/lib/prefs';
+
+/* Used by the Memory pages and by the recall list on the session page, so it lives outside features/memory. */
+
+const HIDDEN = { en: 'Hidden while Redact names is on', vi: 'Đã ẩn khi bật Che tên' };
+
+/** Memory text. Hidden while Redact names is on, because a memory can quote prompts, paths and names. */
+export function MemoryText({ children }: { children: React.ReactNode }) {
+  const [{ redact }] = usePrefs();
+  const lang = useLocale();
+  if (!redact) return <>{children}</>;
+  return (
+    <span className="text-muted-foreground" title={HIDDEN[lang] ?? HIDDEN.en}>
+      •••
+    </span>
+  );
+}
+
+export function MemoryLink({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <Link className="hover:underline" href={`/memory/${encodeURIComponent(id)}`}>
+      {children}
+    </Link>
+  );
+}

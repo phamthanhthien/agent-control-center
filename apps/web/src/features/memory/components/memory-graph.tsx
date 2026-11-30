@@ -9,13 +9,14 @@ import { Switch } from '@acc/ui/components/switch';
 import { Tag } from '@acc/ui/components/tag';
 import { FormSelect } from '@/components/acc/form-select';
 import type { GraphMap } from '@acc/db';
-import { GraphLegend, GraphView, type GraphKindStyle, type GraphLinkStyle, type GraphViewNode } from '@/components/acc/graph-view';
+import { GraphLegend, GraphView, type GraphKindStyle, type GraphLinkStyle, type GraphViewNode } from './graph-view';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
-import { buildModel, memoriesUnder, visibleGraph, type DrillNode } from '@/lib/graph-drill';
-import { scanGraphAction } from '@/lib/memory-actions';
+import { buildModel, memoriesUnder, visibleGraph, type DrillNode } from '@/features/memory/lib/graph-drill';
+import { scanGraphAction } from '@/features/memory/server/actions';
 import { useLocale, usePrefs } from '@/lib/prefs';
-import { MemoryText, RunnerMessage, TypeTag, useRunner } from './memory-parts';
+import { RunnerMessage, TypeTag, useRunner } from './memory-parts';
+import { MemoryText } from '@/components/common/memory-text';
 
 /*
  * The Graph tab of /memory and the graph on a repo's Memory tab (docs/spec-memory.md §8.1). It opens on repos and the libraries

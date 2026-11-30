@@ -7,7 +7,7 @@ import type { UnassignedFolder } from '@acc/db';
 import { Icon } from '@/components/acc/icon';
 import { Ago } from '@/components/common/repo-common';
 import { useRedact } from '@/components/acc/redact';
-import { registerUnassignedAction } from '@/lib/memory-actions';
+import { registerUnassignedAction } from '@/features/memory/server/actions';
 import { useLocale } from '@/lib/prefs';
 import { RunnerMessage, useRunner } from './memory-parts';
 

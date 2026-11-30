@@ -57,7 +57,8 @@ import {
   type UnassignedFolder,
 } from '@acc/db';
 
-import { MEMORY_TABS, type MemoryTab } from '@/lib/memory-shared';
+import { MEMORY_TABS, type MemoryTab } from '@/features/memory/lib/memory-shared';
+import type { SessionRecalls } from '@/components/acc/recall-list';
 
 /* Read helpers for the Memory pages and the repo Memory tab (docs/spec-memory.md §8.1). Server only. PRIVACY: nothing leaves the machine. */
 
@@ -519,11 +520,6 @@ export function readMemorySettings(): MemorySettingsData {
 }
 
 /* ------------------------------------------------------------------ Memory loaded into a session */
-
-export interface SessionRecalls {
-  nowMs: number;
-  rows: RecallLogRow[];
-}
 
 /** Memories handed to one session (hook at session start, first prompt, `memory_search`, `resume_context`), newest first. */
 export function readSessionRecalls(sessionId: string): SessionRecalls {

@@ -6,10 +6,11 @@ import { Tag } from '@acc/ui/components/tag';
 import type { PromotionSuggestion } from '@acc/db';
 import { Icon } from '@/components/acc/icon';
 import { Ago } from '@/components/common/repo-common';
-import { dismissPromotionAction, promoteMemoryAction } from '@/lib/memory-actions';
-import type { PromotedView } from '@/lib/memory';
+import { dismissPromotionAction, promoteMemoryAction } from '@/features/memory/server/actions';
+import type { PromotedView } from '@/features/memory/server/memory';
 import { useLocale } from '@/lib/prefs';
-import { MemoryText, ScopeCell, TypeTag, type Runner } from './memory-parts';
+import { ScopeCell, TypeTag, type Runner } from './memory-parts';
+import { MemoryText } from '@/components/common/memory-text';
 
 /* To review > Promote (docs/spec-memory.md §8.6): memories seen in 3 or more sessions that read like a rule or a skill. Accepting writes a
  * switched-off draft in the registry and links it to the memory; nothing is turned on. */

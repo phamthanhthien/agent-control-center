@@ -4,7 +4,7 @@ import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
 import { SessionDetailView } from '@/components/pages/monitor/session-detail';
 import { readSessionHandoff } from '@/lib/server/handoff';
-import { readSessionRecalls } from '@/lib/memory';
+import { readSessionRecalls } from '@/features/memory/server/memory';
 import { readSessionDetail } from '@/lib/server/sessions';
 
 export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {

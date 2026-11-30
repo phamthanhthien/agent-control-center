@@ -10,9 +10,10 @@ import { Textarea } from '@acc/ui/components/textarea';
 import { FormSelect } from '@/components/acc/form-select';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
-import { commitImportAction, previewImportAction, type ImportPreview } from '@/lib/memory-actions';
+import { commitImportAction, previewImportAction, type ImportPreview } from '@/features/memory/server/actions';
 import { useLocale } from '@/lib/prefs';
-import { MEMORY_TYPES, MemoryText, RunnerMessage, useRunner, type MemoryType } from './memory-parts';
+import { MEMORY_TYPES, RunnerMessage, useRunner, type MemoryType } from './memory-parts';
+import { MemoryText } from '@/components/common/memory-text';
 
 /* Import and export (docs/spec-memory.md §8.3, §8.4). Import always shows a preview first; nothing is written until Import. */
 

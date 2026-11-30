@@ -9,12 +9,13 @@ import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
 import { Ago } from '@/components/common/repo-common';
-import { scanGraphAction, setMemorySwitchAction, setProfileAction } from '@/lib/memory-actions';
-import type { RepoMemoryData } from '@/lib/memory';
+import { scanGraphAction, setMemorySwitchAction, setProfileAction } from '@/features/memory/server/actions';
+import type { RepoMemoryData } from '@/features/memory/server/memory';
 import { useLocale } from '@/lib/prefs';
 import { GraphPanel } from './memory-graph';
 import { RecallTable } from './memory-view';
-import { MemoryActions, MemoryLink, MemoryText, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner } from './memory-parts';
+import { MemoryActions, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner } from './memory-parts';
+import { MemoryLink, MemoryText } from '@/components/common/memory-text';
 
 /* Repo page > Memory tab (docs/spec-memory.md §8.1): what an agent working in this repo sees. Quick view and quick edit, not a separate store. */
 

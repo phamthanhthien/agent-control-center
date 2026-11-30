@@ -1,8 +1,8 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
-import { MemorySettingsView } from '@/components/pages/memory/memory-settings';
-import { readMemorySettings } from '@/lib/memory';
+import { MemorySettingsView } from '@/features/memory/components/memory-settings';
+import { readMemorySettings } from '@/features/memory/server/memory';
 
 export default function SettingsMemoryPage() {
   return (

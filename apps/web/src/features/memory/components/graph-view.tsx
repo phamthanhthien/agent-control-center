@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/acc/icon';
-import { layoutGraph } from '@/lib/graph-layout';
+import { layoutGraph } from '@/features/memory/lib/graph-layout';
 
 /*
  * A small node-link picture, drawn as SVG. It knows nothing about memory: give it nodes (with a kind), links (with a kind) and the

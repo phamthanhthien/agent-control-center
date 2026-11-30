@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
@@ -11,8 +10,8 @@ import { Icon, type IconName } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
 import type { ActionResult } from '@/lib/server/actions';
-import { memoryBulkAction, type BulkOp } from '@/lib/memory-actions';
-import { useLocale, usePrefs } from '@/lib/prefs';
+import { memoryBulkAction, type BulkOp } from '@/features/memory/server/actions';
+import { useLocale } from '@/lib/prefs';
 import type { MemoryRow } from '@acc/db';
 
 /** Shared memory type list (Add/Edit/Import). */
@@ -59,7 +58,6 @@ export const MT = {
   deleteNow: { en: 'Delete for good', vi: 'Xoá vĩnh viễn' },
   keep: { en: 'Keep it', vi: 'Giữ lại' },
   stillTrue: { en: 'Still true', vi: 'Vẫn đúng' },
-  hidden: { en: 'Hidden while Redact names is on', vi: 'Đã ẩn khi bật Che tên' },
   confirmForget: {
     en: 'Forget this memory? It leaves search and inject now and is purged in 30 days. You can restore it until then.',
     vi: 'Quên mục này? Nó rời khỏi tìm kiếm và nạp ngay, và bị xoá sau 30 ngày. Khôi phục được trong thời gian đó.',
@@ -81,18 +79,6 @@ export type MKey = keyof typeof MT;
 export function useMT() {
   const lang = useLocale();
   return (k: MKey) => MT[k][lang] ?? MT[k].en;
-}
-
-/** Memory text. Hidden while Redact names is on, because a memory can quote prompts, paths and names. */
-export function MemoryText({ children }: { children: React.ReactNode }) {
-  const [{ redact }] = usePrefs();
-  const m = useMT();
-  if (!redact) return <>{children}</>;
-  return (
-    <span className="text-muted-foreground" title={m('hidden')}>
-      •••
-    </span>
-  );
 }
 
 export function TypeTag({ type }: { type: MemoryRow['type'] }) {
@@ -253,14 +239,6 @@ export function MemoryActions({ memory, runner, compact = false }: { memory: Mem
         </Button>
       ))}
     </span>
-  );
-}
-
-export function MemoryLink({ id, children }: { id: string; children: React.ReactNode }) {
-  return (
-    <Link className="hover:underline" href={`/memory/${encodeURIComponent(id)}`}>
-      {children}
-    </Link>
   );
 }
 

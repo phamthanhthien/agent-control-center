@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { Badge } from '@acc/ui/components/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@acc/ui/components/card';
 import { Ago } from '@/components/common/repo-common';
-import { MemoryLink, MemoryText } from '@/components/pages/memory/memory-parts';
+import { MemoryLink, MemoryText } from '@/components/common/memory-text';
 import { useLocale } from '@/lib/prefs';
+import type { RecallLogRow } from '@acc/db';
 
 /*
  * A list of memory recalls (docs/spec-memory.md §6.4): when a memory was handed to a session, by which path, at which rank.
@@ -40,6 +41,12 @@ export interface RecallItem {
   memoryId?: string;
   text?: string;
   type?: string;
+}
+
+/** What the session page reads for its "Memory loaded" list (see readSessionRecalls in features/memory/server/memory.ts). */
+export interface SessionRecalls {
+  nowMs: number;
+  rows: RecallLogRow[];
 }
 
 export function RecallList({

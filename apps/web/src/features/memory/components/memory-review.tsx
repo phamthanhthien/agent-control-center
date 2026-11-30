@@ -6,12 +6,13 @@ import { Tag } from '@acc/ui/components/tag';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { Ago } from '@/components/common/repo-common';
-import { memoryBulkAction, resolveConflictAction } from '@/lib/memory-actions';
+import { memoryBulkAction, resolveConflictAction } from '@/features/memory/server/actions';
 import { useLocale } from '@/lib/prefs';
 import type { ConflictView, MemoryRow, PromotionSuggestion } from '@acc/db';
-import type { PromotedView } from '@/lib/memory';
+import type { PromotedView } from '@/features/memory/server/memory';
 import { PromotedSection, PromotionSection } from './memory-promote';
-import { MemoryText, RunnerMessage, ScopeCell, TypeTag, useRunner, type Runner } from './memory-parts';
+import { RunnerMessage, ScopeCell, TypeTag, useRunner, type Runner } from './memory-parts';
+import { MemoryText } from '@/components/common/memory-text';
 
 /* To review (docs/spec-memory.md §4.4, §5.3): pairs of memories side by side, pairs ACC could not compare without an LLM, and memories that may be out of date. */
 

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FormSelect } from '@/components/acc/form-select';
 import { Button } from '@acc/ui/components/button';
 import { Label } from '@acc/ui/components/label';
@@ -19,8 +19,6 @@ import { openDrift as openDriftEvents } from '@/lib/drift';
 import type { MonitorData, MRepo } from '@/lib/server/monitor';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/server/switches';
 import type { HandoffCard } from '@/lib/server/handoff';
-import type { RepoMemoryData } from '@/lib/memory';
-import { RepoMemoryTab } from '@/components/pages/memory/repo-memory';
 import type { HookHealthRow, SessionRow, WorkflowFeature } from '@/lib/server/sessions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { HandoffCardView } from '@/components/common/handoff-card';
@@ -41,8 +39,8 @@ export interface RepoPageData {
   health: HookHealthRow[];
   features: WorkflowFeature[];
   handoff: HandoffCard;
-  /** Loaded only for the Memory tab. */
-  memory: RepoMemoryData | null;
+  /** Loaded only for the Memory tab. A feature never imports another, so the page builds the tab (features/memory) and passes it in. */
+  memory: { total: number; tab: ReactNode } | null;
 }
 
 export function RepoPage({ data }: { data: RepoPageData }) {
@@ -50,7 +48,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
   const router = useRouter();
   const { monitor, repo, tab } = data;
   const open = openDriftEvents(monitor, repo.id);
-  const counts: Partial<Record<RepoTab, number>> = { drift: open.length, sessions: data.sessions.length, memory: data.memory?.counts.all };
+  const counts: Partial<Record<RepoTab, number>> = { drift: open.length, sessions: data.sessions.length, memory: data.memory?.total };
   const sync = `acc sync ${repo.id}`;
   return (
     <div data-page="repo" className="mx-auto max-w-6xl pb-28">
@@ -126,7 +124,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
         {tab === 'tools' ? <ToolsTab data={data} /> : null}
         {tab === 'drift' ? <DriftTab data={data} /> : null}
         {tab === 'sessions' ? <SessionsTab data={data} /> : null}
-        {tab === 'memory' && data.memory ? <RepoMemoryTab data={data.memory} /> : null}
+        {tab === 'memory' && data.memory ? data.memory.tab : null}
         {tab === 'speckit' ? <SpeckitTab data={data} /> : null}
       </section>
     </div>

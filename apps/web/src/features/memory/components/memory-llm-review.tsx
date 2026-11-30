@@ -11,10 +11,11 @@ import { Icon, type IconName } from '@/components/acc/icon';
 import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
 import { UsageMeter } from '@acc/ui/components/usage-meter';
 import { Ago } from '@/components/common/repo-common';
-import { applyReviewAction, memoryBulkAction, reviewStepAction } from '@/lib/memory-actions';
-import type { MemoryListData, ReviewView } from '@/lib/memory';
+import { applyReviewAction, memoryBulkAction, reviewStepAction } from '@/features/memory/server/actions';
+import type { MemoryListData, ReviewView } from '@/features/memory/server/memory';
 import { useLocale } from '@/lib/prefs';
-import { MemoryActions, MemoryLink, MemoryText, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner } from './memory-parts';
+import { MemoryActions, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner } from './memory-parts';
+import { MemoryLink, MemoryText } from '@/components/common/memory-text';
 
 /*
  * LLM review of the waiting memories. "LLM review" asks the CLI of a tool to tag each pending memory (keep, merge, rewrite,
