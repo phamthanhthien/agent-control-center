@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { ListFallback } from '@/components/page-fallback';
-import { SearchView } from '@/components/pages/system/search-view';
+import { SearchView } from '@/features/search/components/search-view';
 import { readSearchData } from '@/lib/server/system';
 
 export default function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
