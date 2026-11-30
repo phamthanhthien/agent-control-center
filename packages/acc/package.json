@@ -9,7 +9,8 @@
   "files": [
     "bin",
     "dist",
-    "pack"
+    "pack",
+    "dashboard"
   ],
   "engines": {
     "node": ">=22.16.0"
@@ -20,7 +21,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "lint": "eslint .",
-    "prepack": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs --web",
     "pack": "npm pack"
   },
   "dependencies": {
@@ -28,6 +29,9 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "diff": "^9.0.0",
     "drizzle-orm": "0.45.4",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "sqlite-vec": "0.1.9",
     "yaml": "^2.8.2",
     "zod": "^3.25.76"

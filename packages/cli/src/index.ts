@@ -26,6 +26,7 @@ import {
   loadSwitchCatalog,
   readAllSwitches,
 } from './switches.js';
+import { dashboardCommand } from './dashboard.js';
 import { syncUser } from './userInstall.js';
 import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './engine.js';
 import { doctorChecks } from './doctorChecks.js';
@@ -107,6 +108,7 @@ Usage:
   acc restore [repo]
   acc doctor
   acc lint
+  acc dashboard [--port 3456] [--no-open]
   acc mcp serve [--workspace <id>]
   acc mcp list
   acc db path|migrate|backup [--with-content]|reset [--yes]
@@ -540,6 +542,10 @@ export async function run(args: string[]): Promise<void> {
     for (const issue of issues) process.stdout.write(`${issue.severity === 'warn' ? 'warn ' : ''}${issue.file}: ${issue.message}\n`);
     if (errors.length === 0) process.stdout.write('ok registry\n');
     else process.exitCode = 1;
+    return;
+  }
+  if (command === 'dashboard') {
+    await dashboardCommand(rest);
     return;
   }
   if (command === 'mcp') {

@@ -15,4 +15,12 @@ To use another registry, pass `--registry <dir>` or set `ACC_REGISTRY` (or `ACC_
 
 The `multilingual-e5-small` embedding model is downloaded into `<ACC_HOME>/models` on first use and is not part of the package.
 
-Build from the repository: `pnpm build`, then `pnpm --filter @phamthanhthien/acc pack` (the `prepack` script rebuilds `dist/` and `pack/`).
+## Dashboard
+
+```sh
+npx @phamthanhthien/acc dashboard [--port 3456] [--no-open]
+```
+
+Runs the web dashboard from the package (`dashboard/`, a Next.js standalone server) and opens the browser. It listens on `127.0.0.1` only. The default port is 3456; if it is taken the command stops with an error instead of picking another. `next`, `react` and `react-dom` are dependencies of this package, and the server finds them and `sqlite-vec` in the install's `node_modules`. The registry comes from the same lookup as the other commands (`--registry`, `ACC_REGISTRY`, `ACC_ROOT`, `accPath`, `pack/`).
+
+Build from the repository: `pnpm build`, then `pnpm --filter @phamthanhthien/acc pack` (the `prepack` script rebuilds `dist/` and `pack/`, and builds `apps/web` with `NEXT_PRIVATE_STANDALONE=1` for `dashboard/`; that replaces `apps/web/.next`, so stop `next dev` first).

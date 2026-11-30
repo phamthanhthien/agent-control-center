@@ -1,6 +1,7 @@
 // Builds the publishable package: one bundled ESM CLI in dist/ and the registry copy in pack/.
 // Run by `pnpm build` (turbo) and by `prepack`. Third-party packages stay external; they are the package dependencies.
 import { build } from 'esbuild';
+import { spawnSync } from 'node:child_process';
 import { builtinModules } from 'node:module';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,12 +13,17 @@ const repo = path.join(pkgDir, '..', '..');
 const pkg = JSON.parse(readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
 const dist = path.join(pkgDir, 'dist');
 const pack = path.join(pkgDir, 'pack');
+const dashboard = path.join(pkgDir, 'dashboard');
+const web = path.join(repo, 'apps', 'web');
+// `--web` (used by prepack) builds the dashboard first and fails when it is missing; a plain build copies it when present.
+const withWeb = process.argv.includes('--web');
 
 /** Native or large packages the bundle must keep external (see docs/plan-packaging.md). */
 const external = [...Object.keys(pkg.dependencies), 'sqlite-vec-*'];
 
 rmSync(dist, { recursive: true, force: true });
 rmSync(pack, { recursive: true, force: true });
+rmSync(dashboard, { recursive: true, force: true });
 
 const common = {
   bundle: true,
@@ -80,6 +86,33 @@ const hotTo = path.join(pack, 'hot');
 mkdirSync(hotTo, { recursive: true });
 for (const name of readdirSync(hotFrom)) {
   if (name.endsWith('.ts') && !name.endsWith('.test.ts')) copyFileSync(path.join(hotFrom, name), path.join(hotTo, name));
+}
+
+// The dashboard: the Next standalone server of apps/web. NEXT_PRIVATE_STANDALONE is what `output: 'standalone'` sets, so
+// apps/web/next.config.ts stays as it is and a running `next dev` keeps its config. This build replaces apps/web/.next.
+if (withWeb) {
+  const built = spawnSync('pnpm', ['exec', 'next', 'build'], {
+    cwd: web,
+    stdio: 'inherit',
+    env: { ...process.env, NEXT_PRIVATE_STANDALONE: '1' },
+    shell: process.platform === 'win32',
+  });
+  if (built.status !== 0) process.exit(built.status ?? 1);
+}
+const standalone = path.join(web, '.next', 'standalone', 'apps', 'web');
+if (existsSync(path.join(standalone, 'server.js'))) {
+  // node_modules is not copied: npm never packs nested node_modules and the pnpm links would break. `next`, `react` and
+  // `react-dom` are dependencies of this package, so server.js finds them (and sqlite-vec) by walking up from dashboard/.
+  const to = path.join(dashboard, 'apps', 'web');
+  mkdirSync(to, { recursive: true });
+  // Only the server, its package.json and .next: the traced copies of src/ and the config files are not needed to run it.
+  for (const name of ['server.js', 'package.json', '.next']) cpSync(path.join(standalone, name), path.join(to, name), { recursive: true });
+  cpSync(path.join(web, '.next', 'static'), path.join(to, '.next', 'static'), { recursive: true });
+} else if (withWeb) {
+  process.stderr.write(`${standalone}/server.js is missing after the web build\n`);
+  process.exit(1);
+} else {
+  process.stdout.write('dashboard skipped: no apps/web/.next/standalone (run `pnpm --filter @phamthanhthien/acc pack` to build it)\n');
 }
 
 process.stdout.write(`built ${path.relative(repo, dist)} and ${path.relative(repo, pack)}\n`);

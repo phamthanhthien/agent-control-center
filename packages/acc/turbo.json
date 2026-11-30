@@ -3,7 +3,8 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "outputs": ["dist/**", "pack/**"]
+      "dependsOn": ["^build", "@acc/web#build"],
+      "outputs": ["dist/**", "pack/**", "dashboard/**"]
     }
   }
 }
