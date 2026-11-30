@@ -15,7 +15,7 @@ import { BackLink } from '@/components/acc/back-link';
 import { HintLine, L } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/acc/redact';
 import { S } from '@/lib/i18n/sessions';
-import { applyStream } from '@/lib/timeline';
+import { applyStream } from '@/features/sessions/lib/timeline';
 import type { SessionDetailData, SessionLive, StreamRow } from '@/lib/server/sessions';
 import type { HandoffCard } from '@/lib/server/handoff';
 import { RecallList, type SessionRecalls } from '@/components/acc/recall-list';

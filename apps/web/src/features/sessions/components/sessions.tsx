@@ -21,7 +21,7 @@ import { HintLine, L, useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/acc/redact';
 import { useHash } from '@/components/shell';
 import { S } from '@/lib/i18n/sessions';
-import { inRange, isToday } from '@/lib/sessions-range';
+import { inRange, isToday } from '@/features/sessions/lib/sessions-range';
 import type { HookHealthRow, SessionRow, SessionsData } from '@/lib/server/sessions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';

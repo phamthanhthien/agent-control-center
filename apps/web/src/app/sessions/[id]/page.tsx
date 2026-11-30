@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
-import { SessionDetailView } from '@/components/pages/monitor/session-detail';
+import { SessionDetailView } from '@/features/sessions/components/session-detail';
 import { readSessionHandoff } from '@/lib/server/handoff';
 import { readSessionRecalls } from '@/features/memory/server/memory';
 import { readSessionDetail } from '@/lib/server/sessions';
