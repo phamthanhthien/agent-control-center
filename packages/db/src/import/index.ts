@@ -14,3 +14,4 @@ export { parseCursorTimestamp, orderedMessages, stepsFromCursorMessages } from '
 export { stepsFromBubbles } from './cursorIde.js';
 export { stepsFromKiroCli } from './kiroCli.js';
 export { stepsFromKiroIde, stepsFromKiroLegacy } from './kiroIde.js';
+export { fillNativeSessionMeta, readKiroNativeMeta, type FillNativeMetaOptions, type FillNativeMetaResult, type NativeMeta } from './nativeMeta.js';

@@ -1,0 +1,108 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { closeDatabase, defaultSourcePaths, fillNativeSessionMeta, listSessions, openDatabase, readKiroNativeMeta, sessionsWatermark } from './index.js';
+import type { AccDatabase } from './index.js';
+
+const NOW = Date.parse('2026-11-30T04:00:00.000Z');
+const IDE_ID = 'sess_9865d704-83b3-49e8-af9e-e19e45819bd6';
+const CLI_ID = '005fdeac-e649-4fce-a80a-7001b3c65269';
+
+function insert(
+  db: AccDatabase,
+  row: { id: string; native?: string; target?: string; status: string; started: string; last: string; title?: string | null; model?: string | null }
+) {
+  db.$sqlite
+    .prepare(
+      `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, model, title, started_at, last_event_at, status, turns, tool_calls)
+       VALUES (?, ?, ?, 0, 'ide', 'app', 'm1', 'me', ?, ?, ?, ?, ?, 3, 9)`
+    )
+    .run(row.id, row.target ?? 'kiro', row.native ?? row.id, row.model ?? null, row.title ?? null, row.started, row.last, row.status);
+}
+
+function setup() {
+  const home = mkdtempSync(path.join(tmpdir(), 'acc-live-'));
+  const db = openDatabase(path.join(home, 'acc.db'));
+  const kiro = path.join(home, '.kiro', 'sessions');
+  return { home, db, kiro, paths: { ...defaultSourcePaths(home) } };
+}
+
+describe('listSessions order and live pin', () => {
+  it('orders by last activity, not by start', () => {
+    const { db } = setup();
+    insert(db, { id: 'old-start', status: 'ended', started: '2026-11-27T07:00:00Z', last: '2026-11-30T03:00:00Z' });
+    insert(db, { id: 'new-start', status: 'ended', started: '2026-11-29T07:00:00Z', last: '2026-11-29T08:00:00Z' });
+    return listSessions(db).then((rows) => {
+      expect(rows.map((r) => r.id)).toEqual(['old-start', 'new-start']);
+      closeDatabase(db);
+    });
+  });
+
+  it('keeps running and idle sessions outside the range and lists them first', async () => {
+    const { db } = setup();
+    insert(db, { id: 'run-old', status: 'running', started: '2026-05-01T07:00:00Z', last: '2026-05-02T08:00:00Z' });
+    insert(db, { id: 'idle-old', status: 'idle', started: '2026-05-01T07:00:00Z', last: '2026-05-03T08:00:00Z' });
+    insert(db, { id: 'ended-old', status: 'ended', started: '2026-05-01T07:00:00Z', last: '2026-05-04T08:00:00Z' });
+    insert(db, { id: 'ended-new', status: 'ended', started: '2026-11-30T01:00:00Z', last: '2026-11-30T03:30:00Z' });
+    const since = new Date(NOW - 7 * 86_400_000);
+    expect((await listSessions(db, { since })).map((r) => r.id)).toEqual(['ended-new']);
+    expect((await listSessions(db, { since, pinLive: true })).map((r) => r.id)).toEqual(['idle-old', 'run-old', 'ended-new']);
+    closeDatabase(db);
+  });
+});
+
+describe('fillNativeSessionMeta', () => {
+  it('copies title and model from a Kiro IDE session.json without replacing existing values', () => {
+    const { db, kiro, paths } = setup();
+    mkdirSync(path.join(kiro, 'abc123', IDE_ID), { recursive: true });
+    writeFileSync(
+      path.join(kiro, 'abc123', IDE_ID, 'session.json'),
+      JSON.stringify({ id: IDE_ID, title: 'Run Speckit For Seller Cart API Guide', modelId: 'claude-opus-5.5' })
+    );
+    insert(db, { id: 'a', native: IDE_ID, status: 'running', started: '2026-11-27T07:36:19Z', last: '2026-11-30T03:23:00Z' });
+    const before = sessionsWatermark(db);
+    const result = fillNativeSessionMeta(db, { paths, now: NOW });
+    expect(result).toEqual({ checked: 1, titles: 1, models: 1 });
+    expect(db.$sqlite.prepare("SELECT title, model FROM agent_sessions WHERE id = 'a'").get()).toMatchObject({
+      title: 'Run Speckit For Seller Cart API Guide',
+      model: 'claude-opus-5.5',
+    });
+    expect(sessionsWatermark(db)).not.toBe(before);
+
+    // A title set in ACC and a model a hook reported stay as they are.
+    db.$sqlite.prepare("UPDATE agent_sessions SET title = 'Mine', model = 'hook-model' WHERE id = 'a'").run();
+    expect(fillNativeSessionMeta(db, { paths, now: NOW }).checked).toBe(0);
+    expect(db.$sqlite.prepare("SELECT title, model FROM agent_sessions WHERE id = 'a'").get()).toMatchObject({ title: 'Mine', model: 'hook-model' });
+    closeDatabase(db);
+  });
+
+  it('reads a kiro-cli title and the last model of its turns', () => {
+    const { db, kiro, paths } = setup();
+    mkdirSync(path.join(kiro, 'cli'), { recursive: true });
+    writeFileSync(
+      path.join(kiro, 'cli', `${CLI_ID}.json`),
+      JSON.stringify({
+        session_id: CLI_ID,
+        title: 'Fix the build',
+        session_state: { conversation_metadata: { user_turn_metadatas: [{ model: 'a' }, { model: 'b' }] } },
+      })
+    );
+    insert(db, { id: 'c', native: CLI_ID, status: 'idle', started: '2026-11-30T01:00:00Z', last: '2026-11-30T02:00:00Z' });
+    fillNativeSessionMeta(db, { paths, now: NOW });
+    expect(db.$sqlite.prepare("SELECT title, model FROM agent_sessions WHERE id = 'c'").get()).toMatchObject({ title: 'Fix the build', model: 'b' });
+    closeDatabase(db);
+  });
+
+  it('skips old ended sessions, other tools, imports and unsafe ids', () => {
+    const { db, kiro, paths } = setup();
+    mkdirSync(path.join(kiro, 'abc123', IDE_ID), { recursive: true });
+    writeFileSync(path.join(kiro, 'abc123', IDE_ID, 'session.json'), JSON.stringify({ title: 'T' }));
+    insert(db, { id: 'old', native: IDE_ID, status: 'ended', started: '2026-10-01T00:00:00Z', last: '2026-10-02T00:00:00Z' });
+    insert(db, { id: 'cur', native: IDE_ID, target: 'cursor', status: 'running', started: '2026-11-30T00:00:00Z', last: '2026-11-30T03:00:00Z' });
+    expect(fillNativeSessionMeta(db, { paths, now: NOW }).checked).toBe(0);
+    expect(readKiroNativeMeta('../../etc/passwd', paths)).toBeNull();
+    expect(readKiroNativeMeta('sess_missing', paths)).toBeNull();
+    closeDatabase(db);
+  });
+});

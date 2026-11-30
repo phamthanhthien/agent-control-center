@@ -6,6 +6,7 @@ import {
   computeHandoffs,
   ingestContent,
   ingestRecallSpool,
+  fillNativeSessionMeta,
   ingestSpool,
   openDatabase,
   pruneContent,
@@ -93,6 +94,12 @@ export function ingestNow(
       autoPrune: options.autoPrune,
       stateDir: home,
     });
+    // Hooks carry no chat title: copy title and model from Kiro's own session files (best effort, read-only).
+    try {
+      fillNativeSessionMeta(db);
+    } catch {
+      // A missing or unreadable Kiro folder only leaves the title empty.
+    }
     const content = ingestContent(db, { accHome: home, machineId: machine.machineId });
     // What the hooks printed from memory at session start becomes recall log rows (docs/spec-memory.md §6.4).
     try {

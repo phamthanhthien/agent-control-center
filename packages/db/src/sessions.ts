@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 import type { AccDatabase } from './client.js';
 import { GHOST_PREDICATE } from './migrations.js';
@@ -20,11 +20,19 @@ export interface SessionFilter {
   noRules?: boolean;
   /** Only sessions that edited a locked file. */
   locked?: boolean;
+  /**
+   * Keep running and idle sessions even when their last activity is before `since`, and list them first.
+   * A chat that was opened days ago and is still in use must not drop out of a range filter.
+   */
+  pinLive?: boolean;
   /** Keep sessions that opened and closed in under 2 s with no events (Cursor empty chat tabs). Hidden by default. */
   includeGhosts?: boolean;
   limit?: number;
   offset?: number;
 }
+
+/** Statuses of a session that is still in use. */
+export const LIVE_STATUSES = ['running', 'idle'];
 
 function iso(value: string | Date): string {
   return typeof value === 'string' ? value : value.toISOString();
@@ -35,7 +43,10 @@ export async function listSessions(db: AccDatabase, filter: SessionFilter = {}):
   if (filter.workspaceId) where.push(eq(agentSessions.workspaceId, filter.workspaceId));
   if (filter.targetId) where.push(eq(agentSessions.targetId, filter.targetId));
   if (filter.status) where.push(eq(agentSessions.status, filter.status));
-  if (filter.since) where.push(gte(agentSessions.lastEventAt, iso(filter.since)));
+  if (filter.since) {
+    const recent = gte(agentSessions.lastEventAt, iso(filter.since));
+    where.push(filter.pinLive ? (or(recent, inArray(agentSessions.status, LIVE_STATUSES)) as SQL) : recent);
+  }
   if (filter.noRules) where.push(eq(agentSessions.rulesSource, 'none'));
   if (filter.locked) where.push(sql`${agentSessions.lockedEdits} > 0`);
   if (!filter.includeGhosts) where.push(sql`NOT ${sql.raw(GHOST_PREDICATE)}`);
@@ -43,7 +54,11 @@ export async function listSessions(db: AccDatabase, filter: SessionFilter = {}):
     .select()
     .from(agentSessions)
     .where(where.length > 0 ? and(...where) : undefined)
-    .orderBy(desc(agentSessions.startedAt))
+    .orderBy(
+      ...(filter.pinLive ? [sql`CASE WHEN ${agentSessions.status} IN ('running', 'idle') THEN 0 ELSE 1 END`] : []),
+      desc(agentSessions.lastEventAt),
+      desc(agentSessions.startedAt)
+    )
     .limit(filter.limit ?? 200)
     .offset(filter.offset ?? 0);
 }
@@ -89,11 +104,11 @@ export function sessionsWatermark(db: AccDatabase): string {
       `SELECT COUNT(*) AS n, COALESCE(MAX(last_event_at), '') AS last,
         COALESCE(SUM(turns + tool_calls + tool_failures + file_edits + mcp_calls + subagents), 0) AS total,
         COALESCE(SUM(CASE status WHEN 'running' THEN 1 WHEN 'idle' THEN 10000 WHEN 'error' THEN 100000000 ELSE 0 END), 0) AS st,
-        COUNT(ended_at) AS ended
+        COUNT(ended_at) AS ended, COUNT(title) AS titles, COUNT(model) AS models
        FROM agent_sessions`
     )
-    .get() as { n: number; last: string; total: number; st: number; ended: number };
-  return `${row.n}:${row.last}:${row.total}:${row.st}:${row.ended}`;
+    .get() as { n: number; last: string; total: number; st: number; ended: number; titles: number; models: number };
+  return `${row.n}:${row.last}:${row.total}:${row.st}:${row.ended}:${row.titles}:${row.models}`;
 }
 
 export async function listSessionFiles(db: AccDatabase, sessionId: string): Promise<AgentSessionFileRow[]> {
