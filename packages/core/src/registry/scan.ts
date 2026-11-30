@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { markdownHeadings, readConstitution, type ConstitutionHeading } from './constitution.js';
-import { splitFrontmatter } from './frontmatter.js';
+import { splitFrontmatter } from '../config/frontmatter.js';
 
 /**
  * Deterministic facts about one repo (`acc rules scan`). No LLM, no secrets: only names, script names and

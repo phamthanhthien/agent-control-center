@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { contentHash } from '../hash.js';
-import { splitFrontmatter } from '../frontmatter.js';
+import { contentHash } from '../config/hash.js';
+import { splitFrontmatter } from '../config/frontmatter.js';
 
 /**
  * What Spec Kit installed in one repo. Spec Kit owns these files: ACC reads them, hashes them and may render a

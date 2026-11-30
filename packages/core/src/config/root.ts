@@ -70,12 +70,22 @@ export function packagedAccRoot(from: string = import.meta.url): string | null {
   return null;
 }
 
-/** In this monorepo the module sits at `packages/core/{src,dist}`, so the clone root is three folders up. */
+/**
+ * In this monorepo the module sits at `packages/core/src/config` (source) or `packages/core/dist/config` (tsc output), so
+ * the clone root is four folders up. A bundle (`packages/acc/dist`) has no `config/` folder and is three folders from a
+ * clone that holds it, so both depths are tried; a candidate only counts when it holds `acc.config.yaml` and `registry/`.
+ */
 function monorepoRoot(from: string): string | null {
   try {
     const moduleDir = path.dirname(from.startsWith('file:') ? fileURLToPath(from) : from);
-    const candidate = path.resolve(moduleDir, '..', '..', '..');
-    return hasRegistry(candidate) ? candidate : null;
+    for (const up of [
+      ['..', '..', '..', '..'],
+      ['..', '..', '..'],
+    ]) {
+      const candidate = path.resolve(moduleDir, ...up);
+      if (hasRegistry(candidate)) return candidate;
+    }
+    return null;
   } catch {
     return null;
   }

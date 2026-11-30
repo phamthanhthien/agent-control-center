@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hooksFileEntryCount, isAccHookCommand, mergeHooksFile, removeAccHooks } from './index.js';
+import { hooksFileEntryCount, isAccHookCommand, mergeHooksFile, removeAccHooks } from '../index.js';
 
 const acc = (native: string) => ({ command: `node "/h/.acc/bin/acc-hook.mjs" cursor ${native}` });
 

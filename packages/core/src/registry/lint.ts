@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { constitutionOverlaps, readConstitution } from './constitution.js';
-import { loadConfig, parseRule, parseSkill, projectRuleFiles } from './load.js';
+import { loadConfig, parseRule, parseSkill, projectRuleFiles } from '../config/load.js';
 
 export interface LintIssue {
   file: string;

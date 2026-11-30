@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { findAccRoot, packagedAccRoot, resolveAccRoot } from './root.js';
+import { describeAccRoot, findAccRoot, packagedAccRoot, resolveAccRoot } from './root.js';
 
 function temp(): string {
   return realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-root-')));
@@ -99,5 +99,21 @@ describe('packagedAccRoot', () => {
 describe('findAccRoot', () => {
   it('only walks up and ignores ACC_ROOT and machine.yaml', () => {
     expect(() => findAccRoot(temp())).toThrow();
+  });
+});
+
+describe('the clone fallback', () => {
+  // root.ts resolves the clone from its own location, so a move to another folder depth breaks it. These fail then.
+  it('finds the clone from the folder this module sits in (packages/core/src/config is four folders deep)', () => {
+    const here = pathToFileURL(path.join(import.meta.dirname, 'root.ts')).href;
+    const found = describeAccRoot(temp(), { env: { ACC_HOME: temp() }, packagedFrom: here });
+    expect(found).toEqual({ root: path.resolve(import.meta.dirname, '..', '..', '..', '..'), source: 'clone' });
+  });
+
+  it('also finds a clone three folders above a bundle', () => {
+    const clone = makeRoot(temp());
+    mkdirSync(path.join(clone, 'a', 'b', 'dist'), { recursive: true });
+    const from = pathToFileURL(path.join(clone, 'a', 'b', 'dist', 'index.js')).href;
+    expect(describeAccRoot(temp(), { env: { ACC_HOME: temp() }, packagedFrom: from })).toEqual({ root: clone, source: 'clone' });
   });
 });

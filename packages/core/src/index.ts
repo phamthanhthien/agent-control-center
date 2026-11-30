@@ -13,9 +13,9 @@ export {
   type ResolveRootOptions,
   type ResolvedAccRoot,
   configInjectDefault,
-} from './root.js';
-export { loadProfiles, machineFilePath, machineProfiles, mergeProfiles, unknownProfileWarnings, type ProfileMap } from './profiles.js';
-export { lintRegistry, type LintIssue, type LintOptions } from './lint.js';
+} from './config/root.js';
+export { loadProfiles, machineFilePath, machineProfiles, mergeProfiles, unknownProfileWarnings, type ProfileMap } from './config/profiles.js';
+export { lintRegistry, type LintIssue, type LintOptions } from './registry/lint.js';
 export {
   CONSTITUTION_PATH,
   constitutionOverlaps,
@@ -23,7 +23,7 @@ export {
   readConstitution,
   type ConstitutionHeading,
   type ConstitutionOverlap,
-} from './constitution.js';
+} from './registry/constitution.js';
 export {
   scanWorkspace,
   redactCommand,
@@ -33,8 +33,8 @@ export {
   type PackageFacts,
   type TsconfigFacts,
   type ToolConfigFacts,
-} from './scan.js';
-export { buildRuleBrief, RULE_TEMPLATE, RULE_WRITING_INSTRUCTIONS, type RuleBrief } from './rulegen.js';
+} from './registry/scan.js';
+export { buildRuleBrief, RULE_TEMPLATE, RULE_WRITING_INSTRUCTIONS, type RuleBrief } from './registry/rulegen.js';
 export {
   lintSwitches,
   resolveArtifactState,
@@ -44,9 +44,9 @@ export {
   type ArtifactSwitch,
   type SwitchChoice,
   type SwitchSubject,
-} from './switches.js';
-export { contentHash, normalizeNewlines } from './hash.js';
-export { splitFrontmatter } from './frontmatter.js';
+} from './registry/switches.js';
+export { contentHash, normalizeNewlines } from './config/hash.js';
+export { splitFrontmatter } from './config/frontmatter.js';
 export {
   accConfigSchema,
   activationSchema,
@@ -64,7 +64,7 @@ export {
   type ContentMode,
   type RuleFrontmatter,
   type SkillFrontmatter,
-} from './schema.js';
+} from './config/schema.js';
 export {
   loadConfig,
   loadHooks,
@@ -86,7 +86,7 @@ export {
   RegistryError,
   type HookPolicy,
   type McpServer,
-} from './load.js';
+} from './config/load.js';
 export {
   EXCLUDE_BEGIN,
   EXCLUDE_END,
@@ -98,10 +98,10 @@ export {
   updateExcludeBlock,
   type ManagedRecord,
   type OutputFile,
-} from './delivery.js';
-export type { AgentEvent, AgentEventType, HookEventMapping, HooksCapability, HooksFormat, TelemetryHookOptions, ToolCategory } from './events.js';
-export { CONTENT_RETENTION_DAYS, type ContentEdit, type ContentKind, type ContentRecord, type StoredContent } from './content.js';
-export { hooksFileEntryCount, isAccHookCommand, mergeHooksFile, removeAccHooks, type HookKind, type HooksFragment } from './hookfiles.js';
+} from './config/delivery.js';
+export type { AgentEvent, AgentEventType, HookEventMapping, HooksCapability, HooksFormat, TelemetryHookOptions, ToolCategory } from './registry/events.js';
+export { CONTENT_RETENTION_DAYS, type ContentEdit, type ContentKind, type ContentRecord, type StoredContent } from './registry/content.js';
+export { hooksFileEntryCount, isAccHookCommand, mergeHooksFile, removeAccHooks, type HookKind, type HooksFragment } from './registry/hookfiles.js';
 export * from './speckit/index.js';
 export {
   PROFILE_MAX_BYTES,

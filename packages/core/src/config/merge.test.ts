@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { materialize, mergeJsonRecords, type OutputFile } from './index.js';
+import { materialize, mergeJsonRecords, type OutputFile } from '../index.js';
 
 describe('config merge', () => {
   it('keeps foreign MCP servers and replaces only the managed key', () => {

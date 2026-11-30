@@ -15,7 +15,7 @@ import {
   redactCommand,
   scanWorkspace,
   speckitDelivery,
-} from './index.js';
+} from '../index.js';
 
 function write(file: string, text: string): void {
   mkdirSync(path.dirname(file), { recursive: true });

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { markdownHeadings, readConstitution, type ConstitutionHeading } from './constitution.js';
-import { loadProjectRules } from './load.js';
+import { loadProjectRules } from '../config/load.js';
 import { scanWorkspace, type RepoFacts } from './scan.js';
 
 export const RULE_TEMPLATE = `---

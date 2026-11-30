@@ -1,6 +1,6 @@
 import { contentHash } from './hash.js';
-import type { HooksFormat } from './events.js';
-import { mergeHooksFile } from './hookfiles.js';
+import type { HooksFormat } from '../registry/events.js';
+import { mergeHooksFile } from '../registry/hookfiles.js';
 
 export const EXCLUDE_BEGIN = '# >>> agent-control-center';
 export const EXCLUDE_END = '# <<< agent-control-center';

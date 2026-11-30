@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { parseJsonc } from '../../scan.js';
+import { parseJsonc } from '../../registry/scan.js';
 import type { GraphEdge, GraphEntity, RepoGraph } from './types.js';
 
 /** Notable libraries to surface as `lib` entities (frameworks + ACC-relevant stacks). */
