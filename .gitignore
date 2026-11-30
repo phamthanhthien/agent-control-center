@@ -36,3 +36,4 @@ Thumbs.db
 .cursor/rules/acc/
 .cursor/rules/agentmemory.mdc
 .agents/tasks/*/screenshots/
+.agents/tasks/*/kiro*.log
