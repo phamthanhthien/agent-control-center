@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { HANDOFF_MAX_BYTES, INJECT_MAX_AGE_MS, branchSlug, cutBytes, redactText } from '@acc/hooks-runtime';
+import { configInjectDefault } from '@acc/core';
 import type { AccDatabase } from './client.js';
 import { contentIndex, contentStateOf, readSessionContent } from './content.js';
 import { ulid } from './ids.js';
@@ -17,8 +18,6 @@ export const HANDOFF_DIR = 'handoff';
 export const INTERRUPT_AFTER_MS = 10 * 60_000;
 /** Threads with no event for this long are dropped, like session content. */
 export const HANDOFF_RETENTION_DAYS = 30;
-/** Repos that inject their handoff into a new session without being asked (spec §12 Q1). */
-export const INJECT_DEFAULT_WORKSPACES: readonly string[] = ['example-repo', 'example-repo', 'example-repo', 'agent-control-center'];
 const DEFAULT_BRANCHES = new Set(['main', 'master', 'develop']);
 const GIT_TIMEOUT_MS = 2000;
 const PROMPT_CUT = 500;
@@ -111,7 +110,7 @@ function resolveSettings(rows: Map<string, SettingRow>, workspaceId: string): Ha
   const own = rows.get(workspaceId);
   const global = rows.get('*');
   const enabled = (own?.enabled ?? global?.enabled ?? 'on') === 'on';
-  const injectDefault = INJECT_DEFAULT_WORKSPACES.includes(workspaceId) ? 'on' : 'off';
+  const injectDefault = configInjectDefault() ? 'on' : 'off';
   const inject = (own?.inject ?? global?.inject ?? injectDefault) === 'on';
   return { enabled, inject: enabled && inject };
 }

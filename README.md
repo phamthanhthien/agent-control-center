@@ -107,6 +107,12 @@ Node upgraded under nvm, or the package moved. Three things handle it:
 - The session-start hook repairs the user-level entry by itself. `acc init`, `acc sync --user` and `acc hooks install` record the node and `acc.js` they run from in `~/.acc/bin/acc-cli.json`. At the start of each agent session the hook compares the ACC entry in the four user-level files with it, and rewrites that entry (only that entry) when its command or script is missing or different. It does a few `stat` and file reads, prints one line when it repaired something, and never blocks the session. It never touches repo files, tracked files or other servers, and it leaves a bare `acc` entry alone. Repairs are logged in `~/.acc/mcp-repair.log`.
 - Limit: the hook is started with an absolute node path too. If that node binary is gone, the hook cannot run and nothing repairs the entry. Run `acc init` (user-level files) or `acc sync` (repo files) from a working install, or follow what `acc doctor` says.
 
+## Project rules and the inject default
+
+Rules about one repo of yours (`acc rules scan <workspace>` writes the facts, an agent drafts the rules from `generate_repo_rules`) are private to the machine. They live in `<ACC_HOME>/project/<workspace-id>/` (default `~/.acc/project/<id>/`), next to `acc.db` and `machine.yaml`, and never in the registry that is committed or packaged. For one release `acc` still reads the old `registry/project/` folder of the registry in use; `acc rules migrate` copies it into `<ACC_HOME>/project/` (it keeps the source and never overwrites a file that is already there).
+
+`defaults.inject` in `acc.config.yaml` (`on` or `off`, default `off`) decides whether a repo with no setting of its own injects its handoff and memory into a new session. `acc handoff inject on|off --workspace <id>` and the memory setting per repo win over it.
+
 ## Layout
 
 `registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The spec is [`docs/spec-phase0.md`](docs/spec-phase0.md). The approved design is in `docs/design/`.

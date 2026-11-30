@@ -3,12 +3,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { handoffStdout, runHook } from '@acc/hooks-runtime';
 import { closeDatabase, openDatabase, type AccDatabase } from './client.js';
 import { ingestContent, setContentState, writeContentRoots } from './content.js';
 import {
-  INJECT_DEFAULT_WORKSPACES,
   INTERRUPT_AFTER_MS,
   clearHandoffs,
   computeHandoffs,
@@ -296,7 +295,8 @@ describe('computeHandoffs', () => {
   });
 
   it('mirrors files privately and prints at most 2 KB for a session start', async () => {
-    const f = fixture('example-repo');
+    const f = fixture('admin-portal');
+    setHandoffSetting(f.db, 'admin-portal', 'inject', 'on');
     await kiroTurn(f, { finish: false });
     ingest(f);
     const now = Date.now() + 30 * MINUTE;
@@ -305,14 +305,14 @@ describe('computeHandoffs', () => {
       now,
       git: () => ({ branch: 'feature/update', lastCommit: 'abc123 feat: x', uncommitted: [' M src/a.ts'], diffStat: ' 1 file changed', files: [] }),
     });
-    const dir = path.join(handoffRoot(f.home), 'example-repo');
+    const dir = path.join(handoffRoot(f.home), 'admin-portal');
     expect(readdirSync(dir).sort()).toEqual(['feature__update.inject.txt', 'feature__update.md']);
     // Windows does not report POSIX permission bits.
     if (process.platform !== 'win32') {
       for (const name of readdirSync(dir)) expect(statSync(path.join(dir, name)).mode & 0o777).toBe(0o600);
     }
     const roots = JSON.parse(readFileSync(path.join(f.home, 'handoff.json'), 'utf8')) as { roots: { root: string; id: string; inject: boolean }[] };
-    expect(roots.roots).toEqual([{ root: f.repo, id: 'example-repo', inject: true }]);
+    expect(roots.roots).toEqual([{ root: f.repo, id: 'admin-portal', inject: true }]);
 
     for (const [target, native] of [
       ['kiro', 'agentSpawn'],
@@ -348,17 +348,18 @@ describe('computeHandoffs', () => {
   });
 
   it('keeps the inject text under 2 KB when the handoff is long', async () => {
-    const f = fixture('example-repo');
+    const f = fixture('admin-portal');
+    setHandoffSetting(f.db, 'admin-portal', 'inject', 'on');
     await kiroTurn(f, { finish: true });
     ingest(f);
     computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
     const long = 'x'.repeat(1900);
     saveNarrative(f.db, f.home, {
-      workspaceId: 'example-repo',
+      workspaceId: 'admin-portal',
       branch: 'feature/update',
       narrative: { goal: long, done: long, decisions: long, next: long, notes: long },
     });
-    const row = getHandoff(f.db, 'example-repo', 'feature/update')!;
+    const row = getHandoff(f.db, 'admin-portal', 'feature/update')!;
     expect(Buffer.byteLength(renderInject(row))).toBeLessThanOrEqual(2048 + 64);
     const out = handoffStdout('kiro', 'agentSpawn', f.home, f.repo, Date.now());
     expect(Buffer.byteLength(out)).toBeLessThanOrEqual(2048);
@@ -393,34 +394,43 @@ describe('narrative and settings', () => {
   });
 
   it('creates nothing and returns nothing for a workspace with handoff off', async () => {
-    const f = fixture('example-repo');
+    const f = fixture('admin-portal');
     await kiroTurn(f, { finish: true });
     ingest(f);
     computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
     expect(listHandoffs(f.db)).toHaveLength(1);
-    setHandoffSetting(f.db, 'example-repo', 'enabled', 'off');
+    setHandoffSetting(f.db, 'admin-portal', 'enabled', 'off');
     computeHandoffs(f.db, { accHome: f.home, now: Date.now() + MINUTE, git: noGit });
     expect(listHandoffs(f.db)).toHaveLength(0);
-    expect(existsSync(path.join(handoffRoot(f.home), 'example-repo'))).toBe(false);
+    expect(existsSync(path.join(handoffRoot(f.home), 'admin-portal'))).toBe(false);
     expect(JSON.parse(readFileSync(path.join(f.home, 'handoff.json'), 'utf8'))).toEqual({ roots: [] });
-    expect(resumeContext(f.db, f.home, { workspaceId: 'example-repo', branch: 'feature/update' })).toMatchObject({ found: false });
-    expect(saveNarrative(f.db, f.home, { workspaceId: 'example-repo', branch: 'feature/update', narrative: { goal: 'x' } })).toBeNull();
+    expect(resumeContext(f.db, f.home, { workspaceId: 'admin-portal', branch: 'feature/update' })).toMatchObject({ found: false });
+    expect(saveNarrative(f.db, f.home, { workspaceId: 'admin-portal', branch: 'feature/update', narrative: { goal: 'x' } })).toBeNull();
     expect(handoffStdout('kiro', 'agentSpawn', f.home, f.repo, Date.now())).toBe('');
     expect(everyFile(handoffRoot(f.home))).toEqual([]);
     closeDatabase(f.db);
   });
 
-  it('injects by default only for the four main repos, and the global switch overrides', () => {
+  it('injects by default only when acc.config.yaml says defaults.inject: on, and a setting of its own wins', () => {
     const f = fixture();
-    expect(INJECT_DEFAULT_WORKSPACES).toEqual(['example-repo', 'example-repo', 'example-repo', 'agent-control-center']);
-    expect(handoffSettings(f.db, 'example-repo')).toEqual({ enabled: true, inject: true });
-    expect(handoffSettings(f.db, 'other')).toEqual({ enabled: true, inject: false });
-    setHandoffSetting(f.db, '*', 'inject', 'off');
-    expect(handoffSettings(f.db, 'example-repo').inject).toBe(false);
-    setHandoffSetting(f.db, 'example-repo', 'inject', 'on');
-    expect(handoffSettings(f.db, 'example-repo').inject).toBe(true);
-    setHandoffSetting(f.db, '*', 'enabled', 'off');
-    expect(handoffSettings(f.db, 'example-repo')).toEqual({ enabled: false, inject: false });
+    const root = mkdtempSync(path.join(tmpdir(), 'acc-inject-root-'));
+    const config = (inject: string) =>
+      writeFileSync(path.join(root, 'acc.config.yaml'), `schemaVersion: 1\nrulesVersion: 1.0.0\nowner: me\nsource: { type: local, path: . }\n${inject}\n`);
+    vi.stubEnv('ACC_ROOT', root);
+    try {
+      config('');
+      expect(handoffSettings(f.db, 'admin-portal')).toEqual({ enabled: true, inject: false });
+      config('defaults: { inject: on }');
+      expect(handoffSettings(f.db, 'admin-portal')).toEqual({ enabled: true, inject: true });
+      setHandoffSetting(f.db, '*', 'inject', 'off');
+      expect(handoffSettings(f.db, 'admin-portal').inject).toBe(false);
+      setHandoffSetting(f.db, 'admin-portal', 'inject', 'on');
+      expect(handoffSettings(f.db, 'admin-portal').inject).toBe(true);
+      setHandoffSetting(f.db, '*', 'enabled', 'off');
+      expect(handoffSettings(f.db, 'admin-portal')).toEqual({ enabled: false, inject: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
     closeDatabase(f.db);
   });
 

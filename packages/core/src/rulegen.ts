@@ -20,13 +20,13 @@ Link to the constitution instead of restating it: "see constitution §<heading>"
 `;
 
 export const RULE_WRITING_INSTRUCTIONS = [
-  'Write drafts to registry/project/<workspace>/<rule-id>.md, one topic per file. ACC only validates them (`acc lint`); you write them.',
+  'Write drafts to <ACC_HOME>/project/<workspace>/<rule-id>.md (default ~/.acc/project/<workspace>/), one topic per file. ACC only validates them (`acc lint`); you write them.',
   'Write concrete conventions only: directory names, path aliases, script names, naming and import patterns that the facts show. No generic advice.',
   'Do not restate the constitution. If a rule depends on a principle, link to it, for example "see constitution §III Services Boundary". `acc lint` warns when a rule repeats a constitution heading or a long paragraph.',
   'Do not repeat the text of existing project rules or of the existing steering files listed under existingGuidance; cover what they do not.',
   'Pick `activation` and `globs` from the facts: use `glob` with the real source folders for code conventions, `always` only for repo-wide facts that matter on every task, `manual` for reference material.',
   'Set `enabled: false` on every new draft. Never add secrets, tokens, URLs with credentials or env values.',
-  'Do not edit files inside the repo being described. Only write under registry/project/<workspace>/ in the ACC checkout.',
+  'Do not edit files inside the repo being described. Only write under <ACC_HOME>/project/<workspace>/ (default ~/.acc/project/<workspace>/).',
   'After writing, run `acc lint` and fix every error. Warnings about the constitution mean the draft should link instead of repeat.',
 ].join('\n');
 

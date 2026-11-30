@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -6,6 +6,8 @@ import {
   constitutionOverlaps,
   lintRegistry,
   loadRegistry,
+  migrateProjectRules,
+  projectRulesDir,
   normalizeInvocation,
   parseJsonc,
   readSpeckitInstall,
@@ -102,6 +104,45 @@ describe('project rules', () => {
     expect(warns.map((issue) => issue.file)).toEqual(['registry/project/alpha/dup.md', 'registry/project/alpha/dup.md']);
     expect(issues.filter((issue) => issue.severity !== 'warn')).toEqual([]);
     expect(constitutionOverlaps('Keep hooks in `src/hooks`.\n', `# C\n\n## Services Boundary\n`)).toEqual([]);
+  });
+});
+
+describe('project rules on the machine (ACC_HOME)', () => {
+  it('loads <ACC_HOME>/project/<id>/*.md and shows the path without the machine folder', () => {
+    const root = registry();
+    write(path.join(projectRulesDir(), 'alpha/home-rule.md'), rule('home-rule'));
+    const found = loadRegistry(root).rules.find((item) => item.id === 'home-rule');
+    expect(found?.workspaceId).toBe('alpha');
+    expect(found?.sourcePath).toBe('project/alpha/home-rule.md');
+    expect(lintRegistry(root).filter((issue) => issue.severity !== 'warn')).toEqual([]);
+  });
+
+  it('still reads the old registry/project folder, and the machine copy wins for the same file', () => {
+    const root = registry();
+    write(path.join(root, 'registry/project/alpha/old.md'), rule('old'));
+    write(path.join(root, 'registry/project/alpha/same.md'), rule('same', 'old text\n'));
+    write(path.join(projectRulesDir(), 'alpha/same.md'), rule('same', 'new text\n'));
+    const rules = loadRegistry(root).rules;
+    expect(rules.find((item) => item.id === 'old')?.sourcePath).toBe('registry/project/alpha/old.md');
+    const same = rules.filter((item) => item.id === 'same');
+    expect(same).toHaveLength(1);
+    expect(same[0]?.body).toContain('new text');
+  });
+
+  it('migrates by copying, keeps the source and is idempotent', () => {
+    const root = registry();
+    write(path.join(root, 'registry/project/alpha/a.md'), rule('a'));
+    write(path.join(root, 'registry/project/alpha/facts.json'), '{}');
+    const first = migrateProjectRules(root);
+    expect(first.copied.sort()).toEqual(['alpha/a.md', 'alpha/facts.json']);
+    expect(existsSync(path.join(root, 'registry/project/alpha/a.md'))).toBe(true);
+    expect(readFileSync(path.join(projectRulesDir(), 'alpha/facts.json'), 'utf8')).toBe('{}');
+    const second = migrateProjectRules(root);
+    expect(second.copied).toEqual([]);
+    expect(second.skipped.sort()).toEqual(['alpha/a.md', 'alpha/facts.json']);
+    write(path.join(projectRulesDir(), 'alpha/a.md'), rule('a', 'edited on this machine\n'));
+    migrateProjectRules(root);
+    expect(readFileSync(path.join(projectRulesDir(), 'alpha/a.md'), 'utf8')).toContain('edited on this machine');
   });
 });
 

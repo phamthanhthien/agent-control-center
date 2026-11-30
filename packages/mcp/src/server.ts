@@ -178,7 +178,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     'generate_repo_rules',
     {
       description:
-        'Facts, constitution headings, existing project rules, a rule template and writing instructions for one workspace. Use it to draft registry/project/<workspace>/*.md rules.',
+        'Facts, constitution headings, existing project rules, a rule template and writing instructions for one workspace. Use it to draft <ACC_HOME>/project/<workspace>/*.md rules (default ~/.acc/project/<workspace>/).',
       inputSchema: { workspace: z.string() },
     },
     async (args) => text(generateRepoRules(root, String(args.workspace)))

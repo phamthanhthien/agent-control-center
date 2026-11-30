@@ -520,6 +520,8 @@ describe('import and export', () => {
 describe('settings', () => {
   it('resolves a repo row, then the global row, then the default', () => {
     expect(memorySettings(db, 'eshop')).toMatchObject({ enabled: true, inject: false, llmProvider: null, dailyLlmLimit: 20 });
+    expect(memorySettings(db, 'agent-control-center').inject).toBe(false);
+    setMemorySetting(db, 'agent-control-center', 'inject', 'on');
     expect(memorySettings(db, 'agent-control-center').inject).toBe(true);
     setMemorySetting(db, '*', 'enabled', 'off');
     expect(memorySettings(db, 'eshop').enabled).toBe(false);

@@ -20,7 +20,7 @@ interface Env {
   repo: string;
 }
 
-function setup(id = 'example-repo'): Env {
+function setup(id = 'admin-portal'): Env {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-handoff-cli-')));
   const acc = path.join(root, 'acc-home');
   const home = path.join(root, 'home');
@@ -64,6 +64,8 @@ afterEach(() => {
 describe('acc handoff', () => {
   it('shows, lists, copies, recomputes, switches and clears a handoff', async () => {
     const env = setup();
+    // Inject is off until the config default or the repo turns it on.
+    expect(await handoffCommand(['inject', 'on', '--workspace', 'admin-portal'], env.repo)).toContain('inject on');
     await hook(env, 'userPromptSubmit', { prompt: `Add the export button, token ${FAKE_GH}` });
     await hook(env, 'postToolUse', {
       tool_name: 'write',
@@ -73,29 +75,29 @@ describe('acc handoff', () => {
     await hook(env, 'stop', { assistant_response: 'done' });
 
     const shown = await handoffCommand(['show'], env.repo);
-    expect(shown).toContain('# Bàn giao · example-repo · feature/update');
+    expect(shown).toContain('# Bàn giao · admin-portal · feature/update');
     expect(shown).toContain('Add the export button');
     expect(shown).toContain('src/export.ts');
     expect(shown).not.toContain(FAKE_GH);
 
-    expect(await handoffCommand(['list'], env.repo)).toContain('example-repo · feature/update');
+    expect(await handoffCommand(['list'], env.repo)).toContain('admin-portal · feature/update');
     const copied = await handoffCommand(['copy'], env.repo);
     expect(copied).toContain('no clipboard tool found');
     expect(copied).toContain('xác nhận lại mục tiêu');
     expect(await handoffCommand(['write'], env.repo)).toContain('recomputed');
-    const mirror = path.join(env.acc, 'handoff', 'example-repo', 'feature__update.md');
+    const mirror = path.join(env.acc, 'handoff', 'admin-portal', 'feature__update.md');
     expect(existsSync(mirror)).toBe(true);
     // Nothing is written into the repo (spec §12 Q3).
     expect(existsSync(path.join(env.repo, '.agents', 'handoff'))).toBe(false);
 
-    expect(await handoffCommand(['status'], env.repo)).toContain('example-repo: handoff on, inject on');
-    expect(await handoffCommand(['inject', 'off', '--workspace', 'example-repo'], env.repo)).toContain('inject off');
+    expect(await handoffCommand(['status'], env.repo)).toContain('admin-portal: handoff on, inject on');
+    expect(await handoffCommand(['inject', 'off', '--workspace', 'admin-portal'], env.repo)).toContain('inject off');
     expect((JSON.parse(readFileSync(path.join(env.acc, 'handoff.json'), 'utf8')) as { roots: { inject: boolean }[] }).roots.map((root) => root.inject)).toEqual(
       [false]
     );
 
     expect(await handoffCommand(['off'], env.repo)).toContain('handoff off');
-    expect(await handoffCommand(['show'], env.repo)).toBe('handoff is off for example-repo');
+    expect(await handoffCommand(['show'], env.repo)).toBe('handoff is off for admin-portal');
     expect(existsSync(mirror)).toBe(false);
     expect(await handoffCommand(['on'], env.repo)).toContain('handoff on');
     expect(await handoffCommand(['show'], env.repo)).toContain('Add the export button');

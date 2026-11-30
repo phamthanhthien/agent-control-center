@@ -1,12 +1,12 @@
 import type { AccDatabase } from '../client.js';
-import { INJECT_DEFAULT_WORKSPACES } from '../handoff.js';
+import { configInjectDefault } from '@acc/core';
 import type { MemoryStatus } from './types.js';
 
 export type LlmProvider = 'kiro' | 'cursor' | 'off';
 
 export interface MemorySettings {
   enabled: boolean;
-  /** Memory block in the session-start inject. Off unless the repo is on the default list or was switched on. */
+  /** Memory block in the session-start inject. Off unless `defaults.inject` in acc.config.yaml is on or the repo was switched on. */
   inject: boolean;
   /** Which CLI extracts memories with an LLM. `null` follows the tool of the session (spec §4.3). */
   llmProvider: LlmProvider | null;
@@ -38,7 +38,7 @@ function resolve(all: Map<string, Row>, workspaceId: string): MemorySettings {
   const own = all.get(workspaceId);
   const global = all.get('*');
   const enabled = (own?.enabled ?? global?.enabled ?? 'on') === 'on';
-  const injectDefault = INJECT_DEFAULT_WORKSPACES.includes(workspaceId) ? 'on' : 'off';
+  const injectDefault = configInjectDefault() ? 'on' : 'off';
   const inject = (own?.inject ?? global?.inject ?? injectDefault) === 'on';
   const provider = (own?.llm_provider ?? global?.llm_provider ?? null) as LlmProvider | null;
   return {

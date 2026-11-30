@@ -32,7 +32,7 @@ Nguyên tắc: **trí nhớ nằm ở repo và ở ACC trên máy, không nằm 
 
 ## 3. User stories
 
-- US-H1. Kiro tài khoản A đang làm `feature/update` ở `example-repo`, hết credit. Anh đăng nhập tài khoản B, mở chat mới, gõ "làm tiếp". Câu trả lời đầu tiên của agent nói đúng mục tiêu, việc vừa làm và bước tiếp theo.
+- US-H1. Kiro tài khoản A đang làm `feature/update` ở `admin-portal`, hết credit. Anh đăng nhập tài khoản B, mở chat mới, gõ "làm tiếp". Câu trả lời đầu tiên của agent nói đúng mục tiêu, việc vừa làm và bước tiếp theo.
 - US-H2. Anh chuyển từ Kiro sang Cursor CLI cùng repo/nhánh. Cursor nhận cùng bản bàn giao.
 - US-H3. Anh mở dashboard, vào một phiên hoặc repo, thấy thẻ *Bàn giao* và bấm *Copy prompt làm tiếp* để dán vào bất kỳ tool nào.
 - US-H4. Anh tắt bàn giao cho một repo nhạy cảm: không tạo, không đưa vào ngữ cảnh.
@@ -40,7 +40,7 @@ Nguyên tắc: **trí nhớ nằm ở repo và ở ACC trên máy, không nằm 
 ## 4. Nội dung bản bàn giao
 
 ```md
-# Bàn giao · example-repo · feature/update · cập nhật 27/11 14:05 (Kiro CLI)
+# Bàn giao · admin-portal · feature/update · cập nhật 27/11 14:05 (Kiro CLI)
 Trạng thái: bị ngắt giữa lượt (turn.error) | xong lượt | đang chạy
 ## Mục tiêu            ← tường thuật (agent) / fallback: prompt đầu của mạch
 ## Đã làm               ← tường thuật + tự động
@@ -130,14 +130,14 @@ MCP: `resume_context`, `save_handoff`. Dashboard: thẻ *Bàn giao* ở trang ch
 - **H5 (tuỳ chọn) — `--summarize`.**
 
 ## 11. Nghiệm thu
-1. US-H1 thật trên `example-repo`: phiên mới ở tài khoản khác trả lời đúng mục tiêu và bước tiếp theo ở câu đầu, không cần anh giải thích.
+1. US-H1 thật trên `admin-portal`: phiên mới ở tài khoản khác trả lời đúng mục tiêu và bước tiếp theo ở câu đầu, không cần anh giải thích.
 2. Hết credit giữa lượt (giả lập `turn.error`): bản bàn giao có trạng thái *bị ngắt* và prompt cuối.
 3. Kiro → Cursor cùng nhánh nhận cùng bản bàn giao.
 4. Repo tắt bàn giao: không có file, không inject, `resume_context` trả rỗng.
 5. Test: không có secret mẫu nào trong `handoffs`, file mirror hay output hook; hook khởi động luôn exit 0 và ≤ 2 KB.
 
 ## 12. Đã chốt (27/11/2026)
-- Q1. Tự đưa bản bàn giao vào phiên mới qua hook: **bật sẵn** cho 4 repo chính (example-repo, example-repo, example-repo, agent-control-center).
+- Q1. Tự đưa bản bàn giao vào phiên mới qua hook: mặc định theo `defaults.inject` trong `acc.config.yaml` (`on` hoặc `off`, mặc định `off`); cài đặt riêng của từng repo (`acc handoff inject on|off --workspace <id>`) thắng.
 - Q2. Mạch việc: **repo + nhánh** (mặc định; anh không chọn khác).
 - Q3. **Không** ghi mirror vào repo; chỉ lưu `~/.acc/handoff/`. Bỏ `.agents/handoff/` ở §6 và §7.
 - Q4. **Mọi bước chạy tự động**: tạo/cập nhật bàn giao, phát hiện phiên bị ngắt, đưa vào phiên mới, đều không cần anh gõ lệnh. Lệnh CLI chỉ để xem/sửa tay. `acc sync`/`acc hooks install` tự cài hook bàn giao cho 4 repo; daemon/ingest tự chạy (không phụ thuộc dashboard đang mở).

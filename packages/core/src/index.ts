@@ -12,6 +12,7 @@ export {
   type AccRootSource,
   type ResolveRootOptions,
   type ResolvedAccRoot,
+  configInjectDefault,
 } from './root.js';
 export { lintRegistry, type LintIssue, type LintOptions } from './lint.js';
 export {
@@ -68,6 +69,10 @@ export {
   loadHooks,
   loadMcpServers,
   loadProjectRules,
+  migrateProjectRules,
+  projectRulesDir,
+  type ProjectRuleFile,
+  type ProjectRulesMigration,
   loadRegistry,
   projectRuleFiles,
   parseAgent,

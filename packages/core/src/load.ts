@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { contentHash, normalizeNewlines } from './hash.js';
@@ -76,9 +77,25 @@ export function parseAgent(source: string, sourcePath: string): CanonicalAgent {
   return { ...parsed.data, body: normalizeNewlines(document.body).replace(/^\n/, ''), sourcePath };
 }
 
-/** Project rules live in `registry/project/<workspace-id>/*.md`; the folder name is the workspace id. */
-export function projectRuleFiles(root: string): { workspaceId: string; file: string }[] {
-  const base = path.join(root, 'registry', 'project');
+/**
+ * Project rules describe one machine's repos, so they live under the machine's ACC home:
+ * `<ACC_HOME>/project/<workspace-id>/*.md` (default `~/.acc`). The folder name is the workspace id.
+ * ACC_HOME is already the folder for machine.yaml and acc.db, so it follows the same temp-dir isolation in tests.
+ */
+export function projectRulesDir(env: Record<string, string | undefined> = process.env): string {
+  return path.join(env.ACC_HOME ?? path.join(homedir(), '.acc'), 'project');
+}
+
+export interface ProjectRuleFile {
+  workspaceId: string;
+  file: string;
+  /** Path shown in lint messages and the dashboard. */
+  display: string;
+  /** True when the file is read from the old `<root>/registry/project/` folder. */
+  legacy: boolean;
+}
+
+function projectFolderFiles(base: string): { workspaceId: string; file: string; name: string }[] {
   let folders: string[] = [];
   try {
     folders = readdirSync(base).filter((name) => statSync(path.join(base, name)).isDirectory());
@@ -88,15 +105,62 @@ export function projectRuleFiles(root: string): { workspaceId: string; file: str
   return folders.sort().flatMap((workspaceId) =>
     walk(path.join(base, workspaceId), (file) => file.endsWith('.md'))
       .sort()
-      .map((file) => ({ workspaceId, file }))
+      .map((file) => ({ workspaceId, file, name: path.relative(path.join(base, workspaceId), file).split(path.sep).join('/') }))
   );
 }
 
+/**
+ * Project rule files: the machine folder first, then the old `<root>/registry/project/` folder (read for one
+ * release; a file with the same workspace and name in the machine folder wins).
+ */
+export function projectRuleFiles(root: string): ProjectRuleFile[] {
+  const current = projectFolderFiles(projectRulesDir()).map(({ workspaceId, file, name }) => ({
+    workspaceId,
+    file,
+    display: `project/${workspaceId}/${name}`,
+    legacy: false,
+  }));
+  const taken = new Set(current.map((item) => `${item.workspaceId}/${item.display.split('/').slice(2).join('/')}`));
+  const old = projectFolderFiles(path.join(root, 'registry', 'project'))
+    .filter(({ workspaceId, name }) => !taken.has(`${workspaceId}/${name}`))
+    .map(({ workspaceId, file }) => ({
+      workspaceId,
+      file,
+      display: path.relative(root, file).split(path.sep).join('/'),
+      legacy: true,
+    }));
+  return [...current, ...old];
+}
+
 export function loadProjectRules(root: string): CanonicalRule[] {
-  return projectRuleFiles(root).map(({ workspaceId, file }) => ({
-    ...parseRule(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/')),
+  return projectRuleFiles(root).map(({ workspaceId, file, display }) => ({
+    ...parseRule(readFileSync(file, 'utf8'), display),
     workspaceId,
   }));
+}
+
+export interface ProjectRulesMigration {
+  copied: string[];
+  skipped: string[];
+}
+
+/** Copies `<root>/registry/project/**` into the machine folder. Never overwrites and never deletes the source. */
+export function migrateProjectRules(root: string): ProjectRulesMigration {
+  const source = path.join(root, 'registry', 'project');
+  const target = projectRulesDir();
+  const result: ProjectRulesMigration = { copied: [], skipped: [] };
+  for (const file of walk(source, () => true).sort()) {
+    const relative = path.relative(source, file).split(path.sep).join('/');
+    const destination = path.join(target, ...relative.split('/'));
+    if (existsSync(destination)) {
+      result.skipped.push(relative);
+      continue;
+    }
+    mkdirSync(path.dirname(destination), { recursive: true });
+    copyFileSync(file, destination);
+    result.copied.push(relative);
+  }
+  return result;
 }
 
 export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: CanonicalSkill[]; prompts: CanonicalPrompt[]; agents: CanonicalAgent[] } {

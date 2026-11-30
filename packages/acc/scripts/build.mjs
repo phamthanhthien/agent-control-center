@@ -75,8 +75,8 @@ copyFileSync(shim, path.join(dist, 'acc-hook.mjs'));
 // The registry that ships with the package. It is copied here, not committed a second time.
 mkdirSync(pack, { recursive: true });
 copyFileSync(path.join(repo, 'acc.config.yaml'), path.join(pack, 'acc.config.yaml'));
-// registry/project/<workspace>/ holds rules about the owner's own repos (work repos included). They are machine-specific,
-// so they stay in the clone: use `--registry <clone>` to get them. scripts/check-pack.mjs fails if they ship.
+// Project rules now live in <ACC_HOME>/project/<workspace>/. The old registry/project/ folder is still skipped here so
+// leftovers in a clone never ship. scripts/check-pack.mjs fails if a project-rules folder is in the tarball.
 const projectRules = path.join(repo, 'registry', 'project');
 cpSync(path.join(repo, 'registry'), path.join(pack, 'registry'), {
   recursive: true,

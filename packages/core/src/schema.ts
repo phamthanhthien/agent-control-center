@@ -84,8 +84,10 @@ export const accConfigSchema = z.object({
       delivery: z.enum(['local', 'commit']).default('local'),
       scope: scopeSchema.default('workspace'),
       contentMode: z.enum(['files', 'hybrid', 'mcp-only']).default('hybrid'),
+      /** Whether a repo with no handoff/memory inject setting of its own injects into new sessions. */
+      inject: z.enum(['on', 'off']).default('off'),
     })
-    .default({ delivery: 'local', scope: 'workspace', contentMode: 'hybrid' }),
+    .default({ delivery: 'local', scope: 'workspace', contentMode: 'hybrid', inject: 'off' }),
   targets: z
     .array(
       z.object({
@@ -120,7 +122,7 @@ export type AccConfig = z.infer<typeof accConfigSchema>;
 export type ContentMode = AccConfig['defaults']['contentMode'];
 
 export interface CanonicalRule extends RuleFrontmatter {
-  /** Set for project rules (`registry/project/<workspace-id>/*.md`): the rule applies to this workspace only. */
+  /** Set for project rules (`<ACC_HOME>/project/<workspace-id>/*.md`): the rule applies to this workspace only. */
   workspaceId?: string;
   body: string;
   sourcePath: string;

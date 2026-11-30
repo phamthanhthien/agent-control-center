@@ -8,7 +8,7 @@ rulesVersion: 1.3.0
 owner: team
 source: { type: local, path: . }
 
-defaults: { delivery: local, scope: workspace, contentMode: hybrid } # contentMode: files | hybrid | mcp-only
+defaults: { delivery: local, scope: workspace, contentMode: hybrid, inject: off } # contentMode: files | hybrid | mcp-only; inject: on | off, the session-start handoff and memory inject for a repo with no setting of its own (`acc handoff inject on|off --workspace <id>` wins)
 
 targets:
   - { id: cursor, use: builtin:cursor, enabled: true }

@@ -92,12 +92,11 @@ function lintProjectRules(root: string, shared: Map<string, string>, options: Li
   const projectIds = new Map<string, string>();
   const reportedFolders = new Set<string>();
   const constitutions = new Map<string, string | null>();
-  for (const { workspaceId, file } of projectRuleFiles(root)) {
-    const relative = path.relative(root, file).split(path.sep).join('/');
+  for (const { workspaceId, file, display: relative } of projectRuleFiles(root)) {
     if (enforce && !registered.has(workspaceId) && !reportedFolders.has(workspaceId)) {
       reportedFolders.add(workspaceId);
       issues.push({
-        file: `registry/project/${workspaceId}`,
+        file: `project/${workspaceId}`,
         message: `folder name ${workspaceId} is not a registered workspace id (acc.config.yaml workspaces or acc.db)`,
       });
     }

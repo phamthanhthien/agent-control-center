@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,4 +130,26 @@ export function describeAccRoot(start: string = process.cwd(), options: ResolveR
 /** The root only; see `describeAccRoot` for the lookup order. */
 export function resolveAccRoot(start: string = process.cwd(), options: ResolveRootOptions = {}): string {
   return describeAccRoot(start, options).root;
+}
+
+const injectCache = new Map<string, { stamp: string; value: boolean }>();
+
+/**
+ * `defaults.inject` of the active `acc.config.yaml`: the inject default for a workspace that has no setting of its own.
+ * Absent key, missing or unreadable config all mean off. The parsed value is cached per file until its mtime changes.
+ */
+export function configInjectDefault(start: string = process.cwd(), options: ResolveRootOptions = {}): boolean {
+  try {
+    const file = path.join(resolveAccRoot(start, options), 'acc.config.yaml');
+    const info = statSync(file);
+    const stamp = `${info.mtimeMs}:${info.size}`;
+    const hit = injectCache.get(file);
+    if (hit && hit.stamp === stamp) return hit.value;
+    const raw = parseYaml(readFileSync(file, 'utf8')) as { defaults?: { inject?: unknown } } | null;
+    const value = raw?.defaults?.inject === 'on';
+    injectCache.set(file, { stamp, value });
+    return value;
+  } catch {
+    return false;
+  }
 }

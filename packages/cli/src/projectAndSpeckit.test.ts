@@ -255,4 +255,25 @@ describe('Spec Kit skills without a per-tool install', () => {
     expect(status.message).toContain('acc speckit install');
     expect(listPrompts(root, { workspaceId: 'beta' }).prompts.some((item) => item.id.startsWith('speckit-'))).toBe(false);
   });
+
+  it('acc rules scan writes facts under ACC_HOME, and acc rules migrate copies the old folder once', async () => {
+    const alpha = speckitRepo('alpha', false);
+    await syncRepo(alpha, { accRoot: root });
+    const scan = await capture(['rules', 'scan', 'alpha']);
+    expect(scan.code).toBe(0);
+    const facts = path.join(home, 'project', 'alpha', 'facts.json');
+    expect(existsSync(facts)).toBe(true);
+    expect(existsSync(path.join(root, 'registry/project/alpha/facts.json'))).toBe(false);
+    expect(JSON.parse(readFileSync(facts, 'utf8')).workspaceId).toBe('alpha');
+
+    // The old folder is still read before it is migrated.
+    expect(loadSwitchCatalog().rules.some((item) => item.id === 'alpha-rule')).toBe(true);
+    const first = await capture(['rules', 'migrate']);
+    expect(first.out).toContain('copied 2');
+    expect(existsSync(path.join(home, 'project', 'alpha', 'alpha-rule.md'))).toBe(true);
+    expect(existsSync(path.join(root, 'registry/project/alpha/alpha-rule.md'))).toBe(true);
+    const second = await capture(['rules', 'migrate']);
+    expect(second.out).toContain('copied 0');
+    expect((await capture(['lint'])).code).toBe(0);
+  });
 });

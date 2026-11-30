@@ -93,7 +93,6 @@ export {
 export {
   HANDOFF_DIR,
   HANDOFF_RETENTION_DAYS,
-  INJECT_DEFAULT_WORKSPACES,
   INTERRUPT_AFTER_MS,
   cleanNarrative,
   clearHandoffs,

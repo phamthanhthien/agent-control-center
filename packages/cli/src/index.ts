@@ -32,7 +32,7 @@ import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, sync
 import { doctorChecks } from './doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
-import { formatScan, rulesScan, workspacePath } from './rulesScan.js';
+import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './rulesScan.js';
 import { speckitRepoStatus } from './speckit.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks.js';
 import { formatIngest, ingestNow, pruneNow } from './sessions.js';
@@ -69,7 +69,7 @@ export {
 } from './switches.js';
 export { listTargets, setTargetEnabled, type TargetState } from './targets.js';
 export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatus } from './speckit.js';
-export { formatScan, rulesScan, workspacePath, type ScanResult } from './rulesScan.js';
+export { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath, type ScanResult } from './rulesScan.js';
 export { lintAll } from './commands.js';
 export { draftId, promoteMemory, type PromoteResult } from './memoryPromote.js';
 export { installHooks, planInstall, uninstallHooks, hooksStatus, selectWorkspaces, listWorkspaces, type WorkspaceRef } from './hooks.js';
@@ -311,6 +311,10 @@ export async function run(args: string[]): Promise<void> {
       process.stdout.write(parsed.flags.json === true ? `${JSON.stringify(result.facts, null, 2)}\n` : `${formatScan(result)}\n`);
       return;
     }
+    if (parsed.positional[0] === 'migrate') {
+      process.stdout.write(`${formatMigrate(rulesMigrate(process.cwd()))}\n`);
+      return;
+    }
     if (parsed.positional[0] === 'brief' && parsed.positional[1]) {
       // Same brief as the MCP tool `generate_repo_rules`, for reading it without an agent.
       process.stdout.write(
@@ -318,7 +322,7 @@ export async function run(args: string[]): Promise<void> {
       );
       return;
     }
-    process.stderr.write('Usage: acc rules scan <workspace> [--json] | brief <workspace>\n');
+    process.stderr.write('Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate\n');
     process.exitCode = 1;
     return;
   }
