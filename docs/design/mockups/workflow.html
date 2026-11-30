@@ -68,8 +68,8 @@
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <label class="sr-only" for="wrepo" data-t="w.repo">Repo</label>
-      <select id="wrepo" class="inp mono"><option>example-repo</option><option>example-repo</option><option>example-repo</option><option>example-repo</option></select>
-      <span class="mono hidden text-xs text-muted-foreground lg:inline">acc workflow status example-repo</span>
+      <select id="wrepo" class="inp mono"><option>shop-web</option><option>shop-web-global</option><option>infra-tools</option><option>admin-portal</option></select>
+      <span class="mono hidden text-xs text-muted-foreground lg:inline">acc workflow status shop-web</span>
       <button class="btn" type="button" id="wrefresh"><i data-i="refresh"></i><span data-t="w.refresh">Refresh</span></button>
     </div>
   </div>
@@ -92,7 +92,7 @@
     <!-- Features table -->
     <section class="card overflow-hidden xl:order-1 xl:col-span-2" aria-labelledby="h-feat">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-        <h2 id="h-feat" class="text-[15px] font-semibold"><span data-t="w.feat">Features in</span> <span class="mono" id="feat-repo">example-repo</span></h2>
+        <h2 id="h-feat" class="text-[15px] font-semibold"><span data-t="w.feat">Features in</span> <span class="mono" id="feat-repo">shop-web</span></h2>
         <div class="flex flex-wrap items-center gap-2">
           <input class="inp w-44" type="search" id="q" data-t-ph="w.filter" placeholder="Filter by feature…" data-t-label="w.filter" aria-label="Filter by feature">
           <label class="sr-only" for="fa" data-t="w.tool">AI tool</label>
@@ -144,7 +144,7 @@ const STAGES=['specify','clarify','plan','tasks','implement','converge','done'];
 const TOOLS={cursor:['Cursor','pointer'],kiro:['Kiro','bot'],'claude-code':['Claude Code','sparkles'],codex:['Codex','term']};
 /* Example data. stage = current stage; t=[done,total]; d = days since update */
 const DATA={
- 'example-repo':[
+ 'shop-web':[
   {id:'005-account-address-geofencing',stage:'implement',t:[12,20],d:0,at:'10:16',live:1,art:['spec.md','plan.md','research.md','data-model.md','contracts/','tasks.md'],ses:[['ses_01J9X3H5NB','cursor','Today 10:12','running'],['ses_01J9X2M8RC','cursor','Today 09:12','ended'],['ses_01J9V8R2KJ','kiro','2 days ago 16:10','error']]},
   {id:'004-checkout-voucher-stacking',stage:'converge',t:[26,30],d:1,at:'15:40',art:['spec.md','plan.md','research.md','data-model.md','tasks.md','checklists/'],ses:[['ses_01J9WZ4D2F','cursor','Yesterday 17:25','ended'],['ses_01J9W5C9HG','cursor','Yesterday 11:30','ended']]},
   {id:'003-pdp-image-gallery',stage:'done',t:[18,18],d:3,at:'14:05',art:['spec.md','plan.md','tasks.md'],ses:[['ses_01J9T4X8PQ','cursor','4 days ago 13:44','ended']]},
@@ -152,15 +152,15 @@ const DATA={
   {id:'006-order-tracking-timeline',stage:'clarify',t:[0,0],d:0,at:'08:55',art:['spec.md'],ses:[['ses_01J9X1B6TE','kiro','Today 08:40','ended']]},
   {id:'001-home-banner-slots',stage:'done',t:[9,9],d:8,at:'16:30',skipClarify:1,art:['spec.md','plan.md','tasks.md'],ses:[]}
  ],
- 'example-repo':[
+ 'admin-portal':[
   {id:'012-order-export-csv',stage:'plan',t:[0,0],d:1,at:'15:57',art:['spec.md','plan.md'],ses:[['ses_01J9W7P3ZD','kiro','Yesterday 15:02','ended']]}
  ],
- 'example-repo':[],'example-repo':[]
+ 'shop-web-global':[],'infra-tools':[]
 };
 const ago=(d,at)=>(d===0?L('w.ago.today'):d===1?L('w.ago.yday'):fmt('w.ago.d',{n:d}))+' '+at;
 const toolIcon=t=>`<span class="inline-flex items-center" title="${TOOLS[t][0]}"><span class="grid size-6 place-items-center rounded-md border bg-muted text-muted-foreground">${ic(TOOLS[t][1])}</span></span>`;
 const toolsOf=f=>Array.from(new Set(f.ses.map(s=>s[1])));
-let repo=ACC.get('wf-repo','example-repo'); if(!DATA[repo])repo='example-repo';
+let repo=ACC.get('wf-repo','shop-web'); if(!DATA[repo])repo='shop-web';
 let sel=decodeURIComponent(location.hash.slice(1))||null;
 const feats=()=>DATA[repo];
 function stageStatus(f,i){

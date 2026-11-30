@@ -100,7 +100,7 @@ const tool=(n,v,ok,p,note)=>`<tr><td class="td"><b class="font-medium">${n}</b><
 const P=[
 /*0*/`<div class="border-b px-4 py-3"><h2 class="text-[15px] font-semibold">1. Machine</h2><p class="text-xs text-muted-foreground">Detected automatically. You cannot edit these values.</p></div>
   <div class="grid gap-4 p-4 md:grid-cols-[auto_1fr]"><span class="grid size-12 place-items-center rounded-lg border bg-muted"><i data-i="laptop" class="size-6"></i></span>
-  <div><div class="flex items-center gap-2"><b class="mono text-[15px]">my-machine-01</b><span class="chip st-synced"><i data-i="check"></i>Detected</span></div>
+  <div><div class="flex items-center gap-2"><b class="mono text-[15px]">my-mac</b><span class="chip st-synced"><i data-i="check"></i>Detected</span></div>
   <dl class="mt-3 grid grid-cols-[9rem_1fr] gap-y-1.5 text-[13px]"><dt class="text-muted-foreground">Operating system</dt><dd>macOS 15.1 · darwin · arm64</dd><dt class="text-muted-foreground">Machine id</dt><dd class="mono">m_7f3a9c21d0b4</dd><dt class="text-muted-foreground">Home</dt><dd class="mono">/Users/thien</dd><dt class="text-muted-foreground">Node</dt><dd class="mono">24.1.0</dd></dl></div></div>
   <p class="border-t bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">The machine id lets ACC tell your laptops apart in <a href="machines.html" class="text-primary hover:underline">Machines</a>. It is stored only in <span class="mono">~/.acc/acc.db</span>.</p>`,
 /*1*/`<div class="border-b px-4 py-3"><h2 class="text-[15px] font-semibold">2. Tools</h2><p class="text-xs text-muted-foreground">ACC found these on this machine. Missing tools can be installed later; nothing is installed now.</p></div>
@@ -114,7 +114,7 @@ const P=[
    <label class="block text-xs font-medium">Registry path<div class="mt-1 flex gap-2"><input class="inp mono flex-1" value="~/code/agent-control-center/registry" aria-describedby="reg-ok"><button class="btn">Browse…</button></div></label>
    <p id="reg-ok" class="flex items-center gap-2 text-xs"><span class="chip st-synced"><i data-i="check"></i>Valid</span><span class="text-muted-foreground">14 rules · 9 skills · 5 prompts · 3 agents · <span class="mono">rules@1.3.0</span></span></p></div>`,
 /*3*/`<div class="border-b px-4 py-3"><h2 class="text-[15px] font-semibold">4. First workspace</h2><p class="text-xs text-muted-foreground">A workspace is one repo that receives rules. You can add more later.</p></div>
-  <div class="space-y-3 p-4"><label class="block text-xs font-medium">Repo path<div class="mt-1 flex gap-2"><input class="inp mono flex-1" value="~/work/vnm/example-repo"><button class="btn">Browse…</button></div></label>
+  <div class="space-y-3 p-4"><label class="block text-xs font-medium">Repo path<div class="mt-1 flex gap-2"><input class="inp mono flex-1" value="~/work/shop-web"><button class="btn">Browse…</button></div></label>
    <div class="rounded-md border p-3 text-[13px]"><p class="lbl mb-2">Detected</p><div class="flex flex-wrap gap-1.5"><span class="tag">Next.js App Router</span><span class="tag">TypeScript</span><span class="tag">Apollo / GraphQL</span><span class="tag">TanStack Query</span><span class="tag">Turborepo</span><span class="tag">Tailwind / shadcn</span></div>
    <p class="mt-2 text-xs text-muted-foreground">Branch <span class="mono">main</span> · git clean · 5 AI-config files already tracked (ACC will skip them)</p></div>
    <div class="grid gap-3 md:grid-cols-3"><label class="block text-xs font-medium">Profile<select class="inp mt-1 w-full"><option>fe-nextjs</option><option>fe-react</option><option>generic</option></select></label>
@@ -128,16 +128,16 @@ const P=[
    <label class="opt"><input type="checkbox" class="mt-0.5 size-4 accent-[var(--primary)]"><span class="flex-1"><b>Claude Code</b> <span class="chip st-synced ml-1"><i data-i="check"></i>Found</span><span class="block text-xs text-muted-foreground">Off by default (T3)</span></span></label>
    <label class="opt"><input type="checkbox" class="mt-0.5 size-4 accent-[var(--primary)]"><span class="flex-1"><b>Codex</b> <span class="chip st-disabled ml-1"><i data-i="minus"></i>Not found</span><span class="block text-xs text-muted-foreground">Off by default (T3)</span></span></label></div>`,
 /*5*/`<div class="border-b px-4 py-3"><h2 class="text-[15px] font-semibold">6. Finish</h2><p class="text-xs text-muted-foreground">Review, then initialise. A dry run lists every file before writing.</p></div>
-  <dl class="grid grid-cols-[9rem_1fr] gap-y-2 p-4 text-[13px]"><dt class="text-muted-foreground">Machine</dt><dd class="mono">my-machine-01 · m_7f3a9c21d0b4</dd><dt class="text-muted-foreground">Database</dt><dd class="mono">~/.acc/acc.db (new)</dd><dt class="text-muted-foreground">Registry</dt><dd class="mono">~/code/agent-control-center/registry</dd><dt class="text-muted-foreground">Workspace</dt><dd class="mono">example-repo · fe-nextjs · local · hybrid</dd><dt class="text-muted-foreground">Targets</dt><dd>Cursor, Kiro, AGENTS.md</dd></dl>
+  <dl class="grid grid-cols-[9rem_1fr] gap-y-2 p-4 text-[13px]"><dt class="text-muted-foreground">Machine</dt><dd class="mono">my-mac · m_7f3a9c21d0b4</dd><dt class="text-muted-foreground">Database</dt><dd class="mono">~/.acc/acc.db (new)</dd><dt class="text-muted-foreground">Registry</dt><dd class="mono">~/code/agent-control-center/registry</dd><dt class="text-muted-foreground">Workspace</dt><dd class="mono">shop-web · fe-nextjs · local · hybrid</dd><dt class="text-muted-foreground">Targets</dt><dd>Cursor, Kiro, AGENTS.md</dd></dl>
   <div class="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-4 py-3"><label class="flex items-center gap-2 text-[13px]"><input type="checkbox" checked class="size-4 accent-[var(--primary)]">Run a dry-run sync first</label><span class="ml-auto"></span><a href="overview.html" class="btn btn-p"><i data-i="rocket"></i>Initialise and open Overview</a></div>`
 ];
 const CLI=[
  ['acc init'],
  ['acc init','# tools detected: cursor, kiro, claude-code, python, uv'],
  ['acc init --registry ~/code/agent-control-center/registry'],
- ['acc init --registry ~/code/agent-control-center/registry','acc workspace add ~/work/vnm/example-repo --profile fe-nextjs --delivery local --content hybrid'],
- ['acc init --registry ~/code/agent-control-center/registry','acc workspace add ~/work/vnm/example-repo --profile fe-nextjs --delivery local --content hybrid','acc target enable cursor kiro agents-md --workspace example-repo'],
- ['acc init --registry ~/code/agent-control-center/registry','acc workspace add ~/work/vnm/example-repo --profile fe-nextjs --delivery local --content hybrid','acc target enable cursor kiro agents-md --workspace example-repo','acc sync example-repo --dry-run','acc sync example-repo']
+ ['acc init --registry ~/code/agent-control-center/registry','acc workspace add ~/work/shop-web --profile fe-nextjs --delivery local --content hybrid'],
+ ['acc init --registry ~/code/agent-control-center/registry','acc workspace add ~/work/shop-web --profile fe-nextjs --delivery local --content hybrid','acc target enable cursor kiro agents-md --workspace shop-web'],
+ ['acc init --registry ~/code/agent-control-center/registry','acc workspace add ~/work/shop-web --profile fe-nextjs --delivery local --content hybrid','acc target enable cursor kiro agents-md --workspace shop-web','acc sync shop-web --dry-run','acc sync shop-web']
 ];
 let s=0;
 function render(){

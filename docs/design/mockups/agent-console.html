@@ -65,7 +65,7 @@
 <div class="mx-auto max-w-[1440px] space-y-4">
   <div class="flex items-end justify-between">
     <div><h1 class="text-xl font-semibold">Agent console</h1><p class="text-[13px] text-muted-foreground">Run a saved prompt against one repo with one agent. Rules and skills are attached as context.</p></div>
-    <span class="mono hidden text-xs text-muted-foreground lg:inline">acc run --agent claude-code --repo example-repo --prompt speckit-plan</span>
+    <span class="mono hidden text-xs text-muted-foreground lg:inline">acc run --agent claude-code --repo shop-web --prompt speckit-plan</span>
   </div>
 
   <div class="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3" role="note">
@@ -80,7 +80,7 @@
       <section class="card p-4" aria-label="Run configuration">
         <div class="grid gap-4 md:grid-cols-3">
           <div><label for="repo" class="lbl mb-1.5 block">Repo <a href="repo-detail.html" class="ml-1 normal-case tracking-normal text-primary hover:underline">open detail</a></label>
-            <select id="repo" class="inp w-full"><option>example-repo</option><option>example-repo</option><option>example-repo</option><option>example-repo</option></select></div>
+            <select id="repo" class="inp w-full"><option>shop-web</option><option>shop-web-global</option><option>infra-tools</option><option>admin-portal</option></select></div>
           <div><p class="lbl mb-1.5" id="l-agent">Agent</p>
             <div class="seg flex" role="group" aria-labelledby="l-agent" data-group="agent">
               <button class="btn flex-1 justify-center px-2" aria-pressed="false">Cursor</button>
@@ -198,12 +198,12 @@ function renderCtx(){
 const AG={Cursor:['C','chart-1'],Kiro:['K','chart-2'],'Claude Code':['CC','chart-5'],Codex:['Cx','chart-4']};
 const SS={running:['running','loader','Running'],done:['synced','check','Done'],failed:['error','x','Failed'],stopped:['disabled','minus','Stopped']};
 const H=[
- ['speckit-plan · address geofencing','Claude Code','example-repo','now','running'],
- ['review-pr · #118','Kiro','example-repo','1 h ago','done'],
- ['daily-report','Codex','example-repo','today 08:55','done'],
- ['speckit-specify · voucher stacking','Cursor','example-repo','yesterday','done'],
- ['commit-message','Cursor','example-repo','yesterday','stopped'],
- ['speckit-tasks · search suggest','Codex','example-repo','5 days ago','failed']
+ ['speckit-plan · address geofencing','Claude Code','shop-web','now','running'],
+ ['review-pr · #118','Kiro','shop-web','1 h ago','done'],
+ ['daily-report','Codex','admin-portal','today 08:55','done'],
+ ['speckit-specify · voucher stacking','Cursor','shop-web','yesterday','done'],
+ ['commit-message','Cursor','infra-tools','yesterday','stopped'],
+ ['speckit-tasks · search suggest','Codex','shop-web','5 days ago','failed']
 ];
 function renderHist(){
   document.getElementById('hist').innerHTML=H.map((h,i)=>`<li><button class="flex w-full flex-col gap-1 px-4 py-2.5 text-left hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" ${i===0?'aria-current="true"':''}>

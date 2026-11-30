@@ -68,7 +68,7 @@
         <p class="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">Table skeleton: rows match final column widths. A 2 px top bar shows background refetch while old data stays visible.</p></div>
       <div class="space-y-4">
         <div class="grid grid-cols-2 gap-4"><div class="card space-y-2 p-4"><div class="skel h-3 w-24"></div><div class="skel h-7 w-16"></div><div class="skel h-3 w-32"></div></div><div class="card space-y-2 p-4"><div class="skel h-3 w-24"></div><div class="skel h-7 w-16"></div><div class="skel h-3 w-32"></div></div></div>
-        <div class="card flex items-center gap-3 p-4"><i data-i="loader" class="animate-spin text-running"></i><div class="flex-1"><p class="text-[13px] font-medium">Syncing <span class="mono">example-repo</span>…</p><div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><i class="block h-full w-2/3 rounded-full bg-running"></i></div></div><span class="mono text-xs text-muted-foreground tabular-nums">16 / 24 files</span></div>
+        <div class="card flex items-center gap-3 p-4"><i data-i="loader" class="animate-spin text-running"></i><div class="flex-1"><p class="text-[13px] font-medium">Syncing <span class="mono">admin-portal</span>…</p><div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><i class="block h-full w-2/3 rounded-full bg-running"></i></div></div><span class="mono text-xs text-muted-foreground tabular-nums">16 / 24 files</span></div>
         <p class="text-xs text-muted-foreground">Under <span class="mono">prefers-reduced-motion</span> the pulse stops and the spinner becomes a static icon with a pulsing dot.</p>
       </div>
     </div>
@@ -110,8 +110,8 @@
 const E=(icon,tone,title,text,cli,action)=>`<div class="card grid place-items-center gap-2 px-6 py-8 text-center"><span class="grid size-11 place-items-center rounded-full ${tone}"><i data-i="${icon}" class="size-6"></i></span><h3 class="text-[15px] font-semibold">${title}</h3><p class="max-w-sm text-[13px] text-muted-foreground">${text}</p>${cli?`<div class="mt-1 flex items-center gap-2 rounded-md border bg-muted px-3 py-1.5"><code class="mono text-xs">${cli}</code><button class="btn btn-g h-6 px-1.5" data-copy="${cli}" aria-label="Copy command"><i data-i="copy"></i></button></div>`:''}${action?`<div class="mt-1 flex gap-2">${action}</div>`:''}</div>`;
 const neutral='bg-muted text-muted-foreground', ok='bg-synced/15 text-synced', bad='bg-error/15 text-error';
 document.getElementById('empty').innerHTML=[
- E('folder',neutral,'No workspaces yet','Add the first repo that should receive rules. ACC detects its stack and picks a profile.','acc workspace add ~/work/vnm/my-repo','<a href="onboarding.html" class="btn btn-p">Start onboarding</a>'),
- E('check',ok,'No drift, all 5 workspaces synced','Every generated file matches rules@1.3.0 on my-machine-01. Checked 2 minutes ago.','acc sync --all --dry-run','<button class="btn"><i data-i="refresh"></i>Check again</button>'),
+ E('folder',neutral,'No workspaces yet','Add the first repo that should receive rules. ACC detects its stack and picks a profile.','acc workspace add ~/work/my-repo','<a href="onboarding.html" class="btn btn-p">Start onboarding</a>'),
+ E('check',ok,'No drift, all 5 workspaces synced','Every generated file matches rules@1.3.0 on my-mac. Checked 2 minutes ago.','acc sync --all --dry-run','<button class="btn"><i data-i="refresh"></i>Check again</button>'),
  E('activity',neutral,'No events yet','Events appear after the first sync, hook run or MCP call. Telemetry stores metadata only.','acc sync --all','<a href="settings.html" class="btn">Telemetry settings</a>'),
  E('server',neutral,'MCP server is not running','No agent has started <span class="mono">acc mcp</span> yet, so there are no calls to show. Agents start it on demand through stdio.','acc mcp --check','<a href="mcp-hooks.html" class="btn">Open MCP &amp; Hooks</a>')
 ].join('');

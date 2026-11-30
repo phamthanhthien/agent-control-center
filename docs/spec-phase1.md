@@ -1,7 +1,7 @@
 # Agent Control Center (ACC) — Spec Phase 1: Dùng hằng ngày được thật + theo dõi phiên agent
 
 > Trạng thái: Draft v0.2 · 26/11/2026 (nội dung phiên, A5 thay mới) · Owner: Thiên
-> Phạm vi đã được anh duyệt (25/11/2026): (1) theo dõi phiên agent qua hooks, (2) trang Workflow cho Spec Kit, (3) dogfood 1–2 tuần trên `example-repo`, `example-repo`, `example-repo` và chính `agent-control-center` (27/11: bỏ `example-repo`, không phải repo chính; thêm `example-repo`, xem §16.2 c). Phần "dashboard dễ dùng" (nhãn dễ hiểu, thẻ Next steps, checklist bắt đầu) **đã được anh hoãn ngày 25/11**, không thuộc Phase 1.
+> Phạm vi đã được anh duyệt (25/11/2026): (1) theo dõi phiên agent qua hooks, (2) trang Workflow cho Spec Kit, (3) dogfood 1–2 tuần trên `shop-web`, `shop-web-global`, `admin-portal` và chính `agent-control-center` (27/11: bỏ `infra-tools`, không phải repo chính; thêm `admin-portal`, xem §16.2 c). Phần "dashboard dễ dùng" (nhãn dễ hiểu, thẻ Next steps, checklist bắt đầu) **đã được anh hoãn ngày 25/11**, không thuộc Phase 1.
 > Dựa trên: `docs/spec-phase0.md` v0.5 (§7 adapter, §9.3 chống sửa tay, §13 DB, §14 canonical events). Phase 1 **kéo phần telemetry từ "Phase 2" của spec Phase 0 lên**, chỉ chạy local.
 > Effort: 1 người + Kiro làm UI. ~12 ngày code + 1–2 tuần dogfood (§17).
 > Mọi thông tin về hook ở §4–§5 được kiểm chứng từ docs chính thức ngày 25/11/2026. Chỗ nào docs không ghi rõ được đánh dấu **[chưa kiểm chứng]**; spec không tự đặt tên field.
@@ -26,7 +26,7 @@
 2. **Theo dõi phiên agent bằng hooks chính thức** của Cursor, Kiro, Claude Code (và Codex, vì Codex cũng có hooks). Hook chỉ gọi một script Node nhỏ, ghi metadata và (từ 26/11, §8.5) **nội dung phiên đã che secret** vào file spool riêng, luôn exit 0. Nội dung không bao giờ rời máy.
 3. **Không tool nào cho token/cost một cách thống nhất qua hooks** (§5.3). Anh đã chốt (A12): **Phase 1 không hiện token hay chi phí**, không lưu số token. Chỉ giữ "context đỉnh %" của Cursor (`preCompact`) như một chỉ số phụ, không phải số token.
 4. **Biết agent có lấy rules không:** cả 4 tool đều đưa MCP tool call vào hook (tên dạng `MCP:<tool>` + `mcp_server_name`, `mcp__acc__get_rules`, `mcp_acc_get_rules`), nên nối được `get_rules` với đúng phiên. Claude Code còn có `InstructionsLoaded` cho biết file rule nào được nạp.
-5. **Lỗi Phase 0 phát hiện khi kiểm chứng:** hooks đang render sai format cho Kiro, Claude Code, Codex, và merge `.cursor/hooks.json` theo kiểu **ghi đè** mảng hook của anh (§6). Phải sửa trước khi dogfood, nhất là `example-repo` đang có hook riêng.
+5. **Lỗi Phase 0 phát hiện khi kiểm chứng:** hooks đang render sai format cho Kiro, Claude Code, Codex, và merge `.cursor/hooks.json` theo kiểu **ghi đè** mảng hook của anh (§6). Phải sửa trước khi dogfood, nhất là `shop-web` đang có hook riêng.
 6. **Trang mới:** Agent sessions (danh sách + chi tiết theo dòng thời gian) và Workflow (stage từng feature Spec Kit). Kiro cần vẽ thêm mockup `sessions.html` và `session-detail.html` (§14.4).
 
 ---
@@ -85,10 +85,10 @@
 Viết bằng tiếng Anh đơn giản để dùng thẳng làm acceptance criteria.
 
 - **US1 — Daily glance.** As Thiên, I open *Agent sessions* in the morning and filter "Locked file edited" or "No rules". If an agent edited a locked rule file yesterday, that session is at the top and I can open it.
-- **US2 — What did the agent do?** As Thiên, I open *Agent sessions*, pick yesterday's Kiro session in `example-repo`, and see a timeline: when it started, which tools it called, which files it changed, when it stopped. Opening a turn shows the prompt, the agent's reply, each tool call with its input and output, and the code changes as a diff (content is on by default and can be turned off per repo).
+- **US2 — What did the agent do?** As Thiên, I open *Agent sessions*, pick yesterday's Kiro session in `admin-portal`, and see a timeline: when it started, which tools it called, which files it changed, when it stopped. Opening a turn shows the prompt, the agent's reply, each tool call with its input and output, and the code changes as a diff (content is on by default and can be turned off per repo).
 - **US3 — Did it follow our rules?** As Thiên, every session shows one clear badge: "Got rules (MCP)", "Rules in repo only", or "No rules". I can filter the sessions that got no rules.
 - **US4 — Locked files.** As Thiên, when an agent edits a file that ACC manages as locked or critical, the session is flagged and the file shows up in the Drift tab of that workspace.
-- **US5 — Spec Kit progress.** As Thiên, I open *Workflow* for `example-repo` and see that feature `005-…` is at "Implement, 12/20 tasks done", and which sessions worked on it.
+- **US5 — Spec Kit progress.** As Thiên, I open *Workflow* for `shop-web` and see that feature `005-…` is at "Implement, 12/20 tasks done", and which sessions worked on it.
 - **US6 — Never slows me down.** As a developer, I never notice the hooks. If ACC is broken, deleted, or the DB is locked, my agent still runs normally.
 - **US7 — Easy setup.** As a new teammate (later), I run `acc hooks install`, open one chat, and `acc hooks status` shows "Hooks working" for that AI tool.
 - **US8 — Is tracking working?** As Thiên, `acc hooks status` and the dashboard tell me, per AI tool and repo, when the last event arrived and what I must do (for example "Codex: trust hooks in /hooks").
@@ -221,7 +221,7 @@ Render thử `renderXxxHooks([{ event: 'sessionStart', command }])` trên box (c
 
 | Adapter | Đang render | Docs yêu cầu | Hậu quả |
 |---|---|---|---|
-| cursor | `.cursor/hooks.json` = `{ "hooks": { "sessionStart": [...] } }`, merge bằng `{ ...base, ...patch }` | Phải có `"version": 1`; mỗi event là **danh sách**, phải nối thêm | File mới thiếu `version`. Ở `example-repo` (đang có `sessionStart` riêng), **mảng `sessionStart` của anh bị thay bằng của ACC** |
+| cursor | `.cursor/hooks.json` = `{ "hooks": { "sessionStart": [...] } }`, merge bằng `{ ...base, ...patch }` | Phải có `"version": 1`; mỗi event là **danh sách**, phải nối thêm | File mới thiếu `version`. Ở `shop-web` (đang có `sessionStart` riêng), **mảng `sessionStart` của anh bị thay bằng của ACC** |
 | kiro | `.kiro/hooks/acc-sessionStart.json`, `"trigger": "sessionStart"` | Trigger PascalCase `SessionStart` (alias chỉ có `agentSpawn`/`AgentSpawn`) | Hook re-sync có thể không chạy trong Kiro **[cần thử trên máy anh]** |
 | claude-code | `{ "hooks": { "sessionStart": [{ "command" }] } }` | `SessionStart` + `[{ matcher?, hooks: [{ type: "command", command }] }]` | Sai tên event và thiếu một tầng → Claude bỏ qua hoặc báo lỗi |
 | codex | như claude-code | như Claude | Như trên; thêm nữa Codex cần trust |
@@ -658,7 +658,7 @@ Format như Claude nhưng `command` là chuỗi (`args` với Codex **[chưa ki�
 | Stage | Điều kiện (dựa trên file Spec Kit sinh ra) |
 |---|---|
 | `specify` | có `spec.md` |
-| `clarify` | `spec.md` có mục Clarifications **[tên heading chính xác cần đọc template của preset `example-repo`]** |
+| `clarify` | `spec.md` có mục Clarifications **[tên heading chính xác cần đọc template của preset `team-fe`]** |
 | `plan` | có `plan.md` (thường kèm `research.md`, `data-model.md`, `contracts/`) |
 | `tasks` | có `tasks.md`, chưa task nào xong |
 | `implement` | `tasks.md` có dòng `- [X]`/`- [x]` nhưng chưa xong hết (đếm `- [ ]` và `- [x]` giống lệnh implement của Spec Kit) |
@@ -737,37 +737,37 @@ mkdir -p ~/.acc/backup
 ### 16.2 Từng repo
 Đường dẫn dưới đây là ví dụ, thay bằng nơi anh clone thật.
 
-**a) `example-repo`** (Spec Kit, specs 004/005/006; `.cursor/hooks.json` có sẵn `sessionStart`, `beforeSubmitPrompt`, `preToolUse` allowlist; 5 file AI-config đã commit)
+**a) `shop-web`** (Spec Kit, specs 004/005/006; `.cursor/hooks.json` có sẵn `sessionStart`, `beforeSubmitPrompt`, `preToolUse` allowlist; 5 file AI-config đã commit)
 ```bash
-R=~/code/example-repo
+R=~/code/shop-web
 cp $R/.cursor/hooks.json ~/.acc/backup/d2c.cursor.hooks.json   # sao lưu hook của anh
 git -C $R ls-files .cursor .kiro .claude .codex                # file nào đã bị track
-acc workspace add example-repo $R --profile fe-nextjs --delivery local
-acc sync example-repo --dry-run && acc sync example-repo
-acc hooks install example-repo --dry-run                      # kiểm tra: 3 hook của anh vẫn còn, ACC chỉ nối thêm
-acc hooks install example-repo
+acc workspace add shop-web $R --profile fe-nextjs --delivery local
+acc sync shop-web --dry-run && acc sync shop-web
+acc hooks install shop-web --dry-run                      # kiểm tra: 3 hook của anh vẫn còn, ACC chỉ nối thêm
+acc hooks install shop-web
 diff <(jq -S . ~/.acc/backup/d2c.cursor.hooks.json) <(jq -S . $R/.cursor/hooks.json)
 git -C $R status --short                                       # phải sạch
 ```
-Thử: mở Cursor, chat "đọc README rồi tóm tắt", rồi `acc sessions --ws example-repo`. Chạy `/speckit-tasks` trên feature 006 rồi `acc workflow status example-repo`.
+Thử: mở Cursor, chat "đọc README rồi tóm tắt", rồi `acc sessions --ws shop-web`. Chạy `/speckit-tasks` trên feature 006 rồi `acc workflow status shop-web`.
 
-**b) `example-repo`** (Spec Kit, 0 file AI-config trong git, multi-tenant)
+**b) `shop-web-global`** (Spec Kit, 0 file AI-config trong git, multi-tenant)
 ```bash
-R=~/code/example-repo
-acc workspace add example-repo $R --profile fe-nextjs --delivery local
-acc sync example-repo && acc hooks install example-repo
+R=~/code/shop-web-global
+acc workspace add shop-web-global $R --profile fe-nextjs --delivery local
+acc sync shop-web-global && acc hooks install shop-web-global
 git -C $R status --short
 ```
 Thử bằng **Cursor CLI** ở chế độ tương tác (không dùng `-p`, vì `-p` chưa chạy `stop`): `cd $R && agent`, hỏi "list the apps in this monorepo", thoát.
 
-**c) `example-repo`** (Spec Kit 0.12, Kiro IDE; thêm ngày 27/11/2026 sau khi theo dõi một phiên Kiro thật)
+**c) `admin-portal`** (Spec Kit 0.12, Kiro IDE; thêm ngày 27/11/2026 sau khi theo dõi một phiên Kiro thật)
 ```bash
-R=~/Development/example-corp/example-repo
-acc workspace add example-repo $R --profile fe-nextjs --delivery local
-acc sync example-repo && acc hooks install example-repo
+R=~/Development/admin-portal
+acc workspace add admin-portal $R --profile fe-nextjs --delivery local
+acc sync admin-portal && acc hooks install admin-portal
 git -C $R status --short
 ```
-Thử: chat một task ngắn trong Kiro, rồi `acc sessions --ws example-repo`. Mỗi lần gọi shell chỉ ra một sự kiện `shell.exec` (lệnh đầu của chuỗi), và một lần ghi file chỉ tính một lần sửa.
+Thử: chat một task ngắn trong Kiro, rồi `acc sessions --ws admin-portal`. Mỗi lần gọi shell chỉ ra một sự kiện `shell.exec` (lệnh đầu của chuỗi), và một lần ghi file chỉ tính một lần sửa.
 
 **d) `agent-control-center`** (repo của ACC, dùng Kiro CLI, Kiro IDE và Cursor; thêm 27/11/2026)
 ```bash
@@ -872,5 +872,5 @@ Một lần cài trong thư mục home cho mọi repo, Cursor và Kiro (`acc syn
 - **Hook:** telemetry hook ở `~/.cursor/hooks.json`, `~/.kiro/hooks/acc-telemetry.json` và agent kiro-cli đã chọn. Hook re-sync chỉ ở cấp workspace.
 - **Rule:** `session-handoff` toàn cục (`~/.kiro/steering/acc-session-handoff.md`, skill `~/.cursor/skills/acc-session-handoff/SKILL.md`).
 - **Ưu tiên:** cài ở cấp workspace vẫn chạy và thắng cấp người dùng cho repo đó (cùng key, cấu hình workspace ghi đè). `acc sync` xoá mục `acc` cũ khỏi file MCP, giữ bản sao `<file>.acc-bak`, không ghi lại file khi nội dung không đổi.
-- **Mặc định:** ghi nhận mọi repo; tự đưa handoff vào phiên chỉ cho 4 repo chính (`example-repo`, `example-repo`, `example-repo`, `agent-control-center`), repo khác bật trong Settings.
+- **Mặc định:** ghi nhận mọi repo; tự đưa handoff vào phiên chỉ cho 4 repo chính (`shop-web`, `shop-web-global`, `admin-portal`, `agent-control-center`), repo khác bật trong Settings.
 - **Không ghi trùng:** hook cấp người dùng và cấp workspace có thể cùng chạy; sự kiện vòng đời (`session.start/end`, `turn.start/stop`, `context.compact`) cùng phiên, cùng hook, cách nhau ≤ 2 s chỉ tính một lần khi ingest.

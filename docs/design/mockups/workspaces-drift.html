@@ -118,16 +118,16 @@
       <div class="card overflow-hidden">
         <div class="flex items-start justify-between gap-2 border-b px-4 py-3"><div><h2 class="text-[15px] font-semibold" data-t="ws.df">Drifted files</h2><p class="text-xs text-muted-foreground" data-hint="ws.df"></p></div><span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>3 open</span></div>
         <ul class="divide-y text-[13px]" role="listbox" aria-label="Drifted files">
-          <li role="option" aria-selected="true" class="cursor-pointer border-l-2 border-primary bg-accent/60 px-4 py-2.5"><p class="mono truncate">.cursor/rules/acc/00-bootstrap.mdc</p><p class="mt-0.5 text-xs text-muted-foreground"><a href="repo-detail.html" class="mono hover:underline">example-repo</a> · bootstrap · +2 −1 · <span class="mono">hook</span> · 14 min ago</p></li>
-          <li role="option" aria-selected="false" class="cursor-pointer border-l-2 border-transparent px-4 py-2.5 hover:bg-accent/40"><p class="mono truncate">.kiro/steering/acc-security.md</p><p class="mt-0.5 text-xs text-muted-foreground"><a href="repo-detail.html" class="mono hover:underline">example-repo</a> · <span data-tip="flag_critical">critical</span> · +0 −4 · <span class="mono">hook</span> · 14 min ago</p></li>
-          <li role="option" aria-selected="false" class="cursor-pointer border-l-2 border-transparent px-4 py-2.5 hover:bg-accent/40"><p class="mono truncate">.cursor/mcp.json</p><p class="mt-0.5 text-xs text-muted-foreground"><a href="repo-detail.html" class="mono hover:underline">example-repo</a> · mcp config · +0 −6 · <span class="mono">sync</span> · 1 h ago</p></li>
+          <li role="option" aria-selected="true" class="cursor-pointer border-l-2 border-primary bg-accent/60 px-4 py-2.5"><p class="mono truncate">.cursor/rules/acc/00-bootstrap.mdc</p><p class="mt-0.5 text-xs text-muted-foreground"><a href="repo-detail.html" class="mono hover:underline">shop-web</a> · bootstrap · +2 −1 · <span class="mono">hook</span> · 14 min ago</p></li>
+          <li role="option" aria-selected="false" class="cursor-pointer border-l-2 border-transparent px-4 py-2.5 hover:bg-accent/40"><p class="mono truncate">.kiro/steering/acc-security.md</p><p class="mt-0.5 text-xs text-muted-foreground"><a href="repo-detail.html" class="mono hover:underline">shop-web</a> · <span data-tip="flag_critical">critical</span> · +0 −4 · <span class="mono">hook</span> · 14 min ago</p></li>
+          <li role="option" aria-selected="false" class="cursor-pointer border-l-2 border-transparent px-4 py-2.5 hover:bg-accent/40"><p class="mono truncate">.cursor/mcp.json</p><p class="mt-0.5 text-xs text-muted-foreground"><a href="repo-detail.html" class="mono hover:underline">shop-web</a> · mcp config · +0 −6 · <span class="mono">sync</span> · 1 h ago</p></li>
         </ul>
         <div class="flex items-center justify-between gap-2 border-t bg-muted/40 px-4 py-2.5"><span class="mono text-xs text-muted-foreground">acc restore --all</span><button type="button" class="btn" data-confirm="restore"><i data-i="refresh"></i>Restore all 3</button></div>
       </div>
 
       <div class="card min-w-0 overflow-hidden">
         <div class="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-          <div class="min-w-0 flex-1"><p class="mono truncate text-[13px] font-medium">.cursor/rules/acc/00-bootstrap.mdc</p><p class="text-xs text-muted-foreground"><span data-tip="hash_expected">expected</span> <span class="mono">a41f9c2</span> (rules@1.3.0) · <span data-tip="hash_actual">actual</span> <span class="mono">7be03d1</span> · detected by <span data-tip="hook_sessionStart">sessionStart</span> hook · machine <span class="mono">my-machine-01</span> · <a href="repo-detail.html" class="mono hover:underline">example-repo</a></p></div>
+          <div class="min-w-0 flex-1"><p class="mono truncate text-[13px] font-medium">.cursor/rules/acc/00-bootstrap.mdc</p><p class="text-xs text-muted-foreground"><span data-tip="hash_expected">expected</span> <span class="mono">a41f9c2</span> (rules@1.3.0) · <span data-tip="hash_actual">actual</span> <span class="mono">7be03d1</span> · detected by <span data-tip="hook_sessionStart">sessionStart</span> hook · machine <span class="mono">my-mac</span> · <a href="repo-detail.html" class="mono hover:underline">shop-web</a></p></div>
           <div class="seg" role="tablist"><button role="tab" aria-selected="true">Unified</button><button role="tab" aria-selected="false">Split</button></div>
         </div>
         <div class="flex items-start gap-2 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground"><i data-i="lock" class="mt-0.5 text-primary"></i><p>Critical/bootstrap files are restored automatically on the next session start. Local edits are not sent to the source; to keep a change, open a PR against <span class="mono">registry/bootstrap/</span>.</p></div>
@@ -146,7 +146,7 @@
           <div class="dl text-muted-foreground"><span class="n"></span><span class="g"></span><span class="t">··· 12 unchanged lines ···</span></div>
         </div>
         <div class="flex flex-wrap items-center gap-2 border-t px-4 py-3">
-          <span class="mono text-xs text-muted-foreground">acc sync example-repo --force --target cursor</span><span class="ml-auto"></span>
+          <span class="mono text-xs text-muted-foreground">acc sync shop-web --force --target cursor</span><span class="ml-auto"></span>
           <button class="btn"><i data-i="copy"></i>Copy diff</button><button class="btn"><i data-i="file"></i>Open file</button><button class="btn" disabled aria-disabled="true" title="Soon: open a PR against registry/ from a local edit"><i data-i="ext"></i>Contribute as PR<span class="tag ml-1">soon</span></button><button class="btn btn-p" data-confirm="restore"><i data-i="refresh"></i>Restore from source</button>
         </div>
       </div>
@@ -186,14 +186,14 @@ ACC.dict({
 var L = ACC.gl, ic = ACC.ic;
 var AD = [['cursor', 'C', 'chart-1', 'Cursor'], ['kiro', 'K', 'chart-2', 'Kiro'], ['agents', 'A', 'chart-3', 'AGENTS.md'], ['claude', 'CC', 'chart-5', 'Claude Code'], ['codex', 'Cx', 'chart-4', 'Codex']];
 var R = [
-  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'drift', d: 3, a: ['cursor', 'kiro', 'agents'], m: 'hybrid', dl: 'local', v: '1.3.0', age: 14, mc: 'my-machine-01' },
-  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'synced', a: ['cursor', 'kiro', 'agents'], m: 'hybrid', dl: 'local', v: '1.3.0', age: 120, mc: 'my-machine-01' },
-  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'synced', a: ['cursor', 'kiro', 'agents', 'claude'], m: 'full', dl: 'committed', v: '1.3.0', age: 180, mc: 'my-machine-01' },
-  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'running', a: ['cursor', 'kiro', 'agents'], m: 'hybrid', dl: 'local', v: '1.2.0 → 1.3.0', age: 1, mc: 'my-machine-01' },
-  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'synced', a: ['cursor', 'claude'], m: 'hybrid', dl: 'local', v: '1.2.0', age: 1500, mc: 'thien-win-01' },
-  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'synced', a: ['cursor', 'kiro', 'codex'], m: 'mcp-only', dl: 'committed', v: '1.3.0', age: 360, mc: 'thien-win-01' },
-  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'disabled', a: [], m: 'mcp-only', dl: 'local', v: '1.1.0', age: 7200, mc: 'my-machine-01' },
-  { n: 'example-repo', p: '~/work/vnm/example-repo', s: 'error', a: [], m: 'hybrid', dl: 'local', v: '1.2.0', age: null, mc: 'my-machine-01', err: 'path not found' }
+  { n: 'shop-web', p: '~/work/shop-web', s: 'drift', d: 3, a: ['cursor', 'kiro', 'agents'], m: 'hybrid', dl: 'local', v: '1.3.0', age: 14, mc: 'my-mac' },
+  { n: 'shop-web-global', p: '~/work/shop-web-global', s: 'synced', a: ['cursor', 'kiro', 'agents'], m: 'hybrid', dl: 'local', v: '1.3.0', age: 120, mc: 'my-mac' },
+  { n: 'infra-tools', p: '~/work/infra-tools', s: 'synced', a: ['cursor', 'kiro', 'agents', 'claude'], m: 'full', dl: 'committed', v: '1.3.0', age: 180, mc: 'my-mac' },
+  { n: 'admin-portal', p: '~/work/admin-portal', s: 'running', a: ['cursor', 'kiro', 'agents'], m: 'hybrid', dl: 'local', v: '1.2.0 → 1.3.0', age: 1, mc: 'my-mac' },
+  { n: 'staff-portal', p: '~/work/staff-portal', s: 'synced', a: ['cursor', 'claude'], m: 'hybrid', dl: 'local', v: '1.2.0', age: 1500, mc: 'my-pc' },
+  { n: 'mobile-bff', p: '~/work/mobile-bff', s: 'synced', a: ['cursor', 'kiro', 'codex'], m: 'mcp-only', dl: 'committed', v: '1.3.0', age: 360, mc: 'my-pc' },
+  { n: 'marketing-site', p: '~/work/marketing-site', s: 'disabled', a: [], m: 'mcp-only', dl: 'local', v: '1.1.0', age: 7200, mc: 'my-mac' },
+  { n: 'catalog-module-v2', p: '~/work/catalog-module-v2', s: 'error', a: [], m: 'hybrid', dl: 'local', v: '1.2.0', age: null, mc: 'my-mac', err: 'path not found' }
 ];
 var MODE_TIP = { full: 'mode_full', hybrid: 'mode_hybrid', 'mcp-only': 'mode_mcp' };
 var st = { q: '', f: 'all', ad: 'all', sort: 'drift' };

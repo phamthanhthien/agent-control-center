@@ -163,7 +163,7 @@ agent-control-center/
 │   ├── bootstrap/                  # bootstrap rule mỏng (template theo adapter)
 │   ├── project/ overview.md, commands.md
 │   └── speckit/
-│       ├── preset/                 # preset Spec Kit example-repo (constitution + templates)
+│       ├── preset/                 # preset Spec Kit team-fe (constitution + templates)
 │       └── extensions/security-review/
 ├── apps/
 │   └── web/                        # @acc/web — Next.js App Router + Shadcn + Animate UI (dashboard, route handler, MCP HTTP ở Team Center)
@@ -241,7 +241,7 @@ Skill: Cursor → `.cursor/skills/` (hoặc `.agents/skills/` nếu đã bật c
 
 ## 5. Có nên commit file AI vào repo dự án không? (`delivery`)
 
-**Vì sao phải quyết:** Cursor, Kiro, Claude, Codex đọc rules từ **file trong repo** (`.cursor/`, `.kiro/`, `.claude/`, `AGENTS.md`…). File đó mà được commit thì **cả team, CI và cloud agent đều thấy**, nhưng đồng thời đổi luôn repo chung của example-corp, thường phải được team/lead đồng ý. Không commit thì chỉ máy anh có, nhưng git sẽ hiện chúng là "untracked" nếu không ẩn đi.
+**Vì sao phải quyết:** Cursor, Kiro, Claude, Codex đọc rules từ **file trong repo** (`.cursor/`, `.kiro/`, `.claude/`, `AGENTS.md`…). File đó mà được commit thì **cả team, CI và cloud agent đều thấy**, nhưng đồng thời đổi luôn repo chung của công ty, thường phải được team/lead đồng ý. Không commit thì chỉ máy anh có, nhưng git sẽ hiện chúng là "untracked" nếu không ẩn đi.
 
 | Chế độ | Cách làm | Ưu | Nhược |
 |---|---|---|---|
@@ -263,7 +263,7 @@ Skill: Cursor → `.cursor/skills/` (hoặc `.agents/skills/` nếu đã bật c
 - **Trong repo**: chỉ áp cho repo đó.
 - **Trong thư mục home**: áp cho **mọi** repo mở trên máy, kể cả dự án cá nhân như Affly hay wedding-card.
 
-Ghi lên cấp máy thì tiện vì một lần áp mọi nơi. Đổi lại, quy ước của example-corp có thể lọt sang dự án cá nhân và ngược lại, và khó biết rule nào đang có hiệu lực.
+Ghi lên cấp máy thì tiện vì một lần áp mọi nơi. Đổi lại, quy ước của công ty có thể lọt sang dự án cá nhân và ngược lại, và khó biết rule nào đang có hiệu lực.
 
 | Tool | Nơi cấp máy | Ghi chú |
 |---|---|---|
@@ -344,7 +344,7 @@ targets:
 **Trả lời câu hỏi "build speckit e2e như các workspace hiện tại không?":** **Có**, theo kiểu ACC **quản lý và cài Spec Kit**, không viết lại nó. Spec Kit đã có sẵn cơ chế integration theo agent, preset, extension và constitution, đúng những gì cần để phân phối. Cách làm cụ thể:
 
 1. **Pin phiên bản:** `acc.config.yaml > speckit.version`. `acc doctor` kiểm tra Python 3.11+, `uv`, `specify --version` trên cả macOS và Windows.
-2. **Preset riêng** `speckit/preset/` (vd. `example-repo`):
+2. **Preset riêng** `speckit/preset/` (vd. `team-fe`):
    - `constitution-template`: nguyên tắc chất lượng/test, stack Next.js App Router, GraphQL/Apollo, TanStack Query, Turborepo + DI, Tailwind/Shadcn, quy tắc bảo mật.
    - `spec-template`, `plan-template` (mục kiến trúc FE, data fetching, state, a11y, i18n đa tenant), `tasks-template`.
    - Override command khi cần (vd. bước plan phải đọc rules liên quan).
@@ -436,21 +436,21 @@ profiles:
     speckit: true
 
 workspaces:
-  - { id: example-repo,        profile: fe-nextjs }
-  - { id: example-repo, profile: fe-nextjs }
-  - { id: example-repo,       profile: fe-nextjs, delivery: local }
-  - { id: example-repo,    profile: fe-nextjs }
-  - { id: example-repo, profile: fe-nextjs }
+  - { id: shop-web,        profile: fe-nextjs }
+  - { id: shop-web-global, profile: fe-nextjs }
+  - { id: infra-tools,       profile: fe-nextjs, delivery: local }
+  - { id: admin-portal,    profile: fe-nextjs }
+  - { id: catalog-module-v2, profile: fe-nextjs }
 ```
 
 ### 10.2 `~/.acc/machine.yaml` (riêng từng máy)
 ```yaml
-machineId: my-machine-01
+machineId: my-mac
 memberId: me
 platform: darwin
 accPath: ~/code/agent-control-center
 workspaces:
-  example-repo: ~/code/example-repo
+  shop-web: ~/code/shop-web
 telemetry: { enabled: false }
 ```
 
@@ -567,7 +567,7 @@ Mở rộng Team Center (§18.9): `teams`, `team_memberships`, `layers`, `units`
 | 1–2 | `@acc/mcp` stdio: `get_rules`/`get_skill`/`search` (FTS5)/`sync_status`, MCP prompts, resources |
 | 3 | `contentMode: hybrid`: bootstrap rule theo adapter, rule `critical`/`locked`; MCP config sync (§9.4) |
 | 4 | `@acc/hooks-runtime`: sessionStart re-sync cho 4 tool, `drift_events` |
-| 5–6 | `acc speckit sync/status` + preset `example-repo` + extension security-review |
+| 5–6 | `acc speckit sync/status` + preset `team-fe` + extension security-review |
 
 **Phase 1 (~1–1,5 tuần):** `@acc/web` (Next.js + Shadcn + Animate UI): Catalog, Targets × Workspaces, Drift, Versions, Spec Kit, MCP usage.
 
@@ -589,7 +589,7 @@ Dashboard (Phase 1), auth, multi-member, telemetry, khởi chạy agent headless
 | T1 | `specs/<feature>/` của Spec Kit có commit không | **Không commit**, để `local` như phần còn lại (ẩn qua `.git/info/exclude`) | `speckit.specsDelivery: local` |
 | T2 | 29 file AI-config đã commit (d2c 5, web-infra 24) | **Giữ nguyên, ACC không đụng**: không ghi đè, không exclude, chỉ báo `tracked-skipped`. Muốn ACC quản lý thì chạy `--adopt` sau | §5 |
 | T3 | Adapter Claude Code và Codex | **Build sẵn nhưng tắt mặc định** (`enabled: false`). Bật bằng `acc target enable claude-code` | §10.1 |
-| T4 | Constitution Spec Kit | **Một constitution FE chung** trong preset `example-repo`. Repo nào cần khác thì dùng **override riêng của repo** (`.specify/templates/overrides/` hoặc vars của workspace), ví dụ quy tắc multi-tenant cho app-global | §8 |
+| T4 | Constitution Spec Kit | **Một constitution FE chung** trong preset `team-fe`. Repo nào cần khác thì dùng **override riêng của repo** (`.specify/templates/overrides/` hoặc vars của workspace), ví dụ quy tắc multi-tenant cho app-global | §8 |
 | T5 | 10 spec Kiro | **Giữ song song với Spec Kit, không migrate.** Repo đang dùng Kiro spec cứ tiếp tục; Spec Kit dùng cho repo đã có `.specify` | §8 |
 
 Config tương ứng:
@@ -612,7 +612,7 @@ sync:
 > Phạm vi: **chưa làm trong Phase 0–2.** Phần này định hướng để Phase 0–2 không chặn đường mở rộng. Thứ tự dự kiến: Phase 0a (CLI + DB) → Phase 0b (ACC MCP server local, hybrid, Spec Kit) → Phase 1 (dashboard `@acc/web`) → Phase 2 (telemetry) → **Phase 3: Team Center**.
 
 ### 18.1 Mục tiêu và nguyên tắc
-- Một **center chung cho team**, chạy trên **hạ tầng nội bộ example-corp** (server/k8s nội bộ, SSO công ty). Không dùng SaaS bên ngoài cho dữ liệu này.
+- Một **center chung cho team**, chạy trên **hạ tầng nội bộ của công ty** (server/k8s nội bộ, SSO công ty). Không dùng SaaS bên ngoài cho dữ liệu này.
 - "Train" ở đây nghĩa là **gom kiến thức dùng chung** (rules, skills, bài học, hợp đồng API), **không phải fine-tune model**. Fine-tune vừa tốn kém, vừa phải đưa code nội bộ ra ngoài, và lợi ích không rõ với team cỡ này.
 - **Chỉ đồng bộ thứ đã chọn lọc, qua PR review.** Center là nơi phân phối, không phải nơi gom mọi thứ.
 
@@ -694,7 +694,7 @@ company   (rules chung công ty: bảo mật, commit, review)
   └─ domain   (fe | be | mobile …)
        └─ unit    (service / app / repo cụ thể)
 ```
-- Mỗi artifact có thêm `layer: company|domain|unit` và `layerKey` (vd. `domain: fe`, `unit: example-repo`).
+- Mỗi artifact có thêm `layer: company|domain|unit` và `layerKey` (vd. `domain: fe`, `unit: shop-web`).
 - Lúc sync, ACC ghép theo thứ tự company → domain → unit. Cùng `id` thì **tầng dưới override tầng trên** (thay cả rule, hoặc `merge: append` để nối thêm nội dung). Tầng trên có thể đánh dấu `locked: true` cho rule bắt buộc (vd. bảo mật); tầng dưới không override được, `acc lint` báo lỗi nếu cố override.
 - Phase 0 coi mọi rule hiện có là `layer: unit`/`domain: fe`, nên không phải đổi gì khi lên Team Center.
 

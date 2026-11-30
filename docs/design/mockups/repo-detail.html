@@ -68,14 +68,14 @@
       <div class="min-w-0 space-y-2">
         <a href="workspaces-drift.html" data-back class="mb-1 flex w-fit items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><i data-i="arrow" class="size-3.5 rotate-180"></i><span data-t="back_ws">Back to Workspaces</span></a>
         <div class="flex flex-wrap items-center gap-3">
-          <h1 id="h-repo" class="mono text-xl font-semibold">example-repo</h1>
+          <h1 id="h-repo" class="mono text-xl font-semibold">shop-web</h1>
           <span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>Drift 3</span>
           <span class="tag mono" data-tip="rulesver">rules@1.3.0</span>
         </div>
         <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
-          <dt class="text-muted-foreground" data-t="rd.path">Local path</dt><dd class="mono flex items-center gap-1.5">~/work/vnm/example-repo <button class="btn btn-g h-6 px-1.5" aria-label="Copy path"><i data-i="copy"></i></button></dd>
+          <dt class="text-muted-foreground" data-t="rd.path">Local path</dt><dd class="mono flex items-center gap-1.5">~/work/shop-web <button class="btn btn-g h-6 px-1.5" aria-label="Copy path"><i data-i="copy"></i></button></dd>
           <dt class="text-muted-foreground" data-t="rd.branch">Branch</dt><dd class="mono">feat/005-account-address-geofencing</dd>
-          <dt class="text-muted-foreground"><span data-t="rd.lastsync">Last sync</span><span data-tip="last_sync"></span></dt><dd>14 min ago · <span data-t="rd.on">on</span> <span class="mono">my-machine-01</span><span data-tip="machine"></span></dd>
+          <dt class="text-muted-foreground"><span data-t="rd.lastsync">Last sync</span><span data-tip="last_sync"></span></dt><dd>14 min ago · <span data-t="rd.on">on</span> <span class="mono">my-mac</span><span data-tip="machine"></span></dd>
           <dt class="text-muted-foreground">Stack</dt>
           <dd class="flex flex-wrap gap-1.5"><span class="tag">Next.js App Router</span><span class="tag">React</span><span class="tag">TypeScript</span><span class="tag">Apollo / GraphQL</span><span class="tag">TanStack Query</span><span class="tag">Turborepo</span><span class="tag">Tailwind / shadcn</span></dd>
         </dl>
@@ -86,7 +86,7 @@
           <div><dt class="lbl"><span data-t="rd.content">Content mode</span><span data-tip="content"></span></dt><dd class="mono mt-1"><span data-tip="mode_hybrid">hybrid</span></dd></div>
           <div><dt class="lbl"><span data-t="rd.rulesver">Rules version</span><span data-tip="rulesver"></span></dt><dd class="mono mt-1">1.3.0 <span class="text-xs text-synced">(latest)</span></dd></div>
         </dl>
-        <div class="flex items-center gap-2"><span class="mono hidden text-xs text-muted-foreground lg:inline">acc sync example-repo --dry-run</span><button class="btn"><i data-i="refresh"></i>Check drift</button><button class="btn btn-p" data-confirm="syncRepo"><i data-i="refresh"></i>Sync repo</button></div>
+        <div class="flex items-center gap-2"><span class="mono hidden text-xs text-muted-foreground lg:inline">acc sync shop-web --dry-run</span><button class="btn"><i data-i="refresh"></i>Check drift</button><button class="btn btn-p" data-confirm="syncRepo"><i data-i="refresh"></i>Sync repo</button></div>
       </div>
     </div>
   </section>
@@ -142,7 +142,7 @@
             <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Synced</span></td><td class="td mono text-xs">AGENTS.md</td><td class="td">AGENTS.md</td><td class="td mono">f60d2b3</td><td class="td mono">f60d2b3</td><td class="td text-right text-muted-foreground">—</td></tr>
             <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-disabled" data-tip="st_skipped"><i data-i="minus"></i>Skipped</span></td><td class="td mono text-xs">.kiro/steering/product.md</td><td class="td">Kiro</td><td class="td mono text-muted-foreground">—</td><td class="td mono text-muted-foreground">—</td><td class="td text-right text-xs text-muted-foreground">tracked, not managed</td></tr>
           </tbody></table></div>
-        <div class="flex items-center justify-between border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground"><span>Restore overwrites the file from the source. <a href="workspaces-drift.html#drift" class="text-primary hover:underline">Review diff first</a></span><span class="mono">acc restore example-repo --dry-run</span></div>
+        <div class="flex items-center justify-between border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground"><span>Restore overwrites the file from the source. <a href="workspaces-drift.html#drift" class="text-primary hover:underline">Review diff first</a></span><span class="mono">acc restore shop-web --dry-run</span></div>
       </section>
 
       <!-- MCP + hooks -->
@@ -165,12 +165,12 @@
       <section class="card" aria-labelledby="h-hi">
         <div class="flex items-center justify-between gap-3 border-b px-4 py-3"><div><h2 id="h-hi" class="text-[15px] font-semibold" data-t="rd.hi.t">Sync history</h2><p class="text-xs text-muted-foreground" data-hint="rd.hi"></p></div><span class="shrink-0 text-xs text-muted-foreground">last 7 days</span></div>
         <ol class="relative space-y-0 px-4 py-3 text-[13px]">
-          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="alert" class="z-10 mt-0.5 rounded-full bg-card text-drift"></i><div><p><b class="font-medium">Drift detected</b>, 3 files</p><p class="mono text-xs text-muted-foreground">14 min ago · my-machine-01 · rules@1.3.0</p></div></li>
-          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="check" class="z-10 mt-0.5 rounded-full bg-card text-synced"></i><div><p><b class="font-medium">Sync ok</b>, 42 written, 5 skipped</p><p class="mono text-xs text-muted-foreground">2 h ago · my-machine-01 · rules@1.3.0 · hybrid</p></div></li>
-          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="check" class="z-10 mt-0.5 rounded-full bg-card text-synced"></i><div><p><b class="font-medium">Sync ok</b>, rules upgraded 1.2.0 → 1.3.0</p><p class="mono text-xs text-muted-foreground">3 h ago · my-machine-01 · rules@1.3.0</p></div></li>
-          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="x" class="z-10 mt-0.5 rounded-full bg-card text-error"></i><div><p><b class="font-medium">Sync failed</b>, Kiro adapter threw</p><p class="mono text-xs text-muted-foreground">yesterday · thien-win-01 · rules@1.2.0</p></div></li>
-          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="check" class="z-10 mt-0.5 rounded-full bg-card text-synced"></i><div><p><b class="font-medium">Sync ok</b>, 40 written</p><p class="mono text-xs text-muted-foreground">2 days ago · my-machine-01 · rules@1.2.0</p></div></li>
-          <li class="relative flex gap-3"><i data-i="loader" class="z-10 mt-0.5 rounded-full bg-card text-running"></i><div><p><b class="font-medium">Initial sync</b>, repo registered</p><p class="mono text-xs text-muted-foreground">5 days ago · my-machine-01 · rules@1.1.0</p></div></li>
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="alert" class="z-10 mt-0.5 rounded-full bg-card text-drift"></i><div><p><b class="font-medium">Drift detected</b>, 3 files</p><p class="mono text-xs text-muted-foreground">14 min ago · my-mac · rules@1.3.0</p></div></li>
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="check" class="z-10 mt-0.5 rounded-full bg-card text-synced"></i><div><p><b class="font-medium">Sync ok</b>, 42 written, 5 skipped</p><p class="mono text-xs text-muted-foreground">2 h ago · my-mac · rules@1.3.0 · hybrid</p></div></li>
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="check" class="z-10 mt-0.5 rounded-full bg-card text-synced"></i><div><p><b class="font-medium">Sync ok</b>, rules upgraded 1.2.0 → 1.3.0</p><p class="mono text-xs text-muted-foreground">3 h ago · my-mac · rules@1.3.0</p></div></li>
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="x" class="z-10 mt-0.5 rounded-full bg-card text-error"></i><div><p><b class="font-medium">Sync failed</b>, Kiro adapter threw</p><p class="mono text-xs text-muted-foreground">yesterday · my-pc · rules@1.2.0</p></div></li>
+          <li class="relative flex gap-3 pb-4"><span class="absolute left-[7px] top-5 h-full w-px bg-border"></span><i data-i="check" class="z-10 mt-0.5 rounded-full bg-card text-synced"></i><div><p><b class="font-medium">Sync ok</b>, 40 written</p><p class="mono text-xs text-muted-foreground">2 days ago · my-mac · rules@1.2.0</p></div></li>
+          <li class="relative flex gap-3"><i data-i="loader" class="z-10 mt-0.5 rounded-full bg-card text-running"></i><div><p><b class="font-medium">Initial sync</b>, repo registered</p><p class="mono text-xs text-muted-foreground">5 days ago · my-mac · rules@1.1.0</p></div></li>
         </ol>
         <div class="border-t px-4 py-2 text-xs text-muted-foreground">Example data. Timeline is read from <span class="mono">sync_runs</span>.</div>
       </section>
@@ -206,7 +206,7 @@ ACC.dict({
   'rd.content': { en: 'Content mode', vi: 'Content mode' },
   'rd.rulesver': { en: 'Rules version', vi: 'Rules version' }
 });
-ACC.shell('repo', { title: 'example-repo' });
+ACC.shell('repo', { title: 'shop-web' });
 </script>
 </body>
 </html>

@@ -30,7 +30,7 @@ ACC4.shell('workspaces', { crumbs: [['Workspaces', 'workspace.html'], ['…']] }
 document.querySelectorAll('[data-ic]').forEach(function (e) { e.outerHTML = ACC4.ic(e.dataset.ic, e.className); });
 var R = ACC4.RULES, ic = ACC4.ic, staged = {};
 var TABS = [['rules', 'Rules'], ['adapters', 'AI tools'], ['drift', 'Drift', '2'], ['sessions', 'Sessions', '8'], ['speckit', 'Spec Kit']];
-var state = { ws: 'example-repo', tab: 'rules' };
+var state = { ws: 'infra-tools', tab: 'rules' };
 
 function readHash() {
   var h = location.hash.slice(1).split('/');
@@ -43,9 +43,9 @@ function render() {
   var sel = document.getElementById('repo');
   sel.innerHTML = ACC4.REPOS.map(function (w) { return '<option' + (w === state.ws ? ' selected' : '') + '>' + w + '</option>'; }).join('');
   sel.onchange = function () { staged = {}; ACC4.pending([]); location.hash = sel.value + '/' + state.tab; };
-  var drift = ['example-repo', 'example-repo', 'agent-control-center'].indexOf(state.ws) >= 0;
+  var drift = ['shop-web', 'shop-web-global', 'agent-control-center'].indexOf(state.ws) >= 0;
   document.getElementById('status').innerHTML = drift ? '<span class="chip st-drift">Edited by hand</span>' : '<span class="chip st-synced">Synced</span>';
-  document.getElementById('path').textContent = (state.ws === 'agent-control-center' ? '~/Personal/' : '~/Development/example-corp/') + state.ws;
+  document.getElementById('path').textContent = (state.ws === 'agent-control-center' ? '~/Personal/' : '~/Development/') + state.ws;
   document.querySelector('header .min-w-0').innerHTML = '<a href="workspace.html" class="hover:text-foreground">Workspaces</a><span class="opacity-50">/</span><span class="mono text-foreground">' + state.ws + '</span>';
   document.getElementById('tabs').innerHTML = TABS.map(function (t) {
     return '<a role="tab" class="tab" href="#' + state.ws + '/' + t[0] + '" aria-selected="' + (t[0] === state.tab) + '">' + t[1] + (t[2] ? '<span class="tag">' + t[2] + '</span>' : '') + '</a>';

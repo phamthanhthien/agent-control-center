@@ -25,8 +25,8 @@
     <ul class="mt-2 divide-y">
       <li class="flex items-center gap-3 px-5 py-3">
         <span class="chip st-drift">Edited by hand</span>
-        <p class="flex-1 text-[13px]"><b>4 managed files</b> changed in agent-control-center, example-repo, example-repo</p>
-        <a class="btn" href="workspace.html#example-repo/drift">Review</a>
+        <p class="flex-1 text-[13px]"><b>4 managed files</b> changed in agent-control-center, shop-web, shop-web-global</p>
+        <a class="btn" href="workspace.html#shop-web/drift">Review</a>
       </li>
       <li class="flex items-center gap-3 px-5 py-3">
         <span class="chip st-error">Hooks silent</span>
@@ -72,10 +72,10 @@
         <span class="text-xs text-muted-foreground">sync · drift · sessions</span>
       </div>
       <ol class="space-y-4 px-5 pb-5 text-[13px]">
-        <li class="flex gap-3"><span data-ic="sessions" class="mt-0.5 text-running"></span><div><p>Kiro session in <b>example-repo</b> got rules via MCP</p><p class="text-xs text-muted-foreground">12 min ago · 14 tool calls · 3 files</p></div></li>
-        <li class="flex gap-3"><span data-ic="alert" class="mt-0.5 text-drift"></span><div><p><span class="mono">.cursor/hooks.json</span> edited by hand in <b>example-repo</b></p><p class="text-xs text-muted-foreground">2 h ago · detected by sync</p></div></li>
-        <li class="flex gap-3"><span data-ic="checkc" class="mt-0.5 text-synced"></span><div><p>Sync ok in <b>example-repo</b>, 9 files</p><p class="text-xs text-muted-foreground">4 h ago · rules@1.3.0</p></div></li>
-        <li class="flex gap-3"><span data-ic="sessions" class="mt-0.5 text-muted-foreground"></span><div><p>Cursor session in <b>example-repo</b>, no rules</p><p class="text-xs text-muted-foreground">5 h ago · 6 tool calls</p></div></li>
+        <li class="flex gap-3"><span data-ic="sessions" class="mt-0.5 text-running"></span><div><p>Kiro session in <b>infra-tools</b> got rules via MCP</p><p class="text-xs text-muted-foreground">12 min ago · 14 tool calls · 3 files</p></div></li>
+        <li class="flex gap-3"><span data-ic="alert" class="mt-0.5 text-drift"></span><div><p><span class="mono">.cursor/hooks.json</span> edited by hand in <b>shop-web</b></p><p class="text-xs text-muted-foreground">2 h ago · detected by sync</p></div></li>
+        <li class="flex gap-3"><span data-ic="checkc" class="mt-0.5 text-synced"></span><div><p>Sync ok in <b>shop-web-global</b>, 9 files</p><p class="text-xs text-muted-foreground">4 h ago · rules@1.3.0</p></div></li>
+        <li class="flex gap-3"><span data-ic="sessions" class="mt-0.5 text-muted-foreground"></span><div><p>Cursor session in <b>admin-portal</b>, no rules</p><p class="text-xs text-muted-foreground">5 h ago · 6 tool calls</p></div></li>
       </ol>
     </div>
   </section>
@@ -83,12 +83,12 @@
 <script>
 ACC4.shell('overview', { crumbs: [['Overview']] });
 var rows = [
-  ['example-repo', 'synced', '7', '12 min ago'],
-  ['example-repo', 'drift', '6', '4 h ago'],
-  ['example-repo', 'drift', '6', '4 h ago'],
+  ['infra-tools', 'synced', '7', '12 min ago'],
+  ['shop-web', 'drift', '6', '4 h ago'],
+  ['shop-web-global', 'drift', '6', '4 h ago'],
   ['agent-control-center', 'drift', '5', '4 h ago'],
-  ['example-repo', 'synced', '5', '1 d ago'],
-  ['example-repo', 'synced', '5', '1 d ago']
+  ['admin-portal', 'synced', '5', '1 d ago'],
+  ['catalog-module-v2', 'synced', '5', '1 d ago']
 ];
 document.getElementById('ws').innerHTML = rows.map(function (r) {
   var chip = r[1] === 'synced' ? '<span class="chip st-synced">Synced</span>' : '<span class="chip st-drift">Edited by hand</span>';

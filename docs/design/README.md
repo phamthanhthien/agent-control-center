@@ -53,7 +53,7 @@ Cùng shell (sidebar, thanh trên), cùng token, component và mật độ như 
 | `skill-detail.html` | SKILL.md: frontmatter (name, description, invocation auto/manual), nội dung đã render, file trong thư mục skill, agent nào nhận và bằng cách nào (file hay MCP prompt), số lần gọi qua MCP (sparkline SVG) |
 | `prompts.html` | Danh sách `registry/prompts` + preview, bảng tham số, slash command MCP theo từng agent, nút "Run in console" tới `agent-console.html` |
 | `agents.html` | Profile subagent từ `registry/agents` (tên, tools, model hint), bảng hỗ trợ theo adapter, link qua lại với `targets.html` |
-| `speckit.html` | Phiên bản `specify`, preset `example-repo` (có bản mới), integrations theo workspace (file của Spec Kit hiện là "foreign"), tình trạng constitution, tiến độ `specs/*` theo repo |
+| `speckit.html` | Phiên bản `specify`, preset `team-fe` (có bản mới), integrations theo workspace (file của Spec Kit hiện là "foreign"), tình trạng constitution, tiến độ `specs/*` theo repo |
 | `versions.html` | Các bản `rules@x.y.z`, changelog, ai đang ở bản nào (workspace và máy), ma trận workspace × máy |
 | `machines.html` | Máy tự phát hiện (chỉ đọc): thông tin, workspace theo máy, lần sync cuối, số drift |
 | `search.html` | Kết quả tìm kiếm toàn cục (rules, skills, prompts, agents, workspaces) có bộ lọc theo loại và facet, và bảng lệnh ⌘K hiện ở trạng thái mở. ⌘K thật cũng hoạt động trên mọi trang |

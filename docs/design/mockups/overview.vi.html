@@ -55,14 +55,14 @@
 <!-- ============ PAGE CONTENT (tiếng Việt) ============ -->
 <div class="mx-auto max-w-[1440px] space-y-4">
   <div class="flex items-end justify-between">
-    <div><h1 class="text-xl font-semibold">Tổng quan</h1><p class="text-[13px] text-muted-foreground">Tình trạng đồng bộ của 5 workspace trên <span class="mono">my-machine-01</span> · kiểm tra toàn bộ lần cuối 2 phút trước</p></div>
+    <div><h1 class="text-xl font-semibold">Tổng quan</h1><p class="text-[13px] text-muted-foreground">Tình trạng đồng bộ của 5 workspace trên <span class="mono">my-mac</span> · kiểm tra toàn bộ lần cuối 2 phút trước</p></div>
     <div class="flex items-center gap-2"><span class="mono hidden text-xs text-muted-foreground lg:inline">acc sync --all</span><button class="btn"><i data-i="refresh"></i>Kiểm tra drift</button><button class="btn btn-p" data-confirm="syncAll"><i data-i="refresh"></i>Đồng bộ tất cả</button></div>
   </div>
 
   <!-- Drift banner -->
   <div class="flex items-center gap-3 rounded-lg border px-4 py-3 st-drift" style="border-color:color-mix(in oklab,var(--c) 35%,transparent);background:color-mix(in oklab,var(--c) 10%,transparent)" role="alert">
     <i data-i="alert" class="size-5" style="color:var(--c)"></i>
-    <p class="flex-1 text-[13px]"><b>3 file bị drift</b> trong <a href="repo-detail.html" class="mono hover:underline">example-repo</a>. Hook <span data-tip="hook_sessionStart">sessionStart</span> phát hiện có chỉnh sửa tay 14 phút trước.</p>
+    <p class="flex-1 text-[13px]"><b>3 file bị drift</b> trong <a href="repo-detail.html" class="mono hover:underline">shop-web</a>. Hook <span data-tip="hook_sessionStart">sessionStart</span> phát hiện có chỉnh sửa tay 14 phút trước.</p>
     <a href="workspaces-drift.html#drift" class="btn">Xem diff</a><button class="btn btn-p" data-confirm="restore">Khôi phục từ nguồn</button>
   </div>
 
@@ -95,11 +95,11 @@
         <div class="overflow-x-auto"><table class="w-full border-collapse">
           <thead><tr><th class="th">Trạng thái</th><th class="th">Workspace</th><th class="th">Rules<span data-tip="rulesver"></span></th><th class="th">Chế độ<span data-tip="content"></span><span data-tip="delivery"></span></th><th class="th text-right">File</th><th class="th">Đồng bộ lần cuối<span data-tip="last_sync"></span></th></tr></thead>
           <tbody>
-            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>Drift 3</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">example-repo</a></td><td class="td mono">1.3.0</td><td class="td">hybrid · local</td><td class="td text-right tabular-nums">42 <span class="text-muted-foreground">(5 bỏ qua)</span></td><td class="td text-muted-foreground">14 phút trước</td></tr>
-            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Đã đồng bộ</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">example-repo</a></td><td class="td mono">1.3.0</td><td class="td">hybrid · local</td><td class="td text-right tabular-nums">38</td><td class="td text-muted-foreground">2 giờ trước</td></tr>
-            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Đã đồng bộ</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">example-repo</a></td><td class="td mono">1.3.0</td><td class="td">full · local</td><td class="td text-right tabular-nums">61 <span class="text-muted-foreground">(24 bỏ qua)</span></td><td class="td text-muted-foreground">2 giờ trước</td></tr>
-            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-running" data-tip="st_running"><i data-i="loader" class="animate-spin"></i>Đang đồng bộ</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">example-repo</a></td><td class="td mono">1.2.0 → 1.3.0</td><td class="td">hybrid · local</td><td class="td text-right tabular-nums">24</td><td class="td text-muted-foreground">vừa xong</td></tr>
-            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-error" data-tip="st_error"><i data-i="x"></i>Lỗi</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">example-repo</a></td><td class="td mono">1.2.0</td><td class="td">hybrid · local</td><td class="td text-right tabular-nums">—</td><td class="td text-error">Không tìm thấy đường dẫn trên máy này</td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-drift" data-tip="st_drift"><i data-i="alert"></i>Drift 3</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">shop-web</a></td><td class="td mono">1.3.0</td><td class="td">hybrid · local</td><td class="td text-right tabular-nums">42 <span class="text-muted-foreground">(5 bỏ qua)</span></td><td class="td text-muted-foreground">14 phút trước</td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Đã đồng bộ</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">shop-web-global</a></td><td class="td mono">1.3.0</td><td class="td">hybrid · local</td><td class="td text-right tabular-nums">38</td><td class="td text-muted-foreground">2 giờ trước</td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-synced" data-tip="st_synced"><i data-i="check"></i>Đã đồng bộ</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">infra-tools</a></td><td class="td mono">1.3.0</td><td class="td">full · local</td><td class="td text-right tabular-nums">61 <span class="text-muted-foreground">(24 bỏ qua)</span></td><td class="td text-muted-foreground">2 giờ trước</td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-running" data-tip="st_running"><i data-i="loader" class="animate-spin"></i>Đang đồng bộ</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">admin-portal</a></td><td class="td mono">1.2.0 → 1.3.0</td><td class="td">hybrid · local</td><td class="td text-right tabular-nums">24</td><td class="td text-muted-foreground">vừa xong</td></tr>
+            <tr class="hover:bg-accent/50"><td class="td"><span class="chip st-error" data-tip="st_error"><i data-i="x"></i>Lỗi</span></td><td class="td mono"><a href="repo-detail.html" class="hover:underline">catalog-module-v2</a></td><td class="td mono">1.2.0</td><td class="td">hybrid · local</td><td class="td text-right tabular-nums">—</td><td class="td text-error">Không tìm thấy đường dẫn trên máy này</td></tr>
           </tbody></table></div>
       </section>
     </div>
@@ -119,11 +119,11 @@
       <section class="card" aria-labelledby="h-ev">
         <div class="flex items-center justify-between gap-3 border-b px-4 py-3"><div><h2 id="h-ev" class="text-[15px] font-semibold">Sự kiện gần đây</h2><p class="text-xs text-muted-foreground" data-hint="ov.ev"></p></div><a href="activity.html" class="shrink-0 text-xs text-primary hover:underline">Hoạt động</a></div>
         <ol class="divide-y text-[13px]" aria-live="polite">
-          <li class="flex gap-3 px-4 py-2.5"><i data-i="loader" class="mt-0.5 animate-spin text-running"></i><div class="min-w-0"><p>Bắt đầu đồng bộ <span class="mono">example-repo</span></p><p class="text-xs text-muted-foreground">rules@1.3.0 · vừa xong</p></div></li>
-          <li class="flex gap-3 px-4 py-2.5"><i data-i="alert" class="mt-0.5 text-drift"></i><div class="min-w-0"><p>Phát hiện drift, 3 file</p><p class="text-xs text-muted-foreground">example-repo · hook · 14 phút trước</p></div></li>
-          <li class="flex gap-3 px-4 py-2.5"><i data-i="check" class="mt-0.5 text-synced"></i><div class="min-w-0"><p>Đồng bộ xong, ghi 38 file</p><p class="text-xs text-muted-foreground">example-repo · 2 giờ trước</p></div></li>
+          <li class="flex gap-3 px-4 py-2.5"><i data-i="loader" class="mt-0.5 animate-spin text-running"></i><div class="min-w-0"><p>Bắt đầu đồng bộ <span class="mono">admin-portal</span></p><p class="text-xs text-muted-foreground">rules@1.3.0 · vừa xong</p></div></li>
+          <li class="flex gap-3 px-4 py-2.5"><i data-i="alert" class="mt-0.5 text-drift"></i><div class="min-w-0"><p>Phát hiện drift, 3 file</p><p class="text-xs text-muted-foreground">shop-web · hook · 14 phút trước</p></div></li>
+          <li class="flex gap-3 px-4 py-2.5"><i data-i="check" class="mt-0.5 text-synced"></i><div class="min-w-0"><p>Đồng bộ xong, ghi 38 file</p><p class="text-xs text-muted-foreground">shop-web-global · 2 giờ trước</p></div></li>
           <li class="flex gap-3 px-4 py-2.5"><i data-i="check" class="mt-0.5 text-synced"></i><div class="min-w-0"><p>Phát hành <span class="mono">rules@1.3.0</span></p><p class="text-xs text-muted-foreground">+2 rule, 1 skill · 3 giờ trước</p></div></li>
-          <li class="flex gap-3 px-4 py-2.5"><i data-i="x" class="mt-0.5 text-error"></i><div class="min-w-0"><p>Đồng bộ thất bại, thiếu đường dẫn</p><p class="text-xs text-muted-foreground">example-repo · hôm qua</p></div></li>
+          <li class="flex gap-3 px-4 py-2.5"><i data-i="x" class="mt-0.5 text-error"></i><div class="min-w-0"><p>Đồng bộ thất bại, thiếu đường dẫn</p><p class="text-xs text-muted-foreground">catalog-module-v2 · hôm qua</p></div></li>
         </ol>
       </section>
     </div>

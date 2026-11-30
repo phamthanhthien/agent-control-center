@@ -41,7 +41,7 @@ export function StatesView() {
             tone={neutral}
             title="No workspaces yet"
             text="Add the first repo that should receive rules. ACC detects its stack and picks a profile."
-            cli="acc workspace add ~/work/vnm/my-repo"
+            cli="acc workspace add ~/work/my-repo"
             action={
               <Button variant="default" render={<Link href="/settings/onboarding" />} nativeButton={false}>
                 Start onboarding
@@ -52,7 +52,7 @@ export function StatesView() {
             icon="check"
             tone={ok}
             title="No drift, all 5 workspaces synced"
-            text={<R>Every generated file matches rules@1.3.0 on my-machine-01. Checked 2 minutes ago.</R>}
+            text={<R>Every generated file matches rules@1.3.0 on my-mac. Checked 2 minutes ago.</R>}
             cli="acc sync --all --dry-run"
             action={
               <Button type="button" variant="secondary">
@@ -239,7 +239,7 @@ export function StatesView() {
                 <p className="text-[13px] font-medium">
                   Syncing{' '}
                   <span className="mono">
-                    <R>example-repo</R>
+                    <R>admin-portal</R>
                   </span>
                   …
                 </p>

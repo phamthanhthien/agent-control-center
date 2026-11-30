@@ -195,20 +195,20 @@
 
   /* Example data shared by Library and Workspace pages. Rules come from the 5 repos inventoried on 26/11.
      def = rule default (frontmatter `enabled`), global = override in acc.config.yaml `rules`, repo = workspace override. */
-  var REPOS = ['agent-control-center', 'example-repo', 'example-repo', 'example-repo', 'example-repo', 'example-repo'];
+  var REPOS = ['agent-control-center', 'shop-web', 'shop-web-global', 'infra-tools', 'admin-portal', 'catalog-module-v2'];
   var RULES = [
     { id: 'acc-bootstrap', title: 'ACC bootstrap', cat: 'ACC', act: 'always', def: true, locked: true, from: 'registry/bootstrap' },
     { id: 'line-endings', title: 'Write files with LF', cat: 'ACC', act: 'always', def: true, locked: true, from: 'registry/rules/base' },
-    { id: 'code-comments-english', title: 'Code comments in English', cat: 'Shared', act: 'always', def: true, from: 'example-repo' },
-    { id: 'docs-english', title: 'Docs and steering in English', cat: 'Shared', act: 'always', def: true, from: 'example-repo', repo: { 'example-repo': false } },
-    { id: 'commit-convention', title: 'Conventional Commits, sentence-case subject', cat: 'Shared', act: 'manual', def: true, from: 'example-repo' },
-    { id: 'web-infra-architecture', title: 'Folder structure and layer boundaries', cat: 'example-repo', act: 'always', def: false, from: 'example-repo', repo: { 'example-repo': true } },
-    { id: 'web-infra-coding-standards', title: 'TypeScript, imports, formatting, tests', cat: 'example-repo', act: 'always', def: false, from: 'example-repo', repo: { 'example-repo': true } },
-    { id: 'web-infra-data-fetching', title: 'Apollo vs TanStack Query', cat: 'example-repo', act: 'glob', globs: 'src/services/**, src/libs/query/**', def: false, from: 'example-repo', repo: { 'example-repo': true } },
-    { id: 'web-infra-product', title: 'Product context', cat: 'example-repo', act: 'always', def: false, from: 'example-repo', repo: { 'example-repo': true } },
-    { id: 'web-infra-tech', title: 'Tech stack', cat: 'example-repo', act: 'always', def: false, from: 'example-repo', repo: { 'example-repo': true } },
-    { id: 'd2c-repo-conventions', title: 'Repo conventions (structure, BFF, features)', cat: 'example-repo', act: 'always', def: false, from: 'example-repo', repo: { 'example-repo': true, 'example-repo': true } },
-    { id: 'seller-design-system', title: '@example-repo design system (32 KB)', cat: 'example-repo', act: 'glob', globs: 'src/**/*.tsx, src/**/*.css', def: false, from: 'example-repo', repo: { 'example-repo': true } }
+    { id: 'code-comments-english', title: 'Code comments in English', cat: 'Shared', act: 'always', def: true, from: 'shop-web' },
+    { id: 'docs-english', title: 'Docs and steering in English', cat: 'Shared', act: 'always', def: true, from: 'shop-web', repo: { 'admin-portal': false } },
+    { id: 'commit-convention', title: 'Conventional Commits, sentence-case subject', cat: 'Shared', act: 'manual', def: true, from: 'infra-tools' },
+    { id: 'web-infra-architecture', title: 'Folder structure and layer boundaries', cat: 'infra-tools', act: 'always', def: false, from: 'infra-tools', repo: { 'infra-tools': true } },
+    { id: 'web-infra-coding-standards', title: 'TypeScript, imports, formatting, tests', cat: 'infra-tools', act: 'always', def: false, from: 'infra-tools', repo: { 'infra-tools': true } },
+    { id: 'web-infra-data-fetching', title: 'Apollo vs TanStack Query', cat: 'infra-tools', act: 'glob', globs: 'src/services/**, src/libs/query/**', def: false, from: 'infra-tools', repo: { 'infra-tools': true } },
+    { id: 'web-infra-product', title: 'Product context', cat: 'infra-tools', act: 'always', def: false, from: 'infra-tools', repo: { 'infra-tools': true } },
+    { id: 'web-infra-tech', title: 'Tech stack', cat: 'infra-tools', act: 'always', def: false, from: 'infra-tools', repo: { 'infra-tools': true } },
+    { id: 'd2c-repo-conventions', title: 'Repo conventions (structure, BFF, features)', cat: 'shop-web', act: 'always', def: false, from: 'shop-web', repo: { 'shop-web': true, 'shop-web-global': true } },
+    { id: 'seller-design-system', title: '@team-fe design system (32 KB)', cat: 'admin-portal', act: 'glob', globs: 'src/**/*.tsx, src/**/*.css', def: false, from: 'admin-portal', repo: { 'admin-portal': true } }
   ];
   function globalOn(r) { return r.locked ? true : (r.global != null ? r.global : r.def); }
   function effective(r, ws) {

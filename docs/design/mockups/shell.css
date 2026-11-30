@@ -64,7 +64,7 @@ html.redact [data-r]{filter:blur(5px);user-select:none}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
-/* Thin scrollbars (mirrors example-repo .scrollbar-thin), mapped to ACC tokens. Light + dark via --primary. */
+/* Thin scrollbars (mirrors shop-web .scrollbar-thin), mapped to ACC tokens. Light + dark via --primary. */
 html,*{scrollbar-width:thin;scrollbar-color:color-mix(in oklch,var(--primary) 45%,transparent) transparent}
 *::-webkit-scrollbar{width:4px;height:4px}
 *::-webkit-scrollbar-track{background:transparent}

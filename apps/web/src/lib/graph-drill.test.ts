@@ -14,19 +14,19 @@ const mem = (n: number, workspace: string | null): GraphNode => ({
 
 const map: GraphMap = {
   nodes: [
-    ent('r1', 'repo', 'example-repo', 'example-repo'),
-    ent('r2', 'repo', 'example-repo', 'example-repo'),
-    ent('r3', 'repo', 'example-repo', 'example-repo'),
-    ent('p1', 'package', 'app', 'example-repo'),
-    ent('p2', 'package', 'app', 'example-repo'),
-    ent('m1', 'module', 'components', 'example-repo'),
-    ent('m2', 'module', 'components', 'example-repo'),
-    ent('l1', 'lib', 'react', 'example-repo'),
-    ent('l2', 'lib', 'react', 'example-repo'),
-    ent('l3', 'lib', 'zod', 'example-repo'),
-    mem(1, 'example-repo'),
-    mem(2, 'example-repo'),
-    mem(3, 'example-repo'),
+    ent('r1', 'repo', 'acme-shop-web', 'acme-shop-web'),
+    ent('r2', 'repo', 'acme-shop-web-global', 'acme-shop-web-global'),
+    ent('r3', 'repo', 'acme-admin-portal', 'acme-admin-portal'),
+    ent('p1', 'package', 'app', 'acme-shop-web'),
+    ent('p2', 'package', 'app', 'acme-shop-web-global'),
+    ent('m1', 'module', 'components', 'acme-shop-web'),
+    ent('m2', 'module', 'components', 'acme-shop-web'),
+    ent('l1', 'lib', 'react', 'acme-shop-web'),
+    ent('l2', 'lib', 'react', 'acme-shop-web-global'),
+    ent('l3', 'lib', 'zod', 'acme-shop-web'),
+    mem(1, 'acme-shop-web'),
+    mem(2, 'acme-shop-web'),
+    mem(3, 'acme-shop-web'),
     mem(4, null),
   ],
   links: [
@@ -46,10 +46,10 @@ const ids = (view: ReturnType<typeof visibleGraph>) => view.nodes.map((node) => 
 
 describe('shortRepoNames', () => {
   it('drops leading words several repos share and keeps names distinct', () => {
-    const names = shortRepoNames(['example-repo', 'example-repo', 'example-repo', 'agent-control-center']);
-    expect(names.get('example-repo')).toBe('d2c');
-    expect(names.get('example-repo')).toBe('app-global');
-    expect(names.get('example-repo')).toBe('seller-app');
+    const names = shortRepoNames(['acme-shop-web', 'acme-shop-web-global', 'acme-admin-portal', 'agent-control-center']);
+    expect(names.get('acme-shop-web')).toBe('web');
+    expect(names.get('acme-shop-web-global')).toBe('web-global');
+    expect(names.get('acme-admin-portal')).toBe('admin-portal');
     expect(names.get('agent-control-center')).toBe('agent-control-center');
   });
 });
@@ -62,7 +62,7 @@ describe('visibleGraph', () => {
     expect(ids(view)).toEqual(['lib:react', 'other:', 'r1', 'r2', 'r3']);
     // `zod` is used by one repo only: not drawn.
     expect(view.links.map((link) => `${link.src}>${link.dst}`).sort()).toEqual(['r1>lib:react', 'r2>lib:react']);
-    expect(model.privateLibs.get('example-repo')).toEqual(['zod']);
+    expect(model.privateLibs.get('acme-shop-web')).toEqual(['zod']);
   });
 
   it('opens a repo to its packages and an Other node with the memories that name no module', () => {
@@ -74,9 +74,9 @@ describe('visibleGraph', () => {
   it('opens a package to its modules and a module to its memories, and labels repeated names with the repo', () => {
     const view = visibleGraph(model, { expanded: new Set(['r1', 'p1', 'm1']), q: '', hiddenKinds: none });
     const labels = Object.fromEntries(view.nodes.map((node) => [node.id, node.label]));
-    expect(labels.p1).toBe('d2c/app');
-    expect(labels.m1).toBe('d2c/app/components');
-    expect(labels.m2).toBe('d2c/app/components');
+    expect(labels.p1).toBe('web/app');
+    expect(labels.m1).toBe('web/app/components');
+    expect(labels.m2).toBe('web/app/components');
     expect(ids(view)).toContain('memory:m1');
     expect(view.links).toContainEqual({ src: 'm1', dst: 'memory:m1', kind: 'contains' });
   });

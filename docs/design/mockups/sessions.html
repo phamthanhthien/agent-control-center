@@ -85,7 +85,7 @@
   <div id="banner" class="hidden items-start gap-3 rounded-lg border px-4 py-3" style="border-color:color-mix(in oklab,var(--drift) 40%,transparent);background:color-mix(in oklab,var(--drift) 10%,transparent)" role="status">
     <i data-i="alert" class="mt-0.5 text-drift"></i>
     <div class="min-w-0 flex-1 text-[13px]">
-      <p><b data-t="s.ban.t">Hooks not reporting for Codex in example-repo</b><span data-tip="hook_health"></span></p>
+      <p><b data-t="s.ban.t">Hooks not reporting for Codex in shop-web-global</b><span data-tip="hook_health"></span></p>
       <p class="text-muted-foreground" data-t="s.ban.d">Hooks are installed but no event arrived yet. In Codex run <code class="mono">/hooks</code> and trust this project, then open a chat.</p>
     </div>
     <a href="#health" class="btn h-7 shrink-0 text-xs" data-t="s.ban.a">See hook health</a>
@@ -161,7 +161,7 @@ ACC.dict({
  's.refresh':{en:'Refresh',vi:'Làm mới'},
  's.preview':{en:'Preview state (mockup only)',vi:'Xem thử trạng thái (chỉ trong mockup)'},
  's.v.data':{en:'With data',vi:'Có dữ liệu'},'s.v.nohooks':{en:'No hooks installed',vi:'Chưa cài hooks'},'s.v.noevents':{en:'Installed, no events',vi:'Đã cài, chưa có event'},'s.v.silent':{en:'Hooks not reporting',vi:'Hooks chưa báo'},
- 's.ban.t':{en:'Hooks not reporting for Codex in example-repo',vi:'Hooks của Codex trong example-repo chưa báo'},
+ 's.ban.t':{en:'Hooks not reporting for Codex in shop-web-global',vi:'Hooks của Codex trong shop-web-global chưa báo'},
  's.ban.d':{en:'Hooks are installed but no event arrived yet. In Codex run <code class="mono">/hooks</code> and trust this project, then open a chat.',vi:'Hooks đã cài nhưng chưa có event nào. Trong Codex chạy <code class="mono">/hooks</code> và tin cậy project này, rồi mở một chat.'},
  's.ban.a':{en:'See hook health',vi:'Xem sức khoẻ hooks'},
  's.nh.t':{en:'No hooks installed yet',vi:'Chưa cài hooks'},
@@ -200,25 +200,25 @@ ACC.dict({
 const TOOLS={cursor:['Cursor','pointer'],kiro:['Kiro','bot'],'claude-code':['Claude Code','sparkles'],codex:['Codex','term']};
 /* Example data. d = days ago, st = status, r = rules source (mcp | mcp_est | files | none), x = inferred */
 const S=[
- {id:'ses_01J9X4KQ7A',t:'kiro',repo:'example-repo',d:0,at:'10:48',dur:'24m',mode:'agent · sonnet-4.5',turns:6,calls:31,fail:0,files:4,r:'mcp',lock:0,st:'running'},
- {id:'ses_01J9X3H5NB',t:'cursor',repo:'example-repo',d:0,at:'10:12',dur:'36m',mode:'agent · gpt-5',turns:9,calls:58,fail:1,files:7,r:'mcp',lock:0,st:'running'},
- {id:'ses_01J9X35TWQ',t:'kiro',repo:'example-repo',d:0,at:'09:50',dur:'12m',mode:'agent · auto',turns:3,calls:11,fail:0,files:1,r:'mcp_est',lock:0,st:'idle'},
- {id:'ses_01J9X2M8RC',t:'cursor',repo:'example-repo',d:0,at:'09:12',dur:'1h 04m',mode:'agent · gpt-5',turns:14,calls:112,fail:3,files:19,r:'mcp',lock:1,st:'ended'},
- {id:'ses_01J9X1B6TE',t:'kiro',repo:'example-repo',d:0,at:'08:40',dur:'18m',mode:'agent · auto',turns:4,calls:22,fail:2,files:3,r:'none',lock:0,st:'ended'},
- {id:'ses_01J9WZ4D2F',t:'cursor',repo:'example-repo',d:1,at:'17:25',dur:'42m',mode:'ask · gpt-5',turns:7,calls:19,fail:0,files:0,r:'mcp',lock:0,st:'ended'},
- {id:'ses_01J9W7P3ZD',t:'kiro',repo:'example-repo',d:1,at:'15:02',dur:'55m',mode:'agent · auto',turns:11,calls:64,fail:1,files:9,r:'files',lock:0,st:'ended',x:1},
- {id:'ses_01J9W5C9HG',t:'cursor',repo:'example-repo',d:1,at:'11:30',dur:'27m',mode:'plan · sonnet-4.5',turns:5,calls:18,fail:0,files:2,r:'mcp',lock:0,st:'ended'},
- {id:'ses_01J9V8R2KJ',t:'kiro',repo:'example-repo',d:2,at:'16:10',dur:'1h 21m',mode:'agent · sonnet-4.5',turns:18,calls:140,fail:5,files:23,r:'mcp',lock:2,st:'error'},
- {id:'ses_01J9T4X8PQ',t:'cursor',repo:'example-repo',d:4,at:'13:44',dur:'31m',mode:'agent · gpt-5',turns:8,calls:47,fail:0,files:6,r:'files',lock:0,st:'ended'}
+ {id:'ses_01J9X4KQ7A',t:'kiro',repo:'infra-tools',d:0,at:'10:48',dur:'24m',mode:'agent · sonnet-4.5',turns:6,calls:31,fail:0,files:4,r:'mcp',lock:0,st:'running'},
+ {id:'ses_01J9X3H5NB',t:'cursor',repo:'shop-web',d:0,at:'10:12',dur:'36m',mode:'agent · gpt-5',turns:9,calls:58,fail:1,files:7,r:'mcp',lock:0,st:'running'},
+ {id:'ses_01J9X35TWQ',t:'kiro',repo:'infra-tools',d:0,at:'09:50',dur:'12m',mode:'agent · auto',turns:3,calls:11,fail:0,files:1,r:'mcp_est',lock:0,st:'idle'},
+ {id:'ses_01J9X2M8RC',t:'cursor',repo:'shop-web',d:0,at:'09:12',dur:'1h 04m',mode:'agent · gpt-5',turns:14,calls:112,fail:3,files:19,r:'mcp',lock:1,st:'ended'},
+ {id:'ses_01J9X1B6TE',t:'kiro',repo:'admin-portal',d:0,at:'08:40',dur:'18m',mode:'agent · auto',turns:4,calls:22,fail:2,files:3,r:'none',lock:0,st:'ended'},
+ {id:'ses_01J9WZ4D2F',t:'cursor',repo:'shop-web-global',d:1,at:'17:25',dur:'42m',mode:'ask · gpt-5',turns:7,calls:19,fail:0,files:0,r:'mcp',lock:0,st:'ended'},
+ {id:'ses_01J9W7P3ZD',t:'kiro',repo:'admin-portal',d:1,at:'15:02',dur:'55m',mode:'agent · auto',turns:11,calls:64,fail:1,files:9,r:'files',lock:0,st:'ended',x:1},
+ {id:'ses_01J9W5C9HG',t:'cursor',repo:'infra-tools',d:1,at:'11:30',dur:'27m',mode:'plan · sonnet-4.5',turns:5,calls:18,fail:0,files:2,r:'mcp',lock:0,st:'ended'},
+ {id:'ses_01J9V8R2KJ',t:'kiro',repo:'shop-web',d:2,at:'16:10',dur:'1h 21m',mode:'agent · sonnet-4.5',turns:18,calls:140,fail:5,files:23,r:'mcp',lock:2,st:'error'},
+ {id:'ses_01J9T4X8PQ',t:'cursor',repo:'admin-portal',d:4,at:'13:44',dur:'31m',mode:'agent · gpt-5',turns:8,calls:47,fail:0,files:6,r:'files',lock:0,st:'ended'}
 ];
-const REPOS=['example-repo','example-repo','example-repo','example-repo'];
+const REPOS=['shop-web','shop-web-global','infra-tools','admin-portal'];
 const HH=[
- {t:'cursor',repo:'example-repo',sc:'ws',last:'2m',p95:'38 ms',s:'ok',todo:'none'},
- {t:'kiro',repo:'example-repo',sc:'ws',last:'1m',p95:'44 ms',s:'ok',todo:'none'},
- {t:'kiro',repo:'example-repo',sc:'ws',last:'3h',p95:'41 ms',s:'ok',todo:'none'},
- {t:'cursor',repo:'example-repo',sc:'user',last:'1d',p95:'52 ms',s:'ok',todo:'t4'},
- {t:'codex',repo:'example-repo',sc:'ws',last:null,p95:'—',s:'bad',todo:'t2'},
- {t:'claude-code',repo:'example-repo',sc:'ws',last:null,p95:'—',s:'off',todo:'t3'}
+ {t:'cursor',repo:'shop-web',sc:'ws',last:'2m',p95:'38 ms',s:'ok',todo:'none'},
+ {t:'kiro',repo:'infra-tools',sc:'ws',last:'1m',p95:'44 ms',s:'ok',todo:'none'},
+ {t:'kiro',repo:'admin-portal',sc:'ws',last:'3h',p95:'41 ms',s:'ok',todo:'none'},
+ {t:'cursor',repo:'shop-web-global',sc:'user',last:'1d',p95:'52 ms',s:'ok',todo:'t4'},
+ {t:'codex',repo:'shop-web-global',sc:'ws',last:null,p95:'—',s:'bad',todo:'t2'},
+ {t:'claude-code',repo:'shop-web',sc:'ws',last:null,p95:'—',s:'off',todo:'t3'}
 ];
 const HH_EMPTY=HH.map(h=>h.s==='off'?h:Object.assign({},h,{last:null,p95:'—',s:'bad',todo:h.t==='codex'?'t2':'t1'}));
 const fmt=(k,o)=>L(k).replace(/\{(\w+)\}/g,(m,x)=>o[x]);

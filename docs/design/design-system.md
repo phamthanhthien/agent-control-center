@@ -13,7 +13,7 @@ Tokens live in `design/tokens.css`. Mockups in `design/mockups/` consume them.
 3. **Follow the OS, both themes first-class.** The theme defaults to System (`prefers-color-scheme`) with a manual Light / Dark / System toggle. Both themes are fully supported and must pass the same contrast checks. Never ship a color that exists only in one theme.
 4. **Never color alone.** Each status has a color, an icon shape and a text label (§5). Works for color-blind users and in screenshots.
 5. **Source of truth is visible.** Always show where something comes from: `registry/rules/...` path, `rules@1.3.0`, scope (workspace or user), layer. Hashes are short (7 chars) with a copy affordance.
-6. **Read by default, write deliberately.** Phase 1 is mostly read-only. Writes follow the spec (sync, restore, enable/disable adapters, add/remove adapter). Every write shows a confirmation with what will happen and the exact CLI equivalent (`acc sync example-repo --dry-run`). Authoring rules, skills, prompts and agents in the UI is a later phase and shown as a disabled "Coming later" control (§15).
+6. **Read by default, write deliberately.** Phase 1 is mostly read-only. Writes follow the spec (sync, restore, enable/disable adapters, add/remove adapter). Every write shows a confirmation with what will happen and the exact CLI equivalent (`acc sync shop-web --dry-run`). Authoring rules, skills, prompts and agents in the UI is a later phase and shown as a disabled "Coming later" control (§15).
 7. **Motion explains change.** Animation is used to show that something changed (a status flipped, a row arrived, a panel opened), never as decoration. Everything honors `prefers-reduced-motion`.
 8. **CLI parity.** Each destructive or sync action displays its `acc ...` command so the user can copy it. The dashboard does not hide the CLI.
 
@@ -131,7 +131,7 @@ Additional states that reuse the above: `foreign` (Spec Kit managed, shown as di
 
 Workflow steps (`workflow.html`) map onto the same vocabulary: done = synced, running = running, failed = error, waiting = disabled color with a `clock` icon and label "Waiting", skipped = disabled with the dashed `circle-minus` icon and label "Skipped".
 
-Status appears in three sizes: **dot** (8 px, in dense lists and tab badges, always paired with an `aria-label`), **chip** (icon + label, in tables and headers), **banner** (full-width alert with an action, e.g. "3 files drifted on my-machine-01 · Re-sync").
+Status appears in three sizes: **dot** (8 px, in dense lists and tab badges, always paired with an `aria-label`), **chip** (icon + label, in tables and headers), **banner** (full-width alert with an action, e.g. "3 files drifted on my-mac · Re-sync").
 
 Severity order for sorting and aggregation: error > drift > running > disabled > synced.
 
@@ -294,7 +294,7 @@ Target: WCAG 2.2 AA.
 - Full keyboard use: ⌘K / Ctrl+K command palette; `g o`, `g l`, `g t`, `g w`, `g m`, `g a` navigation chords; `/` focuses search; `j/k` or arrows in lists; Esc closes overlays and returns focus to the trigger. Shortcut list in a `?` dialog. Shortcuts are disabled in inputs.
 - Skip link to main content; landmark roles (`nav`, `main`, `header`, `aside`); one `h1` per page.
 - Tables use real `<table>` semantics (or `role="grid"` for the matrix with arrow-key navigation). Sortable headers expose `aria-sort`.
-- Live updates (EventStream, sync progress) go to an `aria-live="polite"` region, throttled to one announcement per 2 s; a Pause control is provided. Status changes are announced as text ("example-repo: drift detected, 2 files").
+- Live updates (EventStream, sync progress) go to an `aria-live="polite"` region, throttled to one announcement per 2 s; a Pause control is provided. Status changes are announced as text ("shop-web: drift detected, 2 files").
 - Targets at least 24×24 px (WCAG 2.2 target size), 32 px preferred for icon buttons in dense tables.
 - Do not rely on hover; every hover-revealed action is also revealed on focus-within.
 - Respect `prefers-reduced-motion` (§6) and `prefers-color-scheme`: with no stored preference the theme follows the OS (System).
@@ -353,7 +353,7 @@ Global top bar: breadcrumb, ⌘K search, "Example data" tag (mockups only), mach
 ## 14. Privacy: redact names
 - A user toggle hides workspace, repo and machine names, for screenshots and screen sharing. It lives in the top bar (eye button) and in Settings > Privacy, and persists in localStorage (`acc-redact`).
 - Implementation in the app: a `redact` class on `<html>` plus a `RedactedText` component that renders `repo-•••` or `machine-•••` (and masks the repo segment inside paths). Titles, breadcrumbs, tables, palette results, the `document.title` and tooltips go through it. Names in data are never altered, only in rendering.
-- Mockups: the class toggles on `<html>` and `shell.js` masks matching text nodes (`example-*` and `thien-*-NN`), then restores them when turned off. Attributes such as `title` and input values are not masked in the mockups; the app must mask them.
+- Mockups: the class toggles on `<html>` and `shell.js` masks matching text nodes (the sample repo and machine names), then restores them when turned off. Attributes such as `title` and input values are not masked in the mockups; the app must mask them.
 - Telemetry on/off is a separate switch (Settings > Privacy). Telemetry stores metadata only and never leaves the machine.
 
 ## 15. Write actions and disabled states
@@ -475,7 +475,7 @@ The glossary text lives in `mockups/shell.js` (`GL`). Keep this table and `GL` i
 - **Sidebar = top-level lists only.** Monitor: Overview, Agent sessions, Workspaces (count badge for open drift, currently 3), Machines, Activity. There is no standalone Drift item. Registry: Rules & Skills, Prompts, Agents, Versions. Integrations and System as before.
 - **Drift lives under Workspaces.** `workspaces-drift.html` has two tabs (shadcn Tabs: `role=tablist/tab/tabpanel`, roving `tabindex`, Left/Right/Home/End keys): **All repos** (default, the repo list) and **Drift** (cross-repo drifted files, diff, bulk Restore). The tab syncs with the URL hash: `#drift` opens Drift, no hash or `#repos` opens All repos. The Drift tab label carries the count badge. Breadcrumb on the Drift tab: `ACC › Workspaces › Drift` (set with `ACC.setCrumbs`). The sidebar highlights Workspaces on both tabs. Per-repo drift stays on repo-detail. All links to drift point to `workspaces-drift.html#drift`; the ⌘K entry is labelled "Workspaces › Drift".
 - **Detail pages are not in the sidebar.** They are reached by drill-down: Workspaces (the list of all repos) → `repo-detail.html`; Rules & Skills → `rule-detail.html` or `skill-detail.html`. Other pages link repo names to the repo detail page, and ⌘K lists repos, rules and skills.
-- **Breadcrumb** is built by `ACC.shell(key, { title, crumbs, parent, back })`. Defaults for `repo`, `rule`, `skill` live in `DETAIL` in `shell.js`. Examples: `ACC › Workspaces › example-repo`, `ACC › Registry › Rules & Skills › framework/nextjs-app-router`. Intermediate crumbs are links, the last one has `aria-current="page"`. Labels follow the EN/VI switch.
+- **Breadcrumb** is built by `ACC.shell(key, { title, crumbs, parent, back })`. Defaults for `repo`, `rule`, `skill` live in `DETAIL` in `shell.js`. Examples: `ACC › Workspaces › shop-web`, `ACC › Registry › Rules & Skills › framework/nextjs-app-router`. Intermediate crumbs are links, the last one has `aria-current="page"`. Labels follow the EN/VI switch.
 - **Parent highlight.** On a detail page the sidebar item of the parent list gets `aria-current="page"` (repo → Workspaces, rule/skill → Rules & Skills).
 - **Back link.** A small "← Back to Workspaces" or "← Back to Rules & Skills" link sits above the page title.
 - **Agent sessions (Phase 1).** `/sessions` sits right below Overview in Monitor (icon `messages`, label "Agent sessions" / "Phiên làm việc của AI"). Its filters (repo, AI tool, status, range, "No rules", "Locked file edited") live in the URL hash, for example `#tool=kiro&norules=1&range=7`. `/sessions/[id]` (`session-detail.html#<id>`) is drill-down only: row click, or a related session in a Workflow feature panel. Breadcrumb `ACC › Agent sessions › ses_…`, sidebar highlights Agent sessions, back link "← Back to Agent sessions". `DETAIL.session` in `shell.js` holds the defaults. The Session detail links to Workflow (`workflow.html#<feature>`), Repo detail and the Drift tab (`workspaces-drift.html#drift`).
@@ -484,7 +484,7 @@ The glossary text lives in `mockups/shell.js` (`GL`). Keep this table and `GL` i
 
 ## Scrollbars (Task 4 addendum)
 
-Mirrors the owner's example-repo `.scrollbar-thin`, mapped to ACC tokens so it follows light and dark themes.
+Mirrors the owner's shop-web `.scrollbar-thin`, mapped to ACC tokens so it follows light and dark themes.
 
 | Part | Value |
 |---|---|

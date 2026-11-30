@@ -465,7 +465,7 @@ html.redact [data-r] {
   }
 }
 
-/* Thin scrollbars (mirrors example-repo .scrollbar-thin), mapped to ACC tokens. Light + dark via --primary. */
+/* Thin scrollbars, mapped to ACC tokens. Light + dark via --primary. */
 html,
 * {
   scrollbar-width: thin;

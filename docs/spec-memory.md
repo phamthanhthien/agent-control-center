@@ -41,9 +41,9 @@ Bàn giao và trí nhớ **bổ sung cho nhau**, không thay nhau: bàn giao tr�
 
 ## 3. User stories
 
-- US-M1. Tuần trước ở `example-repo` agent đã tìm ra cách sửa lỗi hydration của Apollo. Hôm nay ở `example-repo` (tài khoản khác, tool khác) gặp lỗi tương tự: agent nhận được mục `fix` đó ngay đầu phiên hoặc khi gọi `memory_search`.
+- US-M1. Tuần trước ở `shop-web` agent đã tìm ra cách sửa lỗi hydration của Apollo. Hôm nay ở `shop-web-global` (tài khoản khác, tool khác) gặp lỗi tương tự: agent nhận được mục `fix` đó ngay đầu phiên hoặc khi gọi `memory_search`.
 - US-M2. Anh chốt "eshop dùng TanStack Query cho client state, không thêm Redux" trong một phiên. Mục `decision` vào hàng chờ, anh duyệt một lần, sau đó mọi repo đều biết.
-- US-M3. Anh mở trang Memory, lọc repo `example-repo`, thấy một mục sai, sửa câu; ACC giữ phiên bản cũ, phiên sau nạp bản mới.
+- US-M3. Anh mở trang Memory, lọc repo `admin-portal`, thấy một mục sai, sửa câu; ACC giữ phiên bản cũ, phiên sau nạp bản mới.
 - US-M4. Anh vào chi tiết một phiên, thấy mục *Memory đã nạp*: 6 mục, nạp lúc 09:12 qua hook đầu phiên, 2 mục nạp thêm lúc 09:40 khi agent tìm kiếm.
 - US-M5. Anh import `AGENTS.md` và các rule hiện có thành trí nhớ; export toàn bộ ra JSON để backup.
 - US-M6. Một mục `lesson` lặp lại ở 3 phiên; ACC đề xuất đưa lên thành rule, anh bấm duyệt và ACC sync rule ra Kiro/Cursor.

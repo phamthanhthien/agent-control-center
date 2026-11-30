@@ -43,7 +43,7 @@ export interface DrillModel {
 
 /**
  * Short repo names that stay distinct: leading words shared by several repos are dropped
- * (`example-repo`, `example-repo`, `example-repo` become `d2c`, `app-global`, `seller-app`).
+ * (`acme-shop-web`, `acme-shop-web-global`, `acme-admin-portal` become `web`, `web-global`, `admin-portal`).
  */
 export function shortRepoNames(ids: string[]): Map<string, string> {
   const tokens = new Map(ids.map((id) => [id, id.split('-')]));

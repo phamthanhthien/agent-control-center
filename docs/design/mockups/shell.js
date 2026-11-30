@@ -155,14 +155,14 @@
   ];
   /* Detail pages are NOT in the sidebar. They are reached by drill-down and describe their own trail:
    * parent = sidebar item to highlight, trail = intermediate crumbs [labelKey|text, href], back = [labelKey, href].
-   * Override per page: ACC.shell('repo', { title: 'example-repo', crumbs: [...], parent: 'workspaces', back: [...] }) */
+   * Override per page: ACC.shell('repo', { title: 'shop-web', crumbs: [...], parent: 'workspaces', back: [...] }) */
   var DETAIL = {
     repo: { parent: 'workspaces', trail: [['workspaces', 'workspaces-drift.html']], back: ['back_ws', 'workspaces-drift.html'] },
     rule: { parent: 'library', trail: [['g_registry', 'library.html'], ['library', 'library.html']], back: ['back_lib', 'library.html'] },
     skill: { parent: 'library', trail: [['g_registry', 'library.html'], ['library', 'library.html#skills']], back: ['back_lib', 'library.html#skills'] },
     session: { parent: 'sessions', trail: [['sessions', 'sessions.html']], back: ['back_sessions', 'sessions.html'] }
   };
-  var MACHINES = [['my-machine-01', 'darwin', true], ['thien-win-01', 'win32', false]];
+  var MACHINES = [['my-mac', 'darwin', true], ['my-pc', 'win32', false]];
 
   /* ---------- breadcrumbs ---------- */
   function crumbHtml(trail, title) {
@@ -215,7 +215,7 @@
       '<nav id="acc-crumbs" aria-label="Breadcrumb" class="flex min-w-0 shrink-0 items-center gap-1 text-[13px] text-muted-foreground">' + crumbs + '</nav>' +
       '<button type="button" id="acc-pal-open" class="btn mx-auto w-full min-w-0 max-w-sm justify-start font-normal text-muted-foreground">' + ic('search') + '<span class="truncate">' + t('search_ph') + '</span><span class="kbd ml-auto">⌘K</span></button>' +
       '<span class="tag hidden 2xl:inline-flex" title="' + t('example_t') + '">' + t('example') + '</span>' +
-      '<details class="relative" id="acc-mach"><summary class="btn mono list-none" aria-label="' + t('machine') + '">' + ic('laptop', 'size-3.5') + 'my-machine-01' + ic('chevd', 'size-3.5') + '</summary>' +
+      '<details class="relative" id="acc-mach"><summary class="btn mono list-none" aria-label="' + t('machine') + '">' + ic('laptop', 'size-3.5') + 'my-mac' + ic('chevd', 'size-3.5') + '</summary>' +
         '<div class="absolute right-0 top-9 z-40 w-64 rounded-lg border bg-popover p-1 text-[13px] text-popover-foreground shadow-md">' +
         MACHINES.map(function (m) { return '<a href="machines.html" class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">' + ic('laptop') + '<span class="mono flex-1">' + m[0] + '</span>' + (m[2] ? '<span class="tag">' + t('this_machine') + '</span>' : '<span class="text-xs text-muted-foreground">' + m[1] + '</span>') + '</a>'; }).join('') +
         '<p class="border-t px-2 py-1.5 text-xs text-muted-foreground">' + t('machine_note') + '</p></div></details>' +
@@ -281,7 +281,8 @@
   }
 
   /* ---------- redact names (telemetry privacy) ---------- */
-  var NAME_RE = /\b(example-(?!fe\b)[a-z0-9]+(?:-[a-z0-9]+)*)|\b(thien-(?:mac|win|linux)-\d+)/g;
+  /* The mockup masks its own sample names. The dashboard builds the list from the registered workspaces and machines. */
+  var NAME_RE = /\b(shop-web(?:-global)?|admin-portal|staff-portal|infra-tools|catalog-module-v2|mobile-bff|marketing-site)\b|\b(my-(?:mac|pc))\b/g;
   var orig = new WeakMap(), obs = null, queued = false;
   function maskText(s) { return s.replace(NAME_RE, function (m, r) { return r ? 'repo-•••' : 'machine-•••'; }); }
   function redactApply() {
@@ -300,11 +301,11 @@
 
   /* ---------- confirmation dialogs (write actions, Phase 1) ---------- */
   var CONFIRM = {
-    restore: { en: ['Restore 3 files from source?', 'The hand edits in example-repo will be overwritten with the files generated from rules@1.3.0. Review the diff first. This cannot be undone from the UI.', 'Restore from source'], vi: ['Khôi phục 3 file từ nguồn?', 'Các chỉnh sửa tay trong example-repo sẽ bị ghi đè bằng file sinh từ rules@1.3.0. Hãy xem diff trước. Không hoàn tác được từ giao diện.', 'Khôi phục từ nguồn'], cli: 'acc sync example-repo --force', danger: true },
-    syncAll: { en: ['Sync all 5 workspaces?', 'Runs sync for every registered workspace on my-machine-01 at rules@1.3.0. Files tracked by git are left alone (tracked-skipped). Drifted files are reported, not overwritten.', 'Sync all'], vi: ['Đồng bộ cả 5 workspace?', 'Chạy sync cho mọi workspace đã đăng ký trên my-machine-01 ở rules@1.3.0. File đã được git theo dõi sẽ không bị đụng tới (tracked-skipped). File drift chỉ được báo cáo, không bị ghi đè.', 'Đồng bộ tất cả'], cli: 'acc sync --all', danger: false },
-    syncRepo: { en: ['Sync example-repo?', 'Writes generated files for the enabled adapters (Cursor, Kiro, AGENTS.md). Run the dry run first to see the file list.', 'Sync repo'], vi: ['Đồng bộ example-repo?', 'Ghi các file sinh cho adapter đang bật (Cursor, Kiro, AGENTS.md). Nên chạy dry run trước để xem danh sách file.', 'Đồng bộ repo'], cli: 'acc sync example-repo', danger: false },
-    disableTarget: { en: ['Disable this adapter?', 'ACC stops updating its generated files in this workspace. Files already on disk stay where they are. You can enable it again at any time.', 'Disable adapter'], vi: ['Tắt adapter này?', 'ACC ngừng cập nhật các file đã sinh của adapter trong workspace này. File đã có trên đĩa vẫn giữ nguyên. Có thể bật lại bất cứ lúc nào.', 'Tắt adapter'], cli: 'acc target disable cursor --workspace example-repo', danger: false },
-    speckitUpdate: { en: ['Update preset example-repo to 1.3.0?', 'Re-applies the preset in 4 workspaces. Files owned by Spec Kit (.specify/, command files) are rewritten by Spec Kit itself; ACC only records the new version.', 'Update preset'], vi: ['Cập nhật preset example-repo lên 1.3.0?', 'Áp dụng lại preset cho 4 workspace. File do Spec Kit quản lý (.specify/, file lệnh) do chính Spec Kit ghi lại; ACC chỉ ghi nhận phiên bản mới.', 'Cập nhật preset'], cli: 'acc speckit preset update example-repo', danger: false },
+    restore: { en: ['Restore 3 files from source?', 'The hand edits in shop-web will be overwritten with the files generated from rules@1.3.0. Review the diff first. This cannot be undone from the UI.', 'Restore from source'], vi: ['Khôi phục 3 file từ nguồn?', 'Các chỉnh sửa tay trong shop-web sẽ bị ghi đè bằng file sinh từ rules@1.3.0. Hãy xem diff trước. Không hoàn tác được từ giao diện.', 'Khôi phục từ nguồn'], cli: 'acc sync shop-web --force', danger: true },
+    syncAll: { en: ['Sync all 5 workspaces?', 'Runs sync for every registered workspace on my-mac at rules@1.3.0. Files tracked by git are left alone (tracked-skipped). Drifted files are reported, not overwritten.', 'Sync all'], vi: ['Đồng bộ cả 5 workspace?', 'Chạy sync cho mọi workspace đã đăng ký trên my-mac ở rules@1.3.0. File đã được git theo dõi sẽ không bị đụng tới (tracked-skipped). File drift chỉ được báo cáo, không bị ghi đè.', 'Đồng bộ tất cả'], cli: 'acc sync --all', danger: false },
+    syncRepo: { en: ['Sync shop-web?', 'Writes generated files for the enabled adapters (Cursor, Kiro, AGENTS.md). Run the dry run first to see the file list.', 'Sync repo'], vi: ['Đồng bộ shop-web?', 'Ghi các file sinh cho adapter đang bật (Cursor, Kiro, AGENTS.md). Nên chạy dry run trước để xem danh sách file.', 'Đồng bộ repo'], cli: 'acc sync shop-web', danger: false },
+    disableTarget: { en: ['Disable this adapter?', 'ACC stops updating its generated files in this workspace. Files already on disk stay where they are. You can enable it again at any time.', 'Disable adapter'], vi: ['Tắt adapter này?', 'ACC ngừng cập nhật các file đã sinh của adapter trong workspace này. File đã có trên đĩa vẫn giữ nguyên. Có thể bật lại bất cứ lúc nào.', 'Tắt adapter'], cli: 'acc target disable cursor --workspace shop-web', danger: false },
+    speckitUpdate: { en: ['Update preset team-fe to 1.3.0?', 'Re-applies the preset in 4 workspaces. Files owned by Spec Kit (.specify/, command files) are rewritten by Spec Kit itself; ACC only records the new version.', 'Update preset'], vi: ['Cập nhật preset team-fe lên 1.3.0?', 'Áp dụng lại preset cho 4 workspace. File do Spec Kit quản lý (.specify/, file lệnh) do chính Spec Kit ghi lại; ACC chỉ ghi nhận phiên bản mới.', 'Cập nhật preset'], cli: 'acc speckit preset update team-fe', danger: false },
     installHooks: { en: ['Install session hooks?', 'Adds small telemetry hooks for Cursor and Kiro in every registered repo (per repo, or user scope when the repo already commits its own hook file). Claude Code and Codex stay off. Hooks never block your agent and store no prompts or code.', 'Install hooks'], vi: ['Cài hooks theo dõi phiên?', 'Thêm hook telemetry nhỏ cho Cursor và Kiro ở mọi repo đã đăng ký (theo từng repo, hoặc cấp máy khi repo đã commit file hook riêng). Claude Code và Codex vẫn tắt. Hook không bao giờ chặn agent và không lưu prompt hay code.', 'Cài hooks'], cli: 'acc hooks install --all', danger: false },
     removeAdapter: { en: ['Remove this adapter?', 'Removes the adapter from the registry config. Generated files are not deleted from your repos.', 'Remove adapter'], vi: ['Gỡ adapter này?', 'Gỡ adapter khỏi cấu hình registry. File đã sinh trong repo không bị xoá.', 'Gỡ adapter'], cli: 'acc target remove <id>', danger: true }
   };
@@ -315,7 +316,7 @@
   }
   function confirmMarkup(key, withClose, repo) {
     var c = CONFIRM[key]; var s = c[lang] || c.en;
-    var sub = function (x) { return repo && key === 'syncRepo' ? x.split('example-repo').join(repo) : x; };
+    var sub = function (x) { return repo && key === 'syncRepo' ? x.split('shop-web').join(repo) : x; };
     var cli = sub(c.cli);
     return '<form method="dialog" class="w-[min(30rem,92vw)]"><div class="space-y-3 p-5">' +
       '<div class="flex items-start gap-3"><span class="grid size-8 shrink-0 place-items-center rounded-full ' + (c.danger ? 'bg-error/15 text-error' : 'bg-primary/15 text-primary') + '">' + ic(c.danger ? 'alert' : 'refresh') + '</span><div><h2 class="text-[15px] font-semibold">' + sub(s[0]) + '</h2><p class="mt-1 text-[13px] text-muted-foreground">' + sub(s[1]) + '</p></div></div>' +
@@ -337,8 +338,8 @@
     ['k_skill', 'wand', 'speckit-plan', 'skill-detail.html', 'auto'], ['k_skill', 'wand', 'frontend-testing', 'skill-detail.html', 'auto'], ['k_skill', 'wand', 'review-pr', 'skill-detail.html', 'manual'],
     ['k_prompt', 'term', 'daily-report', 'prompts.html', '/acc:daily-report'], ['k_prompt', 'term', 'speckit-specify', 'prompts.html', '/acc:speckit-specify'],
     ['k_agent', 'bot', 'reviewer', 'agents.html', 'subagent'], ['k_agent', 'bot', 'planner', 'agents.html', 'subagent'],
-    ['k_session', 'messages', 'ses_01J9X4KQ7A', 'session-detail.html', 'kiro · example-repo'], ['k_session', 'messages', 'ses_01J9X2M8RC', 'session-detail.html', 'cursor · example-repo'],
-    ['k_ws', 'folder', 'example-repo', 'repo-detail.html', 'drift 3'], ['k_ws', 'folder', 'example-repo', 'repo-detail.html', 'synced'], ['k_ws', 'folder', 'example-repo', 'repo-detail.html', 'synced'], ['k_ws', 'folder', 'example-repo', 'repo-detail.html', 'syncing']
+    ['k_session', 'messages', 'ses_01J9X4KQ7A', 'session-detail.html', 'kiro · infra-tools'], ['k_session', 'messages', 'ses_01J9X2M8RC', 'session-detail.html', 'cursor · shop-web'],
+    ['k_ws', 'folder', 'shop-web', 'repo-detail.html', 'drift 3'], ['k_ws', 'folder', 'shop-web-global', 'repo-detail.html', 'synced'], ['k_ws', 'folder', 'infra-tools', 'repo-detail.html', 'synced'], ['k_ws', 'folder', 'admin-portal', 'repo-detail.html', 'syncing']
   ];
   function paletteMarkup(q, sel) {
     q = (q || '').toLowerCase();

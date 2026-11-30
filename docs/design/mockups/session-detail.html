@@ -167,7 +167,7 @@ const NATIVE={cursor:{tool:['tool.call','postToolUse'],mcp:['mcp.call','afterMCP
               kiro:{tool:['tool.call','PostToolUse'],mcp:['mcp.call','PostToolUse'],file:['file.edit','PostFileSave'],shell:['shell.exec','PostToolUse'],sub:['subagent.stop','SubagentStop'],compact:['context.compact','PreCompact']}};
 /* Example data. e = event: k kind, at time, ok/ms where known */
 const D={
- ses_01J9X2M8RC:{tool:'cursor',surface:'IDE',repo:'example-repo',branch:'005-account-address-geofencing',feature:'005-account-address-geofencing',start:'Today 09:12',end:'Today 10:16',dur:'1h 04m',reason:'user',model:'gpt-5',mode:'agent',rv:'rules@1.3.0',st:'ended',r:'mcp',
+ ses_01J9X2M8RC:{tool:'cursor',surface:'IDE',repo:'shop-web',branch:'005-account-address-geofencing',feature:'005-account-address-geofencing',start:'Today 09:12',end:'Today 10:16',dur:'1h 04m',reason:'user',model:'gpt-5',mode:'agent',rv:'rules@1.3.0',st:'ended',r:'mcp',
   ruleIds:['core/security-baseline','framework/nextjs-app-router','framework/graphql-apollo','ui/tailwind-shadcn'],ctx:82,
   locked:[['.cursor/rules/acc-security-baseline.mdc',1]],managed:[['AGENTS.md',1],['.cursor/mcp.json',2]],
   turns:[
@@ -177,13 +177,13 @@ const D={
   ],
   files:[['apps/web/app/account/address/AddressForm.tsx',2,57,5,0,0,'10:08'],['apps/web/lib/geofence.ts',2,76,4,0,0,'09:18'],['.cursor/rules/acc-security-baseline.mdc',1,2,0,0,1,'09:52'],['AGENTS.md',1,1,1,1,0,'09:52']],
   cnt:{turns:3,calls:15,fail:1,files:4,mcp:1,sub:1}},
- ses_01J9X4KQ7A:{tool:'kiro',surface:'CLI',repo:'example-repo',branch:'main',feature:null,start:'Today 10:48',end:null,dur:'24m',reason:null,model:'sonnet-4.5',mode:'agent',rv:'rules@1.3.0',st:'running',r:'mcp',ruleIds:['core/security-baseline','monorepo/turborepo'],ctx:46,locked:[],managed:[],
+ ses_01J9X4KQ7A:{tool:'kiro',surface:'CLI',repo:'infra-tools',branch:'main',feature:null,start:'Today 10:48',end:null,dur:'24m',reason:null,model:'sonnet-4.5',mode:'agent',rv:'rules@1.3.0',st:'running',r:'mcp',ruleIds:['core/security-baseline','monorepo/turborepo'],ctx:46,locked:[],managed:[],
   turns:[
    {s:'10:48:02',e:'10:55:20',ev:[{k:'mcp',at:'10:48:05',n:'acc.get_rules',d:'get_rules',ms:380,ok:1},{k:'tool',at:'10:48:12',n:'fs_read',d:'turbo.json',ms:90,ok:1},{k:'file',at:'10:51:40',p:'infra/pipelines/build.yaml',op:'edit',a:14,r:6}]},
    {s:'11:02:30',e:null,ev:[{k:'shell',at:'11:02:41',n:'pnpm build',ms:42000,ok:1},{k:'file',at:'11:10:18',p:'infra/pipelines/deploy.yaml',op:'edit',a:7,r:2},{k:'tool',at:'11:11:50',n:'execute_bash',d:'running…',run:1}]}
   ],
   files:[['infra/pipelines/build.yaml',1,14,6,0,0,'10:51'],['infra/pipelines/deploy.yaml',1,7,2,0,0,'11:10']],cnt:{turns:6,calls:31,fail:0,files:2,mcp:1,sub:0}},
- ses_01J9W7P3ZD:{tool:'kiro',surface:'IDE',repo:'example-repo',branch:'feature/order-export',feature:null,start:'Yesterday 15:02',end:'Yesterday 15:57',dur:'55m',reason:'idle',model:'auto',mode:'agent',rv:'rules@1.3.0',st:'ended',r:'files',inferred:1,ruleIds:[],ctx:null,locked:[],managed:[],
+ ses_01J9W7P3ZD:{tool:'kiro',surface:'IDE',repo:'admin-portal',branch:'feature/order-export',feature:null,start:'Yesterday 15:02',end:'Yesterday 15:57',dur:'55m',reason:'idle',model:'auto',mode:'agent',rv:'rules@1.3.0',st:'ended',r:'files',inferred:1,ruleIds:[],ctx:null,locked:[],managed:[],
   turns:[{s:'15:02:11',e:'15:57:03',ev:[{k:'file',at:'15:05:20',p:'apps/seller/orders/export.ts',op:'create',a:88,r:0},{k:'file',at:'15:21:08',p:'apps/seller/orders/export.ts',op:'edit',a:23,r:9},{k:'file',at:'15:40:55',p:'apps/seller/orders/export.test.ts',op:'create',a:61,r:0}]}],
   files:[['apps/seller/orders/export.ts',2,111,9,0,0,'15:21'],['apps/seller/orders/export.test.ts',1,61,0,0,0,'15:40']],cnt:{turns:1,calls:0,fail:0,files:3,mcp:0,sub:0},note:1}
 };
@@ -224,7 +224,7 @@ function render(){
     dd('d.h.model',`<span class="mono">${s.model}</span>`)+
     dd('d.h.mode',`<span class="mono">${s.mode}</span>`)+
     dd('d.h.rules',`<span class="tag mono" data-tip="rulesver">${s.rv}</span>`)+
-    dd('d.h.machine',`<span class="mono">my-machine-01</span>`);
+    dd('d.h.machine',`<span class="mono">my-mac</span>`);
   const rb=RB[s.r];
   const list=(a,icon)=>a.length?`<ul class="space-y-1">${a.map(x=>`<li class="flex items-center gap-1.5"><i data-i="${icon}" class="text-muted-foreground"></i><span class="mono truncate text-xs">${x[0]}</span><span class="mono ml-auto text-xs text-muted-foreground">×${x[1]}</span></li>`).join('')}</ul>`:`<p class="text-xs text-muted-foreground">${L('d.c.clean')}</p>`;
   document.getElementById('comp').innerHTML=
