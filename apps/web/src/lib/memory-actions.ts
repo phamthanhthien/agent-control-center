@@ -42,7 +42,7 @@ import {
   type AccDatabase,
   type ImportPlanItem,
 } from '@acc/db';
-import { findAccRoot } from '@acc/cli';
+import { resolveAccRoot } from '@acc/cli';
 import type { ActionResult } from '@/lib/actions';
 
 /* Memory actions of the dashboard. Every one checks the request is local, validates its input, and writes only to ~/.acc/acc.db. */
@@ -410,7 +410,7 @@ export async function promoteMemoryAction(id: string, kind: 'rule' | 'skill'): P
   return guard(() => {
     const memoryId = idSchema.parse(id);
     const choice = z.enum(['rule', 'skill']).parse(kind);
-    const root = findAccRoot(process.cwd());
+    const root = resolveAccRoot(process.cwd());
     const result = withDb((db) => promoteMemory(db, memoryId, choice, { root }));
     refresh(memoryId);
     revalidatePath('/library', 'layout');

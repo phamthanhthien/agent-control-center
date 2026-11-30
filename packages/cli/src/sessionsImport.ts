@@ -12,7 +12,7 @@ import {
   type ImportSource,
 } from '@acc/db';
 import { flagValues, parseArgs } from './args.js';
-import { accHome, detectMachine, findAccRoot, readMachine } from './engine.js';
+import { accHome, detectMachine, resolveAccRoot, readMachine } from './engine.js';
 
 export const IMPORT_USAGE =
   'Usage: acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]';
@@ -22,7 +22,7 @@ function machine() {
   if (known) return known;
   let root = process.cwd();
   try {
-    root = findAccRoot(process.cwd());
+    root = resolveAccRoot(process.cwd());
   } catch {
     // Not inside an ACC checkout: the machine id is derived from the current folder.
   }

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { findAccRoot, speckitStatus } from '@acc/cli';
+import { resolveAccRoot, speckitStatus } from '@acc/cli';
 import { lintRegistry, loadConfig, loadMcpServers, loadRegistry } from '@acc/core';
 import { closeDatabase, managedFiles, openDatabase } from '@acc/db';
 import { homedir } from 'node:os';
@@ -9,7 +9,7 @@ import { readDashboard } from '@/lib/dashboard';
 /* Read helpers for the Targets, MCP & Hooks, Spec Kit, Workflow and Agent console pages. Server only. */
 
 function accRoot() {
-  return findAccRoot(process.cwd());
+  return resolveAccRoot(process.cwd());
 }
 
 function safeRead(file: string): string {
@@ -571,7 +571,7 @@ export interface SpeckitExtension {
 
 /** Spec Kit extensions kept in registry/speckit/extensions/<id>/. */
 export async function readSpeckitExtensions(): Promise<SpeckitExtension[]> {
-  const dir = path.join(findAccRoot(process.cwd()), 'registry', 'speckit', 'extensions');
+  const dir = path.join(resolveAccRoot(process.cwd()), 'registry', 'speckit', 'extensions');
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => statSync(path.join(dir, name)).isDirectory())

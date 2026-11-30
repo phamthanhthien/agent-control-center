@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { eq } from 'drizzle-orm';
-import { findAccRoot } from '@acc/cli';
+import { resolveAccRoot } from '@acc/cli';
 import { loadRegistry } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 import { recentSessionEntries } from '@/lib/sessions';
@@ -127,7 +127,7 @@ export async function searchEntries(): Promise<SearchEntry[]> {
   ];
   let registry: SearchEntry[] = [];
   try {
-    const reg = loadRegistry(findAccRoot(process.cwd()));
+    const reg = loadRegistry(resolveAccRoot(process.cwd()));
     registry = [
       ...reg.rules.map((rule) => ({
         group: 'k_rule' as const,
@@ -293,7 +293,7 @@ export async function readShellData(): Promise<{
   machines.sort((a, b) => Number(b.current) - Number(a.current) || a.id.localeCompare(b.id));
   let rulesVersion: string | null = null;
   try {
-    const config = path.join(findAccRoot(process.cwd()), 'acc.config.yaml');
+    const config = path.join(resolveAccRoot(process.cwd()), 'acc.config.yaml');
     rulesVersion = /^rulesVersion:\s*(\S+)/m.exec(readFileSync(config, 'utf8'))?.[1] ?? null;
   } catch {
     rulesVersion = null;

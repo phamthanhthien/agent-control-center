@@ -1,9 +1,9 @@
 import { loadConfig, loadRegistry, ruleAppliesTo, type CanonicalRule, type CanonicalSkill } from '@acc/core';
-import { findAccRoot, listTargets, type TargetState } from '@acc/cli';
+import { resolveAccRoot, listTargets, type TargetState } from '@acc/cli';
 import path from 'node:path';
 
 export function accRoot(): string {
-  return findAccRoot(process.cwd());
+  return resolveAccRoot(process.cwd());
 }
 
 export function readCatalog() {

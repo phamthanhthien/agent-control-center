@@ -27,7 +27,7 @@ import {
   readAllSwitches,
 } from './switches.js';
 import { syncUser } from './userInstall.js';
-import { findAccRoot, initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './engine.js';
+import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './engine.js';
 import { doctorChecks } from './doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
@@ -44,7 +44,7 @@ import { workflowCommand } from './workflow.js';
 import { readTelemetryConfig, setTelemetry } from './telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './guard.js';
-export { findAccRoot, initAcc, restoreRepo, syncRepo } from './engine.js';
+export { findAccRoot, initAcc, resolveAccRoot, restoreRepo, syncRepo } from './engine.js';
 export {
   SwitchValidationError,
   applySwitchChanges,
@@ -141,7 +141,7 @@ Usage:
   acc --help
 `;
 
-/** Listed in acc.config.yaml `workspaces`, or already in acc.db. Folders such as a scratch dir or a git worktree are not. */
+/** Already in acc.db, or listed in a local acc.config.yaml `workspaces`. Folders such as a scratch dir or a git worktree are not. */
 export async function isRegisteredRepo(repo: string): Promise<boolean> {
   const full = path.resolve(repo);
   try {
@@ -287,7 +287,7 @@ export async function run(argv: string[]): Promise<void> {
     if (parsed.positional[0] === 'brief' && parsed.positional[1]) {
       // Same brief as the MCP tool `generate_repo_rules`, for reading it without an agent.
       process.stdout.write(
-        `${JSON.stringify(buildRuleBrief(findAccRoot(process.cwd()), parsed.positional[1], workspacePath(process.cwd(), parsed.positional[1])), null, 2)}\n`
+        `${JSON.stringify(buildRuleBrief(resolveAccRoot(process.cwd()), parsed.positional[1], workspacePath(process.cwd(), parsed.positional[1])), null, 2)}\n`
       );
       return;
     }
@@ -520,7 +520,7 @@ export async function run(argv: string[]): Promise<void> {
   if (command === 'mcp') {
     const sub = parseArgs(rest, ['workspace']).positional[0] ?? 'serve';
     if (sub === 'list') {
-      const servers = loadMcpServers(findAccRoot(process.cwd()));
+      const servers = loadMcpServers(resolveAccRoot(process.cwd()));
       for (const server of servers) process.stdout.write(`${server.id} ${server.command ?? server.url ?? ''}\n`);
       return;
     }

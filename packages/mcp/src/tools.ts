@@ -9,6 +9,7 @@ import {
   buildRuleBrief,
   readSpecFeatures,
   readSpeckitSkillFile,
+  resolveAccRoot,
   resolveArtifactState,
   ruleAppliesTo,
   ruleSubject,
@@ -208,13 +209,7 @@ function matchesPath(rule: CanonicalRule, filePath: string | undefined): boolean
 }
 
 export function findRoot(start: string): string {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (existsSync(path.join(dir, 'acc.config.yaml'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) throw new Error(`acc.config.yaml not found from ${start}`);
-    dir = parent;
-  }
+  return resolveAccRoot(start);
 }
 
 export function getRules(root: string, query: RuleQuery = {}, scope: Scope = {}) {

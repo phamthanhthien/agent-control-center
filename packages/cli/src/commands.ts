@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { lintRegistry, parseAgent, parseRule, parseSkill, type LintIssue } from '@acc/core';
 import { openDatabase } from '@acc/db';
-import { accHome, findAccRoot } from './engine.js';
+import { accHome, resolveAccRoot } from './engine.js';
 import { speckitInstall, speckitStatus } from './speckit.js';
 import { storedWorkspaces } from './switches.js';
 import { listTargets, setTargetEnabled } from './targets.js';
@@ -70,7 +70,7 @@ function writeNew(file: string, contents: string): void {
 
 export function scaffoldRule(start: string, id: string): string {
   const name = assertId(id, 'rule id');
-  const root = findAccRoot(start);
+  const root = resolveAccRoot(start);
   const relative = `registry/rules/base/${name}.md`;
   const body = `---
 id: ${name}
@@ -90,7 +90,7 @@ Describe ${name}.
 
 export function scaffoldSkill(start: string, id: string): string {
   const name = assertId(id, 'skill name');
-  const root = findAccRoot(start);
+  const root = resolveAccRoot(start);
   const relative = `registry/skills/${name}/SKILL.md`;
   const body = `---
 name: ${name}
@@ -106,7 +106,7 @@ Describe ${name}.
 
 export function scaffoldAgent(start: string, id: string): string {
   const name = assertId(id, 'agent name');
-  const root = findAccRoot(start);
+  const root = resolveAccRoot(start);
   const relative = `registry/agents/${name}.md`;
   const body = `---
 name: ${name}
@@ -124,7 +124,7 @@ Describe ${name}.
 export function lintAll(start: string): LintIssue[] {
   const workspacePaths: Record<string, string> = {};
   for (const item of storedWorkspaces()) workspacePaths[item.id] = item.path;
-  return lintRegistry(findAccRoot(start), { workspacePaths });
+  return lintRegistry(resolveAccRoot(start), { workspacePaths });
 }
 
 export function lintAfterScaffold(start: string): LintIssue[] {
@@ -143,7 +143,7 @@ function bumpVersion(current: string, level: 'patch' | 'minor' | 'major'): strin
 }
 
 export function releaseRegistry(start: string, level: 'patch' | 'minor' | 'major'): { version: string; tagged: boolean } {
-  const root = findAccRoot(start);
+  const root = resolveAccRoot(start);
   const configPath = path.join(root, 'acc.config.yaml');
   const text = readFileSync(configPath, 'utf8');
   const current = /^rulesVersion:\s*(\S+)/m.exec(text)?.[1];

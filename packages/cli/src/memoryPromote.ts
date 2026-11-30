@@ -12,7 +12,7 @@ import {
   type PromotionKind,
   type PromotionRow,
 } from '@acc/db';
-import { findAccRoot } from './engine.js';
+import { resolveAccRoot } from './engine.js';
 
 /*
  * Promote a memory to an ACC rule or skill draft (docs/spec-memory.md §8.6). The draft is written the way `acc rule new` and
@@ -106,7 +106,7 @@ export function promoteMemory(
   const memory = getMemory(db, memoryId);
   if (!memory) throw new MemoryError('not_found', `No memory ${idOrPrefix}.`);
   assertPromotable(db, memory);
-  const root = options.root ?? findAccRoot(options.start ?? process.cwd());
+  const root = options.root ?? resolveAccRoot(options.start ?? process.cwd());
   const base = options.id ?? draftId(memory.text);
   const id = freeId(root, kind, base);
   const relative = kind === 'rule' ? `registry/rules/base/${id}.md` : `registry/skills/${id}/SKILL.md`;

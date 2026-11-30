@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   classifyDisk,
   contentHash,
+  findAccRoot,
   hooksFileEntryCount,
   loadConfig,
   loadHooks,
@@ -16,6 +17,7 @@ import {
   parseRule,
   resolveArtifactState,
   ruleSubject,
+  resolveAccRoot,
   rulesForMode,
   skillsForMode,
   updateExcludeBlock,
@@ -105,7 +107,13 @@ export function setKiroCliAgent(name: string | undefined): void {
 }
 
 export function initAcc(start: string): MachineInfo {
-  const root = findAccRoot(start);
+  // `acc init` inside a clone records that clone; elsewhere it uses the normal lookup.
+  let root: string;
+  try {
+    root = findAccRoot(start);
+  } catch {
+    root = resolveAccRoot(start);
+  }
   const current = readMachine();
   const info = { ...detectMachine(root, current?.machineId, current?.telemetry), ...(current?.kiroCliAgent ? { kiroCliAgent: current.kiroCliAgent } : {}) };
   writeMachine(info);
@@ -127,26 +135,7 @@ export function resolveMcpServers(servers: McpServer[], node = process.execPath,
   return servers.map((server) => (server.command === 'acc' ? { ...server, command: node, args: [bin, ...(server.args ?? [])] } : server));
 }
 
-export function findAccRoot(start: string): string {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (existsSync(path.join(dir, 'acc.config.yaml'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) throw new Error(`acc.config.yaml not found from ${start}`);
-    dir = parent;
-  }
-}
-
-/** Find the registry from a repo folder; repos outside the ACC checkout fall back to the path saved by `acc init`. */
-export function resolveAccRoot(start: string): string {
-  try {
-    return findAccRoot(start);
-  } catch (error) {
-    const known = readMachine()?.accPath;
-    if (known && existsSync(path.join(known, 'acc.config.yaml'))) return known;
-    throw error;
-  }
-}
+export { findAccRoot, resolveAccRoot };
 
 export function isTracked(repo: string, relativePath: string): boolean {
   try {
@@ -349,7 +338,7 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const config = loadConfig(path.join(accRoot, 'acc.config.yaml'));
   const registry = loadRegistry(accRoot);
   const mode = config.defaults.contentMode;
-  const workspaceId = config.workspaces.find((item) => item.id === path.basename(repo))?.id ?? path.basename(repo);
+  const workspaceId = path.basename(repo);
   const switches = readStoredSwitches();
   const scopedRules = registry.rules.filter((rule) => !rule.workspaceId || rule.workspaceId === workspaceId);
   const allRules = withBootstrap(accRoot, rulesForMode(scopedRules, mode), mode);
@@ -564,7 +553,7 @@ export function doctor(start: string): string[] {
   const minor = Number(process.versions.node.split('.')[1]);
   lines.push(major > 22 || (major === 22 && minor >= 16) ? `ok node ${process.versions.node}` : `fail node ${process.versions.node} needs >=22.16`);
   try {
-    const root = findAccRoot(start);
+    const root = resolveAccRoot(start);
     const config = loadConfig(path.join(root, 'acc.config.yaml'));
     const registry = loadRegistry(root);
     lines.push(`ok config rules@${config.rulesVersion}`);

@@ -18,7 +18,7 @@ import {
   type PurgeResult,
 } from '@acc/db';
 import { readFileSync } from 'node:fs';
-import { detectMachine, accHome, findAccRoot, readMachine } from './engine.js';
+import { detectMachine, accHome, resolveAccRoot, readMachine } from './engine.js';
 import { kickMemoryExtraction } from './memoryExtract.js';
 import { readTelemetryConfig, spoolDir } from './telemetry.js';
 
@@ -28,10 +28,8 @@ export function accEntry(): string {
 }
 
 function accRootOrNull(): string | null {
-  const known = readMachine()?.accPath;
-  if (known && existsSync(path.join(known, 'acc.config.yaml'))) return known;
   try {
-    return findAccRoot(process.cwd());
+    return resolveAccRoot(process.cwd());
   } catch {
     return null;
   }

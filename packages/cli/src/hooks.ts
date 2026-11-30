@@ -19,7 +19,7 @@ import { codexHooks, renderCodexHooks } from '@acc/adapters-codex';
 import { cursorHooks, renderCursorHooks } from '@acc/adapters-cursor';
 import { kiroCliHooks, kiroHooks, renderKiroHooks } from '@acc/adapters-kiro';
 import { openDatabase, listHookHealth, workspaces as workspacesTable } from '@acc/db';
-import { accHome, destinationFor, findAccRoot, isTracked, kiroCliAgent, readMachine, writeAtomic } from './engine.js';
+import { accHome, destinationFor, resolveAccRoot, isTracked, kiroCliAgent, writeAtomic } from './engine.js';
 import { hookNode, probeActive, probeFlagPath, setProbe, setTelemetry } from './telemetry.js';
 import { ingestNow } from './sessions.js';
 
@@ -141,8 +141,7 @@ function normalizeTargets(targets: string[] | undefined): HookTarget[] {
 }
 
 function accRoot(): string {
-  const known = readMachine()?.accPath;
-  return known && existsSync(path.join(known, 'acc.config.yaml')) ? known : findAccRoot(process.cwd());
+  return resolveAccRoot(process.cwd());
 }
 
 /** The re-sync hook from the registry, pointed at the right script for this tool. Only for workspace scope. */

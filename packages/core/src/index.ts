@@ -1,3 +1,13 @@
+export {
+  ACC_ROOT_ENV,
+  PACKAGED_ROOT_DIR,
+  findAccRoot,
+  hasAccConfig,
+  machineAccPath,
+  packagedAccRoot,
+  resolveAccRoot,
+  type ResolveRootOptions,
+} from './root.js';
 export { lintRegistry, type LintIssue, type LintOptions } from './lint.js';
 export {
   CONSTITUTION_PATH,

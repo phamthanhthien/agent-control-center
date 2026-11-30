@@ -1,0 +1,108 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
+
+/** Environment variable that points at an ACC root: a folder holding `acc.config.yaml` and `registry/`. */
+export const ACC_ROOT_ENV = 'ACC_ROOT';
+
+/** Folder name of the registry copy that ships inside the npm package, next to the bundled `dist/`. */
+export const PACKAGED_ROOT_DIR = 'pack';
+
+export interface ResolveRootOptions {
+  /** Defaults to `process.env`. */
+  env?: NodeJS.ProcessEnv;
+  /** Module URL the packaged copy is located from. Defaults to this module. Tests pass a fake tree. */
+  packagedFrom?: string;
+}
+
+export function hasAccConfig(dir: string): boolean {
+  return existsSync(path.join(dir, 'acc.config.yaml'));
+}
+
+function hasRegistry(dir: string): boolean {
+  return hasAccConfig(dir) && existsSync(path.join(dir, 'registry'));
+}
+
+/** Walk up from `start` until a folder holds `acc.config.yaml`. This is the local development lookup. */
+export function findAccRoot(start: string): string {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (hasAccConfig(dir)) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) throw new Error(`acc.config.yaml not found from ${start}`);
+    dir = parent;
+  }
+}
+
+/** The `accPath` saved in `<ACC_HOME>/machine.yaml`, or null when the file is missing or unreadable. */
+export function machineAccPath(env: NodeJS.ProcessEnv = process.env): string | null {
+  const file = path.join(env.ACC_HOME ?? path.join(homedir(), '.acc'), 'machine.yaml');
+  try {
+    if (!existsSync(file)) return null;
+    const raw = parseYaml(readFileSync(file, 'utf8')) as { machineId?: unknown; accPath?: unknown } | null;
+    return raw && raw.machineId && typeof raw.accPath === 'string' && raw.accPath ? raw.accPath : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The `acc.config.yaml` and `registry/` that ship inside the package. They sit in `pack/` next to the folder that holds
+ * this module (`dist/` once bundled), one folder up, or two folders up. Only `import.meta.url` is used, so the result
+ * does not depend on the current directory or on a git checkout.
+ */
+export function packagedAccRoot(from: string = import.meta.url): string | null {
+  let moduleDir: string;
+  try {
+    moduleDir = path.dirname(from.startsWith('file:') ? fileURLToPath(from) : from);
+  } catch {
+    return null;
+  }
+  for (const base of [moduleDir, path.dirname(moduleDir), path.dirname(path.dirname(moduleDir))]) {
+    const candidate = path.join(base, PACKAGED_ROOT_DIR);
+    if (hasRegistry(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** In this monorepo the module sits at `packages/core/{src,dist}`, so the clone root is three folders up. */
+function monorepoRoot(from: string): string | null {
+  try {
+    const moduleDir = path.dirname(from.startsWith('file:') ? fileURLToPath(from) : from);
+    const candidate = path.resolve(moduleDir, '..', '..', '..');
+    return hasRegistry(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The one lookup for the ACC root (the folder with `acc.config.yaml` and `registry/`). Order:
+ * 1. `ACC_ROOT`, when set. It must hold `acc.config.yaml`, otherwise this throws.
+ * 2. `accPath` in `<ACC_HOME>/machine.yaml`, while that folder still holds `acc.config.yaml`.
+ * 3. The packaged copy (`pack/`, see `packagedAccRoot`).
+ * 4. Walk up from `start` (default: the current directory).
+ * 5. The clone this module was loaded from, when it is a monorepo checkout.
+ */
+export function resolveAccRoot(start: string = process.cwd(), options: ResolveRootOptions = {}): string {
+  const env = options.env ?? process.env;
+  const explicit = env[ACC_ROOT_ENV];
+  if (explicit) {
+    const dir = path.resolve(explicit);
+    if (!hasAccConfig(dir)) throw new Error(`${ACC_ROOT_ENV}=${explicit} has no acc.config.yaml`);
+    return dir;
+  }
+  const known = machineAccPath(env);
+  if (known && hasAccConfig(known)) return known;
+  const packaged = packagedAccRoot(options.packagedFrom);
+  if (packaged) return packaged;
+  try {
+    return findAccRoot(start);
+  } catch (error) {
+    const clone = monorepoRoot(options.packagedFrom ?? import.meta.url);
+    if (clone) return clone;
+    throw error;
+  }
+}
