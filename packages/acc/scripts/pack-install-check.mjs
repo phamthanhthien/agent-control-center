@@ -58,8 +58,12 @@ function record(name, ok, detail) {
   );
 }
 
+// On Windows the commands run through cmd.exe (shell: true), which joins args with spaces unquoted.
+// Quote any arg with whitespace or quotes so paths like "custom registry" stay one argument.
+const shellArgs = (args) => (win ? args.map((arg) => (/[\s"]/.test(arg) ? `"${arg.replace(/"/g, '""')}"` : arg)) : args);
+
 function run(command, args, options = {}) {
-  const out = spawnSync(command, args, {
+  const out = spawnSync(command, shellArgs(args), {
     cwd: options.cwd ?? work,
     env: options.env ?? env,
     encoding: 'utf8',
