@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
-import { OverviewView } from '@/components/pages/monitor/overview-v4';
+import { OverviewView } from '@/features/overview/components/overview-v4';
 import { CardGridFallback } from '@/components/page-fallback';
 import { readMonitor } from '@/lib/server/monitor';
 import { readSwitchData } from '@/lib/server/switches';
