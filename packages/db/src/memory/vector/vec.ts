@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AccDatabase } from '../../client.js';
 
@@ -9,7 +11,7 @@ import type { AccDatabase } from '../../client.js';
  * the callers fall back to BM25. `memory_embeddings` (plain SQLite) records what was embedded, so it works either way.
  */
 
-const VEC_PACKAGE = ['sqlite', 'vec'].join('-');
+const VEC_PACKAGE = 'sqlite-vec';
 export const VECTOR_DIM = 384;
 export const VECTOR_MODEL = 'Xenova/multilingual-e5-small';
 
@@ -22,13 +24,50 @@ export interface VecStatus {
 
 const statuses = new WeakMap<DatabaseSync, VecStatus>();
 
+type NodeRequire = (id: string) => unknown;
+
+/**
+ * A `require` that resolves like plain Node. Turbopack replaces `createRequire(...)(name)` with a throwing stub when the name
+ * is not a literal ("Cannot find module as expression is too dynamic"), so `createRequire` is taken from the runtime through
+ * `process.getBuiltinModule`, which no bundler rewrites. The resolve base is the real on-disk package when the bundler has
+ * rewritten `import.meta.url` to a virtual path.
+ */
+export function nativeRequire(from: string = import.meta.url): NodeRequire {
+  const { createRequire } = process.getBuiltinModule('node:module');
+  const bases: string[] = [];
+  try {
+    bases.push(from.startsWith('file:') ? fileURLToPath(from) : from);
+  } catch {
+    // An unusable URL: the fallbacks below cover it.
+  }
+  bases.push(path.join(process.cwd(), 'noop.js'));
+  let lastError: unknown;
+  for (const base of bases) {
+    if (!path.isAbsolute(base)) continue;
+    const req = createRequire(base) as NodeRequire & { resolve(id: string): string };
+    try {
+      req.resolve(VEC_PACKAGE);
+      return req;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  // Searching from the workspace layout covers a bundle whose own location is not on disk.
+  const root = path.resolve(process.cwd(), existsSync(path.join(process.cwd(), 'packages', 'db')) ? '.' : '../..');
+  const req = createRequire(path.join(root, 'packages', 'db', 'package.json')) as NodeRequire & { resolve(id: string): string };
+  try {
+    req.resolve(VEC_PACKAGE);
+    return req;
+  } catch {
+    throw lastError instanceof Error ? lastError : new Error(`Cannot resolve ${VEC_PACKAGE}`);
+  }
+}
+
 /** Load sqlite-vec into a connection opened with `allowExtension: true` and create `memory_vec`. Never throws. */
 export function loadVectorExtension(sqlite: DatabaseSync): VecStatus {
   let status: VecStatus;
   try {
-    // The package name sits in a variable so a bundler (the dashboard's Turbopack) leaves it alone: it holds a native library.
-    const require = createRequire(import.meta.url);
-    const vec = require(VEC_PACKAGE) as { load(db: DatabaseSync): void };
+    const vec = nativeRequire()(VEC_PACKAGE) as { load(db: DatabaseSync): void };
     vec.load(sqlite);
     sqlite.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS memory_vec USING vec0(embedding float[${VECTOR_DIM}] distance_metric=cosine)`);
     const row = sqlite.prepare('SELECT vec_version() AS v').get() as { v: string };

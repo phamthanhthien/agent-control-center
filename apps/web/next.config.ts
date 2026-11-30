@@ -3,7 +3,7 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   cacheComponents: true,
   transpilePackages: ['@acc/ui'],
-  serverExternalPackages: ['@acc/cli', '@acc/core', '@acc/db'],
+  serverExternalPackages: ['@acc/cli', '@acc/core', '@acc/db', 'sqlite-vec', 'sqlite-vec-darwin-arm64'],
   partialPrefetching: true,
   // The dashboard is opened on 127.0.0.1 (its actions only accept that host). Without this Next 16 blocks the HMR
   // websocket from 127.0.0.1 and the dev overlay reports the failed connections as issues.
