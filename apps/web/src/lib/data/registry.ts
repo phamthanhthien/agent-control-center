@@ -4,8 +4,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ruleAppliesTo, type CanonicalAgent, type CanonicalPrompt, type CanonicalRule, type CanonicalSkill, type OutputFile } from '@acc/core';
 import { lintAll } from '@acc/cli';
-import { readCatalog } from '@/lib/catalog';
-import { readDashboard } from '@/lib/dashboard';
+import { readCatalog } from '@/lib/server/catalog';
+import { readDashboard } from '@/lib/server/dashboard';
 import { renderMarkdown } from '@/lib/markdown';
 
 /* Server-only read helpers for the registry pages (library, rule, skill, prompts, agents, versions). */

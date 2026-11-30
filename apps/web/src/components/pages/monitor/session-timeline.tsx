@@ -11,7 +11,7 @@ import { badgeVariants } from '@acc/ui/components/badge';
 import { cn } from '@acc/ui/lib/utils';
 import { usePrefs } from '@/lib/prefs';
 import { groupSteps, stepStatus, type Step } from '@/lib/timeline';
-import type { TimelineKind, TimelineTurn } from '@/lib/sessions';
+import type { TimelineKind, TimelineTurn } from '@/lib/server/sessions';
 import { CallContent, TurnReply, TurnTexts } from './session-content';
 import { Clock, fmtDur, useS } from './sessions-common';
 

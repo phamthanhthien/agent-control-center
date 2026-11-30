@@ -1,4 +1,4 @@
-import type { SessionLive, StreamRow } from '@/lib/sessions';
+import type { SessionLive, StreamRow } from '@/lib/server/sessions';
 
 /* Server-Sent Events for the live sessions pages. One shared hub watches the database for as long as at least one client is
  * connected, so any number of tabs cost one ingest and a few indexed lookups per tick, never a re-read of whole sessions. */

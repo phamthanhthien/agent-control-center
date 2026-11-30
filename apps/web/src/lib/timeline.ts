@@ -1,4 +1,4 @@
-import type { StreamRow, TimelineEvent, TimelineTurn } from './sessions';
+import type { StreamRow, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
 
 /* Client-side timeline model. The page renders the turns once on the server; rows that arrive over SSE are folded into
  * them here, with the same rules `readSessionDetail` uses, so the page never has to be re-rendered to show a new event. */

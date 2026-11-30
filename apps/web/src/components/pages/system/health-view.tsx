@@ -3,12 +3,12 @@
 import { useState, useTransition } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/acc/icon';
-import { useV } from '@/components/acc/i18n';
+import { useV } from '@/lib/i18n/use-i18n';
 import { Tip } from '@/components/acc/tip';
 import { R } from '@/components/acc/redact';
 import { Ago } from '@/components/pages/monitor/common';
-import { runDoctor } from '@/lib/actions';
-import type { HealthData, HealthLevel } from '@/lib/data/health';
+import { runDoctor } from '@/lib/server/actions';
+import type { HealthData, HealthLevel } from '@/lib/server/health';
 
 const MARK: Record<HealthLevel, { icon: 'check' | 'alert' | 'x'; cls: string }> = {
   ok: { icon: 'check', cls: 'text-synced' },

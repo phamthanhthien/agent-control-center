@@ -2,9 +2,9 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { OverviewView } from '@/components/pages/monitor/overview-v4';
 import { CardGridFallback } from '@/components/page-fallback';
-import { readMonitor } from '@/lib/data/monitor';
-import { readSwitchData } from '@/lib/data/switches';
-import { readSessions } from '@/lib/sessions';
+import { readMonitor } from '@/lib/server/monitor';
+import { readSwitchData } from '@/lib/server/switches';
+import { readSessions } from '@/lib/server/sessions';
 
 export default function OverviewPage() {
   return (

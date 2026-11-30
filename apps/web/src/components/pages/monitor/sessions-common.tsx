@@ -3,10 +3,10 @@
 import { Fragment, type ReactNode } from 'react';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
-import { pick, type Text } from '@/components/acc/i18n';
+import { pick, type Text } from '@/lib/i18n/use-i18n';
 import { useLocale } from '@/lib/prefs';
-import { S } from '@/lib/dict/sessions';
-import type { RulesSource, SessionStatus } from '@/lib/sessions';
+import { S } from '@/lib/i18n/sessions';
+import type { RulesSource, SessionStatus } from '@/lib/server/sessions';
 
 type Vars = Record<string, string | number>;
 

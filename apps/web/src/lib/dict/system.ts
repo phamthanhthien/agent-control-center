@@ -1,4 +1,4 @@
-import type { Text } from '@/components/acc/i18n';
+import type { Text } from '@/lib/i18n/use-i18n';
 
 /** Page dictionary for the System group (search, settings, onboarding, states). Keys follow mockups `ACC.dict`. */
 export const SYSTEM_DICT = {

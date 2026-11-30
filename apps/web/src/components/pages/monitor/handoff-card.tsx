@@ -8,7 +8,7 @@ import { R } from '@/components/acc/redact';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { Tag } from '@acc/ui/components/tag';
 import { useLocale, usePrefs } from '@/lib/prefs';
-import type { HandoffCard, HandoffCardData, HandoffStatus } from '@/lib/handoff';
+import type { HandoffCard, HandoffCardData, HandoffStatus } from '@/lib/server/handoff';
 import { Ago } from './common';
 
 /* The Handoff card (docs/spec-handoff.md §8): status, who wrote it and when, goal and next step, and the Copy resume prompt button. */

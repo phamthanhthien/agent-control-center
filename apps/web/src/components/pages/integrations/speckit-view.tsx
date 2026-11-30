@@ -9,9 +9,9 @@ import { Confirm } from '@/components/acc/confirm';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
-import { installSpeckit, type ActionResult } from '@/lib/actions';
+import { installSpeckit, type ActionResult } from '@/lib/server/actions';
 import { Progress } from '@acc/ui/components/progress';
-import type { SpeckitData } from '@/lib/data/integrations';
+import type { SpeckitData } from '@/lib/server/integrations';
 
 export function SpeckitView({ data }: { data: SpeckitData }) {
   const router = useRouter();

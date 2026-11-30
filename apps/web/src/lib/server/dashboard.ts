@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { resolveAccRoot } from '@acc/cli';
 import { loadRegistry } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
-import { recentSessionEntries } from '@/lib/sessions';
+import { recentSessionEntries } from './sessions';
 
 /** One ⌘K row (shell.js PAL): group key, icon, label, href, meta. */
 export interface SearchEntry {

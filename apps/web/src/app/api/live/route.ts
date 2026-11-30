@@ -1,4 +1,4 @@
-import { readLiveStamp } from '@/lib/sessions';
+import { readLiveStamp } from '@/lib/server/sessions';
 
 /**
  * Cheap change probe for the sessions pages: ingests the spool and returns a stamp of the session list, or of one session

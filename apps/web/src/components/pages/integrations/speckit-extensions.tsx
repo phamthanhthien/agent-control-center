@@ -2,7 +2,7 @@
 
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Icon } from '@/components/acc/icon';
-import type { SpeckitExtension } from '@/lib/data/integrations';
+import type { SpeckitExtension } from '@/lib/server/integrations';
 
 /** Library › Spec Kit › Extensions: what lives in registry/speckit/extensions/. */
 export function SpeckitExtensionsView({ items }: { items: SpeckitExtension[] }) {

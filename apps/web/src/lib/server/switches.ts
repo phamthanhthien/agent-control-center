@@ -1,7 +1,7 @@
 import { loadSwitchCatalog, readAllSwitches, readSpeckitState, switchHistory, artifactRows, type ArtifactRow, type SwitchCatalog } from '@acc/cli';
 import { speckitDelivery, type SpeckitDelivery } from '@acc/core';
-import { readCatalog } from '@/lib/catalog';
-import { readDashboard } from '@/lib/dashboard';
+import { readCatalog } from './catalog';
+import { readDashboard } from './dashboard';
 
 /* Read side of the rule and skill switches. Resolution is done by @acc/core (through @acc/cli); this only shapes it for pages. */
 

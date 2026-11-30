@@ -4,11 +4,11 @@ import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
 import { RepoPage } from '@/components/pages/monitor/repo-page';
 import { REPO_TABS, type RepoTab } from '@/components/pages/monitor/repo-tabs';
-import { readMonitor } from '@/lib/data/monitor';
-import { readSwitchData } from '@/lib/data/switches';
-import { readRepoHandoff } from '@/lib/handoff';
+import { readMonitor } from '@/lib/server/monitor';
+import { readSwitchData } from '@/lib/server/switches';
+import { readRepoHandoff } from '@/lib/server/handoff';
 import { readRepoMemory } from '@/lib/memory';
-import { readSessions, readWorkflowPage } from '@/lib/sessions';
+import { readSessions, readWorkflowPage } from '@/lib/server/sessions';
 
 export default function RepoRoute({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   return (

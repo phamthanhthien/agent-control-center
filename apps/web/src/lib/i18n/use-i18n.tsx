@@ -1,9 +1,9 @@
 'use client';
 
-import { T, type ShellKey } from '@/lib/shell-dict';
-import { V, type V4Key } from '@/lib/dict/v4';
+import { T, type ShellKey } from './shell-dict';
+import { V, type V4Key } from './v4';
 import { useLocale } from '@/lib/prefs';
-import type { Locale } from '@/lib/i18n';
+import type { Locale } from './locale';
 
 export type Text = { en: string; vi: string };
 export type Dict = Record<string, Text>;

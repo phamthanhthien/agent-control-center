@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { usePathname } from 'next/navigation';
-import { useT } from './i18n';
+import { useT } from '@/lib/i18n/use-i18n';
 import { Icon } from './icon';
 import { routeMeta } from './nav';
 

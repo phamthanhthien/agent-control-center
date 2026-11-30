@@ -10,7 +10,7 @@ import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { R, useRedact } from '@/components/acc/redact';
 import { SoonButton } from '@/components/acc/soon-button';
-import type { ConsoleData } from '@/lib/data/integrations';
+import type { ConsoleData } from '@/lib/server/integrations';
 
 const AGENTS = ['Cursor', 'Kiro', 'Claude Code', 'Codex'];
 const AGENT_ID: Record<string, string> = { Cursor: 'cursor', Kiro: 'kiro', 'Claude Code': 'claude-code', Codex: 'codex' };

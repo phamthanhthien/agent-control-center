@@ -4,9 +4,9 @@ import type { ArtifactState } from '@acc/core';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
 import { Icon } from '@/components/acc/icon';
-import { useV } from '@/components/acc/i18n';
+import { useV } from '@/lib/i18n/use-i18n';
 import { useStaging, type Choice, type SwitchKind } from '@/components/acc/staging';
-import type { SpeckitSkillInfo } from '@/lib/data/switches';
+import type { SpeckitSkillInfo } from '@/lib/server/switches';
 
 /* Shared pieces of the Library and Workspace switch UIs. Resolution itself is done on the server by @acc/core;
    the data layer ships a 3x3 table (global choice x repo choice -> result) per artifact and this code only looks it up. */

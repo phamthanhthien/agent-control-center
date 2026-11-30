@@ -3,8 +3,8 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { doctorReport } from '@acc/cli';
 import { closeDatabase, openDatabase } from '@acc/db';
-import { accRoot } from '@/lib/catalog';
-import { readDashboard } from '@/lib/dashboard';
+import { accRoot } from './catalog';
+import { readDashboard } from './dashboard';
 
 export type HealthLevel = 'ok' | 'warn' | 'fail';
 

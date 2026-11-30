@@ -5,7 +5,7 @@ import { Button } from '@acc/ui/components/button';
 import { BackLink } from '@/components/acc/back-link';
 import { R } from '@/components/acc/redact';
 import { useLocale } from '@/lib/prefs';
-import type { HandoffCardData, ThreadsData } from '@/lib/handoff';
+import type { HandoffCardData, ThreadsData } from '@/lib/server/handoff';
 import { Ago } from './common';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { HandoffChip, Hidden, ResumeButton, toolName, useH } from './handoff-card';

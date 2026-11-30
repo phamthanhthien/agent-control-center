@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { StreamRow, TimelineEvent, TimelineTurn } from './sessions';
+import type { StreamRow, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
 import { applyStream, groupSteps } from './timeline';
 
 const ev = (seq: number, kind: TimelineEvent['kind'], name: string, at: string, extra: Partial<TimelineEvent> = {}): TimelineEvent => ({

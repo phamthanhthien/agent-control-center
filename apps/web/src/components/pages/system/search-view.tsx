@@ -9,11 +9,11 @@ import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
 import { EmptyState } from '@/components/acc/empty-state';
 import { Icon } from '@/components/acc/icon';
-import { useT } from '@/components/acc/i18n';
+import { useT } from '@/lib/i18n/use-i18n';
 import { useRedact } from '@/components/acc/redact';
 import { PaletteList } from '@/components/command-palette';
-import type { SearchEntry } from '@/lib/dashboard';
-import type { SearchDoc } from '@/lib/data/system';
+import type { SearchEntry } from '@/lib/server/dashboard';
+import type { SearchDoc } from '@/lib/server/system';
 
 const KINDS = { all: 'All', rule: 'Rules', skill: 'Skills', prompt: 'Prompts', agent: 'Agents', workspace: 'Workspaces' } as const;
 type Kind = keyof typeof KINDS;

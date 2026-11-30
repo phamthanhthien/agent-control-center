@@ -3,12 +3,12 @@
 import { useState, useTransition } from 'react';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from '@acc/ui/components/alert-dialog';
 import { Button } from '@acc/ui/components/button';
-import { CONFIRM as BASE_CONFIRM, type ConfirmKey as BaseConfirmKey } from '@/lib/shell-dict';
-import { V } from '@/lib/dict/v4';
-import type { ActionResult } from '@/lib/actions';
+import { CONFIRM as BASE_CONFIRM, type ConfirmKey as BaseConfirmKey } from '@/lib/i18n/shell-dict';
+import { V } from '@/lib/i18n/v4';
+import type { ActionResult } from '@/lib/server/actions';
 import { useLocale } from '@/lib/prefs';
 import { CopyButton } from './copy-button';
-import { useT } from './i18n';
+import { useT } from '@/lib/i18n/use-i18n';
 import { Icon } from './icon';
 
 /** Prefer `@/components/acc/copy-button`; re-export kept for existing imports. */

@@ -6,7 +6,7 @@ import { Button } from '@acc/ui/components/button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Confirm, ConfirmBody } from '@/components/acc/confirm';
 import { EmptyState } from '@/components/acc/empty-state';
-import { HintLine } from '@/components/acc/i18n';
+import { HintLine } from '@/lib/i18n/use-i18n';
 import { Icon } from '@/components/acc/icon';
 import { Skel } from '@/components/page-fallback';
 import { R } from '@/components/acc/redact';

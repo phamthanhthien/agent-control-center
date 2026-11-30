@@ -9,7 +9,7 @@ import { Label } from '@acc/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@acc/ui/components/radio-group';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Confirm } from '@/components/acc/confirm';
-import { HintLine } from '@/components/acc/i18n';
+import { HintLine } from '@/lib/i18n/use-i18n';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { StatusBadge } from '@/components/acc/status-badge';
@@ -17,9 +17,9 @@ import { StatusSwitch } from '@/components/acc/status-switch';
 import { Tip } from '@/components/acc/tip';
 import { Tag } from '@acc/ui/components/tag';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@acc/ui/components/dialog';
-import { toggleTarget } from '@/lib/actions';
-import { HINTS } from '@/lib/dict/integrations';
-import type { TargetCard, TargetsData } from '@/lib/data/integrations';
+import { toggleTarget } from '@/lib/server/actions';
+import { HINTS } from '@/lib/i18n/integrations';
+import type { TargetCard, TargetsData } from '@/lib/server/integrations';
 
 const CHART: Record<number, string> = {
   1: 'bg-chart-1/20 text-chart-1',

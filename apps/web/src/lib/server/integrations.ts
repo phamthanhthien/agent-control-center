@@ -4,7 +4,7 @@ import { resolveAccRoot, speckitStatus } from '@acc/cli';
 import { lintRegistry, loadConfig, loadMcpServers, loadProfiles, loadRegistry } from '@acc/core';
 import { closeDatabase, managedFiles, openDatabase } from '@acc/db';
 import { homedir } from 'node:os';
-import { readDashboard } from '@/lib/dashboard';
+import { readDashboard } from './dashboard';
 
 /* Read helpers for the Targets, MCP & Hooks, Spec Kit, Workflow and Agent console pages. Server only. */
 

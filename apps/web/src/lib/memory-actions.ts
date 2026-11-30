@@ -43,7 +43,7 @@ import {
   type ImportPlanItem,
 } from '@acc/db';
 import { resolveAccRoot } from '@acc/cli';
-import type { ActionResult } from '@/lib/actions';
+import type { ActionResult } from '@/lib/server/actions';
 
 /* Memory actions of the dashboard. Every one checks the request is local, validates its input, and writes only to ~/.acc/acc.db. */
 

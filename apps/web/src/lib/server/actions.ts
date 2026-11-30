@@ -23,8 +23,8 @@ import {
 } from '@acc/cli';
 import { kebabId } from '@acc/core';
 import { closeDatabase, openDatabase, setHandoffSetting } from '@acc/db';
-import { readHealth, type HealthData } from '@/lib/data/health';
-import { readDashboard } from '@/lib/dashboard';
+import { readHealth, type HealthData } from './health';
+import { readDashboard } from './dashboard';
 
 export interface ActionResult {
   ok: boolean;

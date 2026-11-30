@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { TooltipProvider } from '@acc/ui/components/tooltip';
 import { PageTransition } from '@/components/animate-ui/components/page-transition';
 import { Icon } from '@/components/acc/icon';
-import { useT } from '@/components/acc/i18n';
+import { useT } from '@/lib/i18n/use-i18n';
 import { NAV, routeMeta } from '@/components/acc/nav';
 import { R, RedactNamesProvider } from '@/components/acc/redact';
 import { StagingProvider } from '@/components/acc/staging';

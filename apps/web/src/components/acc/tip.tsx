@@ -1,9 +1,9 @@
 'use client';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
-import { GL } from '@/lib/shell-dict';
+import { GL } from '@/lib/i18n/shell-dict';
 import { useLocale } from '@/lib/prefs';
-import { useT } from './i18n';
+import { useT } from '@/lib/i18n/use-i18n';
 import { Icon } from './icon';
 
 function useTip(k?: string, raw?: string) {

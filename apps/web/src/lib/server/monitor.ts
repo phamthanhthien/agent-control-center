@@ -3,8 +3,8 @@ import { arch, homedir, release, type } from 'node:os';
 import path from 'node:path';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 import { loadHooks, loadMcpServers } from '@acc/core';
-import { readCatalog } from '@/lib/catalog';
-import { readLocalMachine } from '@/lib/dashboard';
+import { readCatalog } from './catalog';
+import { readLocalMachine } from './dashboard';
 
 export type RepoStatus = 'drift' | 'synced' | 'running' | 'error' | 'disabled';
 export type DriftFlag = 'bootstrap' | 'critical' | 'mcp' | 'generated';

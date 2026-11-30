@@ -1,4 +1,4 @@
-import type { Dict } from '@/components/acc/i18n';
+import type { Dict } from './use-i18n';
 
 /* Page dictionaries of sessions.html, session-detail.html and workflow.html (ACC.dict blocks), plus the strings real data needs. */
 export const S: Dict = {

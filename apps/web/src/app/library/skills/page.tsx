@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { ListFallback } from '@/components/page-fallback';
 import { SkillsList } from '@/components/pages/registry/switch-list';
-import { readSwitchData } from '@/lib/data/switches';
+import { readSwitchData } from '@/lib/server/switches';
 
 export default function LibrarySkillsPage() {
   return (

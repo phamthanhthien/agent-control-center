@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createLiveHub, formatMessage, liveStreamResponse, type LiveHub, type LiveMessage, type LiveSource } from './live-stream';
-import type { StreamRow, TimelineEvent } from './sessions';
+import { createLiveHub, formatMessage, liveStreamResponse, type LiveHub, type LiveMessage, type LiveSource } from './stream';
+import type { StreamRow, TimelineEvent } from '@/lib/server/sessions';
 
 const row = (seq: number): TimelineEvent => ({
   seq,

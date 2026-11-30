@@ -1,4 +1,4 @@
-import type { V4Key } from '@/lib/dict/v4';
+import type { V4Key } from '@/lib/i18n/v4';
 import type { IconName } from './icon-paths';
 
 /** The v4 sidebar: five destinations plus Memory (docs/design/mockups/v4/index.html). */

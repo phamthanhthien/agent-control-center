@@ -10,7 +10,7 @@ import { FormSelect } from '@/components/acc/form-select';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
-import type { ActionResult } from '@/lib/actions';
+import type { ActionResult } from '@/lib/server/actions';
 import { memoryBulkAction, type BulkOp } from '@/lib/memory-actions';
 import { useLocale, usePrefs } from '@/lib/prefs';
 import type { MemoryRow } from '@acc/db';

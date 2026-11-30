@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
 import { OnboardingView } from '@/components/pages/system/onboarding-view';
-import { readOnboardingData } from '@/lib/data/system';
+import { readOnboardingData } from '@/lib/server/system';
 
 export default function OnboardingPage() {
   return (

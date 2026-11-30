@@ -1,4 +1,4 @@
-import type { Dict } from '@/components/acc/i18n';
+import type { Dict } from '@/lib/i18n/use-i18n';
 
 /** ACC.dict hints from library.html, rule-detail.html and skill-detail.html (prompts, agents and versions have none). */
 export const REGISTRY_DICT = {

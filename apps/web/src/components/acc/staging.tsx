@@ -6,8 +6,8 @@ import { Button } from '@acc/ui/components/button';
 import { Confirm } from '@/components/acc/confirm';
 import { CopyButton } from '@/components/acc/copy-button';
 import { Icon } from '@/components/acc/icon';
-import { useV } from '@/components/acc/i18n';
-import { applySwitchChanges, type ApplySwitchResult } from '@/lib/actions';
+import { useV } from '@/lib/i18n/use-i18n';
+import { applySwitchChanges, type ApplySwitchResult } from '@/lib/server/actions';
 
 export type Choice = 'on' | 'off' | 'inherit';
 export type SwitchKind = 'rule' | 'skill';

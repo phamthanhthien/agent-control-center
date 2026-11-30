@@ -10,7 +10,7 @@ import { StatusBadge } from '@/components/acc/status-badge';
 import { BackLink } from '@/components/acc/back-link';
 import { CopyButton } from '@/components/acc/copy-button';
 import { SoonButton } from '@/components/acc/soon-button';
-import { HintLine } from '@/components/acc/i18n';
+import { HintLine } from '@/lib/i18n/use-i18n';
 import { Icon } from '@/components/acc/icon';
 import { Tip } from '@/components/acc/tip';
 import type { SkillDetail } from '@/lib/data/registry';

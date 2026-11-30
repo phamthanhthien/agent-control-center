@@ -3,10 +3,10 @@
 import { Fragment, type ReactNode } from 'react';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
-import { pick, type Text } from '@/components/acc/i18n';
+import { pick, type Text } from '@/lib/i18n/use-i18n';
 import { useLocale } from '@/lib/prefs';
-import { M } from '@/lib/dict/monitor';
-import type { RepoStatus } from '@/lib/data/monitor';
+import { M } from '@/lib/i18n/repo';
+import type { RepoStatus } from '@/lib/server/monitor';
 
 type Vars = Record<string, string | number>;
 

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { useLocale } from '@/lib/prefs';
-import type { SessionLive, StreamRow } from '@/lib/sessions';
+import type { SessionLive, StreamRow } from '@/lib/server/sessions';
 
 const POLL_MS = 2500;
 /** Failed connections in a row before the page gives up on SSE and polls. */

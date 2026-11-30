@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Icon } from './icon';
-import { useT } from './i18n';
+import { useT } from '@/lib/i18n/use-i18n';
 
 export function CopyButton({ text, className }: { text: string; className?: string }) {
   const t = useT();

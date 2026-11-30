@@ -1,4 +1,4 @@
-// Regenerates src/components/acc/icon-paths.ts and src/lib/shell-dict.ts from docs/design/mockups/shell.js (I, T, GL, CONFIRM).
+// Regenerates src/components/acc/icon-paths.ts and src/lib/i18n/shell-dict.ts from docs/design/mockups/shell.js (I, T, GL, CONFIRM).
 import { readFileSync, writeFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +31,6 @@ out(
   `/* Generated from docs/design/mockups/shell.js (I map). Do not edit by hand. */\nexport const ICONS = ${JSON.stringify(literal('I'), null, 2)} as const;\n\nexport type IconName = keyof typeof ICONS;\n`
 );
 out(
-  'lib/shell-dict.ts',
+  'lib/i18n/shell-dict.ts',
   `/* Generated from docs/design/mockups/shell.js (T, GL, CONFIRM). Do not edit by hand. */\nexport const T = ${JSON.stringify(literal('T'), null, 2)} as const;\n\nexport type ShellKey = keyof (typeof T)['en'];\n\nexport const GL: Record<string, { en: string; vi: string }> = ${JSON.stringify(literal('GL'), null, 2)};\n\nexport const CONFIRM = ${JSON.stringify(literal('CONFIRM'), null, 2)} as const;\n\nexport type ConfirmKey = keyof typeof CONFIRM;\n`
 );

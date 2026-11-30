@@ -6,7 +6,7 @@ import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { CommandPalette } from '@/components/command-palette';
 import { SearchTriggerFallback } from '@/components/page-fallback';
 import { Shell } from '@/components/shell';
-import { readShellData, searchEntries } from '@/lib/dashboard';
+import { readShellData, searchEntries } from '@/lib/server/dashboard';
 import './globals.css';
 
 const geistSans = Geist({

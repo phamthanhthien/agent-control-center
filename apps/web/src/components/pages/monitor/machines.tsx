@@ -6,7 +6,7 @@ import { Icon } from '@/components/acc/icon';
 import { SoonButton } from '@/components/acc/soon-button';
 import { R } from '@/components/acc/redact';
 import { StatusBadge } from '@/components/acc/status-badge';
-import type { MonitorData, RepoStatus } from '@/lib/data/monitor';
+import type { MonitorData, RepoStatus } from '@/lib/server/monitor';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Ago, Stamp } from './common';
 

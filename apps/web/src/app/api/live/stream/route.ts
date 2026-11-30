@@ -1,5 +1,5 @@
-import { liveHub } from '@/lib/live-hub';
-import { liveStreamResponse } from '@/lib/live-stream';
+import { liveHub } from '@/lib/server/live/hub';
+import { liveStreamResponse } from '@/lib/server/live/stream';
 
 /**
  * Node runtime and never cached: `runtime` and `dynamic` route segment configs are rejected under `cacheComponents` (next.config.ts),

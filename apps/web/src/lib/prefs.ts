@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import type { Locale } from '@/lib/i18n';
+import type { Locale } from '@/lib/i18n/locale';
 
 /** Preferences from shell.js: acc-theme (system|light|dark), acc-lang (en|vi), acc-density (default|compact), acc-redact (0|1), acc-telemetry (0|1), plus acc-tl-follow and acc-tl-auto (0|1) for the session timeline. */
 export type Prefs = {

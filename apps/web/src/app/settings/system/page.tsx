@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
 import { SettingsView } from '@/components/pages/system/settings-view';
-import { readSettingsData } from '@/lib/data/system';
+import { readSettingsData } from '@/lib/server/system';
 
 export default function SettingsSystemPage() {
   return (

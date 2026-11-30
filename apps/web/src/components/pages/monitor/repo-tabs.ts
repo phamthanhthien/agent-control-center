@@ -1,4 +1,4 @@
-import type { V4Key } from '@/lib/dict/v4';
+import type { V4Key } from '@/lib/i18n/v4';
 
 export type RepoTab = 'rules' | 'tools' | 'drift' | 'sessions' | 'memory' | 'speckit';
 

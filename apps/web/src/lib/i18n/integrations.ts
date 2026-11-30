@@ -1,4 +1,4 @@
-import type { Text } from '@/components/acc/i18n';
+import type { Text } from './use-i18n';
 
 /** Page hints from the ACC.dict() blocks of targets.html and mcp-hooks.html (keys without the `hint.` prefix). */
 export const HINTS = {

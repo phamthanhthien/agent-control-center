@@ -1,4 +1,4 @@
-import { readCatalog } from '@/lib/catalog';
+import { readCatalog } from '@/lib/server/catalog';
 import { loadHooks, loadMcpServers } from '@acc/core';
 
 /** Item counts shown next to the Library sub-nav entries. Missing registry means no counts. */

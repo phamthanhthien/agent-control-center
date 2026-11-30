@@ -5,9 +5,9 @@ import path from 'node:path';
 import { headers } from 'next/headers';
 import { contentStatus } from '@acc/cli';
 import { loadProfiles } from '@acc/core';
-import { readCatalog } from '@/lib/catalog';
-import { readHandoffSwitches, type HandoffSwitches } from '@/lib/handoff';
-import { readDashboard, readLocalMachine, searchEntries, type SearchEntry } from '@/lib/dashboard';
+import { readCatalog } from './catalog';
+import { readHandoffSwitches, type HandoffSwitches } from './handoff';
+import { readDashboard, readLocalMachine, searchEntries, type SearchEntry } from './dashboard';
 
 /* Read helpers for search, settings and onboarding. Server only (fs, child_process, headers). */
 

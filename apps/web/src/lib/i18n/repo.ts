@@ -1,4 +1,4 @@
-import type { Dict } from '@/components/acc/i18n';
+import type { Dict } from './use-i18n';
 
 /* Page dictionaries for overview, workspaces and repo detail (mockup ACC.dict + overview.vi.html). */
 export const M: Dict = {

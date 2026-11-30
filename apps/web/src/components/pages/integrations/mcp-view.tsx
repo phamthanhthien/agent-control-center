@@ -5,15 +5,15 @@ import { Button } from '@acc/ui/components/button';
 import { Badge } from '@acc/ui/components/badge';
 import { Tag } from '@acc/ui/components/tag';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { HintLine } from '@/components/acc/i18n';
+import { HintLine } from '@/lib/i18n/use-i18n';
 import { Icon } from '@/components/acc/icon';
 import { SoonButton } from '@/components/acc/soon-button';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
 import { Tip } from '@/components/acc/tip';
 import { Segmented } from '@/components/acc/segmented';
-import { HINTS } from '@/lib/dict/integrations';
-import type { McpData } from '@/lib/data/integrations';
+import { HINTS } from '@/lib/i18n/integrations';
+import type { McpData } from '@/lib/server/integrations';
 
 function Sw({ label, initial }: { label: string; initial: boolean }) {
   const [on, setOn] = useState(initial);

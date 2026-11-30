@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { ListFallback } from '@/components/page-fallback';
 import { WorkspacesView } from '@/components/pages/monitor/workspaces';
-import { readMonitor } from '@/lib/data/monitor';
+import { readMonitor } from '@/lib/server/monitor';
 
 export default function WorkspacesPage() {
   return (

@@ -15,8 +15,8 @@ import { StatusBadge } from '@/components/acc/status-badge';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
 import { R, useRedact } from '@/components/acc/redact';
-import { runInit } from '@/lib/actions';
-import type { OnboardingData, ToolRow } from '@/lib/data/system';
+import { runInit } from '@/lib/server/actions';
+import type { OnboardingData, ToolRow } from '@/lib/server/system';
 
 const STEPS = ['Machine', 'Tools', 'Registry', 'First workspace', 'Targets', 'Finish'];
 

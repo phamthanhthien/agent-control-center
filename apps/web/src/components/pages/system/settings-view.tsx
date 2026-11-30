@@ -7,15 +7,15 @@ import { StatusBadge } from '@/components/acc/status-badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { CopyButton } from '@/components/acc/copy-button';
 import { Icon } from '@/components/acc/icon';
-import { useV } from '@/components/acc/i18n';
+import { useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/acc/redact';
-import { L } from '@/components/acc/i18n';
+import { L } from '@/lib/i18n/use-i18n';
 import { StatusSwitch } from '@/components/acc/status-switch';
-import { setContentRecording, setHandoffSwitch } from '@/lib/actions';
-import { S } from '@/lib/dict/sessions';
+import { setContentRecording, setHandoffSwitch } from '@/lib/server/actions';
+import { S } from '@/lib/i18n/sessions';
 import { useState, useTransition } from 'react';
 import { usePrefs } from '@/lib/prefs';
-import type { SettingsData } from '@/lib/data/system';
+import type { SettingsData } from '@/lib/server/system';
 
 const OPT =
   'inline-flex h-7 items-center gap-1.5 rounded-sm px-3 text-[13px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';

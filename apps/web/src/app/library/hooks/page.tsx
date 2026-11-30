@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
 import { McpView } from '@/components/pages/integrations/mcp-view';
-import { readMcpData } from '@/lib/data/integrations';
+import { readMcpData } from '@/lib/server/integrations';
 
 export default function HooksPage() {
   return (

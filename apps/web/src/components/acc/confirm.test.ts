@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIRM } from '@/lib/shell-dict';
+import { CONFIRM } from '@/lib/i18n/shell-dict';
 import { fillConfirm } from './confirm';
 
 describe('fillConfirm', () => {

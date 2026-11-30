@@ -1,4 +1,4 @@
-import type { MDrift, MonitorData } from '@/lib/data/monitor';
+import type { MDrift, MonitorData } from '@/lib/server/monitor';
 
 /** Drift events that are still open: not resolved, and the file on disk still differs from what ACC wrote. */
 export function openDrift(data: Pick<MonitorData, 'drift' | 'files'>, workspaceId?: string): MDrift[] {
