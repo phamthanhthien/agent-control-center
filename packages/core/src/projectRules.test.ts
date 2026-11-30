@@ -55,6 +55,24 @@ describe('project rules', () => {
     expect(messages.filter((message) => message.includes('ok'))).toEqual([]);
   });
 
+  it('lint accepts any folder name when the config lists no workspaces', () => {
+    const root = registry();
+    write(path.join(root, 'acc.config.yaml'), 'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: team\nsource: { type: local, path: . }\n');
+    write(path.join(root, 'registry/project/ghost/x.md'), rule('x'));
+    expect(
+      lintRegistry(root)
+        .map((issue) => issue.message)
+        .filter((message) => message.includes('registered'))
+    ).toEqual([]);
+  });
+
+  it('lint accepts a folder registered in acc.db even when the yaml list does not name it', () => {
+    const root = registry();
+    write(path.join(root, 'registry/project/ghost/x.md'), rule('x'));
+    const messages = lintRegistry(root, { workspacePaths: { ghost: '/tmp/ghost' } }).map((issue) => issue.message);
+    expect(messages.filter((message) => message.includes('registered'))).toEqual([]);
+  });
+
   it('lint errors on a project rule that reuses another project rule id', () => {
     const root = registry();
     write(path.join(root, 'registry/project/alpha/dup.md'), rule('dup'));

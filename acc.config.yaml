@@ -5,7 +5,7 @@
 
 schemaVersion: 1
 rulesVersion: 1.3.0
-owner: me
+owner: team
 source: { type: local, path: . }
 
 defaults: { delivery: local, scope: workspace, contentMode: hybrid } # contentMode: files | hybrid | mcp-only
@@ -39,13 +39,8 @@ profiles:
     mcp: [chrome-devtools, playwright, figma, codegraph]
     speckit: true
 
-workspaces:
-  - { id: agent-control-center }
-  - { id: example-repo, profile: fe-nextjs }
-  - { id: example-repo, profile: fe-nextjs }
-  - { id: example-repo, profile: fe-nextjs, delivery: local }
-  - { id: example-repo, profile: fe-nextjs }
-  - { id: example-repo, profile: fe-nextjs }
+# Workspaces are registered in acc.db by `acc sync <repo>`; the folder name is the workspace id. An optional local
+# `workspaces: [{ id, profile, delivery }]` list is still read (it sets the profile of a newly registered repo).
 
 sync:
   trackedFiles: skip # T2 (skip | adopt)

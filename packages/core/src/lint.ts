@@ -78,9 +78,14 @@ function lintProjectRules(root: string, shared: Map<string, string>, options: Li
       // The bootstrap file is not part of this lint.
     }
   }
+  // The packaged config lists no workspaces, so any folder name is accepted. A local `workspaces:` list in the yaml
+  // still turns the check on, and ids registered in acc.db (passed as `workspacePaths`) always count as registered.
   let registered = new Set<string>();
+  let enforce = false;
   try {
-    registered = new Set(loadConfig(path.join(root, 'acc.config.yaml')).workspaces.map((workspace) => workspace.id));
+    const listed = loadConfig(path.join(root, 'acc.config.yaml')).workspaces.map((workspace) => workspace.id);
+    enforce = listed.length > 0;
+    registered = new Set([...listed, ...Object.keys(options.workspacePaths ?? {})]);
   } catch (error) {
     issues.push({ file: 'acc.config.yaml', message: error instanceof Error ? error.message : String(error) });
   }
@@ -89,11 +94,11 @@ function lintProjectRules(root: string, shared: Map<string, string>, options: Li
   const constitutions = new Map<string, string | null>();
   for (const { workspaceId, file } of projectRuleFiles(root)) {
     const relative = path.relative(root, file).split(path.sep).join('/');
-    if (!registered.has(workspaceId) && !reportedFolders.has(workspaceId)) {
+    if (enforce && !registered.has(workspaceId) && !reportedFolders.has(workspaceId)) {
       reportedFolders.add(workspaceId);
       issues.push({
         file: `registry/project/${workspaceId}`,
-        message: `folder name ${workspaceId} is not a registered workspace id (acc.config.yaml workspaces)`,
+        message: `folder name ${workspaceId} is not a registered workspace id (acc.config.yaml workspaces or acc.db)`,
       });
     }
     try {

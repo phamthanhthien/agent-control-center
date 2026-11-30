@@ -16,17 +16,23 @@
 
 - `@acc/cli` là `private`, phụ thuộc `workspace:*` vào 9 package nội bộ, bin trỏ vào `dist/bin.js` của bản build cục bộ.
 - Mọi lệnh cần `acc.config.yaml` và `registry/`. `findAccRoot` tìm ngược lên từ thư mục hiện tại; `~/.acc/machine.yaml` lưu `accPath`.
-- `acc.config.yaml` chứa danh sách `workspaces` theo từng người (5 repo `example-*`).
+- `acc.config.yaml` từng chứa danh sách `workspaces` theo từng người (5 repo `example-*`); đã bỏ ở bước 3.
 - `registry/` nặng khoảng 76 KB.
 - Shim hook đã là một file độc lập (`bundleHook()` trong `packages/hooks-runtime/src/bundle.ts`), đọc nguồn từ `src/hot` lúc chạy.
 - Dashboard là Next.js 16.4.6 (`cacheComponents`, `partialPrefetching`); `catalog.ts` và `dashboard.ts` gọi `findAccRoot(process.cwd())`.
 - Cần Node >= 22.16 (`node:sqlite` có FTS5).
 
+## Việc phải đưa vào các brief đóng gói sau
+
+- Memory: `sqlite-vec` (bản native theo nền tảng) và mô hình `multilingual-e5-small`. Mô hình tải về `~/.acc/models`, không nằm trong package.
+- Node `>= 22.16` (FTS5 của `node:sqlite`): kiểm tra ở đầu `bin` và ghi trong `engines`.
+- Đóng gói `acc.config.yaml` và `registry/` vào `pack/` cạnh `dist/` (đường dẫn mà `packagedAccRoot` đang tìm).
+
 ## Các bước
 
 1. **Thử Next standalone (nửa ngày).** Bật `output: 'standalone'` cho `apps/web`, chạy bằng `node server.js`, đo kích thước, kiểm tra `cacheComponents` và `partialPrefetching` chạy ổn. Kết quả quyết định gộp chung gói hay tách `@phamthanhthien/acc-dashboard`.
-2. **Tìm registry không phụ thuộc `process.cwd()`.** Thứ tự: cờ `--registry` hoặc `ACC_REGISTRY`, `accPath` trong `machine.yaml`, thư mục registry đóng gói cùng package, rồi mới tìm ngược từ cwd. Áp dụng cho CLI (`engine.ts`, `hooks.ts`, `sessions.ts`) và web (`catalog.ts`, `dashboard.ts`, `actions.ts`).
-3. **Tách `acc.config.yaml`.** Phần chung (targets, profiles, speckit, defaults) đóng gói cùng registry. Phần `workspaces` chuyển sang `~/.acc/machine.yaml` hoặc DB; `acc sync <repo>` đã tự đăng ký repo.
+2. **Tìm registry không phụ thuộc `process.cwd()`.** ✅ Xong 30/11/2026 (brief `acc-pack-resolve-config`). Một hàm `resolveAccRoot` trong `@acc/core` (`packages/core/src/root.ts`), dùng cho CLI, MCP và dashboard. Thứ tự: biến môi trường `ACC_ROOT` (thư mục chứa `acc.config.yaml` và `registry/`; chưa thêm cờ `--registry`), `accPath` trong `machine.yaml`, thư mục `pack/` đóng gói cạnh `dist/` (tìm qua `import.meta.url`), tìm ngược từ cwd, cuối cùng là clone mà module đang chạy từ đó. `findAccRoot` chỉ còn là bước tìm ngược.
+3. **Tách `acc.config.yaml`.** ✅ Xong 30/11/2026 (cùng brief). Đã bỏ danh sách `workspaces` khỏi `acc.config.yaml`; `workspaces` là tuỳ chọn. Repo đăng ký trong bảng `workspaces` của `acc.db` bằng `acc sync <repo>`, id là tên thư mục. Danh sách `workspaces` cục bộ trong yaml vẫn được đọc (đặt `profileId` cho repo mới, và bật kiểm tra tên thư mục trong `acc lint`). Lint chấp nhận id có trong DB.
 4. **Bundle CLI thành một file.** Gộp các package `@acc/*` bằng `tsup` hoặc `esbuild`; `drizzle-orm` và `yaml` giữ làm dependency. Đóng gói kèm migration, template, nguồn `src/hot` của shim (hoặc nhúng thành chuỗi), và thư mục `registry/`.
 5. **Chuẩn hoá `package.json`.** Bỏ `private`, `name: @phamthanhthien/acc`, `bin`, `files`, `engines.node >= 22.16`, `publishConfig.registry: https://npm.pkg.github.com`. Kiểm tra phiên bản Node ở đầu `bin`, báo lỗi rõ ràng.
 6. **Dashboard.** Thêm `acc dashboard [--port 3000]`: chạy server standalone, bind `127.0.0.1`, mở trình duyệt. Đóng gói theo kết quả bước 1.
