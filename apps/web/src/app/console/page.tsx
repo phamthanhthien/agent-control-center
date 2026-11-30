@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
-import { ConsoleView } from '@/components/pages/integrations/console-view';
+import { ConsoleView } from '@/features/console/components/console-view';
 import { readConsoleData } from '@/lib/server/integrations';
 
 export default function AgentConsolePage() {
