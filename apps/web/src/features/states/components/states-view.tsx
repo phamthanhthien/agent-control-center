@@ -12,7 +12,7 @@ import { Skel } from '@/components/page-fallback';
 import { R } from '@/components/acc/redact';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { Tip } from '@/components/acc/tip';
-import { SYSTEM_DICT } from '@/lib/dict/system';
+import { SYSTEM_DICT } from '@/features/states/dict';
 
 const neutral = 'bg-muted text-muted-foreground';
 const ok = 'bg-synced/15 text-synced';
