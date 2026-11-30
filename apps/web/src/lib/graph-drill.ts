@@ -27,7 +27,7 @@ export interface DrillNode {
 export interface DrillLink {
   src: string;
   dst: string;
-  kind: 'contains' | 'uses' | 'mentions';
+  kind: 'contains' | 'uses' | 'mentions' | 'depends_on';
 }
 
 export interface DrillModel {
@@ -37,6 +37,8 @@ export interface DrillModel {
   privateLibs: Map<string, string[]>;
   /** Links outside the tree, drawn when both ends are visible: repo to shared library, memory to a second module. */
   extraLinks: DrillLink[];
+  /** Package to package `depends_on` links inside a repo: drawn only when asked for and both packages are visible. */
+  dependsLinks: DrillLink[];
 }
 
 /**
@@ -161,13 +163,25 @@ export function buildModel(map: GraphMap): DrillModel {
     const node = nodes.get(id);
     if (node) node.label = `Other (${plural(n)})`;
   }
-  return { nodes, roots, privateLibs, extraLinks: [...extraMentions, ...uses] };
+  const dependsLinks: DrillLink[] = [];
+  const seenDeps = new Set<string>();
+  for (const link of map.links) {
+    if (link.kind !== 'depends_on' || link.src === link.dst) continue;
+    if (nodes.get(link.src)?.kind !== 'package' || nodes.get(link.dst)?.kind !== 'package') continue;
+    const key = `${link.src}>${link.dst}`;
+    if (seenDeps.has(key)) continue;
+    seenDeps.add(key);
+    dependsLinks.push({ src: link.src, dst: link.dst, kind: 'depends_on' });
+  }
+  return { nodes, roots, privateLibs, extraLinks: [...extraMentions, ...uses], dependsLinks };
 }
 
 export interface DrillOptions {
   expanded: ReadonlySet<string>;
   q: string;
   hiddenKinds: ReadonlySet<string>;
+  /** Draw `depends_on` links between the package nodes that are visible. Off by default. */
+  packageDeps?: boolean;
 }
 
 export interface DrillView {
@@ -228,6 +242,7 @@ export function visibleGraph(model: DrillModel, options: DrillOptions): DrillVie
   const links: DrillLink[] = [];
   for (const node of out) if (node.parent && seen.has(node.parent)) links.push({ src: node.parent, dst: node.id, kind: 'contains' });
   for (const link of model.extraLinks) if (seen.has(link.src) && seen.has(link.dst)) links.push(link);
+  if (options.packageDeps) for (const link of model.dependsLinks) if (seen.has(link.src) && seen.has(link.dst)) links.push(link);
   return { nodes: out, links };
 }
 

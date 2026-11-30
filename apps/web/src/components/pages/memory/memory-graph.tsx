@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
+import { Switch } from '@acc/ui/components/switch';
 import { Tag } from '@acc/ui/components/tag';
 import { FormSelect } from '@/components/acc/form-select';
 import type { GraphMap } from '@acc/db';
@@ -63,6 +64,11 @@ const T = {
   expand: { en: 'Open', vi: 'Mở' },
   close: { en: 'Close', vi: 'Đóng' },
   clear: { en: 'Clear selection', vi: 'Bỏ chọn' },
+  deps: { en: 'Show which packages use each other', vi: 'Hiện package nào dùng package nào' },
+  depsHint: {
+    en: 'Draws a line between two packages of the same repo when one needs the other. Open a repo first.',
+    vi: 'Vẽ đường nối giữa các package cùng repo khi package này cần package kia. Hãy mở repo trước.',
+  },
   'kind.repo': { en: 'Repo', vi: 'Repo' },
   'kind.package': { en: 'Package', vi: 'Package' },
   'kind.module': { en: 'Module', vi: 'Module' },
@@ -93,6 +99,7 @@ const LINKS: Record<string, GraphLinkStyle> = {
   contains: { color: 'var(--muted-foreground)', width: 1 },
   uses: { color: 'var(--primary)', dashed: true, width: 1 },
   mentions: { color: 'var(--chart-5)', width: 0.8 },
+  depends_on: { color: 'var(--chart-2)', dashed: true, width: 1.2 },
 };
 
 const KIND_ORDER = ['repo', 'package', 'module', 'lib', 'service', 'other', 'memory'] as const;
@@ -135,6 +142,7 @@ export function GraphPanel({
   const model = useMemo(() => buildModel(map), [map]);
   const [q, setQ] = useState('');
   const [hiddenKinds, setHiddenKinds] = useState<Set<string>>(new Set());
+  const [packageDeps, setPackageDeps] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   // With a single repo the picture opens on its packages already.
   const [expanded, setExpanded] = useState<Set<string>>(() => {
@@ -143,7 +151,7 @@ export function GraphPanel({
     return new Set(own.length > 0 ? own : repoIds.length === 1 ? repoIds : []);
   });
 
-  const view = useMemo(() => visibleGraph(model, { expanded, q, hiddenKinds }), [model, expanded, q, hiddenKinds]);
+  const view = useMemo(() => visibleGraph(model, { expanded, q, hiddenKinds, packageDeps }), [model, expanded, q, hiddenKinds, packageDeps]);
   const shown = useMemo(() => new Map(view.nodes.map((node) => [node.id, node])), [view.nodes]);
   const chosen = selected ? (model.nodes.get(selected) ?? null) : null;
 
@@ -384,6 +392,10 @@ export function GraphPanel({
                 {kindLabel(kind)}
               </Toggle>
             ))}
+            <label className="ml-2 inline-flex items-center gap-2 text-[13px]" title={t('depsHint')}>
+              <Switch checked={packageDeps} onCheckedChange={setPackageDeps} aria-label={t('deps')} />
+              {t('deps')}
+            </label>
             <Button type="button" variant="ghost" size="compact" className="ml-auto" disabled={expanded.size === 0} onClick={() => setExpanded(new Set())}>
               <Icon n="minus" />
               {t('collapse')}

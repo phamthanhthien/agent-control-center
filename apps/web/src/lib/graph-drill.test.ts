@@ -98,3 +98,53 @@ describe('visibleGraph', () => {
     expect(ids(view)).toEqual(['p1', 'r1', 'r2', 'r3']);
   });
 });
+
+describe('package dependencies', () => {
+  const deps: GraphMap = {
+    nodes: [
+      ent('r1', 'repo', 'one', 'one'),
+      ent('r2', 'repo', 'two', 'two'),
+      ent('web', 'package', 'web', 'one'),
+      ent('core', 'package', 'core', 'one'),
+      ent('db', 'package', 'db', 'one'),
+      ent('other', 'package', 'other', 'two'),
+    ],
+    links: [
+      { src: 'r1', dst: 'web', kind: 'contains' },
+      { src: 'r1', dst: 'core', kind: 'contains' },
+      { src: 'r1', dst: 'db', kind: 'contains' },
+      { src: 'r2', dst: 'other', kind: 'contains' },
+      { src: 'web', dst: 'core', kind: 'depends_on' },
+      { src: 'web', dst: 'core', kind: 'depends_on' },
+      { src: 'core', dst: 'db', kind: 'depends_on' },
+      { src: 'web', dst: 'react-not-a-package', kind: 'depends_on' },
+    ],
+    omitted: 0,
+  };
+  const model = buildModel(deps);
+  const edges = (view: ReturnType<typeof visibleGraph>) =>
+    view.links
+      .filter((link) => link.kind === 'depends_on')
+      .map((link) => `${link.src}>${link.dst}`)
+      .sort();
+
+  it('draws no dependency link by default', () => {
+    const view = visibleGraph(model, { expanded: new Set(['r1']), q: '', hiddenKinds: none });
+    expect(edges(view)).toEqual([]);
+    expect(ids(view)).toEqual(['core', 'db', 'r1', 'r2', 'web']);
+  });
+
+  it('draws each dependency once when asked, and only between visible packages', () => {
+    const open = visibleGraph(model, { expanded: new Set(['r1']), q: '', hiddenKinds: none, packageDeps: true });
+    expect(edges(open)).toEqual(['core>db', 'web>core']);
+    const closed = visibleGraph(model, { expanded: none, q: '', hiddenKinds: none, packageDeps: true });
+    expect(edges(closed)).toEqual([]);
+    expect(closed.nodes).toHaveLength(2);
+  });
+
+  it('keeps the node set the same with the option on', () => {
+    const off = visibleGraph(model, { expanded: new Set(['r1']), q: '', hiddenKinds: none });
+    const on = visibleGraph(model, { expanded: new Set(['r1']), q: '', hiddenKinds: none, packageDeps: true });
+    expect(ids(on)).toEqual(ids(off));
+  });
+});
