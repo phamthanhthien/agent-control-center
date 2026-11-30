@@ -8,7 +8,7 @@ import { Tag } from '@acc/ui/components/tag';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
-import { Ago } from '@/components/pages/monitor/common';
+import { Ago } from '@/components/common/repo-common';
 import { scanGraphAction, setMemorySwitchAction, setProfileAction } from '@/lib/memory-actions';
 import type { RepoMemoryData } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';

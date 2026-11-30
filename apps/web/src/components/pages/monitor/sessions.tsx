@@ -25,7 +25,7 @@ import { inRange, isToday } from '@/lib/sessions-range';
 import type { HookHealthRow, SessionRow, SessionsData } from '@/lib/server/sessions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
-import { DayClock, RulesChip, StatusChip, ToolCell, TOOLS, fmtDur, toolInfo, useS, useSRich } from './sessions-common';
+import { DayClock, RulesChip, StatusChip, ToolCell, TOOLS, fmtDur, toolInfo, useS, useSRich } from '@/components/common/sessions-common';
 
 const STATUSES = ['running', 'idle', 'ended', 'error'] as const;
 

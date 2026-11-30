@@ -5,7 +5,7 @@ import { Tag } from '@acc/ui/components/tag';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/acc/data-table';
 import type { UnassignedFolder } from '@acc/db';
 import { Icon } from '@/components/acc/icon';
-import { Ago } from '@/components/pages/monitor/common';
+import { Ago } from '@/components/common/repo-common';
 import { useRedact } from '@/components/acc/redact';
 import { registerUnassignedAction } from '@/lib/memory-actions';
 import { useLocale } from '@/lib/prefs';

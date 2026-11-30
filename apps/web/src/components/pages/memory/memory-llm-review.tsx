@@ -10,7 +10,7 @@ import { Segmented } from '@/components/acc/segmented';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
 import { UsageMeter } from '@acc/ui/components/usage-meter';
-import { Ago } from '@/components/pages/monitor/common';
+import { Ago } from '@/components/common/repo-common';
 import { applyReviewAction, memoryBulkAction, reviewStepAction } from '@/lib/memory-actions';
 import type { MemoryListData, ReviewView } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';

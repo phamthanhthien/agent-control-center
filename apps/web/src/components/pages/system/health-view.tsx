@@ -6,7 +6,7 @@ import { Icon } from '@/components/acc/icon';
 import { useV } from '@/lib/i18n/use-i18n';
 import { Tip } from '@/components/acc/tip';
 import { R } from '@/components/acc/redact';
-import { Ago } from '@/components/pages/monitor/common';
+import { Ago } from '@/components/common/repo-common';
 import { runDoctor } from '@/lib/server/actions';
 import type { HealthData, HealthLevel } from '@/lib/server/health';
 

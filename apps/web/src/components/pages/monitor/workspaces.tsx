@@ -22,7 +22,7 @@ import { M } from '@/lib/i18n/repo';
 import type { MonitorData, MRepo } from '@/lib/server/monitor';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
 import { Segmented } from '@/components/acc/segmented';
-import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, deliveryLabel, modeLabel, useM } from './common';
+import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, deliveryLabel, modeLabel, useM } from '@/components/common/repo-common';
 
 const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
 

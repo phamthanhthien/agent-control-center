@@ -10,7 +10,7 @@ import { Icon } from '@/components/acc/icon';
 import { usePrefs } from '@/lib/prefs';
 import { renderMarkdown } from '@/lib/markdown';
 import type { ContentFile, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
-import { useS } from './sessions-common';
+import { useS } from '@/components/common/sessions-common';
 
 /* PRIVACY: everything rendered here was recorded on this machine, redacted before it was written, and is never sent anywhere. */
 

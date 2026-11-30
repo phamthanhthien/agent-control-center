@@ -14,7 +14,7 @@ import { Icon } from '@/components/acc/icon';
 import { StatusBadge, type StatusKind } from '@/components/acc/status-badge';
 import { StatusSwitch } from '@/components/acc/status-switch';
 import { R } from '@/components/acc/redact';
-import { Ago } from '@/components/pages/monitor/common';
+import { Ago } from '@/components/common/repo-common';
 import { setConfirmedOnlyAction, setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction, setVectorsAction } from '@/lib/memory-actions';
 import type { MemorySettingsData } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';

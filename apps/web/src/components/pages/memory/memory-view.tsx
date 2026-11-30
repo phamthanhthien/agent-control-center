@@ -17,7 +17,7 @@ import { addMemoryAction, memoryBulkAction, purgeMemoryAction, type BulkOp } fro
 import type { GraphTabData, MemoryListData } from '@/lib/memory';
 import { MEMORY_TABS, type MemoryTab } from '@/lib/memory-shared';
 import { useLocale } from '@/lib/prefs';
-import { Ago } from '@/components/pages/monitor/common';
+import { Ago } from '@/components/common/repo-common';
 import { ExportPanel, ImportPanel } from './memory-import';
 import { GraphPanel } from './memory-graph';
 import { ReviewPanel } from './memory-review';

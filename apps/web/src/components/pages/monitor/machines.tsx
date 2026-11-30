@@ -8,7 +8,7 @@ import { R } from '@/components/acc/redact';
 import { StatusBadge } from '@/components/acc/status-badge';
 import type { MonitorData, RepoStatus } from '@/lib/server/monitor';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { Ago, Stamp } from './common';
+import { Ago, Stamp } from '@/components/common/repo-common';
 
 const num = (v: string | null) => (v ?? '').split('.').map((x) => Number.parseInt(x, 10) || 0);
 const behind = (v: string | null, latest: string | null) => {

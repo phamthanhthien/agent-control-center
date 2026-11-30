@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Badge } from '@acc/ui/components/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@acc/ui/components/card';
-import { Ago } from '@/components/pages/monitor/common';
+import { Ago } from '@/components/common/repo-common';
 import { MemoryLink, MemoryText } from '@/components/pages/memory/memory-parts';
 import { useLocale } from '@/lib/prefs';
 

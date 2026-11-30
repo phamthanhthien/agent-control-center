@@ -13,7 +13,7 @@ import { usePrefs } from '@/lib/prefs';
 import { groupSteps, stepStatus, type Step } from '@/lib/timeline';
 import type { TimelineKind, TimelineTurn } from '@/lib/server/sessions';
 import { CallContent, TurnReply, TurnTexts } from './session-content';
-import { Clock, fmtDur, useS } from './sessions-common';
+import { Clock, fmtDur, useS } from '@/components/common/sessions-common';
 
 /** Pixels from the bottom that still count as "at the bottom". */
 const BOTTOM_SLACK = 16;

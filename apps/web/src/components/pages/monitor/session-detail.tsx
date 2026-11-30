@@ -23,10 +23,10 @@ import { useLocale } from '@/lib/prefs';
 import type { SessionRecalls } from '@/lib/memory';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { HandoffCardView } from './handoff-card';
+import { HandoffCardView } from '@/components/common/handoff-card';
 import { eventText, turnText } from './session-content';
 import { TimelineViewer } from './session-timeline';
-import { Clock, RulesChip, StatusChip, fmtDur, toolInfo, useS } from './sessions-common';
+import { Clock, RulesChip, StatusChip, fmtDur, toolInfo, useS } from '@/components/common/sessions-common';
 
 function Dd({ k, children }: { k: string; children: React.ReactNode }) {
   return (

@@ -15,7 +15,17 @@ import { R } from '@/components/acc/redact';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/server/switches';
 import { Segmented } from '@/components/acc/segmented';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@acc/ui/components/sheet';
-import { DecidedBy, GlobalSwitch, LockIcon, RepoSwitch, ResultChip, storedChoice, useChoice, useResult, type SwitchItem } from './switch-parts';
+import {
+  DecidedBy,
+  GlobalSwitch,
+  LockIcon,
+  RepoSwitch,
+  ResultChip,
+  storedChoice,
+  useChoice,
+  useResult,
+  type SwitchItem,
+} from '@/components/common/switch-parts';
 
 /** Library › Rules and Library › Skills: one global switch per row, filter, and a drawer with the state per repo. */
 

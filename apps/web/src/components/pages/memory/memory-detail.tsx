@@ -12,7 +12,7 @@ import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { RecallList } from '@/components/acc/recall-list';
 import { UsageSummary } from '@/components/acc/memory-usage';
-import { Ago, Stamp } from '@/components/pages/monitor/common';
+import { Ago, Stamp } from '@/components/common/repo-common';
 import { editMemoryAction, mergeMemoryAction, restoreVersionAction } from '@/lib/memory-actions';
 import type { MemoryDetailData, VersionView } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';

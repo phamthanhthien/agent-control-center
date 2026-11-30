@@ -5,7 +5,7 @@ import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
 import type { PromotionSuggestion } from '@acc/db';
 import { Icon } from '@/components/acc/icon';
-import { Ago } from '@/components/pages/monitor/common';
+import { Ago } from '@/components/common/repo-common';
 import { dismissPromotionAction, promoteMemoryAction } from '@/lib/memory-actions';
 import type { PromotedView } from '@/lib/memory';
 import { useLocale } from '@/lib/prefs';

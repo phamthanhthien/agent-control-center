@@ -6,9 +6,9 @@ import { BackLink } from '@/components/acc/back-link';
 import { R } from '@/components/acc/redact';
 import { useLocale } from '@/lib/prefs';
 import type { HandoffCardData, ThreadsData } from '@/lib/server/handoff';
-import { Ago } from './common';
+import { Ago } from '@/components/common/repo-common';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { HandoffChip, Hidden, ResumeButton, toolName, useH } from './handoff-card';
+import { HandoffChip, Hidden, ResumeButton, toolName, useH } from '@/components/common/handoff-card';
 
 /* Threads: one row per repo and branch, with the open ones (running, cut off, turn done) first (docs/spec-handoff.md §8). */
 

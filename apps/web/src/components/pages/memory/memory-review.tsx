@@ -5,7 +5,7 @@ import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
 import { Icon } from '@/components/acc/icon';
 import { StatusBadge } from '@/components/acc/status-badge';
-import { Ago } from '@/components/pages/monitor/common';
+import { Ago } from '@/components/common/repo-common';
 import { memoryBulkAction, resolveConflictAction } from '@/lib/memory-actions';
 import { useLocale } from '@/lib/prefs';
 import type { ConflictView, MemoryRow, PromotionSuggestion } from '@acc/db';

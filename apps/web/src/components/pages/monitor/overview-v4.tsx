@@ -15,10 +15,10 @@ import type { MonitorData, MRepo } from '@/lib/server/monitor';
 import type { SwitchData } from '@/lib/server/switches';
 import type { HookHealthRow, SessionRow } from '@/lib/server/sessions';
 import { StatusBadge } from '@/components/acc/status-badge';
-import { Ago, StatusChip, useAgoText } from './common';
-import { storedChoice } from '@/components/pages/registry/switch-parts';
+import { Ago, StatusChip, useAgoText } from '@/components/common/repo-common';
+import { storedChoice } from '@/components/common/switch-parts';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/acc/data-table';
-import { toolInfo } from './sessions-common';
+import { toolInfo } from '@/components/common/sessions-common';
 
 export interface OverviewData {
   monitor: MonitorData;
