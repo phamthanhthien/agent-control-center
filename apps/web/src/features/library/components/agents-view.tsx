@@ -8,7 +8,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { StatusBadge } from '@/components/acc/status-badge';
 import { SoonButton } from '@/components/acc/soon-button';
 import { Icon } from '@/components/acc/icon';
-import type { AgentsData, TargetKey } from '@/lib/data/registry';
+import type { AgentsData, TargetKey } from '@/features/library/server/registry';
 import { Avatar, TARGET_META } from './parts';
 
 type Support = 'yes' | 'no' | 'partial';

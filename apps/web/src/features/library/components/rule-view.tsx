@@ -15,8 +15,8 @@ import { HintLine } from '@/lib/i18n/use-i18n';
 import { Icon } from '@/components/acc/icon';
 import { R } from '@/components/acc/redact';
 import { Tip } from '@/components/acc/tip';
-import type { RuleDetail } from '@/lib/data/registry';
-import { REGISTRY_DICT } from '@/lib/dict/registry';
+import type { RuleDetail } from '@/features/library/server/registry';
+import { REGISTRY_DICT } from '@/features/library/dict';
 import { Segmented } from '@/components/acc/segmented';
 import { Markdown, ModeTag } from './parts';
 

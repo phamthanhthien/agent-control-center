@@ -1,8 +1,8 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
-import { VersionsView } from '@/components/pages/registry/versions-view';
-import { readVersions } from '@/lib/data/registry';
+import { VersionsView } from '@/features/library/components/versions-view';
+import { readVersions } from '@/features/library/server/registry';
 
 export default function VersionsPage() {
   return (

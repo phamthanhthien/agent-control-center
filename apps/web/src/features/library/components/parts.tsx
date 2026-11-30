@@ -4,7 +4,7 @@ import { Badge, badgeVariants } from '@acc/ui/components/badge';
 import { cn } from '@acc/ui/lib/utils';
 import { Icon, type IconName } from '@/components/acc/icon';
 import { Tip } from '@/components/acc/tip';
-import type { TargetKey } from '@/lib/data/registry';
+import type { TargetKey } from '@/features/library/server/registry';
 
 export const MODE_ICON: Record<string, IconName> = { always: 'infinity', glob: 'asterisk', auto: 'sparkles', manual: 'hand' };
 

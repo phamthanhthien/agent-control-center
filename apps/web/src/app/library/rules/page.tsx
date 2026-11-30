@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { ListFallback } from '@/components/page-fallback';
 import { HashRedirect } from '@/components/acc/hash-redirect';
-import { RulesList } from '@/components/pages/registry/switch-list';
+import { RulesList } from '@/features/library/components/switch-list';
 import { readSwitchData } from '@/lib/server/switches';
 
 export default function LibraryRulesPage() {

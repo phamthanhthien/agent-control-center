@@ -13,8 +13,8 @@ import { SoonButton } from '@/components/acc/soon-button';
 import { HintLine } from '@/lib/i18n/use-i18n';
 import { Icon } from '@/components/acc/icon';
 import { Tip } from '@/components/acc/tip';
-import type { SkillDetail } from '@/lib/data/registry';
-import { REGISTRY_DICT } from '@/lib/dict/registry';
+import type { SkillDetail } from '@/features/library/server/registry';
+import { REGISTRY_DICT } from '@/features/library/dict';
 import { Avatar, Markdown, ModeTag, TARGET_META, kb } from './parts';
 
 const KEY = 'mono text-xs text-muted-foreground';

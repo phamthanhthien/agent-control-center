@@ -1,8 +1,8 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
-import { AgentsView } from '@/components/pages/registry/agents-view';
-import { readAgents } from '@/lib/data/registry';
+import { AgentsView } from '@/features/library/components/agents-view';
+import { readAgents } from '@/features/library/server/registry';
 
 export default function AgentsPage() {
   return (

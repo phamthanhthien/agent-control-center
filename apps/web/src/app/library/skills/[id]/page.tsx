@@ -2,8 +2,8 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/page-fallback';
-import { SkillView } from '@/components/pages/registry/skill-view';
-import { readSkillDetail } from '@/lib/data/registry';
+import { SkillView } from '@/features/library/components/skill-view';
+import { readSkillDetail } from '@/features/library/server/registry';
 
 export default function SkillPage({ params }: { params: Promise<{ id: string }> }) {
   return (

@@ -8,7 +8,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { StatusBadge } from '@/components/acc/status-badge';
 import { R } from '@/components/acc/redact';
 import { KpiNumber } from '@/components/kpi-number';
-import type { MatrixCell, VersionsData } from '@/lib/data/registry';
+import type { MatrixCell, VersionsData } from '@/features/library/server/registry';
 
 function Cell({ c, latest }: { c: MatrixCell; latest: string }) {
   if (c.state === 'none')

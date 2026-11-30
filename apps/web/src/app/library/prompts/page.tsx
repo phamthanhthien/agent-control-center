@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
-import { PromptsView } from '@/components/pages/registry/prompts-view';
-import { readPrompts } from '@/lib/data/registry';
+import { PromptsView } from '@/features/library/components/prompts-view';
+import { readPrompts } from '@/features/library/server/registry';
 
 export default function PromptsPage() {
   return (
