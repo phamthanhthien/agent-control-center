@@ -1,6 +1,7 @@
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /*
  * Reading the chat history that agents keep for themselves (spec: acc sessions import). Everything here is read-only:
@@ -204,7 +205,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export function fileUriToPath(uri: string): string {
   if (!uri.startsWith('file://')) return uri;
   try {
-    return decodeURIComponent(new URL(uri).pathname);
+    // fileURLToPath handles Windows drive letters (`file:///c%3A/x` -> `c:\x`), which `URL.pathname` does not.
+    return fileURLToPath(uri);
   } catch {
     return uri.slice('file://'.length);
   }

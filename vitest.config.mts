@@ -7,5 +7,9 @@ export default defineConfig({
     include: ['packages/**/*.test.ts', 'apps/web/src/**/*.test.ts'],
     environment: 'node',
     setupFiles: ['./vitest.setup.ts'],
+    // syncRepo and the CLI memory tests do real file and SQLite I/O and pass 5 s under a full parallel run.
+    // Windows CI runners are many times slower again.
+    testTimeout: process.platform === 'win32' ? 60_000 : 20_000,
+    hookTimeout: process.platform === 'win32' ? 60_000 : 20_000,
   },
 });

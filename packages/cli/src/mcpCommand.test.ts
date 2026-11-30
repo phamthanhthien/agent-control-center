@@ -42,7 +42,8 @@ describe('workspace MCP entry by delivery', () => {
       expect(entry?.args?.[0]).toBe(accBinPath());
     }
     const file = path.join(env.repo, '.cursor', 'mcp.json');
-    const old = new Date(Date.now() - 60_000);
+    // Whole seconds: utimes takes float seconds, so a millisecond value can read back as x.999 on APFS.
+    const old = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
     utimesSync(file, old, old);
     await syncRepo(env.repo, { accRoot: process.cwd(), delivery: 'local' });
     expect(statSync(file).mtimeMs).toBe(old.getTime());
@@ -63,7 +64,8 @@ describe('workspace MCP entry by delivery', () => {
     }
     expect(readFileSync(path.join(env.repo, '.codex', 'config.toml'), 'utf8')).toContain('command = "acc"');
     const file = path.join(env.repo, '.cursor', 'mcp.json');
-    const old = new Date(Date.now() - 60_000);
+    // Whole seconds: utimes takes float seconds, so a millisecond value can read back as x.999 on APFS.
+    const old = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
     utimesSync(file, old, old);
     await syncRepo(env.repo, { accRoot: process.cwd(), delivery: 'commit' });
     expect(statSync(file).mtimeMs).toBe(old.getTime());
@@ -108,7 +110,8 @@ describe('user-level MCP entry (acc init)', () => {
     expect(JSON.parse(readFileSync(cliPointerPath(), 'utf8'))).toEqual({ node: process.execPath, bin: accBinPath() });
     // Second run: nothing is rewritten.
     const file = path.join(env.home, '.claude.json');
-    const old = new Date(Date.now() - 60_000);
+    // Whole seconds: utimes takes float seconds, so a millisecond value can read back as x.999 on APFS.
+    const old = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
     utimesSync(file, old, old);
     const again = syncUser({ home: env.home, accRoot: process.cwd(), workspacePaths: [] });
     expect(again.every((action) => action.status === 'unchanged')).toBe(true);

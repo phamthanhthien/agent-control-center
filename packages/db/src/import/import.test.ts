@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { openDatabase, type AccDatabase } from '../client.js';
 import { pruneContent, readSessionContent, setContentState } from '../content.js';
@@ -468,7 +469,7 @@ describe('import: Cursor IDE', () => {
     db.close();
     const wsDir = path.join(f.paths.cursorWorkspaceStorage, 'w1');
     mkdirSync(wsDir, { recursive: true });
-    writeFileSync(path.join(wsDir, 'workspace.json'), JSON.stringify({ folder: `file://${f.repo}` }));
+    writeFileSync(path.join(wsDir, 'workspace.json'), JSON.stringify({ folder: pathToFileURL(f.repo).href }));
     const ws = new DatabaseSync(path.join(wsDir, 'state.vscdb'));
     ws.exec('CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)');
     ws.prepare('INSERT INTO ItemTable VALUES (?, ?)').run('composer.composerData', JSON.stringify({ allComposers: [{ composerId: 'comp-1' }] }));

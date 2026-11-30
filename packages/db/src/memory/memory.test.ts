@@ -78,8 +78,10 @@ describe('schema', () => {
 
   it('opens twice on the same file without error', () => {
     closeDatabase(db);
+    const first = openDatabase(path.join(dir, 'acc.db'));
     db = openDatabase(path.join(dir, 'acc.db'));
-    db = openDatabase(path.join(dir, 'acc.db'));
+    // Close the first handle too: Windows cannot delete a file that is still open.
+    closeDatabase(first);
     expect(listMemories(db).total).toBe(0);
   });
 });

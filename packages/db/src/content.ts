@@ -400,7 +400,7 @@ export function contentIndex(db: AccDatabase, sessionId: string): ContentIndexRo
   return plainRows(
     db.$sqlite
       .prepare(
-        'SELECT id, event_id AS eventId, ts, kind, file, member_offset AS offset, member_length AS length, line, size FROM agent_content WHERE session_id = ? ORDER BY ts, id'
+        'SELECT id, event_id AS eventId, ts, kind, file, member_offset AS offset, member_length AS length, line, size FROM agent_content WHERE session_id = ? ORDER BY ts, file, member_offset, line'
       )
       .all(sessionId) as unknown as ContentIndexRow[]
   );

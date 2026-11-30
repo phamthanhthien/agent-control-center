@@ -21,7 +21,8 @@ describe('writeAtomic', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'acc-atomic-'));
     const file = path.join(dir, 'mcp.json');
     expect(writeAtomic(file, '{}\n')).toBe(true);
-    const old = new Date(Date.now() - 60_000);
+    // Whole seconds: utimes takes float seconds, so a millisecond value can read back as x.999 on APFS.
+    const old = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
     utimesSync(file, old, old);
     expect(writeAtomic(file, '{}\n')).toBe(false);
     expect(statSync(file).mtimeMs).toBe(old.getTime());
