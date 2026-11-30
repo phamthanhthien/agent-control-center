@@ -280,7 +280,7 @@ function upgradeColumns(sqlite: DatabaseSync): void {
 export type AccDatabase = SqliteRemoteDatabase<typeof schema> & { $sqlite: DatabaseSync };
 
 export function openDatabase(file: string): AccDatabase {
-  if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
+  if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const sqlite = new DatabaseSync(file, { allowExtension: true });
   // Only takes effect on a new file; lets prune hand space back with incremental_vacuum (spec-phase1 §8.3).
   sqlite.exec('PRAGMA auto_vacuum = INCREMENTAL;');

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -103,6 +103,24 @@ describe('data migrations', () => {
     expect(count()).toBe(before);
     expect(readdirSync(path.join(dir, 'backup'))).toHaveLength(1);
     closeDatabase(first);
+  });
+
+  it('creates a new home folder as 700 and tightens a loose database and backup folder on open', () => {
+    if (process.platform === 'win32') return;
+    const { dir } = home();
+    const fresh = path.join(dir, 'new-home', 'acc.db');
+    closeDatabase(openDatabase(fresh));
+    expect(statSync(path.dirname(fresh)).mode & 0o777).toBe(0o700);
+    expect(statSync(fresh).mode & 0o777).toBe(0o600);
+
+    const backups = path.join(path.dirname(fresh), 'backup');
+    mkdirSync(backups, { mode: 0o755 });
+    writeFileSync(path.join(backups, 'old.db'), 'x', { mode: 0o644 });
+    chmodSync(fresh, 0o644);
+    closeDatabase(openDatabase(fresh));
+    expect(statSync(fresh).mode & 0o777).toBe(0o600);
+    expect(statSync(backups).mode & 0o777).toBe(0o700);
+    expect(statSync(path.join(backups, 'old.db')).mode & 0o777).toBe(0o600);
   });
 
   it('does not back up a database with nothing to rewrite', () => {
