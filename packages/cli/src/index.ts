@@ -27,6 +27,7 @@ import {
   readAllSwitches,
 } from './commands/switches.js';
 import { dashboardCommand } from './commands/dashboard.js';
+import { experimentalCommand, runCommand } from './acp/run.js';
 import { syncUser } from './commands/userInstall.js';
 import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './commands/engine.js';
 import { doctorChecks } from './doctor/doctorChecks.js';
@@ -47,7 +48,18 @@ import { workspaceCommand } from './commands/workspaceCommand.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
-export { findAccRoot, initAcc, resolveAccRoot, restoreRepo, syncRepo } from './commands/engine.js';
+export { acpEnabled, findAccRoot, initAcc, readMachine, resolveAccRoot, restoreRepo, setAcpEnabled, syncRepo } from './commands/engine.js';
+export {
+  OFF_MESSAGE as ACP_OFF_MESSAGE,
+  acpMcpServers,
+  dashboardUp,
+  dashboardUrl,
+  experimentalCommand,
+  prepareAcpSession,
+  runCommand,
+  sessionLink,
+  type PreparedSession,
+} from './acp/run.js';
 export { deleteWorkspace, readWorkspace, setDisabled, type DeleteResult } from './commands/workspace.js';
 export {
   SwitchValidationError,
@@ -116,6 +128,8 @@ Usage:
   acc lint
   acc dashboard [--port 3456] [--no-open]
   acc mcp serve [--workspace <id>]
+  acc run <kiro|cursor> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
+  acc experimental acp on|off|status
   acc mcp list
   acc db path|migrate|backup [--with-content]|reset [--yes]
   acc rule new <id>
@@ -588,6 +602,14 @@ export async function run(args: string[]): Promise<void> {
     }
     process.stderr.write(`Unknown mcp command: ${sub}\n`);
     process.exitCode = 1;
+    return;
+  }
+  if (command === 'run') {
+    process.exitCode = await runCommand(rest);
+    return;
+  }
+  if (command === 'experimental') {
+    process.exitCode = experimentalCommand(rest);
     return;
   }
   if (command === 'doctor') {

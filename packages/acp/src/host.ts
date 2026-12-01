@@ -55,6 +55,8 @@ export interface HostOptions {
   onLog?: (line: string) => void;
   /** Called when a card opens or closes. The web server uses it to wake sessions that wait for the answer. */
   onPermission?: (card: AcpPermissionRow) => void;
+  /** The agent's reply or thought text, one piece per message, for a terminal that shows the conversation. */
+  onText?: (kind: 'reply' | 'thought', text: string) => void;
   now?: () => number;
 }
 
@@ -210,8 +212,14 @@ export class AcpHost {
     });
     this.mapper = new UpdateMapper(
       {
-        reply: (text, now) => this.recorder?.reply(text, now),
-        thought: (text, now) => this.recorder?.thought(text, now),
+        reply: (text, now) => {
+          this.recorder?.reply(text, now);
+          this.options.onText?.('reply', text);
+        },
+        thought: (text, now) => {
+          this.recorder?.thought(text, now);
+          this.options.onText?.('thought', text);
+        },
         tool: (step, now) => this.recorder?.tool(step, now),
       },
       this.now

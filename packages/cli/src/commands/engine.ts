@@ -56,6 +56,8 @@ export interface MachineInfo {
   kiroCliAgent?: string;
   /** Personal profiles (display-only), kept as the user wrote them. Merged over `profiles:` of acc.config.yaml by `loadProfiles`. */
   profiles?: Record<string, unknown>;
+  /** Features that are still being tried, off unless switched on. `acp`: run Kiro or Cursor over ACP (Agents page, `acc run`). */
+  experimental?: { acp?: boolean };
 }
 
 const BUILTIN: Record<string, (rules: ReturnType<typeof rulesForMode>, version: string) => OutputFile[]> = {
@@ -91,6 +93,11 @@ export function readMachine(): MachineInfo | null {
     ...(raw.telemetry && typeof raw.telemetry === 'object' ? { telemetry: raw.telemetry as Record<string, unknown> } : {}),
     ...(typeof raw.kiroCliAgent === 'string' && raw.kiroCliAgent ? { kiroCliAgent: raw.kiroCliAgent } : {}),
     ...(raw.profiles && typeof raw.profiles === 'object' ? { profiles: raw.profiles as Record<string, unknown> } : {}),
+    ...(raw.experimental && typeof raw.experimental === 'object' && !Array.isArray(raw.experimental)
+      ? {
+          experimental: { ...((raw.experimental as { acp?: unknown }).acp === undefined ? {} : { acp: (raw.experimental as { acp?: unknown }).acp === true }) },
+        }
+      : {}),
   };
 }
 
@@ -98,6 +105,22 @@ export function writeMachine(info: MachineInfo): void {
   const dir = accHome();
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, 'machine.yaml'), stringifyYaml(info));
+}
+
+/** True when `experimental.acp` is on in `<ACC_HOME>/machine.yaml`. Off when the file or the key is missing. */
+export function acpEnabled(): boolean {
+  try {
+    return readMachine()?.experimental?.acp === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Switch `experimental.acp` on or off. Needs `acc init` to have written machine.yaml. */
+export function setAcpEnabled(on: boolean): void {
+  const current = readMachine();
+  if (!current) throw new Error('Run `acc init` first.');
+  writeMachine({ ...current, experimental: { ...current.experimental, acp: on } });
 }
 
 export function kiroCliAgent(): string | undefined {
@@ -142,6 +165,7 @@ export function initAcc(start: string, options: InitOptions = {}): MachineInfo {
     ...detectMachine(root, current?.machineId, current?.telemetry),
     ...(current?.kiroCliAgent ? { kiroCliAgent: current.kiroCliAgent } : {}),
     ...(current?.profiles ? { profiles: current.profiles } : {}),
+    ...(current?.experimental ? { experimental: current.experimental } : {}),
   };
   writeMachine(info);
   const db = openDatabase(path.join(accHome(), 'acc.db'));
