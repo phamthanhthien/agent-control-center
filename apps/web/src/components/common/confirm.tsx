@@ -171,7 +171,7 @@ export function Confirm({
     <>
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogTrigger render={trigger} />
-        <AlertDialogContent className="w-auto max-w-none gap-0 overflow-hidden rounded-xl border bg-popover p-0 text-popover-foreground shadow-lg ring-0 data-[size=default]:max-w-none">
+        <AlertDialogContent className="w-auto max-w-none gap-0 overflow-hidden rounded-xl border bg-popover p-0 text-popover-foreground shadow-lg ring-0 data-[size=default]:max-w-none data-[size=default]:sm:max-w-none">
           <ConfirmBody
             k={k}
             repo={repo}

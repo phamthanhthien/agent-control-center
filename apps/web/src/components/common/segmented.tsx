@@ -56,7 +56,8 @@ export function Segmented({
           aria-selected={role === 'tablist' ? value === opt.value : undefined}
           role={role === 'tablist' ? 'tab' : undefined}
           className={cn(
-            'h-7 min-w-0 flex-1 rounded-sm border-0 bg-transparent px-3 text-[13px] text-muted-foreground shadow-none data-[pressed]:bg-background data-[pressed]:font-medium data-[pressed]:text-foreground data-[pressed]:shadow-sm',
+            // min-w-max: an item never shrinks below its label, so long labels cannot overlap; spare width is still shared.
+            'h-7 min-w-max flex-1 rounded-sm border-0 bg-transparent px-3 text-[13px] whitespace-nowrap text-muted-foreground shadow-none data-[pressed]:bg-background data-[pressed]:font-medium data-[pressed]:text-foreground data-[pressed]:shadow-sm',
             value === opt.value && 'bg-background font-medium text-foreground shadow-sm'
           )}
         >
