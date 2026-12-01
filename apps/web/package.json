@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@acc/acp": "workspace:*",
     "@acc/cli": "workspace:*",
     "@acc/core": "workspace:*",
     "@acc/db": "workspace:*",

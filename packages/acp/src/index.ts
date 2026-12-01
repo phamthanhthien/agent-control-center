@@ -1,0 +1,6 @@
+export { AGENTS, AGENT_IDS, isAgentId, resolveAgent, type AgentSpec, type ResolvedAgent } from './registry.js';
+export { PathOutsideError, isInside, resolveInside } from './pathGuard.js';
+export { SessionPolicy, commandOf, pathsOf, pickOption, programOf, type Decision, type PermissionOption, type ToolInfo, type Verdict } from './policy.js';
+export { UpdateMapper, outputText, type Sink, type UpdateLike } from './mapper.js';
+export { AcpHost, type HostOptions, type HostState, type McpStdio } from './host.js';
+export { AcpManager, sharedAcpManager, type HostSummary } from './manager.js';

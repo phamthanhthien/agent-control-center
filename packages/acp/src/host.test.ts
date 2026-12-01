@@ -1,0 +1,361 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  closeDatabase,
+  decideAcpPermission,
+  getSession,
+  listAcpPermissions,
+  listSessionEvents,
+  openDatabase,
+  readSessionContent,
+  type AcpPermissionRow,
+} from '@acc/db';
+import { AcpHost, type HostOptions } from './host.js';
+import { AcpManager } from './manager.js';
+
+const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'testing', 'fake-agent.mjs');
+const hosts: AcpHost[] = [];
+
+function setup(extra: Partial<HostOptions> = {}, env: Record<string, string> = {}) {
+  const home = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-acp-host-')));
+  const cwd = path.join(home, 'repo');
+  mkdirSync(cwd);
+  const dbFile = path.join(home, 'acc.db');
+  const options: HostOptions = {
+    agent: 'kiro',
+    cwd,
+    workspaceId: 'repo',
+    machineId: 'm1',
+    accHome: home,
+    dbFile,
+    pollMs: 30,
+    env: { ACC_ACP_KIRO: `${process.execPath} ${FAKE}`, ...env },
+    ...extra,
+  };
+  return { home, cwd, dbFile, options };
+}
+
+async function start(options: HostOptions) {
+  const host = await AcpHost.start(options);
+  hosts.push(host);
+  return host;
+}
+
+/** The test's own handle on the database, the way the web server or another process sees it. */
+function peek<T>(dbFile: string, fn: (db: ReturnType<typeof openDatabase>) => T): T {
+  const db = openDatabase(dbFile);
+  try {
+    return fn(db);
+  } finally {
+    // An async callback must finish first: use peekAsync for those.
+    closeDatabase(db);
+  }
+}
+
+async function peekAsync<T>(dbFile: string, fn: (db: ReturnType<typeof openDatabase>) => Promise<T>): Promise<T> {
+  const db = openDatabase(dbFile);
+  try {
+    return await fn(db);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+async function waitFor<T>(read: () => T | undefined | false, what: string, ms = 8000): Promise<T> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const value = read();
+    if (value) return value;
+    if (Date.now() > until) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+const pending = (dbFile: string): AcpPermissionRow | undefined => peek(dbFile, (db) => listAcpPermissions(db, { status: 'pending' })[0]);
+
+afterEach(async () => {
+  await Promise.all(hosts.splice(0).map((host) => host.stop('test')));
+});
+
+describe('AcpHost permission flow', () => {
+  it('waits for a person, then writes the file when the card is allowed once', async () => {
+    const { cwd, dbFile, options } = setup();
+    const host = await start(options);
+    expect(host.status).toBe('idle');
+    const turn = host.prompt('write hello.txt');
+    const card = await waitFor(() => pending(dbFile), 'a permission card');
+    expect(card).toMatchObject({ title: 'Creating hello.txt', kind: 'edit', status: 'pending', detail: path.join(cwd, 'hello.txt') });
+    expect(card.options.map((o) => o.kind)).toEqual(['allow_once', 'allow_always', 'reject_once']);
+    await waitFor(() => host.status === 'waiting_permission', 'the waiting state');
+    expect(existsSync(path.join(cwd, 'hello.txt'))).toBe(false);
+
+    expect(host.decide(card.id, 'allow_once', 'web')).toBe(true);
+    expect(await turn).toBe('end_turn');
+    expect(readFileSync(path.join(cwd, 'hello.txt'), 'utf8')).toBe('hi');
+    expect(host.status).toBe('idle');
+
+    peek(dbFile, (db) => {
+      expect(listAcpPermissions(db)[0]).toMatchObject({ status: 'allowed', decision: 'allow_once', decidedBy: 'web' });
+    });
+  });
+
+  it('does not write the file when the card is rejected, and records the failed call', async () => {
+    const { cwd, dbFile, options } = setup();
+    const host = await start(options);
+    const turn = host.prompt('write nope.txt');
+    const card = await waitFor(() => pending(dbFile), 'a permission card');
+    host.decide(card.id, 'reject', 'web');
+    await turn;
+    expect(existsSync(path.join(cwd, 'nope.txt'))).toBe(false);
+    peek(dbFile, (db) => {
+      expect(listAcpPermissions(db)[0]).toMatchObject({ status: 'rejected', decision: 'reject' });
+      const types = db.$sqlite.prepare("SELECT type FROM agent_events WHERE type = 'tool.failed'").all();
+      expect(types).toHaveLength(1);
+    });
+  });
+
+  it('answers a second write without asking after "always in this session"', async () => {
+    const { cwd, dbFile, options } = setup();
+    const host = await start(options);
+    const first = host.prompt('write a.txt');
+    const card = await waitFor(() => pending(dbFile), 'the first card');
+    host.decide(card.id, 'allow_session', 'web');
+    await first;
+    await host.prompt('write b.txt');
+    expect(existsSync(path.join(cwd, 'a.txt'))).toBe(true);
+    expect(existsSync(path.join(cwd, 'b.txt'))).toBe(true);
+    peek(dbFile, (db) => {
+      const rows = listAcpPermissions(db);
+      expect(rows.map((r) => [r.decision, r.decidedBy])).toEqual([
+        ['allow_session', 'web'],
+        ['allow_once', 'session'],
+      ]);
+      expect(listAcpPermissions(db, { status: 'pending' })).toHaveLength(0);
+    });
+  });
+
+  it('still asks for a write outside the folder after "always"', async () => {
+    const { home, dbFile, options } = setup();
+    const host = await start(options);
+    const first = host.prompt('write a.txt');
+    host.decide((await waitFor(() => pending(dbFile), 'card')).id, 'allow_session');
+    await first;
+    const outside = path.join(home, 'outside.txt');
+    const turn = host.prompt(`outside ${outside}`);
+    const card = await waitFor(() => pending(dbFile), 'a card for the outside write');
+    expect(card.detail).toBe(outside);
+    host.decide(card.id, 'reject');
+    await turn;
+    expect(existsSync(outside)).toBe(false);
+  });
+
+  it('allows a read inside the folder at once and records it as decided by the policy', async () => {
+    const { cwd, dbFile, options } = setup();
+    writeFileSync(path.join(cwd, 'src.txt'), 'source');
+    const host = await start(options);
+    // The turn ends without anyone answering: the policy did.
+    expect(await host.prompt('read src.txt')).toBe('end_turn');
+    peek(dbFile, (db) => {
+      const rows = listAcpPermissions(db);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ kind: 'read', status: 'allowed', decidedBy: 'policy' });
+      expect(listAcpPermissions(db, { status: 'pending' })).toHaveLength(0);
+    });
+  });
+
+  it('asks for a read outside the folder', async () => {
+    const { home, dbFile, options } = setup();
+    writeFileSync(path.join(home, 'secret.txt'), 'secret');
+    const host = await start(options);
+    const turn = host.prompt('read ../secret.txt');
+    const card = await waitFor(() => pending(dbFile), 'a card for the outside read');
+    expect(card.kind).toBe('read');
+    host.decide(card.id, 'reject');
+    await turn;
+  });
+
+  it('asks for a command and shows the command on the card', async () => {
+    const { dbFile, options } = setup();
+    const host = await start(options);
+    const turn = host.prompt('run echo hi');
+    const card = await waitFor(() => pending(dbFile), 'a card');
+    expect(card).toMatchObject({ kind: 'execute', detail: 'echo hi' });
+    host.decide(card.id, 'allow_once');
+    await turn;
+  });
+
+  it('takes an answer written to the database by another process, without being woken', async () => {
+    const { dbFile, options } = setup();
+    const host = await start(options);
+    const turn = host.prompt('write far.txt');
+    const card = await waitFor(() => pending(dbFile), 'a card');
+    peek(dbFile, (db) => expect(decideAcpPermission(db, card.id, 'allow_once', 'web')).toBe(true));
+    expect(await turn).toBe('end_turn');
+  });
+
+  it('lets the terminal answer first and ignores a later answer from the web', async () => {
+    const { cwd, dbFile, options } = setup({ ask: async () => 'allow_once', decidedBy: 'cli' });
+    const host = await start(options);
+    await host.prompt('write tty.txt');
+    expect(existsSync(path.join(cwd, 'tty.txt'))).toBe(true);
+    peek(dbFile, (db) => {
+      const card = listAcpPermissions(db)[0]!;
+      expect(card).toMatchObject({ status: 'allowed', decidedBy: 'cli' });
+      expect(decideAcpPermission(db, card.id, 'reject', 'web')).toBe(false);
+    });
+  });
+});
+
+describe('AcpHost session record', () => {
+  it('shows up as an ACP session with the prompt, the tool call, the diff and the reply', async () => {
+    const { home, cwd, dbFile, options } = setup();
+    const host = await start(options);
+    const turn = host.prompt('write hello.txt');
+    host.decide((await waitFor(() => pending(dbFile), 'card')).id, 'allow_once');
+    await turn;
+    await peekAsync(dbFile, async (db) => {
+      const session = await getSession(db, host.sessionId);
+      expect(session).toMatchObject({
+        source: 'acp',
+        targetId: 'kiro',
+        nativeId: 'fake-session',
+        workspaceId: 'repo',
+        turns: 1,
+        toolCalls: 1,
+        fileEdits: 1,
+        originPath: cwd,
+      });
+      const types = (await listSessionEvents(db, host.sessionId)).map((e) => e.type);
+      expect(types).toEqual(['session.start', 'turn.start', 'tool.call', 'file.edit', 'agent.reply', 'turn.stop']);
+      const content = readSessionContent(db, home, host.sessionId);
+      expect(content.find((c) => c.kind === 'reply')?.text).toBe('Created hello.txt');
+      expect(content.find((c) => c.kind === 'edit')?.files?.[0]).toMatchObject({ path: 'hello.txt', op: 'create' });
+    });
+  });
+
+  it('keeps one session across turns', async () => {
+    const { dbFile, options } = setup();
+    const host = await start(options);
+    await host.prompt('hello');
+    await host.prompt('again');
+    peek(dbFile, (db) => {
+      const count = db.$sqlite.prepare("SELECT COUNT(*) AS n FROM agent_sessions WHERE source = 'acp'").get() as { n: number };
+      expect(count.n).toBe(1);
+      expect((db.$sqlite.prepare('SELECT turns FROM agent_sessions').get() as { turns: number }).turns).toBe(2);
+    });
+  });
+
+  it('passes the MCP servers it was given to session/new', async () => {
+    const dump = path.join(mkdtempSync(path.join(tmpdir(), 'acc-acp-mcp-')), 'new.json');
+    const mcp = [{ name: 'agent-control-center', command: '/usr/bin/node', args: ['/x/acc.js', 'mcp', 'serve', '--workspace', 'repo'], env: [] }];
+    const { cwd, options } = setup({ mcpServers: mcp }, { FAKE_MCP_DUMP: dump });
+    await start(options);
+    const seen = JSON.parse(readFileSync(dump, 'utf8')) as { cwd: string; mcpServers: unknown[] };
+    expect(seen.cwd).toBe(cwd);
+    expect(seen.mcpServers).toEqual(mcp);
+  });
+});
+
+describe('AcpHost client capabilities', () => {
+  it('writes a file for the agent inside the folder and refuses one outside it', async () => {
+    const { home, cwd, dbFile, options } = setup();
+    const host = await start(options);
+    await host.prompt('fswrite inside.txt');
+    expect(readFileSync(path.join(cwd, 'inside.txt'), 'utf8')).toBe('via client');
+    await host.prompt('fswrite ../escaped.txt');
+    expect(existsSync(path.join(home, 'escaped.txt'))).toBe(false);
+    peek(dbFile, (db) => {
+      const text = readSessionContent(db, home, host.sessionId)
+        .filter((c) => c.kind === 'reply')
+        .map((c) => c.text);
+      expect(text[0]).toBe('fs ok');
+      expect(text[1]).toContain('fs refused');
+      expect(text[1]).toContain('is outside the session folder');
+    });
+  });
+});
+
+describe('AcpHost stop and failure', () => {
+  it('stops a running turn: cancels it, closes the open cards and marks the session ended', async () => {
+    const { dbFile, options } = setup();
+    const host = await start(options);
+    const turn = host.prompt('write stuck.txt');
+    await waitFor(() => pending(dbFile), 'a card');
+    await host.stop('user');
+    await turn.catch(() => undefined);
+    expect(host.status).toBe('stopped');
+    peek(dbFile, (db) => {
+      expect(listAcpPermissions(db)[0]).toMatchObject({ status: 'cancelled', decidedBy: 'stop' });
+      const row = db.$sqlite.prepare('SELECT status, ended_at, end_reason FROM agent_sessions').get() as {
+        status: string;
+        ended_at: string | null;
+        end_reason: string;
+      };
+      expect(row).toMatchObject({ status: 'ended', end_reason: 'user' });
+      expect(row.ended_at).not.toBeNull();
+    });
+  });
+
+  it('cancels a turn on request and keeps the session open', async () => {
+    const { options } = setup();
+    const host = await start(options);
+    const turn = host.prompt('sleep');
+    await waitFor(() => host.status === 'running', 'running');
+    await host.cancel();
+    expect(await turn).toBe('cancelled');
+    expect(host.status).toBe('idle');
+    expect(await host.prompt('hello')).toBe('end_turn');
+  });
+
+  it('marks the session as an error when the agent process dies', async () => {
+    const { dbFile, options } = setup();
+    const host = await start(options);
+    await host.prompt('crash').catch(() => undefined);
+    await waitFor(() => host.status === 'error', 'the error state');
+    peek(dbFile, (db) => {
+      const row = db.$sqlite.prepare('SELECT status, end_reason FROM agent_sessions').get() as { status: string; end_reason: string };
+      expect(row.status).toBe('error');
+    });
+    await expect(host.prompt('hello')).rejects.toThrow(/error/);
+  });
+
+  it('refuses a second prompt while one is running', async () => {
+    const { options } = setup();
+    const host = await start(options);
+    const turn = host.prompt('sleep');
+    await waitFor(() => host.status === 'running', 'running');
+    await expect(host.prompt('more')).rejects.toThrow(/still working/);
+    await host.cancel();
+    await turn;
+  });
+
+  it('reports an agent that is not installed', async () => {
+    const { options } = setup({}, { ACC_ACP_KIRO: '', PATH: '/nonexistent' });
+    await expect(AcpHost.start({ ...options, env: { ...options.env, ACC_ACP_KIRO: '', PATH: '/nonexistent' } })).rejects.toThrow(/not installed/);
+  });
+});
+
+describe('AcpManager', () => {
+  it('lists, stops and stops all sessions', async () => {
+    const manager = new AcpManager();
+    const one = setup();
+    const two = setup();
+    const a = await manager.start(one.options);
+    const b = await manager.start(two.options);
+    expect(
+      manager
+        .list()
+        .map((s) => s.id)
+        .sort()
+    ).toEqual([a.sessionId, b.sessionId].sort());
+    expect(await manager.stop(a.sessionId)).toBe(true);
+    expect(await manager.stop('missing')).toBe(false);
+    await manager.stopAll();
+    expect(a.status).toBe('stopped');
+    expect(b.status).toBe('stopped');
+    expect(manager.list()).toEqual([]);
+  });
+});

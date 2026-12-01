@@ -83,6 +83,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@acc/acp':
+        specifier: workspace:*
+        version: link:../../packages/acp
       '@acc/cli':
         specifier: workspace:*
         version: link:../../packages/cli
@@ -180,6 +183,9 @@ importers:
 
   packages/acc:
     dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 2.12.0
+        version: 2.12.0(@modelcontextprotocol/server@2.4.0)(zod@3.25.76)
       '@huggingface/transformers':
         specifier: ^4.3.2
         version: 4.3.2(@types/node@22.19.21)
@@ -226,6 +232,31 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
+
+  packages/acp:
+    dependencies:
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../core
+      '@acc/db':
+        specifier: workspace:*
+        version: link:../db
+      '@agentclientprotocol/sdk':
+        specifier: 2.12.0
+        version: 2.12.0(@modelcontextprotocol/server@2.4.0)(zod@4.6.7)
+    devDependencies:
+      '@acc/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.21
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
 
   packages/adapters/agents-md:
     dependencies:
@@ -336,6 +367,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@acc/acp':
+        specifier: workspace:*
+        version: link:../acp
       '@acc/adapters-agents-md':
         specifier: workspace:*
         version: link:../adapters/agents-md
@@ -558,6 +592,15 @@ importers:
         version: 5.9.3
 
 packages:
+
+  '@agentclientprotocol/sdk@2.12.0':
+    resolution: {integrity: sha512-nSkamfY4Lw9/AVBU5G5V9p82ScXhANDMBybQwcPH/9+euUtZm04/VFUMaLj4gLFEXxQEy+QP1VQiKgSRbYVIPg==}
+    peerDependencies:
+      '@modelcontextprotocol/server': ^2.4.0
+      zod: ^3.25.76 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
 
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
@@ -4920,6 +4963,18 @@ packages:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
 snapshots:
+
+  '@agentclientprotocol/sdk@2.12.0(@modelcontextprotocol/server@2.4.0)(zod@3.25.76)':
+    dependencies:
+      zod: 3.25.76
+    optionalDependencies:
+      '@modelcontextprotocol/server': 2.4.0
+
+  '@agentclientprotocol/sdk@2.12.0(@modelcontextprotocol/server@2.4.0)(zod@4.6.7)':
+    dependencies:
+      zod: 4.6.7
+    optionalDependencies:
+      '@modelcontextprotocol/server': 2.4.0
 
   '@alloc/quick-lru@5.3.0': {}
 

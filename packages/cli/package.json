@@ -25,6 +25,7 @@
     "acc": "./bin/acc.js"
   },
   "dependencies": {
+    "@acc/acp": "workspace:*",
     "@acc/adapters-agents-md": "workspace:*",
     "@acc/adapters-claude-code": "workspace:*",
     "@acc/adapters-codex": "workspace:*",

@@ -1,0 +1,148 @@
+// A small ACP agent for the tests of @acc/acp. It speaks the same protocol as kiro-cli and cursor-agent, so the host can be
+// tested without either installed. The prompt text is the script: `write <file>`, `read <file>`, `run <command>`,
+// `fswrite <file>`, `sleep`, `crash`.
+import process from 'node:process';
+import { writeFileSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { Readable, Writable } from 'node:stream';
+import * as acp from '@agentclientprotocol/sdk';
+
+let cwd = process.cwd();
+let counter = 0;
+let cancel = null;
+
+const options = [
+  { optionId: 'allow_once', name: 'Yes', kind: 'allow_once' },
+  { optionId: 'allow_always', name: 'Always', kind: 'allow_always' },
+  { optionId: 'reject_once', name: 'No', kind: 'reject_once' },
+];
+
+const stream = acp.ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin));
+const app = acp
+  .agent({ name: 'fake' })
+  .onRequest(acp.methods.agent.initialize, () => ({
+    protocolVersion: 1,
+    agentCapabilities: { loadSession: false, promptCapabilities: {}, mcpCapabilities: {} },
+    authMethods: [],
+    agentInfo: { name: 'fake', version: '1' },
+  }))
+  .onRequest(acp.methods.agent.session.new, ({ params }) => {
+    cwd = params.cwd;
+    if (process.env.FAKE_MCP_DUMP) writeFileSync(process.env.FAKE_MCP_DUMP, JSON.stringify(params));
+    return { sessionId: 'fake-session' };
+  })
+  .onNotification(acp.methods.agent.session.cancel, () => {
+    cancel?.();
+  })
+  .onRequest(acp.methods.agent.session.prompt, async ({ params, client }) => {
+    const text = params.prompt
+      .map((block) => (block.type === 'text' ? block.text : ''))
+      .join(' ')
+      .trim();
+    const [verb, ...rest] = text.split(' ');
+    const arg = rest.join(' ');
+    const update = (u) => client.notify(acp.methods.client.session.update, { sessionId: params.sessionId, update: u });
+    const next = () => `call-${(counter += 1)}`;
+
+    if (verb === 'crash') process.exit(3);
+    if (verb === 'sleep') {
+      await new Promise((resolve) => {
+        cancel = resolve;
+      });
+      return { stopReason: 'cancelled' };
+    }
+    if (verb === 'write' || verb === 'outside') {
+      const file = verb === 'outside' ? arg : path.join(cwd, arg);
+      const id = next();
+      await update({
+        sessionUpdate: 'tool_call',
+        toolCallId: id,
+        title: `Creating ${arg}`,
+        kind: 'edit',
+        status: 'pending',
+        rawInput: { path: file, content: 'hi' },
+        locations: [{ path: file }],
+      });
+      const answer = await client.request(acp.methods.client.session.requestPermission, {
+        sessionId: params.sessionId,
+        toolCall: { toolCallId: id, title: `Creating ${arg}`, rawInput: { path: file, content: 'hi' }, locations: [{ path: file }] },
+        options,
+      });
+      const picked = answer.outcome.outcome === 'selected' ? answer.outcome.optionId : null;
+      if (picked === 'allow_once' || picked === 'allow_always') {
+        writeFileSync(file, 'hi');
+        await update({
+          sessionUpdate: 'tool_call_update',
+          toolCallId: id,
+          status: 'completed',
+          content: [{ type: 'diff', path: file, oldText: null, newText: 'hi' }],
+        });
+        await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Created ' } });
+        await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: arg } });
+      } else {
+        await update({
+          sessionUpdate: 'tool_call_update',
+          toolCallId: id,
+          status: 'failed',
+          content: [{ type: 'content', content: { type: 'text', text: 'User denied tool execution' } }],
+        });
+        await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Not allowed' } });
+      }
+      return { stopReason: 'end_turn' };
+    }
+    if (verb === 'read') {
+      const id = next();
+      await update({
+        sessionUpdate: 'tool_call',
+        toolCallId: id,
+        title: `Reading ${arg}`,
+        kind: 'read',
+        status: 'pending',
+        rawInput: { path: arg },
+        locations: [{ path: path.resolve(cwd, arg) }],
+      });
+      const answer = await client.request(acp.methods.client.session.requestPermission, {
+        sessionId: params.sessionId,
+        toolCall: { toolCallId: id, title: `Reading ${arg}`, rawInput: { path: arg }, locations: [{ path: path.resolve(cwd, arg) }] },
+        options,
+      });
+      const ok = answer.outcome.outcome === 'selected' && answer.outcome.optionId !== 'reject_once';
+      await update({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: id,
+        status: ok ? 'completed' : 'failed',
+        rawOutput: { items: [{ Text: ok ? readFileSync(path.resolve(cwd, arg), 'utf8') : 'denied' }] },
+      });
+      return { stopReason: 'end_turn' };
+    }
+    if (verb === 'run') {
+      const id = next();
+      await update({ sessionUpdate: 'tool_call', toolCallId: id, title: `\`${arg}\``, kind: 'execute', status: 'pending', rawInput: { command: arg } });
+      const answer = await client.request(acp.methods.client.session.requestPermission, {
+        sessionId: params.sessionId,
+        toolCall: { toolCallId: id, title: `\`${arg}\``, kind: 'execute', status: 'pending', rawInput: { command: arg } },
+        options,
+      });
+      const ok = answer.outcome.outcome === 'selected' && answer.outcome.optionId !== 'reject_once';
+      await update({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: id,
+        status: ok ? 'completed' : 'failed',
+        rawOutput: { exitCode: 0, stdout: ok ? 'ran' : '', stderr: '' },
+      });
+      return { stopReason: 'end_turn' };
+    }
+    if (verb === 'fswrite') {
+      try {
+        await client.request(acp.methods.client.fs.writeTextFile, { sessionId: params.sessionId, path: path.resolve(cwd, arg), content: 'via client' });
+        await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'fs ok' } });
+      } catch (error) {
+        await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fs refused: ${error?.message ?? error}` } });
+      }
+      return { stopReason: 'end_turn' };
+    }
+    await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `echo ${text}` } });
+    return { stopReason: 'end_turn' };
+  });
+
+app.connect(stream);
