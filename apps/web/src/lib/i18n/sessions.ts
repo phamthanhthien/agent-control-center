@@ -149,6 +149,8 @@ export const S: Dict = {
   'tl.noprompt': { en: 'No prompt recorded', vi: 'Chưa ghi prompt' },
   'tl.close': { en: 'Close timeline', vi: 'Đóng dòng thời gian' },
   'tl.expand': { en: 'Show details', vi: 'Xem chi tiết' },
+  'tl.diff.open': { en: 'Open the diff', vi: 'Mở diff' },
+  'c.thought.n': { en: '{n} notes', vi: '{n} đoạn' },
   'tl.empty': { en: 'No steps yet.', vi: 'Chưa có bước nào.' },
   'd.failed': { en: 'failed', vi: 'lỗi' },
   'd.running': { en: 'running', vi: 'đang chạy' },

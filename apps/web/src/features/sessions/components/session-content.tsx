@@ -6,6 +6,16 @@ import { Diff, Hunk, parseDiff } from 'react-diff-view';
 import 'react-diff-view/style/index.css';
 import { Button } from '@acc/ui/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from '@acc/ui/components/trace';
 import { cn } from '@acc/ui/lib/utils';
 import { Icon } from '@/components/common/icon';
 import { usePrefs } from '@/lib/prefs';
@@ -161,7 +171,7 @@ function Fold({ title, children, defaultOpen = false }: { title: string; childre
   );
 }
 
-function FileDiff({ file }: { file: ContentFile }) {
+export function FileDiff({ file, tall = false }: { file: ContentFile; tall?: boolean }) {
   const s = useS();
   const hidden = useHidden();
   const parsed = useMemo(() => {
@@ -188,7 +198,7 @@ function FileDiff({ file }: { file: ContentFile }) {
       ) : parsed.length === 0 ? (
         <pre className="mono overflow-auto p-2.5 text-xs">{file.diff ?? ''}</pre>
       ) : (
-        <div className="acc-diff max-h-[28rem] overflow-auto text-xs">
+        <div className={cn('acc-diff overflow-auto text-xs', tall ? 'max-h-none' : 'max-h-[28rem]')}>
           {parsed.map((f, i) => (
             <Diff key={`${f.oldRevision}-${i}`} viewType="unified" diffType={f.type} hunks={f.hunks} gutterType="default">
               {(hunks) => hunks.map((hunk) => <Hunk key={hunk.content} hunk={hunk} />)}
@@ -201,7 +211,7 @@ function FileDiff({ file }: { file: ContentFile }) {
 }
 
 /** Input, output, command and diffs of one tool call. Renders nothing when no content was recorded. */
-export function CallContent({ e, programs = [], className }: { e: TimelineEvent; programs?: string[]; className?: string }) {
+export function CallContent({ e, programs = [], className, tall = false }: { e: TimelineEvent; programs?: string[]; className?: string; tall?: boolean }) {
   const s = useS();
   const c = e.content;
   if (!c && programs.length === 0) return null;
@@ -218,7 +228,7 @@ export function CallContent({ e, programs = [], className }: { e: TimelineEvent;
       {c?.input && c.input !== c.command ? <CodeBlock text={c.input} label={s('c.input')} lang={looksLikeJson(c.input) ? 'json' : null} /> : null}
       {c?.output ? <CodeBlock text={c.output} label={s('c.output')} lang={outputLang} terminal={terminal} /> : null}
       {c?.files.map((f) => (
-        <FileDiff key={f.path + f.op} file={f} />
+        <FileDiff key={f.path + f.op} file={f} tall={tall} />
       ))}
     </div>
   );
@@ -236,11 +246,25 @@ export function TurnTexts({ turn }: { turn: TimelineTurn }) {
         </div>
       ) : null}
       {turn.thoughts.length ? (
-        <Fold title={s('c.thought')}>
-          {turn.thoughts.map((t, i) => (
-            <TextBlock key={i} text={t} />
-          ))}
-        </Fold>
+        // The Reasoning pattern from Trace: one quiet row that expands into the agent's notes.
+        <Trace>
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>
+              <TraceLine className="text-[13px]">
+                <TraceIcon>
+                  <Icon n="sparkles" />
+                </TraceIcon>
+                <TraceTitle>{s('c.thought')}</TraceTitle>
+                {turn.thoughts.length > 1 ? <TraceDescription>{s('c.thought.n', { n: turn.thoughts.length })}</TraceDescription> : null}
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent className="space-y-2">
+              {turn.thoughts.map((t, i) => (
+                <TextBlock key={i} text={t} />
+              ))}
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+        </Trace>
       ) : null}
     </div>
   );

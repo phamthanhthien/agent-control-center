@@ -15,6 +15,7 @@ import {
   type TraceStatus,
 } from '@acc/ui/components/trace';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@acc/ui/components/sheet';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
 import { Icon, type IconName } from '@/components/common/icon';
 import { StatusBadge } from '@/components/common/status-badge';
@@ -187,6 +188,8 @@ const StepRow = memo(function StepRow({ step, turnId }: { step: Step; turnId: st
       ? { ...step.e, content: { input: null, output: null, command: step.command, files: [] } }
       : step.e;
   const expandable = !!detailed.content || step.programs.length > 0;
+  // The Commit pattern from Trace: a file edit opens its diff in a sheet, so a long diff never stretches the turn.
+  const diffSheet = e.kind === 'file' && (detailed.content?.files.length ?? 0) > 0;
   const line = (
     <TraceLine status={traceStatus(step)} className="text-[13px]">
       <TraceIcon title={s(`d.l.${e.kind}`)}>
@@ -195,6 +198,7 @@ const StepRow = memo(function StepRow({ step, turnId }: { step: Step; turnId: st
       <StepLabel step={step} />
     </TraceLine>
   );
+  if (diffSheet) return <FileStepRow step={step} line={line} detailed={detailed} />;
   if (!expandable)
     return (
       <div className="flex min-h-7 items-center rounded-md px-2 py-1">
@@ -214,6 +218,48 @@ const StepRow = memo(function StepRow({ step, turnId }: { step: Step; turnId: st
     </TraceCollapsible>
   );
 });
+
+/** A file edit row: the line opens a right-side sheet with the diff. The Sheet stays mounted so it slides in and out. */
+function FileStepRow({ step, line, detailed }: { step: Step; line: React.ReactNode; detailed: Step['e'] }) {
+  const s = useS();
+  const [open, setOpen] = useState(false);
+  const e = step.e;
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <div className="flex min-h-7 items-center rounded-md px-2 py-1 hover:bg-muted/40">
+        <SheetTrigger
+          title={s('tl.diff.open')}
+          className="group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {line}
+          <TraceIcon>
+            <Icon n="ext" className="size-3.5" />
+          </TraceIcon>
+        </SheetTrigger>
+        <StepMeta step={step} />
+      </div>
+      <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[min(80vw,960px)] data-[side=right]:sm:max-w-none">
+        <SheetHeader className="border-b pr-12">
+          <SheetTitle className="mono truncate text-[14px]">{e.path}</SheetTitle>
+          <SheetDescription className="flex items-center gap-2 text-xs">
+            {e.op ? <span>{s(`d.op.${e.op}`)}</span> : null}
+            {e.added !== null || e.removed !== null ? (
+              <span className="mono">
+                <span className="text-diff-add">+{e.added ?? 0}</span> <span className="text-diff-del">−{e.removed ?? 0}</span>
+              </span>
+            ) : null}
+            <span className="mono">
+              <Clock iso={e.at} seconds />
+            </span>
+          </SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 scrollbar-thin overflow-y-auto p-4">
+          <CallContent e={detailed} programs={step.command ? [] : step.programs} tall />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
 
 /** One line of the prompt, for the turn header. Hidden while names are redacted. */
 function promptPreview(text: string | null): string {
