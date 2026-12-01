@@ -112,7 +112,13 @@ export class UpdateMapper {
     const kind = call?.kind && call.kind !== 'other' ? call.kind : (fallback?.kind ?? call?.kind ?? 'other');
     const rawInput = fallback?.rawInput ?? call?.rawInput;
     const locations = [...(call?.locations ?? []), ...(fallback?.locations ?? [])];
-    return { kind, title: fallback?.title ?? call?.title ?? null, paths: pathsOf(locations, rawInput), command: commandOf(rawInput) };
+    // Kiro's file tools also carry a `command` field (`create`); only an execute call runs a command line.
+    return {
+      kind,
+      title: fallback?.title ?? call?.title ?? null,
+      paths: pathsOf(locations, rawInput),
+      command: kind === 'execute' ? commandOf(rawInput) : null,
+    };
   }
 
   /** Write the buffered message and thought text. */

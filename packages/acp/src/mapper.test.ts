@@ -158,6 +158,12 @@ describe('UpdateMapper.info', () => {
     expect(info).toMatchObject({ kind: 'edit', title: 'Creating a.txt', paths: ['a.txt'] });
   });
 
+  it('does not read the command field of a file tool as a command line', () => {
+    const { mapper } = setup();
+    mapper.update({ sessionUpdate: 'tool_call', toolCallId: 'k8', title: 'Creating a.txt', kind: 'edit', rawInput: { command: 'create', path: 'a.txt' } });
+    expect(mapper.info('k8').command).toBeNull();
+  });
+
   it('falls back to the request when the call was never seen', () => {
     const { mapper } = setup();
     expect(mapper.info('zz', { kind: 'execute', rawInput: { command: 'ls' } })).toMatchObject({ kind: 'execute', command: 'ls' });
