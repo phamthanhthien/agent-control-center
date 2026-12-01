@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { ThemedToken } from 'shiki/core';
 import { Diff, Hunk, parseDiff } from 'react-diff-view';
 import 'react-diff-view/style/index.css';
 import { Button } from '@acc/ui/components/button';
@@ -11,6 +12,8 @@ import { usePrefs } from '@/lib/prefs';
 import { renderMarkdown } from '@/lib/markdown';
 import type { ContentFile, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
 import { useS } from '@/components/common/sessions-common';
+import { langForPath, looksLikeJson, tokenize, type CodeLang } from '@/features/sessions/lib/highlight';
+import { hasAnsi, parseAnsi, stripAnsi } from '@/features/sessions/lib/ansi';
 
 /* PRIVACY: everything rendered here was recorded on this machine, redacted before it was written, and is never sent anywhere. */
 
@@ -55,13 +58,15 @@ export function TextBlock({ text, label, markdown = false }: { text: string; lab
  * Code, a command or tool output in the design-system mono style: long lines wrap, tall text scrolls inside its own box
  * (so it never stretches the timeline) and a button copies the whole text. Hidden while names are redacted.
  */
-export function CodeBlock({ text, label }: { text: string; label: string }) {
+export function CodeBlock({ text, label, lang = null, terminal = false }: { text: string; label: string; lang?: CodeLang | null; terminal?: boolean }) {
   const s = useS();
   const hidden = useHidden();
   const [copied, setCopied] = useState(false);
+  const ansi = terminal && hasAnsi(text);
+  const tokens = useTokens(hidden || ansi ? '' : text, lang);
   if (hidden) return <p className="text-xs text-muted-foreground italic">{s('c.hidden')}</p>;
   const copy = () => {
-    void navigator.clipboard?.writeText(text).then(() => {
+    void navigator.clipboard?.writeText(ansi ? stripAnsi(text) : text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
@@ -70,14 +75,75 @@ export function CodeBlock({ text, label }: { text: string; label: string }) {
     // Recessed well on the page background: in dark mode --border equals --muted, so a muted fill hid the edges.
     <div className="overflow-hidden rounded-md border border-foreground/15 bg-background">
       <div className="flex items-center justify-between gap-2 border-b border-foreground/10 bg-muted/60 px-2.5 py-1 text-xs">
-        <span className="font-medium text-foreground/85">{label}</span>
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground/85">
+          {terminal ? <Icon n="term" className="size-3.5 text-muted-foreground" /> : null}
+          {label}
+        </span>
         <Button type="button" variant="ghost" size="xs" onClick={copy} aria-label={`${s('tl.copy')}: ${label}`}>
           <Icon n={copied ? 'check' : 'copy'} />
           {copied ? s('tl.copied') : s('tl.copy')}
         </Button>
       </div>
-      <pre className="mono max-h-64 scrollbar-thin overflow-auto p-2.5 text-xs leading-relaxed break-words whitespace-pre-wrap text-foreground">{text}</pre>
+      <pre
+        data-lang={tokens ? lang : undefined}
+        className="mono max-h-64 scrollbar-thin overflow-auto p-2.5 text-xs leading-relaxed break-words whitespace-pre-wrap text-foreground"
+      >
+        {ansi ? <AnsiText text={text} /> : tokens ? <Tokens lines={tokens} /> : text}
+      </pre>
     </div>
+  );
+}
+
+/** Tokens for `text` once Shiki has loaded; null until then, when there is no language, or when the text is too big. */
+function useTokens(text: string, lang: CodeLang | null): ThemedToken[][] | null {
+  const [result, setResult] = useState<{ key: string; lines: ThemedToken[][] | null } | null>(null);
+  const key = lang && text ? `${lang}\u0000${text}` : '';
+  useEffect(() => {
+    if (!key || !lang) return;
+    let live = true;
+    tokenize(text, lang)
+      .then((lines) => live && setResult({ key, lines }))
+      .catch(() => live && setResult({ key, lines: null }));
+    return () => {
+      live = false;
+    };
+  }, [key, lang, text]);
+  return result && result.key === key ? result.lines : null;
+}
+
+/** Shiki tokens with both theme colors as CSS variables; globals.css picks one per theme (.acc-shiki). */
+function Tokens({ lines }: { lines: ThemedToken[][] }) {
+  return (
+    <code className="acc-shiki">
+      {lines.map((line, i) => (
+        <span key={i}>
+          {line.map((t, j) => (
+            <span key={j} style={t.htmlStyle as React.CSSProperties | undefined}>
+              {t.content}
+            </span>
+          ))}
+          {i < lines.length - 1 ? '\n' : null}
+        </span>
+      ))}
+    </code>
+  );
+}
+
+/** Terminal output with its ANSI colors. */
+function AnsiText({ text }: { text: string }) {
+  const spans = useMemo(() => parseAnsi(text), [text]);
+  return (
+    <code>
+      {spans.map((sp, i) =>
+        sp.className ? (
+          <span key={i} className={sp.className}>
+            {sp.text}
+          </span>
+        ) : (
+          sp.text
+        )
+      )}
+    </code>
   );
 }
 
@@ -135,20 +201,22 @@ function FileDiff({ file }: { file: ContentFile }) {
 }
 
 /** Input, output, command and diffs of one tool call. Renders nothing when no content was recorded. */
-export function CallContent({ e, programs = [] }: { e: TimelineEvent; programs?: string[] }) {
+export function CallContent({ e, programs = [], className }: { e: TimelineEvent; programs?: string[]; className?: string }) {
   const s = useS();
   const c = e.content;
   if (!c && programs.length === 0) return null;
+  // A shell step (or any step with a command) prints terminal output; a read of a known file type gets its grammar.
+  const terminal = e.kind === 'shell' || !!c?.command;
+  const outputLang = c?.output && !terminal ? (looksLikeJson(c.output) ? 'json' : langForPath(e.path)) : null;
   return (
-    // pl-8 lines the panel up with the kind icon (past the chevron), so it reads as that row's detail.
-    <div className="space-y-2 pt-1 pr-3 pb-3 pl-8">
+    <div className={cn('space-y-2', className)}>
       {c?.command ? (
-        <CodeBlock text={c.command} label={s('c.command')} />
+        <CodeBlock text={c.command} label={s('c.command')} lang="shellscript" />
       ) : programs.length > 0 ? (
-        <CodeBlock text={programs.join('\n')} label={s('tl.programs')} />
+        <CodeBlock text={programs.join('\n')} label={s('tl.programs')} lang="shellscript" />
       ) : null}
-      {c?.input && c.input !== c.command ? <CodeBlock text={c.input} label={s('c.input')} /> : null}
-      {c?.output ? <CodeBlock text={c.output} label={s('c.output')} /> : null}
+      {c?.input && c.input !== c.command ? <CodeBlock text={c.input} label={s('c.input')} lang={looksLikeJson(c.input) ? 'json' : null} /> : null}
+      {c?.output ? <CodeBlock text={c.output} label={s('c.output')} lang={outputLang} terminal={terminal} /> : null}
       {c?.files.map((f) => (
         <FileDiff key={f.path + f.op} file={f} />
       ))}

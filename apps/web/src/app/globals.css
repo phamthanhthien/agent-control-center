@@ -664,6 +664,13 @@ html,
   }
 }
 
+/* Shiki tokens in timeline code blocks carry both theme colors; pick the one for the current theme. */
+.acc-shiki span {
+  color: var(--shiki-light);
+}
+.dark .acc-shiki span {
+  color: var(--shiki-dark);
+}
 /* react-diff-view mapped to ACC tokens (session content diffs). */
 .acc-diff {
   --diff-background-color: transparent;
