@@ -118,7 +118,7 @@ Nguồn: https://cursor.com/docs/agent/hooks (trang không ghi ngày; đọc 25/
 - **Exit code:** 0 = dùng JSON output; 2 = chặn; mã khác = fail-open. **Với permission hooks** (`beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, `beforeTabFileRead`, `subagentStart`, `preToolUse`) JSON sai **sẽ chặn** hành động → ACC không đăng ký các hook này.
 - **Windows:** desktop chạy lệnh hook qua **PowerShell**, JSON đi vào stdin.
 - **Env:** `CURSOR_PROJECT_DIR`, `CURSOR_VERSION`, `CURSOR_TRANSCRIPT_PATH`, `CLAUDE_PROJECT_DIR`… `env` trả từ `sessionStart` được truyền cho các hook sau trong phiên.
-- **Cursor CLI:** có chạy hooks (changelog tháng 1/2026; v2026.10.17 cho post-tool hooks chạy cả với subagent). Nhân viên Cursor trả lời trên forum ngày 11/11/2026: chế độ headless `agent -p` **chưa chạy** `stop`, `beforeSubmitPrompt`, `afterAgentResponse`; có báo lỗi CLI 2026.11.05 trên macOS không đọc `~/.cursor/hooks.json` (đang điều tra, project hook vẫn chạy).
+- **Cursor CLI:** có chạy hooks (changelog tháng 1/2026; v2026.10.17 cho post-tool hooks chạy cả với subagent). Nhân viên Cursor trả lời trên forum ngày 11/11/2026: chế độ headless `agent -p` **chưa chạy** `stop`, `beforeSubmitPrompt`, `afterAgentResponse`; có báo lỗi CLI 2026.11.05 trên macOS không đọc `~/.cursor/hooks.json` (đang điều tra, project hook vẫn chạy). Kiểm tra ngày 01/12/2026 trên `cursor-agent` 2026.12.01 (macOS): file cấp user đã được đọc, `sessionStart` và `afterAgentThought` chạy trong một thư mục không có `.cursor/`.
 - **Chạy cả hook của Claude Code (quan trọng):** khi bật "Include Third-Party Plugins, Skills, and Other Configs" (**mặc định bật**), Cursor chạy hook trong `.claude/settings.local.json`, `.claude/settings.json`, `~/.claude/settings.json` và map `SessionStart→sessionStart`, `PostToolUse→postToolUse`, `Stop→stop`… → repo bật cả adapter `cursor` lẫn `claude-code` sẽ **bắn event hai lần** trong Cursor (§9.5).
 - **Token/cost:** không có trong payload. Chỉ có `preCompact.context_tokens/context_window_size` và `model`.
 
@@ -638,7 +638,7 @@ Format như Claude nhưng `command` là chuỗi (`args` với Codex **[chưa ki�
 | `acc db backup [--with-content]` | Sao lưu DB; chỉ chép `content/` khi có cờ |
 | `acc telemetry on\|off` | Bật/tắt nhanh (tạo/xoá `~/.acc/telemetry.on`); hook vẫn cài nhưng không ghi gì |
 
-`acc doctor` thêm: Node có `node:sqlite`; shim đúng phiên bản; hook trùng Cursor ↔ Claude; cảnh báo khi Cursor chỉ cài ở user scope (lỗi Cursor CLI 2026.11.05).
+`acc doctor` thêm: Node có `node:sqlite`; shim đúng phiên bản; hook trùng Cursor ↔ Claude; cảnh báo khi Cursor chỉ cài ở user scope (phiên vẫn được ghi, nhưng hook re-sync chỉ nằm trong file của repo).
 
 ---
 

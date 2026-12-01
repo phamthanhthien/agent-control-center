@@ -722,12 +722,14 @@ function doctorHooks(): string[] {
     if (userCursor && !projectCursor) {
       userOnly += 1;
       lines.push(
-        `warn ${workspace.id}: Cursor hooks are only in ~/.cursor/hooks.json; Cursor CLI 2026.11.05 does not read user-level hooks (acc hooks install ${workspace.id} --target cursor)`
+        `warn ${workspace.id}: Cursor hooks are only in ~/.cursor/hooks.json; sessions are recorded, but the re-sync hook needs the project file (acc hooks install ${workspace.id} --target cursor)`
       );
     }
   }
   if (workspaces.length === 0 && userCursor)
-    lines.push('warn Cursor hooks are only in ~/.cursor/hooks.json; Cursor CLI 2026.11.05 does not read user-level hooks');
+    lines.push(
+      'warn Cursor hooks are only in ~/.cursor/hooks.json; sessions are recorded, but no repo has the re-sync hook (acc hooks install --all --target cursor)'
+    );
   if (duplicates === 0) lines.push('ok no duplicate Cursor and Claude Code hooks');
   if (userOnly === 0 && !(workspaces.length === 0 && userCursor)) lines.push('ok Cursor hooks are not user-scope only');
   return lines;

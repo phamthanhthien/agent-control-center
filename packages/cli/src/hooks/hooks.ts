@@ -234,9 +234,13 @@ export function planInstall(options: InstallOptions): PlanItem[] {
   }
   return [...items.values()];
 }
-/** The same ACC hook in a user-level and a repo-level file fires twice per event. The hook records it once. */
+/**
+ * The same ACC hook in a user-level and a repo-level file fires twice per event. The hook records it once, so this is
+ * safe; the user-level file is what covers repos without their own hook file (Kiro IDE, Cursor IDE and cursor-agent
+ * 2026.12.01 all read it).
+ */
 export function duplicateNote(files: string[]): string {
-  return `ACC hooks are installed twice (${files.join(' and ')}), so every event runs two hooks. ACC records it once, but remove the ACC entries from one file, usually the user-level one`;
+  return `ACC hooks are installed twice (${files.join(' and ')}), so every event runs two hooks. ACC records it once, so nothing is lost or counted twice. Keep the user-level file if you want repos without their own hook file recorded too`;
 }
 
 function addToExclude(repo: string, relPath: string): void {
@@ -478,7 +482,9 @@ export async function hooksStatus(options: {
         if (target === 'codex') actions.push(`Codex: open /hooks and trust ${expected} ACC hooks`);
         if (target === 'cursor' && !lastSeen) actions.push('Open a chat in Cursor in this repo; Cursor only runs project hooks after you trust the workspace');
         if (target === 'cursor' && best.scope === 'user')
-          actions.push('Cursor CLI 2026.11.05 does not read user-level hooks.json: use the project file or update Cursor');
+          actions.push(
+            `Cursor records this repo through ~/.cursor/hooks.json, but the re-sync hook only goes in the project file: acc hooks install ${workspace.id} --target cursor`
+          );
         if (surface === 'ide' && !lastSeen) actions.push('Open a new chat in Kiro IDE in this repo. The IDE runs no hooks until the workspace is trusted');
         if (surface === 'cli' && !lastSeen) actions.push(`Start kiro-cli in this repo with --agent ${cliAgent ?? '<name>'}; only that agent runs the hooks`);
         if (target === 'claude-code' && !lastSeen) actions.push('Start a Claude Code session in this repo');

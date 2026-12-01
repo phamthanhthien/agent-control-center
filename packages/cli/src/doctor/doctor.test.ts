@@ -98,7 +98,7 @@ describe('acc doctor hook checks', () => {
     const env = setup();
     put(env.home, '.cursor/hooks.json', cursorFile());
     const lines = doctor(process.cwd());
-    expect(lines.some((line) => line.startsWith('warn ws: Cursor hooks are only in ~/.cursor/hooks.json') && line.includes('2026.11.05'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('warn ws: Cursor hooks are only in ~/.cursor/hooks.json') && line.includes('re-sync hook'))).toBe(true);
   });
 
   it('is quiet about user scope when the project file exists too', () => {
