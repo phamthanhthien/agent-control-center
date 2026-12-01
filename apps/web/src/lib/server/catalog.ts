@@ -1,3 +1,4 @@
+import 'server-only';
 import { loadConfig, loadRegistry, ruleAppliesTo, type CanonicalRule, type CanonicalSkill } from '@acc/core';
 import { resolveAccRoot, listTargets, type TargetState } from '@acc/cli';
 import path from 'node:path';

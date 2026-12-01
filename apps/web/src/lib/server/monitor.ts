@@ -1,3 +1,4 @@
+import 'server-only';
 import { existsSync, readFileSync } from 'node:fs';
 import { arch, homedir, release, type } from 'node:os';
 import path from 'node:path';

@@ -1,3 +1,4 @@
+import 'server-only';
 import { readCatalog } from '@/lib/server/catalog';
 import { loadHooks, loadMcpServers } from '@acc/core';
 

@@ -1,3 +1,4 @@
+import 'server-only';
 import { loadSwitchCatalog, readAllSwitches, readSpeckitState, switchHistory, artifactRows, type ArtifactRow, type SwitchCatalog } from '@acc/cli';
 import { speckitDelivery, type SpeckitDelivery } from '@acc/core';
 import { readCatalog } from './catalog';

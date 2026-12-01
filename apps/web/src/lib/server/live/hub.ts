@@ -1,3 +1,4 @@
+import 'server-only';
 import { createLiveHub, type LiveHub, type LiveSource } from './stream';
 import { ingestForLive, readListWatermark, readSessionMark, readStreamRows } from '@/lib/server/sessions';
 

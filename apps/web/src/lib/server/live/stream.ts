@@ -1,3 +1,4 @@
+import 'server-only';
 import type { SessionLive, StreamRow } from '@/lib/server/sessions';
 
 /* Server-Sent Events for the live sessions pages. One shared hub watches the database for as long as at least one client is
