@@ -123,7 +123,7 @@ export function routeMeta(pathname: string): RouteMeta {
     return { parent: 'settings', trail: [['nav_settings', '/settings/health']], title: item?.key ?? 'set_health', titleIsKey: true };
   }
   if (first === 'search') return { parent: '', trail: [], title: 'page_search', titleIsKey: true };
-  if (first === 'console') return { parent: '', trail: [], title: 'page_console', titleIsKey: true };
+  if (first === 'console') return { parent: 'agents', trail: [], title: 'page_console', titleIsKey: true };
   if (first === 'states') return { parent: '', trail: [], title: 'page_states', titleIsKey: true };
   return { parent: '', trail: [], title: first, titleIsKey: false };
 }

@@ -14,6 +14,7 @@ import { useT } from '@/lib/i18n/use-i18n';
 import { NAV, routeMeta } from './nav';
 import { R, RedactNamesProvider } from '@/components/common/redact';
 import { StagingProvider } from '@/components/common/staging';
+import { ApprovalBadge } from './agent-approvals';
 
 export type ShellMachine = { id: string; platform: string; current: boolean };
 
@@ -39,6 +40,7 @@ export function Shell({
   rulesVersion,
   workspaceIds = [],
   machineNames,
+  acp = false,
 }: {
   children: React.ReactNode;
   palette: React.ReactNode;
@@ -47,6 +49,8 @@ export function Shell({
   rulesVersion: string | null;
   workspaceIds?: string[];
   machineNames?: string[];
+  /** `experimental.acp` is on: the sidebar shows the Agents item and its approval badge. */
+  acp?: boolean;
 }) {
   const t = useT();
   const machineIds = useMemo(() => machineNames ?? machines.map((m) => m.id), [machineNames, machines]);
@@ -63,7 +67,7 @@ export function Shell({
           </a>
           <div className="flex h-screen overflow-hidden">
             <aside id="nav" className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar" aria-label={t('nav_primary')}>
-              <Sidebar driftCount={driftCount} />
+              <Sidebar driftCount={driftCount} acp={acp} />
             </aside>
             <div className="flex min-w-0 flex-1 flex-col">
               <header id="top" className="flex h-13 shrink-0 items-center gap-4 border-b px-6">
@@ -115,19 +119,19 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Sidebar({ driftCount }: { driftCount: number }) {
+function Sidebar({ driftCount, acp }: { driftCount: number; acp: boolean }) {
   return (
-    <Suspense fallback={<SidebarBody driftCount={driftCount} parent="" />}>
-      <SidebarRoute driftCount={driftCount} />
+    <Suspense fallback={<SidebarBody driftCount={driftCount} parent="" acp={acp} />}>
+      <SidebarRoute driftCount={driftCount} acp={acp} />
     </Suspense>
   );
 }
 
-function SidebarRoute({ driftCount }: { driftCount: number }) {
-  return <SidebarBody driftCount={driftCount} parent={routeMeta(usePathname()).parent} />;
+function SidebarRoute({ driftCount, acp }: { driftCount: number; acp: boolean }) {
+  return <SidebarBody driftCount={driftCount} parent={routeMeta(usePathname()).parent} acp={acp} />;
 }
 
-function SidebarBody({ driftCount, parent }: { driftCount: number; parent: string }) {
+function SidebarBody({ driftCount, parent, acp }: { driftCount: number; parent: string; acp: boolean }) {
   const t = useT();
   return (
     <>
@@ -147,6 +151,13 @@ function SidebarBody({ driftCount, parent }: { driftCount: number; parent: strin
             ) : null}
           </Link>
         ))}
+        {acp ? (
+          <Link className="navi h-9" href="/console" aria-current={parent === 'agents' ? 'page' : undefined}>
+            <Icon n="bot" />
+            <span className="flex-1">{t('nav_agents')}</span>
+            <ApprovalBadge />
+          </Link>
+        ) : null}
         {process.env.NODE_ENV === 'development' ? (
           <Link className="navi h-9 opacity-70" href="/states">
             <Icon n="info" />

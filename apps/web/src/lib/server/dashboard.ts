@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { eq } from 'drizzle-orm';
-import { resolveAccRoot } from '@acc/cli';
+import { acpEnabled, resolveAccRoot } from '@acc/cli';
 import { loadRegistry } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 import { recentSessionEntries } from './sessions';
@@ -285,6 +285,7 @@ export async function readShellData(): Promise<{
   rulesVersion: string | null;
   workspaceIds: string[];
   machineNames: string[];
+  acp: boolean;
 }> {
   const data = await readDashboard();
   const local = readLocalMachine();
@@ -305,5 +306,6 @@ export async function readShellData(): Promise<{
     rulesVersion,
     workspaceIds: data.repos.map((repo) => repo.id),
     machineNames: [...ids, ...(local && local.hostname !== local.machineId ? [local.hostname, local.hostname.replace(/\.local$/, '')] : [])],
+    acp: acpEnabled(),
   };
 }

@@ -1,18 +1,34 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/common/page-fallback';
+import { AgentsView } from '@/features/console/components/agents-view';
 import { ConsoleView } from '@/features/console/components/console-view';
+import { readAgentsPage } from '@/features/console/server/agents';
+import { SessionDetailView } from '@/features/sessions/components/session-detail';
 import { readConsoleData } from '@/lib/server/integrations';
+import { readSessionDetail } from '@/lib/server/sessions';
 
-export default function AgentConsolePage() {
+export default function AgentConsolePage({ searchParams }: { searchParams: Promise<{ session?: string }> }) {
   return (
     <Suspense fallback={<DetailFallback />}>
-      <ConsoleContent />
+      <ConsoleContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function ConsoleContent() {
+/**
+ * With `experimental.acp` off this is the old layout mockup. With it on, it is the Agents page: the chat and approval cards
+ * of `AgentsView`, and the Sessions timeline of the selected session (live, from its own stream) as the step list.
+ */
+async function ConsoleContent({ searchParams }: { searchParams: Promise<{ session?: string }> }) {
   await connection();
-  return <ConsoleView data={await readConsoleData()} />;
+  const { session } = await searchParams;
+  const data = await readAgentsPage(session);
+  if (!data.enabled) return <ConsoleView data={await readConsoleData()} />;
+  const detail = session && data.state ? await readSessionDetail(session) : null;
+  return (
+    <AgentsView data={data} selected={session ?? null}>
+      {detail ? <SessionDetailView data={detail} /> : null}
+    </AgentsView>
+  );
 }

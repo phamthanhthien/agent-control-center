@@ -11,7 +11,7 @@ import { useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/common/redact';
 import { L } from '@/lib/i18n/use-i18n';
 import { StatusSwitch } from '@/components/common/status-switch';
-import { setContentRecording, setHandoffSwitch } from '@/lib/server/actions';
+import { setContentRecording, setExperimentalAcp, setHandoffSwitch } from '@/lib/server/actions';
 import { S } from '@/lib/i18n/sessions';
 import { useState, useTransition } from 'react';
 import { usePrefs } from '@/lib/prefs';
@@ -47,6 +47,50 @@ function ContentRow({ row }: { row: SettingsData['content'][number] }) {
         }}
       />
     </li>
+  );
+}
+
+/** `experimental.acp`: the Agents page, the approval badge and `acc run`. Off by default. */
+function AcpSwitch({ initial }: { initial: boolean }) {
+  const [on, setOn] = useState(initial);
+  const [message, setMessage] = useState('');
+  const [pending, start] = useTransition();
+  return (
+    <section className="card" aria-labelledby="h-acp">
+      <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+        <div className="max-w-xl min-w-0">
+          <h2 id="h-acp" className="flex items-center gap-2 text-[13px] font-medium">
+            Run agents from the dashboard
+            <Tag>experimental</Tag>
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Adds an Agents page where you chat with Kiro or Cursor over the Agent Client Protocol, watch the steps live and approve risky actions, and the{' '}
+            <span className="mono">acc run</span> command. Off by default; sessions are recorded in Sessions.
+          </p>
+          {message ? (
+            <p className="mt-1 text-xs text-destructive" role="alert">
+              {message}
+            </p>
+          ) : null}
+        </div>
+        <StatusSwitch
+          checked={on}
+          aria-label="Run agents from the dashboard"
+          disabled={pending}
+          onCheckedChange={(next) => {
+            setOn(next);
+            setMessage('');
+            start(async () => {
+              const result = await setExperimentalAcp(next);
+              if (!result.ok) {
+                setOn(!next);
+                setMessage(result.message);
+              }
+            });
+          }}
+        />
+      </div>
+    </section>
   );
 }
 
@@ -325,6 +369,9 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
           </div>
         </section>
       ) : null}
+
+      {/* Experimental (Display) */}
+      {part === 'display' ? <AcpSwitch initial={data.experimentalAcp} /> : null}
 
       {/* Telemetry (Privacy) */}
       {part === 'privacy' ? (

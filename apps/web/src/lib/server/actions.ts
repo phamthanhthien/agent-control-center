@@ -13,6 +13,7 @@ import {
   assertWorkspaceId,
   initAcc,
   restoreRepo,
+  setAcpEnabled,
   setTargetEnabled,
   setWorkspaceContent,
   speckitInstall,
@@ -174,6 +175,19 @@ export async function setContentRecording(workspaceId: string, on: boolean): Pro
     return { ok: true, message: `Session content is ${on ? 'on' : 'off'} for ${workspaceId}.` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the content switch' };
+  }
+}
+
+/** Turns `experimental.acp` on or off. Off hides the Agents page and the approval badge; running sessions are not stopped. */
+export async function setExperimentalAcp(on: boolean): Promise<ActionResult> {
+  try {
+    await assertLocalRequest();
+    setAcpEnabled(on === true);
+    // The sidebar belongs to the layout, so it is refreshed too.
+    revalidatePath('/', 'layout');
+    return { ok: true, message: `Agent sessions over ACP are ${on ? 'on' : 'off'}.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not change the setting' };
   }
 }
 

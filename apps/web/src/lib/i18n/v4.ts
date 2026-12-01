@@ -6,6 +6,7 @@ export const V = {
   nav_overview: { en: 'Overview', vi: 'Tổng quan' },
   nav_sessions: { en: 'Sessions', vi: 'Phiên làm việc' },
   nav_workspaces: { en: 'Workspaces', vi: 'Workspace' },
+  nav_agents: { en: 'Agents', vi: 'Agent' },
   nav_memory: { en: 'Memory', vi: 'Trí nhớ' },
   nav_library: { en: 'Library', vi: 'Thư viện' },
   nav_settings: { en: 'Settings', vi: 'Cài đặt' },

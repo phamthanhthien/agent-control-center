@@ -4,7 +4,7 @@ import { existsSync, openSync, readSync, closeSync, readFileSync, readdirSync, s
 import { arch, homedir } from 'node:os';
 import path from 'node:path';
 import { headers } from 'next/headers';
-import { contentStatus } from '@acc/cli';
+import { acpEnabled, contentStatus } from '@acc/cli';
 import { loadProfiles } from '@acc/core';
 import { readCatalog } from './catalog';
 import { readHandoffSwitches, type HandoffSwitches } from './handoff';
@@ -115,6 +115,8 @@ export interface SettingsData {
   contentDir: string;
   /** Handoff switches (docs/spec-handoff.md §8): global and per repo. */
   handoff: HandoffSwitches;
+  /** `experimental.acp` of machine.yaml: run Kiro or Cursor from the dashboard over ACP. */
+  experimentalAcp: boolean;
 }
 
 function osLabel(p: string) {
@@ -204,6 +206,7 @@ export async function readSettingsData(): Promise<SettingsData> {
     })(),
     contentDir: tildify(path.join(accHome(), 'content')),
     handoff: readHandoffSwitches(),
+    experimentalAcp: acpEnabled(),
   };
 }
 
