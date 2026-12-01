@@ -374,6 +374,19 @@ async function staleSpeckitFiles(workspaceId: string, keep: Set<string>, repo: s
   }
 }
 
+/** Delivery stored for a registered workspace, or undefined when the repo is not registered yet. */
+function storedDelivery(workspaceId: string): 'local' | 'commit' | undefined {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return undefined;
+  const db = openDatabase(file);
+  try {
+    const row = db.$sqlite.prepare('SELECT delivery FROM workspaces WHERE id = ?').get(workspaceId) as { delivery?: string } | undefined;
+    return row?.delivery === 'commit' || row?.delivery === 'local' ? row.delivery : undefined;
+  } finally {
+    db.$sqlite.close();
+  }
+}
+
 export async function syncRepo(repoInput: string, options: { dryRun?: boolean; accRoot?: string; delivery?: 'local' | 'commit' } = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
   const accRoot = options.accRoot ?? resolveAccRoot(repo);
@@ -387,7 +400,8 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const allSkills = skillsForMode(registry.skills, mode);
   const selected = allRules.filter((rule) => ruleSwitchedOn(rule, workspaceId, switches));
   const skills = allSkills.filter((skill) => skillSwitchedOn(skill, workspaceId, switches));
-  const delivery = options.delivery ?? config.defaults.delivery;
+  // An explicit option wins, then what the dashboard or an earlier sync stored for this repo, then the config default.
+  const delivery = options.delivery ?? storedDelivery(workspaceId) ?? config.defaults.delivery;
   const servers = mcpServersFor(mcpServersForDelivery(loadMcpServers(accRoot), delivery), workspaceId);
   const hooks = loadHooks(accRoot);
   const enabled = config.targets.filter((target) => target.enabled);
