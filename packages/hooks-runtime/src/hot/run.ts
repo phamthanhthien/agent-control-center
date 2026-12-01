@@ -3,6 +3,7 @@ import { normalizeClaude, normalizeCodex } from './claude.js';
 import { normalizeCursor } from './cursor.js';
 import { normalizeKiro } from './kiro.js';
 import { buildContent, linkContent, rootOf } from './content.js';
+import { callKey, claimCall } from './dedupe.js';
 import { accHomeDir, appendContent, appendEvents, contentEnabledFor, contentSpoolFile, probeActive, readTelemetryFlag, spoolFile } from './spool.js';
 import { probeKeysOf, rec } from './util.js';
 
@@ -85,6 +86,8 @@ export async function runHook(argv: string[], env: Record<string, string | undef
     const normalize = NORMALIZERS[target];
     if (!normalize) return [];
     const raw = await readStdin(stream);
+    // The same ACC hook registered at user and repo level fires twice; record the event once.
+    if (!claimCall(home, callKey(target, native, raw))) return [];
     const payload: unknown = raw.trim() ? JSON.parse(raw) : {};
     const hookEnv = { ...env, ACC_SHELL_MODE: flag.shell, ACC_CWD: process.cwd() };
     const events = normalize(native, payload, hookEnv);

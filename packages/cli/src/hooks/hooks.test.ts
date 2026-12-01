@@ -131,6 +131,20 @@ describe('acc hooks install', () => {
     expect(read(file)).toBe(D2C_CURSOR_HOOKS);
   });
 
+  it('warns when the same ACC hooks sit at user and repo level for Kiro', async () => {
+    const env = setup();
+    installHooks({ workspaces: [env.workspace], home: env.home, node: 'node', targets: ['kiro'], scope: 'user' });
+    const userFile = path.join(env.home, '.kiro', 'hooks', 'acc-telemetry.json');
+    expect(existsSync(userFile)).toBe(true);
+    const plan = planInstall({ workspaces: [env.workspace], home: env.home, node: 'node', targets: ['kiro'] });
+    const repoItem = plan.find((item) => item.scope === 'workspace' && item.relPath === '.kiro/hooks/acc-telemetry.json')!;
+    expect(repoItem.reason).toContain('installed twice');
+    expect(repoItem.reason).toContain(userFile);
+    installHooks({ workspaces: [env.workspace], home: env.home, node: 'node', targets: ['kiro'] });
+    const status = await hooksStatus({ workspaces: [env.workspace], home: env.home });
+    const ide = status.rows.find((row) => row.target === 'kiro' && row.surface === 'ide')!;
+    expect(ide.actions.join(' ')).toContain('installed twice');
+  });
   it('keeps other user-level hooks when two workspaces share one user file, until the last one is uninstalled', () => {
     const env = setup();
     const second = path.join(path.dirname(env.repo), 'repo2');

@@ -10,6 +10,7 @@ import { SENTINEL, claudeFixtures, codexFixtures, cursorFixtures, kiroCliFixture
 import { normalizeClaude, normalizeCodex } from './claude.js';
 import { cursorSurface, normalizeCursor } from './cursor.js';
 import { normalizeKiro } from './kiro.js';
+import { DEDUPE_WINDOW_MS, callKey, claimCall } from './dedupe.js';
 import { runHook, stdoutFor } from './run.js';
 import { exitCodeOf, parseShell, relPath } from './util.js';
 
@@ -259,8 +260,31 @@ describe('hook run (in process)', () => {
     expect(line.probeKeys).toContain('prompt');
     expect(spoolText(home)).not.toContain(SENTINEL);
     writeFileSync(path.join(home, 'probe.on'), String(Date.now() - 25 * 3600 * 1000));
-    const events = await runHook(['kiro', 'PostFileSave'], { ACC_HOME: home }, Readable.from([JSON.stringify(kiroFixtures.PostFileSave)]) as never);
+    // A different payload, so the duplicate guard does not swallow the second call.
+    const later = { ...kiroFixtures.PostFileSave, file_path: 'src/other.ts' };
+    const events = await runHook(['kiro', 'PostFileSave'], { ACC_HOME: home }, Readable.from([JSON.stringify(later)]) as never);
+    expect(events).toHaveLength(1);
     expect(events[0]?.probeKeys).toBeUndefined();
+  });
+  it('records an event once when the same hook is registered twice', async () => {
+    const home = tempHome();
+    const payload = JSON.stringify({ session_id: 'sess_aaaaaaaa-bbbb', cwd: '/tmp/x', hook_event_name: 'Stop' });
+    // Kiro starts both copies together, about 50 ms apart.
+    const [a, b] = await Promise.all([
+      runHook(['kiro', 'Stop'], { ACC_HOME: home }, Readable.from([payload]) as never),
+      runHook(['kiro', 'Stop'], { ACC_HOME: home }, Readable.from([payload]) as never),
+    ]);
+    expect(a.length + b.length).toBe(1);
+    expect(spoolText(home).trim().split('\n')).toHaveLength(1);
+    // Another target or event with the same body is a different call.
+    expect(await runHook(['kiro', 'UserPromptSubmit'], { ACC_HOME: home }, Readable.from([payload]) as never)).toHaveLength(1);
+  });
+  it('treats the same payload after the window as a new event', () => {
+    const home = tempHome();
+    const key = callKey('kiro', 'Stop', '{}');
+    expect(claimCall(home, key, 1_000_000)).toBe(true);
+    expect(claimCall(home, key, 1_000_500)).toBe(false);
+    expect(claimCall(home, key, 1_000_000 + DEDUPE_WINDOW_MS + 1)).toBe(true);
   });
 
   it('answers each tool with the stdout it expects', () => {
@@ -363,17 +387,19 @@ describe('bundled acc-hook.mjs', () => {
     mkdirSync(path.join(repo, '.git'), { recursive: true });
     writeFileSync(path.join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
     expect(readFileSync(shim, 'utf8')).not.toMatch(/node:sqlite|DatabaseSync/);
-    const input = JSON.stringify({ cwd: repo, session_id: 'mem-1', hook_event_name: 'agentSpawn' });
+    // A fresh payload per call: the duplicate guard drops a second identical call within 2 s.
+    let calls = 0;
+    const input = () => JSON.stringify({ cwd: repo, session_id: `mem-${(calls += 1)}`, hook_event_name: 'agentSpawn' });
     const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
     const timed = (): number => {
       const start = performance.now();
-      const result = run(['kiro', 'agentSpawn'], input);
+      const result = run(['kiro', 'agentSpawn'], input());
       expect(result.status).toBe(0);
       return performance.now() - start;
     };
-    run(['kiro', 'agentSpawn'], input);
+    run(['kiro', 'agentSpawn'], input());
     const without = median(Array.from({ length: 9 }, timed));
-    expect(run(['kiro', 'agentSpawn'], input).stdout).toBe('');
+    expect(run(['kiro', 'agentSpawn'], input()).stdout).toBe('');
 
     const dir = path.join(home, 'memory-inject', 'mem');
     mkdirSync(dir, { recursive: true });
@@ -383,7 +409,7 @@ describe('bundled acc-hook.mjs', () => {
       `# acc-memory updated=${new Date().toISOString()}\n[ACC profile · mem]\nstack: react@18\n\n[ACC memory · mem · 8 mục]\n${items.join('\n')}\n`
     );
     writeFileSync(path.join(home, 'memory.json'), JSON.stringify({ roots: [{ root: repo, id: 'mem' }] }));
-    const out = run(['kiro', 'agentSpawn'], input).stdout;
+    const out = run(['kiro', 'agentSpawn'], input()).stdout;
     expect(out).toContain('[ACC profile · mem]');
     expect(out).toContain('[ACC memory · mem · 8 mục]');
     expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4096);
@@ -396,9 +422,9 @@ describe('bundled acc-hook.mjs', () => {
     expect(notes.join('')).toContain('01KBABCDEFG0');
     // A damaged memory file or index must not change the exit code or print junk.
     writeFileSync(path.join(dir, '_.txt'), '\u0000\u0001 broken');
-    expect(run(['kiro', 'agentSpawn'], input).status).toBe(0);
+    expect(run(['kiro', 'agentSpawn'], input()).status).toBe(0);
     writeFileSync(path.join(home, 'memory.json'), '{{{');
-    expect(run(['kiro', 'agentSpawn'], input)).toMatchObject({ status: 0, stdout: '' });
+    expect(run(['kiro', 'agentSpawn'], input())).toMatchObject({ status: 0, stdout: '' });
   });
 
   it('says a quiet running turn was cut off, and starts one detached tick per turn end', async () => {

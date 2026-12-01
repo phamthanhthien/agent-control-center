@@ -220,7 +220,23 @@ export function planInstall(options: InstallOptions): PlanItem[] {
       }
     }
   }
+  // A repo-level install next to an ACC user-level file of the same tool runs every hook twice.
+  for (const item of items.values()) {
+    if (item.scope !== 'workspace') continue;
+    const capability = CAPABILITIES[item.target as HookTarget] as (typeof CAPABILITIES)[HookTarget] | undefined;
+    if (!capability?.paths.user || item.relPath !== capability.paths.workspace) continue;
+    const userFile = path.join(home, ...capability.paths.user.split('/'));
+    const text = readIfExists(userFile);
+    if (text !== null && hooksFileEntryCount(text, capability.format, ['telemetry']) > 0) {
+      const note = duplicateNote([item.dest, userFile]);
+      item.reason = item.reason ? `${item.reason}; ${note}` : note;
+    }
+  }
   return [...items.values()];
+}
+/** The same ACC hook in a user-level and a repo-level file fires twice per event. The hook records it once. */
+export function duplicateNote(files: string[]): string {
+  return `ACC hooks are installed twice (${files.join(' and ')}), so every event runs two hooks. ACC records it once, but remove the ACC entries from one file, usually the user-level one`;
 }
 
 function addToExclude(repo: string, relPath: string): void {
@@ -433,9 +449,11 @@ export async function hooksStatus(options: {
               { scope: 'user' as const, dest: path.join(home, ...(capability.paths.user ?? capability.paths.workspace).split('/')) },
             ];
       let best: { scope: 'workspace' | 'user'; dest: string; entries: number } | null = null;
+      const installedAt: string[] = [];
       for (const candidate of candidates) {
         const text = readIfExists(candidate.dest);
         const entries = text === null ? 0 : hooksFileEntryCount(text, capability.format, ['telemetry']);
+        if (entries > 0) installedAt.push(candidate.dest);
         if (entries > 0 && (!best || candidate.scope === 'workspace')) best = { ...candidate, entries };
       }
       const mine = health.filter((row) => row.targetId === target && (row.workspaceId === workspace.id || row.workspaceId === '*'));
@@ -449,6 +467,7 @@ export async function hooksStatus(options: {
       const p95s = mine.map((row) => row.p95Ms).filter((value): value is number => typeof value === 'number');
       const problems = [...new Set(mine.map((row) => row.lastProblem).filter((value): value is string => Boolean(value)))];
       const actions: string[] = [];
+      if (installedAt.length > 1) actions.push(duplicateNote(installedAt));
       if (surface === 'cli' && !cliAgent)
         actions.push('Pick the agent that gets the hooks: acc hooks install --target kiro --kiro-agent <name> (a new name creates a dedicated agent)');
       else if (!best) actions.push(`Run: acc hooks install ${workspace.id} --target ${target}`);
