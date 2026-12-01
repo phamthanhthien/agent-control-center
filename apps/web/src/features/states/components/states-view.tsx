@@ -41,7 +41,6 @@ export function StatesView() {
             tone={neutral}
             title="No workspaces yet"
             text="Add the first repo that should receive rules. ACC detects its stack and picks a profile."
-            cli="acc workspace add ~/work/my-repo"
             action={
               <Button variant="default" render={<Link href="/settings/onboarding" />} nativeButton={false}>
                 Start onboarding

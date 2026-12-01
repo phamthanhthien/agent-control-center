@@ -105,7 +105,7 @@ Mockup dùng Tailwind CDN nên cần mạng khi mở, và nạp `../tokens.css` 
 - Redact trong mockup chỉ che văn bản hiển thị, chưa che thuộc tính `title` hay giá trị input. Nút copy vẫn copy giá trị thật.
 - Ngoài `overview.vi.html`, nội dung các trang vẫn tiếng Anh; chỉ phần khung đổi theo ngôn ngữ.
 - `overview.html` và vài mockup cũ vẫn còn khai báo `I`/`ic` cục bộ (dùng cho script riêng của trang). Không ảnh hưởng hoạt động; có thể gọn lại khi code thật.
-- Lệnh `acc ...` trong hộp xác nhận và onboarding (`acc workspace add`, `acc target disable`, `acc speckit preset update`...) là ví dụ chưa đối chiếu với CLI thật. Tên slash command MCP trong `prompts.html` cũng là ví dụ.
+- Lệnh `acc ...` trong hộp xác nhận và onboarding (`acc target disable`, `acc speckit preset update`...) là ví dụ chưa đối chiếu với CLI thật. Tên slash command MCP trong `prompts.html` cũng là ví dụ.
 - Tên component Animate UI trong `design-system.md` vẫn là ý định, cần đối chiếu registry khi cài. Kích thước bundle của `react-diff-view`/Monaco chưa đo.
 - Tương phản ghi trong §2.4 là tính tay theo công thức WCAG cho riêng màu `drift`, các màu khác còn là ước tính. Chưa đo bằng công cụ.
 - Font Geist có bộ ký tự tiếng Việt đầy đủ hay không chưa kiểm chứng (§13).

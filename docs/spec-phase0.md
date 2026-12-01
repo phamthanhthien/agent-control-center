@@ -468,7 +468,7 @@ Không còn file lock. Mỗi lần sync ghi vào `~/.acc/acc.db` các bảng `sy
 | `acc rule new/list`, `acc skill new/list`, `acc agent new/list` | Tạo/liệt kê artifact |
 | `acc lint` | Frontmatter, id trùng, `auto` thiếu description, rule > 500 dòng, AGENTS.override.md gần 32 KiB, secret viết thẳng, quyền nguy hiểm trong config tool (`rm *`, tắt TLS) |
 | `acc target list/add/remove/enable/disable` | Quản lý adapter (`--scaffold`, `--clean`) |
-| `acc workspace add/list/remove` | `add <id> <path> --profile --delivery` |
+| Dashboard › Workspaces › Add workspace | Thêm repo: chọn thư mục, đăng ký và sync ngay. Không có lệnh `acc workspace`; `acc sync <repo>` cũng đăng ký repo |
 | `acc sync [ws…\|--all] [--target] [--dry-run] [--force] [--adopt] [--quiet]` | Render theo `contentMode` (files/hybrid), cập nhật exclude, ghi DB, dọn file mồ côi; `--quiet` dùng cho hook sessionStart |
 | `acc mcp list/sync` | (0b) Đồng bộ MCP config |
 | `acc mcp serve [--stdio\|--http] [--dev]` | (0b) Chạy ACC MCP server |

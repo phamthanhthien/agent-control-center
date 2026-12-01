@@ -22,6 +22,7 @@ import { M } from '@/lib/i18n/repo';
 import type { MonitorData, MRepo } from '@/lib/server/monitor';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Segmented } from '@/components/common/segmented';
+import { AddWorkspaceDialog, useAdd } from '@/features/workspaces/components/add-workspace';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, deliveryLabel, modeLabel, useM } from '@/components/common/repo-common';
 
 const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
@@ -30,6 +31,17 @@ export function WorkspacesView({ data }: { data: MonitorData }) {
   const hash = useHash();
   const tab = hash === '#drift' ? 'drift' : 'repos';
   const open = data.drift.filter((d) => !d.resolvedAt);
+  const t = useAdd();
+  // The Add workspace dialog opens from the button, the empty state, or a link to /workspaces#add (onboarding).
+  const [clicked, setClicked] = useState(false);
+  const adding = clicked || hash === '#add';
+  const setAddOpen = (next: boolean) => {
+    setClicked(next);
+    if (!next && location.hash === '#add') {
+      history.replaceState(null, '', location.pathname + location.search);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
+  };
   const go = (p: 'repos' | 'drift', focus: boolean) => {
     history.replaceState(null, '', p === 'drift' ? '#drift' : location.pathname + location.search);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -53,6 +65,10 @@ export function WorkspacesView({ data }: { data: MonitorData }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button type="button" variant="default" onClick={() => setAddOpen(true)}>
+            <Icon n="plus" />
+            {t('add.btn')}
+          </Button>
           <div id="tabs" onKeyDown={onKey}>
             <Segmented
               role="tablist"
@@ -87,12 +103,13 @@ export function WorkspacesView({ data }: { data: MonitorData }) {
         </div>
       </div>
       <section id="p-repos" role="tabpanel" className={`space-y-4 ${tab === 'repos' ? '' : 'hidden'}`} aria-labelledby="tab-repos" tabIndex={0}>
-        <ReposPanel data={data} />
+        <ReposPanel data={data} onAdd={() => setAddOpen(true)} />
         <L t={M['ws.foot']!} as="p" className="text-xs text-muted-foreground" />
       </section>
       <section id="p-drift" role="tabpanel" className={tab === 'drift' ? '' : 'hidden'} aria-labelledby="tab-drift" tabIndex={0}>
         <DriftPanel data={data} />
       </section>
+      <AddWorkspaceDialog open={adding} onOpenChange={setAddOpen} />
     </div>
   );
 }
@@ -123,8 +140,9 @@ function AdapterIcons({ r }: { r: MRepo }) {
   );
 }
 
-function ReposPanel({ data }: { data: MonitorData }) {
+function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
   const m = useM();
+  const t = useAdd();
   const router = useRouter();
   const [q, setQ] = useState('');
   const [f, setF] = useState<'all' | 'drift' | 'synced' | 'disabled'>('all');
@@ -312,23 +330,35 @@ function ReposPanel({ data }: { data: MonitorData }) {
           </TableBody>
         </Table>
       </div>
-      <div className={`px-4 py-12 text-center ${list.length ? 'hidden' : ''}`}>
-        <Icon n="search" className="mx-auto size-8 text-muted-foreground" />
-        <p className="mt-2 text-sm font-medium">{m('ws.empty')}</p>
-        <p className="text-xs text-muted-foreground">{m('ws.empty.h')}</p>
-        <Button
-          type="button"
-          variant="secondary"
-          className="mt-3"
-          onClick={() => {
-            setQ('');
-            setF('all');
-            setAd('all');
-          }}
-        >
-          {m('ws.clear')}
-        </Button>
-      </div>
+      {data.repos.length === 0 ? (
+        <div className="px-4 py-12 text-center">
+          <Icon n="folder" className="mx-auto size-8 text-muted-foreground" />
+          <p className="mt-2 text-sm font-medium">{t('add.empty.title')}</p>
+          <p className="text-xs text-muted-foreground">{t('add.empty.text')}</p>
+          <Button type="button" variant="default" className="mt-3" onClick={onAdd}>
+            <Icon n="plus" />
+            {t('add.btn')}
+          </Button>
+        </div>
+      ) : (
+        <div className={`px-4 py-12 text-center ${list.length ? 'hidden' : ''}`}>
+          <Icon n="search" className="mx-auto size-8 text-muted-foreground" />
+          <p className="mt-2 text-sm font-medium">{m('ws.empty')}</p>
+          <p className="text-xs text-muted-foreground">{m('ws.empty.h')}</p>
+          <Button
+            type="button"
+            variant="secondary"
+            className="mt-3"
+            onClick={() => {
+              setQ('');
+              setF('all');
+              setAd('all');
+            }}
+          >
+            {m('ws.clear')}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

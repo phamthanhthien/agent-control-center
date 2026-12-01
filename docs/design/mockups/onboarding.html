@@ -135,9 +135,9 @@ const CLI=[
  ['acc init'],
  ['acc init','# tools detected: cursor, kiro, claude-code, python, uv'],
  ['acc init --registry ~/code/agent-control-center/registry'],
- ['acc init --registry ~/code/agent-control-center/registry','acc workspace add ~/work/shop-web --profile fe-nextjs --delivery local --content hybrid'],
- ['acc init --registry ~/code/agent-control-center/registry','acc workspace add ~/work/shop-web --profile fe-nextjs --delivery local --content hybrid','acc target enable cursor kiro agents-md --workspace shop-web'],
- ['acc init --registry ~/code/agent-control-center/registry','acc workspace add ~/work/shop-web --profile fe-nextjs --delivery local --content hybrid','acc target enable cursor kiro agents-md --workspace shop-web','acc sync shop-web --dry-run','acc sync shop-web']
+ ['acc init --registry ~/code/agent-control-center/registry'],
+ ['acc init --registry ~/code/agent-control-center/registry','acc target enable cursor kiro agents-md --workspace shop-web'],
+ ['acc init --registry ~/code/agent-control-center/registry','acc target enable cursor kiro agents-md --workspace shop-web','acc sync shop-web --dry-run','acc sync shop-web']
 ];
 let s=0;
 function render(){

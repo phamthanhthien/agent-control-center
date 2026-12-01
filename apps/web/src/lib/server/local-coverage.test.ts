@@ -41,6 +41,7 @@ describe('every server action checks the local origin first', () => {
     // POSIX separators so the list matches on Windows too.
     expect(actionFiles.map((file) => path.relative(src, file).split(path.sep).join('/')).sort()).toEqual([
       'features/memory/server/actions.ts',
+      'features/workspaces/server/actions.ts',
       'lib/server/actions.ts',
     ]);
   });
@@ -50,7 +51,7 @@ describe('every server action checks the local origin first', () => {
       it('calls the helper before anything else, for each exported action', async () => {
         const mod = (await import(/* @vite-ignore */ file)) as Record<string, unknown>;
         const actions = Object.entries(mod).filter(([, value]) => typeof value === 'function') as [string, (...args: unknown[]) => Promise<unknown>][];
-        expect(actions.length).toBeGreaterThan(5);
+        expect(actions.length).toBeGreaterThanOrEqual(3);
         const skipped: string[] = [];
         for (const [name, action] of actions) {
           const before = calls.count;

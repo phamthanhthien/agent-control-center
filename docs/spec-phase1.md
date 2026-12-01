@@ -742,7 +742,7 @@ mkdir -p ~/.acc/backup
 R=~/code/shop-web
 cp $R/.cursor/hooks.json ~/.acc/backup/d2c.cursor.hooks.json   # sao lưu hook của anh
 git -C $R ls-files .cursor .kiro .claude .codex                # file nào đã bị track
-acc workspace add shop-web $R --profile fe-nextjs --delivery local
+# Thêm repo ở Dashboard › Workspaces › Add workspace (hoặc để lệnh sync bên dưới đăng ký repo)
 acc sync shop-web --dry-run && acc sync shop-web
 acc hooks install shop-web --dry-run                      # kiểm tra: 3 hook của anh vẫn còn, ACC chỉ nối thêm
 acc hooks install shop-web
@@ -754,7 +754,7 @@ Thử: mở Cursor, chat "đọc README rồi tóm tắt", rồi `acc sessions -
 **b) `shop-web-global`** (Spec Kit, 0 file AI-config trong git, multi-tenant)
 ```bash
 R=~/code/shop-web-global
-acc workspace add shop-web-global $R --profile fe-nextjs --delivery local
+# Thêm repo ở Dashboard › Workspaces › Add workspace (hoặc để lệnh sync bên dưới đăng ký repo)
 acc sync shop-web-global && acc hooks install shop-web-global
 git -C $R status --short
 ```
@@ -763,7 +763,7 @@ Thử bằng **Cursor CLI** ở chế độ tương tác (không dùng `-p`, vì
 **c) `admin-portal`** (Spec Kit 0.12, Kiro IDE; thêm ngày 27/11/2026 sau khi theo dõi một phiên Kiro thật)
 ```bash
 R=~/Development/admin-portal
-acc workspace add admin-portal $R --profile fe-nextjs --delivery local
+# Thêm repo ở Dashboard › Workspaces › Add workspace (hoặc để lệnh sync bên dưới đăng ký repo)
 acc sync admin-portal && acc hooks install admin-portal
 git -C $R status --short
 ```

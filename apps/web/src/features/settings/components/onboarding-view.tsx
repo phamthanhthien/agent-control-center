@@ -88,16 +88,15 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
   const chosen = TARGETS.filter((t) => targets[t.id]);
   const chosenIds = chosen.map((t) => t.id).join(' ');
   const initLine = `acc init --registry ${regPath}`;
-  const wsLine = ws ? `acc workspace add ${wsPath} ${profile ? `--profile ${profile} ` : ''}--delivery ${delivery} --content ${content}` : '';
   const tgtLine = ws && chosenIds ? `acc target enable ${chosenIds} --workspace ${ws}` : '';
   const toolsFound = data.tools.filter((t) => t.found).map((t) => t.key);
   const CLI: string[][] = [
     ['acc init'],
     ['acc init', `# tools detected: ${toolsFound.join(', ') || 'none'}`],
     [initLine],
-    [initLine, wsLine].filter(Boolean),
-    [initLine, wsLine, tgtLine].filter(Boolean),
-    [initLine, wsLine, tgtLine, ...(ws && dry ? [`acc sync ${ws} --dry-run`] : []), ...(ws ? [`acc sync ${ws}`] : [])].filter(Boolean),
+    [initLine],
+    [initLine, tgtLine].filter(Boolean),
+    [initLine, tgtLine, ...(ws && dry ? [`acc sync ${ws} --dry-run`] : []), ...(ws ? [`acc sync ${ws}`] : [])].filter(Boolean),
   ];
   const cli = (CLI[s] ?? []).join('\n');
   const cliShown = redactText(cli);
@@ -234,7 +233,13 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
     <>
       <div className="border-b px-4 py-3">
         <h2 className="text-[15px] font-semibold">4. First workspace</h2>
-        <p className="text-xs text-muted-foreground">A workspace is one repo that receives rules. You can add more later.</p>
+        <p className="text-xs text-muted-foreground">
+          A workspace is one repo that receives rules. Add it with the{' '}
+          <Link href="/workspaces#add" className="text-primary hover:underline">
+            Add workspace
+          </Link>{' '}
+          dialog on the Workspaces page: it lets you browse to the repo, registers it and syncs it at once.
+        </p>
       </div>
       <div className="space-y-3 p-4">
         <Label className="block text-xs font-medium">
