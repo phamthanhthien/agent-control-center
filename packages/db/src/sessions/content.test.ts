@@ -11,6 +11,7 @@ import {
   contentSummary,
   editDiff,
   ingestContent,
+  kiroTurnReply,
   lastAssistantText,
   pruneContent,
   purgeContent,
@@ -225,6 +226,29 @@ describe('diffs and transcripts', () => {
     expect(lastAssistantText(path.join(dir, 'missing.jsonl'))).toBeUndefined();
   });
 
+  it('reads the replies of one Kiro turn from messages.jsonl', () => {
+    const kiroHome = mkdtempSync(path.join(tmpdir(), 'acc-kiro-'));
+    const key = 'sess_11111111-2222-3333-4444-555555555555';
+    const dir = path.join(kiroHome, 'sessions', 'abc123', key);
+    mkdirSync(dir, { recursive: true });
+    const at = (s: number) => new Date(Date.UTC(2026, 11, 1, 6, 0, s)).toISOString();
+    const rows = [
+      { timestamp: at(0), payload: { type: 'user', content: 'first' } },
+      { timestamp: at(1), payload: { type: 'assistant', operationType: 'Say', content: 'old reply' } },
+      { timestamp: at(10), payload: { type: 'user', content: 'second' } },
+      { timestamp: at(11), payload: { type: 'assistant', operationType: 'Reasoning', content: 'thinking' } },
+      { timestamp: at(12), payload: { type: 'assistant', operationType: 'Say', content: 'part one' } },
+      { timestamp: at(13), payload: { type: 'tool_call', toolName: 'read' } },
+      { timestamp: at(14), payload: { type: 'assistant', operationType: 'Say', content: 'part two' } },
+      { timestamp: at(30), payload: { type: 'user', content: 'third' } },
+      { timestamp: at(31), payload: { type: 'assistant', operationType: 'Say', content: 'later' } },
+    ];
+    writeFileSync(path.join(dir, 'messages.jsonl'), `${rows.map((r) => JSON.stringify(r)).join('\n')}\n{torn`);
+    expect(kiroTurnReply(key, Date.parse(at(15)), kiroHome)).toBe('part one\n\npart two');
+    expect(kiroTurnReply(key, Date.parse(at(2)), kiroHome)).toBe('old reply');
+    expect(kiroTurnReply('sess_missing-0000-0000', Date.parse(at(15)), kiroHome)).toBeUndefined();
+    expect(kiroTurnReply('../etc', Date.parse(at(15)), kiroHome)).toBeUndefined();
+  });
   it('stores the transcript reply of a Claude Code Stop, redacted, without the transcript path', async () => {
     const f = fixture();
     const transcript = path.join(f.home, 'session.jsonl');

@@ -103,6 +103,15 @@ describe('Cursor content', () => {
   });
 });
 
+describe('Kiro .kiro/hooks content', () => {
+  it('keeps an empty reply for a Stop without assistant_response, so ingest can read messages.jsonl', () => {
+    const sessionKey = 'sess_990f32ae-7842-4d8f-8062-dda4c852b21b';
+    const stop = build('kiro', 'Stop', { session_id: sessionKey, cwd: ROOT, hook_event_name: 'Stop' });
+    expect(stop).toMatchObject({ kind: 'reply', sessionKey });
+    expect(stop.text).toBeUndefined();
+    expect(buildContent('kiro', 'Stop', { session_id: 'not-a-kiro-id', cwd: ROOT }, env, 1)).toBeNull();
+  });
+});
 describe('Claude Code and Codex content', () => {
   it('reads the reply from the transcript at ingest, and splits apply_patch per file', () => {
     const stop = build('claude-code', 'Stop', { session_id: 's1', cwd: ROOT, transcript_path: '/tmp/t.jsonl' });

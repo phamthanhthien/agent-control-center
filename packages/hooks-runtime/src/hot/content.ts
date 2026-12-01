@@ -178,8 +178,14 @@ function kiroContent(native: string, p: Json, env: Record<string, string | undef
   switch (name) {
     case 'UserPromptSubmit':
       return contentText(contentBase('kiro', native, 'prompt', p, env, ts), p.prompt ?? env.USER_PROMPT);
-    case 'Stop':
-      return contentText(contentBase('kiro', native, 'reply', p, env, ts), p.assistant_response);
+    case 'Stop': {
+      const record = contentBase('kiro', native, 'reply', p, env, ts);
+      const direct = contentText(record, p.assistant_response);
+      if (direct) return direct;
+      // `.kiro/hooks` Stop carries no reply. Keep an empty record: ingest reads the turn's reply from the session's
+      // messages.jsonl, found by the `sess_*` session id.
+      return record.sessionKey && /^sess_[\w-]{8,80}$/.test(record.sessionKey) ? record : null;
+    }
     case 'PostToolUse': {
       const toolName = ident(p.tool_name) ?? 'unknown';
       const input = rec(p.tool_input);

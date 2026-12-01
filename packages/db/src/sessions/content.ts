@@ -13,6 +13,7 @@ import {
   writeFileSync,
   appendFileSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { createTwoFilesPatch } from 'diff';
@@ -208,6 +209,66 @@ export function lastAssistantText(file: string): string | undefined {
   return undefined;
 }
 
+/** Kiro sessions live in `<kiro home>/sessions/<workspace hash>/<sess_id>/messages.jsonl`. */
+function kiroMessagesFile(sessionKey: string, kiroHome: string): string | undefined {
+  if (!/^sess_[\w-]{8,80}$/.test(sessionKey)) return undefined;
+  const root = path.join(kiroHome, 'sessions');
+  let dirs: string[];
+  try {
+    dirs = readdirSync(root);
+  } catch {
+    return undefined;
+  }
+  for (const dir of dirs) {
+    const file = path.join(root, dir, sessionKey, 'messages.jsonl');
+    if (existsSync(file)) return file;
+  }
+  return undefined;
+}
+
+/**
+ * The reply of the Kiro turn that ended at `stopTs`: every `assistant` / `Say` text after the last `user` message before
+ * the stop. `.kiro/hooks` Stop payloads carry no reply, so ingest reads it from the session file. Only the tail is read.
+ */
+export function kiroTurnReply(sessionKey: string, stopTs: number, kiroHome: string = path.join(homedir(), '.kiro')): string | undefined {
+  const file = kiroMessagesFile(sessionKey, kiroHome);
+  if (!file) return undefined;
+  let raw: string;
+  try {
+    const size = statSync(file).size;
+    const take = Math.min(size, 8 << 20);
+    const buffer = Buffer.alloc(take);
+    const fd = openSync(file, 'r');
+    try {
+      readSync(fd, buffer, 0, take, size - take);
+    } finally {
+      closeSync(fd);
+    }
+    raw = buffer.toString('utf8');
+  } catch {
+    return undefined;
+  }
+  // A Say can be written a moment after the Stop hook starts.
+  const until = stopTs + 5000;
+  let says: string[] = [];
+  for (const line of raw.split('\n')) {
+    if (!line.trim()) continue;
+    let entry: { timestamp?: unknown; payload?: { type?: unknown; operationType?: unknown; content?: unknown } };
+    try {
+      entry = JSON.parse(line) as typeof entry;
+    } catch {
+      continue;
+    }
+    const at = typeof entry.timestamp === 'string' ? Date.parse(entry.timestamp) : Number.NaN;
+    if (Number.isNaN(at) || at > until) continue;
+    const p = entry.payload;
+    if (!p) continue;
+    if (p.type === 'user' && at <= stopTs) says = [];
+    else if (p.type === 'assistant' && p.operationType === 'Say' && typeof p.content === 'string' && p.content.trim()) says.push(p.content);
+  }
+  return says.length ? says.join('\n\n') : undefined;
+}
+
 /* ---------------------------------------------------------------- ingest */
 
 function readSpool(dir: string): { files: string[]; records: ContentRecord[] } {
@@ -256,6 +317,10 @@ export function toStored(record: ContentRecord, eventId: string | null): StoredC
   let text = record.text;
   if (!text && record.transcript) {
     const found = lastAssistantText(record.transcript);
+    if (found) text = capText(redactText(found));
+  }
+  if (!text && record.kind === 'reply' && record.target === 'kiro' && record.sessionKey) {
+    const found = kiroTurnReply(record.sessionKey, record.ts, process.env.ACC_KIRO_HOME);
     if (found) text = capText(redactText(found));
   }
   if (text) stored.text = text;
