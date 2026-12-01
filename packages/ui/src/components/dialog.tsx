@@ -28,21 +28,56 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
   return <DialogPrimitive.Backdrop data-slot="dialog-overlay" className={cn('fixed inset-0 isolate z-50 bg-black/50', className)} {...props} />;
 }
 
+/**
+ * The animate-ui flip-in ends on `perspective(500px) rotateX(0deg) scale(1)` and `filter: blur(0px)` and keeps them.
+ * A 3D transform and a filter make the browser paint the popup as a bitmap, and with the half-pixel offset of
+ * `-translate-1/2` the text looks blurry. Once the enter animation has finished, `data-settled` turns both off with
+ * `!important` (motion writes inline styles); `data-ending-style` lifts that again so the exit animation still plays.
+ */
+function useSettled(): (node: HTMLElement | null) => void {
+  return React.useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    let live = true;
+    const settle = (): void => {
+      if (!live || !node.isConnected) return;
+      const running = node.getAnimations().filter((a) => a.playState === 'running');
+      if (running.length > 0) void Promise.all(running.map((a) => a.finished)).then(settle, settle);
+      else node.setAttribute('data-settled', '');
+    };
+    // Motion starts the enter animation after the first paint.
+    requestAnimationFrame(() => requestAnimationFrame(settle));
+    return () => {
+      live = false;
+    };
+  }, []);
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  ref,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
 }) {
+  const settled = useSettled();
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      settled(node);
+      if (typeof ref === 'function') ref(node);
+      else if (ref) (ref as React.RefObject<HTMLDivElement | null>).current = node;
+    },
+    [ref, settled]
+  );
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
+        ref={setRef}
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm',
+          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none data-settled:not-data-ending-style:[transform:none]! data-settled:not-data-ending-style:[filter:none]! sm:max-w-sm',
           className
         )}
         {...props}
