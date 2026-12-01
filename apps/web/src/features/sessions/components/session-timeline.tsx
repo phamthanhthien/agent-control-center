@@ -2,6 +2,18 @@
 
 import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+  type TraceStatus,
+} from '@acc/ui/components/trace';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
 import { Icon, type IconName } from '@/components/common/icon';
@@ -88,15 +100,15 @@ function StatusDot({ step }: { step: Step }) {
   return <span role="img" aria-label={label} title={label} className={`inline-block size-2 shrink-0 rounded-full ${cls}`} />;
 }
 
-/** The part of a row that says what happened: program list, file, tool or subagent. Sentence case, no kind label. */
+/** The part of a row that says what happened: program list, file, tool or subagent, as a Trace title and description. */
 function StepLabel({ step }: { step: Step }) {
   const s = useS();
   const e = step.e;
   if (e.kind === 'file')
     return (
       <>
-        <span className="mono truncate">{e.path}</span>
-        {e.op ? <span className="shrink-0 text-muted-foreground">{s(`d.op.${e.op}`)}</span> : null}
+        <TraceTitle className="mono">{e.path}</TraceTitle>
+        {e.op ? <TraceDescription>{s(`d.op.${e.op}`)}</TraceDescription> : null}
         {e.locked ? (
           <StatusBadge kind="error" tip="locked_edit" className="shrink-0">
             <Icon n="lock" />
@@ -113,31 +125,55 @@ function StepLabel({ step }: { step: Step }) {
   if (e.kind === 'sub')
     return (
       <>
-        <span className="mono">{e.name}</span>
-        {e.calls !== null || e.files !== null ? (
-          <span className="truncate text-muted-foreground">{s('d.sub.d', { c: e.calls ?? 0, f: e.files ?? 0 })}</span>
-        ) : null}
+        <TraceTitle className="mono">{e.name}</TraceTitle>
+        {e.calls !== null || e.files !== null ? <TraceDescription>{s('d.sub.d', { c: e.calls ?? 0, f: e.files ?? 0 })}</TraceDescription> : null}
       </>
     );
   if (e.kind === 'compact')
     return (
       <>
-        <span>{s('d.l.compact')}</span>
-        {e.pct !== null ? <span className="text-muted-foreground">{s('d.compact.d', { p: e.pct })}</span> : null}
+        <TraceTitle>{s('d.l.compact')}</TraceTitle>
+        {e.pct !== null ? <TraceDescription>{s('d.compact.d', { p: e.pct })}</TraceDescription> : null}
       </>
     );
   if (step.programs.length > 0)
     return (
       <>
-        <span className="mono truncate">{step.programs.join(' · ')}</span>
-        <span className="shrink-0 text-muted-foreground">{e.name}</span>
+        <TraceTitle className="mono">{step.programs.join(' · ')}</TraceTitle>
+        <TraceDescription>{e.name}</TraceDescription>
       </>
     );
   return (
     <>
-      <span className="mono truncate">{e.name}</span>
-      {e.detail && e.detail !== e.name ? <span className="truncate text-muted-foreground">{e.detail}</span> : null}
+      <TraceTitle className="mono">{e.name}</TraceTitle>
+      {/* A long detail (an MCP query, a path) shrinks and truncates instead of pushing the title off the row. */}
+      {e.detail && e.detail !== e.name ? <TraceDescription className="min-w-0 shrink truncate">{e.detail}</TraceDescription> : null}
     </>
+  );
+}
+
+function traceStatus(step: Step): TraceStatus | undefined {
+  const st = stepStatus(step);
+  return st === 'running' ? 'running' : st === 'failed' ? 'error' : undefined;
+}
+
+/** Diff stat, duration, time and status, right-aligned so they line up across rows. */
+function StepMeta({ step }: { step: Step }) {
+  const e = step.e;
+  const secs = e.kind === 'sub' || e.kind === 'compact' ? null : e.ms;
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+      {e.kind === 'file' && (e.added !== null || e.removed !== null) ? (
+        <span className="mono text-xs whitespace-nowrap">
+          <span className="text-diff-add">+{e.added ?? 0}</span> <span className="text-diff-del">−{e.removed ?? 0}</span>
+        </span>
+      ) : null}
+      {secs !== null ? <span className="mono hidden text-xs text-muted-foreground sm:inline">{ms(secs)}</span> : null}
+      <span className="mono w-[4.5rem] text-right text-xs text-muted-foreground">
+        <Clock iso={e.at} seconds />
+      </span>
+      <StatusDot step={step} />
+    </span>
   );
 }
 
@@ -151,46 +187,31 @@ const StepRow = memo(function StepRow({ step, turnId }: { step: Step; turnId: st
       ? { ...step.e, content: { input: null, output: null, command: step.command, files: [] } }
       : step.e;
   const expandable = !!detailed.content || step.programs.length > 0;
-  const open = expandable && ui.stepOpen(e.seq);
-  const secs = e.kind === 'sub' || e.kind === 'compact' ? null : e.ms;
+  const line = (
+    <TraceLine status={traceStatus(step)} className="text-[13px]">
+      <TraceIcon title={s(`d.l.${e.kind}`)}>
+        <Icon n={ICON[e.kind]} />
+      </TraceIcon>
+      <StepLabel step={step} />
+    </TraceLine>
+  );
+  if (!expandable)
+    return (
+      <div className="flex min-h-7 items-center rounded-md px-2 py-1">
+        {line}
+        <StepMeta step={step} />
+      </div>
+    );
   return (
-    <li className={`group/step ${open ? 'bg-muted/30 shadow-[inset_2px_0_0_var(--primary)]' : ''}`}>
-      <button
-        type="button"
-        disabled={!expandable}
-        aria-expanded={expandable ? open : undefined}
-        title={expandable ? s('tl.expand') : undefined}
-        onClick={() => ui.toggleStep(e.seq, turnId)}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none enabled:hover:bg-muted/60 disabled:cursor-default"
-      >
-        {/* Chevron leads the row, like the turn header, so it sits next to what it expands. */}
-        {expandable ? (
-          <Icon
-            n="chev"
-            className={`size-3.5 shrink-0 transition-transform ${open ? 'rotate-90 text-primary' : 'text-muted-foreground group-hover/step:text-foreground'}`}
-          />
-        ) : (
-          <span className="size-3.5 shrink-0" />
-        )}
-        <span title={s(`d.l.${e.kind}`)} className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-          <Icon n={ICON[e.kind]} />
-        </span>
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-          <StepLabel step={step} />
-        </span>
-        {e.kind === 'file' && (e.added !== null || e.removed !== null) ? (
-          <span className="mono shrink-0 text-xs whitespace-nowrap">
-            <span className="text-diff-add">+{e.added ?? 0}</span> <span className="text-diff-del">−{e.removed ?? 0}</span>
-          </span>
-        ) : null}
-        {secs !== null ? <span className="mono hidden shrink-0 text-xs text-muted-foreground sm:inline">{ms(secs)}</span> : null}
-        <span className="mono w-[4.5rem] shrink-0 text-right text-xs text-muted-foreground">
-          <Clock iso={e.at} seconds />
-        </span>
-        <StatusDot step={step} />
-      </button>
-      {open ? <CallContent e={detailed} programs={step.command ? [] : step.programs} /> : null}
-    </li>
+    <TraceCollapsible open={ui.stepOpen(e.seq)} onOpenChange={() => ui.toggleStep(e.seq, turnId)} className="rounded-md px-2 py-1 hover:bg-muted/40">
+      <div className="flex min-h-5 items-center">
+        <TraceCollapsibleTrigger title={s('tl.expand')}>{line}</TraceCollapsibleTrigger>
+        <StepMeta step={step} />
+      </div>
+      <TraceCollapsibleContent>
+        <CallContent e={detailed} programs={step.command ? [] : step.programs} className="pb-1" />
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   );
 });
 
@@ -222,14 +243,15 @@ const TurnSection = memo(function TurnSection({
   const preview = redact ? '' : promptPreview(turn.prompt);
   const live = turn.end === null;
   return (
-    <section className="overflow-hidden rounded-lg border" aria-label={s('d.turn', { n: index + 1 })}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => ui.toggleTurn(id, index, count)}
-        className="flex w-full items-center gap-2.5 bg-muted/40 px-3 py-2 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-      >
-        <Icon n="chev" className={`size-4 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
+    <Collapsible
+      render={<section />}
+      open={open}
+      onOpenChange={() => ui.toggleTurn(id, index, count)}
+      className="overflow-hidden rounded-lg border"
+      aria-label={s('d.turn', { n: index + 1 })}
+    >
+      <CollapsibleTrigger className="group/turn flex w-full items-center gap-2.5 bg-muted/40 px-3 py-2 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <Icon n="chev" className="size-4 shrink-0 transition-transform group-aria-expanded/turn:rotate-90" />
         <b className="shrink-0 text-[13px]">{s('d.turn', { n: index + 1 })}</b>
         <span className="mono shrink-0 text-xs text-muted-foreground">
           <Clock iso={turn.start} seconds />
@@ -239,8 +261,9 @@ const TurnSection = memo(function TurnSection({
           {preview || (redact || !turn.prompt ? <i>{s('tl.noprompt')}</i> : null)}
         </span>
         <span className="shrink-0 text-xs text-muted-foreground">{steps.length === 1 ? s('tl.step1') : s('tl.steps', { n: steps.length })}</span>
-      </button>
-      {open ? (
+      </CollapsibleTrigger>
+      {/* Height animates like a Trace row; the panel unmounts when closed, so long sessions stay light. */}
+      <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
         <div className="border-t">
           {turn.prompt || turn.thoughts.length ? (
             <div className="border-b p-3">
@@ -248,11 +271,11 @@ const TurnSection = memo(function TurnSection({
             </div>
           ) : null}
           {steps.length > 0 ? (
-            <ul className="divide-y">
+            <Trace className="gap-0.5 p-1.5">
               {steps.map((st) => (
                 <StepRow key={st.e.seq} step={st} turnId={id} />
               ))}
-            </ul>
+            </Trace>
           ) : (
             <p className="px-3 py-2 text-xs text-muted-foreground">{s('tl.empty')}</p>
           )}
@@ -262,8 +285,8 @@ const TurnSection = memo(function TurnSection({
             </div>
           ) : null}
         </div>
-      ) : null}
-    </section>
+      </CollapsibleContent>
+    </Collapsible>
   );
 });
 
