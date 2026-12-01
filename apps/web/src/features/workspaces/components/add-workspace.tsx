@@ -99,7 +99,7 @@ function AddForm({ onClose }: { onClose: () => void }) {
   }, []);
 
   const current = listing?.current ?? null;
-  const canAdd = Boolean(current && current.problem === null && current.root) && !adding && !success;
+  const canAdd = Boolean(current && current.problem === null && current.root) && !browseError && !adding && !success;
   const problemText = (check: { problem: string | null; id: string | null; otherId: string | null; otherPath: string | null }) =>
     check.problem ? t(`add.p.${check.problem}` as AddKey, { id: check.id, other: check.otherId, path: check.otherPath }) : null;
   const failureText = (f: Failure) => t(`add.p.${f.code}` as AddKey, { id: f.id, other: f.otherId, path: f.otherPath, message: f.message });
