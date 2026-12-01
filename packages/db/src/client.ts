@@ -243,6 +243,22 @@ CREATE TABLE IF NOT EXISTS handoff_settings (
   inject text CHECK (inject IS NULL OR inject IN ('on', 'off')),
   updated_at text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS acp_permissions (
+  id text PRIMARY KEY NOT NULL,
+  session_id text NOT NULL,
+  tool_call_id text NOT NULL,
+  title text NOT NULL,
+  kind text,
+  detail text,
+  options_json text NOT NULL,
+  status text NOT NULL CHECK (status IN ('pending', 'allowed', 'rejected', 'cancelled')),
+  decision text CHECK (decision IS NULL OR decision IN ('allow_once', 'allow_session', 'reject')),
+  decided_by text,
+  requested_at text NOT NULL,
+  decided_at text
+);
+CREATE INDEX IF NOT EXISTS acp_permissions_session ON acp_permissions (session_id, requested_at);
+CREATE INDEX IF NOT EXISTS acp_permissions_status ON acp_permissions (status, requested_at);
 `;
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */

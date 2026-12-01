@@ -73,6 +73,26 @@ export {
   type IngestOptions,
   type IngestResult,
 } from './sessions/ingest.js';
+export {
+  ACP_SOURCE,
+  AcpRecorder,
+  cancelAcpPermissions,
+  createAcpPermission,
+  decideAcpPermission,
+  getAcpPermission,
+  listAcpPermissions,
+  listOpenAcpSessions,
+  normalizeDiff,
+  pendingAcpPermissionCount,
+  toolPending,
+  type AcpDecision,
+  type AcpPermissionOption,
+  type AcpPermissionRow,
+  type AcpSessionInit,
+  type AcpTarget,
+  type AcpToolStep,
+  type NewAcpPermission,
+} from './sessions/acp.js';
 export { MATCH_WINDOW_MS, logMcpCall, matchMcpCalls, type McpCallInput } from './sessions/mcp.js';
 export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './sessions/prune.js';
 export {

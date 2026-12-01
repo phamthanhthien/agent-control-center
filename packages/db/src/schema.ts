@@ -324,6 +324,31 @@ export const handoffCleared = sqliteTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.branch] })]
 );
 
+/**
+ * Permission requests of ACP sessions (`agent_sessions.source = 'acp'`). The agent process that asked can live in the web
+ * server or in an `acc run` process; the row is how the other process (or a later page load) sees and answers it.
+ */
+export const acpPermissions = sqliteTable(
+  'acp_permissions',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id').notNull(),
+    toolCallId: text('tool_call_id').notNull(),
+    title: text('title').notNull(),
+    kind: text('kind'),
+    /** Redacted one-line summary of what the tool wants to do: the command, the path or the URL. */
+    detail: text('detail'),
+    optionsJson: text('options_json').notNull(),
+    status: text('status').notNull(),
+    decision: text('decision'),
+    /** `policy` (auto-allowed), `session` (an earlier Always), `web`, `cli`, or `stop` (the session ended first). */
+    decidedBy: text('decided_by'),
+    requestedAt: text('requested_at').notNull(),
+    decidedAt: text('decided_at'),
+  },
+  (t) => [index('acp_permissions_session').on(t.sessionId, t.requestedAt), index('acp_permissions_status').on(t.status, t.requestedAt)]
+);
+
 /* ---------------------------------------------------------------- memory layer (docs/spec-memory.md §9) */
 
 export const memories = sqliteTable(

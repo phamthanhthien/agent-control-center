@@ -1,0 +1,513 @@
+import { rmSync } from 'node:fs';
+import path from 'node:path';
+import type { ContentEdit, ContentRecord } from '@acc/core';
+import { capText, firstShell, isSensitivePath, redactJson, redactText } from '@acc/hooks-runtime';
+import type { AccDatabase } from '../client.js';
+import { ulid } from '../ids.js';
+import { CONTENT_DIR, storeSessionContent, toStored, type ContentItem } from './content.js';
+
+/*
+ * Sessions that ACC itself runs over the Agent Client Protocol (`acc run`, the dashboard Agents page). They are ordinary rows
+ * of agent_sessions (source = 'acp') with the same events and content records the hooks and the importer write, so the
+ * Sessions list and the timeline show them without a special case.
+ *
+ * PRIVACY: the same rules as the hooks. Every text goes through redactText and capText, secrets in tool inputs through
+ * redactJson, and `.env` or key files keep only their path. Content is stored even when the workspace has content off: the
+ * user typed this chat into ACC, and without it the chat page would be empty after a reload.
+ */
+
+export const ACP_SOURCE = 'acp';
+export type AcpTarget = 'kiro' | 'cursor' | (string & {});
+
+const OUTPUT_CAP = 24_000;
+const PRIVATE_BLOCK = /<private>[\s\S]*?<\/private>/gi;
+
+function clean(text: string, cap?: number): string {
+  return capText(redactText(text.replace(PRIVATE_BLOCK, '[private block removed]')), cap);
+}
+
+/** One finished tool call of the agent, in the shape the recorder needs. */
+export interface AcpToolStep {
+  /** ACP `toolCallId`. */
+  id: string;
+  /** The agent's own tool name, or its title when it has none. */
+  name: string;
+  /** ACP `ToolKind`: read, edit, delete, move, search, execute, think, fetch, switch_mode, other. */
+  kind: string;
+  ok: boolean;
+  input?: unknown;
+  output?: string;
+  command?: string;
+  diffs?: { path: string; oldText?: string | null; newText: string }[];
+  durationMs?: number;
+}
+
+interface Pending {
+  type: string;
+  tool?: string;
+  category?: string;
+  path?: string;
+  ok?: boolean;
+  durationMs?: number;
+  meta?: Record<string, unknown>;
+  content?: Omit<ContentRecord, 'v' | 'target' | 'surface' | 'native' | 'sessionKey' | 'ts' | 'cid'>;
+  edit?: { path: string; added: number; removed: number };
+}
+
+const CATEGORY: Record<string, string> = {
+  read: 'read',
+  search: 'search',
+  fetch: 'web',
+  execute: 'shell',
+  edit: 'write',
+  delete: 'write',
+  move: 'write',
+  think: 'task',
+};
+
+function countLines(text: string | undefined): number {
+  return text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0;
+}
+
+function relative(file: string, root: string): string {
+  const posix = file.replace(/\\/g, '/');
+  const base = root.replace(/\\/g, '/').replace(/\/+$/, '');
+  if (base && (posix === base || posix.startsWith(`${base}/`))) return posix.slice(base.length).replace(/^\//, '') || posix;
+  return posix.startsWith('/') || /^[A-Za-z]:\//.test(posix) ? `<outside>/${path.posix.basename(posix)}` : posix;
+}
+
+/**
+ * Cursor sends a unified-diff style pair (`-- /dev/null` and `++ b/<path>` + the text) where Kiro sends old and new text.
+ * Both end up as {old, new}: a header line is dropped and `/dev/null` means the file did not exist.
+ */
+export function normalizeDiff(diff: { oldText?: string | null; newText: string }): { old?: string; new: string; created: boolean } {
+  let next = diff.newText;
+  let old = diff.oldText ?? undefined;
+  let created = old === undefined;
+  if (old !== undefined && /^-- /.test(old)) {
+    created = /^-- \/dev\/null/.test(old);
+    old = undefined;
+  }
+  if (/^\+\+ /.test(next)) next = next.replace(/^\+\+ [^\n]*\n?/, '');
+  return { ...(old === undefined ? {} : { old }), new: next, created };
+}
+
+/** Build the event rows (and the content next to them) of one finished tool call. Pure. */
+export function toolPending(step: AcpToolStep, cwd: string, turnKey: string): Pending[] {
+  const meta = { turn: turnKey, useId: step.id };
+  const category = CATEGORY[step.kind] ?? 'other';
+  const output = step.output === undefined ? undefined : clean(step.output, OUTPUT_CAP);
+  const json = step.input === undefined ? undefined : typeof step.input === 'string' ? step.input : redactJson(step.input);
+  const input = json === undefined ? undefined : clean(json);
+  const out: Pending[] = [];
+  const call: Pending = {
+    type: 'tool.call',
+    tool: step.name,
+    category,
+    ok: step.ok,
+    ...(step.durationMs === undefined ? {} : { durationMs: step.durationMs }),
+    meta,
+  };
+  out.push(call);
+  if (step.command) {
+    const parsed = firstShell(step.command, 'program+sub');
+    out.push({
+      type: 'shell.exec',
+      tool: step.name,
+      category: 'shell',
+      ok: step.ok,
+      meta: { ...meta, program: parsed?.program ?? 'unknown', ...(parsed?.sub ? { sub: parsed.sub } : {}) },
+      content: { kind: 'shell', tool: step.name, useId: step.id, input, output, ok: step.ok, command: clean(step.command) },
+    });
+  } else if (step.diffs && step.diffs.length > 0) {
+    for (const diff of step.diffs) {
+      const rel = relative(diff.path, cwd);
+      const fixed = normalizeDiff(diff);
+      const op: ContentEdit['op'] = step.kind === 'delete' ? 'delete' : fixed.created ? 'create' : 'edit';
+      const edit: ContentEdit = isSensitivePath(diff.path)
+        ? { path: rel, op, redacted: true }
+        : { path: rel, op, ...(fixed.old === undefined ? {} : { old: clean(fixed.old) }), new: clean(fixed.new) };
+      const added = op === 'delete' ? 0 : countLines(edit.new);
+      const removed = op === 'delete' ? 0 : countLines(edit.old);
+      out.push({
+        type: 'file.edit',
+        tool: step.name,
+        category: 'write',
+        path: rel,
+        ok: step.ok,
+        meta: { ...meta, op, added, removed },
+        content: { kind: 'edit', tool: step.name, useId: step.id, edits: [edit], ok: step.ok },
+        edit: { path: rel, added, removed },
+      });
+    }
+  } else call.content = { kind: 'tool', tool: step.name, useId: step.id, input, output, ok: step.ok };
+  if (!step.ok) out.push({ type: 'tool.failed', tool: step.name, category, ok: false, meta: { ...meta, failure: 'error' } });
+  return out;
+}
+
+export interface AcpSessionInit {
+  workspaceId: string;
+  machineId: string;
+  memberId?: string;
+  target: AcpTarget;
+  /** The ACP `sessionId` the agent returned. */
+  nativeId: string;
+  cwd: string;
+  mode?: string | null;
+  model?: string | null;
+  /** Epoch ms, for tests. */
+  now?: number;
+}
+
+/**
+ * Writes one ACP session as it happens. One recorder per session, one open database handle for its lifetime (SQLite is
+ * synchronous, so calls never interleave). Every method is its own transaction.
+ */
+export class AcpRecorder {
+  private seq = 0;
+  private turn = 0;
+  private openTurn = false;
+
+  private constructor(
+    readonly db: AccDatabase,
+    readonly accHome: string,
+    readonly id: string,
+    readonly cwd: string,
+    readonly target: string,
+    readonly nativeId: string,
+    private readonly startedAt: string
+  ) {}
+
+  static start(db: AccDatabase, accHome: string, init: AcpSessionInit): AcpRecorder {
+    const now = init.now ?? Date.now();
+    const id = ulid(now);
+    const startedAt = new Date(now).toISOString();
+    db.$sqlite
+      .prepare(
+        `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path)
+         VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)`
+      )
+      .run(
+        id,
+        init.target,
+        init.nativeId,
+        init.workspaceId,
+        init.machineId,
+        init.memberId ?? 'me',
+        init.mode ?? null,
+        init.model ?? null,
+        startedAt,
+        startedAt,
+        ACP_SOURCE,
+        init.cwd
+      );
+    const recorder = new AcpRecorder(db, accHome, id, init.cwd, init.target, init.nativeId, startedAt);
+    recorder.write([{ type: 'session.start' }], now);
+    return recorder;
+  }
+
+  /** Turn key of the prompt in progress, `a1`, `a2` ... */
+  get turnKey(): string {
+    return `a${this.turn}`;
+  }
+
+  get turnOpen(): boolean {
+    return this.openTurn;
+  }
+
+  /** The user sent a prompt: opens a turn. */
+  prompt(text: string, now = Date.now()): void {
+    if (this.openTurn) this.stop('end_turn', now);
+    this.turn += 1;
+    this.openTurn = true;
+    this.write([{ type: 'turn.start', meta: { turn: this.turnKey }, content: { kind: 'prompt', text: clean(text) } }], now, {
+      status: 'running',
+      turns: 1,
+      title: text,
+    });
+  }
+
+  reply(text: string, now = Date.now()): void {
+    if (!text.trim()) return;
+    this.write([{ type: 'agent.reply', meta: { turn: this.turnKey }, content: { kind: 'reply', text: clean(text) } }], now);
+  }
+
+  thought(text: string, now = Date.now()): void {
+    if (!text.trim()) return;
+    this.write([{ type: 'agent.thought', meta: { turn: this.turnKey }, content: { kind: 'thought', text: clean(text) } }], now);
+  }
+
+  tool(step: AcpToolStep, now = Date.now()): void {
+    this.write(toolPending(step, this.cwd, this.turnKey), now);
+  }
+
+  /** The agent finished the turn (`end_turn`, `cancelled`, `max_tokens` ...). The session waits for the next prompt. */
+  stop(reason: string, now = Date.now()): void {
+    if (!this.openTurn) return;
+    this.openTurn = false;
+    this.write([{ type: 'turn.stop', meta: { turn: this.turnKey, reason } }], now, { status: 'idle' });
+  }
+
+  /** The turn failed. Marks the session `error` until the next prompt. */
+  error(message: string, now = Date.now()): void {
+    this.openTurn = false;
+    this.write([{ type: 'turn.error', meta: { turn: this.turnKey, failure: clean(message, 500) } }], now, { status: 'error' });
+  }
+
+  /** The session is over (Stop, server shutdown, the agent process exited). */
+  end(reason: string, now = Date.now(), status: 'ended' | 'error' = 'ended'): void {
+    if (this.openTurn) {
+      this.openTurn = false;
+      this.write([{ type: 'turn.stop', meta: { turn: this.turnKey, reason } }], now);
+    }
+    this.write([{ type: 'session.end', meta: { end: { reason } } }], now, { status, end: reason });
+  }
+
+  /** Touch the session so the live stream notices a change that has no event (the status moved to running again). */
+  setStatus(status: 'running' | 'idle', now = Date.now()): void {
+    this.db.$sqlite
+      .prepare("UPDATE agent_sessions SET status = ?, last_event_at = MAX(last_event_at, ?) WHERE id = ? AND status NOT IN ('ended')")
+      .run(status, new Date(now).toISOString(), this.id);
+  }
+
+  close(): void {
+    this.db.$sqlite.close();
+  }
+
+  private write(items: Pending[], ts: number, change: { status?: string; turns?: number; title?: string; end?: string } = {}): void {
+    const sqlite = this.db.$sqlite;
+    const at = new Date(ts).toISOString();
+    const insertEvent = sqlite.prepare(
+      'INSERT INTO agent_events (id, session_id, seq, ts, type, native, tool, category, path, ok, duration_ms, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const upsertFile = sqlite.prepare(
+      `INSERT INTO agent_session_files (session_id, path, edits, added, removed, managed, locked, first_at, last_at) VALUES (?, ?, 1, ?, ?, 0, 0, ?, ?)
+       ON CONFLICT (session_id, path) DO UPDATE SET edits = edits + 1, added = COALESCE(added, 0) + COALESCE(excluded.added, 0),
+         removed = COALESCE(removed, 0) + COALESCE(excluded.removed, 0), first_at = MIN(first_at, excluded.first_at), last_at = MAX(last_at, excluded.last_at)`
+    );
+    const content: ContentItem[] = [];
+    const counts = { toolCalls: 0, toolFailures: 0, fileEdits: 0 };
+    const seqBefore = this.seq;
+    sqlite.exec('BEGIN IMMEDIATE');
+    let wrote = false;
+    try {
+      for (const item of items) {
+        this.seq += 1;
+        const eventId = ulid(ts);
+        insertEvent.run(
+          eventId,
+          this.id,
+          this.seq,
+          at,
+          item.type,
+          'acp',
+          item.tool ?? null,
+          item.category ?? null,
+          item.path ?? null,
+          item.ok === undefined ? null : item.ok ? 1 : 0,
+          item.durationMs ?? null,
+          item.meta && Object.keys(item.meta).length > 0 ? JSON.stringify(item.meta) : null
+        );
+        if (item.type === 'tool.call') counts.toolCalls += 1;
+        else if (item.type === 'tool.failed') counts.toolFailures += 1;
+        else if (item.type === 'file.edit') counts.fileEdits += 1;
+        if (item.edit) upsertFile.run(this.id, item.edit.path, item.edit.added, item.edit.removed, at, at);
+        if (item.content) {
+          const cid = `acp-${this.seq}`;
+          const record: ContentRecord = { v: 1, cid, ts, target: this.target, surface: 'cli', native: 'acp', sessionKey: this.nativeId, ...item.content };
+          content.push({ id: `${this.id}:${cid}`, record, stored: toStored(record, eventId) });
+        }
+      }
+      if (content.length > 0) {
+        storeSessionContent(this.db, this.accHome, { id: this.id, started: this.startedAt }, content);
+        wrote = true;
+      }
+      sqlite
+        .prepare(
+          `UPDATE agent_sessions SET last_event_at = MAX(last_event_at, ?), turns = turns + ?, tool_calls = tool_calls + ?, tool_failures = tool_failures + ?, file_edits = file_edits + ?,
+             status = COALESCE(?, status), ended_at = COALESCE(?, ended_at), end_reason = COALESCE(?, end_reason), title = COALESCE(title, ?) WHERE id = ?`
+        )
+        .run(
+          at,
+          change.turns ?? 0,
+          counts.toolCalls,
+          counts.toolFailures,
+          counts.fileEdits,
+          change.status ?? null,
+          change.end ? at : null,
+          change.end ?? null,
+          change.title ? clean(change.title.replace(/\s+/g, ' ').trim(), 80) : null,
+          this.id
+        );
+      sqlite.exec('COMMIT');
+    } catch (error) {
+      sqlite.exec('ROLLBACK');
+      this.seq = seqBefore;
+      if (wrote) rmSync(path.join(this.accHome, CONTENT_DIR, this.startedAt.slice(0, 7), this.id), { recursive: true, force: true });
+      throw error;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ permissions */
+
+export type AcpDecision = 'allow_once' | 'allow_session' | 'reject';
+
+export interface AcpPermissionOption {
+  optionId: string;
+  name: string;
+  kind: string;
+}
+
+export interface AcpPermissionRow {
+  id: string;
+  sessionId: string;
+  toolCallId: string;
+  title: string;
+  kind: string | null;
+  detail: string | null;
+  options: AcpPermissionOption[];
+  status: 'pending' | 'allowed' | 'rejected' | 'cancelled';
+  decision: AcpDecision | null;
+  decidedBy: string | null;
+  requestedAt: string;
+  decidedAt: string | null;
+}
+
+export interface NewAcpPermission {
+  sessionId: string;
+  toolCallId: string;
+  title: string;
+  kind?: string | null;
+  detail?: string | null;
+  options: AcpPermissionOption[];
+  /** Set for a request the policy answered at once (read inside the folder, an earlier Always). */
+  decided?: { decision: AcpDecision; by: string };
+  now?: number;
+}
+
+interface PermissionDbRow {
+  id: string;
+  session_id: string;
+  tool_call_id: string;
+  title: string;
+  kind: string | null;
+  detail: string | null;
+  options_json: string;
+  status: AcpPermissionRow['status'];
+  decision: AcpDecision | null;
+  decided_by: string | null;
+  requested_at: string;
+  decided_at: string | null;
+}
+
+function toPermission(row: PermissionDbRow): AcpPermissionRow {
+  let options: AcpPermissionOption[] = [];
+  try {
+    options = JSON.parse(row.options_json) as AcpPermissionOption[];
+  } catch {
+    // An unreadable options column leaves the card without buttons; Stop still works.
+  }
+  return {
+    id: row.id,
+    sessionId: row.session_id,
+    toolCallId: row.tool_call_id,
+    title: row.title,
+    kind: row.kind,
+    detail: row.detail,
+    options,
+    status: row.status,
+    decision: row.decision,
+    decidedBy: row.decided_by,
+    requestedAt: row.requested_at,
+    decidedAt: row.decided_at,
+  };
+}
+
+const statusOf = (decision: AcpDecision): 'allowed' | 'rejected' => (decision === 'reject' ? 'rejected' : 'allowed');
+
+export function createAcpPermission(db: AccDatabase, input: NewAcpPermission): string {
+  const now = input.now ?? Date.now();
+  const id = ulid(now);
+  const at = new Date(now).toISOString();
+  db.$sqlite
+    .prepare(
+      `INSERT INTO acp_permissions (id, session_id, tool_call_id, title, kind, detail, options_json, status, decision, decided_by, requested_at, decided_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      id,
+      input.sessionId,
+      input.toolCallId,
+      clean(input.title, 300),
+      input.kind ?? null,
+      input.detail ? clean(input.detail, 500) : null,
+      JSON.stringify(input.options),
+      input.decided ? statusOf(input.decided.decision) : 'pending',
+      input.decided?.decision ?? null,
+      input.decided?.by ?? null,
+      at,
+      input.decided ? at : null
+    );
+  // The permission is a change the live stream should see: touch the session row.
+  db.$sqlite.prepare('UPDATE agent_sessions SET last_event_at = MAX(last_event_at, ?) WHERE id = ?').run(at, input.sessionId);
+  return id;
+}
+
+export function getAcpPermission(db: AccDatabase, id: string): AcpPermissionRow | null {
+  const row = db.$sqlite.prepare('SELECT * FROM acp_permissions WHERE id = ?').get(id) as PermissionDbRow | undefined;
+  return row ? toPermission(row) : null;
+}
+
+export function listAcpPermissions(
+  db: AccDatabase,
+  filter: { sessionId?: string; status?: AcpPermissionRow['status']; limit?: number } = {}
+): AcpPermissionRow[] {
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+  if (filter.sessionId) {
+    where.push('session_id = ?');
+    params.push(filter.sessionId);
+  }
+  if (filter.status) {
+    where.push('status = ?');
+    params.push(filter.status);
+  }
+  const sql = `SELECT * FROM acp_permissions ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY requested_at, id LIMIT ?`;
+  return (db.$sqlite.prepare(sql).all(...params, filter.limit ?? 200) as unknown as PermissionDbRow[]).map(toPermission);
+}
+
+/** Number of requests waiting for an answer, over every ACP session. Drives the sidebar badge. */
+export function pendingAcpPermissionCount(db: AccDatabase): number {
+  return (db.$sqlite.prepare("SELECT COUNT(*) AS n FROM acp_permissions WHERE status = 'pending'").get() as { n: number }).n;
+}
+
+/** Answer a request. Returns false when it was already answered (or does not exist), so two tabs cannot both win. */
+export function decideAcpPermission(db: AccDatabase, id: string, decision: AcpDecision, by: string, now = Date.now()): boolean {
+  const at = new Date(now).toISOString();
+  const result = db.$sqlite
+    .prepare("UPDATE acp_permissions SET status = ?, decision = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
+    .run(statusOf(decision), decision, by, at, id);
+  if (Number(result.changes) === 0) return false;
+  db.$sqlite
+    .prepare('UPDATE agent_sessions SET last_event_at = MAX(last_event_at, ?) WHERE id = (SELECT session_id FROM acp_permissions WHERE id = ?)')
+    .run(at, id);
+  return true;
+}
+
+/** Close every open request of a session (it was stopped, or its agent process died). Returns how many. */
+export function cancelAcpPermissions(db: AccDatabase, sessionId: string, by: string, now = Date.now()): number {
+  const result = db.$sqlite
+    .prepare("UPDATE acp_permissions SET status = 'cancelled', decided_by = ?, decided_at = ? WHERE session_id = ? AND status = 'pending'")
+    .run(by, new Date(now).toISOString(), sessionId);
+  return Number(result.changes);
+}
+
+/** A session row of `source = 'acp'` that is not ended: what the Agents page lists as running. */
+export function listOpenAcpSessions(db: AccDatabase): { id: string; targetId: string; workspaceId: string; nativeId: string | null; status: string }[] {
+  return db.$sqlite
+    .prepare(
+      'SELECT id, target_id AS targetId, workspace_id AS workspaceId, native_id AS nativeId, status FROM agent_sessions WHERE source = ? AND ended_at IS NULL ORDER BY started_at DESC'
+    )
+    .all(ACP_SOURCE) as { id: string; targetId: string; workspaceId: string; nativeId: string | null; status: string }[];
+}
