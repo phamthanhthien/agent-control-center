@@ -123,12 +123,20 @@ function useT() {
 const STATUS_KIND: Record<string, StatusKind> = { ok: 'synced', error: 'error', unavailable: 'drift', skipped: 'disabled' };
 const STATUS_ICON: Record<string, 'check' | 'x' | 'alert' | 'minus'> = { ok: 'check', error: 'x', unavailable: 'alert', skipped: 'minus' };
 
-function ProviderSelect({ workspace, value, withInherit }: { workspace: string; value: string | null; withInherit: boolean }) {
+/**
+ * A control with its save message stacked below it, so the message never pushes the control onto
+ * its own line in a settings row. `end` keeps the control on the right edge of the row.
+ */
+type Align = 'start' | 'end';
+function stackClass(align: Align): string {
+  return `inline-flex flex-col gap-1 ${align === 'end' ? 'items-end text-right' : 'items-start'}`;
+}
+function ProviderSelect({ workspace, value, withInherit, align = 'end' }: { workspace: string; value: string | null; withInherit: boolean; align?: Align }) {
   const t = useT();
   const runner = useRunner();
   const current = value ?? (withInherit ? 'inherit' : 'auto');
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className={stackClass(align)}>
       <FormSelect
         aria-label={`${t('provider')}: ${workspace === '*' ? t('allRepos') : workspace}`}
         value={current}
@@ -149,7 +157,7 @@ function ProviderSelect({ workspace, value, withInherit }: { workspace: string; 
   );
 }
 
-function LimitInput({ workspace, value }: { workspace: string; value: number }) {
+function LimitInput({ workspace, value, align = 'end' }: { workspace: string; value: number; align?: Align }) {
   const t = useT();
   const runner = useRunner();
   const [draft, setDraft] = useState(String(value));
@@ -157,26 +165,28 @@ function LimitInput({ workspace, value }: { workspace: string; value: number }) 
   const valid = draft.trim() !== '' && Number.isInteger(number) && number >= 0 && number <= 500;
   return (
     <form
-      className="inline-flex items-center gap-2"
+      className={stackClass(align)}
       onSubmit={(event) => {
         event.preventDefault();
         if (valid) runner.run(() => setMemoryLimitAction(workspace, number));
       }}
     >
-      <Label className="sr-only" htmlFor={`limit-${workspace}`}>
-        {t('limit')}
-      </Label>
-      <Input
-        id={`limit-${workspace}`}
-        className="w-20"
-        inputMode="numeric"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        aria-invalid={!valid}
-      />
-      <Button type="submit" variant="secondary" disabled={runner.pending || !valid || number === value}>
-        {t('save')}
-      </Button>
+      <span className="inline-flex items-center gap-2">
+        <Label className="sr-only" htmlFor={`limit-${workspace}`}>
+          {t('limit')}
+        </Label>
+        <Input
+          id={`limit-${workspace}`}
+          className="w-20"
+          inputMode="numeric"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          aria-invalid={!valid}
+        />
+        <Button type="submit" variant="secondary" disabled={runner.pending || !valid || number === value}>
+          {t('save')}
+        </Button>
+      </span>
       <RunnerMessage runner={runner} />
     </form>
   );
@@ -197,7 +207,7 @@ function RepoSwitch({ workspace, on }: { workspace: string; on: boolean }) {
 function ConfirmedOnlySwitch({ on }: { on: boolean }) {
   const runner = useRunner();
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className={stackClass('end')}>
       <StatusSwitch
         checked={on}
         aria-label={T.confirmedOnly.en}
@@ -212,7 +222,7 @@ function ConfirmedOnlySwitch({ on }: { on: boolean }) {
 function HybridSwitch({ on }: { on: boolean }) {
   const runner = useRunner();
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className={stackClass('end')}>
       <StatusSwitch checked={on} aria-label="Hybrid search" disabled={runner.pending} onCheckedChange={(next) => runner.run(() => setVectorsAction(next))} />
       <RunnerMessage runner={runner} />
     </span>
@@ -345,10 +355,10 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
                       <RepoSwitch workspace={repo.workspaceId} on={repo.enabled} />
                     </TableCell>
                     <TableCell>
-                      <ProviderSelect workspace={repo.workspaceId} value={repo.llmProvider} withInherit />
+                      <ProviderSelect workspace={repo.workspaceId} value={repo.llmProvider} withInherit align="start" />
                     </TableCell>
                     <TableCell>
-                      <LimitInput workspace={repo.workspaceId} value={repo.dailyLlmLimit} />
+                      <LimitInput workspace={repo.workspaceId} value={repo.dailyLlmLimit} align="start" />
                     </TableCell>
                   </TableRow>
                 ))}

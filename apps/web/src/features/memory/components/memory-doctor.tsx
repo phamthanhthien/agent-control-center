@@ -69,26 +69,26 @@ export function MemoryDoctorCard({ doctor }: { doctor: MemoryDoctor }) {
         <CardDescription>{t('hint')}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="grid gap-3">
+        <div className="grid content-start gap-3">
           <p className="lbl">{t('memories')}</p>
           <Stat label={t('active')} value={c.active} href="/memory" />
           <Stat label={t('unconfirmed')} value={c.pending} warn={c.pending > 0} />
           <Stat label={t('archived')} value={c.archived} href="/memory?tab=archive" />
         </div>
-        <div className="grid gap-3">
+        <div className="grid content-start gap-3">
           <p className="lbl">{t('queue')}</p>
           <Stat label={t('due')} value={q.due} />
           <Stat label={t('review')} value={q.review + q.pairs} href="/memory?tab=review" warn={q.review + q.pairs > 0} />
           <Stat label={t('promote')} value={q.promotions} href="/memory?tab=review" />
           <Stat label={t('unassigned')} value={q.unassignedSessions} warn={q.unassignedSessions > 0} />
         </div>
-        <div className="grid gap-3">
+        <div className="grid content-start gap-3">
           <p className="lbl">{t('graph')}</p>
           <Stat label={t('entities')} value={doctor.graph.entities} href="/memory?tab=graph" />
           <Stat label={t('edges')} value={doctor.graph.edges} />
           <Stat label={t('links')} value={doctor.graph.links} />
         </div>
-        <div className="grid gap-3">
+        <div className="grid content-start gap-3">
           <p className="lbl">{t('runs')}</p>
           <Stat label={t('logged')} value={doctor.runs.total} />
           <Stat label={t('errors')} value={doctor.runs.errors24h} warn={doctor.runs.errors24h > 0} />
