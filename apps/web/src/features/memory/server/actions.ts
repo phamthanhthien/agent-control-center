@@ -2,10 +2,9 @@
 
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { assertLocalHost, assertWorkspaceId, promoteMemory } from '@acc/cli';
+import { assertWorkspaceId, promoteMemory } from '@acc/cli';
 import {
   MEMORY_TYPES,
   MemoryError,
@@ -43,6 +42,7 @@ import {
   type ImportPlanItem,
 } from '@acc/db';
 import { resolveAccRoot } from '@acc/cli';
+import { assertLocalRequest } from '@/lib/server/local';
 import type { ActionResult } from '@/lib/server/actions';
 
 /* Memory actions of the dashboard. Every one checks the request is local, validates its input, and writes only to ~/.acc/acc.db. */
@@ -55,10 +55,6 @@ const idSchema = z
   .regex(/^[0-9A-Za-z]+$/, 'Invalid memory id');
 const typeSchema = z.enum(MEMORY_TYPES);
 const scopeSchema = z.enum(['global', 'repo']);
-
-async function local(): Promise<void> {
-  assertLocalHost((await headers()).get('host'));
-}
 
 function withDb<T>(fn: (db: AccDatabase) => T): T {
   const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
@@ -84,7 +80,7 @@ function refresh(id?: string): void {
 
 async function guard(work: () => ActionResult | Promise<ActionResult>, fallback: string): Promise<ActionResult> {
   try {
-    await local();
+    await assertLocalRequest();
     return await work();
   } catch (error) {
     if (error instanceof z.ZodError) return { ok: false, message: error.issues.map((issue) => issue.message).join('; ') };

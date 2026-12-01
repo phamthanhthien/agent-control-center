@@ -1,3 +1,4 @@
+import { rejectNonLocal } from '@/lib/server/local';
 import { liveHub } from '@/lib/server/live/hub';
 import { liveStreamResponse } from '@/lib/server/live/stream';
 
@@ -9,6 +10,8 @@ import { liveStreamResponse } from '@/lib/server/live/stream';
  * session changed) with `Last-Event-ID` resume; without it, `session` tells the list that something changed. Carries no
  * more than the page shows; content is redacted when recorded, as on the page.
  */
-export function GET(request: Request) {
+export async function GET(request: Request) {
+  const rejected = await rejectNonLocal(request);
+  if (rejected) return rejected;
   return liveStreamResponse(request, liveHub());
 }

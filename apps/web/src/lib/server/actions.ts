@@ -3,14 +3,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
   ingestNow,
   SwitchValidationError,
   applySwitchChanges as applySwitchBatchToDb,
-  assertLocalHost,
   assertManagedRoot,
   assertWorkspaceId,
   initAcc,
@@ -23,6 +21,7 @@ import {
 } from '@acc/cli';
 import { kebabId } from '@acc/core';
 import { closeDatabase, openDatabase, setHandoffSetting } from '@acc/db';
+import { assertLocalRequest } from './local';
 import { readHealth, type HealthData } from './health';
 import { readDashboard } from './dashboard';
 
@@ -33,7 +32,7 @@ export interface ActionResult {
 
 async function run(id: string, kind: 'sync' | 'restore'): Promise<ActionResult> {
   try {
-    assertLocalHost((await headers()).get('host'));
+    await assertLocalRequest();
     const workspaceId = assertWorkspaceId(id);
     const data = await readDashboard();
     const repo = data.repos.find((item) => item.id === workspaceId);
@@ -63,7 +62,7 @@ export async function restoreWorkspace(id: string): Promise<ActionResult> {
 
 export async function installSpeckit(id: string): Promise<ActionResult> {
   try {
-    assertLocalHost((await headers()).get('host'));
+    await assertLocalRequest();
     const workspaceId = assertWorkspaceId(id);
     const data = await readDashboard();
     const repo = data.repos.find((item) => item.id === workspaceId);
@@ -78,7 +77,7 @@ export async function installSpeckit(id: string): Promise<ActionResult> {
 
 export async function toggleTarget(id: string, enabled: boolean): Promise<ActionResult> {
   try {
-    assertLocalHost((await headers()).get('host'));
+    await assertLocalRequest();
     assertWorkspaceId(id);
     setTargetEnabled(process.cwd(), id, enabled);
     revalidatePath('/library/agents');
@@ -90,7 +89,7 @@ export async function toggleTarget(id: string, enabled: boolean): Promise<Action
 }
 
 export async function saveSettings(formData: FormData): Promise<void> {
-  assertLocalHost((await headers()).get('host'));
+  await assertLocalRequest();
   const port = Number(formData.get('port'));
   if (!Number.isInteger(port) || port < 1 || port > 65535) return;
   const home = process.env.ACC_HOME ?? path.join(homedir(), '.acc');
@@ -101,7 +100,7 @@ export async function saveSettings(formData: FormData): Promise<void> {
 
 export async function runInit(): Promise<ActionResult> {
   try {
-    assertLocalHost((await headers()).get('host'));
+    await assertLocalRequest();
     const machine = initAcc(process.cwd());
     revalidatePath('/settings/machines');
     return { ok: true, message: `Initialized machine ${machine.machineId} (${machine.platform}).` };
@@ -130,7 +129,7 @@ export interface ApplySwitchResult extends ActionResult {
  */
 export async function applySwitchChanges(changes: SwitchChangeInput[]): Promise<ApplySwitchResult> {
   try {
-    assertLocalHost((await headers()).get('host'));
+    await assertLocalRequest();
     const parsed = switchBatchSchema.safeParse(changes);
     if (!parsed.success) return { ok: false, message: parsed.error.issues.map((issue) => issue.message).join('; '), syncs: [] };
     const batch = parsed.data.map((change) => ({ ...change, workspaceId: change.workspaceId === null ? null : assertWorkspaceId(change.workspaceId) }));
@@ -155,7 +154,7 @@ export interface DoctorResult extends ActionResult {
 /** Re-run the system checks behind Settings > Health. */
 export async function runDoctor(): Promise<DoctorResult> {
   try {
-    assertLocalHost((await headers()).get('host'));
+    await assertLocalRequest();
     const health = await readHealth();
     revalidatePath('/settings/health');
     return { ok: health.counts.fail === 0, message: `${health.counts.ok} ok, ${health.counts.warn} warnings, ${health.counts.fail} failed.`, health };
@@ -167,7 +166,7 @@ export async function runDoctor(): Promise<DoctorResult> {
 /** Turns session content recording on or off for one repo. Off keeps only metadata from now on; stored content stays until purged. */
 export async function setContentRecording(workspaceId: string, on: boolean): Promise<ActionResult> {
   try {
-    assertLocalHost((await headers()).get('host'));
+    await assertLocalRequest();
     assertWorkspaceId(workspaceId);
     setWorkspaceContent(workspaceId, on ? 'on' : 'off');
     revalidatePath('/settings/privacy');
@@ -184,7 +183,7 @@ export async function setContentRecording(workspaceId: string, on: boolean): Pro
  */
 export async function setHandoffSwitch(workspaceId: string, key: 'enabled' | 'inject', on: boolean): Promise<ActionResult> {
   try {
-    assertLocalHost((await headers()).get('host'));
+    await assertLocalRequest();
     const global = workspaceId === '*';
     if (!global) assertWorkspaceId(workspaceId);
     // The global switch on means "back to the defaults", not "on for every repo".

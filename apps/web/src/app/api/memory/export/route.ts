@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { assertLocalHost } from '@acc/cli';
+import { rejectNonLocal } from '@/lib/server/local';
 import { closeDatabase, exportJson, exportMarkdown, openDatabase } from '@acc/db';
 
 /**
@@ -9,11 +9,8 @@ import { closeDatabase, exportJson, exportMarkdown, openDatabase } from '@acc/db
  * archived ones. Forgotten memories are never exported. Local requests only. The handler reads the request, so it is dynamic.
  */
 export async function GET(request: Request) {
-  try {
-    assertLocalHost(request.headers.get('host'));
-  } catch {
-    return new Response('ACC only accepts requests from 127.0.0.1', { status: 403 });
-  }
+  const rejected = await rejectNonLocal(request);
+  if (rejected) return rejected;
   const url = new URL(request.url);
   const format = url.searchParams.get('format') === 'md' ? 'md' : 'json';
   const repo = url.searchParams.get('repo') || undefined;
