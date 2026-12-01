@@ -193,11 +193,11 @@ export function collectRepoSources(repo: string): RepoSourceFile[] {
   };
   for (const file of REPO_FILES) add(file);
   for (const [dir, pattern] of REPO_DIRS) {
-    const folder = path.join(repo, dir);
-    if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).sort()) {
+    const folder = path.join(/* turbopackIgnore: true */ repo, dir);
+    if (!existsSync(/* turbopackIgnore: true */ folder)) continue;
+    for (const name of readdirSync(/* turbopackIgnore: true */ folder).sort()) {
       if (name.startsWith('acc-') || !pattern.test(name)) continue;
-      add(path.join(dir, name));
+      add(path.join(/* turbopackIgnore: true */ dir, name));
     }
   }
   return found;

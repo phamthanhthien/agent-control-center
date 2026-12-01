@@ -34,7 +34,7 @@ export function bundleHook(dir: string = hotDir()): string {
   const imports = new Map<string, ImportSpec>();
   const bodies: string[] = [];
   for (const name of HOT_MODULES) {
-    const source = readFileSync(path.join(dir, `${name}.ts`), 'utf8');
+    const source = readFileSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ dir, `${name}.ts`), 'utf8');
     const stripped = stripTypeScriptTypes(source, { mode: 'strip' });
     const body = stripped
       .replace(/^import\s+([^;]+?)\s+from\s+'([^']+)';?[ \t]*$/gm, (_all, clause: string, from: string) => {

@@ -291,7 +291,12 @@ export async function run(args: string[]): Promise<void> {
       const targets =
         parsed.flags.all === true
           ? await listWorkspaces()
-          : [{ id: path.basename(path.resolve(positional[1] ?? process.cwd())), path: path.resolve(positional[1] ?? process.cwd()) }];
+          : [
+              {
+                id: path.basename(path.resolve(/* turbopackIgnore: true */ positional[1] ?? process.cwd())),
+                path: path.resolve(/* turbopackIgnore: true */ positional[1] ?? process.cwd()),
+              },
+            ];
       for (const target of targets) process.stdout.write(`${speckitRepoStatus(target.path, target.id).message}\n`);
       return;
     }

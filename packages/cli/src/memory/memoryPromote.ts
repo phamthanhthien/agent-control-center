@@ -113,7 +113,7 @@ export function promoteMemory(
   const body = kind === 'rule' ? ruleBody(memory, id) : skillBody(memory, id);
   if (kind === 'rule') parseRule(body, relative);
   else parseSkill(body, relative);
-  const file = path.join(root, relative);
+  const file = path.join(/* turbopackIgnore: true */ root, relative);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, body, { flag: 'wx' });
   try {

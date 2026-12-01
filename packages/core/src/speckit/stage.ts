@@ -158,9 +158,9 @@ function featureName(spec: string, fallback: string): string {
 /** Parses one `specs/<featureId>` directory. Returns undefined when it has no Spec Kit artifact. */
 export function parseSpecFeature(featureDir: string, featureId: string): SpecFeature | undefined {
   const artifacts = SPEC_ARTIFACTS.filter((name) => {
-    const path = join(featureDir, name);
-    if (!existsSync(path)) return false;
-    return name.endsWith('/') ? statSync(path).isDirectory() : statSync(path).isFile();
+    const path = join(/* turbopackIgnore: true */ featureDir, name);
+    if (!existsSync(/* turbopackIgnore: true */ path)) return false;
+    return name.endsWith('/') ? statSync(/* turbopackIgnore: true */ path).isDirectory() : statSync(/* turbopackIgnore: true */ path).isFile();
   });
   if (artifacts.length === 0) return undefined;
 

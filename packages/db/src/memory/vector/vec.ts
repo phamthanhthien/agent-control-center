@@ -65,7 +65,7 @@ export function nativeRequire(from: string = import.meta.url): NodeRequire {
     }
   }
   // 4. The workspace layout covers a bundle whose own location is not on disk.
-  const root = path.resolve(process.cwd(), existsSync(path.join(process.cwd(), 'packages', 'db')) ? '.' : '../..');
+  const root = path.resolve(/* turbopackIgnore: true */ process.cwd(), existsSync(path.join(process.cwd(), 'packages', 'db')) ? '.' : '../..');
   const req = createRequire(path.join(root, 'packages', 'db', 'package.json')) as NodeRequire & { resolve(id: string): string };
   try {
     req.resolve(VEC_PACKAGE);

@@ -83,7 +83,7 @@ function openBrowser(url: string): void {
   const [command, args]: [string, string[]] =
     process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
   try {
-    const child = spawn(command, args, { stdio: 'ignore', detached: true });
+    const child = spawn(/* turbopackIgnore: true */ command, args, { stdio: 'ignore', detached: true });
     child.on('error', () => process.stdout.write(`Open ${url} in your browser.\n`));
     child.unref();
   } catch {

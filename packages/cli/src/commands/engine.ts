@@ -352,7 +352,7 @@ async function planRemovals(candidates: OutputFile[], workspaceId: string, repo:
       const row = rows.find((item) => item.path === candidate.path && item.status === 'managed');
       if (!row) continue;
       const destination = destinationFor(candidate, repo);
-      const actual = existsSync(destination) ? readFileSync(destination, 'utf8') : null;
+      const actual = existsSync(/* turbopackIgnore: true */ destination) ? readFileSync(/* turbopackIgnore: true */ destination, 'utf8') : null;
       planned.push({ file: candidate, destination, hash: row.hash, status: actual === null || contentHash(actual) === row.hash ? 'remove' : 'kept-modified' });
     }
     return planned;

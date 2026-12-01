@@ -76,7 +76,7 @@ export function copyToClipboard(text: string): boolean {
             ['xsel', ['--clipboard', '--input']],
           ];
   for (const [command, args] of candidates) {
-    const result = spawnSync(command, args, { input: text, stdio: ['pipe', 'ignore', 'ignore'] });
+    const result = spawnSync(/* turbopackIgnore: true */ command, args, { input: text, stdio: ['pipe', 'ignore', 'ignore'] });
     if (result.status === 0) return true;
   }
   return false;

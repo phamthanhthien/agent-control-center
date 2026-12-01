@@ -272,7 +272,8 @@ export function generateRepoRules(root: string, workspaceId: string) {
   const repo = repoPathOf(workspaceId);
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
   if (!config.workspaces.some((item) => item.id === workspaceId)) return { error: `unknown workspace ${workspaceId}` };
-  if (!repo || !existsSync(repo)) return { error: `${workspaceId} has not been synced on this machine. Run acc sync in that repo first.` };
+  if (!repo || !existsSync(/* turbopackIgnore: true */ repo))
+    return { error: `${workspaceId} has not been synced on this machine. Run acc sync in that repo first.` };
   return buildRuleBrief(root, workspaceId, repo);
 }
 

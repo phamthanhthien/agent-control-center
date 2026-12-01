@@ -228,7 +228,7 @@ function readSpool(dir: string): { files: string[]; records: ContentRecord[] } {
     files.push(claimed);
     let text = '';
     try {
-      text = readFileSync(claimed, 'utf8');
+      text = readFileSync(/* turbopackIgnore: true */ claimed, 'utf8');
     } catch {
       continue;
     }

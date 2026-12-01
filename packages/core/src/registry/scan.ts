@@ -228,7 +228,7 @@ function detectPackageManager(repo: string, pkg: Record<string, unknown> | null)
     ['bun.lockb', 'bun'],
     ['bun.lock', 'bun'],
   ] as const) {
-    if (existsSync(path.join(repo, file))) return name;
+    if (existsSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ repo, file))) return name;
   }
   return null;
 }
