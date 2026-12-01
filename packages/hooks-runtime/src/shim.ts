@@ -1,5 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { siblingPath } from './command.js';
 import path from 'node:path';
 
 export const SHIM_NAME = 'acc-hook.mjs';
@@ -11,7 +11,7 @@ export function shimPath(accHome: string): string {
 
 /** The bundle `pnpm build` writes next to this file (dist/), or in ../dist when running from src/. */
 export function builtShimSource(): string {
-  const candidates = [fileURLToPath(new URL('./acc-hook.mjs', import.meta.url)), fileURLToPath(new URL('../dist/acc-hook.mjs', import.meta.url))];
+  const candidates = [siblingPath('./acc-hook.mjs'), siblingPath('../dist/acc-hook.mjs')];
   const found = candidates.find((candidate) => existsSync(candidate));
   if (!found) throw new Error('acc-hook.mjs is not built yet. From the repository root run: pnpm build');
   return found;
@@ -31,7 +31,7 @@ export function installShim(accHome: string): string {
 }
 
 export function resyncScriptPath(): string {
-  return fileURLToPath(new URL('./resync.js', import.meta.url));
+  return siblingPath('./resync.js');
 }
 
 /** Shell command line a hook runs. PowerShell needs `&` in front of a quoted program path. */
