@@ -60,6 +60,8 @@ export interface MRepo {
   lastSyncAt: string | null;
   pathMissing: boolean;
   branch: string | null;
+  /** The owner turned the workspace off: sync skips it. */
+  disabled: boolean;
 }
 
 export interface MMachine {
@@ -241,7 +243,8 @@ export async function readMonitor(): Promise<MonitorData> {
     const skipped = owned.filter((item) => item.status.includes('skip')).length;
     const managed = owned.filter((item) => item.status === 'managed').length;
     let status: RepoStatus = 'synced';
-    if (driftCount > 0) status = 'drift';
+    if (ws.disabledAt) status = 'disabled';
+    else if (driftCount > 0) status = 'drift';
     else if (pathMissing || (latest && latest.result !== 'ok' && latest.result !== 'running')) status = 'error';
     else if (latest?.result === 'running') status = 'running';
     else if (!latest && owned.length === 0) status = 'disabled';
@@ -261,6 +264,7 @@ export async function readMonitor(): Promise<MonitorData> {
       lastSyncAt: latest?.startedAt ?? null,
       pathMissing,
       branch: pathMissing ? null : gitBranch(ws.path),
+      disabled: Boolean(ws.disabledAt),
     };
   });
 

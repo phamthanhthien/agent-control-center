@@ -41,11 +41,14 @@ import { IMPORT_USAGE, sessionsImportCommand } from './sessions/sessionsImport.j
 import { sessionsCommand } from './sessions/sessionsView.js';
 import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './hooks/handoff.js';
 import { MEMORY_USAGE, memoryCommand } from './memory/memory.js';
+import { disabledWorkspaceAt } from './commands/workspace.js';
 import { workflowCommand } from './commands/workflow.js';
+import { workspaceCommand } from './commands/workspaceCommand.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
 export { findAccRoot, initAcc, resolveAccRoot, restoreRepo, syncRepo } from './commands/engine.js';
+export { deleteWorkspace, readWorkspace, setDisabled, type DeleteResult } from './commands/workspace.js';
 export {
   SwitchValidationError,
   applySwitchChanges,
@@ -106,6 +109,9 @@ Usage:
   acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
   acc restore [repo]
+  acc workspace disable|enable <id>
+  acc workspace delete <id> [--yes]
+  acc workspace undelete <id> | deleted
   acc doctor
   acc lint
   acc dashboard [--port 3456] [--no-open]
@@ -517,9 +523,18 @@ export async function run(args: string[]): Promise<void> {
     if (!quiet) for (const action of actions) process.stdout.write(`${dryRun ? 'dry-run ' : ''}${action.status} ${action.path}\n`);
     return;
   }
+  if (command === 'workspace') {
+    process.stdout.write(await workspaceCommand(positional, { yes }));
+    return;
+  }
   if (command === 'sync') {
     if (rest.includes('--if-registered') && !(await isRegisteredRepo(repo))) {
       if (!quiet) process.stdout.write(`skipped ${repo}: not a registered workspace\n`);
+      return;
+    }
+    // A disabled workspace is skipped quietly by the re-sync hook; an explicit sync explains why.
+    if (rest.includes('--if-registered') && disabledWorkspaceAt(repo)) {
+      if (!quiet) process.stdout.write(`skipped ${repo}: the workspace is disabled\n`);
       return;
     }
     try {

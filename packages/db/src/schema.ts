@@ -8,6 +8,8 @@ export const workspaces = sqliteTable('workspaces', {
   delivery: text('delivery').notNull(),
   contentMode: text('content_mode').notNull(),
   updatedAt: text('updated_at').notNull(),
+  /** Set while the owner has turned the workspace off: sync skips it, files on disk stay. */
+  disabledAt: text('disabled_at'),
 });
 
 export const syncRuns = sqliteTable('sync_runs', {

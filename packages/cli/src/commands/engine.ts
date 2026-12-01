@@ -374,6 +374,18 @@ async function staleSpeckitFiles(workspaceId: string, keep: Set<string>, repo: s
   }
 }
 
+/** Id of the registered workspace at this folder when the owner turned it off. */
+function disabledAt(repo: string): string | null {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return null;
+  const db = openDatabase(file);
+  try {
+    const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces WHERE disabled_at IS NOT NULL').all() as { id: string; path: string }[];
+    return rows.find((row) => path.resolve(row.path) === repo)?.id ?? null;
+  } finally {
+    db.$sqlite.close();
+  }
+}
 /** Delivery stored for a registered workspace, or undefined when the repo is not registered yet. */
 function storedDelivery(workspaceId: string): 'local' | 'commit' | undefined {
   const file = path.join(accHome(), 'acc.db');
@@ -394,6 +406,8 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const registry = loadRegistry(accRoot);
   const mode = config.defaults.contentMode;
   const workspaceId = path.basename(repo);
+  const off = disabledAt(repo);
+  if (off) throw new Error(`${off} is disabled: run acc workspace enable ${off} first`);
   const switches = readStoredSwitches();
   const scopedRules = registry.rules.filter((rule) => !rule.workspaceId || rule.workspaceId === workspaceId);
   const allRules = withBootstrap(accRoot, rulesForMode(scopedRules, mode), mode);

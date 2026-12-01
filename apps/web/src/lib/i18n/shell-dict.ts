@@ -394,6 +394,40 @@ export const CONFIRM = {
     cli: 'acc sync {repo|<workspace>}',
     danger: false,
   },
+  disableRepo: {
+    en: [
+      'Disable {repo|this workspace}?',
+      'ACC stops syncing this repo. The files ACC wrote stay on disk and sessions are still recorded. You can enable it again at any time.',
+      'Disable',
+    ],
+    vi: [
+      'Tắt {repo|workspace này}?',
+      'ACC ngừng đồng bộ repo này. Các file ACC đã ghi vẫn ở trên đĩa và phiên vẫn được ghi lại. Bạn có thể bật lại bất cứ lúc nào.',
+      'Tắt',
+    ],
+    cli: 'acc workspace disable {repo|<workspace>}',
+    danger: false,
+  },
+  enableRepo: {
+    en: ['Enable {repo|this workspace}?', 'ACC syncs this repo again. Run Sync afterwards to bring its files up to date.', 'Enable'],
+    vi: ['Bật lại {repo|workspace này}?', 'ACC đồng bộ lại repo này. Sau đó bấm Sync để cập nhật các file.', 'Bật lại'],
+    cli: 'acc workspace enable {repo|<workspace>}',
+    danger: false,
+  },
+  deleteRepo: {
+    en: [
+      'Delete {repo|this workspace}?',
+      'ACC removes the files it wrote into the repo (your own edits stay), takes the repo out of its hooks, and hides its sessions, memories and history. They are deleted for good after 30 days; until then acc workspace undelete brings them back.',
+      'Delete workspace',
+    ],
+    vi: [
+      'Xoá {repo|workspace này}?',
+      'ACC xoá các file nó đã ghi vào repo (phần bạn tự sửa được giữ lại), gỡ repo khỏi hook, và ẩn phiên, memory, lịch sử của repo. Sau 30 ngày dữ liệu bị xoá hẳn; trước đó lệnh acc workspace undelete khôi phục được.',
+      'Xoá workspace',
+    ],
+    cli: 'acc workspace delete {repo|<workspace>} --yes',
+    danger: true,
+  },
   disableTarget: {
     en: [
       'Disable this adapter?',

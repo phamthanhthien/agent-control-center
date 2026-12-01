@@ -37,6 +37,7 @@ import {
   saveNarrative,
   mapWorkspace,
   ensureWorkspace,
+  trashedAt,
   handoffSettings,
   openDatabase,
   readSwitches,
@@ -82,6 +83,8 @@ export function resolveRepoContext(start: string): RepoContext {
   if (!top || !existsSync(file)) return { cwd: start, scope: { global: true }, mode: 'none' };
   const db = openDatabase(file);
   try {
+    // A deleted workspace is not registered again by an agent call; the agent gets the global scope.
+    if (trashedAt(path.dirname(file), top)) return { cwd: start, scope: { global: true }, mode: 'none' };
     const workspace = ensureWorkspace(db, top);
     if (!handoffSettings(db, workspace.id).enabled) return { cwd: start, scope: { workspaceId: workspace.id, off: true }, mode: 'off', repo: top };
     return { cwd: start, scope: { workspaceId: workspace.id }, mode: 'repo', repo: top };

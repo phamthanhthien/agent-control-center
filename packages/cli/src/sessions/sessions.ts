@@ -5,6 +5,7 @@ import {
   computeHandoffs,
   ingestContent,
   ingestRecallSpool,
+  purgeTrash,
   fillNativeSessionMeta,
   ingestSpool,
   openDatabase,
@@ -99,6 +100,12 @@ export function ingestNow(
       // A missing or unreadable Kiro folder only leaves the title empty.
     }
     const content = ingestContent(db, { accHome: home, machineId: machine.machineId });
+    // Deleted workspaces older than 30 days leave the trash for good.
+    try {
+      purgeTrash(home);
+    } catch {
+      // Tried again on the next ingest.
+    }
     // What the hooks printed from memory at session start becomes recall log rows (docs/spec-memory.md §6.4).
     try {
       ingestRecallSpool(db, home, { machineId: machine.machineId });

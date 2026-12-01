@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS workspaces (
   profile_id text,
   delivery text NOT NULL,
   content_mode text NOT NULL,
-  updated_at text NOT NULL
+  updated_at text NOT NULL,
+  disabled_at text
 );
 CREATE TABLE IF NOT EXISTS sync_runs (
   id text PRIMARY KEY NOT NULL,
@@ -246,6 +247,7 @@ CREATE TABLE IF NOT EXISTS handoff_settings (
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */
 const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
+  { table: 'workspaces', column: 'disabled_at', ddl: 'ALTER TABLE workspaces ADD COLUMN disabled_at text' },
   { table: 'agent_sessions', column: 'source', ddl: 'ALTER TABLE agent_sessions ADD COLUMN source text' },
   { table: 'agent_sessions', column: 'origin_path', ddl: 'ALTER TABLE agent_sessions ADD COLUMN origin_path text' },
   { table: 'agent_sessions', column: 'title', ddl: 'ALTER TABLE agent_sessions ADD COLUMN title text' },

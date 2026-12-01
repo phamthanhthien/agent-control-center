@@ -7,6 +7,7 @@ import { ulid } from '../ids.js';
 import { matchMcpCalls } from './mcp.js';
 import { ACC_MCP_SERVER_NAMES, ensureWorkspace, repoRootOf } from './workspaceAuto.js';
 import { GHOST_MAX_MS } from '../migrations.js';
+import { trashedAt } from '../registry/trash.js';
 import { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneResult } from './prune.js';
 
 /** A session with no event for 30 minutes is idle (26/11/2026: was 10 minutes). */
@@ -455,7 +456,9 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       if (!mapped && event.root) {
         // A repo that was never synced still gets recorded (user-level install): register it from its git root.
         const top = repoRootOf(event.root);
-        if (top) {
+        // A deleted workspace stays deleted: its hooks may still fire from a user-level install.
+        const deleted = top && options.stateDir ? trashedAt(options.stateDir, top) : undefined;
+        if (top && !deleted) {
           const added = ensureWorkspace(db, top);
           if (added.created) workspaces.push({ id: added.id, path: added.path });
           mapped = mapWorkspace(event.root, workspaces);

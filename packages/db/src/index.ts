@@ -140,3 +140,15 @@ export {
   memoryVersions,
   projectProfiles,
 } from './schema.js';
+export {
+  TRASH_DAYS,
+  archiveWorkspace,
+  isWorkspaceDisabled,
+  purgeTrash,
+  readTrash,
+  setWorkspaceDisabled,
+  trashDir,
+  trashedAt,
+  undeleteWorkspace,
+  type TrashEntry,
+} from './registry/trash.js';

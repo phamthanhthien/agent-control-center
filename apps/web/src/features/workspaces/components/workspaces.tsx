@@ -23,6 +23,7 @@ import type { MonitorData, MRepo } from '@/lib/server/monitor';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Segmented } from '@/components/common/segmented';
 import { AddWorkspaceDialog, useAdd } from '@/features/workspaces/components/add-workspace';
+import { deleteWorkspaceAction, setWorkspaceEnabledAction } from '@/features/workspaces/server/actions';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, deliveryLabel, modeLabel, useM } from '@/components/common/repo-common';
 
 const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
@@ -304,25 +305,74 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
                     <p className="mono text-muted-foreground">{r.lastMachine ? <R kind="machine">{r.lastMachine}</R> : '—'}</p>
                   </TableCell>
                   <TableCell className="py-2 text-right">
-                    {r.status === 'running' ? (
-                      <Button type="button" variant="secondary" disabled aria-disabled="true">
-                        <Icon n="loader" className="animate-spin" />
-                        {m('ws.syncing')}
-                      </Button>
-                    ) : (
+                    <div className="inline-flex items-center justify-end gap-1">
+                      {r.disabled ? (
+                        <Confirm
+                          k="enableRepo"
+                          repo={r.id}
+                          action={setWorkspaceEnabledAction.bind(null, r.id, true)}
+                          trigger={
+                            <Button type="button" variant="secondary" aria-label={m('ws.enablerepo', { r: r.id })}>
+                              <Icon n="play" />
+                              {m('ws.enable')}
+                            </Button>
+                          }
+                        />
+                      ) : r.status === 'running' ? (
+                        <Button type="button" variant="secondary" disabled aria-disabled="true">
+                          <Icon n="loader" className="animate-spin" />
+                          {m('ws.syncing')}
+                        </Button>
+                      ) : (
+                        <Confirm
+                          k="syncRepo"
+                          repo={r.id}
+                          vars={{ adapters: r.adapters.map((id) => adapterInfo(id)?.name ?? id) }}
+                          action={syncWorkspace.bind(null, r.id)}
+                          trigger={
+                            <Button type="button" variant="secondary" aria-label={m('ws.syncrepo', { r: r.id })}>
+                              <Icon n="refresh" />
+                              {r.status === 'error' ? m('ws.retry') : m('ws.sync')}
+                            </Button>
+                          }
+                        />
+                      )}
+                      {r.disabled ? null : (
+                        <Confirm
+                          k="disableRepo"
+                          repo={r.id}
+                          action={setWorkspaceEnabledAction.bind(null, r.id, false)}
+                          trigger={
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={m('ws.disablerepo', { r: r.id })}
+                              title={m('ws.disablerepo', { r: r.id })}
+                            >
+                              <Icon n="stop" />
+                            </Button>
+                          }
+                        />
+                      )}
                       <Confirm
-                        k="syncRepo"
+                        k="deleteRepo"
                         repo={r.id}
-                        vars={{ adapters: r.adapters.map((id) => adapterInfo(id)?.name ?? id) }}
-                        action={syncWorkspace.bind(null, r.id)}
+                        action={deleteWorkspaceAction.bind(null, r.id)}
                         trigger={
-                          <Button type="button" variant="secondary" aria-label={m('ws.syncrepo', { r: r.id })}>
-                            <Icon n="refresh" />
-                            {r.status === 'error' ? m('ws.retry') : m('ws.sync')}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="text-muted-foreground hover:text-error"
+                            aria-label={m('ws.deleterepo', { r: r.id })}
+                            title={m('ws.deleterepo', { r: r.id })}
+                          >
+                            <Icon n="trash" />
                           </Button>
                         }
                       />
-                    )}
+                    </div>
                   </TableCell>
                 </TableRow>
               );
