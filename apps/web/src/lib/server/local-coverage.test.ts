@@ -38,7 +38,11 @@ beforeEach(() => {
 
 describe('every server action checks the local origin first', () => {
   it('finds the action files', () => {
-    expect(actionFiles.map((file) => path.relative(src, file)).sort()).toEqual(['features/memory/server/actions.ts', 'lib/server/actions.ts']);
+    // POSIX separators so the list matches on Windows too.
+    expect(actionFiles.map((file) => path.relative(src, file).split(path.sep).join('/')).sort()).toEqual([
+      'features/memory/server/actions.ts',
+      'lib/server/actions.ts',
+    ]);
   });
 
   for (const file of actionFiles) {
