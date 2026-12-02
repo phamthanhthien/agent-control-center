@@ -123,6 +123,26 @@ Node upgraded under nvm, or the package moved. Three things handle it:
 - The session-start hook repairs the user-level entry by itself. `acc init`, `acc sync --user` and `acc hooks install` record the node and `acc.js` they run from in `~/.acc/bin/acc-cli.json`. At the start of each agent session the hook compares the ACC entry in the four user-level files with it, and rewrites that entry (only that entry) when its command or script is missing or different. It does a few `stat` and file reads, prints one line when it repaired something, and never blocks the session. It never touches repo files, tracked files or other servers, and it leaves a bare `acc` entry alone. Repairs are logged in `~/.acc/mcp-repair.log`.
 - Limit: the hook is started with an absolute node path too. If that node binary is gone, the hook cannot run and nothing repairs the entry. Run `acc init` (user-level files) or `acc sync` (repo files) from a working install, or follow what `acc doctor` says.
 
+## One `.acc/` folder and the tool hub
+
+For a repo with `delivery: local`, `acc sync` writes what ACC owns into `.acc/` (excluded through `.git/info/exclude`) and points each tool at it with symlinks:
+
+- `.acc/rules/<id>.md` is one rule file with the frontmatter keys of Cursor, Kiro and Claude Code. `.cursor/rules/acc/<id>.mdc`, `.kiro/steering/acc-<id>.md` and `.claude/rules/acc/<id>.md` are links to it.
+- `.acc/skills/` holds skills. `.kiro/skills`, `.claude/skills` and `.agents/skills` (Cursor and Codex) link to it, or one link per skill when the folder also holds real files.
+- `.acc/manifest.json` records which paths are links and which are copies. Where a link cannot be made (Windows without privilege, `EPERM`) or `defaults.link: copy` is set, ACC writes copies and tracks their hash instead. MCP configs, hook files, `AGENTS.md`, `AGENTS.override.md`, `CLAUDE.local.md` and `.codex/config.toml` stay real files. Spec Kit keeps `.specify/` and `specs/` at the repo root.
+- An existing file ACC wrote earlier is replaced by a link only when it is unchanged; a hand edit is reported (`kept-modified`) and left alone. With `delivery: commit` nothing is linked.
+
+Tools are described in `registry/tools/<id>.yaml` (pinned version, install method, privacy settings). CodeGraph and Archify are on by default, Spec Kit and Figma MCP are off. A new workspace gets the defaults, or `acc sync <repo> --tools codegraph,archify`; `--skip-tools` leaves the tool layer alone. The Add workspace dialog and the Tools tab of a workspace have the same switches.
+
+```sh
+acc tools list [--workspace <id>]
+acc tools install <id> [--yes]              # --yes also allows installing uv
+acc tools enable <id...> --workspace <id>
+acc tools disable <id...> --workspace <id> [--delete-data] [--yes]
+```
+
+Tools install into `<ACC_HOME>/tools/<id>/` at the pinned version, with telemetry switched off. `acc doctor` reports a missing or different version. Switching a tool off removes its MCP entry (only the one ACC wrote), skills and links; `.acc/codegraph` is deleted only with `--delete-data` or the checkbox in the web app. Tools marked `gateway: true` are not written into each agent's MCP file; the ACC MCP server reaches them through `acc_search_tool` and `acc_call_tool`. Design and decisions: [`docs/spec-tool-hub.md`](docs/spec-tool-hub.md).
+
 ## Project rules and the inject default
 
 Rules about one repo of yours (`acc rules scan <workspace>` writes the facts, an agent drafts the rules from `generate_repo_rules`) are private to the machine. They live in `<ACC_HOME>/project/<workspace-id>/` (default `~/.acc/project/<id>/`), next to `acc.db` and `machine.yaml`, and never in the registry that is committed or packaged. For one release `acc` still reads the old `registry/project/` folder of the registry in use; `acc rules migrate` copies it into `<ACC_HOME>/project/` (it keeps the source and never overwrites a file that is already there).
