@@ -1,0 +1,17 @@
+schema_version: '1.0'
+
+preset:
+  id: acc-constitution
+  name: ACC constitution
+  version: '1.0.0'
+  description: The shared ACC quality bar as the Spec Kit constitution template.
+
+requires:
+  speckit_version: '>=0.1.0'
+
+provides:
+  templates:
+    - type: template
+      name: constitution-template
+      file: constitution-template.md
+      description: Quality bar for every repo ACC syncs.
