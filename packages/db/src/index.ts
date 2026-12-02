@@ -82,6 +82,8 @@ export {
   getAcpPermission,
   listAcpPermissions,
   listOpenAcpSessions,
+  getResumableAcpSession,
+  RESUMABLE_END,
   normalizeDiff,
   pendingAcpPermissionCount,
   toolPending,

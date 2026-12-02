@@ -9,6 +9,7 @@ import {
   createAcpPermission,
   decideAcpPermission,
   getAcpPermission,
+  getResumableAcpSession,
   openDatabase,
   type AccDatabase,
   type AcpPermissionRow,
@@ -57,6 +58,8 @@ export interface HostOptions {
   onPermission?: (card: AcpPermissionRow) => void;
   /** The agent's reply or thought text, one piece per message, for a terminal that shows the conversation. */
   onText?: (kind: 'reply' | 'thought', text: string) => void;
+  /** Continue this ACC session (one that ended with `server-stop`) with `session/load` instead of starting a new one. */
+  resume?: { sessionId: string };
   now?: () => number;
 }
 
@@ -188,28 +191,64 @@ export class AcpHost {
       clientInfo: { name: 'acc', version: '0.1.0' },
     });
     const sessionRequest = { cwd: this.options.cwd, mcpServers: (this.options.mcpServers ?? []) as acp.McpServer[] };
-    let created: acp.NewSessionResponse;
-    try {
-      created = await connection.agent.request(acp.methods.agent.session.new, sessionRequest);
-    } catch (error) {
-      const method = init.authMethods?.[0];
-      if (!method) throw this.describe(error);
-      this.log(`${resolved.spec.label}: signing in with ${method.name}`);
-      await connection.agent.request(acp.methods.agent.authenticate, { methodId: method.id });
-      created = await connection.agent.request(acp.methods.agent.session.new, sessionRequest);
+    // A failed first call is retried once after signing in, for both `session/new` and `session/load`.
+    const withLogin = async <T>(call: () => Promise<T>): Promise<T> => {
+      try {
+        return await call();
+      } catch (error) {
+        const method = init.authMethods?.[0];
+        if (!method) throw this.describe(error);
+        this.log(`${resolved.spec.label}: signing in with ${method.name}`);
+        await connection.agent.request(acp.methods.agent.authenticate, { methodId: method.id });
+        return call();
+      }
+    };
+    let created: { sessionId: string; modes?: acp.NewSessionResponse['modes']; models?: unknown };
+    const db = openDatabase(this.options.dbFile);
+    const resumeId = this.options.resume?.sessionId;
+    if (resumeId) {
+      const old = getResumableAcpSession(db, resumeId);
+      if (!old) {
+        closeDatabase(db);
+        throw new Error('This session cannot be resumed: it did not end because the server stopped');
+      }
+      if (!init.agentCapabilities?.loadSession) {
+        closeDatabase(db);
+        throw new Error(`${resolved.spec.label} does not support resuming a session`);
+      }
+      // The agent replays the whole conversation as `session/update` notifications before it answers. The mapper does not exist
+      // yet, so the replay is dropped: those rows are already in the database.
+      try {
+        await withLogin(() => connection.agent.request(acp.methods.agent.session.load, { ...sessionRequest, sessionId: old.nativeId }));
+      } catch (error) {
+        closeDatabase(db);
+        throw error;
+      }
+      created = { sessionId: old.nativeId };
+      this.recorder = AcpRecorder.resume(db, this.options.accHome, resumeId, this.now());
+    } else {
+      try {
+        created = await withLogin(() => connection.agent.request(acp.methods.agent.session.new, sessionRequest));
+      } catch (error) {
+        closeDatabase(db);
+        throw error;
+      }
+      this.recorder = AcpRecorder.start(db, this.options.accHome, {
+        workspaceId: this.options.workspaceId,
+        machineId: this.options.machineId,
+        target: resolved.spec.target,
+        nativeId: created.sessionId,
+        cwd: this.options.cwd,
+        mode: created.modes?.currentModeId ?? null,
+        model: (created as { models?: { currentModelId?: string } }).models?.currentModelId ?? null,
+        now: this.now(),
+      });
     }
     this.nativeId = created.sessionId;
-    const db = openDatabase(this.options.dbFile);
-    this.recorder = AcpRecorder.start(db, this.options.accHome, {
-      workspaceId: this.options.workspaceId,
-      machineId: this.options.machineId,
-      target: resolved.spec.target,
-      nativeId: created.sessionId,
-      cwd: this.options.cwd,
-      mode: created.modes?.currentModeId ?? null,
-      model: (created as { models?: { currentModelId?: string } }).models?.currentModelId ?? null,
-      now: this.now(),
-    });
+    if (!this.recorder) {
+      closeDatabase(db);
+      throw new Error('The session could not be reopened: another process may have resumed it');
+    }
     this.mapper = new UpdateMapper(
       {
         reply: (text, now) => {

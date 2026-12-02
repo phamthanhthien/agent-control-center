@@ -4,6 +4,7 @@
 import process from 'node:process';
 import { writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { Readable, Writable } from 'node:stream';
 import * as acp from '@agentclientprotocol/sdk';
 
@@ -22,14 +23,25 @@ const app = acp
   .agent({ name: 'fake' })
   .onRequest(acp.methods.agent.initialize, () => ({
     protocolVersion: 1,
-    agentCapabilities: { loadSession: false, promptCapabilities: {}, mcpCapabilities: {} },
+    agentCapabilities: { loadSession: process.env.FAKE_NO_LOAD !== '1', promptCapabilities: {}, mcpCapabilities: {} },
     authMethods: [],
     agentInfo: { name: 'fake', version: '1' },
   }))
   .onRequest(acp.methods.agent.session.new, ({ params }) => {
     cwd = params.cwd;
     if (process.env.FAKE_MCP_DUMP) writeFileSync(process.env.FAKE_MCP_DUMP, JSON.stringify(params));
-    return { sessionId: 'fake-session' };
+    return { sessionId: `fake-${randomUUID()}` };
+  })
+  .onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
+    cwd = params.cwd;
+    if (!params.sessionId.startsWith('fake-')) throw new acp.RequestError(-32602, 'unknown session');
+    if (process.env.FAKE_MCP_DUMP) writeFileSync(process.env.FAKE_MCP_DUMP, JSON.stringify({ load: params }));
+    // A real agent replays the conversation before it answers.
+    await client.notify(acp.methods.client.session.update, {
+      sessionId: params.sessionId,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'replayed history' } },
+    });
+    return {};
   })
   .onNotification(acp.methods.agent.session.cancel, () => {
     cancel?.();
