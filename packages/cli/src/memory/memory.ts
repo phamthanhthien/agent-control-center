@@ -6,6 +6,7 @@ import {
   MemoryError,
   addMemoryChecked,
   listOpenConflicts,
+  pruneStaleConflicts,
   applyImport,
   approveMemory,
   archiveMemory,
@@ -91,6 +92,7 @@ export const MEMORY_USAGE = `Usage:
   acc memory unassigned [--json]                             folders of imported sessions that belong to no registered repo
   acc memory unassigned register <folder>                    register that repo and give it those sessions (extraction picks them up)
   acc memory doctor [--json]                                 counts, queue, today's LLM calls, last runs
+  acc memory pairs prune [--kind review|replace|contradiction] [--dry-run]   close open pairs where one memory is no longer live (archived, superseded, forgotten)
   acc memory status  |  acc memory purge
   acc memory extract [--session <id>] [--no-llm] [--llm-cap kiro=n,cursor=n]    read the sessions that are due now
   acc memory extract --backfill [--days 30] [--no-llm] [--llm-cap cursor=5]      sessions of the last days, newest first
@@ -100,7 +102,7 @@ export const MEMORY_USAGE = `Usage:
   acc memory embed [--limit n]  |  acc memory vectors on|off|status          vectors for hybrid search (model downloads on first run)
 Import shows a preview and writes nothing until you add --yes.`;
 
-const VALUE_FLAGS = ['id', 'repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace', 'session', 'days', 'llm-cap', 'tool'];
+const VALUE_FLAGS = ['id', 'repo', 'scope', 'type', 'status', 'limit', 'text', 'format', 'output', 'workspace', 'session', 'days', 'llm-cap', 'tool', 'kind'];
 
 function withDb<T>(fn: (db: AccDatabase) => T): T {
   const db = openDatabase(path.join(accHome(), 'acc.db'));
@@ -621,6 +623,22 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
         );
       return lines.join('\n');
     });
+  }
+
+  if (sub === 'pairs') {
+    if (id !== 'prune') return MEMORY_USAGE;
+    const kind = parsed.flags.kind === undefined ? undefined : (flagValues(parsed, 'kind')[0] ?? '');
+    if (kind !== undefined && !['review', 'replace', 'contradiction'].includes(kind)) throw new Error('--kind must be review, replace or contradiction');
+    const dryRun = parsed.flags['dry-run'] === true;
+    const result = run((db) => pruneStaleConflicts(db, { dryRun, ...(kind ? { kinds: [kind as 'review' | 'replace' | 'contradiction'] } : {}) }));
+    if (json) return JSON.stringify(result, null, 2);
+    const parts = Object.entries(result.closed)
+      .filter(([, n]) => n > 0)
+      .map(([name, n]) => `${n} ${name}`);
+    const what = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+    return dryRun
+      ? `would close ${result.total} stale pairs${what}; ${result.kept} pairs with both memories live stay open. Nothing was changed.`
+      : `closed ${result.total} stale pairs${what}; ${result.unflagged} memories lost their conflict flag; ${result.kept} pairs with both memories live stay open`;
   }
 
   if (sub === 'purge') {

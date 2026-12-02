@@ -303,3 +303,41 @@ describe('permissions', () => {
     closeDatabase(db);
   });
 });
+
+describe('running tool calls', () => {
+  it('updates the running row in place when the call ends', async () => {
+    const { home, db } = setup();
+    const rec = start(db, home);
+    rec.prompt('go', NOW + 1);
+    rec.toolStart({ id: 't1', name: 'bash', kind: 'execute' }, NOW + 2);
+    let events = await listSessionEvents(db, rec.id);
+    const running = events.find((e) => e.type === 'tool.call')!;
+    expect(running.ok).toBeNull();
+    expect(JSON.parse(running.metaJson!)).toMatchObject({ useId: 't1', running: true });
+    rec.toolStart({ id: 't1', name: 'bash', kind: 'execute' }, NOW + 3);
+    expect((await listSessionEvents(db, rec.id)).filter((e) => e.type === 'tool.call')).toHaveLength(1);
+    rec.tool({ id: 't1', name: 'bash', kind: 'execute', ok: true, command: 'ls', output: 'a', durationMs: 40 }, NOW + 50);
+    events = await listSessionEvents(db, rec.id);
+    const calls = events.filter((e) => e.type === 'tool.call');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ id: running.id, seq: running.seq, ok: true, durationMs: 40 });
+    expect(JSON.parse(calls[0]!.metaJson!).running).toBeUndefined();
+    expect(events.some((e) => e.type === 'shell.exec')).toBe(true);
+    const session = await getSession(db, rec.id);
+    expect(session?.toolCalls).toBe(1);
+    closeDatabase(db);
+  });
+
+  it('a call that failed updates the same row and adds the failure', async () => {
+    const { home, db } = setup();
+    const rec = start(db, home);
+    rec.prompt('go', NOW + 1);
+    rec.toolStart({ id: 't2', name: 'write', kind: 'edit' }, NOW + 2);
+    rec.tool({ id: 't2', name: 'write', kind: 'edit', ok: false, output: 'denied' }, NOW + 3);
+    const events = await listSessionEvents(db, rec.id);
+    expect(events.filter((e) => e.type === 'tool.call')).toHaveLength(1);
+    expect(events.filter((e) => e.type === 'tool.failed')).toHaveLength(1);
+    expect(events.find((e) => e.type === 'tool.call')?.ok).toBe(false);
+    closeDatabase(db);
+  });
+});

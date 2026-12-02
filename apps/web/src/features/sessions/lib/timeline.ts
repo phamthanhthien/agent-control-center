@@ -12,9 +12,9 @@ export function maxSeq(turns: TimelineTurn[]): number {
  * Folds streamed rows into the turns of the page. Pure: turns that no row touches keep their object identity, so memoised
  * rows do not render again. Rows are expected in seq order; duplicates and rows the page already has are skipped.
  */
-export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = maxSeq(turns)): TimelineTurn[] {
+export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = maxSeq(turns), updates: StreamRow[] = []): TimelineTurn[] {
   const fresh = rows.filter((r) => r.seq > known);
-  if (fresh.length === 0) return turns;
+  if (fresh.length === 0 && updates.length === 0) return turns;
   const out = [...turns];
   const copied = new Set<number>();
   const edit = (i: number): TimelineTurn => {
@@ -61,6 +61,17 @@ export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = ma
         else if (t.text && t.type === 'agent.reply') turn.reply = turn.reply ? `${turn.reply}\n\n${t.text}` : t.text;
         else if (t.text) turn.thoughts.push(t.text);
       }
+    }
+  }
+  // Rows that changed in place (a running call that ended) replace the row with the same seq, whether the page or the stream has it.
+  for (const u of updates) {
+    if (!u.row) continue;
+    for (let i = 0; i < out.length; i++) {
+      const at = out[i]!.events.findIndex((e) => e.seq === u.seq);
+      if (at < 0) continue;
+      const turn = edit(i);
+      turn.events[at] = u.row;
+      break;
     }
   }
   return out;

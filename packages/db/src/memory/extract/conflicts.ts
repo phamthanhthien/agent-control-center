@@ -388,6 +388,76 @@ export function listOpenConflicts(db: AccDatabase): ConflictView[] {
   return out;
 }
 
+export interface PruneOptions {
+  /** Only pairs of these kinds. Default: all three. */
+  kinds?: ConflictView['kind'][];
+  /** Count and list the pairs, change nothing. */
+  dryRun?: boolean;
+  now?: number;
+}
+
+export interface PruneResult {
+  dryRun: boolean;
+  /** Pairs closed (or that would be), by kind. */
+  closed: Record<ConflictView['kind'], number>;
+  total: number;
+  /** Open pairs where both memories are still live: left alone. */
+  kept: number;
+  /** Newer memories whose `conflict` flag was cleared because no open pair of theirs is left. */
+  unflagged: number;
+}
+
+/**
+ * One-off maintenance: close the open pairs where one memory is no longer live (archived, superseded, forgotten or gone). Nobody
+ * can decide such a pair any more, and it only keeps the "pairs to compare" queue and `acc memory doctor` full. A pair where both
+ * memories are active or pending is never touched. A closed pair gets the verdict `stale`. A live newer memory that is left with
+ * no open pair loses its `conflict` flag; its status does not change.
+ */
+export function pruneStaleConflicts(db: AccDatabase, options: PruneOptions = {}): PruneResult {
+  const kinds = new Set(options.kinds ?? ['contradiction', 'replace', 'review']);
+  const live = new Set(['active', 'pending']);
+  const rows = db.$sqlite.prepare("SELECT id, new_id, old_id, kind FROM memory_conflicts WHERE status = 'open'").all() as {
+    id: number;
+    new_id: string;
+    old_id: string;
+    kind: ConflictView['kind'];
+  }[];
+  const result: PruneResult = { dryRun: options.dryRun === true, closed: { contradiction: 0, replace: 0, review: 0 }, total: 0, kept: 0, unflagged: 0 };
+  const stale: { id: number; newId: string; kind: ConflictView['kind'] }[] = [];
+  for (const row of rows) {
+    const newer = getMemory(db, row.new_id);
+    const older = getMemory(db, row.old_id);
+    if (newer && older && live.has(newer.status) && live.has(older.status)) {
+      result.kept += 1;
+      continue;
+    }
+    if (!kinds.has(row.kind)) continue;
+    stale.push({ id: row.id, newId: row.new_id, kind: row.kind });
+  }
+  for (const item of stale) result.closed[item.kind] += 1;
+  result.total = stale.length;
+  if (options.dryRun || stale.length === 0) return result;
+  const at = new Date(options.now ?? Date.now()).toISOString();
+  inTransaction(db, () => {
+    const close = db.$sqlite.prepare(
+      "UPDATE memory_conflicts SET status = 'resolved', verdict = COALESCE(verdict, 'stale'), resolved_at = ? WHERE id = ? AND status = 'open'"
+    );
+    for (const item of stale) close.run(at, item.id);
+    for (const newId of new Set(stale.map((item) => item.newId))) {
+      const left = db.$sqlite.prepare("SELECT COUNT(*) AS n FROM memory_conflicts WHERE new_id = ? AND status = 'open'").get(newId) as { n: number };
+      if (left.n > 0) continue;
+      const changed = db.$sqlite
+        .prepare("UPDATE memories SET conflict = 0, updated_at = ? WHERE id = ? AND conflict = 1 AND status IN ('active', 'pending')")
+        .run(at, newId);
+      if (Number(changed.changes) > 0) {
+        result.unflagged += 1;
+        reindexMemory(db, newId);
+      }
+    }
+  });
+  return result;
+}
+
 export function countOpenConflicts(db: AccDatabase): number {
   return listOpenConflicts(db).length;
 }

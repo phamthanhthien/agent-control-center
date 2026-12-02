@@ -221,7 +221,7 @@ describe('AcpHost session record', () => {
       expect(session).toMatchObject({
         source: 'acp',
         targetId: 'kiro',
-        nativeId: 'fake-session',
+        nativeId: host.agentSessionId,
         workspaceId: 'repo',
         turns: 1,
         toolCalls: 1,
@@ -335,6 +335,67 @@ describe('AcpHost stop and failure', () => {
   it('reports an agent that is not installed', async () => {
     const { options } = setup({}, { ACC_ACP_KIRO: '', PATH: '/nonexistent' });
     await expect(AcpHost.start({ ...options, env: { ...options.env, ACC_ACP_KIRO: '', PATH: '/nonexistent' } })).rejects.toThrow(/not installed/);
+  });
+});
+
+describe('AcpHost resume (session/load)', () => {
+  it('continues a session that ended with the server, without recording the replayed history', async () => {
+    const { home, dbFile, options } = setup();
+    const first = await start(options);
+    await first.prompt('hello one');
+    const id = first.sessionId;
+    // What the manager does when the server shuts down: the end reason is `server-stop`.
+    await first.stop('server-stop');
+    const before = peek(dbFile, (db) => (db.$sqlite.prepare('SELECT COUNT(*) AS n FROM agent_events WHERE session_id = ?').get(id) as { n: number }).n);
+
+    const dump = path.join(home, 'load.json');
+    const second = await start({ ...options, env: { ...options.env, FAKE_MCP_DUMP: dump }, resume: { sessionId: id } });
+    expect(second.sessionId).toBe(id);
+    expect(JSON.parse(readFileSync(dump, 'utf8')).load).toMatchObject({ sessionId: first.agentSessionId });
+    peek(dbFile, (db) => {
+      const row = db.$sqlite.prepare('SELECT status, ended_at AS endedAt, end_reason AS endReason FROM agent_sessions WHERE id = ?').get(id) as {
+        status: string;
+        endedAt: string | null;
+        endReason: string | null;
+      };
+      expect(row).toEqual({ status: 'idle', endedAt: null, endReason: null });
+      // The replayed "replayed history" chunk was not recorded.
+      expect((db.$sqlite.prepare('SELECT COUNT(*) AS n FROM agent_events WHERE session_id = ?').get(id) as { n: number }).n).toBe(before);
+    });
+    await second.prompt('hello two');
+    peek(dbFile, (db) => {
+      const turns = db.$sqlite.prepare("SELECT seq, meta_json AS meta FROM agent_events WHERE session_id = ? AND type = 'turn.start' ORDER BY seq").all(id) as {
+        seq: number;
+        meta: string;
+      }[];
+      expect(turns.map((t) => JSON.parse(t.meta).turn)).toEqual(['a1', 'a2']);
+      const seqs = (db.$sqlite.prepare('SELECT seq FROM agent_events WHERE session_id = ? ORDER BY seq').all(id) as { seq: number }[]).map((r) => r.seq);
+      expect(new Set(seqs).size).toBe(seqs.length);
+      expect(db.$sqlite.prepare('SELECT COUNT(*) AS n FROM agent_sessions').get()).toEqual({ n: 1 });
+    });
+  });
+
+  it('refuses a session that was stopped by the user, and an agent without loadSession', async () => {
+    const { options } = setup();
+    const first = await start(options);
+    await first.stop('user');
+    await expect(AcpHost.start({ ...options, resume: { sessionId: first.sessionId } })).rejects.toThrow(/cannot be resumed/);
+
+    const other = setup();
+    const a = await start(other.options);
+    await a.stop('server-stop');
+    await expect(AcpHost.start({ ...other.options, env: { ...other.options.env, FAKE_NO_LOAD: '1' }, resume: { sessionId: a.sessionId } })).rejects.toThrow(
+      /does not support resuming/
+    );
+  });
+
+  it('only one host can resume a session', async () => {
+    const { options } = setup();
+    const first = await start(options);
+    await first.stop('server-stop');
+    const second = await start({ ...options, resume: { sessionId: first.sessionId } });
+    await expect(AcpHost.start({ ...options, resume: { sessionId: first.sessionId } })).rejects.toThrow(/cannot be resumed/);
+    await second.stop('test');
   });
 });
 

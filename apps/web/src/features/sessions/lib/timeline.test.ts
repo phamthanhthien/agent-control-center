@@ -103,3 +103,18 @@ describe('applyStream', () => {
     expect(out[1]!.events).toHaveLength(1);
   });
 });
+
+describe('applyStream updates', () => {
+  it('replaces a row that was shown as running, in the page and in the stream', () => {
+    const running = ev(3, 'tool', 'bash', '2026-11-27T04:00:01.000Z', { ok: null, running: true, turn: 'a1' });
+    const turns = [turn('a1', [running])];
+    const ended: StreamRow = { seq: 3, row: ev(3, 'tool', 'bash', '2026-11-27T04:00:01.000Z', { ok: true, ms: 40, turn: 'a1' }) };
+    const next = applyStream(turns, [], 3, [ended]);
+    expect(next[0]!.events[0]).toMatchObject({ running: false, ok: true, ms: 40 });
+    expect(turns[0]!.events[0]!.running).toBe(true);
+    // A row that came over the stream and then ended.
+    const streamedRunning: StreamRow = { seq: 4, row: ev(4, 'tool', 'ls', '2026-11-27T04:00:02.000Z', { ok: null, running: true, turn: 'a1' }) };
+    const both = applyStream(turns, [streamedRunning], 3, [{ seq: 4, row: ev(4, 'tool', 'ls', '2026-11-27T04:00:02.000Z', { ok: true, turn: 'a1' }) }]);
+    expect(both[0]!.events.map((e) => e.running)).toEqual([true, false]);
+  });
+});

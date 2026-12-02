@@ -14,10 +14,15 @@ export interface LiveSource {
   sessionMark(id: string): Promise<({ stamp: string } & SessionLive) | null>;
   /** Events after `after`, shaped like timeline rows, and the highest seq read. */
   rows(id: string, after: number): Promise<{ rows: StreamRow[]; last: number }>;
+  /** The current shape of the events with these seqs: rows the client has and that may have changed in place. */
+  rowsBySeq(id: string, seqs: number[]): Promise<StreamRow[]>;
 }
 
 /** `session` data of a list stream carries only the stamp; the one of a session stream also carries the live header numbers. */
-export type LiveMessage = { event: 'session'; data: { id?: string; stamp: string } & Partial<SessionLive> } | { event: 'event'; id: number; data: StreamRow };
+export type LiveMessage =
+  | { event: 'session'; data: { id?: string; stamp: string } & Partial<SessionLive> }
+  | { event: 'event'; id: number; data: StreamRow }
+  | { event: 'update'; data: StreamRow };
 
 export interface LiveSubscriber {
   /** Session id for a session stream; absent for the sessions list stream. */
@@ -27,6 +32,8 @@ export interface LiveSubscriber {
   send(message: LiveMessage): void;
   /** Set by the hub once the client got the current state of its session. */
   primed?: boolean;
+  /** Seqs of rows the client shows as running. When one of them ends, the client gets the updated row. */
+  open?: Set<number>;
 }
 
 export interface LiveHub {
@@ -104,8 +111,26 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
           }
           const { rows, last } = await read;
           if (!subs.has(sub)) continue;
-          for (const row of rows) deliver(sub, { event: 'event', id: row.seq, data: row });
+          for (const row of rows) {
+            deliver(sub, { event: 'event', id: row.seq, data: row });
+            if (row.row?.running) (sub.open ??= new Set()).add(row.seq);
+          }
           sub.after = Math.max(sub.after, last);
+        }
+        // Rows the client shows as running may have ended since: send them again as updates.
+        const watching = targets.filter((s) => s.open && s.open.size > 0 && subs.has(s));
+        if (watching.length > 0) {
+          const seqs = [...new Set(watching.flatMap((s) => [...s.open!]))];
+          const now = new Map((await source.rowsBySeq(id, seqs)).map((row) => [row.seq, row]));
+          for (const sub of watching) {
+            if (!subs.has(sub)) continue;
+            for (const seq of [...sub.open!]) {
+              const row = now.get(seq);
+              if (row?.row?.running) continue;
+              sub.open!.delete(seq);
+              if (row) deliver(sub, { event: 'update', data: row });
+            }
+          }
         }
       }
     } catch {
@@ -147,6 +172,7 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
 
 /** Wire format of one message. A comment line (`: heartbeat`) keeps proxies and the browser from closing an idle stream. */
 export function formatMessage(message: LiveMessage): string {
+  // An update has no id: it must not move the `Last-Event-ID` of the client back to a seq it already passed.
   const id = message.event === 'event' ? `id: ${message.id}\n` : '';
   return `${id}event: ${message.event}\ndata: ${JSON.stringify(message.data)}\n\n`;
 }
@@ -170,6 +196,13 @@ export function liveStreamResponse(request: Request, hub: LiveHub, options: Stre
   const rawAfter = request.headers.get('last-event-id') ?? url.searchParams.get('since');
   const parsed = rawAfter === null ? 0 : Number(rawAfter);
   const after = Number.isInteger(parsed) && parsed >= 0 ? parsed : 0;
+  const open = new Set(
+    (url.searchParams.get('open') ?? '')
+      .split(',')
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .slice(0, 100)
+  );
   const encoder = new TextEncoder();
   let cleanup = () => {};
 
@@ -184,7 +217,7 @@ export function liveStreamResponse(request: Request, hub: LiveHub, options: Stre
           cleanup();
         }
       };
-      const unsubscribe = hub.subscribe({ session: idParam, after, send: (message) => write(formatMessage(message)) });
+      const unsubscribe = hub.subscribe({ session: idParam, after, open, send: (message) => write(formatMessage(message)) });
       const beat = setInterval(() => write(HEARTBEAT), options.heartbeatMs ?? 15_000);
       cleanup = () => {
         if (closed) return;

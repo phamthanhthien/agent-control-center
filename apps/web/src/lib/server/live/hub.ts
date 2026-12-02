@@ -1,6 +1,6 @@
 import 'server-only';
 import { createLiveHub, type LiveHub, type LiveSource } from './stream';
-import { ingestForLive, readListWatermark, readSessionMark, readStreamRows } from '@/lib/server/sessions';
+import { ingestForLive, readListWatermark, readSessionMark, readStreamRows, readStreamRowsBySeq } from '@/lib/server/sessions';
 
 /** The real data source: indexed lookups against `~/.acc/acc.db` plus an ingest of the spool per tick. */
 export const sessionsLiveSource: LiveSource = {
@@ -8,6 +8,7 @@ export const sessionsLiveSource: LiveSource = {
   listMark: readListWatermark,
   sessionMark: readSessionMark,
   rows: readStreamRows,
+  rowsBySeq: readStreamRowsBySeq,
 };
 
 const KEY = Symbol.for('acc.live.hub');

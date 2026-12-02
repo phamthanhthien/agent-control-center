@@ -60,7 +60,19 @@ function FileList({ items, icon, empty }: { items: { path: string; n: number }[]
   );
 }
 
-export function SessionDetailView({ data, handoff, recalls }: { data: SessionDetailData; handoff?: HandoffCard; recalls?: SessionRecalls }) {
+export function SessionDetailView({
+  data,
+  handoff,
+  recalls,
+  embedded = false,
+}: {
+  data: SessionDetailData;
+  handoff?: HandoffCard;
+  recalls?: SessionRecalls;
+  /** Shown inside another page (the Agents page) that has its own `h1`: the heading is an `h2` and the back link is left out. */
+  embedded?: boolean;
+}) {
+  const Heading = embedded ? 'h2' : 'h1';
   const s = useS();
   const [toolLabel, toolIcon] = toolInfo(data.tool);
   const surface = data.surface === 'ide' ? 'IDE' : data.surface === 'cli' ? 'CLI' : '';
@@ -69,20 +81,30 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
   // status and counters. Nothing here asks the server to render the page again; that happens once, when the session ends.
   const [streamed, setStreamed] = useState<StreamRow[]>([]);
   const [liveInfo, setLiveInfo] = useState<SessionLive | null>(null);
+  const [updates, setUpdates] = useState<StreamRow[]>([]);
   const onRows = useCallback((rows: StreamRow[]) => setStreamed((prev) => [...prev, ...rows]), []);
+  const onUpdate = useCallback((row: StreamRow) => setUpdates((prev) => [...prev, row]), []);
   const since = useMemo(() => data.events.reduce((m, e) => Math.max(m, e.seq), 0), [data.events]);
   const info = liveInfo && liveInfo.maxSeq >= since ? liveInfo : null;
   const status = info?.status ?? data.status;
   const running = status === 'running';
+  // Rows shown as running now, from the page and the stream, so a reconnect asks to hear about their end.
+  const open = useMemo(() => {
+    const seqs: number[] = [];
+    for (const t of applyStream(data.turns, streamed, since, updates)) for (const e of t.events) if (e.running) seqs.push(e.seq);
+    return seqs;
+  }, [data.turns, streamed, since, updates]);
   const live = useLiveRefresh({
     enabled: data.status === 'running' || data.status === 'idle',
     stamp: data.stamp,
     session: data.id,
     since,
+    open,
     onRows,
     onSession: setLiveInfo,
+    onUpdate,
   });
-  const allTurns = useMemo(() => applyStream(data.turns, streamed, since), [data.turns, streamed, since]);
+  const allTurns = useMemo(() => applyStream(data.turns, streamed, since, updates), [data.turns, streamed, since, updates]);
   const endedAt = info ? info.endedAt : data.endedAt;
   const durationMs = info ? Math.max(0, new Date(info.endedAt ?? info.lastEventAt).getTime() - new Date(data.startedAt).getTime()) : data.durationMs;
   const none = <span className="text-muted-foreground">{s('d.none')}</span>;
@@ -106,8 +128,8 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
     <div data-page="session" className="mx-auto max-w-[1440px] space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <BackLink />
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+          {embedded ? null : <BackLink />}
+          <Heading className="flex flex-wrap items-center gap-2 text-xl font-semibold">
             <span className="inline-flex items-center gap-1.5">
               <Icon n={toolIcon} className="text-muted-foreground" />
               {toolLabel} {surface ? <span className="text-sm font-normal text-muted-foreground">{surface}</span> : null}
@@ -129,7 +151,7 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
                 {s('d.imported')}
               </Badge>
             ) : null}
-          </h1>
+          </Heading>
           {data.title ? (
             <p className="mt-0.5 text-sm font-medium">
               <R>{data.title}</R>

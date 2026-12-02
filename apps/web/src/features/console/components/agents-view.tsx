@@ -12,22 +12,24 @@ import { R } from '@/components/common/redact';
 import { Segmented } from '@/components/common/segmented';
 import { StatusBadge, type StatusKind } from '@/components/common/status-badge';
 import { askNotificationPermissionOnce } from '@/components/layout/agent-approvals';
-import { answerPermission, cancelAgentTurn, sendAgentPrompt, startAgentSession, stopAgentSession } from '@/features/console/server/actions';
+import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt, startAgentSession, stopAgentSession } from '@/features/console/server/actions';
 import type { AgentsPageData, AcpSessionItem, SessionState } from '@/features/console/server/agents';
+import { useV } from '@/lib/i18n/use-i18n';
+import type { V4Key } from '@/lib/i18n/v4';
 
 type Decision = 'allow_once' | 'allow_session' | 'reject';
 type Card = SessionState['permissions'][number];
 
 const POLL_MS = 1500;
 
-const KIND_LABEL: Record<string, string> = {
-  edit: 'Edit files',
-  delete: 'Delete files',
-  move: 'Move files',
-  execute: 'Run a command',
-  fetch: 'Network',
-  read: 'Read',
-  other: 'Action',
+const KIND_LABEL: Record<string, V4Key> = {
+  edit: 'acp_kind_edit',
+  delete: 'acp_kind_delete',
+  move: 'acp_kind_move',
+  execute: 'acp_kind_execute',
+  fetch: 'acp_kind_fetch',
+  read: 'acp_kind_read',
+  other: 'acp_kind_other',
 };
 
 function statusKind(status: string): StatusKind {
@@ -37,14 +39,14 @@ function statusKind(status: string): StatusKind {
   return 'disabled';
 }
 
-function statusText(state: SessionState): string {
-  if (state.hostState === 'waiting_permission') return 'Waiting for approval';
-  if (state.hostState === 'running') return 'Working';
-  if (state.hostState === 'idle') return 'Ready';
-  if (state.hostState === 'starting') return 'Starting';
-  if (state.status === 'ended') return 'Ended';
-  if (state.status === 'error') return 'Error';
-  return state.turnOpen ? 'Working' : 'Ready';
+function statusKey(state: SessionState): V4Key {
+  if (state.hostState === 'waiting_permission') return 'acp_st_waiting';
+  if (state.hostState === 'running') return 'acp_st_working';
+  if (state.hostState === 'idle') return 'acp_st_ready';
+  if (state.hostState === 'starting') return 'acp_st_starting';
+  if (state.status === 'ended') return 'acp_st_ended';
+  if (state.status === 'error') return 'acp_st_error';
+  return state.turnOpen ? 'acp_st_working' : 'acp_st_ready';
 }
 
 /** Polls /api/acp for the cards and host state of one session. The timeline itself streams over /api/live/stream. */
@@ -73,16 +75,18 @@ function useSessionState(id: string | null, initial: SessionState | null): Sessi
 }
 
 function PermissionCard({ card, onAnswer, busy }: { card: Card; onAnswer: (id: string, decision: Decision) => void; busy: boolean }) {
+  const v = useV();
   const kind = card.kind ?? 'other';
   if (card.status !== 'pending') {
-    const text =
+    const text = v(
       card.status === 'cancelled'
-        ? 'Cancelled'
+        ? 'acp_card_cancelled'
         : card.status === 'rejected'
-          ? 'Rejected'
+          ? 'acp_card_rejected'
           : card.decision === 'allow_session'
-            ? 'Allowed for this session'
-            : 'Allowed once';
+            ? 'acp_card_always'
+            : 'acp_card_once'
+    );
     return (
       <li className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-xs text-muted-foreground" data-permission={card.status}>
         <Icon n={card.status === 'allowed' ? 'check' : 'minus'} />
@@ -95,13 +99,13 @@ function PermissionCard({ card, onAnswer, busy }: { card: Card; onAnswer: (id: s
     );
   }
   return (
-    <li className="rounded-lg border border-primary/40 bg-primary/5 p-3" data-permission="pending" aria-label={`Approval needed: ${card.title}`}>
+    <li className="rounded-lg border border-primary/40 bg-primary/5 p-3" data-permission="pending" aria-label={v('acp_card_aria', { title: card.title })}>
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge kind="drift">
           <Icon n="shield" />
-          Approval needed
+          {v('acp_card_needed')}
         </StatusBadge>
-        <span className="text-xs text-muted-foreground">{KIND_LABEL[kind] ?? kind}</span>
+        <span className="text-xs text-muted-foreground">{KIND_LABEL[kind] ? v(KIND_LABEL[kind]) : kind}</span>
       </div>
       <p className="mt-2 text-[13px] font-medium">
         <R>{card.title}</R>
@@ -113,19 +117,13 @@ function PermissionCard({ card, onAnswer, busy }: { card: Card; onAnswer: (id: s
       ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="compact" disabled={busy} onClick={() => onAnswer(card.id, 'allow_once')}>
-          Allow once
+          {v('acp_allow_once')}
         </Button>
-        <Button
-          size="compact"
-          variant="secondary"
-          disabled={busy}
-          onClick={() => onAnswer(card.id, 'allow_session')}
-          title="Allow this kind of action in this session, inside the project folder"
-        >
-          Always allow in this session
+        <Button size="compact" variant="secondary" disabled={busy} onClick={() => onAnswer(card.id, 'allow_session')} title={v('acp_allow_session_hint')}>
+          {v('acp_allow_session')}
         </Button>
         <Button size="compact" variant="outline" disabled={busy} onClick={() => onAnswer(card.id, 'reject')}>
-          Reject
+          {v('acp_reject')}
         </Button>
       </div>
     </li>
@@ -133,6 +131,7 @@ function PermissionCard({ card, onAnswer, busy }: { card: Card; onAnswer: (id: s
 }
 
 function NewSession({ data }: { data: AgentsPageData }) {
+  const v = useV();
   const router = useRouter();
   const startable = data.agents.filter((a) => !a.problem);
   const [agent, setAgent] = useState(startable[0]?.id ?? data.agents[0]?.id ?? '');
@@ -144,12 +143,12 @@ function NewSession({ data }: { data: AgentsPageData }) {
   return (
     <section className="card p-4" aria-labelledby="h-new">
       <h2 id="h-new" className="text-[15px] font-semibold">
-        New session
+        {v('acp_new')}
       </h2>
       <div className="mt-3 space-y-3">
         <div>
           <Label htmlFor="acp-ws" className="lbl mb-1.5 block">
-            Workspace
+            {v('acp_workspace')}
           </Label>
           <FormSelect
             id="acp-ws"
@@ -161,20 +160,32 @@ function NewSession({ data }: { data: AgentsPageData }) {
         </div>
         <div>
           <p className="lbl mb-1.5" id="acp-agent-l">
-            Agent
+            {v('acp_agent')}
           </p>
           <Segmented
             value={agent}
             onValueChange={setAgent}
             aria-labelledby="acp-agent-l"
-            className="flex w-full"
-            options={data.agents.map((a) => ({ value: a.id, label: a.label, disabled: Boolean(a.problem) }))}
+            className="grid w-full grid-cols-2"
+            options={data.agents.map((a) => ({
+              value: a.id,
+              label: a.untested ? (
+                <span className="flex flex-col items-center leading-tight">
+                  {a.label}
+                  <span className="text-[10px] font-normal text-muted-foreground">{v('acp_untested')}</span>
+                </span>
+              ) : (
+                a.label
+              ),
+              disabled: Boolean(a.problem),
+            }))}
           />
           {chosen?.problem ? <p className="mt-1.5 text-xs text-destructive">{chosen.problem}</p> : null}
+          {chosen?.untested ? <p className="mt-1.5 text-xs text-muted-foreground">{v('acp_untested_hint')}</p> : null}
         </div>
         <div>
           <Label htmlFor="acp-first" className="lbl mb-1.5 block">
-            First prompt (optional)
+            {v('acp_first_prompt')}
           </Label>
           <Textarea id="acp-first" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} className="p-2.5 text-[13px]" />
         </div>
@@ -196,7 +207,7 @@ function NewSession({ data }: { data: AgentsPageData }) {
           }}
         >
           <Icon n="play" />
-          {pending ? 'Starting…' : 'Start session'}
+          {pending ? v('acp_starting') : v('acp_start')}
         </Button>
       </div>
     </section>
@@ -204,9 +215,10 @@ function NewSession({ data }: { data: AgentsPageData }) {
 }
 
 function SessionList({ sessions, selected }: { sessions: AcpSessionItem[]; selected: string | null }) {
-  if (sessions.length === 0) return <p className="px-1 text-xs text-muted-foreground">No agent sessions yet.</p>;
+  const v = useV();
+  if (sessions.length === 0) return <p className="px-1 text-xs text-muted-foreground">{v('acp_none')}</p>;
   return (
-    <ul className="space-y-1" aria-label="Agent sessions">
+    <ul className="space-y-1" aria-label={v('acp_sessions_aria')}>
       {sessions.map((s) => (
         <li key={s.id}>
           <Link
@@ -228,10 +240,11 @@ function SessionList({ sessions, selected }: { sessions: AcpSessionItem[]; selec
 }
 
 /**
- * The Agents page: start a session with Kiro or Cursor, chat, answer approval cards, stop. The step list under the header is the
+ * The Agents page: start a session with an agent, chat, answer approval cards, stop. The step list under the header is the
  * Sessions timeline of the same session (passed in as `children`, streamed live by its own component).
  */
 export function AgentsView({ data, selected, children }: { data: AgentsPageData; selected: string | null; children: ReactNode }) {
+  const v = useV();
   const router = useRouter();
   const state = useSessionState(selected, data.state);
   const [text, setText] = useState('');
@@ -270,12 +283,11 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
   return (
     <div data-page="agents" className="mx-auto max-w-[1440px] space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Agents</h1>
+        <h1 className="text-xl font-semibold">{v('acp_title')}</h1>
         <p className="text-[13px] text-muted-foreground">
-          Chat with Kiro or Cursor in a workspace, watch each step as it happens and approve risky actions. Sessions go on when you close this tab, and are
-          recorded in{' '}
+          {v('acp_intro')}{' '}
           <Link href="/sessions" className="text-primary hover:underline">
-            Sessions
+            {v('nav_sessions')}
           </Link>
           .
         </p>
@@ -285,39 +297,43 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
           <NewSession data={data} />
           <section aria-labelledby="h-list" className="space-y-2">
             <h2 id="h-list" className="lbl">
-              Sessions
+              {v('acp_sessions')}
             </h2>
             <SessionList sessions={data.sessions} selected={selected} />
           </section>
         </div>
         <div className="min-w-0 space-y-3">
           {!selected ? (
-            <div className="card p-6 text-[13px] text-muted-foreground">Start a session on the left, or open one from the list.</div>
+            <div className="card p-6 text-[13px] text-muted-foreground">{v('acp_pick')}</div>
           ) : !state ? (
-            <div className="card p-6 text-[13px] text-muted-foreground">That session does not exist or is not an agent session.</div>
+            <div className="card p-6 text-[13px] text-muted-foreground">{v('acp_missing')}</div>
           ) : (
             <>
               <div className="card flex flex-wrap items-center gap-3 px-4 py-3" data-acp-state={state.hostState ?? state.status}>
-                <StatusBadge kind={statusKind(state.hostState ?? state.status)}>{statusText(state)}</StatusBadge>
-                {!state.hosted && live ? (
-                  <span className="text-xs text-muted-foreground">Runs in `acc run` in another process: you can approve here, but not chat or stop it.</span>
-                ) : null}
+                <StatusBadge kind={statusKind(state.hostState ?? state.status)}>{v(statusKey(state))}</StatusBadge>
+                {!state.hosted && live ? <span className="text-xs text-muted-foreground">{v('acp_other_process')}</span> : null}
                 <div className="ml-auto flex items-center gap-2">
                   {state.hosted && working ? (
                     <Button size="compact" variant="secondary" disabled={pending} onClick={() => run(() => cancelAgentTurn(selected))}>
-                      Cancel turn
+                      {v('acp_cancel_turn')}
+                    </Button>
+                  ) : null}
+                  {state.resumable ? (
+                    <Button size="compact" disabled={pending} title={v('acp_resume_hint')} onClick={() => run(() => resumeAgentSession(selected))}>
+                      <Icon n="play" />
+                      {v('acp_resume')}
                     </Button>
                   ) : null}
                   {state.hosted && live ? (
                     <Button size="compact" variant="destructive" disabled={pending} onClick={() => run(() => stopAgentSession(selected))}>
                       <Icon n="stop" />
-                      Stop
+                      {v('acp_stop')}
                     </Button>
                   ) : null}
                 </div>
               </div>
               {state.permissions.length > 0 ? (
-                <ul className="space-y-2" aria-label="Approvals" aria-live="polite">
+                <ul className="space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
                   {state.permissions.map((card) => (
                     <PermissionCard key={card.id} card={card} busy={pending} onAnswer={(id, decision) => run(() => answerPermission(id, decision))} />
                   ))}
@@ -331,7 +347,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
               ) : null}
               <div className="sticky bottom-0 -mx-1 border-t bg-background/95 px-1 py-3 backdrop-blur">
                 <Label htmlFor="acp-chat" className="sr-only">
-                  Message to the agent
+                  {v('acp_message_aria')}
                 </Label>
                 <div className="flex items-end gap-2">
                   <Textarea
@@ -340,15 +356,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                     rows={2}
                     value={text}
                     disabled={!canChat}
-                    placeholder={
-                      canChat
-                        ? 'Message the agent. ⌘ Enter to send.'
-                        : waiting.length > 0
-                          ? 'Waiting for your approval above…'
-                          : working
-                            ? 'The agent is working…'
-                            : 'This session is not accepting messages.'
-                    }
+                    placeholder={v(canChat ? 'acp_ph_ready' : waiting.length > 0 ? 'acp_ph_waiting' : working ? 'acp_ph_working' : 'acp_ph_off')}
                     onChange={(e) => setText(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -359,7 +367,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                     className="p-2.5 text-[13px]"
                   />
                   <Button disabled={!canChat || pending || !text.trim()} onClick={send}>
-                    Send
+                    {v('acp_send')}
                   </Button>
                 </div>
               </div>

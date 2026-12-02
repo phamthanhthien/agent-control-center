@@ -88,6 +88,16 @@ export async function listSessionEventsAfter(db: AccDatabase, sessionId: string,
     .limit(limit);
 }
 
+/** The events of one session with these `seq` values, in order. Used by the live stream to re-read rows that were updated in place. */
+export async function listSessionEventsBySeq(db: AccDatabase, sessionId: string, seqs: number[]): Promise<AgentEventRow[]> {
+  if (seqs.length === 0) return [];
+  return db
+    .select()
+    .from(agentEvents)
+    .where(and(eq(agentEvents.sessionId, sessionId), inArray(agentEvents.seq, seqs.slice(0, 200))))
+    .orderBy(asc(agentEvents.seq));
+}
+
 /** Highest event `seq` of a session (0 when it has none). One index lookup. */
 export function sessionMaxSeq(db: AccDatabase, sessionId: string): number {
   const row = db.$sqlite.prepare('SELECT MAX(seq) AS m FROM agent_events WHERE session_id = ?').get(sessionId) as { m: number | null } | undefined;

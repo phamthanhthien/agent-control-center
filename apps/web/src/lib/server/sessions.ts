@@ -12,6 +12,7 @@ import {
   listMcpCalls,
   listSessionEvents,
   listSessionEventsAfter,
+  listSessionEventsBySeq,
   listSessionFiles,
   listSessions,
   openDatabase,
@@ -423,7 +424,8 @@ export function timelineEvent(e: AgentEventRow, meta: Record<string, unknown>): 
     name,
     detail: kind === 'mcp' ? (e.tool ?? '') : '',
     ok: e.type === 'tool.failed' ? false : e.ok,
-    running: false,
+    // A tool call that an ACP session started and has not finished yet; the end updates the same row.
+    running: e.type === 'tool.call' && e.ok === null && meta.running === true,
     ms: e.durationMs,
     path: e.path,
     op: str(meta.op),
@@ -585,6 +587,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
     // A turn still open at the end of a running session has no end time.
     const lastTurn = turns[turns.length - 1];
     const status = (['running', 'idle', 'ended', 'error'].includes(s.status) ? s.status : 'ended') as SessionStatus;
+    if (status === 'ended' || status === 'error') for (const turn of turns) for (const ev of turn.events) ev.running = false;
     if (status === 'running' && lastTurn) {
       lastTurn.end = null;
       const lastEv = lastTurn.events[lastTurn.events.length - 1];
@@ -735,6 +738,9 @@ export interface StreamRow {
   turn?: StreamTurn;
 }
 
+/** Marks a row that was already sent and changed in place (a running tool call that ended). It replaces the row with that seq. */
+export type StreamUpdate = StreamRow;
+
 /** Live header numbers of a session, sent with every session message. */
 export interface SessionLive {
   status: SessionStatus;
@@ -790,6 +796,20 @@ export async function readStreamRows(id: string, after: number, limit = 500): Pr
     async (db) => {
       const events = await listSessionEventsAfter(db, id, after, limit);
       if (events.length === 0) return { rows: [], last: after };
+      return { rows: await buildStreamRows(db, id, events), last: events[events.length - 1]!.seq };
+    },
+    { rows: [], last: after }
+  );
+}
+
+/** The current state of these events, for rows the client already has and that may have changed in place (a running tool call). */
+export async function readStreamRowsBySeq(id: string, seqs: number[]): Promise<StreamRow[]> {
+  return withDb(async (db) => buildStreamRows(db, id, await listSessionEventsBySeq(db, id, seqs)), [] as StreamRow[]);
+}
+
+async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<ReturnType<typeof listSessionEventsAfter>>): Promise<StreamRow[]> {
+  {
+    {
       const rows: StreamRow[] = [];
       const tl: TimelineEvent[] = [];
       const byId = new Map<string, TimelineEvent>();
@@ -827,8 +847,7 @@ export async function readStreamRows(id: string, after: number, limit = 500): Pr
         for (const row of tl)
           if (row.kind === 'file' && row.path) Object.assign(row, { locked: locked.has(row.path), managed: managed.has(row.path) && !locked.has(row.path) });
       }
-      return { rows, last: events[events.length - 1]!.seq };
-    },
-    { rows: [], last: after }
-  );
+      return rows;
+    }
+  }
 }

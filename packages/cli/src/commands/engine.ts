@@ -213,6 +213,25 @@ export function isTracked(repo: string, relativePath: string): boolean {
   }
 }
 
+/**
+ * Which of these repo-relative paths git tracks, from one `git ls-files` call per chunk instead of one process per file. A sync
+ * checks every managed file, and a process start costs 20 to 40 ms when the machine is idle and far more under load.
+ */
+export function trackedPaths(repo: string, relativePaths: string[]): Set<string> {
+  const tracked = new Set<string>();
+  const wanted = new Set(relativePaths.map((file) => file.replace(/\\/g, '/')));
+  const unique = [...wanted];
+  for (let from = 0; from < unique.length; from += 200) {
+    try {
+      const output = execFileSync('git', ['--literal-pathspecs', 'ls-files', '-z', '--', ...unique.slice(from, from + 200)], { cwd: repo, encoding: 'utf8' });
+      for (const entry of output.split('\0')) if (entry && wanted.has(entry)) tracked.add(entry);
+    } catch {
+      // Not a git repository, or git is missing: nothing is tracked, as for one file.
+    }
+  }
+  return tracked;
+}
+
 export { MCP_KEY, OLD_MCP_KEY, writeAtomic };
 
 function isAccServe(entry: unknown): boolean {
@@ -495,8 +514,12 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
       ? []
       : renderAll(allRules, allSkills).filter((file) => !keptPaths.has(`${file.scope}:${file.path}`));
   const machine = readMachine() ?? detectMachine(accRoot);
+  const trackedFiles = trackedPaths(
+    repo,
+    files.map((file) => file.path)
+  );
   const planned = files.map((file) => {
-    const tracked = isTracked(repo, file.path);
+    const tracked = trackedFiles.has(file.path.replace(/\\/g, '/'));
     const full = destinationFor(file, repo);
     const existing = existsSync(/* turbopackIgnore: true */ full) ? readFileSync(/* turbopackIgnore: true */ full, 'utf8') : '';
     const content = materialize(existing, file);

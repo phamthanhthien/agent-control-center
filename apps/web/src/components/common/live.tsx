@@ -25,10 +25,14 @@ export interface LiveOptions {
   session?: string;
   /** Highest event seq already on the page. New rows come after it. */
   since?: number;
+  /** Seqs of the rows the page shows as running. The stream sends each again, as an update, when it ends. */
+  open?: number[];
   /** New timeline rows and turn events, folded into the client store without re-rendering the page. */
   onRows?: (rows: StreamRow[]) => void;
   /** Current status and counters of the session, sent when the stream opens and whenever they change. */
   onSession?: (live: SessionLive) => void;
+  /** A row that was sent before and changed in place: it replaces the row with the same seq. */
+  onUpdate?: (row: StreamRow) => void;
 }
 
 /**
@@ -38,7 +42,7 @@ export interface LiveOptions {
  * `router.refresh()` per change. The stream closes when the tab is hidden or `enabled` turns false, reconnects with backoff, and
  * falls back to the old 2.5 s polling of `/api/live` after repeated failures. Returns the state for the Live indicator.
  */
-export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows, onSession }: LiveOptions): LiveState {
+export function useLiveRefresh({ enabled, stamp, session, since = 0, open, onRows, onSession, onUpdate }: LiveOptions): LiveState {
   const router = useRouter();
   const [visible, setVisible] = useState(true);
   const [state, setState] = useState<LiveState>('off');
@@ -46,6 +50,8 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows, onS
   const lastSeq = useRef(since);
   const rowsCb = useRef(onRows);
   const sessionCb = useRef(onSession);
+  const updateCb = useRef(onUpdate);
+  const openRef = useRef<number[]>(open ?? []);
   const endedSeen = useRef(false);
 
   useEffect(() => {
@@ -57,6 +63,8 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows, onS
   useEffect(() => {
     rowsCb.current = onRows;
     sessionCb.current = onSession;
+    updateCb.current = onUpdate;
+    openRef.current = open ?? [];
   });
 
   useEffect(() => {
@@ -141,6 +149,7 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows, onS
       if (session) params.set('session', session);
       // The browser sends Last-Event-ID only for its own reconnects; a fresh connection says where it left off here.
       if (session && lastSeq.current > 0) params.set('since', String(lastSeq.current));
+      if (session && openRef.current.length > 0) params.set('open', openRef.current.slice(0, 100).join(','));
       const es = new EventSource(`/api/live/stream?${params}`);
       source = es;
       es.onopen = () => {
@@ -154,6 +163,9 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, onRows, onS
         if (row.seq <= lastSeq.current) return;
         lastSeq.current = row.seq;
         if (row.row || row.turn) rowsCb.current?.([row]);
+      });
+      es.addEventListener('update', (ev) => {
+        updateCb.current?.(JSON.parse((ev as MessageEvent<string>).data) as StreamRow);
       });
       es.addEventListener('session', (ev) => {
         const body = JSON.parse((ev as MessageEvent<string>).data) as Partial<SessionLive>;

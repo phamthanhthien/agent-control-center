@@ -7,7 +7,7 @@ import { closeDatabase, ensureWorkspace, isGitRepo, openDatabase, repoRootOf, ty
 import { flagValues, parseArgs } from '../args.js';
 import { acpEnabled, accHome, detectMachine, mcpServersFor, readMachine, resolveAccRoot, resolveMcpServers, setAcpEnabled } from '../commands/engine.js';
 
-export const RUN_USAGE = 'Usage: acc run <kiro|cursor> "<prompt>" [--workspace <path>]\n       acc experimental acp on|off|status';
+export const RUN_USAGE = 'Usage: acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]\n       acc experimental acp on|off|status';
 export const OFF_MESSAGE = 'ACP sessions are off. Turn on experimental.acp in the dashboard (Settings > Display) or run: acc experimental acp on';
 
 /** Where the dashboard listens, for the "approve it here" line. `ACC_WEB_URL` overrides it. */
@@ -88,15 +88,27 @@ export function prepareAcpSession(input: { agent: string; cwd: string; workspace
   };
 }
 
-/** Ask y/a/n on the terminal. `y` allow once, `a` always in this session, anything else (or Enter) rejects. */
+/**
+ * Ask y/a/n on the terminal. `y` allow once, `a` always in this session, anything else (or Enter) rejects. Ctrl-D (end of input)
+ * rejects too, and Ctrl-C stops the session like it does outside a prompt: readline would otherwise close without ever calling
+ * the answer, and the card (and `acc run`) would wait forever.
+ */
 function askTerminal(card: AcpPermissionRow, signal: AbortSignal): Promise<Decision | undefined> {
   return new Promise((resolve) => {
     const rl = createInterface({ input: process.stdin, output: process.stderr });
+    let settled = false;
     const done = (value: Decision | undefined) => {
+      if (settled) return;
+      settled = true;
       rl.close();
       resolve(value);
     };
     signal.addEventListener('abort', () => done(undefined), { once: true });
+    rl.on('close', () => done('reject'));
+    rl.on('SIGINT', () => {
+      done(undefined);
+      process.emit('SIGINT');
+    });
     const what = card.detail ? `${card.title} [${card.detail}]` : card.title;
     rl.question(`Allow ${what}? [y]es once / [a]lways in this session / [N]o: `, (answer) => {
       const letter = answer.trim().toLowerCase()[0];

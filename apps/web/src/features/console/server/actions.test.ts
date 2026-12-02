@@ -11,7 +11,7 @@ const hostHeader = vi.hoisted(() => ({ value: '127.0.0.1:3456' as string | null 
 vi.mock('next/headers', () => ({ headers: async () => ({ get: (name: string) => (name === 'host' ? hostHeader.value : null) }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { answerPermission, cancelAgentTurn, sendAgentPrompt, startAgentSession, stopAgentSession } from './actions';
+import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt, startAgentSession, stopAgentSession } from './actions';
 import { readAgentsPage, readApprovals, readSessionState } from './agents';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../../../../packages/acp/src/testing/fake-agent.mjs');
@@ -60,7 +60,9 @@ describe('Agents page data', () => {
     const data = await readAgentsPage();
     expect(data.enabled).toBe(true);
     expect(data.workspaces).toEqual([{ id: 'app', path: repo }]);
-    expect(data.agents.map((a) => a.id)).toEqual(['kiro', 'cursor']);
+    expect(data.agents.map((a) => a.id)).toEqual(['kiro', 'cursor', 'claude', 'codex']);
+    // Claude and Codex are marked untested: ACC has not run them on this machine.
+    expect(data.agents.map((a) => a.untested)).toEqual([false, false, true, true]);
     expect(data.agents.find((a) => a.id === 'kiro')?.problem).toBeNull();
   });
 });
@@ -81,6 +83,7 @@ describe('agent actions', () => {
       await cancelAgentTurn('x'),
       await stopAgentSession('x'),
       await answerPermission('x', 'allow_once'),
+      await resumeAgentSession('x'),
     ])
       expect(result).toMatchObject({ ok: false, message: expect.stringContaining('127.0.0.1') });
   });
@@ -159,6 +162,34 @@ describe('agent actions', () => {
       ok: false,
       message: expect.stringContaining('does not run that session'),
     });
+  });
+
+  it('resumes a session that ended with the server, and not one the user stopped', async () => {
+    setAcpEnabled(true);
+    const { sessionId } = await startAgentSession({ agent: 'kiro', workspaceId: 'app', prompt: 'hello one' });
+    await until(() => readSessionState(sessionId!)?.hostState === 'idle', 'idle');
+    expect(readSessionState(sessionId!)?.resumable).toBe(false);
+    expect(await resumeAgentSession(sessionId!)).toMatchObject({ ok: false, message: 'This session is already running' });
+
+    // A user stop cannot be resumed.
+    await stopAgentSession(sessionId!);
+    expect(readSessionState(sessionId!)?.resumable).toBe(false);
+    expect((await resumeAgentSession(sessionId!)).message).toMatch(/cannot be resumed/);
+
+    // The server stopping can.
+    const second = await startAgentSession({ agent: 'kiro', workspaceId: 'app', prompt: 'hello two' });
+    expect(second.ok).toBe(true);
+    const id = second.sessionId!;
+    await until(() => readSessionState(id)?.hostState === 'idle', 'idle again');
+    await sharedAcpManager().stopAll('server-stop');
+    const ended = readSessionState(id)!;
+    expect(ended).toMatchObject({ status: 'ended', hosted: false, resumable: true });
+    expect((await readAgentsPage(id)).sessions.find((s) => s.id === id)).toMatchObject({ resumable: true });
+
+    expect(await resumeAgentSession(id)).toEqual({ ok: true, message: 'Session resumed', sessionId: id });
+    expect(readSessionState(id)).toMatchObject({ hosted: true, hostState: 'idle', resumable: false });
+    expect((await sendAgentPrompt({ sessionId: id, text: 'hello three' })).ok).toBe(true);
+    await until(() => readSessionState(id)?.hostState === 'idle' && readSessionState(id)?.turnOpen === false, 'the third turn');
   });
 
   it('answers a card of a session that another process hosts, through the database', async () => {

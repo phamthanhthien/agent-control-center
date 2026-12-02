@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { sharedAcpManager, type Decision } from '@acc/acp';
+import { agentForTarget, sharedAcpManager, type Decision } from '@acc/acp';
 import { acpEnabled, ACP_OFF_MESSAGE, listWorkspaces, prepareAcpSession } from '@acc/cli';
-import { closeDatabase, decideAcpPermission, getAcpPermission, openDatabase } from '@acc/db';
+import { closeDatabase, decideAcpPermission, getAcpPermission, getResumableAcpSession, openDatabase } from '@acc/db';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { assertLocalRequest } from '@/lib/server/local';
@@ -36,7 +36,7 @@ function runInBackground(sessionId: string, text: string): void {
   void host.prompt(text).catch(() => undefined);
 }
 
-/** Start a session with Kiro or Cursor in a registered workspace, and send the first prompt when there is one. */
+/** Start a session with an agent in a registered workspace, and send the first prompt when there is one. */
 export async function startAgentSession(input: { agent: string; workspaceId: string; prompt?: string }): Promise<AgentActionResult> {
   try {
     await assertLocalRequest();
@@ -52,6 +52,38 @@ export async function startAgentSession(input: { agent: string; workspaceId: str
     return { ok: true, message: `Started ${parsed.data.agent} in ${workspace.id}`, sessionId: host.sessionId };
   } catch (error) {
     return fail(error, 'Could not start the session');
+  }
+}
+
+/**
+ * Resume a session that ended because the server stopped: start the agent again and load the conversation with `session/load`.
+ * The same session row goes on, so its timeline continues where it ended.
+ */
+export async function resumeAgentSession(sessionId: string): Promise<AgentActionResult> {
+  try {
+    await assertLocalRequest();
+    if (!acpEnabled()) return { ok: false, message: ACP_OFF_MESSAGE };
+    const id = idSchema.safeParse(sessionId);
+    if (!id.success) return { ok: false, message: 'The request is not valid' };
+    if (sharedAcpManager().get(id.data)) return { ok: false, message: 'This session is already running' };
+    const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
+    let old: ReturnType<typeof getResumableAcpSession>;
+    try {
+      old = getResumableAcpSession(db, id.data);
+    } finally {
+      closeDatabase(db);
+    }
+    if (!old) return { ok: false, message: 'This session cannot be resumed: it did not end because the server stopped' };
+    const agent = agentForTarget(old.agent);
+    if (!agent) return { ok: false, message: `ACC cannot run ${old.agent} sessions` };
+    const workspace = (await listWorkspaces()).find((item) => item.id === old.workspaceId);
+    if (!workspace) return { ok: false, message: 'The workspace of this session is no longer registered' };
+    const prepared = prepareAcpSession({ agent, cwd: old.cwd, workspaceId: workspace.id });
+    await sharedAcpManager().start({ ...prepared.options, decidedBy: 'web', resume: { sessionId: id.data } });
+    revalidatePath('/sessions');
+    return { ok: true, message: 'Session resumed', sessionId: id.data };
+  } catch (error) {
+    return fail(error, 'Could not resume the session');
   }
 }
 

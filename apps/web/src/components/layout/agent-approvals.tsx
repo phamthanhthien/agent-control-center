@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { StatusBadge } from '@/components/common/status-badge';
+import { useV } from '@/lib/i18n/use-i18n';
+import { V } from '@/lib/i18n/v4';
+import { useLocale } from '@/lib/prefs';
 
 const POLL_MS = 2000;
 const ASKED_KEY = 'acc-notify-asked';
@@ -16,6 +19,11 @@ export interface PendingCard {
 export function usePendingApprovals(): PendingCard[] | null {
   const [items, setItems] = useState<PendingCard[] | null>(null);
   const seen = useRef<Set<string> | null>(null);
+  const lang = useLocale();
+  const title = useRef(V.acp_notify_title[lang]);
+  useEffect(() => {
+    title.current = V.acp_notify_title[lang];
+  }, [lang]);
 
   useEffect(() => {
     let stopped = false;
@@ -32,7 +40,7 @@ export function usePendingApprovals(): PendingCard[] | null {
         seen.current = new Set(next.map((item) => item.id));
         if (before && document.visibilityState === 'hidden' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           for (const card of next) {
-            if (!before.has(card.id)) new Notification('Approval needed', { body: card.title, tag: card.id });
+            if (!before.has(card.id)) new Notification(title.current, { body: card.title, tag: card.id });
           }
         }
       } catch {
@@ -64,11 +72,12 @@ export function askNotificationPermissionOnce(): void {
 
 /** "Waiting for approval" count next to the Agents item of the sidebar. Renders nothing when no request waits. */
 export function ApprovalBadge() {
+  const v = useV();
   const items = usePendingApprovals();
   const count = items?.length ?? 0;
   if (count === 0) return null;
   return (
-    <StatusBadge kind="drift" className="px-1.5" title={`${count} waiting for approval`} role="status">
+    <StatusBadge kind="drift" className="px-1.5" title={v('acp_badge_title', { n: count })} role="status">
       {count}
     </StatusBadge>
   );

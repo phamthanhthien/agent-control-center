@@ -29,6 +29,8 @@ export interface AgentOption {
   label: string;
   /** Null when the agent can start; otherwise why it cannot. */
   problem: string | null;
+  /** True when ACC has never run this agent through ACP on this machine. The page says so. */
+  untested: boolean;
 }
 
 export interface AcpSessionItem {
@@ -41,6 +43,8 @@ export interface AcpSessionItem {
   lastEventAt: string;
   /** True when this server process runs the agent, so the page can send prompts and stop it. */
   hosted: boolean;
+  /** True when it ended because a server stopped, so `Resume` can load it again. */
+  resumable: boolean;
 }
 
 export interface PendingItem {
@@ -64,6 +68,8 @@ export interface SessionState {
   /** True when the last event is an open turn: the agent is working or waits for an answer. */
   turnOpen: boolean;
   permissions: AcpPermissionRow[];
+  /** Ended because the server stopped and no host runs it: `Resume` can load it again. */
+  resumable: boolean;
 }
 
 export interface AgentsPageData {
@@ -92,7 +98,9 @@ export function readApprovals(): ApprovalsState {
 export function readSessionState(id: string): SessionState | null {
   const host = sharedAcpManager().get(id);
   return withDb((db) => {
-    const row = db.$sqlite.prepare("SELECT status FROM agent_sessions WHERE id = ? AND source = 'acp'").get(id) as { status: string } | undefined;
+    const row = db.$sqlite
+      .prepare("SELECT status, end_reason AS endReason, native_id AS nativeId FROM agent_sessions WHERE id = ? AND source = 'acp'")
+      .get(id) as { status: string; endReason: string | null; nativeId: string | null } | undefined;
     if (!row) return null;
     const open = db.$sqlite
       .prepare(
@@ -106,6 +114,7 @@ export function readSessionState(id: string): SessionState | null {
       status: row.status,
       hostState: host?.status ?? null,
       hosted: Boolean(host),
+      resumable: !host && row.endReason === 'server-stop' && row.nativeId !== null,
       turnOpen: open?.type === 'turn.start',
       permissions: [...shown.filter((c) => c.status === 'pending'), ...shown.filter((c) => c.status !== 'pending').slice(-8)],
     } satisfies SessionState;
@@ -119,9 +128,9 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
   const agents: AgentOption[] = Object.values(AGENTS).map((spec) => {
     try {
       resolveAgent(spec.id);
-      return { id: spec.id, label: spec.label, problem: null };
+      return { id: spec.id, label: spec.label, problem: null, untested: Boolean(spec.untested) };
     } catch (error) {
-      return { id: spec.id, label: spec.label, problem: error instanceof Error ? error.message : 'Cannot start' };
+      return { id: spec.id, label: spec.label, problem: error instanceof Error ? error.message : 'Cannot start', untested: Boolean(spec.untested) };
     }
   });
   const workspaces = (await listWorkspaces()).map((w) => ({ id: w.id, path: w.path })).sort((a, b) => a.id.localeCompare(b.id));
@@ -131,10 +140,10 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
       (
         db.$sqlite
           .prepare(
-            "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt FROM agent_sessions WHERE source = 'acp' ORDER BY last_event_at DESC LIMIT 30"
+            "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt, end_reason = 'server-stop' AND native_id IS NOT NULL AS resumable FROM agent_sessions WHERE source = 'acp' ORDER BY last_event_at DESC LIMIT 30"
           )
-          .all() as Omit<AcpSessionItem, 'hosted'>[]
-      ).map((row) => ({ ...row, hosted: Boolean(manager.get(row.id)) })),
+          .all() as (Omit<AcpSessionItem, 'hosted' | 'resumable'> & { resumable: number | null })[]
+      ).map((row) => ({ ...row, hosted: Boolean(manager.get(row.id)), resumable: row.resumable === 1 && !manager.get(row.id) })),
     [] as AcpSessionItem[]
   );
   return { ...empty, agents, workspaces, sessions, state: sessionId ? readSessionState(sessionId) : null };

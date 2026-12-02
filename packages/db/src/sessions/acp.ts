@@ -17,6 +17,8 @@ import { CONTENT_DIR, storeSessionContent, toStored, type ContentItem } from './
  */
 
 export const ACP_SOURCE = 'acp';
+/** `end_reason` of a session that ended because the server that hosted it stopped. Only these can be resumed. */
+export const RESUMABLE_END = 'server-stop';
 export type AcpTarget = 'kiro' | 'cursor' | (string & {});
 
 const OUTPUT_CAP = 24_000;
@@ -52,6 +54,10 @@ interface Pending {
   meta?: Record<string, unknown>;
   content?: Omit<ContentRecord, 'v' | 'target' | 'surface' | 'native' | 'sessionKey' | 'ts' | 'cid'>;
   edit?: { path: string; added: number; removed: number };
+  /** Id and seq of an event written earlier (the running row of a tool call): update it in place instead of inserting. */
+  update?: { id: string; seq: number };
+  /** Remember the id of the event this inserts under this tool use id, so the end of the call can update it. */
+  register?: string;
 }
 
 const CATEGORY: Record<string, string> = {
@@ -167,6 +173,7 @@ export class AcpRecorder {
   private seq = 0;
   private turn = 0;
   private openTurn = false;
+  private readonly started = new Map<string, { eventId: string; seq: number }>();
 
   private constructor(
     readonly db: AccDatabase,
@@ -206,6 +213,29 @@ export class AcpRecorder {
     return recorder;
   }
 
+  /**
+   * Reopen a session that ended when the server stopped, to go on with it after `session/load`. The row becomes `idle` again,
+   * new events continue after the last `seq`, and new turns continue the numbering. Null when the row is not a resumable ACP session.
+   */
+  static resume(db: AccDatabase, accHome: string, id: string, now = Date.now()): AcpRecorder | null {
+    const row = db.$sqlite
+      .prepare(
+        'SELECT id, target_id AS target, native_id AS nativeId, origin_path AS cwd, started_at AS startedAt, end_reason AS endReason FROM agent_sessions WHERE id = ? AND source = ?'
+      )
+      .get(id, ACP_SOURCE) as
+      { id: string; target: string; nativeId: string | null; cwd: string | null; startedAt: string; endReason: string | null } | undefined;
+    if (!row || !row.nativeId || !row.cwd || row.endReason !== RESUMABLE_END) return null;
+    const seq = (db.$sqlite.prepare('SELECT COALESCE(MAX(seq), 0) AS m FROM agent_events WHERE session_id = ?').get(id) as { m: number }).m;
+    const turns = (db.$sqlite.prepare("SELECT COUNT(*) AS n FROM agent_events WHERE session_id = ? AND type = 'turn.start'").get(id) as { n: number }).n;
+    db.$sqlite
+      .prepare("UPDATE agent_sessions SET status = 'idle', ended_at = NULL, end_reason = NULL, last_event_at = MAX(last_event_at, ?) WHERE id = ?")
+      .run(new Date(now).toISOString(), id);
+    const recorder = new AcpRecorder(db, accHome, row.id, row.cwd, row.target, row.nativeId, row.startedAt);
+    recorder.seq = seq;
+    recorder.turn = turns;
+    return recorder;
+  }
+
   /** Turn key of the prompt in progress, `a1`, `a2` ... */
   get turnKey(): string {
     return `a${this.turn}`;
@@ -237,8 +267,22 @@ export class AcpRecorder {
     this.write([{ type: 'agent.thought', meta: { turn: this.turnKey }, content: { kind: 'thought', text: clean(text) } }], now);
   }
 
+  /** A tool call began: show it as running. `tool()` with the same id updates this row when the call ends. */
+  toolStart(step: Pick<AcpToolStep, 'id' | 'name' | 'kind'>, now = Date.now()): void {
+    if (this.started.has(step.id)) return;
+    const category = CATEGORY[step.kind] ?? 'other';
+    this.write([{ type: 'tool.call', tool: step.name, category, meta: { turn: this.turnKey, useId: step.id, running: true }, register: step.id }], now);
+  }
+
+  /** A tool call ended. Updates its running row when there is one; the shell and file rows of the call are new events. */
   tool(step: AcpToolStep, now = Date.now()): void {
-    this.write(toolPending(step, this.cwd, this.turnKey), now);
+    const items = toolPending(step, this.cwd, this.turnKey);
+    const open = this.started.get(step.id);
+    if (open && items[0]?.type === 'tool.call') {
+      items[0].update = { id: open.eventId, seq: open.seq };
+      this.started.delete(step.id);
+    }
+    this.write(items, now);
   }
 
   /** The agent finished the turn (`end_turn`, `cancelled`, `max_tokens` ...). The session waits for the next prompt. */
@@ -288,12 +332,32 @@ export class AcpRecorder {
     const content: ContentItem[] = [];
     const counts = { toolCalls: 0, toolFailures: 0, fileEdits: 0 };
     const seqBefore = this.seq;
+    const registered: { useId: string; eventId: string; seq: number }[] = [];
     sqlite.exec('BEGIN IMMEDIATE');
     let wrote = false;
     try {
       for (const item of items) {
+        if (item.update) {
+          sqlite
+            .prepare('UPDATE agent_events SET tool = ?, category = ?, ok = ?, duration_ms = ?, meta_json = ? WHERE id = ?')
+            .run(
+              item.tool ?? null,
+              item.category ?? null,
+              item.ok === undefined ? null : item.ok ? 1 : 0,
+              item.durationMs ?? null,
+              item.meta && Object.keys(item.meta).length > 0 ? JSON.stringify(item.meta) : null,
+              item.update.id
+            );
+          if (item.content) {
+            const cid = `acp-${item.update.seq}`;
+            const record: ContentRecord = { v: 1, cid, ts, target: this.target, surface: 'cli', native: 'acp', sessionKey: this.nativeId, ...item.content };
+            content.push({ id: `${this.id}:${cid}`, record, stored: toStored(record, item.update.id) });
+          }
+          continue;
+        }
         this.seq += 1;
         const eventId = ulid(ts);
+        if (item.register) registered.push({ useId: item.register, eventId, seq: this.seq });
         insertEvent.run(
           eventId,
           this.id,
@@ -340,6 +404,7 @@ export class AcpRecorder {
           this.id
         );
       sqlite.exec('COMMIT');
+      for (const r of registered) this.started.set(r.useId, { eventId: r.eventId, seq: r.seq });
     } catch (error) {
       sqlite.exec('ROLLBACK');
       this.seq = seqBefore;
@@ -501,6 +566,16 @@ export function cancelAcpPermissions(db: AccDatabase, sessionId: string, by: str
     .prepare("UPDATE acp_permissions SET status = 'cancelled', decided_by = ?, decided_at = ? WHERE session_id = ? AND status = 'pending'")
     .run(by, new Date(now).toISOString(), sessionId);
   return Number(result.changes);
+}
+
+/** What the dashboard needs to resume an ACP session: null unless it ended because the server stopped. */
+export function getResumableAcpSession(db: AccDatabase, id: string): { id: string; agent: string; workspaceId: string; cwd: string; nativeId: string } | null {
+  const row = db.$sqlite
+    .prepare(
+      'SELECT id, target_id AS agent, workspace_id AS workspaceId, origin_path AS cwd, native_id AS nativeId FROM agent_sessions WHERE id = ? AND source = ? AND end_reason = ? AND native_id IS NOT NULL AND origin_path IS NOT NULL'
+    )
+    .get(id, ACP_SOURCE, RESUMABLE_END) as { id: string; agent: string; workspaceId: string; cwd: string; nativeId: string } | undefined;
+  return row ?? null;
 }
 
 /** A session row of `source = 'acp'` that is not ended: what the Agents page lists as running. */
