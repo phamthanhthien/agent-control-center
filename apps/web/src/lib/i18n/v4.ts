@@ -26,6 +26,7 @@ export const V = {
   lib_skills: { en: 'Skills', vi: 'Skill' },
   lib_prompts: { en: 'Prompts', vi: 'Prompt' },
   lib_agents: { en: 'Agents', vi: 'Agent' },
+  lib_tools: { en: 'Tools', vi: 'Công cụ' },
   lib_mcp: { en: 'MCP servers', vi: 'MCP server' },
   lib_hooks: { en: 'Hooks', vi: 'Hook' },
   lib_preset: { en: 'Preset', vi: 'Preset' },
