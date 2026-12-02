@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { toolMcpArgs, type McpServer, type OutputFile, type ToolDef } from '@acc/core';
-import { readToolState, resolveToolBin, toolSkillsDir } from './tools.js';
+import { readToolState, toolMcpArgs, toolMcpCommand, type McpServer, type OutputFile, type ToolDef } from '@acc/core';
+import { toolSkillsDir } from './tools.js';
 
 /** What the enabled tools add to one repo's sync: MCP entries, skill links and per-repo data links. Pure apart from reading the install state. */
 export interface ToolPlan {
@@ -22,9 +22,8 @@ export function planTools(defs: ToolDef[], options: { home: string; delivery: 'l
     if (def.mcp && !def.mcp.gateway) {
       if (def.mcp.url) plan.servers.push({ id: def.id, url: def.mcp.url });
       else {
-        const bin = linking ? (resolveToolBin(def, options.home) ?? def.mcp.command) : def.mcp.command;
-        // The registry names the command (`codegraph`); an install ACC made gets its absolute path.
-        plan.servers.push({ id: def.id, command: def.mcp.command === def.install.bin ? bin : def.mcp.command, args: toolMcpArgs(def) });
+        // The registry names the command (`codegraph`); an install ACC made gets its absolute path (committed files keep the bare name).
+        plan.servers.push({ id: def.id, command: linking ? toolMcpCommand(def, options.home) : def.mcp.command, args: toolMcpArgs(def) });
       }
     }
     if (!linking) continue;

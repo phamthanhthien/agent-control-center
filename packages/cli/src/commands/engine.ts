@@ -27,6 +27,7 @@ import {
   loadHooks,
   loadMcpServers,
   loadTools,
+  resolveToolBin,
   linkifyRules,
   loadRegistry,
   materialize,
@@ -66,7 +67,7 @@ import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
 import { staleTargetFiles } from './staleTargets.js';
 import { adoptToolData, ensureToolData, MCP_JSON_FILES, planTools, pruneToolServers, purgeToolData, toolDataEmpty } from './toolsSync.js';
-import { defaultRunner, doctorToolLines, installTool, resolveToolBin, type InstallResult, type Runner } from './tools.js';
+import { defaultRunner, doctorToolLines, installTool, type InstallResult, type Runner } from './tools.js';
 import { planSpeckitCopies, SPECKIT_COPY_PATH, staleSpeckitCopies } from './speckitSync.js';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';

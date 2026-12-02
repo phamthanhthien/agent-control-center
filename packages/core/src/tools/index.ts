@@ -96,3 +96,38 @@ export function toolMcpArgs(tool: ToolDef): string[] {
   if (!tool.mcp) return [];
   return [...tool.mcp.args, ...tool.privacy.flags.filter((flag) => !tool.mcp?.args.includes(flag))];
 }
+
+/** What ACC remembers about the tools it installed on this machine (`<ACC_HOME>/tools/state.json`). */
+export interface ToolRecord {
+  version: string;
+  /** Absolute path of the executable (npm and uv installs). */
+  bin?: string;
+  /** Absolute folder of the installed skills (vendored installs). */
+  skillsDir?: string;
+  installedAt: string;
+}
+
+export const toolsRoot = (home: string): string => path.join(home, 'tools');
+
+export function readToolState(home: string): { tools: Record<string, ToolRecord> } {
+  try {
+    const parsed = JSON.parse(readFileSync(path.join(toolsRoot(home), 'state.json'), 'utf8')) as { tools?: Record<string, ToolRecord> };
+    if (parsed.tools && typeof parsed.tools === 'object') return { tools: parsed.tools };
+  } catch {
+    // Missing or unreadable: nothing is installed as far as ACC knows.
+  }
+  return { tools: {} };
+}
+
+/** Executable to start for a tool: the one ACC installed, else the bare name on PATH. */
+export function resolveToolBin(def: ToolDef, home: string): string | null {
+  const record = readToolState(home).tools[def.id];
+  if (record?.bin && existsSync(record.bin)) return record.bin;
+  return def.install.bin ?? null;
+}
+
+/** Command of a tool's MCP server. `mcp.command` names the tool's executable, which resolves to the installed path. */
+export function toolMcpCommand(def: ToolDef, home: string): string | undefined {
+  if (!def.mcp?.command) return undefined;
+  return def.mcp.command === def.install.bin ? (resolveToolBin(def, home) ?? def.mcp.command) : def.mcp.command;
+}

@@ -114,7 +114,20 @@ export type { AgentEvent, AgentEventType, HookEventMapping, HooksCapability, Hoo
 export { CONTENT_RETENTION_DAYS, type ContentEdit, type ContentKind, type ContentRecord, type StoredContent } from './registry/content.js';
 export { hooksFileEntryCount, isAccHookCommand, mergeHooksFile, removeAccHooks, type HookKind, type HooksFragment } from './registry/hookfiles.js';
 export * from './speckit/index.js';
-export { ToolRegistryError, loadTools, toolEnabled, toolMcpArgs, toolSchema, vendoredSkillDir, type ToolDef } from './tools/index.js';
+export {
+  ToolRegistryError,
+  loadTools,
+  readToolState,
+  resolveToolBin,
+  toolEnabled,
+  toolMcpArgs,
+  toolMcpCommand,
+  toolSchema,
+  toolsRoot,
+  vendoredSkillDir,
+  type ToolDef,
+  type ToolRecord,
+} from './tools/index.js';
 export {
   PROFILE_MAX_BYTES,
   buildProfile,

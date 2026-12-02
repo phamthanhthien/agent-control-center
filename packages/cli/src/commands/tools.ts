@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { vendoredSkillDir, type ToolDef } from '@acc/core';
+import { readToolState, resolveToolBin, toolsRoot, vendoredSkillDir, type ToolDef, type ToolRecord } from '@acc/core';
 
 /*
  * Machine-level side of the tool registry: which tools are installed, at which version, and how to install one.
@@ -28,32 +28,9 @@ export const defaultRunner: Runner = (command, args, options = {}) => {
   return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 };
 
-export interface ToolRecord {
-  version: string;
-  /** Absolute path of the executable (npm and uv installs). */
-  bin?: string;
-  /** Absolute folder of the installed skills (vendored installs). */
-  skillsDir?: string;
-  installedAt: string;
-}
-interface ToolState {
-  tools: Record<string, ToolRecord>;
-}
-
-export const toolsRoot = (home: string): string => path.join(home, 'tools');
 const stateFile = (home: string): string => path.join(toolsRoot(home), 'state.json');
 
-export function readToolState(home: string): ToolState {
-  try {
-    const parsed = JSON.parse(readFileSync(stateFile(home), 'utf8')) as Partial<ToolState>;
-    if (parsed.tools && typeof parsed.tools === 'object') return { tools: parsed.tools };
-  } catch {
-    // Missing or unreadable: nothing is installed as far as ACC knows.
-  }
-  return { tools: {} };
-}
-
-function writeToolState(home: string, state: ToolState): void {
+function writeToolState(home: string, state: { tools: Record<string, ToolRecord> }): void {
   mkdirSync(toolsRoot(home), { recursive: true });
   writeFileSync(stateFile(home), `${JSON.stringify(state, null, 2)}\n`);
 }
@@ -75,13 +52,6 @@ export function findUv(run: Runner = defaultRunner, home = process.env.HOME ?? '
 
 export function prereqOk(name: 'node' | 'uv', run: Runner = defaultRunner): boolean {
   return name === 'node' ? true : findUv(run) !== null;
-}
-
-/** Executable to start for a tool: the one ACC installed, else the bare name on PATH. */
-export function resolveToolBin(def: ToolDef, home: string): string | null {
-  const record = readToolState(home).tools[def.id];
-  if (record?.bin && existsSync(record.bin)) return record.bin;
-  return def.install.bin ?? null;
 }
 
 /** Installed skills folder of a vendored tool. */
