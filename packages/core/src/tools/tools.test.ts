@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -24,6 +24,16 @@ describe('tool registry', () => {
     expect(byId.codegraph?.privacy.env).toMatchObject({ CODEGRAPH_TELEMETRY: '0' });
     expect(byId.figma?.mcp?.gateway).toBe(true);
     expect(byId.speckit?.prereqs).toEqual(['uv']);
+  });
+
+  it('vendors Archify 3.3.4 with its licence files and the update switches off', () => {
+    const archify = loadTools(process.cwd()).find((tool) => tool.id === 'archify');
+    expect(archify?.version).toBe('3.3.4');
+    expect(archify?.privacy.env).toMatchObject({ ARCHIFY_UPDATE_CHECK_DISABLED: '1', ARCHIFY_UPDATE_NOTICE_DISABLED: '1' });
+    const vendor = path.join(process.cwd(), 'registry/tools/vendor/archify');
+    for (const name of ['LICENSE', 'NOTICE', 'LICENSE-MIT', 'SKILL.md']) expect(existsSync(path.join(vendor, name))).toBe(true);
+    // Only the separate archify-pr skill stays out.
+    expect(existsSync(path.join(vendor, '../archify-pr'))).toBe(false);
   });
 
   it('rejects a bad file instead of skipping it', () => {

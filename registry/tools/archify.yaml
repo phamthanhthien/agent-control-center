@@ -1,16 +1,24 @@
 id: archify
 name: Archify
 description: Skill that turns a description or the code into an explorable HTML architecture, workflow or sequence diagram.
-# Vendored copy of tt-a1i/archify 2.16 (MIT, see vendor/archify/LICENSE). Tests and rendered example pages are left out.
-# The pinned copy has no network code and no update check; the env below is kept for newer copies.
-version: '2.16'
+# Vendored copy of tt-a1i/archify v3.3.4 (Apache-2.0, see vendor/archify/LICENSE and NOTICE; the history before the
+# license change stays MIT, see vendor/archify/LICENSE-MIT). Left out: modules/code-analysis/test. The separate
+# archify-pr skill is not vendored.
+# ARCHIFY_UPDATE_CHECK_DISABLED stops the only background request (the update check of finalize/deliver).
+# ARCHIFY_UPDATE_NOTICE_DISABLED hides the update notice. DO_NOT_TRACK is not read by Archify; it is kept as a general opt-out.
+version: '3.3.4'
 default: true
 kinds: [skill]
 prereqs: [node]
 install:
   method: vendored
 privacy:
-  env: { ARCHIFY_UPDATE_CHECK_DISABLED: '1', DO_NOT_TRACK: '1' }
+  env:
+    ARCHIFY_UPDATE_CHECK_DISABLED: '1'
+    ARCHIFY_UPDATE_NOTICE_DISABLED: '1'
+    DO_NOT_TRACK: '1'
 skills:
   - { name: archify, source: archify }
-notes: The archify-pr skill of newer Archify releases is not in the pinned 2.16 copy, so it is not offered (off).
+notes: >-
+  Apache-2.0 since 3.x (2.16 was MIT). Network only when the user asks: a brand-logo URL (brand capture) or a GitHub PR
+  (code-analysis pull-request). The archify-pr skill is not offered (off).

@@ -21,7 +21,8 @@ const DENIED = [
   [/(^|\/)apps\/web\/src(\/|$)/, 'apps/web/src'],
   [/(^|\/)registry\/project(\/|$)/, 'project rules folder'],
   [/(^|\/)project\/[^/]+\/facts\.json$/, 'project facts'],
-  [/(^|\/)docs\//, 'docs/'],
+  // The vendored Archify skill reads its own docs/ at run time (code-analysis workflow), so those stay.
+  [/^(?!pack\/registry\/tools\/vendor\/archify\/)(.*\/)?docs\//, 'docs/'],
   [/\.(test|spec)\.[cm]?[jt]sx?$/, 'test file'],
   [/(^|\/)node_modules\//, 'node_modules'],
   [/\.(node|dylib|so|dll)$/, 'native binary'],
