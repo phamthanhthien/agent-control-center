@@ -45,6 +45,17 @@ export {
   type SwitchChoice,
   type SwitchSubject,
 } from './registry/switches.js';
+export {
+  ACC_DIR,
+  ACC_EXCLUDE_ENTRY,
+  linkSourceFor,
+  linkTargetFor,
+  linkifyRules,
+  skillLinkFiles,
+  skillSourceContent,
+  skillSourceFiles,
+  unionRuleContent,
+} from './config/links.js';
 export { contentHash, normalizeNewlines } from './config/hash.js';
 export { splitFrontmatter } from './config/frontmatter.js';
 export {

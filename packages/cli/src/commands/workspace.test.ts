@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -58,6 +58,8 @@ describe('acc workspace disable and delete', () => {
     mkdirSync(path.join(repo, '.cursor'), { recursive: true });
     writeFileSync(path.join(repo, '.cursor/mcp.json'), `${JSON.stringify({ mcpServers: { mine: { command: 'x' } } })}\n`);
     await syncRepo(repo, { accRoot: process.cwd() });
+    // The file is a link into `.acc/`; replace the link itself so the edit is the owner's own file.
+    rmSync(path.join(repo, '.kiro/steering/acc-line-endings.md'));
     writeFileSync(path.join(repo, '.kiro/steering/acc-line-endings.md'), 'my own edit\n');
     const agents = path.join(repo, 'AGENTS.md');
     const hasAgents = existsSync(agents);

@@ -34,6 +34,8 @@ Status: draft for build on branch `feat/tool-hub`. Facts come from two probes (K
   copies in `.claude/skills/speckit-*`, `.kiro/skills/speckit-*`). Otherwise a write would land in `.acc/skills`.
 - **Merged files are never deleted** when a target is turned off (decision 10): `mcp.json`, `hooks.json`, `settings*.json`,
   `config.toml`, `AGENTS.md` mix ACC entries with the user's. They are reported, not removed.
+- **Links only with `delivery: local`.** With `delivery: commit` the per-tool files are meant to be committed, and a
+  committed link into an excluded `.acc/` would dangle for everyone else, so they stay real files.
 - **Link hash.** `managed_files.hash` of a link is the hash of its source content. A link is intact when `readlink`
   gives the expected relative target. The mode used per path is kept in `.acc/manifest.json`.
 - **Skills in `hybrid` mode.** Rule/tool skills always go to `.acc/skills` (tool skills need it); the `contentMode`

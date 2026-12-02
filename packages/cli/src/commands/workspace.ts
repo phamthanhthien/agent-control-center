@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, rmSync, rmdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, rmSync, rmdirSync } from 'node:fs';
 import path from 'node:path';
 import { EXCLUDE_BEGIN, EXCLUDE_END, contentHash, removeAccHooks, type HooksFormat } from '@acc/core';
 import {
@@ -16,6 +16,7 @@ import {
 } from '@acc/db';
 import { uninstallHooks } from '../hooks/hooks.js';
 import { MCP_KEY, OLD_MCP_KEY, accHome, writeAtomic } from './engine.js';
+import { MANIFEST_PATH, readManifest } from './links.js';
 
 /*
  * `acc workspace disable|enable|delete|undelete|deleted`. Disable keeps everything and makes sync skip the repo.
@@ -184,9 +185,22 @@ export function removeAccFiles(id: string, repo: string): RemovedFile[] {
     closeDatabase(db);
   }
   const out: RemovedFile[] = [];
+  const manifest = readManifest(repo);
   for (const row of rows) {
     if (row.scope !== 'workspace' || row.status === 'tracked-skipped') continue;
     const file = path.join(repo, ...row.path.split('/'));
+    const pointer = manifest.entries[row.path];
+    if (pointer?.kind === 'link') {
+      // A link ACC made: remove it when it still points where ACC put it. Never follow it.
+      const stat = lstatSync(file, { throwIfNoEntry: false });
+      if (!stat) out.push({ path: row.path, result: 'missing' });
+      else if (stat.isSymbolicLink() && readlinkSync(file) === pointer.target) {
+        rmSync(file, { force: true });
+        out.push({ path: row.path, result: 'deleted' });
+        dropEmptyDirs(repo, row.path);
+      } else out.push({ path: row.path, result: 'kept-modified' });
+      continue;
+    }
     if (!existsSync(file)) {
       out.push({ path: row.path, result: 'missing' });
       continue;
@@ -209,6 +223,10 @@ export function removeAccFiles(id: string, repo: string): RemovedFile[] {
       out.push({ path: row.path, result: 'cleaned' });
     }
     dropEmptyDirs(repo, row.path);
+  }
+  if (Object.keys(manifest.entries).length > 0 || existsSync(path.join(repo, MANIFEST_PATH))) {
+    rmSync(path.join(repo, MANIFEST_PATH), { force: true });
+    dropEmptyDirs(repo, MANIFEST_PATH);
   }
   const exclude = path.join(repo, '.git', 'info', 'exclude');
   if (existsSync(exclude)) {

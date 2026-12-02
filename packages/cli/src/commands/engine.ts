@@ -1,18 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import {
   ACC_REGISTRY_ENV,
   ACC_ROOT_ENV,
   classifyDisk,
+  ACC_EXCLUDE_ENTRY,
   contentHash,
   findAccRoot,
   hooksFileEntryCount,
   loadConfig,
   loadHooks,
   loadMcpServers,
+  linkifyRules,
   loadRegistry,
   materialize,
   packagedAccRoot,
@@ -23,6 +25,8 @@ import {
   resolveAccRoot,
   runsFromInstalledPackage,
   rulesForMode,
+  skillLinkFiles,
+  skillSourceFiles,
   skillsForMode,
   updateExcludeBlock,
   type ArtifactSwitch,
@@ -43,6 +47,18 @@ import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@a
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { and, eq, type InferSelectModel } from 'drizzle-orm';
 import { accBinPath } from '../accBin.js';
+import {
+  applyLink,
+  inspectLink,
+  linkHash,
+  linkTargetText,
+  manifestText,
+  MANIFEST_PATH,
+  pointerStatus,
+  readManifest,
+  type LinkOutcome,
+  type SymlinkFn,
+} from './links.js';
 
 export interface MachineInfo {
   machineId: string;
@@ -423,7 +439,40 @@ function storedDelivery(workspaceId: string): 'local' | 'commit' | undefined {
   }
 }
 
-export async function syncRepo(repoInput: string, options: { dryRun?: boolean; accRoot?: string; delivery?: 'local' | 'commit' } = {}): Promise<SyncResult> {
+export interface SyncOptions {
+  dryRun?: boolean;
+  accRoot?: string;
+  delivery?: 'local' | 'commit';
+  /** Replaces `fs.symlinkSync`. Tests pass one that throws EPERM to exercise the copy fallback. */
+  symlink?: SymlinkFn;
+  /** Overrides `defaults.link` of acc.config.yaml. */
+  link?: 'auto' | 'copy';
+}
+
+/** Hash ACC stored for each managed path of a workspace, read before this sync changes anything. */
+async function priorHashes(workspaceId: string): Promise<Map<string, string>> {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return new Map();
+  const db = openDatabase(file);
+  try {
+    const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
+    return new Map(rows.map((row: InferSelectModel<typeof managedFiles>) => [row.path, row.hash]));
+  } finally {
+    db.$sqlite.close();
+  }
+}
+
+/** A real (not linked) folder at `dir`: ACC must not replace it with a link, so skills are linked one by one instead. */
+function realDirExists(repo: string, dir: string): boolean {
+  try {
+    const stat = lstatSync(path.join(repo, ...dir.split('/')));
+    return stat.isDirectory() && !stat.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+export async function syncRepo(repoInput: string, options: SyncOptions = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
   const accRoot = options.accRoot ?? resolveAccRoot(repo);
   const config = loadConfig(path.join(accRoot, 'acc.config.yaml'));
@@ -445,51 +494,84 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
   const enabled = config.targets.filter((target) => target.enabled);
   // Telemetry hooks follow the machine switch: `acc hooks install` / `acc telemetry on` turn it on.
   const telemetry = readTelemetryConfig().enabled ? { node: hookNode(), shim: installShimOnce() } : undefined;
-  const renderAll = (ruleSet: CanonicalRule[], skillSet: CanonicalSkill[]): OutputFile[] => {
+  // Per-tool files are links into `.acc/` only when ACC keeps them out of git. Committed files must stay real files.
+  const linking = delivery === 'local';
+  const linkMode = options.link ?? config.defaults.link;
+  const enabledIds = enabled.map((target) => (target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id));
+  const renderAll = (ruleSet: CanonicalRule[], skillSet: CanonicalSkill[], realFiles: OutputFile[]): OutputFile[] => {
     const out: OutputFile[] = [];
     for (const target of enabled) {
       const builtin = target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id;
       const targetHooks = hooks.map((hook) => (hook.event === 'sessionStart' ? { ...hook, command: hookCommand(builtin) } : hook));
       const render = BUILTIN[builtin];
       if (!render) continue;
+      // With links, skills are written once to `.acc/skills` and linked below, so the per-tool skill copies are skipped.
+      const perToolSkills = linking ? [] : skillSet;
       out.push(
         ...render(ruleSet, config.rulesVersion),
-        ...(builtin === 'cursor' ? [...renderCursorSkills(skillSet), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks, { telemetry })] : []),
+        ...(builtin === 'cursor' ? [...renderCursorSkills(perToolSkills), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks, { telemetry })] : []),
         ...(builtin === 'kiro'
-          ? [...renderKiroSkills(skillSet), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry, cliAgent: kiroCliAgent() })]
+          ? [...renderKiroSkills(perToolSkills), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry, cliAgent: kiroCliAgent() })]
           : []),
         ...(builtin === 'claude-code'
-          ? [...renderClaudeSkills(skillSet), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry })]
+          ? [...renderClaudeSkills(perToolSkills), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry })]
           : []),
-        ...(builtin === 'codex' ? [...renderCodexSkills(skillSet), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks, { telemetry })] : [])
+        ...(builtin === 'codex' ? [...renderCodexSkills(perToolSkills), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks, { telemetry })] : [])
       );
     }
-    return out;
+    if (!linking) return out;
+    const withRuleLinks = linkifyRules(out, ruleSet);
+    const real = [...withRuleLinks, ...realFiles].filter((file) => !file.linkTo);
+    const occupied = (dir: string): boolean => real.some((file) => file.path.startsWith(`${dir}/`)) || realDirExists(repo, dir);
+    return [
+      ...withRuleLinks,
+      ...skillSourceFiles(skillSet),
+      ...skillLinkFiles(
+        skillSet.map((skill) => skill.name),
+        enabledIds,
+        occupied
+      ),
+    ];
   };
-  const speckit = planSpeckitCopies(
-    repo,
-    workspaceId,
-    enabled.map((target) => (target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id)),
-    switches,
-    mode
-  );
-  const files = [...renderAll(selected, skills), ...speckit.files];
+  const speckit = planSpeckitCopies(repo, workspaceId, enabledIds, switches, mode);
+  const files = [...renderAll(selected, skills, speckit.files), ...speckit.files];
   // Files a switched-off rule or skill used to produce: in the full render but not in this one.
   const keptPaths = new Set(files.map((file) => `${file.scope}:${file.path}`));
   const switchedOffFiles =
     selected.length === allRules.length && skills.length === allSkills.length
       ? []
-      : renderAll(allRules, allSkills).filter((file) => !keptPaths.has(`${file.scope}:${file.path}`));
+      : renderAll(allRules, allSkills, speckit.files).filter((file) => !keptPaths.has(`${file.scope}:${file.path}`));
   const machine = readMachine() ?? detectMachine(accRoot);
+  const prior = await priorHashes(workspaceId);
+  const manifest = readManifest(repo);
   const planned = files.map((file) => {
     const tracked = isTracked(repo, file.path);
+    if (file.linkTo) {
+      // A pointer: `hash` is the hash of the source, `actual` what is on disk. A real file that ACC wrote before (its hash
+      // is the stored one) or that already holds the source content is migrated; anything else is a hand edit and stays.
+      const state = inspectLink(repo, file);
+      const hash = linkHash(file);
+      let actual: string | null = null;
+      let replaceable = true;
+      if (state.kind === 'link') actual = state.intact ? hash : contentHash(`link:${state.target}`);
+      else if (state.kind === 'file') {
+        actual = contentHash(state.content);
+        replaceable = actual === hash || actual === prior.get(file.path);
+      } else if (state.kind === 'dir') {
+        replaceable = manifest.entries[file.path]?.kind === 'copy';
+        actual = replaceable ? hash : contentHash('dir');
+      }
+      const drifted = actual !== null && actual !== hash && !(state.kind === 'file' && replaceable);
+      const status = tracked ? 'tracked-skipped' : replaceable ? 'managed' : 'kept-modified';
+      return { file, hash, actual, drifted, status, state, replaceable };
+    }
     const full = destinationFor(file, repo);
     const existing = existsSync(/* turbopackIgnore: true */ full) ? readFileSync(/* turbopackIgnore: true */ full, 'utf8') : '';
     const content = materialize(existing, file);
     const hash = contentHash(content);
     const actual = existing ? contentHash(existing) : null;
     const drifted = actual !== null && actual !== hash;
-    return { file: { ...file, content }, hash, actual, drifted, status: tracked ? 'tracked-skipped' : 'managed' };
+    return { file: { ...file, content }, hash, actual, drifted, status: tracked ? 'tracked-skipped' : 'managed', state: undefined, replaceable: true };
   });
 
   const stale = await staleSpeckitFiles(workspaceId, new Set(files.map((file) => file.path)), repo);
@@ -509,7 +591,29 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
       }
     }
     const writable = planned.filter((item) => item.status === 'managed');
-    for (const item of writable) writeAtomic(destinationFor(item.file, repo), item.file.content);
+    // Sources first: a link made before its source exists would dangle.
+    for (const item of writable.filter((entry) => !entry.file.linkTo)) writeAtomic(destinationFor(item.file, repo), item.file.content);
+    const outcomes = new Map<string, LinkOutcome>();
+    for (const item of writable.filter((entry) => entry.file.linkTo && entry.state))
+      outcomes.set(
+        item.file.path,
+        applyLink(repo, item.file, item.state as NonNullable<typeof item.state>, {
+          mode: linkMode,
+          replaceable: item.replaceable,
+          ...(options.symlink ? { symlink: options.symlink } : {}),
+        })
+      );
+    const links = planned.filter((entry) => entry.file.linkTo);
+    if (links.length > 0 || Object.keys(manifest.entries).length > 0) {
+      const entries: typeof manifest.entries = {};
+      for (const item of links) {
+        const outcome = outcomes.get(item.file.path);
+        const before = manifest.entries[item.file.path];
+        const kind = outcome === 'copied' ? 'copy' : outcome === 'linked' || outcome === 'unchanged' ? 'link' : (before?.kind ?? 'link');
+        if (item.status === 'managed' || before) entries[item.file.path] = { kind, target: linkTargetText(item.file) };
+      }
+      writeAtomic(path.join(repo, MANIFEST_PATH), manifestText({ version: 1, link: linkMode, entries }));
+    }
     // The MCP server key was `acc` before the rename: drop the old entry next to the new one.
     for (const item of writable.filter(
       (entry) =>
@@ -526,10 +630,10 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
       mkdirSync(path.dirname(excludePath), { recursive: true });
       writeAtomic(
         excludePath,
-        updateExcludeBlock(
-          current,
-          writable.filter((item) => item.file.scope === 'workspace').map((item) => item.file.path)
-        )
+        updateExcludeBlock(current, [
+          ...(planned.some((item) => item.file.path.startsWith('.acc/')) ? [ACC_EXCLUDE_ENTRY] : []),
+          ...writable.filter((item) => item.file.scope === 'workspace' && !item.file.path.startsWith('.acc/')).map((item) => item.file.path),
+        ])
       );
     }
     const db = openDatabase(path.join(accHome(), 'acc.db'));
@@ -600,11 +704,11 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
           syncRunId: runId,
           scope: item.file.scope,
           hash: item.hash,
-          status: item.status,
+          status: item.status === 'kept-modified' ? 'drift' : item.status,
         })
         .onConflictDoUpdate({
           target: [managedFiles.workspaceId, managedFiles.path],
-          set: { hash: item.hash, status: item.status, syncRunId: runId, targetId: item.file.targetId },
+          set: { hash: item.hash, status: item.status === 'kept-modified' ? 'drift' : item.status, syncRunId: runId, targetId: item.file.targetId },
         });
     }
     for (const item of removals.filter((entry) => entry.status === 'remove')) {
@@ -629,7 +733,10 @@ export async function statusRepo(repoInput: string): Promise<{ path: string; sta
   const db = openDatabase(path.join(accHome(), 'acc.db'));
   const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
   db.$sqlite.close();
+  const manifest = readManifest(repo);
   return rows.map((row: InferSelectModel<typeof managedFiles>) => {
+    if (manifest.entries[row.path])
+      return { path: row.path, status: row.status === 'tracked-skipped' ? row.status : pointerStatus(repo, row, manifest.entries[row.path]), hash: row.hash };
     const full = path.join(repo, row.path);
     const actual = existsSync(full) ? readFileSync(full, 'utf8') : null;
     const status = row.status === 'tracked-skipped' ? row.status : classifyDisk(row.hash, actual);
