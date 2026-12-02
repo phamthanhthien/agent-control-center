@@ -69,20 +69,30 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
   // status and counters. Nothing here asks the server to render the page again; that happens once, when the session ends.
   const [streamed, setStreamed] = useState<StreamRow[]>([]);
   const [liveInfo, setLiveInfo] = useState<SessionLive | null>(null);
+  const [updates, setUpdates] = useState<StreamRow[]>([]);
   const onRows = useCallback((rows: StreamRow[]) => setStreamed((prev) => [...prev, ...rows]), []);
+  const onUpdate = useCallback((row: StreamRow) => setUpdates((prev) => [...prev, row]), []);
   const since = useMemo(() => data.events.reduce((m, e) => Math.max(m, e.seq), 0), [data.events]);
   const info = liveInfo && liveInfo.maxSeq >= since ? liveInfo : null;
   const status = info?.status ?? data.status;
   const running = status === 'running';
+  // Rows shown as running now, from the page and the stream, so a reconnect asks to hear about their end.
+  const open = useMemo(() => {
+    const seqs: number[] = [];
+    for (const t of applyStream(data.turns, streamed, since, updates)) for (const e of t.events) if (e.running) seqs.push(e.seq);
+    return seqs;
+  }, [data.turns, streamed, since, updates]);
   const live = useLiveRefresh({
     enabled: data.status === 'running' || data.status === 'idle',
     stamp: data.stamp,
     session: data.id,
     since,
+    open,
     onRows,
     onSession: setLiveInfo,
+    onUpdate,
   });
-  const allTurns = useMemo(() => applyStream(data.turns, streamed, since), [data.turns, streamed, since]);
+  const allTurns = useMemo(() => applyStream(data.turns, streamed, since, updates), [data.turns, streamed, since, updates]);
   const endedAt = info ? info.endedAt : data.endedAt;
   const durationMs = info ? Math.max(0, new Date(info.endedAt ?? info.lastEventAt).getTime() - new Date(data.startedAt).getTime()) : data.durationMs;
   const none = <span className="text-muted-foreground">{s('d.none')}</span>;

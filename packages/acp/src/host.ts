@@ -220,6 +220,7 @@ export class AcpHost {
           this.recorder?.thought(text, now);
           this.options.onText?.('thought', text);
         },
+        toolStart: (step, now) => this.recorder?.toolStart(step, now),
         tool: (step, now) => this.recorder?.tool(step, now),
       },
       this.now

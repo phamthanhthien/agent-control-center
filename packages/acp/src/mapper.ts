@@ -21,6 +21,8 @@ export interface UpdateLike {
 export interface Sink {
   reply(text: string, now: number): void;
   thought(text: string, now: number): void;
+  /** A tool call began and has not ended: show it as running. Optional, so a sink that only wants finished calls can skip it. */
+  toolStart?(step: Pick<AcpToolStep, 'id' | 'name' | 'kind'>, now: number): void;
   tool(step: AcpToolStep, now: number): void;
 }
 
@@ -36,6 +38,7 @@ interface Call {
   locations: { path: string }[];
   startedAt: number;
   recorded: boolean;
+  started: boolean;
 }
 
 function textOfContent(content: unknown): string[] {
@@ -90,8 +93,8 @@ export function outputText(raw: unknown): { text?: string; exitCode?: number } {
  *
  * - Message and thought chunks are joined and written when something else happens (another kind of update, or the end of the
  *   turn), so a reply is one row, not one per token.
- * - A tool call is written once, when it ends (completed or failed), with its input, output and diffs. One that never ends
- *   is written as failed when the turn ends.
+ * - A tool call is written as a running row when it starts, and that row is updated in place when it ends (completed or
+ *   failed) with its input, output and diffs. One that never ends is written as failed when the turn ends.
  * - A plan is written as a thought, only when it changed.
  * - Everything else (commands list, mode, usage ...) is ignored.
  */
@@ -199,6 +202,7 @@ export class UpdateMapper {
       locations: [],
       startedAt: this.now(),
       recorded: false,
+      started: false,
     };
     this.calls.set(call.id, call);
     this.merge(call, update);
@@ -238,6 +242,14 @@ export class UpdateMapper {
   private finishIfDone(call: Call): void {
     if (call.recorded) return;
     if (call.status === 'completed' || call.status === 'failed') this.record(call, call.status === 'completed');
+    else this.begin(call);
+  }
+
+  /** The call is pending or in progress: write its running row once. */
+  private begin(call: Call): void {
+    if (call.started || !this.sink.toolStart) return;
+    call.started = true;
+    this.sink.toolStart({ id: call.id, name: call.name || call.title || call.kind, kind: call.kind }, this.now());
   }
 
   private record(call: Call, completed: boolean, note?: string): void {

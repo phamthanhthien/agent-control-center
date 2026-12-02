@@ -28,12 +28,15 @@ const row = (seq: number): TimelineEvent => ({
 /** In-memory stand-in for the database. `ingest()` moves queued spool events into the session, like a real ingest. */
 function fakeSource() {
   const events: StreamRow[] = [];
+  const runningSeqs = new Set<number>();
   const spool: number[] = [];
   const state = { ingests: 0, reads: [] as number[], marks: 0 };
+  /** Seqs the fake shows as ended: a running row is sent again once its seq is in here. */
+  const ended = new Set<number>();
   const source: LiveSource = {
     ingest() {
       state.ingests += 1;
-      for (const seq of spool.splice(0)) events.push({ seq, row: row(seq) });
+      for (const seq of spool.splice(0)) events.push({ seq, row: { ...row(seq), running: runningSeqs.has(seq), ok: runningSeqs.has(seq) ? null : true } });
     },
     async listMark() {
       return `n${events.length}`;
@@ -55,8 +58,14 @@ function fakeSource() {
       const rows = events.filter((e) => e.seq > after);
       return { rows, last: rows.at(-1)?.seq ?? after };
     },
+    async rowsBySeq(_id, seqs) {
+      return seqs.flatMap((seq) => {
+        const found = events.find((e) => e.seq === seq);
+        return found?.row ? [{ seq, row: { ...found.row, running: !ended.has(seq) && found.row.running, ok: ended.has(seq) ? true : found.row.ok } }] : [];
+      });
+    },
   };
-  return { source, spool, events, state };
+  return { source, spool, events, state, runningSeqs, ended };
 }
 
 const wait = async (ok: () => boolean, ms = 1000) => {
@@ -116,6 +125,42 @@ describe('live stream', () => {
     await new Promise((r) => setTimeout(r, 60));
     expect(fake.state.reads.length).toBe(reads);
     off();
+  });
+
+  it('sends a running row again, as an update, when it ends', async () => {
+    const fake = fakeSource();
+    const hub = make(fake.source);
+    const got: LiveMessage[] = [];
+    const off = hub.subscribe({ session: 's1', after: 0, send: (m) => got.push(m) });
+    fake.runningSeqs.add(1);
+    fake.spool.push(1, 2);
+    await wait(() => got.filter((m) => m.event === 'event').length === 2);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(got.some((m) => m.event === 'update')).toBe(false);
+    fake.ended.add(1);
+    await wait(() => got.some((m) => m.event === 'update'));
+    const updates = got.filter((m) => m.event === 'update') as { data: StreamRow }[];
+    expect(updates).toHaveLength(1);
+    expect(updates[0]!.data).toMatchObject({ seq: 1, row: { running: false, ok: true } });
+    // It is sent once, and the row that never ran is not sent again.
+    await new Promise((r) => setTimeout(r, 60));
+    expect(got.filter((m) => m.event === 'update')).toHaveLength(1);
+    off();
+  });
+
+  it('a client that connects with ?open=<seq> still hears about the end of that row', async () => {
+    const fake = fakeSource();
+    fake.runningSeqs.add(1);
+    fake.spool.push(1);
+    fake.source.ingest();
+    const hub = make(fake.source);
+    const abort = new AbortController();
+    const response = liveStreamResponse(new Request('http://x/api/live/stream?session=s1&since=1&open=1', { signal: abort.signal }), hub);
+    fake.ended.add(1);
+    const { frames } = await collect(response, (f) => f.some((x) => x.includes('event: update')));
+    const frame = frames.find((x) => x.includes('event: update'))!;
+    expect(frame).not.toMatch(/^id:/m);
+    abort.abort();
   });
 
   it('tells the list when something changed, without sending rows', async () => {

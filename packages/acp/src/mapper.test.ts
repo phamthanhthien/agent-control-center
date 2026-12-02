@@ -10,6 +10,7 @@ function setup() {
     {
       reply: (text) => log.push(`reply:${text}`),
       thought: (text) => log.push(`thought:${text}`),
+      toolStart: (step) => log.push(`start:${step.name}`),
       tool: (step) => {
         log.push(`tool:${step.name}:${step.ok}`);
         tools.push(step);
@@ -36,7 +37,7 @@ describe('UpdateMapper messages', () => {
     mapper.update(chunk('thinking', 'agent_thought_chunk'));
     mapper.update(chunk('I will edit'));
     mapper.update({ sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Edit', kind: 'edit', status: 'pending' });
-    expect(log).toEqual(['thought:thinking', 'reply:I will edit']);
+    expect(log).toEqual(['thought:thinking', 'reply:I will edit', 'start:Edit']);
   });
 
   it('writes a plan once and not again when it has not changed', () => {
@@ -56,6 +57,23 @@ describe('UpdateMapper messages', () => {
     mapper.update({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'replayed' } });
     mapper.endTurn();
     expect(log).toEqual([]);
+  });
+});
+
+describe('UpdateMapper running calls', () => {
+  it('shows a call when it starts, once, and writes its end after', () => {
+    const { mapper, log } = setup();
+    mapper.update({ sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'Run ls', kind: 'execute', status: 'pending', rawInput: { command: 'ls' } });
+    mapper.update({ sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'in_progress' });
+    expect(log).toEqual(['start:Run ls']);
+    mapper.update({ sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'completed', rawOutput: { exitCode: 0, stdout: 'a', stderr: '' } });
+    expect(log).toEqual(['start:Run ls', 'tool:Run ls:true']);
+  });
+
+  it('does not start a call that already ended in its first update', () => {
+    const { mapper, log } = setup();
+    mapper.update({ sessionUpdate: 'tool_call', toolCallId: 'c2', title: 'Read', kind: 'read', status: 'completed' });
+    expect(log).toEqual(['tool:Read:true']);
   });
 });
 

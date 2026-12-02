@@ -101,6 +101,7 @@ export {
   listMcpCalls,
   listSessionEvents,
   listSessionEventsAfter,
+  listSessionEventsBySeq,
   listSessionFiles,
   listSessions,
   sessionKpis,

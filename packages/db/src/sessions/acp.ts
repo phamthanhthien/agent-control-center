@@ -52,6 +52,10 @@ interface Pending {
   meta?: Record<string, unknown>;
   content?: Omit<ContentRecord, 'v' | 'target' | 'surface' | 'native' | 'sessionKey' | 'ts' | 'cid'>;
   edit?: { path: string; added: number; removed: number };
+  /** Id and seq of an event written earlier (the running row of a tool call): update it in place instead of inserting. */
+  update?: { id: string; seq: number };
+  /** Remember the id of the event this inserts under this tool use id, so the end of the call can update it. */
+  register?: string;
 }
 
 const CATEGORY: Record<string, string> = {
@@ -167,6 +171,7 @@ export class AcpRecorder {
   private seq = 0;
   private turn = 0;
   private openTurn = false;
+  private readonly started = new Map<string, { eventId: string; seq: number }>();
 
   private constructor(
     readonly db: AccDatabase,
@@ -237,8 +242,22 @@ export class AcpRecorder {
     this.write([{ type: 'agent.thought', meta: { turn: this.turnKey }, content: { kind: 'thought', text: clean(text) } }], now);
   }
 
+  /** A tool call began: show it as running. `tool()` with the same id updates this row when the call ends. */
+  toolStart(step: Pick<AcpToolStep, 'id' | 'name' | 'kind'>, now = Date.now()): void {
+    if (this.started.has(step.id)) return;
+    const category = CATEGORY[step.kind] ?? 'other';
+    this.write([{ type: 'tool.call', tool: step.name, category, meta: { turn: this.turnKey, useId: step.id, running: true }, register: step.id }], now);
+  }
+
+  /** A tool call ended. Updates its running row when there is one; the shell and file rows of the call are new events. */
   tool(step: AcpToolStep, now = Date.now()): void {
-    this.write(toolPending(step, this.cwd, this.turnKey), now);
+    const items = toolPending(step, this.cwd, this.turnKey);
+    const open = this.started.get(step.id);
+    if (open && items[0]?.type === 'tool.call') {
+      items[0].update = { id: open.eventId, seq: open.seq };
+      this.started.delete(step.id);
+    }
+    this.write(items, now);
   }
 
   /** The agent finished the turn (`end_turn`, `cancelled`, `max_tokens` ...). The session waits for the next prompt. */
@@ -288,12 +307,32 @@ export class AcpRecorder {
     const content: ContentItem[] = [];
     const counts = { toolCalls: 0, toolFailures: 0, fileEdits: 0 };
     const seqBefore = this.seq;
+    const registered: { useId: string; eventId: string; seq: number }[] = [];
     sqlite.exec('BEGIN IMMEDIATE');
     let wrote = false;
     try {
       for (const item of items) {
+        if (item.update) {
+          sqlite
+            .prepare('UPDATE agent_events SET tool = ?, category = ?, ok = ?, duration_ms = ?, meta_json = ? WHERE id = ?')
+            .run(
+              item.tool ?? null,
+              item.category ?? null,
+              item.ok === undefined ? null : item.ok ? 1 : 0,
+              item.durationMs ?? null,
+              item.meta && Object.keys(item.meta).length > 0 ? JSON.stringify(item.meta) : null,
+              item.update.id
+            );
+          if (item.content) {
+            const cid = `acp-${item.update.seq}`;
+            const record: ContentRecord = { v: 1, cid, ts, target: this.target, surface: 'cli', native: 'acp', sessionKey: this.nativeId, ...item.content };
+            content.push({ id: `${this.id}:${cid}`, record, stored: toStored(record, item.update.id) });
+          }
+          continue;
+        }
         this.seq += 1;
         const eventId = ulid(ts);
+        if (item.register) registered.push({ useId: item.register, eventId, seq: this.seq });
         insertEvent.run(
           eventId,
           this.id,
@@ -340,6 +379,7 @@ export class AcpRecorder {
           this.id
         );
       sqlite.exec('COMMIT');
+      for (const r of registered) this.started.set(r.useId, { eventId: r.eventId, seq: r.seq });
     } catch (error) {
       sqlite.exec('ROLLBACK');
       this.seq = seqBefore;
