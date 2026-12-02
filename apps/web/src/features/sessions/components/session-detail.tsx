@@ -60,7 +60,19 @@ function FileList({ items, icon, empty }: { items: { path: string; n: number }[]
   );
 }
 
-export function SessionDetailView({ data, handoff, recalls }: { data: SessionDetailData; handoff?: HandoffCard; recalls?: SessionRecalls }) {
+export function SessionDetailView({
+  data,
+  handoff,
+  recalls,
+  embedded = false,
+}: {
+  data: SessionDetailData;
+  handoff?: HandoffCard;
+  recalls?: SessionRecalls;
+  /** Shown inside another page (the Agents page) that has its own `h1`: the heading is an `h2` and the back link is left out. */
+  embedded?: boolean;
+}) {
+  const Heading = embedded ? 'h2' : 'h1';
   const s = useS();
   const [toolLabel, toolIcon] = toolInfo(data.tool);
   const surface = data.surface === 'ide' ? 'IDE' : data.surface === 'cli' ? 'CLI' : '';
@@ -116,8 +128,8 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
     <div data-page="session" className="mx-auto max-w-[1440px] space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <BackLink />
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+          {embedded ? null : <BackLink />}
+          <Heading className="flex flex-wrap items-center gap-2 text-xl font-semibold">
             <span className="inline-flex items-center gap-1.5">
               <Icon n={toolIcon} className="text-muted-foreground" />
               {toolLabel} {surface ? <span className="text-sm font-normal text-muted-foreground">{surface}</span> : null}
@@ -139,7 +151,7 @@ export function SessionDetailView({ data, handoff, recalls }: { data: SessionDet
                 {s('d.imported')}
               </Badge>
             ) : null}
-          </h1>
+          </Heading>
           {data.title ? (
             <p className="mt-0.5 text-sm font-medium">
               <R>{data.title}</R>
