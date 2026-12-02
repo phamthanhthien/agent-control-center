@@ -520,3 +520,15 @@ export const memorySettings = sqliteTable('memory_settings', {
   confirmedOnly: text('confirmed_only'),
   updatedAt: text('updated_at').notNull(),
 });
+
+/** Per-workspace choice of a registry tool (`registry/tools`). No row means the registry default. */
+export const workspaceTools = sqliteTable(
+  'workspace_tools',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    toolId: text('tool_id').notNull(),
+    enabled: integer('enabled').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.toolId] })]
+);

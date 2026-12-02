@@ -39,7 +39,13 @@ export function renderCodexSkills(skills: CanonicalSkill[]): OutputFile[] {
 
 export function renderCodexMcp(servers: McpServer[]): OutputFile[] {
   const body = servers
-    .map((server) => `[mcp_servers.${server.id}]\ncommand = ${JSON.stringify(server.command ?? '')}\nargs = ${JSON.stringify(server.args ?? [])}`)
+    .map((server) => {
+      const head = server.url
+        ? `[mcp_servers.${server.id}]\nurl = ${JSON.stringify(server.url)}`
+        : `[mcp_servers.${server.id}]\ncommand = ${JSON.stringify(server.command ?? '')}\nargs = ${JSON.stringify(server.args ?? [])}`;
+      const env = Object.entries(server.env ?? {});
+      return env.length > 0 ? `${head}\n\n[mcp_servers.${server.id}.env]\n${env.map(([key, value]) => `${key} = ${JSON.stringify(value)}`).join('\n')}` : head;
+    })
     .join('\n\n');
   return [{ path: '.codex/config.toml', scope: 'workspace', targetId: adapterId, format: 'toml-region', content: body }];
 }

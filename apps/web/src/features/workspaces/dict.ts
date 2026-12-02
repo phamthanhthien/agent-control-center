@@ -38,6 +38,12 @@ export const ADD_DICT = {
   'add.adapters.link': { en: 'Change in AI tools', vi: 'Đổi trong AI tools' },
   'add.on': { en: 'on', vi: 'bật' },
   'add.off': { en: 'off', vi: 'tắt' },
+  'add.tools': { en: 'Tools', vi: 'Công cụ' },
+  'add.tools.h': {
+    en: 'Installed at the pinned version when first enabled, kept in ~/.acc/tools. You can change this later in the workspace settings.',
+    vi: 'Cài đúng phiên bản đã ghim khi bật lần đầu, lưu trong ~/.acc/tools. Có thể đổi sau trong cài đặt workspace.',
+  },
+  'add.tools.note': { en: 'Tools: {message}', vi: 'Công cụ: {message}' },
   'add.delivery': { en: 'Delivery', vi: 'Delivery' },
   'add.delivery.local': { en: 'local: files stay out of git', vi: 'local: file không vào git' },
   'add.delivery.commit': { en: 'commit: files are meant to be committed', vi: 'commit: file dành để commit' },
@@ -88,3 +94,22 @@ export const ADD_DICT = {
 } satisfies Record<string, Text>;
 
 export type AddKey = keyof typeof ADD_DICT;
+
+/** Copy of the tool switches in the workspace page. */
+export const TOOLS_DICT = {
+  'tools.title': { en: 'Workspace tools', vi: 'Công cụ của workspace' },
+  'tools.hint': {
+    en: 'Tools from registry/tools. Switching one off removes its MCP entry, skills and links from this repo. Saving syncs the repo.',
+    vi: 'Công cụ trong registry/tools. Tắt một công cụ sẽ gỡ MCP entry, skill và link của nó khỏi repo này. Lưu sẽ sync repo.',
+  },
+  'tools.pinned': { en: 'pinned {v}', vi: 'ghim {v}' },
+  'tools.installed': { en: 'installed {v}', vi: 'đã cài {v}' },
+  'tools.missing': { en: 'not installed yet', vi: 'chưa cài' },
+  'tools.purge': { en: 'Also delete its data in this repo ({what})', vi: 'Xoá luôn dữ liệu của nó trong repo này ({what})' },
+  'tools.save': { en: 'Save and sync', vi: 'Lưu và sync' },
+  'tools.saving': { en: 'Saving…', vi: 'Đang lưu…' },
+  'tools.saved': { en: 'Saved and synced.', vi: 'Đã lưu và sync.' },
+  'tools.load': { en: 'Could not read the tools: {message}', vi: 'Không đọc được danh sách công cụ: {message}' },
+} satisfies Record<string, Text>;
+
+export type ToolsKey = keyof typeof TOOLS_DICT;

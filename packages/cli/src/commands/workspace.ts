@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { EXCLUDE_BEGIN, EXCLUDE_END } from '@acc/core';
 import {
@@ -15,8 +15,9 @@ import {
   type TrashEntry,
 } from '@acc/db';
 import { uninstallHooks } from '../hooks/hooks.js';
-import { cleanAccFile, writeAtomic } from './accFiles.js';
+import { cleanAccFile, dropEmptyDirs, writeAtomic } from './accFiles.js';
 import { accHome } from './engine.js';
+import { MANIFEST_PATH, readManifest } from './links.js';
 
 /*
  * `acc workspace disable|enable|delete|undelete|deleted`. Disable keeps everything and makes sync skip the repo.
@@ -105,9 +106,27 @@ export function removeAccFiles(id: string, repo: string): RemovedFile[] {
     closeDatabase(db);
   }
   const out: RemovedFile[] = [];
+  const manifest = readManifest(repo);
   for (const row of rows) {
     if (row.scope !== 'workspace' || row.status === 'tracked-skipped') continue;
+    const pointer = manifest.entries[row.path];
+    if (pointer?.kind === 'link') {
+      // A link ACC made: remove it when it still points where ACC put it. Never follow it.
+      const file = path.join(repo, ...row.path.split('/'));
+      const stat = lstatSync(file, { throwIfNoEntry: false });
+      if (!stat) out.push({ path: row.path, result: 'missing' });
+      else if (stat.isSymbolicLink() && readlinkSync(file) === pointer.target) {
+        rmSync(file, { force: true });
+        out.push({ path: row.path, result: 'deleted' });
+        dropEmptyDirs(repo, row.path);
+      } else out.push({ path: row.path, result: 'kept-modified' });
+      continue;
+    }
     out.push({ path: row.path, result: cleanAccFile(repo, row.path, row.hash) });
+  }
+  if (Object.keys(manifest.entries).length > 0 || existsSync(path.join(repo, MANIFEST_PATH))) {
+    rmSync(path.join(repo, MANIFEST_PATH), { force: true });
+    dropEmptyDirs(repo, MANIFEST_PATH);
   }
   const exclude = path.join(repo, '.git', 'info', 'exclude');
   if (existsSync(exclude)) {

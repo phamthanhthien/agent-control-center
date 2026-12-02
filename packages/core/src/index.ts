@@ -45,6 +45,17 @@ export {
   type SwitchChoice,
   type SwitchSubject,
 } from './registry/switches.js';
+export {
+  ACC_DIR,
+  ACC_EXCLUDE_ENTRY,
+  linkSourceFor,
+  linkTargetFor,
+  linkifyRules,
+  skillLinkFiles,
+  skillSourceContent,
+  skillSourceFiles,
+  unionRuleContent,
+} from './config/links.js';
 export { contentHash, normalizeNewlines } from './config/hash.js';
 export { splitFrontmatter } from './config/frontmatter.js';
 export {
@@ -103,6 +114,20 @@ export type { AgentEvent, AgentEventType, HookEventMapping, HooksCapability, Hoo
 export { CONTENT_RETENTION_DAYS, type ContentEdit, type ContentKind, type ContentRecord, type StoredContent } from './registry/content.js';
 export { hooksFileEntryCount, isAccHookCommand, mergeHooksFile, removeAccHooks, type HookKind, type HooksFragment } from './registry/hookfiles.js';
 export * from './speckit/index.js';
+export {
+  ToolRegistryError,
+  loadTools,
+  readToolState,
+  resolveToolBin,
+  toolEnabled,
+  toolMcpArgs,
+  toolMcpCommand,
+  toolSchema,
+  toolsRoot,
+  vendoredSkillDir,
+  type ToolDef,
+  type ToolRecord,
+} from './tools/index.js';
 export {
   PROFILE_MAX_BYTES,
   buildProfile,

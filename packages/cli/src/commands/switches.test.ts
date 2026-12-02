@@ -119,6 +119,8 @@ describe('switches in sync', () => {
     expect(existsSync(file)).toBe(true);
     await applySwitchChanges([{ kind: 'rule', id: 'docs-english', workspaceId: 'alpha', state: 'off' }], { source: 'cli', sync: false });
     const original = readFileSync(file, 'utf8');
+    // The file is a link into `.acc/`; replace the link itself so the edit is the owner's own file.
+    rmSync(file);
     writeFileSync(file, 'edited by hand\n');
     const kept = await syncRepo(alpha, { accRoot: root });
     expect(existsSync(file)).toBe(true);

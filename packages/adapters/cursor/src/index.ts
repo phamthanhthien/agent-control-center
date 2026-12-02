@@ -48,7 +48,9 @@ export function renderCursorSkills(skills: CanonicalSkill[]): OutputFile[] {
 }
 
 export function renderCursorMcp(servers: McpServer[]): OutputFile[] {
-  const patch = Object.fromEntries(servers.map((server) => [server.id, { command: server.command, args: server.args, url: server.url }]));
+  const patch = Object.fromEntries(
+    servers.map((server) => [server.id, { command: server.command, args: server.args, url: server.url, ...(server.env ? { env: server.env } : {}) }])
+  );
   return [{ path: '.cursor/mcp.json', scope: 'workspace', targetId: adapterId, format: 'json-merge', mergeKey: 'mcpServers', content: JSON.stringify(patch) }];
 }
 

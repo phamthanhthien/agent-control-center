@@ -1,0 +1,16 @@
+id: archify
+name: Archify
+description: Skill that turns a description or the code into an explorable HTML architecture, workflow or sequence diagram.
+# Vendored copy of tt-a1i/archify 2.16 (MIT, see vendor/archify/LICENSE). Tests and rendered example pages are left out.
+# The pinned copy has no network code and no update check; the env below is kept for newer copies.
+version: '2.16'
+default: true
+kinds: [skill]
+prereqs: [node]
+install:
+  method: vendored
+privacy:
+  env: { ARCHIFY_UPDATE_CHECK_DISABLED: '1', DO_NOT_TRACK: '1' }
+skills:
+  - { name: archify, source: archify }
+notes: The archify-pr skill of newer Archify releases is not in the pinned 2.16 copy, so it is not offered (off).

@@ -14,6 +14,13 @@ export interface OutputFile {
   mergeKey?: string;
   /** For `hooks-merge`: how to append ACC hook entries without touching the user's. */
   hooksFormat?: HooksFormat;
+  /**
+   * The file is a pointer. `linkTo` is the source it points at: a path inside the repo (`.acc/rules/x.md`) or, with
+   * `linkAbsolute`, an absolute path on this machine. `content` stays the source content so hash and drift keep working.
+   */
+  linkTo?: string;
+  linkKind?: 'file' | 'dir';
+  linkAbsolute?: boolean;
 }
 
 export interface ManagedRecord {

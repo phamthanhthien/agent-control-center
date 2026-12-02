@@ -4,7 +4,8 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', '.next/**', 'node_modules/**', '.turbo/**'],
+    // registry/tools/vendor holds third-party code copied as it is (see registry/tools/*.yaml for the pinned versions).
+    ignores: ['dist/**', '.next/**', 'node_modules/**', '.turbo/**', 'registry/tools/vendor/**'],
   },
   {
     files: ['**/*.{js,mjs,cjs}'],

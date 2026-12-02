@@ -259,6 +259,13 @@ CREATE TABLE IF NOT EXISTS acp_permissions (
 );
 CREATE INDEX IF NOT EXISTS acp_permissions_session ON acp_permissions (session_id, requested_at);
 CREATE INDEX IF NOT EXISTS acp_permissions_status ON acp_permissions (status, requested_at);
+CREATE TABLE IF NOT EXISTS workspace_tools (
+  workspace_id text NOT NULL,
+  tool_id text NOT NULL,
+  enabled integer NOT NULL CHECK (enabled IN (0, 1)),
+  updated_at text NOT NULL,
+  PRIMARY KEY (workspace_id, tool_id)
+);
 `;
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */

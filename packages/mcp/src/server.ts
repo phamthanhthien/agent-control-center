@@ -23,6 +23,7 @@ import {
   syncStatus,
   workflowStatus,
 } from './tools.js';
+import { callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
 import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
 import { recordCall } from './telemetry.js';
 
@@ -182,6 +183,31 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
       inputSchema: { workspace: z.string() },
     },
     async (args) => text(generateRepoRules(root, String(args.workspace)))
+  );
+  tool(
+    'acc_search_tool',
+    {
+      description:
+        'Search the tools of large MCP servers that ACC serves for this repo (for example Figma). Words are matched against server, tool name and description. Then call one with acc_call_tool.',
+      inputSchema: { query: z.string() },
+    },
+    async (args, ctx) => text(await searchGatewayTools(gatewayTools(root, ctx.scope.workspaceId), String(args.query ?? '')))
+  );
+  tool(
+    'acc_call_tool',
+    {
+      description: 'Call one tool of a gateway MCP server found with acc_search_tool: server id, tool name and its arguments.',
+      inputSchema: { server: z.string(), tool: z.string(), args: z.record(z.string(), z.unknown()).optional() },
+    },
+    async (args, ctx) =>
+      text(
+        await callGatewayTool(
+          gatewayTools(root, ctx.scope.workspaceId),
+          String(args.server),
+          String(args.tool),
+          args.args as Record<string, unknown> | undefined
+        )
+      )
   );
   tool('get_constitution', { description: 'Spec Kit constitution template.', inputSchema: {} }, async () => text(getConstitution(root)));
   // Resources and prompts are listed once, at start. Without a pinned workspace only content that is not tied to a repo is listed.

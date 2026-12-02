@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -44,13 +44,15 @@ describe('acc sync', () => {
     expect(readFileSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc'), 'utf8')).toContain('get_rules');
     expect(readFileSync(path.join(repo, '.cursor/mcp.json'), 'utf8')).toContain('"agent-control-center"');
     expect(readFileSync(path.join(repo, '.cursor/hooks.json'), 'utf8')).toContain('resync.js');
+    // The cursor file is a link into `.acc/`: a write goes to the source, which is the file that drifts.
+    expect(lstatSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc')).isSymbolicLink()).toBe(true);
     writeFileSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc'), 'tampered\n');
     const drifted = await statusRepo(repo);
-    expect(drifted.find((row) => row.path.endsWith('acc-bootstrap.mdc'))?.status).toBe('drift');
+    expect(drifted.find((row) => row.path === '.acc/rules/acc-bootstrap.md')?.status).toBe('drift');
     await syncRepo(repo, { accRoot: process.cwd() });
     expect(readFileSync(path.join(repo, '.cursor/rules/acc/acc-bootstrap.mdc'), 'utf8')).toContain('get_rules');
     const db = openDatabase(path.join(home, 'acc.db'));
-    const events = await db.select().from(driftEvents).where(eq(driftEvents.path, '.cursor/rules/acc/acc-bootstrap.mdc'));
+    const events = await db.select().from(driftEvents).where(eq(driftEvents.path, '.acc/rules/acc-bootstrap.md'));
     closeDatabase(db);
     expect(events.map((event) => event.detectedBy).sort()).toEqual(['detected', 'restored']);
     expect(readFileSync(path.join(repo, '.git/info/exclude'), 'utf8')).toContain('# >>> agent-control-center');
@@ -118,6 +120,8 @@ describe('acc sync', () => {
     const editedRule = path.join(repo, '.claude', 'rules', 'acc', 'code-comments-english.md');
     expect(existsSync(claudeRule)).toBe(true);
     expect(readFileSync(path.join(repo, '.mcp.json'), 'utf8')).toContain('"agent-control-center"');
+    // The rule file is a link into .acc/: replace it, or the edit would go into the shared source.
+    rmSync(editedRule);
     writeFileSync(editedRule, 'my own words\n');
 
     writeFileSync(path.join(root, 'acc.config.yaml'), config(false));

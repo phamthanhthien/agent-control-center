@@ -2,7 +2,7 @@ import 'server-only';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { listTargets, resolveAccRoot, syncRepo } from '@acc/cli';
+import { listTargets, resolveAccRoot, syncRepo, workspaceToolRows, type WorkspaceToolRow } from '@acc/cli';
 import { loadConfig, loadProfiles } from '@acc/core';
 import { closeDatabase, openDatabase, type AccDatabase } from '@acc/db';
 import { browseHome, checkRepo, resolveInHome, type FolderProblem, type RegisteredWorkspace } from './browse';
@@ -16,6 +16,8 @@ export interface AddInput {
   delivery: AddDelivery;
   /** Personal profile id, or null for none. */
   profile: string | null;
+  /** Tool ids (registry/tools) to switch on. Left out: the registry defaults. */
+  tools?: string[];
 }
 
 export interface AddOptions {
@@ -24,6 +26,8 @@ export interface AddOptions {
   defaultDelivery: AddDelivery;
   /** Adapters that `acc sync` writes for every repo. They are machine-wide, so the dialog lists them read-only. */
   targets: { id: string; enabled: boolean }[];
+  /** Registry tools with their default state; the dialog shows one checkbox each. */
+  tools: Pick<WorkspaceToolRow, 'id' | 'name' | 'description' | 'default' | 'pinned' | 'installed'>[];
   home: string;
 }
 
@@ -39,13 +43,15 @@ export type AddResult =
       written: number;
       trackedSkipped: number;
       files: SyncResult['files'];
+      /** What happened to each tool: installed, skipped (needs uv), failed. */
+      tools: { id: string; enabled: boolean; message: string | null }[];
     }
   | { ok: false; code: AddFailure; message: string; id?: string | null; otherId?: string | null; otherPath?: string | null };
 
 export interface AddDeps {
   home?: string;
   /** The engine behind `acc sync <repo>`. Tests replace it to count calls. */
-  sync?: (repo: string, options: { delivery: AddDelivery }) => Promise<SyncResult>;
+  sync?: (repo: string, options: { delivery: AddDelivery; tools?: string[] }) => Promise<SyncResult>;
 }
 
 export function accDbFile(): string {
@@ -72,6 +78,14 @@ export function readAddOptions(home?: string): AddOptions {
     profiles: Object.keys(loadProfiles(root)).sort(),
     defaultDelivery: config.defaults.delivery,
     targets: listTargets(root).map((target) => ({ id: target.id, enabled: target.enabled })),
+    tools: workspaceToolRows(null).map(({ id, name, description, default: on, pinned, installed }) => ({
+      id,
+      name,
+      description,
+      default: on,
+      pinned,
+      installed,
+    })),
     home: browseHome(home),
   };
 }
@@ -122,7 +136,13 @@ export async function addWorkspace(input: AddInput, deps: AddDeps = {}): Promise
   }
   try {
     const sync = deps.sync ?? ((repo, options) => syncRepo(repo, options));
-    const result = await sync(check.root, { delivery: input.delivery });
+    // The dialog always sends a list (possibly empty); without one the registry defaults apply.
+    const tools =
+      input.tools ??
+      workspaceToolRows(null)
+        .filter((tool) => tool.default)
+        .map((tool) => tool.id);
+    const result = await sync(check.root, { delivery: input.delivery, tools });
     return {
       ok: true,
       id: check.id,
@@ -132,6 +152,11 @@ export async function addWorkspace(input: AddInput, deps: AddDeps = {}): Promise
       written: result.files.filter((file) => file.status === 'managed').length,
       trackedSkipped: result.files.filter((file) => file.status === 'tracked-skipped').length,
       files: result.files,
+      tools: (result.tools ?? []).map((tool) => ({
+        id: tool.id,
+        enabled: tool.enabled,
+        message: tool.install && tool.install.status !== 'present' ? tool.install.message : (tool.setup ?? null),
+      })),
     };
   } catch (error) {
     const undo = openDatabase(accDbFile());

@@ -59,6 +59,11 @@ beforeEach(() => {
     path.join(root, 'registry/bootstrap/acc-bootstrap.md'),
     '---\nid: acc-bootstrap\ntitle: boot\nactivation: always\ncritical: true\nlocked: true\n---\nCall get_rules.\n'
   );
+  // Two registry tools: one on by default, one off.
+  const tool = (id: string, on: boolean): string =>
+    `id: ${id}\nname: ${id}\ndescription: Tool ${id}\nversion: '1.0.0'\ndefault: ${on}\nkinds: [cli]\ninstall: { method: none }\n`;
+  put(path.join(root, 'registry/tools/codegraph.yaml'), tool('codegraph', true));
+  put(path.join(root, 'registry/tools/figma.yaml'), tool('figma', false));
   put(
     path.join(process.env.ACC_HOME, 'machine.yaml'),
     `machineId: m1\nmemberId: me\nplatform: darwin\nhostname: h\naccPath: ${root}\nprofiles:\n  mine:\n    include: { tags: [base] }\n`
@@ -90,7 +95,8 @@ describe('addWorkspace', () => {
     const res = await addWorkspace({ path: dir, delivery: 'commit', profile: 'mine' }, { home, sync });
     expect(res).toMatchObject({ ok: true, id: 'shop', delivery: 'commit', profile: 'mine' });
     expect(sync).toHaveBeenCalledTimes(1);
-    expect(sync).toHaveBeenCalledWith(dir, { delivery: 'commit' });
+    // No tool list in the input: the registry defaults are on.
+    expect(sync).toHaveBeenCalledWith(dir, { delivery: 'commit', tools: ['codegraph'] });
     expect(rows()).toEqual([{ id: 'shop', path: dir, profile_id: 'mine', delivery: 'commit' }]);
   });
 
@@ -100,7 +106,25 @@ describe('addWorkspace', () => {
     const sync = fakeSync();
     const res = await addWorkspace({ path: path.join(dir, 'src'), delivery: 'local', profile: null }, { home, sync });
     expect(res).toMatchObject({ ok: true, id: 'shop', path: dir });
-    expect(sync).toHaveBeenCalledWith(dir, { delivery: 'local' });
+    expect(sync).toHaveBeenCalledWith(dir, { delivery: 'local', tools: ['codegraph'] });
+  });
+
+  it('offers the registry tools with their defaults', async () => {
+    const res = await loadAddOptions();
+    expect(res.ok && res.options.tools.map((item) => [item.id, item.default])).toEqual([
+      ['codegraph', true],
+      ['figma', false],
+    ]);
+  });
+
+  it('passes the ticked tools to the sync, an empty list included', async () => {
+    const dir = repo('shop');
+    const sync = fakeSync();
+    await addWorkspace({ path: dir, delivery: 'local', profile: null, tools: ['figma'] }, { home, sync });
+    expect(sync).toHaveBeenCalledWith(dir, { delivery: 'local', tools: ['figma'] });
+    const other = repo('other');
+    await addWorkspace({ path: other, delivery: 'local', profile: null, tools: [] }, { home, sync });
+    expect(sync).toHaveBeenLastCalledWith(other, { delivery: 'local', tools: [] });
   });
 
   it('refuses a duplicate repo and a duplicate id without syncing or writing', async () => {
