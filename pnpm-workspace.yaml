@@ -3,19 +3,23 @@ packages:
   - 'packages/*'
   - 'packages/adapters/*'
 
-ignoredBuiltDependencies:
-  - sharp
-  - unrs-resolver
-
 catalog:
-  typescript: 5.9.3
-  eslint: 9.39.5
   '@eslint/js': 9.39.5
-  typescript-eslint: 8.74.0
   '@types/node': 22.19.21
-  prettier: 3.10.1
-  react: 19.3.0
-  react-dom: 19.3.0
   '@types/react': 19.2.7
   '@types/react-dom': 19.2.3
   drizzle-orm: 0.45.4
+  eslint: 9.39.5
+  prettier: 3.10.1
+  react: 19.3.0
+  react-dom: 19.3.0
+  typescript: 5.9.3
+  typescript-eslint: 8.74.0
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+onlyBuiltDependencies:
+  - esbuild
+  - onnxruntime-node
+  - protobufjs
