@@ -179,31 +179,15 @@ describe('MCP entries with env and url', () => {
 describe('installTool', () => {
   const speckit = (): ToolDef => loadTools(cwd).find((tool) => tool.id === 'speckit') as ToolDef;
 
-  it('asks before installing uv: no answer means skipped, yes or an approval installs it', async () => {
+  it('never installs uv: a missing uv skips Spec Kit and says how to install it', async () => {
     const home = accHome();
     const calls: Call[] = [];
-    const none = await installTool(speckit(), { home, root: cwd, run: fakeRunner(calls) });
-    expect(none.status).toBe('skipped');
-    expect(none.message).toContain('--yes');
-    expect(calls.some((call) => call.command === 'sh')).toBe(false);
-
-    const asked: string[] = [];
-    const refused = await installTool(speckit(), {
-      home,
-      root: cwd,
-      run: fakeRunner(calls),
-      confirm: async (question) => {
-        asked.push(question);
-        return false;
-      },
-    });
-    expect(refused.status).toBe('skipped');
-    expect(asked[0]).toContain('uv');
-
-    const yes = await installTool(speckit(), { home, root: cwd, yes: true, run: fakeRunner(calls) });
-    expect(yes.status).toBe('installed');
-    expect(calls.some((call) => call.command === 'sh' && (call.args[1] ?? '').includes('astral.sh/uv'))).toBe(true);
-    expect(calls.some((call) => call.args[0] === 'tool' && call.args.includes('specify-cli==1.0.14.dev0'))).toBe(true);
+    const result = await installTool(speckit(), { home, root: cwd, run: fakeRunner(calls) });
+    expect(result.status).toBe('skipped');
+    expect(result.message).toContain('brew install uv');
+    expect(result.message).toContain('https://docs.astral.sh/uv/');
+    expect(calls.some((call) => call.command === 'sh' || call.command === 'curl')).toBe(false);
+    expect(calls.some((call) => call.args[0] === 'tool')).toBe(false);
   });
 
   it('reports missing and wrong-version tools for acc doctor', () => {

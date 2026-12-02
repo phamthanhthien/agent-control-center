@@ -136,7 +136,7 @@ Tools are described in `registry/tools/<id>.yaml` (pinned version, install metho
 
 ```sh
 acc tools list [--workspace <id>]
-acc tools install <id> [--yes]              # --yes also allows installing uv
+acc tools install <id>                      # Spec Kit needs uv: install it yourself, ACC never runs an installer script
 acc tools enable <id...> --workspace <id>
 acc tools disable <id...> --workspace <id> [--delete-data] [--yes]
 ```

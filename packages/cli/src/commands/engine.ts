@@ -542,9 +542,6 @@ export interface SyncOptions {
   skipTools?: boolean;
   /** Install the pinned tools that are missing. Default true. */
   installTools?: boolean;
-  /** `--yes`: install a missing system prerequisite (uv) without asking. */
-  yes?: boolean;
-  confirm?: (question: string) => Promise<boolean>;
   /** Tool ids whose data (`.acc/codegraph`) is deleted now that they are off. The caller has asked the owner. */
   purgeToolData?: string[];
   /** Runs the commands of tools (npm, uv, codegraph). Tests pass a fake. */
@@ -631,8 +628,6 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
         const install = await installTool(def, {
           home: accHome(),
           root: accRoot,
-          ...(options.yes ? { yes: true } : {}),
-          ...(options.confirm ? { confirm: options.confirm } : {}),
           ...(options.run ? { run: options.run } : {}),
         });
         const outcome = toolOutcomes.find((item) => item.id === def.id);

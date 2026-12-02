@@ -98,22 +98,13 @@ export interface InstallResult {
 export interface InstallOptions {
   home: string;
   root: string;
-  /** `--yes`: install a missing system prerequisite without asking. */
-  yes?: boolean;
-  /** Asks the owner. Without it (no terminal) a missing prerequisite is reported, not installed. */
-  confirm?: (question: string) => Promise<boolean>;
   run?: Runner;
   now?: Date;
 }
 
-/** Installs `uv` with its official installer. Always asked first. */
-async function installUv(options: InstallOptions, run: Runner): Promise<string | null> {
-  const question = 'Spec Kit needs uv, which is not installed. Install it now with the official installer (https://astral.sh/uv)?';
-  const allowed = options.yes === true || (options.confirm ? await options.confirm(question) : false);
-  if (!allowed) return 'uv is required and was not installed: run again with --yes, or install it yourself (https://docs.astral.sh/uv/)';
-  const result = run('sh', ['-c', 'curl -LsSf https://astral.sh/uv/install.sh | sh'], { env: { UV_NO_MODIFY_PATH: '1', UV_NO_UPDATE_CHECK: '1' } });
-  return result.status === 0 ? null : `uv install failed: ${result.stderr.trim().split('\n').pop() ?? 'unknown error'}`;
-}
+/** ACC never downloads or runs an installer script. A missing uv is reported with how to install it. */
+const UV_MISSING =
+  'Spec Kit needs uv, which is not installed, so Spec Kit was skipped. Install uv yourself (macOS: `brew install uv`; other systems: https://docs.astral.sh/uv/getting-started/installation/), then run this again.';
 
 /**
  * Bring a tool to its pinned version. Safe to call every time: an up-to-date tool is `present`.
@@ -144,8 +135,7 @@ export async function installTool(def: ToolDef, options: InstallOptions): Promis
   }
 
   if (def.prereqs.includes('uv') && !prereqOk('uv', run)) {
-    const problem = await installUv(options, run);
-    if (problem) return { status: problem.startsWith('uv is required') ? 'skipped' : 'failed', message: problem };
+    return { status: 'skipped', message: UV_MISSING };
   }
 
   if (def.install.method === 'npm') {

@@ -44,7 +44,7 @@ import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './hooks/handoff.js
 import { MEMORY_USAGE, memoryCommand } from './memory/memory.js';
 import { disabledWorkspaceAt } from './commands/workspace.js';
 import { workflowCommand } from './commands/workflow.js';
-import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand, askYesNo } from './commands/toolsCommand.js';
+import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand } from './commands/toolsCommand.js';
 import { loadTools } from '@acc/core';
 import { workspaceCommand } from './commands/workspaceCommand.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
@@ -120,7 +120,7 @@ export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
   acc init [--no-user]
-  acc sync [repo] [--dry-run] [--quiet] [--if-registered] [--tools codegraph,archify] [--skip-tools] [--yes]
+  acc sync [repo] [--dry-run] [--quiet] [--if-registered] [--tools codegraph,archify] [--skip-tools]
   acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
   acc restore [repo]
@@ -570,7 +570,7 @@ export async function run(args: string[]): Promise<void> {
         const defs = loadTools(resolveAccRoot(target));
         if (defs.length > 0) tools = await promptTools(defs);
       }
-      const result = await syncRepo(target, { dryRun, ...(skipTools ? { skipTools } : {}), ...(tools ? { tools } : {}), yes, confirm: askYesNo });
+      const result = await syncRepo(target, { dryRun, ...(skipTools ? { skipTools } : {}), ...(tools ? { tools } : {}) });
       if (!dryRun) ensureHandoff();
       if (quiet) return;
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);

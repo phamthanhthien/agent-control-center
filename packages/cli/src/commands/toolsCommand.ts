@@ -11,7 +11,7 @@ import { readWorkspace } from './workspace.js';
 
 export const TOOLS_USAGE = `Usage:
   acc tools list [--workspace <id>]            tools in the registry, their state on this machine and in a workspace
-  acc tools install <id> [--yes]               install the pinned version (--yes also allows installing uv)
+  acc tools install <id>                       install the pinned version (Spec Kit needs uv, which ACC never installs)
   acc tools enable <id...> [--workspace <id>]  switch tools on for a workspace and sync it
   acc tools disable <id...> [--workspace <id>] [--delete-data] [--yes]
                                                switch tools off; --delete-data (asks, or --yes) also deletes .acc/codegraph
@@ -122,7 +122,7 @@ export async function toolsCommand(
   if (sub === 'install') {
     const def = defs.find((item) => item.id === ids[0]);
     if (!def) return `Unknown tool: ${ids[0] ?? ''}\n${TOOLS_USAGE}`;
-    const result = await installTool(def, { home, root, yes: options.yes, confirm: askYesNo });
+    const result = await installTool(def, { home, root });
     return `${result.status}: ${result.message}\n`;
   }
 
@@ -145,7 +145,7 @@ export async function toolsCommand(
       }
       purge = [...new Set(purge)];
     }
-    const result = await sync(workspace.path, { tools: [...on], yes: options.yes, confirm: askYesNo, purgeToolData: purge });
+    const result = await sync(workspace.path, { tools: [...on], purgeToolData: purge });
     const lines = [`${sub === 'enable' ? 'enabled' : 'disabled'} ${ids.join(', ')} in ${workspace.id}`, ...formatToolOutcomes(result)];
     const kept = defs.filter((def) => sub === 'disable' && ids.includes(def.id) && def.cleanup.length > 0 && !purge.includes(def.id));
     for (const def of kept) lines.push(`  ${def.name} data kept (${def.cleanup.join(', ')}); delete it with: acc tools disable ${def.id} --delete-data`);
