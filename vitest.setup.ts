@@ -7,3 +7,6 @@ import path from 'node:path';
 process.env.ACC_HOME = mkdtempSync(path.join(tmpdir(), 'acc-test-home-'));
 delete process.env.ACC_ROOT;
 delete process.env.ACC_REGISTRY;
+
+// The tool layer would install tools from the network on a first sync. Tests that exercise it pass `skipTools: false` and a fake runner.
+process.env.ACC_SKIP_TOOLS = '1';

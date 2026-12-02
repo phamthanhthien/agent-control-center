@@ -26,6 +26,7 @@ import {
   loadConfig,
   loadHooks,
   loadMcpServers,
+  loadTools,
   linkifyRules,
   loadRegistry,
   materialize,
@@ -40,6 +41,7 @@ import {
   skillLinkFiles,
   skillSourceFiles,
   skillsForMode,
+  toolEnabled,
   updateExcludeBlock,
   type ArtifactSwitch,
   type CanonicalRule,
@@ -47,10 +49,24 @@ import {
   type McpServer,
   type OutputFile,
 } from '@acc/core';
-import { closeDatabase, driftEvents, managedFiles, openDatabase, readSwitches, replaceSpeckitIndex, syncRuns, workspaces, writeContentRoots } from '@acc/db';
+import {
+  closeDatabase,
+  driftEvents,
+  managedFiles,
+  openDatabase,
+  readSwitches,
+  readWorkspaceTools,
+  setWorkspaceTools,
+  replaceSpeckitIndex,
+  syncRuns,
+  workspaces,
+  writeContentRoots,
+} from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
 import { staleTargetFiles } from './staleTargets.js';
+import { adoptToolData, ensureToolData, MCP_JSON_FILES, planTools, pruneToolServers, purgeToolData, toolDataEmpty } from './toolsSync.js';
+import { defaultRunner, doctorToolLines, installTool, resolveToolBin, type InstallResult, type Runner } from './tools.js';
 import { planSpeckitCopies, SPECKIT_COPY_PATH, staleSpeckitCopies } from './speckitSync.js';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
@@ -302,6 +318,8 @@ export interface SyncResult {
   workspaceId: string;
   dryRun: boolean;
   files: { path: string; status: string; hash: string; targetId: string }[];
+  /** One entry per registry tool when the tool layer ran. */
+  tools?: ToolOutcome[];
 }
 
 export function loadBootstrap(root: string): CanonicalRule | null {
@@ -502,6 +520,27 @@ export interface SyncOptions {
   symlink?: SymlinkFn;
   /** Overrides `defaults.link` of acc.config.yaml. */
   link?: 'auto' | 'copy';
+  /** Tool ids that are on for this workspace. Stored for next time; without it the stored choice (or the registry default for a new workspace) is used. */
+  tools?: string[];
+  /** Leave the tool layer alone: nothing installed, no MCP entries or links added or removed. `ACC_SKIP_TOOLS=1` does the same. */
+  skipTools?: boolean;
+  /** Install the pinned tools that are missing. Default true. */
+  installTools?: boolean;
+  /** `--yes`: install a missing system prerequisite (uv) without asking. */
+  yes?: boolean;
+  confirm?: (question: string) => Promise<boolean>;
+  /** Tool ids whose data (`.acc/codegraph`) is deleted now that they are off. The caller has asked the owner. */
+  purgeToolData?: string[];
+  /** Runs the commands of tools (npm, uv, codegraph). Tests pass a fake. */
+  run?: Runner;
+}
+
+export interface ToolOutcome {
+  id: string;
+  enabled: boolean;
+  install?: InstallResult;
+  /** The tool's setup command ran or failed (index build). */
+  setup?: string;
 }
 
 /** Hash ACC stored for each managed path of a workspace, read before this sync changes anything. */
@@ -527,6 +566,19 @@ function realDirExists(repo: string, dir: string): boolean {
   }
 }
 
+/** Stored tool choices of a workspace, and whether the workspace is registered at all. Never creates the database. */
+function storedToolState(workspaceId: string): { choices: Record<string, boolean>; registered: boolean } {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return { choices: {}, registered: false };
+  const db = openDatabase(file);
+  try {
+    const registered = db.$sqlite.prepare('SELECT 1 AS one FROM workspaces WHERE id = ?').get(workspaceId) !== undefined;
+    return { choices: readWorkspaceTools(db, workspaceId), registered };
+  } finally {
+    closeDatabase(db);
+  }
+}
+
 export async function syncRepo(repoInput: string, options: SyncOptions = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
   const accRoot = options.accRoot ?? resolveAccRoot(repo);
@@ -544,7 +596,56 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const skills = allSkills.filter((skill) => skillSwitchedOn(skill, workspaceId, switches));
   // An explicit option wins, then what the dashboard or an earlier sync stored for this repo, then the config default.
   const delivery = options.delivery ?? storedDelivery(workspaceId) ?? config.defaults.delivery;
-  const servers = mcpServersFor(mcpServersForDelivery(loadMcpServers(accRoot), delivery), workspaceId);
+  // Tool layer (registry/tools): which tools are on here, installed on demand. A workspace registered before the hub, with
+  // no stored choice, is left alone until the owner enables a tool (`acc tools enable`).
+  const skipTools = options.skipTools ?? process.env.ACC_SKIP_TOOLS === '1';
+  const toolDefs = skipTools ? [] : loadTools(accRoot);
+  const toolStored = skipTools ? { choices: {}, registered: true } : storedToolState(workspaceId);
+  const toolsActive =
+    !skipTools && toolDefs.length > 0 && (options.tools !== undefined || Object.keys(toolStored.choices).length > 0 || !toolStored.registered);
+  const toolChoices: Record<string, boolean> = options.tools
+    ? Object.fromEntries(toolDefs.map((def) => [def.id, options.tools?.includes(def.id) === true]))
+    : Object.fromEntries(toolDefs.map((def) => [def.id, toolEnabled(def, toolStored.choices)]));
+  const toolOutcomes: ToolOutcome[] = [];
+  let readyTools = toolsActive ? toolDefs.filter((def) => toolChoices[def.id]) : [];
+  if (toolsActive) {
+    for (const def of toolDefs) toolOutcomes.push({ id: def.id, enabled: toolChoices[def.id] === true });
+    if (!options.dryRun && options.installTools !== false) {
+      for (const def of readyTools) {
+        const install = await installTool(def, {
+          home: accHome(),
+          root: accRoot,
+          ...(options.yes ? { yes: true } : {}),
+          ...(options.confirm ? { confirm: options.confirm } : {}),
+          ...(options.run ? { run: options.run } : {}),
+        });
+        const outcome = toolOutcomes.find((item) => item.id === def.id);
+        if (outcome) outcome.install = install;
+      }
+      // A tool that could not be installed gets no entry: an MCP server that does not start is worse than none.
+      readyTools = readyTools.filter(
+        (def) =>
+          toolOutcomes.find((item) => item.id === def.id)?.install?.status !== 'failed' &&
+          toolOutcomes.find((item) => item.id === def.id)?.install?.status !== 'skipped'
+      );
+    }
+    if (!options.dryRun) adoptToolData(repo, readyTools);
+  }
+  const toolPlan = planTools(readyTools, { home: accHome(), delivery });
+  if (toolsActive && !options.dryRun) {
+    // Switched off, or served through the gateway now: take the tool's entry out of the repo MCP files. Merging never removes a key.
+    const direct = new Set(readyTools.filter((def) => def.mcp && !def.mcp.gateway).map((def) => def.id));
+    const gone = toolDefs.filter((def) => def.mcp && !direct.has(def.id));
+    for (const name of MCP_JSON_FILES) {
+      const file = path.join(repo, ...name.split('/'));
+      if (!existsSync(file) || lstatSync(file).isSymbolicLink()) continue;
+      const pruned = pruneToolServers(readFileSync(file, 'utf8'), gone);
+      if (pruned !== null) writeAtomic(file, pruned);
+    }
+    ensureToolData(repo, toolPlan);
+  }
+  const allToolPlan = planTools(toolsActive ? toolDefs : [], { home: accHome(), delivery });
+  const servers = [...mcpServersFor(mcpServersForDelivery(loadMcpServers(accRoot), delivery), workspaceId), ...toolPlan.servers];
   const hooks = loadHooks(accRoot);
   const enabled = config.targets.filter((target) => target.enabled);
   // Telemetry hooks follow the machine switch: `acc hooks install` / `acc telemetry on` turn it on.
@@ -553,7 +654,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const linking = delivery === 'local';
   const linkMode = options.link ?? config.defaults.link;
   const enabledIds = enabled.map((target) => (target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id));
-  const renderAll = (ruleSet: CanonicalRule[], skillSet: CanonicalSkill[], realFiles: OutputFile[]): OutputFile[] => {
+  const renderAll = (ruleSet: CanonicalRule[], skillSet: CanonicalSkill[], realFiles: OutputFile[], toolSkillNames: string[]): OutputFile[] => {
     const out: OutputFile[] = [];
     for (const target of enabled) {
       const builtin = target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id;
@@ -581,21 +682,19 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     return [
       ...withRuleLinks,
       ...skillSourceFiles(skillSet),
-      ...skillLinkFiles(
-        skillSet.map((skill) => skill.name),
-        enabledIds,
-        occupied
-      ),
+      ...skillLinkFiles([...skillSet.map((skill) => skill.name), ...toolSkillNames], enabledIds, occupied),
     ];
   };
   const speckit = planSpeckitCopies(repo, workspaceId, enabledIds, switches, mode);
-  const files = [...renderAll(selected, skills, speckit.files), ...speckit.files];
+  const files = [...renderAll(selected, skills, speckit.files, toolPlan.skillNames), ...toolPlan.files, ...speckit.files];
   // Files a switched-off rule or skill used to produce: in the full render but not in this one.
   const keptPaths = new Set(files.map((file) => `${file.scope}:${file.path}`));
   const switchedOffFiles =
-    selected.length === allRules.length && skills.length === allSkills.length
-      ? []
-      : renderAll(allRules, allSkills, speckit.files).filter((file) => !keptPaths.has(`${file.scope}:${file.path}`));
+    selected.length === allRules.length && skills.length === allSkills.length && toolPlan.skillNames.length === allToolPlan.skillNames.length
+      ? [...allToolPlan.files].filter((file) => !keptPaths.has(`${file.scope}:${file.path}`))
+      : [...renderAll(allRules, allSkills, speckit.files, allToolPlan.skillNames), ...allToolPlan.files].filter(
+          (file) => !keptPaths.has(`${file.scope}:${file.path}`)
+        );
   const machine = readMachine() ?? detectMachine(accRoot);
   const prior = await priorHashes(workspaceId);
   const manifest = readManifest(repo);
@@ -706,6 +805,8 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
         set: { path: repo, contentMode: mode, updatedAt: now },
       });
     replaceSpeckitIndex(db, workspaceId, speckit.install);
+    // A new workspace keeps the registry defaults it was started with; an explicit list is the owner's choice.
+    if (toolsActive && (options.tools !== undefined || !toolStored.registered)) setWorkspaceTools(db, workspaceId, toolChoices);
     // A newly registered workspace records session content by default (owner decision 2, 26/11/2026).
     try {
       writeContentRoots(db, accHome());
@@ -767,11 +868,27 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
       await db.delete(managedFiles).where(and(eq(managedFiles.workspaceId, workspaceId), eq(managedFiles.path, item.file.path)));
     }
     db.$sqlite.close();
+    for (const def of toolDefs.filter((item) => toolsActive && !toolChoices[item.id] && options.purgeToolData?.includes(item.id))) purgeToolData(repo, def);
+    // Build what a tool needs once (CodeGraph's index) into its `.acc/` data folder, through the link. Failure is reported, not fatal.
+    for (const def of readyTools.filter((item) => item.setup.length > 0 && toolDataEmpty(repo, item))) {
+      const bin = resolveToolBin(def, accHome());
+      const outcome = toolOutcomes.find((item) => item.id === def.id);
+      if (!bin || !outcome) continue;
+      const messages: string[] = [];
+      for (const args of def.setup) {
+        const result = (options.run ?? defaultRunner)(bin, args, { cwd: repo, env: def.privacy.env });
+        messages.push(
+          result.status === 0 ? `${def.id} ${args.join(' ')}: ok` : `${def.id} ${args.join(' ')} failed: ${result.stderr.trim().split('\n').pop() ?? ''}`
+        );
+      }
+      outcome.setup = messages.join('; ');
+    }
   }
 
   return {
     workspaceId,
     dryRun: Boolean(options.dryRun),
+    ...(toolsActive ? { tools: toolOutcomes } : {}),
     files: [
       ...planned.map((item) => ({ path: item.file.path, status: item.status, hash: item.hash, targetId: item.file.targetId })),
       ...removals.map((item) => ({ path: item.file.path, status: item.status, hash: item.hash, targetId: item.file.targetId })),
@@ -836,6 +953,33 @@ export function doctorRoot(start: string, options: { packagedFrom?: string; env?
   return [`warn ${line}, not the registry packaged with this install${own ? ` (${own})` : ''}: ${hint}`];
 }
 
+/** Tool lines for `acc doctor`: every tool a registered workspace has on (a stored choice, or the default for one that has none stored is not counted). */
+export function doctorTools(start: string, options: { packagedFrom?: string; env?: NodeJS.ProcessEnv } = {}): string[] {
+  try {
+    const root = describeAccRoot(start, rootOptions(options)).root;
+    const defs = loadTools(root);
+    if (defs.length === 0) return [];
+    const wanted = new Set<string>();
+    const file = path.join(accHome(), 'acc.db');
+    if (existsSync(file)) {
+      const db = openDatabase(file);
+      try {
+        const ids = (db.$sqlite.prepare('SELECT id FROM workspaces WHERE disabled_at IS NULL').all() as { id: string }[]).map((row) => row.id);
+        for (const id of ids) {
+          const stored = readWorkspaceTools(db, id);
+          if (Object.keys(stored).length === 0) continue;
+          for (const def of defs) if (toolEnabled(def, stored)) wanted.add(def.id);
+        }
+      } finally {
+        closeDatabase(db);
+      }
+    }
+    return doctorToolLines(defs, wanted, accHome(), root);
+  } catch (error) {
+    return [`warn tools could not be checked: ${error instanceof Error ? error.message : String(error)}`];
+  }
+}
+
 export function doctor(start: string, options: { packagedFrom?: string; env?: NodeJS.ProcessEnv } = {}): string[] {
   const lines: string[] = [];
   const major = Number(process.versions.node.split('.')[0]);
@@ -851,6 +995,7 @@ export function doctor(start: string, options: { packagedFrom?: string; env?: No
   } catch (error) {
     lines.push(`fail ${error instanceof Error ? error.message : String(error)}`);
   }
+  lines.push(...doctorTools(start, options));
   lines.push(readMachine() ? `ok machine ${readMachine()?.machineId}` : 'warn machine not initialized (acc init)');
   lines.push(...doctorHooks());
   return lines;

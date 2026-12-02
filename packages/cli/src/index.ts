@@ -44,6 +44,8 @@ import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './hooks/handoff.js
 import { MEMORY_USAGE, memoryCommand } from './memory/memory.js';
 import { disabledWorkspaceAt } from './commands/workspace.js';
 import { workflowCommand } from './commands/workflow.js';
+import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand, askYesNo } from './commands/toolsCommand.js';
+import { loadTools } from '@acc/core';
 import { workspaceCommand } from './commands/workspaceCommand.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
@@ -117,13 +119,14 @@ export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
   acc init [--no-user]
-  acc sync [repo] [--dry-run] [--quiet] [--if-registered]
+  acc sync [repo] [--dry-run] [--quiet] [--if-registered] [--tools codegraph,archify] [--skip-tools] [--yes]
   acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
   acc restore [repo]
   acc workspace disable|enable <id>
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
+  acc tools list|install|enable|disable   (acc tools help)
   acc doctor
   acc lint
   acc dashboard [--port 3456] [--no-open]
@@ -541,6 +544,10 @@ export async function run(args: string[]): Promise<void> {
     process.stdout.write(await workspaceCommand(positional, { yes }));
     return;
   }
+  if (command === 'tools') {
+    process.stdout.write(await toolsCommand(rest, { yes }));
+    return;
+  }
   if (command === 'sync') {
     if (rest.includes('--if-registered') && !(await isRegisteredRepo(repo))) {
       if (!quiet) process.stdout.write(`skipped ${repo}: not a registered workspace\n`);
@@ -552,11 +559,24 @@ export async function run(args: string[]): Promise<void> {
       return;
     }
     try {
-      const result = await syncRepo(repo, { dryRun });
+      // `--tools a,b` (or `--tools=a,b`) picks the tools of a workspace; `--skip-tools` leaves the tool layer alone. A new
+      // workspace on a terminal is asked, with the registry defaults.
+      const parsed = parseArgs(rest, ['tools']);
+      const target = parsed.positional[0] ?? process.cwd();
+      let tools = parsed.flags.tools !== undefined ? flagValues(parsed, 'tools') : undefined;
+      const skipTools = parsed.flags['skip-tools'] === true;
+      if (tools === undefined && !skipTools && !dryRun && !quiet && process.stdin.isTTY && !(await isRegisteredRepo(target))) {
+        const defs = loadTools(resolveAccRoot(target));
+        if (defs.length > 0) tools = await promptTools(defs);
+      }
+      const result = await syncRepo(target, { dryRun, ...(skipTools ? { skipTools } : {}), ...(tools ? { tools } : {}), yes, confirm: askYesNo });
       if (!dryRun) ensureHandoff();
       if (quiet) return;
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
       for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
+      for (const line of formatToolOutcomes(result)) process.stdout.write(`${line}\n`);
+      const followUp = dryRun ? null : speckitFollowUp(result, path.resolve(target), process.cwd());
+      if (followUp) process.stdout.write(`${followUp}\n`);
     } catch (error) {
       if (quiet) return;
       throw error;
