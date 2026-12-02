@@ -1,6 +1,18 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readlinkSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  rmdirSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import {
@@ -38,6 +50,7 @@ import {
 import { closeDatabase, driftEvents, managedFiles, openDatabase, readSwitches, replaceSpeckitIndex, syncRuns, workspaces, writeContentRoots } from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
+import { staleTargetFiles } from './staleTargets.js';
 import { planSpeckitCopies, SPECKIT_COPY_PATH, staleSpeckitCopies } from './speckitSync.js';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
@@ -388,10 +401,26 @@ async function planRemovals(candidates: OutputFile[], workspaceId: string, repo:
   try {
     const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
     const planned: PlannedRemoval[] = [];
+    const manifest = readManifest(repo);
     for (const candidate of candidates) {
       const row = rows.find((item) => item.path === candidate.path && item.status === 'managed');
       if (!row) continue;
       const destination = destinationFor(candidate, repo);
+      const pointer = manifest.entries[candidate.path];
+      if (pointer?.kind === 'link') {
+        // A link ACC made: judged by where it points, never by following it (the target may be a folder or gone).
+        const stat = lstatSync(destination, { throwIfNoEntry: false });
+        if (!stat || stat.isSymbolicLink()) {
+          const intact = !stat || readlinkSync(destination) === pointer.target;
+          planned.push({ file: candidate, destination, hash: row.hash, status: intact ? 'remove' : 'kept-modified' });
+          continue;
+        }
+        // Something else took the link's place: a folder is never ours, a file is judged by its content below.
+        if (stat.isDirectory()) {
+          planned.push({ file: candidate, destination, hash: row.hash, status: 'kept-modified' });
+          continue;
+        }
+      }
       const actual = existsSync(/* turbopackIgnore: true */ destination) ? readFileSync(/* turbopackIgnore: true */ destination, 'utf8') : null;
       planned.push({ file: candidate, destination, hash: row.hash, status: actual === null || contentHash(actual) === row.hash ? 'remove' : 'kept-modified' });
     }
@@ -411,6 +440,32 @@ async function staleSpeckitFiles(workspaceId: string, keep: Set<string>, repo: s
     return staleSpeckitCopies(rows, keep, repo);
   } finally {
     db.$sqlite.close();
+  }
+}
+
+/** Managed files of targets that are switched off now (see `staleTargetFiles`). */
+async function staleTargetRows(workspaceId: string, enabledIds: string[], keep: Set<string>): Promise<OutputFile[]> {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return [];
+  const db = openDatabase(file);
+  try {
+    const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
+    return staleTargetFiles(rows, enabledIds, keep);
+  } finally {
+    db.$sqlite.close();
+  }
+}
+
+/** Remove `dir` and its parents while they are empty, never above `repo`. */
+function dropEmptyParents(repo: string, relative: string): void {
+  let dir = path.dirname(path.join(repo, ...relative.split('/')));
+  while (dir.startsWith(`${repo}${path.sep}`)) {
+    try {
+      rmdirSync(dir);
+    } catch {
+      return;
+    }
+    dir = path.dirname(dir);
   }
 }
 
@@ -575,20 +630,17 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   });
 
   const stale = await staleSpeckitFiles(workspaceId, new Set(files.map((file) => file.path)), repo);
-  const removals = await planRemovals([...switchedOffFiles, ...stale], workspaceId, repo);
+  const keepPaths = new Set(files.map((file) => file.path));
+  // A target that was switched off leaves its generated files behind: remove those that are still what ACC wrote.
+  const staleByTarget = await staleTargetRows(workspaceId, enabledIds, keepPaths);
+  const removals = await planRemovals([...switchedOffFiles, ...stale, ...staleByTarget], workspaceId, repo);
 
   if (!options.dryRun) {
     for (const item of removals) {
       if (item.status !== 'remove') continue;
       rmSync(item.destination, { force: true });
-      // A Spec Kit copy lives in its own folder; drop the folder when ACC emptied it.
-      if (SPECKIT_COPY_PATH.test(item.file.path)) {
-        try {
-          rmdirSync(path.dirname(item.destination));
-        } catch {
-          // Not empty or already gone.
-        }
-      }
+      // A Spec Kit copy lives in its own folder; drop the folders when ACC emptied them.
+      if (SPECKIT_COPY_PATH.test(item.file.path) || staleByTarget.includes(item.file)) dropEmptyParents(repo, item.file.path);
     }
     const writable = planned.filter((item) => item.status === 'managed');
     // Sources first: a link made before its source exists would dangle.
