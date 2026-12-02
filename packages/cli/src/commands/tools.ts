@@ -141,7 +141,11 @@ export async function installTool(def: ToolDef, options: InstallOptions): Promis
   if (def.install.method === 'npm') {
     const prefix = path.join(toolsRoot(options.home), def.id);
     mkdirSync(prefix, { recursive: true });
-    const result = run('npm', ['install', '--prefix', prefix, '--no-audit', '--no-fund', '--loglevel=error', `${def.install.package}@${def.version}`], { env });
+    const result = run(
+      'npm',
+      ['install', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error', `${def.install.package}@${def.version}`],
+      { env }
+    );
     if (result.status !== 0) return { status: 'failed', message: `${def.name}: npm install failed: ${result.stderr.trim().split('\n').pop() ?? ''}` };
     const bin = path.join(prefix, 'node_modules', '.bin', def.install.bin ?? def.id);
     const found = binVersion(bin, def.install.versionArgs, run, env);

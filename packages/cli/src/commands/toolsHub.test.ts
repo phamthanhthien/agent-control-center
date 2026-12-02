@@ -82,6 +82,7 @@ describe('tools in sync', () => {
     ]);
     const npm = calls.find((call) => call.command === 'npm');
     expect(npm?.args).toContain('@colbymchenry/codegraph@1.1.0');
+    expect(npm?.args).toContain('--ignore-scripts');
     expect(npm?.env).toMatchObject({ CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1' });
     // MCP entry: the install ACC made, with the privacy flag.
     const entry = mcp('.cursor/mcp.json').codegraph;
