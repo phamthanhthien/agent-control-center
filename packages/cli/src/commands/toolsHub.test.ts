@@ -63,8 +63,12 @@ afterEach(() => {
   else process.env.ACC_HOME = previous;
 });
 
-const mcp = (file: string): Record<string, { command?: string; args?: string[]; url?: string }> =>
-  (JSON.parse(readFileSync(path.join(repo, file), 'utf8')) as { mcpServers: Record<string, { command?: string; args?: string[] }> }).mcpServers;
+const mcp = (file: string): Record<string, { command?: string; args?: string[]; url?: string; env?: Record<string, string> }> =>
+  (
+    JSON.parse(readFileSync(path.join(repo, file), 'utf8')) as {
+      mcpServers: Record<string, { command?: string; args?: string[]; env?: Record<string, string> }>;
+    }
+  ).mcpServers;
 
 describe('tools in sync', () => {
   it('installs the default tools of a new workspace and wires them in', async () => {
@@ -82,8 +86,10 @@ describe('tools in sync', () => {
     // MCP entry: the install ACC made, with the privacy flag.
     const entry = mcp('.cursor/mcp.json').codegraph;
     expect(entry?.command).toBe(path.join(accHome(), 'tools/codegraph/node_modules/.bin/codegraph'));
-    expect(entry?.args).toEqual(['serve', '--mcp', '--no-telemetry']);
-    expect(mcp('.kiro/settings/mcp.json').codegraph?.args).toContain('--no-telemetry');
+    // `serve` of CodeGraph 1.1.0 rejects --no-telemetry, so the switches travel as the entry's env.
+    expect(entry?.args).toEqual(['serve', '--mcp']);
+    expect(entry?.env).toEqual({ CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1' });
+    expect(mcp('.kiro/settings/mcp.json').codegraph?.env).toEqual({ CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1' });
     // Data and index: .codegraph -> .acc/codegraph, indexed through the link.
     expect(readlinkSync(path.join(repo, '.codegraph'))).toBe('.acc/codegraph');
     expect(readFileSync(path.join(repo, '.acc/codegraph/codegraph.db'), 'utf8')).toBe('index');
@@ -151,6 +157,22 @@ describe('tools in sync', () => {
     const result = await syncRepo(old, { accRoot: cwd, skipTools: false, run: fakeRunner(calls) });
     expect(result.tools).toBeUndefined();
     expect(calls).toEqual([]);
+  });
+});
+
+describe('MCP entries with env and url', () => {
+  it('Codex gets an env table and a url entry; the JSON targets get env', async () => {
+    const { renderCodexMcp } = await import('@acc/adapters-codex');
+    const { renderCursorMcp } = await import('@acc/adapters-cursor');
+    const servers = [
+      { id: 'codegraph', command: '/x/codegraph', args: ['serve', '--mcp'], env: { CODEGRAPH_TELEMETRY: '0' } },
+      { id: 'figma', url: 'https://mcp.figma.com/mcp' },
+    ];
+    const toml = renderCodexMcp(servers)[0]?.content ?? '';
+    expect(toml).toContain('[mcp_servers.codegraph.env]\nCODEGRAPH_TELEMETRY = "0"');
+    expect(toml).toContain('[mcp_servers.figma]\nurl = "https://mcp.figma.com/mcp"');
+    expect(JSON.parse(renderCursorMcp(servers)[0]?.content ?? '{}').codegraph.env).toEqual({ CODEGRAPH_TELEMETRY: '0' });
+    expect(JSON.parse(renderCursorMcp(servers)[0]?.content ?? '{}').figma.url).toBe('https://mcp.figma.com/mcp');
   });
 });
 

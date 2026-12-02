@@ -11,9 +11,11 @@ install:
   package: '@colbymchenry/codegraph'
   bin: codegraph
 # `codegraph install` writes into every assistant's own config; ACC never runs it. The MCP entry below is all that is needed.
+# Telemetry is off through the environment (it goes into the MCP entry too). `serve` of 1.1.0 rejects a --no-telemetry flag
+# ("unknown option"), so there is no flag here; a flag listed under privacy.flags is appended to the MCP arguments.
 privacy:
   env: { CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1' }
-  flags: ['--no-telemetry']
+  flags: []
 mcp:
   command: codegraph
   args: [serve, --mcp]

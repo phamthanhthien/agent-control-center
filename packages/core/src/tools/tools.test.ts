@@ -20,7 +20,7 @@ describe('tool registry', () => {
     const byId = Object.fromEntries(tools.map((tool) => [tool.id, tool]));
     expect(Object.keys(byId)).toEqual(['archify', 'codegraph', 'figma', 'speckit']);
     expect([byId.codegraph?.default, byId.archify?.default, byId.speckit?.default, byId.figma?.default]).toEqual([true, true, false, false]);
-    expect(toolMcpArgs(byId.codegraph as never)).toEqual(['serve', '--mcp', '--no-telemetry']);
+    expect(toolMcpArgs(byId.codegraph as never)).toEqual(['serve', '--mcp']);
     expect(byId.codegraph?.privacy.env).toMatchObject({ CODEGRAPH_TELEMETRY: '0' });
     expect(byId.figma?.mcp?.gateway).toBe(true);
     expect(byId.speckit?.prereqs).toEqual(['uv']);

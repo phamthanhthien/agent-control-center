@@ -203,6 +203,8 @@ export interface McpServer {
   command?: string;
   args?: string[];
   url?: string;
+  /** Environment of the server process, e.g. the telemetry switches of a registry tool. */
+  env?: Record<string, string>;
 }
 
 export interface HookPolicy {

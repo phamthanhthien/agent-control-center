@@ -25,6 +25,10 @@ Status: draft for build on branch `feat/tool-hub`. Facts come from two probes (K
 
 ## Decisions I had to make
 
+- **CodeGraph telemetry is off through `env`, not `--no-telemetry`.** `codegraph serve` of 1.1.0 answers `error: unknown option '--no-telemetry'`
+  (found in the manual run), so the registry has no flag and the MCP entry carries `CODEGRAPH_TELEMETRY=0` and `DO_NOT_TRACK=1` as `env`
+  (Cursor, Kiro, Claude `env`; Codex `[mcp_servers.<id>.env]`). The adapters now render `env` and, for hosted servers, `url`.
+
 - **Union rule file.** One source per rule, `.acc/rules/<id>.md`, with the frontmatter keys `name`, `description`,
   `alwaysApply`, `globs` (comma string, Cursor), `inclusion`, `paths` (list, Claude), `fileMatchPattern` (list, Kiro).
   Cursor and Kiro ignore keys they do not know (tested), Claude reads only `paths` (docs).
@@ -72,10 +76,11 @@ install:
   package: '@colbymchenry/codegraph'
   bin: codegraph
 privacy:
-  env: { CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1' }
+  env: { CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1' }   # also written as `env` of the MCP entry
+  flags: []                                              # appended to the MCP args when a tool has a flag for it
 mcp:
   command: codegraph
-  args: [serve, --mcp, --no-telemetry]
+  args: [serve, --mcp]
   gateway: false
 data: [{ path: .acc/codegraph, link: .codegraph }]
 cleanup: [.acc/codegraph]   # deleted only after confirmation

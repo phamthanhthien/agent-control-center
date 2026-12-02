@@ -47,7 +47,9 @@ export function renderKiroSkills(skills: CanonicalSkill[]): OutputFile[] {
 }
 
 export function renderKiroMcp(servers: McpServer[]): OutputFile[] {
-  const patch = Object.fromEntries(servers.map((server) => [server.id, { command: server.command, args: server.args, url: server.url }]));
+  const patch = Object.fromEntries(
+    servers.map((server) => [server.id, { command: server.command, args: server.args, url: server.url, ...(server.env ? { env: server.env } : {}) }])
+  );
   return [
     { path: '.kiro/settings/mcp.json', scope: 'workspace', targetId: adapterId, format: 'json-merge', mergeKey: 'mcpServers', content: JSON.stringify(patch) },
   ];

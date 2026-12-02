@@ -23,7 +23,13 @@ export function planTools(defs: ToolDef[], options: { home: string; delivery: 'l
       if (def.mcp.url) plan.servers.push({ id: def.id, url: def.mcp.url });
       else {
         // The registry names the command (`codegraph`); an install ACC made gets its absolute path (committed files keep the bare name).
-        plan.servers.push({ id: def.id, command: linking ? toolMcpCommand(def, options.home) : def.mcp.command, args: toolMcpArgs(def) });
+        plan.servers.push({
+          id: def.id,
+          command: linking ? toolMcpCommand(def, options.home) : def.mcp.command,
+          args: toolMcpArgs(def),
+          // The privacy switches travel with the entry, so the agent starts the server with telemetry off.
+          ...(Object.keys(def.privacy.env).length > 0 ? { env: def.privacy.env } : {}),
+        });
       }
     }
     if (!linking) continue;
