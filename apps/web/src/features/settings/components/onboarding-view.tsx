@@ -14,6 +14,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { StatusBadge } from '@/components/common/status-badge';
 import { SoonButton } from '@/components/common/soon-button';
 import { Icon } from '@/components/common/icon';
+import { MorphStateIcon } from '@/components/common/morph-state-icon';
 import { R, useRedact } from '@/components/common/redact';
 import { runInit } from '@/lib/server/actions';
 import type { OnboardingData, ToolRow } from '@/lib/server/system';
@@ -465,7 +466,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
                   });
                 }}
               >
-                <Icon n={copied ? 'tick' : 'copy'} />
+                <MorphStateIcon off="copy" on="tick" state={copied} />
               </Button>
             </div>
           </section>

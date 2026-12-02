@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type ComponentProps } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Icon, type IconName } from './icon';
+import { MorphStateIcon } from './morph-state-icon';
 import { R } from './redact';
 import { StatusBadge } from './status-badge';
 import { Tag } from '@acc/ui/components/tag';
@@ -125,7 +126,7 @@ export function ResumeButton({
         });
       }}
     >
-      <Icon n={done ? 'tick' : 'copy'} />
+      <MorphStateIcon off="copy" on="tick" state={done} />
       {done ? h('copied') : h('copy')}
     </Button>
   );
