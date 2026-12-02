@@ -166,8 +166,19 @@ function NewSession({ data }: { data: AgentsPageData }) {
             value={agent}
             onValueChange={setAgent}
             aria-labelledby="acp-agent-l"
-            className="flex w-full"
-            options={data.agents.map((a) => ({ value: a.id, label: a.untested ? `${a.label} (${v('acp_untested')})` : a.label, disabled: Boolean(a.problem) }))}
+            className="grid w-full grid-cols-2"
+            options={data.agents.map((a) => ({
+              value: a.id,
+              label: a.untested ? (
+                <span className="flex flex-col items-center leading-tight">
+                  {a.label}
+                  <span className="text-[10px] font-normal text-muted-foreground">{v('acp_untested')}</span>
+                </span>
+              ) : (
+                a.label
+              ),
+              disabled: Boolean(a.problem),
+            }))}
           />
           {chosen?.problem ? <p className="mt-1.5 text-xs text-destructive">{chosen.problem}</p> : null}
           {chosen?.untested ? <p className="mt-1.5 text-xs text-muted-foreground">{v('acp_untested_hint')}</p> : null}
