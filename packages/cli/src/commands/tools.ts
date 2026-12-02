@@ -156,7 +156,7 @@ export async function installTool(def: ToolDef, options: InstallOptions): Promis
 
   // uv
   const uv = findUv(run) ?? 'uv';
-  const result = run(uv, ['tool', 'install', '--force', '--prerelease', 'allow', `${def.install.package}==${def.version}`], { env });
+  const result = run(uv, ['tool', 'install', '--force', `${def.install.package}==${def.version}`], { env });
   if (result.status !== 0) return { status: 'failed', message: `${def.name}: uv tool install failed: ${result.stderr.trim().split('\n').pop() ?? ''}` };
   const found =
     binVersion(def.install.bin ?? def.id, def.install.versionArgs, run, env) ??

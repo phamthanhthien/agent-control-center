@@ -1,7 +1,8 @@
 id: speckit
 name: Spec Kit
 description: Spec-driven development CLI (`specify`). Keeps .specify/ and specs/ at the repo root, committed by the team.
-version: '1.0.14.dev0'
+# Latest stable on PyPI (1.0.14.dev0 is a local dev build and is not on PyPI). Checked: init (generic), preset add, extension add.
+version: '1.4.6'
 default: false
 kinds: [cli]
 prereqs: [uv]

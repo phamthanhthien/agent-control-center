@@ -46,7 +46,7 @@ function fakeRunner(calls: Call[], options: { npmFails?: boolean; uv?: boolean }
       return uv ? { status: 0, stdout: 'uv 0.9.0\n', stderr: '' } : { status: 127, stdout: '', stderr: 'not found' };
     if (command === 'uv' || command.endsWith('/uv')) return { status: 0, stdout: '', stderr: '' };
     if (command.endsWith('specify') && args[0] === '--version')
-      return uv ? { status: 0, stdout: 'specify 1.0.14.dev0\n', stderr: '' } : { status: 127, stdout: '', stderr: '' };
+      return uv ? { status: 0, stdout: 'specify 1.4.6\n', stderr: '' } : { status: 127, stdout: '', stderr: '' };
     return { status: 1, stdout: '', stderr: 'unexpected' };
   };
 }
