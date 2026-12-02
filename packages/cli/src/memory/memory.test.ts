@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { closeDatabase, openDatabase } from '@acc/db';
+import { addMemory, closeDatabase, openDatabase } from '@acc/db';
 import { memoryCommand } from './memory.js';
 
 const savedHome = process.env.ACC_HOME;
@@ -388,5 +388,47 @@ describe('acc memory promote, unassigned and doctor', () => {
     expect(await run(['embed'])).toContain('vector search is off');
     expect(await run(['vectors', 'on'])).toBe('vector search on');
     expect(await run(['search', 'tanstack'])).toContain('TanStack Query');
+  });
+});
+
+describe('acc memory pairs prune', () => {
+  function seed() {
+    const db = openDatabase(path.join(root, 'acc-home', 'acc.db'));
+    const ids = new Map<string, string>();
+    const add = (name: string, status: string) => {
+      const id = addMemory(db, { text: `text of ${name}`, type: 'fact', scope: 'global', method: 'agent' }).memory.id;
+      db.$sqlite.prepare('UPDATE memories SET status = ? WHERE id = ?').run(status, id);
+      ids.set(name, id);
+    };
+    add('live-a', 'active');
+    add('live-b', 'pending');
+    add('gone-a', 'archived');
+    add('gone-b', 'superseded');
+    const pair = db.$sqlite.prepare("INSERT INTO memory_conflicts (new_id, old_id, kind, status, created_at) VALUES (?, ?, ?, 'open', '2026-12-01T00:00:00Z')");
+    const [la, lb, ga, gb] = ['live-a', 'live-b', 'gone-a', 'gone-b'].map((name) => ids.get(name)!) as [string, string, string, string];
+    pair.run(lb, la, 'review');
+    pair.run(la, ga, 'review');
+    pair.run(gb, la, 'review');
+    pair.run(lb, gb, 'replace');
+    closeDatabase(db);
+  }
+
+  it('prints what it would close with --dry-run, then closes only the stale pairs', async () => {
+    await run(['list']);
+    seed();
+    expect(await run(['pairs', 'prune', '--dry-run'])).toBe(
+      'would close 3 stale pairs (1 replace, 2 review); 1 pairs with both memories live stay open. Nothing was changed.'
+    );
+    expect(await run(['pairs', 'prune', '--dry-run'])).toContain('would close 3');
+    expect(await run(['pairs', 'prune', '--kind', 'replace'])).toMatch(/^closed 1 stale pairs \(1 replace\)/);
+    expect(await run(['pairs', 'prune'])).toMatch(
+      /^closed 2 stale pairs \(2 review\); \d+ memories lost their conflict flag; 1 pairs with both memories live stay open$/
+    );
+    expect(await run(['pairs', 'prune'])).toMatch(/^closed 0 stale pairs/);
+  });
+
+  it('rejects an unknown kind and prints usage for another subcommand', async () => {
+    await expect(run(['pairs', 'prune', '--kind', 'other'])).rejects.toThrow(/--kind must be/);
+    expect(await run(['pairs'])).toContain('acc memory pairs prune');
   });
 });
