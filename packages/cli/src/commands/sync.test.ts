@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -90,5 +90,56 @@ describe('acc sync', () => {
       process.stdout.write = write;
     }
     expect(chunks.join('')).toBe('');
+  });
+
+  it('takes the files of an AI tool that was switched off back out of the repo', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'acc-home-'));
+    const repo = mkdtempSync(path.join(tmpdir(), 'acc-repo-'));
+    const root = mkdtempSync(path.join(tmpdir(), 'acc-root-'));
+    process.env.ACC_HOME = home;
+    execFileSync('git', ['init'], { cwd: repo });
+    mkdirSync(path.join(root, 'registry', 'rules'), { recursive: true });
+    // The MCP server list, so ACC writes its entry into the shared .mcp.json.
+    mkdirSync(path.join(root, 'registry', 'mcp'), { recursive: true });
+    copyFileSync(path.join(process.cwd(), 'registry', 'mcp', 'servers.yaml'), path.join(root, 'registry', 'mcp', 'servers.yaml'));
+    for (const id of ['line-endings', 'code-comments-english'])
+      writeFileSync(
+        path.join(root, 'registry', 'rules', `${id}.md`),
+        `---\nid: ${id}\ntitle: ${id}\nactivation: always\nscope: workspace\npriority: 10\nowner: me\nsince: 0.1.0\n---\nBody of ${id}.\n`
+      );
+    const config = (claude: boolean) =>
+      `schemaVersion: 1\nrulesVersion: 1.0.0\nowner: me\nsource: { type: local, path: . }\ndefaults: { delivery: local, scope: workspace, contentMode: hybrid }\ntargets:\n  - { id: cursor, use: builtin:cursor, enabled: true }\n  - { id: claude-code, use: builtin:claude-code, enabled: ${claude} }\n`;
+    writeFileSync(path.join(root, 'acc.config.yaml'), config(true));
+    // The owner's own MCP server sits next to ACC's in the shared .mcp.json.
+    writeFileSync(path.join(repo, '.mcp.json'), `${JSON.stringify({ mcpServers: { mine: { command: 'mine' } } }, null, 2)}\n`);
+    initAcc(root);
+    await syncRepo(repo, { accRoot: root });
+    const claudeRule = path.join(repo, '.claude', 'rules', 'acc', 'line-endings.md');
+    const editedRule = path.join(repo, '.claude', 'rules', 'acc', 'code-comments-english.md');
+    expect(existsSync(claudeRule)).toBe(true);
+    expect(readFileSync(path.join(repo, '.mcp.json'), 'utf8')).toContain('"agent-control-center"');
+    writeFileSync(editedRule, 'my own words\n');
+
+    writeFileSync(path.join(root, 'acc.config.yaml'), config(false));
+    const dry = await syncRepo(repo, { accRoot: root, dryRun: true });
+    expect(dry.files.find((file) => file.path === '.claude/rules/acc/line-endings.md')?.status).toBe('remove');
+    expect(existsSync(claudeRule)).toBe(true);
+
+    const result = await syncRepo(repo, { accRoot: root });
+    const status = (rel: string) => result.files.find((file) => file.path === rel)?.status;
+    expect(status('.claude/rules/acc/line-endings.md')).toBe('remove');
+    expect(status('.claude/rules/acc/code-comments-english.md')).toBe('kept-modified');
+    expect(status('.mcp.json')).toBe('clean');
+    expect(existsSync(claudeRule)).toBe(false);
+    expect(readFileSync(editedRule, 'utf8')).toBe('my own words\n');
+    expect(JSON.parse(readFileSync(path.join(repo, '.mcp.json'), 'utf8'))).toEqual({ mcpServers: { mine: { command: 'mine' } } });
+    // Cursor is still on: its files stay.
+    expect(existsSync(path.join(repo, '.cursor', 'rules', 'acc', 'line-endings.mdc'))).toBe(true);
+
+    // Removed rows are gone; the hand-edited file keeps its row and is reported again, nothing else.
+    const again = await syncRepo(repo, { accRoot: root });
+    expect(again.files.filter((file) => file.targetId === 'claude-code').map((file) => `${file.status} ${file.path}`)).toEqual([
+      'kept-modified .claude/rules/acc/code-comments-english.md',
+    ]);
   });
 });

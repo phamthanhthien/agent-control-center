@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import {
@@ -35,6 +35,7 @@ import { closeDatabase, driftEvents, managedFiles, openDatabase, readSwitches, r
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
 import { planSpeckitCopies, SPECKIT_COPY_PATH, staleSpeckitCopies } from './speckitSync.js';
+import { MCP_KEY, OLD_MCP_KEY, cleanAccFile, planClean, writeAtomic, type CleanResult } from './accFiles.js';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
 import { renderCodex, renderCodexHooks, renderCodexMcp, renderCodexSkills } from '@acc/adapters-codex';
@@ -212,27 +213,7 @@ export function isTracked(repo: string, relativePath: string): boolean {
   }
 }
 
-/**
- * Writes `content` through a temporary file. Returns false and leaves the file untouched when it already holds exactly
- * this content: IDEs watch `hooks.json` and `mcp.json` and reload (and restart MCP servers) on every rewrite, so a
- * no-op sync at each session start must not change the mtime.
- */
-export function writeAtomic(file: string, content: string): boolean {
-  try {
-    if (existsSync(file) && readFileSync(file, 'utf8') === content) return false;
-  } catch {
-    // Unreadable: fall through and write.
-  }
-  mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = `${file}.${process.pid}.acc-tmp`;
-  writeFileSync(temporary, content);
-  renameSync(temporary, file);
-  return true;
-}
-
-/** MCP server key every config uses now. The old key was `acc`. */
-export const MCP_KEY = 'agent-control-center';
-export const OLD_MCP_KEY = 'acc';
+export { MCP_KEY, OLD_MCP_KEY, writeAtomic };
 
 function isAccServe(entry: unknown): boolean {
   const args = (entry as { args?: unknown })?.args;
@@ -398,6 +379,39 @@ async function staleSpeckitFiles(workspaceId: string, keep: Set<string>, repo: s
   }
 }
 
+interface OffTargetFile {
+  path: string;
+  targetId: string;
+  hash: string;
+  result: CleanResult;
+}
+
+/**
+ * Repo files ACC wrote for an AI tool that is off now (or gone from acc.config.yaml). Turning a tool off stops the
+ * render, so without this its rules, MCP entry and hooks would stay in the repo. Paths this render still writes, Spec
+ * Kit copies (handled by `staleSpeckitFiles`) and user-level files (shared by every repo) are left alone.
+ */
+async function offTargetFiles(workspaceId: string, repo: string, enabledIds: Set<string>, keep: Set<string>): Promise<OffTargetFile[]> {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return [];
+  const db = openDatabase(file);
+  try {
+    const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
+    return rows
+      .filter(
+        (row) =>
+          row.status === 'managed' &&
+          row.scope === 'workspace' &&
+          !enabledIds.has(row.targetId) &&
+          !keep.has(`workspace:${row.path}`) &&
+          !SPECKIT_COPY_PATH.test(row.path)
+      )
+      .map((row) => ({ path: row.path, targetId: row.targetId, hash: row.hash, result: planClean(repo, row.path, row.hash).result }));
+  } finally {
+    db.$sqlite.close();
+  }
+}
+
 /** Id of the registered workspace at this folder when the owner turned it off. */
 function disabledAt(repo: string): string | null {
   const file = path.join(accHome(), 'acc.db');
@@ -494,8 +508,13 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
 
   const stale = await staleSpeckitFiles(workspaceId, new Set(files.map((file) => file.path)), repo);
   const removals = await planRemovals([...switchedOffFiles, ...stale], workspaceId, repo);
+  const removalPaths = new Set(removals.map((item) => item.file.path));
+  const offTarget = (await offTargetFiles(workspaceId, repo, new Set(enabled.map((target) => target.id)), keptPaths)).filter(
+    (item) => !removalPaths.has(item.path)
+  );
 
   if (!options.dryRun) {
+    for (const item of offTarget) item.result = cleanAccFile(repo, item.path, item.hash);
     for (const item of removals) {
       if (item.status !== 'remove') continue;
       rmSync(item.destination, { force: true });
@@ -610,6 +629,10 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     for (const item of removals.filter((entry) => entry.status === 'remove')) {
       await db.delete(managedFiles).where(and(eq(managedFiles.workspaceId, workspaceId), eq(managedFiles.path, item.file.path)));
     }
+    // A hand-edited file stays on disk and keeps its row, so the next sync reports it again.
+    for (const item of offTarget.filter((entry) => entry.result !== 'kept-modified')) {
+      await db.delete(managedFiles).where(and(eq(managedFiles.workspaceId, workspaceId), eq(managedFiles.path, item.path)));
+    }
     db.$sqlite.close();
   }
 
@@ -619,6 +642,13 @@ export async function syncRepo(repoInput: string, options: { dryRun?: boolean; a
     files: [
       ...planned.map((item) => ({ path: item.file.path, status: item.status, hash: item.hash, targetId: item.file.targetId })),
       ...removals.map((item) => ({ path: item.file.path, status: item.status, hash: item.hash, targetId: item.file.targetId })),
+      // deleted -> remove, cleaned -> clean (ACC's part taken out of a shared file), kept-modified, missing.
+      ...offTarget.map((item) => ({
+        path: item.path,
+        status: item.result === 'deleted' ? 'remove' : item.result === 'cleaned' ? 'clean' : item.result,
+        hash: item.hash,
+        targetId: item.targetId,
+      })),
     ],
   };
 }

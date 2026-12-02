@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -15,7 +15,19 @@ afterEach(() => {
   else process.env.ACC_HOME = previous;
 });
 
-function setup(): { root: string; home: string; accHome: string; repo: string } {
+/**
+ * A copy of this repo's registry with every AI tool on. These tests check the MCP file of each tool, so they must not
+ * follow which tools the owner switched on in the real acc.config.yaml.
+ */
+function allToolsRoot(root: string): string {
+  const accRoot = path.join(root, 'acc-root');
+  cpSync(path.join(process.cwd(), 'registry'), path.join(accRoot, 'registry'), { recursive: true });
+  const config = readFileSync(path.join(process.cwd(), 'acc.config.yaml'), 'utf8').replace(/\benabled:\s*false\b/g, 'enabled: true');
+  writeFileSync(path.join(accRoot, 'acc.config.yaml'), config);
+  return accRoot;
+}
+
+function setup(): { root: string; home: string; accHome: string; repo: string; accRoot: string } {
   const root = mkdtempSync(path.join(tmpdir(), 'acc-mcpcmd-'));
   const home = path.join(root, 'home dir');
   const accHome = path.join(root, 'acc-home');
@@ -24,8 +36,9 @@ function setup(): { root: string; home: string; accHome: string; repo: string } 
   mkdirSync(repo, { recursive: true });
   execFileSync('git', ['init', '-q'], { cwd: repo });
   process.env.ACC_HOME = accHome;
-  initAcc(process.cwd());
-  return { root, home, accHome, repo };
+  const accRoot = allToolsRoot(root);
+  initAcc(accRoot);
+  return { root, home, accHome, repo, accRoot };
 }
 
 type McpFile = { mcpServers: Record<string, { command?: string; args?: string[] }> };
@@ -35,7 +48,7 @@ const WORKSPACE_MCP = ['.cursor/mcp.json', '.kiro/settings/mcp.json', '.mcp.json
 describe('workspace MCP entry by delivery', () => {
   it('local delivery writes node plus the absolute acc.js; a second sync rewrites nothing and shows no drift', async () => {
     const env = setup();
-    await syncRepo(env.repo, { accRoot: process.cwd(), delivery: 'local' });
+    await syncRepo(env.repo, { accRoot: env.accRoot, delivery: 'local' });
     for (const rel of WORKSPACE_MCP) {
       const entry = read(path.join(env.repo, rel)).mcpServers['agent-control-center'];
       expect(entry?.command).toBe(process.execPath);
@@ -45,14 +58,14 @@ describe('workspace MCP entry by delivery', () => {
     // Whole seconds: utimes takes float seconds, so a millisecond value can read back as x.999 on APFS.
     const old = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
     utimesSync(file, old, old);
-    await syncRepo(env.repo, { accRoot: process.cwd(), delivery: 'local' });
+    await syncRepo(env.repo, { accRoot: env.accRoot, delivery: 'local' });
     expect(statSync(file).mtimeMs).toBe(old.getTime());
     expect((await statusRepo(env.repo)).filter((row) => row.status === 'drift')).toEqual([]);
   });
 
   it('commit delivery keeps the portable `acc` in every MCP file, with no path of this machine', async () => {
     const env = setup();
-    await syncRepo(env.repo, { accRoot: process.cwd(), delivery: 'commit' });
+    await syncRepo(env.repo, { accRoot: env.accRoot, delivery: 'commit' });
     for (const rel of [...WORKSPACE_MCP]) {
       const text = readFileSync(path.join(env.repo, rel), 'utf8');
       const entry = read(path.join(env.repo, rel)).mcpServers['agent-control-center'];
@@ -67,7 +80,7 @@ describe('workspace MCP entry by delivery', () => {
     // Whole seconds: utimes takes float seconds, so a millisecond value can read back as x.999 on APFS.
     const old = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
     utimesSync(file, old, old);
-    await syncRepo(env.repo, { accRoot: process.cwd(), delivery: 'commit' });
+    await syncRepo(env.repo, { accRoot: env.accRoot, delivery: 'commit' });
     expect(statSync(file).mtimeMs).toBe(old.getTime());
     expect((await statusRepo(env.repo)).filter((row) => row.status === 'drift')).toEqual([]);
   });
@@ -79,7 +92,7 @@ describe('workspace MCP entry by delivery', () => {
     const committed = `${JSON.stringify({ mcpServers: { 'agent-control-center': { command: 'acc', args: ['mcp', 'serve'] }, other: { command: 'x' } } }, null, 2)}\n`;
     writeFileSync(file, committed);
     execFileSync('git', ['add', '.cursor/mcp.json'], { cwd: env.repo });
-    const result = await syncRepo(env.repo, { accRoot: process.cwd(), delivery: 'local' });
+    const result = await syncRepo(env.repo, { accRoot: env.accRoot, delivery: 'local' });
     expect(result.files.find((item) => item.path === '.cursor/mcp.json')?.status).toBe('tracked-skipped');
     expect(readFileSync(file, 'utf8')).toBe(committed);
     // The untracked MCP files of the same repo still get the absolute command.
@@ -95,7 +108,7 @@ describe('user-level MCP entry (acc init)', () => {
     writeFileSync(path.join(env.home, '.claude.json'), JSON.stringify({ numStartups: 3, mcpServers: { mine: { command: 'y' } } }));
     mkdirSync(path.join(env.home, '.codex'), { recursive: true });
     writeFileSync(path.join(env.home, '.codex', 'config.toml'), 'model = "x"\n\n[mcp_servers.mine]\ncommand = "z"\n');
-    syncUser({ home: env.home, accRoot: process.cwd(), workspacePaths: [] });
+    syncUser({ home: env.home, accRoot: env.accRoot, workspacePaths: [] });
     for (const rel of ['.cursor/mcp.json', '.kiro/settings/mcp.json', '.claude.json']) {
       const entry = read(path.join(env.home, ...rel.split('/'))).mcpServers['agent-control-center'];
       expect(entry?.command).toBe(process.execPath);
@@ -113,14 +126,14 @@ describe('user-level MCP entry (acc init)', () => {
     // Whole seconds: utimes takes float seconds, so a millisecond value can read back as x.999 on APFS.
     const old = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
     utimesSync(file, old, old);
-    const again = syncUser({ home: env.home, accRoot: process.cwd(), workspacePaths: [] });
+    const again = syncUser({ home: env.home, accRoot: env.accRoot, workspacePaths: [] });
     expect(again.every((action) => action.status === 'unchanged')).toBe(true);
     expect(statSync(file).mtimeMs).toBe(old.getTime());
   });
 
   it('records the entries in managed_files and logs drift when the entry was changed by hand', () => {
     const env = setup();
-    syncUser({ home: env.home, accRoot: process.cwd(), workspacePaths: [] });
+    syncUser({ home: env.home, accRoot: env.accRoot, workspacePaths: [] });
     const dbFile = path.join(env.accHome, 'acc.db');
     const count = (sql: string): number => {
       const db = openDatabase(dbFile);
@@ -132,20 +145,20 @@ describe('user-level MCP entry (acc init)', () => {
     };
     expect(count("SELECT count(*) AS n FROM managed_files WHERE workspace_id = ? AND scope = 'user'")).toBe(4);
     expect(count('SELECT count(*) AS n FROM drift_events WHERE workspace_id = ?')).toBe(0);
-    syncUser({ home: env.home, accRoot: process.cwd(), workspacePaths: [] });
+    syncUser({ home: env.home, accRoot: env.accRoot, workspacePaths: [] });
     expect(count('SELECT count(*) AS n FROM drift_events WHERE workspace_id = ?')).toBe(0);
     const file = path.join(env.home, '.cursor', 'mcp.json');
     const parsed = read(file);
     parsed.mcpServers['agent-control-center'] = { command: '/hand/edited', args: ['mcp', 'serve'] };
     writeFileSync(file, JSON.stringify(parsed));
-    syncUser({ home: env.home, accRoot: process.cwd(), workspacePaths: [] });
+    syncUser({ home: env.home, accRoot: env.accRoot, workspacePaths: [] });
     expect(count('SELECT count(*) AS n FROM drift_events WHERE workspace_id = ?')).toBe(2);
     expect(read(file).mcpServers['agent-control-center']?.command).toBe(process.execPath);
   });
 
   it('does not write the pointer or the database on a dry run', () => {
     const env = setup();
-    syncUser({ home: env.home, accRoot: process.cwd(), dryRun: true, workspacePaths: [] });
+    syncUser({ home: env.home, accRoot: env.accRoot, dryRun: true, workspacePaths: [] });
     expect(existsSync(cliPointerPath())).toBe(false);
     expect(existsSync(path.join(env.home, '.cursor'))).toBe(false);
   });
@@ -179,7 +192,7 @@ describe('doctor', () => {
 
   it('passes the entries `acc init` wrote', async () => {
     const env = setup();
-    syncUser({ home: env.home, accRoot: process.cwd(), workspacePaths: [] });
+    syncUser({ home: env.home, accRoot: env.accRoot, workspacePaths: [] });
     const text = (await doctorChecks({ workspaces: [], home: env.home, pathEnv: '/nonexistent', kiroVersion: null })).join('\n');
     for (const rel of ['.cursor/mcp.json', '.kiro/settings/mcp.json', '.claude.json', '.codex/config.toml']) expect(text).toContain(`ok mcp ~/${rel}`);
     expect(text).not.toContain('warn mcp');

@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, readdirSync, rmSync, rmdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { EXCLUDE_BEGIN, EXCLUDE_END, contentHash, removeAccHooks, type HooksFormat } from '@acc/core';
+import { EXCLUDE_BEGIN, EXCLUDE_END } from '@acc/core';
 import {
   archiveWorkspace,
   closeDatabase,
@@ -15,7 +15,8 @@ import {
   type TrashEntry,
 } from '@acc/db';
 import { uninstallHooks } from '../hooks/hooks.js';
-import { MCP_KEY, OLD_MCP_KEY, accHome, writeAtomic } from './engine.js';
+import { cleanAccFile, writeAtomic } from './accFiles.js';
+import { accHome } from './engine.js';
 
 /*
  * `acc workspace disable|enable|delete|undelete|deleted`. Disable keeps everything and makes sync skip the repo.
@@ -90,86 +91,6 @@ export function disabledWorkspaceAt(repo: string): WorkspaceRow | null {
   }
 }
 
-const MCP_FILES = new Set(['.cursor/mcp.json', '.kiro/settings/mcp.json', '.mcp.json']);
-const TOML_BEGIN = '# >>> agent-control-center';
-const TOML_END = '# <<< agent-control-center';
-const REGION = /\n*<!-- acc:begin -->[\s\S]*?<!-- acc:end -->\n?/;
-
-function hooksFormatOf(rel: string): HooksFormat | null {
-  if (rel === '.cursor/hooks.json') return 'cursor-v1';
-  if (rel.startsWith('.kiro/hooks/') && rel.endsWith('.json')) return 'kiro-v1';
-  if (rel === '.codex/hooks.json') return 'codex-hooks';
-  if (rel === '.claude/settings.json' || rel === '.claude/settings.local.json') return 'claude-settings';
-  return null;
-}
-
-function isAccServer(entry: unknown): boolean {
-  const args = (entry as { args?: unknown })?.args;
-  return Array.isArray(args) && args.includes('mcp') && args.includes('serve');
-}
-
-/** The file without ACC's part, or null when nothing of the owner's is left. Undefined: not a merged file. */
-function withoutAcc(rel: string, text: string): string | null | undefined {
-  const format = hooksFormatOf(rel);
-  if (format) {
-    let rest: string | null;
-    try {
-      rest = removeAccHooks(text, format);
-    } catch {
-      return undefined;
-    }
-    // Claude settings also carry ACC's MCP enablement and the owner's own keys; only an empty object goes.
-    if (rest !== null && format === 'claude-settings') {
-      try {
-        if (Object.keys(JSON.parse(rest) as object).length === 0) return null;
-      } catch {
-        // Keep what is there.
-      }
-    }
-    return rest;
-  }
-  if (MCP_FILES.has(rel)) {
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(text) as Record<string, unknown>;
-    } catch {
-      return undefined;
-    }
-    const servers = (parsed.mcpServers ?? {}) as Record<string, unknown>;
-    delete servers[MCP_KEY];
-    if (isAccServer(servers[OLD_MCP_KEY])) delete servers[OLD_MCP_KEY];
-    if (Object.keys(servers).length === 0) delete parsed.mcpServers;
-    else parsed.mcpServers = servers;
-    return Object.keys(parsed).length === 0 ? null : `${JSON.stringify(parsed, null, 2)}\n`;
-  }
-  if (rel.endsWith('.toml') && text.includes(TOML_BEGIN)) {
-    const begin = text.indexOf(TOML_BEGIN);
-    const end = text.indexOf(TOML_END, begin);
-    if (end < 0) return undefined;
-    const rest = `${text.slice(0, begin)}${text.slice(end + TOML_END.length)}`.replace(/\n{3,}/g, '\n\n').trim();
-    return rest ? `${rest}\n` : null;
-  }
-  if (REGION.test(text)) {
-    const rest = text.replace(REGION, '\n').trim();
-    return rest ? `${rest}\n` : null;
-  }
-  return undefined;
-}
-
-function dropEmptyDirs(repo: string, rel: string): void {
-  let dir = path.dirname(path.join(repo, rel));
-  const top = path.resolve(repo);
-  while (path.resolve(dir).startsWith(`${top}${path.sep}`)) {
-    try {
-      if (readdirSync(dir).length > 0) return;
-      rmdirSync(dir);
-    } catch {
-      return;
-    }
-    dir = path.dirname(dir);
-  }
-}
-
 /**
  * Remove what ACC wrote into the repo: whole files ACC owns (unless edited by hand), ACC's part of shared files (hook
  * files, MCP configs, AGENTS.md region, Codex TOML region) and the `.git/info/exclude` block. User-level files are left
@@ -186,29 +107,7 @@ export function removeAccFiles(id: string, repo: string): RemovedFile[] {
   const out: RemovedFile[] = [];
   for (const row of rows) {
     if (row.scope !== 'workspace' || row.status === 'tracked-skipped') continue;
-    const file = path.join(repo, ...row.path.split('/'));
-    if (!existsSync(file)) {
-      out.push({ path: row.path, result: 'missing' });
-      continue;
-    }
-    const text = readFileSync(file, 'utf8');
-    const rest = withoutAcc(row.path, text);
-    if (rest === undefined) {
-      // A file only ACC writes. A hand edit stays.
-      if (contentHash(text) !== row.hash) {
-        out.push({ path: row.path, result: 'kept-modified' });
-        continue;
-      }
-      rmSync(file, { force: true });
-      out.push({ path: row.path, result: 'deleted' });
-    } else if (rest === null) {
-      rmSync(file, { force: true });
-      out.push({ path: row.path, result: 'deleted' });
-    } else {
-      if (rest !== text) writeAtomic(file, rest);
-      out.push({ path: row.path, result: 'cleaned' });
-    }
-    dropEmptyDirs(repo, row.path);
+    out.push({ path: row.path, result: cleanAccFile(repo, row.path, row.hash) });
   }
   const exclude = path.join(repo, '.git', 'info', 'exclude');
   if (existsSync(exclude)) {
