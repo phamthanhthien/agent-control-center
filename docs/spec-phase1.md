@@ -476,6 +476,8 @@ telemetry:
 
 **Ghi chú riêng tư (cho người dùng).** *Lưu gì:* prompt, câu trả lời, input/output tool, diff, sau khi che secret. *Ở đâu:* `~/.acc/content/` trên máy này. *Bao lâu:* 30 ngày. *Tắt:* `acc content off --workspace <id>` hoặc Settings › Privacy (tắt thì chỉ còn metadata từ lúc đó; dữ liệu đã lưu vẫn còn tới khi xoá hoặc hết hạn). *Xoá:* `acc content purge [--workspace <id>] [--before <date>] --yes`, hoặc `acc sessions prune --all --yes`. *Xem:* `acc content status`.
 
+**Ngoại lệ (quyết định của chủ sở hữu, 02/12/2026).** Chat chạy qua ACP (`acc run`, trang Agents của dashboard) vẫn được lưu nội dung khi công tắc nội dung của workspace tắt. Chính người dùng gõ chat đó vào ACC, và không lưu thì trang chat sẽ trống sau khi tải lại. Công tắc chỉ chặn hook và importer ghi nội dung phiên của công cụ khác. Đừng cho đường ACP đọc công tắc khi chưa hỏi chủ sở hữu.
+
 ---
 
 ## 9. Ingestion: `acc-hook` (hot path) và `acc sessions ingest`

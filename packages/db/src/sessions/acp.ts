@@ -12,8 +12,12 @@ import { CONTENT_DIR, storeSessionContent, toStored, type ContentItem } from './
  * Sessions list and the timeline show them without a special case.
  *
  * PRIVACY: the same rules as the hooks. Every text goes through redactText and capText, secrets in tool inputs through
- * redactJson, and `.env` or key files keep only their path. Content is stored even when the workspace has content off: the
- * user typed this chat into ACC, and without it the chat page would be empty after a reload.
+ * redactJson, and `.env` or key files keep only their path.
+ *
+ * OWNER DECISION (02/12/2026): ACP chat content is stored even when the workspace content switch is off. The user typed
+ * this chat into ACC itself, and without it the chat page would be empty after a reload. The switch (`acc content off`)
+ * only stops the hooks and the importer from recording content of sessions started in other tools. Do not make this
+ * path read the switch without asking the owner.
  */
 
 export const ACP_SOURCE = 'acp';

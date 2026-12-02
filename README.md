@@ -7,6 +7,7 @@ ACC is a local CLI, MCP server and dashboard that gives every AI coding agent yo
 - **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the local `acc` MCP server (hybrid mode).
 - **No silent drift.** ACC records a hash of every file it writes. Hand edits show up as drift, and `acc sync` restores them only when you ask. Files already tracked by git in the repo are left alone.
 - **Handoff between sessions and tools.** Hooks record what each agent session did. The next session, in the same or another tool, starts with the goal, the decisions and the next step (`resume_context`).
+- **Chat content.** Hooks and the importer record prompts and replies only while the workspace content switch (`acc content on|off`) is on. Chats you run through ACC itself (`acc run`, the dashboard Agents page) are always stored, even with the switch off. This is the owner's decision (02/12/2026): you typed that chat into ACC, and the chat page would be empty after a reload without it.
 - **Memory per repo.** Decisions, fixes and conventions are saved as short memories and searched by words and by meaning. Only confirmed memories are injected by default.
 - **Dashboard.** `acc dashboard` shows repos, sessions, drift, memory and settings on `127.0.0.1`.
 
