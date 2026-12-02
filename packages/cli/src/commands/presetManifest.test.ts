@@ -8,6 +8,7 @@ import { speckitInstall } from './speckit.js';
 
 const root = process.cwd();
 const presetDir = path.join(root, 'registry/speckit/preset');
+const extensionDir = path.join(root, 'registry/speckit/extensions/security-review');
 
 function hasSpecify(): boolean {
   try {
@@ -37,6 +38,24 @@ describe('registry/speckit/preset/preset.yml', () => {
     }
   });
 
+  it('security-review has what `specify extension add --dev` requires', () => {
+    const manifest = parse(readFileSync(path.join(extensionDir, 'extension.yml'), 'utf8')) as {
+      schema_version: string;
+      extension: Record<string, string>;
+      requires: { speckit_version: string };
+      provides: { commands: { name: string; file: string }[] };
+    };
+    expect(manifest.schema_version).toBe('1.0');
+    for (const field of ['id', 'name', 'version', 'description']) expect(typeof manifest.extension[field]).toBe('string');
+    expect(manifest.extension.id).toMatch(/^[a-z0-9-]+$/);
+    expect(manifest.requires.speckit_version.trim()).not.toBe('');
+    expect(manifest.provides.commands.length).toBeGreaterThan(0);
+    for (const command of manifest.provides.commands) {
+      expect(command.name).toMatch(new RegExp(`^speckit\\.${manifest.extension.id}\\.[a-z0-9-]+$`));
+      expect(existsSync(path.join(extensionDir, command.file))).toBe(true);
+    }
+  });
+
   it.skipIf(!hasSpecify())(
     'installs through `acc speckit install` in a temp repo',
     () => {
@@ -47,6 +66,8 @@ describe('registry/speckit/preset/preset.yml', () => {
       const output = speckitInstall(repo, root);
       expect(output).toContain("Preset 'ACC constitution'");
       expect(output).toContain('installed');
+      expect(output).toContain('Extension installed successfully');
+      expect(existsSync(path.join(repo, '.specify/extensions/security-review/extension.yml'))).toBe(true);
       expect(existsSync(path.join(repo, '.specify'))).toBe(true);
     },
     180_000

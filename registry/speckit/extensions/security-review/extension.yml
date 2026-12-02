@@ -1,0 +1,16 @@
+schema_version: '1.0'
+
+extension:
+  id: security-review
+  name: Security review
+  version: '1.0.0'
+  description: Review a change for auth, injection and secret leakage. Reports findings only.
+
+requires:
+  speckit_version: '>=0.1.0'
+
+provides:
+  commands:
+    - name: speckit.security-review.review
+      file: commands/review.md
+      description: Review the change for auth, injection and secret leakage. Report findings only.
