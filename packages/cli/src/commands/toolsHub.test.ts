@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -109,6 +109,32 @@ describe('tools in sync', () => {
     expect(again.filter((call) => call.command === 'npm' || call.args[0] === 'init')).toEqual([]);
     expect(second.files.filter((file) => !['managed', 'tracked-skipped'].includes(file.status))).toEqual([]);
     expect(readFileSync(path.join(repo, '.git/info/exclude'), 'utf8')).toContain('.codegraph');
+  });
+
+  it("a target that is switched off loses ACC and tool MCP entries, and keeps the owner's", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'acc-root-'));
+    cpSync(path.join(cwd, 'registry'), path.join(root, 'registry'), { recursive: true });
+    const config = readFileSync(path.join(cwd, 'acc.config.yaml'), 'utf8');
+    writeFileSync(path.join(root, 'acc.config.yaml'), config);
+    await syncRepo(repo, { accRoot: root, skipTools: false, run: fakeRunner([]) });
+    expect(mcp('.kiro/settings/mcp.json').codegraph).toBeDefined();
+    writeFileSync(
+      path.join(repo, '.kiro/settings/mcp.json'),
+      `${JSON.stringify({ mcpServers: { ...mcp('.kiro/settings/mcp.json'), mine: { command: 'x' } } })}\n`
+    );
+    writeFileSync(
+      path.join(root, 'acc.config.yaml'),
+      config.replace('{ id: kiro, use: builtin:kiro, enabled: true }', '{ id: kiro, use: builtin:kiro, enabled: false }')
+    );
+    await syncRepo(repo, { accRoot: root, skipTools: false, run: fakeRunner([]) });
+    expect(Object.keys(mcp('.kiro/settings/mcp.json'))).toEqual(['mine']);
+    // Cursor is still on and keeps both entries.
+    expect(mcp('.cursor/mcp.json').codegraph).toBeDefined();
+    expect(mcp('.cursor/mcp.json')['agent-control-center']).toBeDefined();
+    // The pointers of the tool layer that Cursor still needs stay, and a second sync is quiet.
+    expect(readlinkSync(path.join(repo, '.agents/skills'))).toBe('../.acc/skills');
+    const again = await syncRepo(repo, { accRoot: root, skipTools: false, run: fakeRunner([]) });
+    expect(again.files.filter((file) => file.status === 'remove' || file.status === 'clean')).toEqual([]);
   });
 
   it('turning a tool off removes its entry and links, and keeps the data until it is purged', async () => {

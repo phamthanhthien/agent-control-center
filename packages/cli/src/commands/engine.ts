@@ -756,7 +756,19 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const offTarget = offRows.filter((item) => !item.link && !removalPaths.has(item.path));
 
   if (!options.dryRun) {
-    for (const item of offTarget) item.result = cleanAccFile(repo, item.path, item.hash);
+    for (const item of offTarget) {
+      // The MCP entries of tools (CodeGraph, ...) are ACC's too: take them out before ACC's own entry, so a file that held
+      // nothing else goes away with them. An entry of the owner's with the same name stays (see `pruneToolServers`).
+      const file = path.join(repo, ...item.path.split('/'));
+      if (toolsActive && MCP_JSON_FILES.includes(item.path) && existsSync(file) && !lstatSync(file).isSymbolicLink()) {
+        const pruned = pruneToolServers(
+          readFileSync(file, 'utf8'),
+          toolDefs.filter((def) => def.mcp)
+        );
+        if (pruned !== null) writeAtomic(file, pruned);
+      }
+      item.result = cleanAccFile(repo, item.path, item.hash);
+    }
     for (const item of removals) {
       if (item.status !== 'remove') continue;
       rmSync(item.destination, { force: true });
