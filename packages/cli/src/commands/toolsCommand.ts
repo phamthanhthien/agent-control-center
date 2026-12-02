@@ -155,3 +155,51 @@ export async function toolsCommand(
   }
   return TOOLS_USAGE;
 }
+
+/** One tool as the dashboard shows it for a workspace. */
+export interface WorkspaceToolRow {
+  id: string;
+  name: string;
+  description: string;
+  pinned: string;
+  default: boolean;
+  /** On for this workspace (a stored choice, else the registry default). */
+  enabled: boolean;
+  /** Version found on this machine, null when not installed. */
+  installed: string | null;
+  problems: string[];
+  /** The tool keeps data in the repo that is deleted only on request (e.g. `.acc/codegraph`). */
+  hasData: boolean;
+}
+
+/** The registry with the state of each tool for a workspace. `id` may be a workspace that is not registered yet: defaults then. */
+export function workspaceToolRows(id: string | null): WorkspaceToolRow[] {
+  const root = resolveAccRoot(process.cwd());
+  const stored = id ? storedFor(id) : {};
+  return loadTools(root).map((def) => {
+    const status = toolStatus(def, accHome(), root);
+    return {
+      id: def.id,
+      name: def.name,
+      description: def.description,
+      pinned: def.version,
+      default: def.default,
+      enabled: toolEnabled(def, stored),
+      installed: status.installed,
+      problems: status.problems,
+      hasData: def.cleanup.length > 0,
+    };
+  });
+}
+
+/** Store the tool choices of a registered workspace and sync it. `purge` names tools whose data is deleted (the caller asked the owner). */
+export async function applyWorkspaceTools(id: string, tools: string[], purge: string[]): Promise<SyncResult> {
+  const row = readWorkspace(id);
+  if (!row) throw new Error(`Unknown workspace: ${id}`);
+  const known = loadTools(resolveAccRoot(process.cwd())).map((def) => def.id);
+  return syncRepo(row.path, {
+    tools: tools.filter((tool) => known.includes(tool)),
+    purgeToolData: purge.filter((tool) => known.includes(tool)),
+    skipTools: false,
+  });
+}

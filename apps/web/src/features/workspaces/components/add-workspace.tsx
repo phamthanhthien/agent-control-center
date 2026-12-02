@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Checkbox } from '@acc/ui/components/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@acc/ui/components/dialog';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
@@ -58,6 +59,8 @@ function AddForm({ onClose }: { onClose: () => void }) {
   const [typed, setTyped] = useState('');
   const [delivery, setDelivery] = useState<'local' | 'commit'>('local');
   const [profile, setProfile] = useState('');
+  // Tool ids that are ticked. Starts from the registry defaults once the options are loaded.
+  const [tools, setTools] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [success, setSuccess] = useState<Success | null>(null);
@@ -87,6 +90,7 @@ function AddForm({ onClose }: { onClose: () => void }) {
       if (res.ok) {
         setOptions(res.options);
         setDelivery(res.options.defaultDelivery);
+        setTools(res.options.tools.filter((tool) => tool.default).map((tool) => tool.id));
         setLoadError(null);
       } else {
         setLoadError(res.message);
@@ -108,7 +112,7 @@ function AddForm({ onClose }: { onClose: () => void }) {
     if (!current?.root) return;
     setAdding(true);
     setFailure(null);
-    const res = await addWorkspaceAction({ path: current.root, delivery, profile: profile || null });
+    const res = await addWorkspaceAction({ path: current.root, delivery, profile: profile || null, tools });
     setAdding(false);
     if (res.ok) {
       setSuccess(res);
@@ -139,6 +143,13 @@ function AddForm({ onClose }: { onClose: () => void }) {
               <p className="mono mt-1 truncate text-xs text-muted-foreground">
                 <R>{success.path}</R>
               </p>
+              {success.tools
+                .flatMap((tool) => (tool.message ? [tool] : []))
+                .map((tool) => (
+                  <p key={tool.id} className="mt-1 text-xs text-muted-foreground">
+                    {t('add.tools.note', { message: tool.message })}
+                  </p>
+                ))}
             </div>
           </div>
           <DialogFooter>
@@ -296,6 +307,24 @@ function AddForm({ onClose }: { onClose: () => void }) {
                 </Link>
               </p>
             </div>
+            {options && options.tools.length > 0 ? (
+              <fieldset className="space-y-1.5">
+                <legend className="mb-1 text-xs font-medium">{t('add.tools')}</legend>
+                {options.tools.map((tool) => (
+                  <Label key={tool.id} className="flex items-start gap-2 text-[13px] font-normal">
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={tools.includes(tool.id)}
+                      onCheckedChange={(next) => setTools((now) => (next ? [...new Set([...now, tool.id])] : now.filter((id) => id !== tool.id)))}
+                    />
+                    <span className="min-w-0">
+                      <span className="font-medium">{tool.name}</span> <span className="text-xs text-muted-foreground">· {tool.description}</span>
+                    </span>
+                  </Label>
+                ))}
+                <p className="text-xs text-muted-foreground">{t('add.tools.h')}</p>
+              </fieldset>
+            ) : null}
             <div className="grid gap-3 sm:grid-cols-2">
               <Label className="block text-xs font-medium">
                 {t('add.delivery')}

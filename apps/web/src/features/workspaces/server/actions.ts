@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { deleteWorkspace, setDisabled } from '@acc/cli';
+import { applyWorkspaceTools, deleteWorkspace, setDisabled, workspaceToolRows, type WorkspaceToolRow } from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
 import { addWorkspace, readAddOptions, readRegistered, type AddOptions, type AddResult } from './add';
 import { listFolder, type BrowseResult } from './browse';
@@ -11,6 +11,10 @@ const addSchema = z.object({
   path: z.string().min(1).max(4096),
   delivery: z.enum(['local', 'commit']),
   profile: z.string().min(1).max(120).nullable(),
+  tools: z
+    .array(z.string().regex(/^[a-z0-9-]{1,60}$/))
+    .max(50)
+    .optional(),
 });
 
 /** One level of the folder browser. Names only; limited to the home folder. */
@@ -34,7 +38,7 @@ export async function loadAddOptions(): Promise<{ ok: true; options: AddOptions 
 }
 
 /** Register the repo and run the same sync as `acc sync <repo>`. */
-export async function addWorkspaceAction(input: { path: string; delivery: 'local' | 'commit'; profile: string | null }): Promise<AddResult> {
+export async function addWorkspaceAction(input: { path: string; delivery: 'local' | 'commit'; profile: string | null; tools?: string[] }): Promise<AddResult> {
   try {
     await assertLocalRequest();
     const parsed = addSchema.safeParse(input);
@@ -83,5 +87,43 @@ export async function deleteWorkspaceAction(id: string): Promise<{ ok: boolean; 
     };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not delete the workspace' };
+  }
+}
+
+const toolsSchema = z.object({
+  tools: z.array(z.string().regex(/^[a-z0-9-]{1,60}$/)).max(50),
+  /** Tools switched off whose data the owner chose to delete. */
+  purge: z.array(z.string().regex(/^[a-z0-9-]{1,60}$/)).max(50),
+});
+
+/** Registry tools with their state for one workspace. */
+export async function loadWorkspaceToolsAction(id: string): Promise<{ ok: true; tools: WorkspaceToolRow[] } | { ok: false; message: string }> {
+  try {
+    await assertLocalRequest();
+    return { ok: true, tools: workspaceToolRows(idSchema.parse(id)) };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not read the tools' };
+  }
+}
+
+/** Switch tools on or off for a workspace and sync it. Data is deleted only for the ids in `purge`. */
+export async function saveWorkspaceToolsAction(
+  id: string,
+  input: { tools: string[]; purge: string[] }
+): Promise<{ ok: true; messages: string[] } | { ok: false; message: string }> {
+  try {
+    await assertLocalRequest();
+    const workspaceId = idSchema.parse(id);
+    const parsed = toolsSchema.parse(input);
+    const result = await applyWorkspaceTools(workspaceId, parsed.tools, parsed.purge);
+    refresh(workspaceId);
+    return {
+      ok: true,
+      messages: (result.tools ?? []).flatMap((tool) =>
+        tool.install && tool.install.status !== 'present' ? [tool.install.message] : tool.setup ? [tool.setup] : []
+      ),
+    };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not change the tools' };
   }
 }

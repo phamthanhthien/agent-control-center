@@ -28,6 +28,7 @@ import { DecidedBy, ResultChip, LockIcon, storedChoice, useChoice, useResult, ty
 import { Segmented } from '@/components/common/segmented';
 import { Progress } from '@acc/ui/components/progress';
 import { REPO_TABS, type RepoTab } from './repo-tabs';
+import { WorkspaceToolsCard } from './workspace-tools';
 
 export interface RepoPageData {
   monitor: MonitorData;
@@ -333,6 +334,7 @@ function ToolsTab({ data }: { data: RepoPageData }) {
           </TableBody>
         </Table>
       </div>
+      <WorkspaceToolsCard workspaceId={repo.id} />
     </>
   );
 }

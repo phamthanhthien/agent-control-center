@@ -63,6 +63,7 @@ export {
   type PreparedSession,
 } from './acp/run.js';
 export { deleteWorkspace, readWorkspace, setDisabled, type DeleteResult } from './commands/workspace.js';
+export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
 export {
   SwitchValidationError,
   applySwitchChanges,
