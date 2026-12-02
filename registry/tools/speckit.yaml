@@ -1,0 +1,16 @@
+id: speckit
+name: Spec Kit
+description: Spec-driven development CLI (`specify`). Keeps .specify/ and specs/ at the repo root, committed by the team.
+version: '1.0.14.dev0'
+default: false
+kinds: [cli]
+prereqs: [uv]
+install:
+  method: uv
+  package: specify-cli
+  bin: specify
+  versionArgs: [--version]
+privacy:
+  env: { SPECIFY_TELEMETRY: '0', DO_NOT_TRACK: '1' }
+# Run through `acc speckit install <repo>` (init, ACC preset, extension); it is a root folder, not part of .acc/.
+notes: Spec Kit files stay real folders at the repo root. Switching it on runs acc speckit install; off leaves them alone.

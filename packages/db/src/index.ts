@@ -32,6 +32,8 @@ export {
   type SwitchChoiceOrInherit,
   type SwitchContext,
 } from './registry/switches.js';
+export { readAllWorkspaceTools, readWorkspaceTools, setWorkspaceTools } from './registry/tools.js';
+export { workspaceTools } from './schema.js';
 export { ulid } from './ids.js';
 export { ACC_MCP_SERVER_NAMES, ensureWorkspace, isGitRepo, repoRootOf } from './sessions/workspaceAuto.js';
 export { agentContent, workspaceContent } from './schema.js';

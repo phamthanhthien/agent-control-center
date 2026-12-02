@@ -1,0 +1,26 @@
+id: codegraph
+name: CodeGraph
+description: Local code knowledge graph (callers, impact, symbol search) over MCP. The index stays in the repo.
+# Pinned: the version the probes ran against. `acc doctor` reports another one.
+version: '1.1.0'
+default: true
+kinds: [cli, mcp]
+prereqs: [node]
+install:
+  method: npm
+  package: '@colbymchenry/codegraph'
+  bin: codegraph
+# `codegraph install` writes into every assistant's own config; ACC never runs it. The MCP entry below is all that is needed.
+privacy:
+  env: { CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1' }
+  flags: ['--no-telemetry']
+mcp:
+  command: codegraph
+  args: [serve, --mcp]
+  gateway: false
+data:
+  - { path: .acc/codegraph, link: .codegraph }
+# Build the index into .acc/codegraph (through the .codegraph link) when the tool is switched on.
+setup:
+  - [init, .]
+cleanup: [.acc/codegraph]

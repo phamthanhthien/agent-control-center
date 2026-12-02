@@ -1,0 +1,14 @@
+id: figma
+name: Figma MCP
+description: Figma's hosted MCP server. ACC only declares the entry; you sign in from your agent the first time.
+version: 'remote'
+default: false
+kinds: [mcp]
+prereqs: []
+install:
+  method: none
+mcp:
+  url: https://mcp.figma.com/mcp
+  # Large server: reached through acc_search_tool / acc_call_tool instead of its own entry in every agent.
+  gateway: true
+notes: Hosted by Figma. ACC stores no token; sign in through the agent when it asks.

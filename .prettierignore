@@ -14,3 +14,4 @@ coverage
 docs/design/
 .kiro/steering/
 .agents/
+registry/tools/vendor
