@@ -183,13 +183,13 @@ function RulesTab({ data }: { data: RepoPageData }) {
   ];
   return (
     <>
-      <div className="flex items-end justify-between gap-4">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 space-y-1">
           <p className="text-[13px]">
             <b>{v('ws_sum_on', { n: on })}</b> · {v('ws_sum_off', { n: rows.length - on })} · {v('ws_sum_set', { n: set })}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">{v('ws_rules_hint', { ws: repoId })}</p>
-          <p className="mt-1 text-xs text-muted-foreground" data-speckit-state>
+          <p className="max-w-2xl text-xs text-muted-foreground">{v('ws_rules_hint', { ws: repoId })}</p>
+          <p className="text-xs text-muted-foreground" data-speckit-state>
             {kit?.installed
               ? v('ws_sk_installed', { version: kit.version ?? '?', n: kit.skills, integrations: kit.integrations.join(', ') || '—' })
               : v('ws_sk_not_set_up', { path: data.repo.path })}
@@ -205,10 +205,10 @@ function RulesTab({ data }: { data: RepoPageData }) {
             <TableHeader>
               <TableRow>
                 <TableHead>{v('ws_col_rule')}</TableHead>
-                <TableHead>{v('ws_col_global')}</TableHead>
-                <TableHead>{v('ws_col_repo')}</TableHead>
-                <TableHead>{v('ws_col_result')}</TableHead>
-                <TableHead>{v('ws_col_by')}</TableHead>
+                <TableHead className="w-28">{v('ws_col_global')}</TableHead>
+                <TableHead className="w-56">{v('ws_col_repo')}</TableHead>
+                <TableHead className="w-24">{v('ws_col_result')}</TableHead>
+                <TableHead className="w-36">{v('ws_col_by')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -236,25 +236,25 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
   const label: Record<Choice, string> = { inherit: v('sw_inherit'), on: v('sw_on'), off: v('sw_off') };
   return (
     <TableRow className={result.on ? '' : 'text-muted-foreground'} data-rule={item.id}>
-      <TableCell>
-        <p className={`font-medium ${result.on ? 'text-foreground' : ''}`}>{item.kind === 'rule' ? item.title : item.id}</p>
-        <p className="mono text-xs text-muted-foreground">
-          {item.id}
-          {item.kind === 'skill' ? ' · skill' : ''}
-          {item.projectWorkspace ? <Tag className="ml-2">{v('sw_project_rule')}</Tag> : null}
-          {item.speckit ? (
-            <Tag className="ml-2" title={v('ls_sk_switch_hint')}>
-              Spec Kit · {item.speckit.source}
-            </Tag>
-          ) : null}
+      {/* Two-line cells need their own padding: the shared cell only sets a 36px height. */}
+      <TableCell className="py-2.5">
+        <p className={`leading-5 font-medium ${result.on ? 'text-foreground' : ''}`}>{item.kind === 'rule' ? item.title : item.id}</p>
+        <p className="mono mt-0.5 flex h-5 items-center gap-2 text-xs text-muted-foreground [&_[data-slot=tag]]:h-[18px] [&_[data-slot=tag]]:py-0">
+          <span>
+            {item.id}
+            {item.kind === 'skill' ? ' · skill' : ''}
+          </span>
+          {item.projectWorkspace ? <Tag>{v('sw_project_rule')}</Tag> : null}
+          {item.speckit ? <Tag title={v('ls_sk_switch_hint')}>Spec Kit · {item.speckit.source}</Tag> : null}
         </p>
       </TableCell>
-      <TableCell className="text-xs">
+      <TableCell className="py-2.5 text-xs">
         {item.projectWorkspace ? '—' : globalResult.on ? v('sw_on') : v('sw_off')} {global !== 'inherit' && !item.locked ? <Tag>{v('sw_changed')}</Tag> : null}
       </TableCell>
-      <TableCell>
+      <TableCell className="py-2.5">
         {item.locked ? (
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          // Same height as the switch next to it, so locked rows line up with the others.
+          <span className="inline-flex h-8 items-center gap-1.5 px-1 text-xs text-muted-foreground">
             <LockIcon />
             {v('sw_locked')}
           </span>
@@ -267,10 +267,10 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
           />
         )}
       </TableCell>
-      <TableCell>
+      <TableCell className="py-2.5">
         <ResultChip on={result.on} />
       </TableCell>
-      <TableCell className="text-xs">
+      <TableCell className="py-2.5 text-xs">
         {pending ? <StatusBadge kind="primary">{v('sw_pending')}</StatusBadge> : <DecidedBy by={result.decidedBy} kind={item.kind} />}
       </TableCell>
     </TableRow>
