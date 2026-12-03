@@ -439,7 +439,7 @@ function SessionsTab({ data }: { data: RepoPageData }) {
           </TableBody>
         </Table>
       </div>
-      <Link className="mt-3 inline-block text-[13px] text-primary hover:underline" href={`/sessions#repo=${encodeURIComponent(data.repo.id)}`}>
+      <Link className="mt-3 inline-block text-[13px] text-primary hover:underline" href={`/sessions?repo=${encodeURIComponent(data.repo.id)}`}>
         {v('ws_sessions_all')}
       </Link>
     </>
@@ -464,7 +464,7 @@ function SpeckitTab({ data }: { data: RepoPageData }) {
             <span className="w-14 text-right text-xs text-muted-foreground">{f.tasksTotal ? `${f.tasksDone}/${f.tasksTotal}` : '—'}</span>
             <Link
               className="text-xs text-primary hover:underline"
-              href={`/sessions#repo=${encodeURIComponent(data.repo.id)}&feature=${encodeURIComponent(f.id)}`}
+              href={`/sessions?repo=${encodeURIComponent(data.repo.id)}&feature=${encodeURIComponent(f.id)}`}
             >
               {v('ws_speckit_open')}
             </Link>

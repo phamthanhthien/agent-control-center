@@ -27,6 +27,8 @@ export interface SessionFilter {
   pinLive?: boolean;
   /** Keep sessions that opened and closed in under 2 s with no events (Cursor empty chat tabs). Hidden by default. */
   includeGhosts?: boolean;
+  /** Only sessions that worked on this Spec Kit feature (`005-account-address`). */
+  specFeature?: string;
   limit?: number;
   offset?: number;
 }
@@ -38,11 +40,12 @@ function iso(value: string | Date): string {
   return typeof value === 'string' ? value : value.toISOString();
 }
 
-export async function listSessions(db: AccDatabase, filter: SessionFilter = {}): Promise<AgentSessionRow[]> {
+function sessionWhere(filter: SessionFilter): SQL | undefined {
   const where: SQL[] = [];
   if (filter.workspaceId) where.push(eq(agentSessions.workspaceId, filter.workspaceId));
   if (filter.targetId) where.push(eq(agentSessions.targetId, filter.targetId));
   if (filter.status) where.push(eq(agentSessions.status, filter.status));
+  if (filter.specFeature) where.push(eq(agentSessions.specFeature, filter.specFeature));
   if (filter.since) {
     const recent = gte(agentSessions.lastEventAt, iso(filter.since));
     where.push(filter.pinLive ? (or(recent, inArray(agentSessions.status, LIVE_STATUSES)) as SQL) : recent);
@@ -50,10 +53,14 @@ export async function listSessions(db: AccDatabase, filter: SessionFilter = {}):
   if (filter.noRules) where.push(eq(agentSessions.rulesSource, 'none'));
   if (filter.locked) where.push(sql`${agentSessions.lockedEdits} > 0`);
   if (!filter.includeGhosts) where.push(sql`NOT ${sql.raw(GHOST_PREDICATE)}`);
+  return where.length > 0 ? and(...where) : undefined;
+}
+
+export async function listSessions(db: AccDatabase, filter: SessionFilter = {}): Promise<AgentSessionRow[]> {
   return db
     .select()
     .from(agentSessions)
-    .where(where.length > 0 ? and(...where) : undefined)
+    .where(sessionWhere(filter))
     .orderBy(
       ...(filter.pinLive ? [sql`CASE WHEN ${agentSessions.status} IN ('running', 'idle') THEN 0 ELSE 1 END`] : []),
       desc(agentSessions.lastEventAt),
@@ -61,6 +68,31 @@ export async function listSessions(db: AccDatabase, filter: SessionFilter = {}):
     )
     .limit(filter.limit ?? 200)
     .offset(filter.offset ?? 0);
+}
+
+/** How many sessions `listSessions` would return for this filter without `limit` and `offset`. */
+export async function countSessions(db: AccDatabase, filter: SessionFilter = {}): Promise<number> {
+  const rows = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(agentSessions)
+    .where(sessionWhere(filter));
+  return Number(rows[0]?.n ?? 0);
+}
+
+export interface SessionFacets {
+  repos: string[];
+  tools: string[];
+  features: string[];
+}
+
+/** Distinct repos, tools and Spec Kit features of the sessions in range, for the filter dropdowns of the list. */
+export async function sessionFacets(db: AccDatabase, filter: Pick<SessionFilter, 'since' | 'pinLive'> = {}): Promise<SessionFacets> {
+  const rows = await db
+    .selectDistinct({ repo: agentSessions.workspaceId, tool: agentSessions.targetId, feature: agentSessions.specFeature })
+    .from(agentSessions)
+    .where(sessionWhere(filter));
+  const sorted = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))].sort();
+  return { repos: sorted(rows.map((r) => r.repo)), tools: sorted(rows.map((r) => r.tool)), features: sorted(rows.map((r) => r.feature)) };
 }
 
 export async function getSession(db: AccDatabase, id: string): Promise<AgentSessionRow | null> {

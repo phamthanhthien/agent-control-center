@@ -2,7 +2,17 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { closeDatabase, defaultSourcePaths, fillNativeSessionMeta, listSessions, openDatabase, readKiroNativeMeta, sessionsWatermark } from '../index.js';
+import {
+  closeDatabase,
+  countSessions,
+  defaultSourcePaths,
+  fillNativeSessionMeta,
+  listSessions,
+  openDatabase,
+  readKiroNativeMeta,
+  sessionFacets,
+  sessionsWatermark,
+} from '../index.js';
 import type { AccDatabase } from '../index.js';
 
 const NOW = Date.parse('2026-11-30T04:00:00.000Z');
@@ -103,6 +113,37 @@ describe('fillNativeSessionMeta', () => {
     expect(fillNativeSessionMeta(db, { paths, now: NOW }).checked).toBe(0);
     expect(readKiroNativeMeta('../../etc/passwd', paths)).toBeNull();
     expect(readKiroNativeMeta('sess_missing', paths)).toBeNull();
+    closeDatabase(db);
+  });
+});
+
+describe('session paging helpers', () => {
+  it('counts what listSessions filters, and pages with limit and offset', async () => {
+    const { db } = setup();
+    for (let i = 0; i < 7; i += 1) {
+      const stamp = `2026-11-2${i}T08:00:00Z`;
+      insert(db, { id: `s${i}`, target: i % 2 ? 'cursor' : 'kiro', status: 'ended', started: stamp, last: stamp });
+    }
+    insert(db, { id: 'live-old', status: 'running', started: '2026-01-01T00:00:00Z', last: '2026-01-01T00:00:00Z' });
+    db.$sqlite.prepare(`UPDATE agent_sessions SET spec_feature = '005-x' WHERE id IN ('s1', 's2')`).run();
+    const since = new Date('2026-11-23T00:00:00Z');
+
+    expect(await countSessions(db, {})).toBe(8);
+    expect(await countSessions(db, { targetId: 'cursor' })).toBe(3);
+    expect(await countSessions(db, { specFeature: '005-x' })).toBe(2);
+    // The old running session stays in range only when live ones are pinned.
+    expect(await countSessions(db, { since })).toBe(4);
+    expect(await countSessions(db, { since, pinLive: true })).toBe(5);
+
+    const page1 = await listSessions(db, { pinLive: true, limit: 3, offset: 0 });
+    const page2 = await listSessions(db, { pinLive: true, limit: 3, offset: 3 });
+    expect(page1.map((r) => r.id)).toEqual(['live-old', 's6', 's5']);
+    expect(page2.map((r) => r.id)).toEqual(['s4', 's3', 's2']);
+
+    const facets = await sessionFacets(db, {});
+    expect(facets.tools).toEqual(['cursor', 'kiro']);
+    expect(facets.repos).toEqual(['app']);
+    expect(facets.features).toEqual(['005-x']);
     closeDatabase(db);
   });
 });

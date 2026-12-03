@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/common/icon';
@@ -19,50 +19,64 @@ import { StatCard } from '@/components/common/stat-card';
 import { Label } from '@acc/ui/components/label';
 import { HintLine, L, useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/common/redact';
-import { useHash } from '@/components/layout/shell';
 import { S } from '@/lib/i18n/sessions';
-import { inRange, isToday } from '@/features/sessions/lib/sessions-range';
-import type { HookHealthRow, SessionRow, SessionsData } from '@/lib/server/sessions';
+import type { HookHealthRow, SessionsKpis, SessionsPageData } from '@/lib/server/sessions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
 import { DayClock, RulesChip, StatusChip, ToolCell, TOOLS, fmtDur, toolInfo, useS, useSRich } from '@/components/common/sessions-common';
 
 const STATUSES = ['running', 'idle', 'ended', 'error'] as const;
 
-function setParam(key: string, value: string | null) {
-  const q = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  if (!value || value === '0') q.delete(key);
-  else q.set(key, value);
-  const h = q.toString();
-  history.replaceState(null, '', h ? `#${h}` : window.location.pathname + window.location.search);
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
+/** Filters live in the query string so the server can filter and page the whole list. A new filter goes back to page 1. */
+function useListNav() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const go = (next: URLSearchParams) => {
+    const q = next.toString();
+    router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+  };
+  return {
+    setParam(key: string, value: string | null) {
+      const next = new URLSearchParams(search.toString());
+      if (!value || (value === '30' && key === 'range')) next.delete(key);
+      else next.set(key, value);
+      next.delete('page');
+      go(next);
+    },
+    setPage(page: number) {
+      const next = new URLSearchParams(search.toString());
+      if (page <= 1) next.delete('page');
+      else next.set('page', String(page));
+      go(next);
+    },
+    clear: () => router.replace(pathname, { scroll: false }),
+  };
 }
 
-function clearParams() {
-  history.replaceState(null, '', window.location.pathname + window.location.search);
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
-}
-
-function Kpis({ sessions }: { sessions: SessionRow[] }) {
+function Kpis({ kpis }: { kpis: SessionsKpis }) {
   const s = useS();
-  const today = sessions.filter(isToday);
-  const n = today.length;
-  const got = today.filter((x) => x.rules === 'mcp' || x.rules === 'mcp_est').length;
-  const lock = today.filter((x) => x.locked > 0).length;
-  const fail = today.reduce((sum, x) => sum + x.fail, 0);
-  const run = today.filter((x) => x.status === 'running').length;
+  const n = kpis.today;
+  const got = kpis.withRules;
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Summary">
-      <StatCard label={s('s.k.today')} value={n} sub={s('s.k.run', { n: run })} href="#range=0" />
+      <StatCard label={s('s.k.today')} value={n} sub={s('s.k.run', { n: kpis.running })} href="?range=0" />
       <StatCard
         label={s('s.k.rules')}
         value={n ? `${Math.round((got / n) * 100)}%` : '—'}
         sub={`${got} ${s('s.k.of', { n })}`}
-        href="#range=0&norules=1"
+        href="?range=0&norules=1"
         tip="rules_source"
       />
-      <StatCard label={s('s.k.locked')} value={lock} sub={s('s.k.open')} href="#locked=1&range=0" tone={lock ? 'text-error' : ''} tip="locked_edit" />
-      <StatCard label={s('s.k.fail')} value={fail} sub={s('s.k.across', { n })} href="#range=0" />
+      <StatCard
+        label={s('s.k.locked')}
+        value={kpis.locked}
+        sub={s('s.k.open')}
+        href="?locked=1&range=0"
+        tone={kpis.locked ? 'text-error' : ''}
+        tip="locked_edit"
+      />
+      <StatCard label={s('s.k.fail')} value={kpis.failures} sub={s('s.k.across', { n })} href="?range=0" />
     </div>
   );
 }
@@ -162,37 +176,38 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
   );
 }
 
-export function SessionsView({ data }: { data: SessionsData }) {
+function Pager({ page, total, pageSize, onPage }: { page: number; total: number; pageSize: number; onPage: (page: number) => void }) {
+  const s = useS();
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  if (pages <= 1) return null;
+  return (
+    <nav className="flex items-center gap-2" aria-label={s('s.pg.label')}>
+      <Button type="button" size="compact" variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        {s('s.pg.prev')}
+      </Button>
+      <span>{s('s.pg.of', { p: page, n: pages })}</span>
+      <Button type="button" size="compact" variant="secondary" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        {s('s.pg.next')}
+      </Button>
+    </nav>
+  );
+}
+
+export function SessionsView({ data }: { data: SessionsPageData }) {
   const s = useS();
   const v = useV();
   const rich = useSRich();
   const router = useRouter();
+  const { setParam, setPage, clear: clearParams } = useListNav();
   // New sessions and status changes show up without a reload while the tab is visible.
   const live = useLiveRefresh({ enabled: true, stamp: data.stamp });
-  const hash = useHash();
-  const p = useMemo(() => new URLSearchParams(hash.replace(/^#/, '')), [hash]);
   const { state, sessions, health } = data;
-  const range = Number(p.get('range') ?? 30);
-  const repo = p.get('repo') ?? '';
-  const tool = p.get('tool') ?? '';
-  const feature = p.get('feature') ?? '';
-  const status = p.get('status') ?? '';
-  const noRules = p.get('norules') === '1';
-  const locked = p.get('locked') === '1';
-  const rows = sessions.filter(
-    (x) =>
-      inRange(x, range) &&
-      (!repo || x.repo === repo) &&
-      (!tool || x.tool === tool) &&
-      (!feature || x.feature === feature) &&
-      (!status || x.status === status) &&
-      (!noRules || x.rules === 'none') &&
-      (!locked || x.locked > 0)
-  );
-  const features = useMemo(() => [...new Set(sessions.flatMap((x) => (x.feature ? [x.feature] : [])))].sort(), [sessions]);
+  const { range, repo, tool, feature, status, noRules, locked } = data.filters;
+  const rows = sessions;
+  const features = data.features;
   const bad = health.filter((h) => h.status === 'bad');
   const first = bad[0];
-  const tools = useMemo(() => [...new Set([...Object.keys(TOOLS), ...sessions.map((x) => x.tool)])], [sessions]);
+  const tools = useMemo(() => [...new Set([...Object.keys(TOOLS), ...data.tools])], [data.tools]);
 
   const sel = (id: string, label: string, value: string, key: string, items: [string, string][]) => {
     const empty = items.find(([v]) => v === '');
@@ -207,7 +222,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
           value={value}
           allowEmpty={Boolean(empty)}
           emptyLabel={empty?.[1]}
-          onValueChange={(v) => setParam(key, v === '30' && key === 'range' ? null : v || null)}
+          onValueChange={(v) => setParam(key, v || null)}
           options={options}
         />
       </>
@@ -307,7 +322,7 @@ export function SessionsView({ data }: { data: SessionsData }) {
 
       {state === 'data' ? (
         <div className="space-y-4">
-          <Kpis sessions={sessions} />
+          <Kpis kpis={data.kpis} />
           <section className="card overflow-hidden" aria-labelledby="h-list">
             <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
               <h2 id="h-list" className="mr-auto text-[15px] font-semibold">
@@ -483,7 +498,8 @@ export function SessionsView({ data }: { data: SessionsData }) {
               </div>
             ) : null}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs text-muted-foreground">
-              <span>{s('s.show', { a: rows.length, b: sessions.length })}</span>
+              <span>{s('s.show', { a: rows.length, b: data.total })}</span>
+              <Pager page={data.page} total={data.total} pageSize={data.pageSize} onPage={setPage} />
               <L t={S['s.foot']!} />
             </div>
           </section>

@@ -7,6 +7,7 @@ import { hooksStatus, ingestNow, listWorkspaces, workflowStatus } from '@acc/cli
 import {
   closeDatabase,
   contentExpired,
+  countSessions,
   contentStateOf,
   getSession,
   listMcpCalls,
@@ -17,10 +18,12 @@ import {
   listSessions,
   openDatabase,
   readSessionContent,
+  sessionFacets,
   sessionMaxSeq,
   sessionsWatermark,
   type AccDatabase,
   type AgentEventRow,
+  type SessionFilter,
 } from '@acc/db';
 
 import type { Stage } from '@/lib/stages';
@@ -187,7 +190,8 @@ export async function readLiveStamp(id?: string): Promise<string | null> {
       const row = await getSession(db, id);
       return row ? liveStamp([row]) : null;
     }
-    return liveStamp(await listSessions(db, { since: new Date(Date.now() - LIST_SINCE_DAYS * DAY), limit: LIST_LIMIT, pinLive: true }));
+    // One aggregate query over the table, not the rows: the list page is paginated and must not load them all to probe.
+    return sessionsWatermark(db);
   }, null);
 }
 
@@ -243,6 +247,177 @@ export async function readSessions(): Promise<SessionsData> {
   }
   const repos = [...new Set([...health.map((row) => row.repo), ...sessions.map((row) => row.repo)])].sort();
   return { nowMs, stamp: liveStamp(rows), state, sessions, repos, health };
+}
+
+/* ------------------------------------------------------- paginated list */
+
+/** Rows per page of the Sessions list. Same size as the Memory list. */
+export const SESSIONS_PAGE_SIZE = 50;
+/** Most rows read to count today's sessions for the KPI strip. They stay on the server; only the four numbers go to the page. */
+const KPI_LIMIT = 5000;
+export const SESSION_RANGES = [0, 7, 30, 180] as const;
+
+/** Query string of `/sessions`. Every value is optional text; `sessionsParams` turns it into `SessionsFilters`. */
+export interface SessionsParams {
+  page?: string;
+  range?: string;
+  repo?: string;
+  tool?: string;
+  feature?: string;
+  status?: string;
+  norules?: string;
+  locked?: string;
+}
+
+export interface SessionsFilters {
+  range: number;
+  repo: string;
+  tool: string;
+  feature: string;
+  status: string;
+  noRules: boolean;
+  locked: boolean;
+}
+
+export interface SessionsKpis {
+  today: number;
+  running: number;
+  withRules: number;
+  locked: number;
+  failures: number;
+}
+
+export interface SessionsPageData {
+  nowMs: number;
+  /** Digest of the whole sessions table. The live poller compares against it. */
+  stamp: string;
+  state: SessionsState;
+  /** Only the rows of the current page. */
+  sessions: SessionRow[];
+  /** Rows that match the filters, across all pages. */
+  total: number;
+  page: number;
+  pageSize: number;
+  filters: SessionsFilters;
+  kpis: SessionsKpis;
+  repos: string[];
+  tools: string[];
+  features: string[];
+  health: HookHealthRow[];
+}
+
+const STATUS_VALUES = ['running', 'idle', 'ended', 'error'];
+
+export function sessionsFilters(params: SessionsParams): SessionsFilters {
+  const range = Number(params.range ?? 30);
+  return {
+    range: (SESSION_RANGES as readonly number[]).includes(range) ? range : 30,
+    repo: (params.repo ?? '').slice(0, 200),
+    tool: (params.tool ?? '').slice(0, 100),
+    feature: (params.feature ?? '').slice(0, 200),
+    status: STATUS_VALUES.includes(params.status ?? '') ? (params.status as string) : '',
+    noRules: params.norules === '1',
+    locked: params.locked === '1',
+  };
+}
+
+/** Start of the local day `days` days ago. A range keeps the sessions whose last activity falls on or after it. */
+function rangeStart(nowMs: number, days: number): Date {
+  const d = new Date(nowMs);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - days);
+}
+
+function sessionFilter(f: SessionsFilters, nowMs: number): SessionFilter {
+  return {
+    since: rangeStart(nowMs, f.range),
+    pinLive: true,
+    workspaceId: f.repo || undefined,
+    targetId: f.tool || undefined,
+    specFeature: f.feature || undefined,
+    status: f.status || undefined,
+    noRules: f.noRules || undefined,
+    locked: f.locked || undefined,
+  };
+}
+
+const NO_KPIS: SessionsKpis = { today: 0, running: 0, withRules: 0, locked: 0, failures: 0 };
+
+/**
+ * One page of the Sessions list. Filters run in the database across the whole range, so a page never hides a match.
+ * Live (running or idle) sessions are listed first and stay in every range, as before.
+ */
+export async function readSessionsPage(params: SessionsParams = {}): Promise<SessionsPageData> {
+  const nowMs = Date.now();
+  safeIngest();
+  const filters = sessionsFilters(params);
+  const requested = Math.max(1, Math.floor(Number(params.page)) || 1);
+  const empty: SessionsPageData = {
+    nowMs,
+    stamp: '',
+    state: 'noevents',
+    sessions: [],
+    total: 0,
+    page: 1,
+    pageSize: SESSIONS_PAGE_SIZE,
+    filters,
+    kpis: NO_KPIS,
+    repos: [],
+    tools: [],
+    features: [],
+    health: [],
+  };
+  const [found, health] = await Promise.all([
+    withDb(async (db) => {
+      const everything = { since: rangeStart(nowMs, LIST_SINCE_DAYS), pinLive: true } satisfies SessionFilter;
+      const filter = sessionFilter(filters, nowMs);
+      const [any, total, facets, todayRows] = await Promise.all([
+        countSessions(db, everything),
+        countSessions(db, filter),
+        sessionFacets(db, everything),
+        listSessions(db, { since: rangeStart(nowMs, 0), pinLive: true, limit: KPI_LIMIT }),
+      ]);
+      const page = Math.min(requested, Math.max(1, Math.ceil(total / SESSIONS_PAGE_SIZE)));
+      const rows = await listSessions(db, { ...filter, limit: SESSIONS_PAGE_SIZE, offset: (page - 1) * SESSIONS_PAGE_SIZE });
+      const today = todayRows.map((row) => toRow(row, nowMs)).filter((x) => x.status === 'running' || x.status === 'idle' || x.d === 0);
+      const kpis: SessionsKpis = {
+        today: today.length,
+        running: today.filter((x) => x.status === 'running').length,
+        withRules: today.filter((x) => x.rules === 'mcp' || x.rules === 'mcp_est').length,
+        locked: today.filter((x) => x.locked > 0).length,
+        failures: today.reduce((sum, x) => sum + x.fail, 0),
+      };
+      return { any, total, page, rows, facets, kpis, stamp: sessionsWatermark(db) };
+    }, null),
+    readHealth(),
+  ]);
+  if (!found)
+    return {
+      ...empty,
+      health,
+      state: health.some((row) => row.status !== 'off') ? 'noevents' : 'nohooks',
+      repos: [...new Set(health.map((row) => row.repo))].sort(),
+    };
+  const installed = health.some((row) => row.status !== 'off');
+  let state: SessionsState = 'data';
+  if (found.any === 0) {
+    if (!installed) state = 'nohooks';
+    else state = health.some((row) => row.status === 'bad' && (row.tool === 'codex' || row.problem)) ? 'silent' : 'noevents';
+  }
+  return {
+    nowMs,
+    stamp: found.stamp,
+    state,
+    sessions: found.rows.map((row) => toRow(row, nowMs)),
+    total: found.total,
+    page: found.page,
+    pageSize: SESSIONS_PAGE_SIZE,
+    filters,
+    kpis: found.kpis,
+    repos: [...new Set([...health.map((row) => row.repo), ...found.facets.repos])].sort(),
+    tools: found.facets.tools,
+    features: found.facets.features,
+    health,
+  };
 }
 
 /* ------------------------------------------------------------------ detail */

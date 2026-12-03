@@ -100,6 +100,7 @@ export {
 export { MATCH_WINDOW_MS, logMcpCall, matchMcpCalls, type McpCallInput } from './sessions/mcp.js';
 export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './sessions/prune.js';
 export {
+  countSessions,
   getSession,
   listHookHealth,
   listMcpCalls,
@@ -108,10 +109,12 @@ export {
   listSessionEventsBySeq,
   listSessionFiles,
   listSessions,
+  sessionFacets,
   sessionKpis,
   sessionMaxSeq,
   sessionsWatermark,
   type AgentEventRow,
+  type SessionFacets,
   type SessionFilter,
   type SessionKpis,
 } from './sessions/sessions.js';
