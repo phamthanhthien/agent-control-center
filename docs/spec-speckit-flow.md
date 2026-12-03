@@ -232,7 +232,7 @@ Owner (04/12 00:38): "đồ thị này sẽ sinh ra từ các repo có trên acc
 
 Đây không phải đồ thị các bước Spec Kit. Đồ thị Archify là đồ thị kiến trúc của từng repo đã đăng ký trên ACC. Một trang tổng trên web ACC hiện các repo đó và mở được đồ thị của từng repo.
 
-Repo đang đăng ký lúc 04/12: `agent-control-center`, `example-repo`, `example-repo`, `example-repo`, `family-expense`. Chưa repo nào có thư mục `.archify/`.
+Repo đang đăng ký lúc 04/12: `agent-control-center`, `shop-web`, `shop-global`, `shop-seller`, `family-expense`. Chưa repo nào có thư mục `.archify/`.
 
 Archify đã vendor: `registry/tools/vendor/archify` 3.3.4.
 - Diagram kiến trúc: `archify render architecture <input.json> <output.html>`.
@@ -257,7 +257,7 @@ Hai loại "liên kết" khác nhau:
 1. **Liên kết để mở**: từ overview sang đồ thị repo. Làm ở bản này.
 2. **Cạnh phụ thuộc giữa repo**: mũi tên "repo A gọi repo B". Chỉ vẽ khi có bằng chứng, ví dụ dependency trong `package.json` trỏ tới package của repo khác đã đăng ký, hoặc hợp đồng API đã ghi. Không suy ra cạnh chỉ vì hai repo cùng công ty.
 
-Lúc kiểm tra `package.json`: eShop D2C có `@example-corp/example-repo`, Seller Center có `@example-corp/example-repo`. Hai package đó không phải workspace đã đăng ký trên ACC. Chưa thấy cạnh trực tiếp giữa 5 repo đã đăng ký. Vì vậy overview bản đầu chỉ liên kết để mở, chưa vẽ cạnh phụ thuộc.
+Lúc kiểm tra `package.json`: eShop D2C có một package branding nội bộ, Seller Center có một package common nội bộ. Hai package đó (scope công ty) không phải workspace đã đăng ký trên ACC. Chưa thấy cạnh trực tiếp giữa 5 repo đã đăng ký. Vì vậy overview bản đầu chỉ liên kết để mở, chưa vẽ cạnh phụ thuộc.
 
 ### 9.3 Không làm trong phần này
 

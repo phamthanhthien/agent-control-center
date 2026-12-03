@@ -52,11 +52,11 @@ describe('findRepos', () => {
   });
 
   it('filters by a case-insensitive part of the id', () => {
-    register('example-repo', repoDir('one'));
-    register('example-repo', repoDir('two'));
+    register('shop-web', repoDir('one'));
+    register('shop-seller', repoDir('two'));
     register('family-expense', repoDir('three'));
-    expect(findRepos('SELLER').repos.map((repo) => repo.id)).toEqual(['example-repo']);
-    expect(findRepos('vnm').repos).toHaveLength(2);
+    expect(findRepos('SELLER').repos.map((repo) => repo.id)).toEqual(['shop-seller']);
+    expect(findRepos('shop').repos).toHaveLength(2);
     expect(findRepos('nothing').repos).toEqual([]);
   });
 

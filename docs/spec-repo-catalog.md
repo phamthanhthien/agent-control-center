@@ -25,10 +25,10 @@ Workspace đã đăng ký:
 | id | path |
 | --- | --- |
 | agent-control-center | /Users/me/Personal/agent-control-center |
-| example-repo | /Users/me/Development/example-corp/example-repo |
-| example-repo | /Users/me/Development/example-corp/example-repo |
-| example-repo | /Users/me/Development/example-corp/example-repo |
-| family-expense | /Users/me/Development/example-corp/example/family-expense |
+| shop-web | /Users/dev/work/shop-web |
+| shop-global | /Users/dev/work/shop-global |
+| shop-seller | /Users/dev/work/shop-seller |
+| family-expense | /Users/dev/work/family-expense |
 
 Cả 5 repo có thư mục `.codegraph` thật ở gốc repo, không phải symlink, và bên trong có `codegraph.db`. Không repo nào có `<repo>/.acc/codegraph`.
 
@@ -75,13 +75,13 @@ Output JSON:
 {
   "repos": [
     {
-      "id": "example-repo",
-      "path": "/Users/me/Development/example-corp/example-repo",
+      "id": "shop-web",
+      "path": "/Users/dev/work/shop-web",
       "disabled": false,
       "codegraph": {
         "status": "present",
-        "indexPath": "/Users/me/Development/example-corp/example-repo/.codegraph/codegraph.db",
-        "projectPath": "/Users/me/Development/example-corp/example-repo"
+        "indexPath": "/Users/dev/work/shop-web/.codegraph/codegraph.db",
+        "projectPath": "/Users/dev/work/shop-web"
       }
     }
   ]
