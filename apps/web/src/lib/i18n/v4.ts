@@ -407,7 +407,8 @@ export const V = {
   acp_sessions: { en: 'Sessions', vi: 'Phiên' },
   acp_sessions_aria: { en: 'Agent sessions', vi: 'Các phiên agent' },
   acp_none: { en: 'No agent sessions yet.', vi: 'Chưa có phiên agent nào.' },
-  acp_pick: { en: 'Start a session on the left, or open one from the list.', vi: 'Bắt đầu một phiên ở bên trái, hoặc mở một phiên trong danh sách.' },
+  acp_pick_hint: { en: 'Pick a workspace and an agent. The first prompt is optional.', vi: 'Chọn workspace và agent. Prompt đầu tiên không bắt buộc.' },
+  acp_back_aria: { en: 'Chat with an agent', vi: 'Chat với agent' },
   acp_missing: { en: 'That session does not exist or is not an agent session.', vi: 'Phiên này không tồn tại hoặc không phải phiên agent.' },
   acp_other_process: {
     en: 'Runs in `acc run` in another process: you can approve here, but not chat or stop it.',

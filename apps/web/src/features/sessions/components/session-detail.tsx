@@ -125,191 +125,195 @@ export function SessionDetailView({
   }, [allTurns, q]);
   const banner = data.content.state === 'off' ? 'c.ban.off' : data.content.expired ? 'c.ban.expired' : data.content.records === 0 ? 'c.ban.none' : null;
   return (
-    <div data-page="session" className="mx-auto max-w-[1440px] space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          {embedded ? null : <BackLink />}
-          <Heading className="flex flex-wrap items-center gap-2 text-xl font-semibold">
-            <span className="inline-flex items-center gap-1.5">
-              <Icon n={toolIcon} className="text-muted-foreground" />
-              {toolLabel} {surface ? <span className="text-sm font-normal text-muted-foreground">{surface}</span> : null}
-            </span>
-            <span className="mono text-base font-medium text-muted-foreground">{data.id}</span>
-            <span>
-              <StatusChip status={status} prefix="d" />
-            </span>
-            <LiveBadge state={live} />
-            {data.inferred ? (
-              <span>
-                <Tip k="inferred_session" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
-                  {s('d.inf')}
-                </Tip>
-              </span>
-            ) : null}
-            {data.imported ? (
-              <Badge variant="secondary" title={s('d.importedHint')}>
-                {s('d.imported')}
-              </Badge>
-            ) : null}
-          </Heading>
-          {data.title ? (
-            <p className="mt-0.5 text-sm font-medium">
-              <R>{data.title}</R>
-            </p>
-          ) : null}
-          <HintLine t={S['hint.d.sub']!} className="text-[13px] text-muted-foreground" />
-        </div>
-        <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sessions show {data.id}</span>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-3">
-        <section className="card xl:col-span-2" aria-labelledby="h-hdr">
-          <div className="border-b px-4 py-3">
-            <h2 id="h-hdr" className="text-[15px] font-semibold">
-              <L t={S['d.hdr']!} />
-            </h2>
-          </div>
-          <dl className="grid gap-x-6 gap-y-3 p-4 text-[13px] sm:grid-cols-2 lg:grid-cols-3">
-            <Dd k="d.h.tool">
-              <span className="inline-flex items-center gap-1.5">
-                <Icon n={toolIcon} className="text-muted-foreground" />
-                {toolLabel}
-                {surface ? ` · ${surface}` : ''}
-              </span>
-            </Dd>
-            <Dd k="d.h.repo">
-              <Link className="mono hover:underline" href={`/workspaces/${encodeURIComponent(data.repo)}`}>
-                <R kind="repo">{data.repo}</R>
-              </Link>
-            </Dd>
-            <Dd k="d.h.branch">
-              {data.branch ? (
-                <span className="mono inline-flex items-center gap-1.5">
-                  <Icon n="gitbranch" className="text-muted-foreground" />
-                  {data.branch}
+    <div data-page="session" className={embedded ? 'space-y-4' : 'mx-auto max-w-[1440px] space-y-4'}>
+      {embedded ? null : (
+        <>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              {embedded ? null : <BackLink />}
+              <Heading className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon n={toolIcon} className="text-muted-foreground" />
+                  {toolLabel} {surface ? <span className="text-sm font-normal text-muted-foreground">{surface}</span> : null}
                 </span>
-              ) : (
-                none
-              )}
-            </Dd>
-            <Dd k="d.h.feature">
-              {data.feature ? (
-                <>
-                  <Link className="mono hover:underline" href={`/workspaces/${encodeURIComponent(data.repo)}?tab=speckit`}>
-                    {data.feature}
-                  </Link>
-                  <Icon n="ext" className="ml-1 inline text-muted-foreground" />
-                </>
-              ) : (
-                none
-              )}
-            </Dd>
-            <Dd k="d.h.start">
-              <LocalDay iso={data.startedAt} nowMs={data.nowMs} />
-            </Dd>
-            <Dd k="d.h.end">{endedAt ? <LocalDay iso={endedAt} nowMs={data.nowMs} /> : <span className="text-running">{s('d.still')}</span>}</Dd>
-            <Dd k="d.h.dur">
-              <span className="mono">
-                {fmtDur(durationMs)}
-                {running ? '…' : ''}
-              </span>
-            </Dd>
-            <Dd k="d.h.reason">{reason ?? <span className="text-muted-foreground">—</span>}</Dd>
-            <Dd k="d.h.model">{data.model ? <span className="mono">{data.model}</span> : <span className="text-muted-foreground">—</span>}</Dd>
-            <Dd k="d.h.mode">{data.mode ? <span className="mono">{data.mode}</span> : <span className="text-muted-foreground">—</span>}</Dd>
-            <Dd k="d.h.rules">
-              {data.rulesVersion ? (
-                <Tip k="rulesver" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono')}>
-                  rules@{data.rulesVersion.replace(/^rules@/, '')}
-                </Tip>
-              ) : (
-                <span className="text-muted-foreground">—</span>
-              )}
-            </Dd>
-            <Dd k="d.h.machine">
-              <span className="mono">
-                <R kind="machine">{data.machine}</R>
-              </span>
-            </Dd>
-          </dl>
-        </section>
-
-        <section className="card" aria-labelledby="h-comp">
-          <div className="border-b px-4 py-3">
-            <h2 id="h-comp" className="text-[15px] font-semibold">
-              <L t={S['d.comp']!} />
-            </h2>
-            <HintLine t={S['hint.d.comp']!} />
+                <span className="mono text-base font-medium text-muted-foreground">{data.id}</span>
+                <span>
+                  <StatusChip status={status} prefix="d" />
+                </span>
+                <LiveBadge state={live} />
+                {data.inferred ? (
+                  <span>
+                    <Tip k="inferred_session" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
+                      {s('d.inf')}
+                    </Tip>
+                  </span>
+                ) : null}
+                {data.imported ? (
+                  <Badge variant="secondary" title={s('d.importedHint')}>
+                    {s('d.imported')}
+                  </Badge>
+                ) : null}
+              </Heading>
+              {data.title ? (
+                <p className="mt-0.5 text-sm font-medium">
+                  <R>{data.title}</R>
+                </p>
+              ) : null}
+              <HintLine t={S['hint.d.sub']!} className="text-[13px] text-muted-foreground" />
+            </div>
+            <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sessions show {data.id}</span>
           </div>
-          <div className="space-y-4 p-4 text-[13px]">
-            <div>
-              <p className="lbl mb-1.5">
-                <L t={S['d.c.src']!} />
-                <Tip k="rules_source" />
-              </p>
-              <RulesChip source={data.rules} prefix="d" />
-              <div className="mt-2">
-                {data.ruleIds.length ? (
-                  <div className="flex flex-wrap gap-1">
-                    {data.ruleIds.map((r) => (
-                      <Link
-                        key={r}
-                        href={`/library/rules/${encodeURIComponent(r)}`}
-                        className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono hover:bg-accent')}
-                      >
-                        {r}
-                      </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <L
-                    t={S[data.rules === 'mcp_est' || data.rules === 'files' ? 'd.c.rules.est' : 'd.c.rules.nomatch']!}
-                    as="p"
-                    className="text-xs text-muted-foreground"
-                  />
-                )}
+
+          <div className="grid gap-4 xl:grid-cols-3">
+            <section className="card xl:col-span-2" aria-labelledby="h-hdr">
+              <div className="border-b px-4 py-3">
+                <h2 id="h-hdr" className="text-[15px] font-semibold">
+                  <L t={S['d.hdr']!} />
+                </h2>
               </div>
-            </div>
-            <div>
-              <p className="lbl mb-1.5 flex items-center">
-                <L t={S['d.c.locked']!} />
-                <Tip k="locked_edit" />
-              </p>
-              <FileList items={data.lockedFiles} icon="lock" empty={s('d.c.clean')} />
-            </div>
-            <div>
-              <p className="lbl mb-1.5 flex items-center">
-                <L t={S['d.c.managed']!} />
-                <Tip k="managed_edit" />
-              </p>
-              <FileList items={data.managedFiles} icon="file" empty={s('d.c.clean')} />
-            </div>
-            {data.lockedFiles.length || data.managedFiles.length ? (
-              <Button variant="secondary" className="w-full justify-center" render={<Link href="/workspaces#drift" />} nativeButton={false}>
-                <Icon n="gitcompare" />
-                {s('d.c.drift')}
-              </Button>
-            ) : null}
+              <dl className="grid gap-x-6 gap-y-3 p-4 text-[13px] sm:grid-cols-2 lg:grid-cols-3">
+                <Dd k="d.h.tool">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon n={toolIcon} className="text-muted-foreground" />
+                    {toolLabel}
+                    {surface ? ` · ${surface}` : ''}
+                  </span>
+                </Dd>
+                <Dd k="d.h.repo">
+                  <Link className="mono hover:underline" href={`/workspaces/${encodeURIComponent(data.repo)}`}>
+                    <R kind="repo">{data.repo}</R>
+                  </Link>
+                </Dd>
+                <Dd k="d.h.branch">
+                  {data.branch ? (
+                    <span className="mono inline-flex items-center gap-1.5">
+                      <Icon n="gitbranch" className="text-muted-foreground" />
+                      {data.branch}
+                    </span>
+                  ) : (
+                    none
+                  )}
+                </Dd>
+                <Dd k="d.h.feature">
+                  {data.feature ? (
+                    <>
+                      <Link className="mono hover:underline" href={`/workspaces/${encodeURIComponent(data.repo)}?tab=speckit`}>
+                        {data.feature}
+                      </Link>
+                      <Icon n="ext" className="ml-1 inline text-muted-foreground" />
+                    </>
+                  ) : (
+                    none
+                  )}
+                </Dd>
+                <Dd k="d.h.start">
+                  <LocalDay iso={data.startedAt} nowMs={data.nowMs} />
+                </Dd>
+                <Dd k="d.h.end">{endedAt ? <LocalDay iso={endedAt} nowMs={data.nowMs} /> : <span className="text-running">{s('d.still')}</span>}</Dd>
+                <Dd k="d.h.dur">
+                  <span className="mono">
+                    {fmtDur(durationMs)}
+                    {running ? '…' : ''}
+                  </span>
+                </Dd>
+                <Dd k="d.h.reason">{reason ?? <span className="text-muted-foreground">—</span>}</Dd>
+                <Dd k="d.h.model">{data.model ? <span className="mono">{data.model}</span> : <span className="text-muted-foreground">—</span>}</Dd>
+                <Dd k="d.h.mode">{data.mode ? <span className="mono">{data.mode}</span> : <span className="text-muted-foreground">—</span>}</Dd>
+                <Dd k="d.h.rules">
+                  {data.rulesVersion ? (
+                    <Tip k="rulesver" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono')}>
+                      rules@{data.rulesVersion.replace(/^rules@/, '')}
+                    </Tip>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </Dd>
+                <Dd k="d.h.machine">
+                  <span className="mono">
+                    <R kind="machine">{data.machine}</R>
+                  </span>
+                </Dd>
+              </dl>
+            </section>
+
+            <section className="card" aria-labelledby="h-comp">
+              <div className="border-b px-4 py-3">
+                <h2 id="h-comp" className="text-[15px] font-semibold">
+                  <L t={S['d.comp']!} />
+                </h2>
+                <HintLine t={S['hint.d.comp']!} />
+              </div>
+              <div className="space-y-4 p-4 text-[13px]">
+                <div>
+                  <p className="lbl mb-1.5">
+                    <L t={S['d.c.src']!} />
+                    <Tip k="rules_source" />
+                  </p>
+                  <RulesChip source={data.rules} prefix="d" />
+                  <div className="mt-2">
+                    {data.ruleIds.length ? (
+                      <div className="flex flex-wrap gap-1">
+                        {data.ruleIds.map((r) => (
+                          <Link
+                            key={r}
+                            href={`/library/rules/${encodeURIComponent(r)}`}
+                            className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono hover:bg-accent')}
+                          >
+                            {r}
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <L
+                        t={S[data.rules === 'mcp_est' || data.rules === 'files' ? 'd.c.rules.est' : 'd.c.rules.nomatch']!}
+                        as="p"
+                        className="text-xs text-muted-foreground"
+                      />
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <p className="lbl mb-1.5 flex items-center">
+                    <L t={S['d.c.locked']!} />
+                    <Tip k="locked_edit" />
+                  </p>
+                  <FileList items={data.lockedFiles} icon="lock" empty={s('d.c.clean')} />
+                </div>
+                <div>
+                  <p className="lbl mb-1.5 flex items-center">
+                    <L t={S['d.c.managed']!} />
+                    <Tip k="managed_edit" />
+                  </p>
+                  <FileList items={data.managedFiles} icon="file" empty={s('d.c.clean')} />
+                </div>
+                {data.lockedFiles.length || data.managedFiles.length ? (
+                  <Button variant="secondary" className="w-full justify-center" render={<Link href="/workspaces#drift" />} nativeButton={false}>
+                    <Icon n="gitcompare" />
+                    {s('d.c.drift')}
+                  </Button>
+                ) : null}
+              </div>
+            </section>
           </div>
-        </section>
-      </div>
 
-      {handoff ? <HandoffCardView card={handoff} /> : null}
+          {handoff ? <HandoffCardView card={handoff} /> : null}
 
-      {recalls ? <SessionMemoryLoaded recalls={recalls} /> : null}
+          {recalls ? <SessionMemoryLoaded recalls={recalls} /> : null}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7" aria-label="Counters">
-        <Counter k="d.k.turns" v={c.turns} />
-        <Counter k="d.k.calls" v={c.calls} />
-        <Counter k="d.k.fail" v={c.fail} tone={c.fail ? 'text-error' : ''} />
-        <Counter k="d.k.files" v={c.files} />
-        <Counter k="d.k.mcp" v={c.mcp} />
-        <Counter k="d.k.sub" v={c.sub} />
-        <Counter k="d.k.ctx" v={c.ctx === null ? '—' : `${c.ctx}%`} />
-      </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7" aria-label="Counters">
+            <Counter k="d.k.turns" v={c.turns} />
+            <Counter k="d.k.calls" v={c.calls} />
+            <Counter k="d.k.fail" v={c.fail} tone={c.fail ? 'text-error' : ''} />
+            <Counter k="d.k.files" v={c.files} />
+            <Counter k="d.k.mcp" v={c.mcp} />
+            <Counter k="d.k.sub" v={c.sub} />
+            <Counter k="d.k.ctx" v={c.ctx === null ? '—' : `${c.ctx}%`} />
+          </div>
+        </>
+      )}
 
-      <section className="card" aria-labelledby="h-tl">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+      <section className={embedded ? undefined : 'card'} aria-labelledby="h-tl">
+        <div className={cn('flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3', embedded && 'sr-only')}>
           <div>
             <h2 id="h-tl" className="text-[15px] font-semibold">
               <L t={S['d.tl']!} />
@@ -331,7 +335,7 @@ export function SessionDetailView({
             </StatusBadge>
           </div>
         </div>
-        <div className="space-y-3 p-4 text-[13px]">
+        <div className={cn('space-y-3 text-[13px]', embedded ? 'py-1' : 'p-4')}>
           {banner ? (
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" role="note">
               <Icon n="lock" />
@@ -377,85 +381,89 @@ export function SessionDetailView({
         </div>
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <section className="card overflow-hidden xl:col-span-2" aria-labelledby="h-files">
-          <div className="border-b px-4 py-3">
-            <h2 id="h-files" className="text-[15px] font-semibold">
-              <L t={S['d.files']!} />
-            </h2>
-            <HintLine t={S['hint.d.files']!} />
+      {embedded ? null : (
+        <>
+          <div className="grid gap-4 xl:grid-cols-3">
+            <section className="card overflow-hidden xl:col-span-2" aria-labelledby="h-files">
+              <div className="border-b px-4 py-3">
+                <h2 id="h-files" className="text-[15px] font-semibold">
+                  <L t={S['d.files']!} />
+                </h2>
+                <HintLine t={S['hint.d.files']!} />
+              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>
+                      <L t={S['d.f.path']!} />
+                    </TableHead>
+                    <TableHead className="text-right">
+                      <L t={S['d.f.edits']!} />
+                    </TableHead>
+                    <TableHead className="text-right">+ / −</TableHead>
+                    <TableHead>
+                      <L t={S['d.f.flags']!} />
+                    </TableHead>
+                    <TableHead>
+                      <L t={S['d.f.last']!} />
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.files.map((f) => (
+                    <TableRow key={f.path} className="hover:bg-accent/50">
+                      <TableCell className="mono text-xs">{f.path}</TableCell>
+                      <TableCell className="mono text-right text-xs">{f.edits}</TableCell>
+                      <TableCell className="mono text-right text-xs">
+                        {f.added === null && f.removed === null ? (
+                          '—'
+                        ) : (
+                          <>
+                            <span className="text-diff-add">+{f.added ?? 0}</span> <span className="text-diff-del">−{f.removed ?? 0}</span>
+                          </>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <span className="flex gap-1">
+                          {f.locked ? (
+                            <StatusBadge kind="error" tip="locked_edit">
+                              <Icon n="lock" />
+                              {s('d.fl.locked')}
+                            </StatusBadge>
+                          ) : null}
+                          {f.managed ? (
+                            <Tip k="managed_edit" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
+                              {s('d.fl.managed')}
+                            </Tip>
+                          ) : null}
+                          {!f.managed && !f.locked ? <span className="text-muted-foreground">—</span> : null}
+                        </span>
+                      </TableCell>
+                      <TableCell className="mono text-xs text-muted-foreground">
+                        <Clock iso={f.lastAt} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {data.files.length === 0 ? <L t={S['d.f.none']!} as="div" className="px-4 py-6 text-center text-[13px] text-muted-foreground" /> : null}
+            </section>
+            <section className="card h-fit p-4 text-[13px]" aria-labelledby="h-priv">
+              <h2 id="h-priv" className="flex items-center gap-1.5 text-[15px] font-semibold">
+                <Icon n="shield" className="text-muted-foreground" />
+                <L t={S['d.priv']!} />
+              </h2>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+                {[1, 2, 3, 4].map((n) => (
+                  <L key={n} t={S[`d.priv.${n}`]!} as="li" />
+                ))}
+              </ul>
+            </section>
           </div>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>
-                  <L t={S['d.f.path']!} />
-                </TableHead>
-                <TableHead className="text-right">
-                  <L t={S['d.f.edits']!} />
-                </TableHead>
-                <TableHead className="text-right">+ / −</TableHead>
-                <TableHead>
-                  <L t={S['d.f.flags']!} />
-                </TableHead>
-                <TableHead>
-                  <L t={S['d.f.last']!} />
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.files.map((f) => (
-                <TableRow key={f.path} className="hover:bg-accent/50">
-                  <TableCell className="mono text-xs">{f.path}</TableCell>
-                  <TableCell className="mono text-right text-xs">{f.edits}</TableCell>
-                  <TableCell className="mono text-right text-xs">
-                    {f.added === null && f.removed === null ? (
-                      '—'
-                    ) : (
-                      <>
-                        <span className="text-diff-add">+{f.added ?? 0}</span> <span className="text-diff-del">−{f.removed ?? 0}</span>
-                      </>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <span className="flex gap-1">
-                      {f.locked ? (
-                        <StatusBadge kind="error" tip="locked_edit">
-                          <Icon n="lock" />
-                          {s('d.fl.locked')}
-                        </StatusBadge>
-                      ) : null}
-                      {f.managed ? (
-                        <Tip k="managed_edit" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
-                          {s('d.fl.managed')}
-                        </Tip>
-                      ) : null}
-                      {!f.managed && !f.locked ? <span className="text-muted-foreground">—</span> : null}
-                    </span>
-                  </TableCell>
-                  <TableCell className="mono text-xs text-muted-foreground">
-                    <Clock iso={f.lastAt} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          {data.files.length === 0 ? <L t={S['d.f.none']!} as="div" className="px-4 py-6 text-center text-[13px] text-muted-foreground" /> : null}
-        </section>
-        <section className="card h-fit p-4 text-[13px]" aria-labelledby="h-priv">
-          <h2 id="h-priv" className="flex items-center gap-1.5 text-[15px] font-semibold">
-            <Icon n="shield" className="text-muted-foreground" />
-            <L t={S['d.priv']!} />
-          </h2>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-            {[1, 2, 3, 4].map((n) => (
-              <L key={n} t={S[`d.priv.${n}`]!} as="li" />
-            ))}
-          </ul>
-        </section>
-      </div>
 
-      <DebugEvents events={data.events} />
+          <DebugEvents events={data.events} />
+        </>
+      )}
     </div>
   );
 }

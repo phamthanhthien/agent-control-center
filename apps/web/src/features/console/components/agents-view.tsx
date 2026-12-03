@@ -11,6 +11,7 @@ import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
 import { Segmented } from '@/components/common/segmented';
 import { StatusBadge, type StatusKind } from '@/components/common/status-badge';
+import { Clock } from '@/components/common/sessions-common';
 import { askNotificationPermissionOnce } from '@/components/layout/agent-approvals';
 import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt, startAgentSession, stopAgentSession } from '@/features/console/server/actions';
 import type { AgentsPageData, AcpSessionItem, SessionState } from '@/features/console/server/agents';
@@ -130,7 +131,7 @@ function PermissionCard({ card, onAnswer, busy }: { card: Card; onAnswer: (id: s
   );
 }
 
-function NewSession({ data }: { data: AgentsPageData }) {
+function StartPanel({ data }: { data: AgentsPageData }) {
   const v = useV();
   const router = useRouter();
   const startable = data.agents.filter((a) => !a.problem);
@@ -140,12 +141,30 @@ function NewSession({ data }: { data: AgentsPageData }) {
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const chosen = data.agents.find((a) => a.id === agent);
+  const begin = () => {
+    setError('');
+    askNotificationPermissionOnce();
+    start(async () => {
+      const result = await startAgentSession({ agent, workspaceId: workspace, ...(prompt.trim() ? { prompt: prompt.trim() } : {}) });
+      if (result.ok && result.sessionId) router.push(`/console?session=${encodeURIComponent(result.sessionId)}`);
+      else setError(result.message);
+    });
+  };
   return (
-    <section className="card p-4" aria-labelledby="h-new">
-      <h2 id="h-new" className="text-[15px] font-semibold">
-        {v('acp_new')}
-      </h2>
-      <div className="mt-3 space-y-3">
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-4" data-acp-start>
+      <section className="w-full max-w-xl space-y-4" aria-labelledby="h-new">
+        <div>
+          <h2 id="h-new" className="text-lg font-semibold">
+            {v('acp_new')}
+          </h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            {v('acp_pick_hint')} {v('acp_intro')}{' '}
+            <Link href="/sessions" className="text-primary hover:underline">
+              {v('nav_sessions')}
+            </Link>
+            .
+          </p>
+        </div>
         <div>
           <Label htmlFor="acp-ws" className="lbl mb-1.5 block">
             {v('acp_workspace')}
@@ -166,16 +185,16 @@ function NewSession({ data }: { data: AgentsPageData }) {
             value={agent}
             onValueChange={setAgent}
             aria-labelledby="acp-agent-l"
-            className="grid w-full grid-cols-2"
+            className="flex w-full flex-wrap"
             options={data.agents.map((a) => ({
               value: a.id,
-              label: a.untested ? (
-                <span className="flex flex-col items-center leading-tight">
+              label: (
+                <span className="inline-flex items-center gap-1.5">
                   {a.label}
-                  <span className="text-[10px] font-normal text-muted-foreground">{v('acp_untested')}</span>
+                  {a.untested ? (
+                    <span className="rounded bg-muted-foreground/15 px-1 text-[10px] font-normal text-muted-foreground">{v('acp_untested')}</span>
+                  ) : null}
                 </span>
-              ) : (
-                a.label
               ),
               disabled: Boolean(a.problem),
             }))}
@@ -187,30 +206,31 @@ function NewSession({ data }: { data: AgentsPageData }) {
           <Label htmlFor="acp-first" className="lbl mb-1.5 block">
             {v('acp_first_prompt')}
           </Label>
-          <Textarea id="acp-first" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} className="p-2.5 text-[13px]" />
+          <Textarea
+            id="acp-first"
+            rows={4}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !pending && workspace && agent && !chosen?.problem) {
+                e.preventDefault();
+                begin();
+              }
+            }}
+            className="p-2.5 text-[13px]"
+          />
         </div>
         {error ? (
           <p className="text-xs whitespace-pre-wrap text-destructive" role="alert">
             {error}
           </p>
         ) : null}
-        <Button
-          disabled={pending || !workspace || !agent || Boolean(chosen?.problem)}
-          onClick={() => {
-            setError('');
-            askNotificationPermissionOnce();
-            start(async () => {
-              const result = await startAgentSession({ agent, workspaceId: workspace, ...(prompt.trim() ? { prompt: prompt.trim() } : {}) });
-              if (result.ok && result.sessionId) router.push(`/console?session=${encodeURIComponent(result.sessionId)}`);
-              else setError(result.message);
-            });
-          }}
-        >
+        <Button disabled={pending || !workspace || !agent || Boolean(chosen?.problem)} onClick={begin}>
           <Icon n="play" />
           {pending ? v('acp_starting') : v('acp_start')}
         </Button>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
 
@@ -224,14 +244,25 @@ function SessionList({ sessions, selected }: { sessions: AcpSessionItem[]; selec
           <Link
             href={`/console?session=${encodeURIComponent(s.id)}`}
             aria-current={s.id === selected ? 'page' : undefined}
-            className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs hover:bg-accent aria-[current=page]:border-primary/50 aria-[current=page]:bg-accent"
+            className="block rounded-md border border-transparent px-2.5 py-2 text-xs hover:bg-accent aria-[current=page]:border-primary/40 aria-[current=page]:bg-accent"
           >
-            <span
-              className={`inline-block size-2 shrink-0 rounded-full ${s.status === 'running' ? 'pulse bg-running' : s.status === 'error' ? 'bg-error' : s.status === 'ended' ? 'border border-muted-foreground/50' : 'bg-synced'}`}
-              aria-hidden
-            />
-            <span className="min-w-0 flex-1 truncate">{s.title ?? s.id}</span>
-            <span className="shrink-0 text-muted-foreground">{s.agent}</span>
+            <span className="flex items-center gap-2">
+              <span
+                className={`inline-block size-2 shrink-0 rounded-full ${s.status === 'running' ? 'pulse bg-running' : s.status === 'error' ? 'bg-error' : s.status === 'ended' ? 'border border-muted-foreground/50' : 'bg-synced'}`}
+                aria-hidden
+              />
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.title ?? s.id}</span>
+            </span>
+            <span className="mt-0.5 flex items-center gap-1.5 pl-4 text-muted-foreground">
+              <span className="shrink-0">{s.agent}</span>
+              <span aria-hidden>·</span>
+              <span className="mono min-w-0 flex-1 truncate">
+                <R kind="repo">{s.workspace}</R>
+              </span>
+              <span className="shrink-0">
+                <Clock iso={s.lastEventAt} />
+              </span>
+            </span>
           </Link>
         </li>
       ))}
@@ -279,102 +310,149 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
   };
 
   const waiting = state?.permissions.filter((card) => card.status === 'pending') ?? [];
+  const item = data.sessions.find((s) => s.id === selected) ?? null;
+
+  // Keep the timeline pinned to the newest row while the reader is at the bottom; scrolling up stops it.
+  const scroller = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  useEffect(() => {
+    pinned.current = true;
+    const box = scroller.current;
+    const content = inner.current;
+    if (!box || !content) return;
+    const toEnd = () => {
+      if (pinned.current) box.scrollTop = box.scrollHeight;
+    };
+    toEnd();
+    const watcher = new ResizeObserver(toEnd);
+    watcher.observe(content);
+    return () => watcher.disconnect();
+  }, [selected, state ? 1 : 0]);
 
   return (
-    <div data-page="agents" className="mx-auto max-w-[1440px] space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold">{v('acp_title')}</h1>
-        <p className="text-[13px] text-muted-foreground">
-          {v('acp_intro')}{' '}
-          <Link href="/sessions" className="text-primary hover:underline">
-            {v('nav_sessions')}
-          </Link>
-          .
-        </p>
-      </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[320px_1fr]">
-        <div className="space-y-4 lg:sticky lg:top-0">
-          <NewSession data={data} />
-          <section aria-labelledby="h-list" className="space-y-2">
-            <h2 id="h-list" className="lbl">
-              {v('acp_sessions')}
-            </h2>
-            <SessionList sessions={data.sessions} selected={selected} />
-          </section>
+    <div data-page="agents" className="mx-auto flex max-w-[1440px] flex-col gap-4 lg:h-[calc(100vh-3.25rem-3rem)] lg:min-h-[480px] lg:flex-row">
+      <aside className="flex min-h-0 shrink-0 flex-col gap-3 lg:w-[260px]" aria-label={v('acp_title')}>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-semibold">{v('acp_title')}</h1>
         </div>
-        <div className="min-w-0 space-y-3">
-          {!selected ? (
-            <div className="card p-6 text-[13px] text-muted-foreground">{v('acp_pick')}</div>
-          ) : !state ? (
-            <div className="card p-6 text-[13px] text-muted-foreground">{v('acp_missing')}</div>
-          ) : (
-            <>
-              <div className="card flex flex-wrap items-center gap-3 px-4 py-3" data-acp-state={state.hostState ?? state.status}>
-                <StatusBadge kind={statusKind(state.hostState ?? state.status)}>{v(statusKey(state))}</StatusBadge>
-                {!state.hosted && live ? <span className="text-xs text-muted-foreground">{v('acp_other_process')}</span> : null}
-                <div className="ml-auto flex items-center gap-2">
-                  {state.hosted && working ? (
-                    <Button size="compact" variant="secondary" disabled={pending} onClick={() => run(() => cancelAgentTurn(selected))}>
-                      {v('acp_cancel_turn')}
-                    </Button>
+        <Button
+          variant={selected ? 'secondary' : 'default'}
+          className="w-full justify-center"
+          render={<Link href="/console" aria-current={selected ? undefined : 'page'} />}
+          nativeButton={false}
+        >
+          <Icon n="plus" />
+          {v('acp_new')}
+        </Button>
+        <section aria-labelledby="h-list" className="flex min-h-0 flex-1 flex-col gap-1.5">
+          <h2 id="h-list" className="lbl">
+            {v('acp_sessions')}
+          </h2>
+          <div className="max-h-64 min-h-0 flex-1 overflow-y-auto lg:max-h-none">
+            <SessionList sessions={data.sessions} selected={selected} />
+          </div>
+        </section>
+      </aside>
+      <section className="card flex min-h-[70vh] min-w-0 flex-1 flex-col overflow-hidden lg:min-h-0" aria-label={v('acp_back_aria')}>
+        {!selected ? (
+          <StartPanel data={data} />
+        ) : !state ? (
+          <p className="p-6 text-[13px] text-muted-foreground">{v('acp_missing')}</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5" data-acp-state={state.hostState ?? state.status}>
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-semibold">
+                  {item?.agent ?? ''}
+                  {item ? <span className="font-normal text-muted-foreground"> · </span> : null}
+                  {item ? (
+                    <span className="mono font-normal">
+                      <R kind="repo">{item.workspace}</R>
+                    </span>
                   ) : null}
-                  {state.resumable ? (
-                    <Button size="compact" disabled={pending} title={v('acp_resume_hint')} onClick={() => run(() => resumeAgentSession(selected))}>
-                      <Icon n="play" />
-                      {v('acp_resume')}
-                    </Button>
-                  ) : null}
-                  {state.hosted && live ? (
-                    <Button size="compact" variant="destructive" disabled={pending} onClick={() => run(() => stopAgentSession(selected))}>
-                      <Icon n="stop" />
-                      {v('acp_stop')}
-                    </Button>
-                  ) : null}
-                </div>
+                </p>
+                {item?.title ? (
+                  <p className="truncate text-xs text-muted-foreground">
+                    <R>{item.title}</R>
+                  </p>
+                ) : null}
               </div>
-              {state.permissions.length > 0 ? (
-                <ul className="space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
-                  {state.permissions.map((card) => (
-                    <PermissionCard key={card.id} card={card} busy={pending} onAnswer={(id, decision) => run(() => answerPermission(id, decision))} />
-                  ))}
-                </ul>
-              ) : null}
-              {children}
+              <StatusBadge kind={statusKind(state.hostState ?? state.status)}>{v(statusKey(state))}</StatusBadge>
+              {!state.hosted && live ? <span className="text-xs text-muted-foreground">{v('acp_other_process')}</span> : null}
+              <div className="ml-auto flex items-center gap-2">
+                {state.hosted && working ? (
+                  <Button size="compact" variant="secondary" disabled={pending} onClick={() => run(() => cancelAgentTurn(selected))}>
+                    {v('acp_cancel_turn')}
+                  </Button>
+                ) : null}
+                {state.resumable ? (
+                  <Button size="compact" disabled={pending} title={v('acp_resume_hint')} onClick={() => run(() => resumeAgentSession(selected))}>
+                    <Icon n="play" />
+                    {v('acp_resume')}
+                  </Button>
+                ) : null}
+                {state.hosted && live ? (
+                  <Button size="compact" variant="destructive" disabled={pending} onClick={() => run(() => stopAgentSession(selected))}>
+                    <Icon n="stop" />
+                    {v('acp_stop')}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            <div
+              ref={scroller}
+              className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+              onScroll={(e) => {
+                const box = e.currentTarget;
+                pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+              }}
+            >
+              <div ref={inner} className="space-y-3">
+                {state.permissions.length > 0 ? (
+                  <ul className="space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
+                    {state.permissions.map((card) => (
+                      <PermissionCard key={card.id} card={card} busy={pending} onAnswer={(id, decision) => run(() => answerPermission(id, decision))} />
+                    ))}
+                  </ul>
+                ) : null}
+                {children}
+              </div>
+            </div>
+            <div className="shrink-0 border-t bg-background px-4 py-3">
               {note ? (
-                <p className="text-xs text-destructive" role="alert">
+                <p className="mb-2 text-xs text-destructive" role="alert">
                   {note}
                 </p>
               ) : null}
-              <div className="sticky bottom-0 -mx-1 border-t bg-background/95 px-1 py-3 backdrop-blur">
-                <Label htmlFor="acp-chat" className="sr-only">
-                  {v('acp_message_aria')}
-                </Label>
-                <div className="flex items-end gap-2">
-                  <Textarea
-                    id="acp-chat"
-                    ref={composer}
-                    rows={2}
-                    value={text}
-                    disabled={!canChat}
-                    placeholder={v(canChat ? 'acp_ph_ready' : waiting.length > 0 ? 'acp_ph_waiting' : working ? 'acp_ph_working' : 'acp_ph_off')}
-                    onChange={(e) => setText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                        e.preventDefault();
-                        send();
-                      }
-                    }}
-                    className="p-2.5 text-[13px]"
-                  />
-                  <Button disabled={!canChat || pending || !text.trim()} onClick={send}>
-                    {v('acp_send')}
-                  </Button>
-                </div>
+              <Label htmlFor="acp-chat" className="sr-only">
+                {v('acp_message_aria')}
+              </Label>
+              <div className="flex items-end gap-2">
+                <Textarea
+                  id="acp-chat"
+                  ref={composer}
+                  rows={2}
+                  value={text}
+                  disabled={!canChat}
+                  placeholder={v(canChat ? 'acp_ph_ready' : waiting.length > 0 ? 'acp_ph_waiting' : working ? 'acp_ph_working' : 'acp_ph_off')}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                  className="p-2.5 text-[13px]"
+                />
+                <Button disabled={!canChat || pending || !text.trim()} onClick={send}>
+                  {v('acp_send')}
+                </Button>
               </div>
-            </>
-          )}
-        </div>
-      </div>
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 }
