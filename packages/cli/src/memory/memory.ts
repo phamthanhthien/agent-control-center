@@ -98,6 +98,8 @@ export const MEMORY_USAGE = `Usage:
   acc memory extract --backfill [--days 30] [--no-llm] [--llm-cap cursor=5]      sessions of the last days, newest first
   acc memory runs [--limit n] [--json]  |  acc memory maintain                  extraction log; fading, stale, purge
   acc memory review [--repo <id>] [--dry-run] [--again] [--tool kiro|cursor] [--json]   LLM tags pending memories (keep, merge, rewrite, reject); changes no status
+  acc memory review --auto                                     one automatic pass now (what the tick starts): only for repos with auto-review on
+  acc memory auto-review off|tag|apply|inherit [--repo <id> | --all] [--limit n]   background review of pending memories; tag = tags only, apply = also approve, archive, rewrite, merge
   acc memory review apply <id>                                apply the rewrite or merge the LLM proposed
   acc memory embed [--limit n]  |  acc memory vectors on|off|status          vectors for hybrid search (model downloads on first run)
 Import shows a preview and writes nothing until you add --yes.`;
@@ -502,6 +504,33 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
     return `memory extraction by ${value === 'off' ? 'LLM is off' : value === 'auto' ? 'the tool of each session' : value} for ${target === '*' ? 'every repo' : target}`;
   }
 
+  if (sub === 'auto-review') {
+    const value = parsed.positional[1];
+    const target = parsed.flags.all === true ? '*' : await repoOf(parsed, cwd, true);
+    if (!target) throw new Error('Pass --repo <id>, --all, or run this inside a registered repo.');
+    const limit = one(parsed, 'limit');
+    if (limit !== undefined && (!/^\d+$/.test(limit) || Number(limit) > 1000)) throw new Error('--limit must be a whole number from 0 to 1000.');
+    if (value === 'inherit' || value === 'auto') {
+      run((db) => setMemorySetting(db, target, 'auto_review', null));
+    } else if (value === 'off' || value === 'tag' || value === 'apply') {
+      run((db) => setMemorySetting(db, target, 'auto_review', value));
+    } else if (limit === undefined) {
+      return MEMORY_USAGE;
+    }
+    if (limit !== undefined) run((db) => setMemorySetting(db, target, 'review_daily_limit', Number(limit)));
+    const where = target === '*' ? 'every repo' : target;
+    return [
+      value && value !== 'inherit' && value !== 'auto'
+        ? `automatic review ${value} for ${where}`
+        : value
+          ? `automatic review follows the global setting for ${where}`
+          : '',
+      limit !== undefined ? `review limit ${limit} calls per tool per day for ${where}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
   if (sub === 'graph') {
     const action = parsed.positional[1] ?? 'show';
     const repo = one(parsed, 'repo') ?? one(parsed, 'workspace');
@@ -548,7 +577,7 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
       const counts = memoryCounts(db);
       const rows = listMemorySettings(db).map(
         (row) =>
-          `${row.workspaceId}: memory ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}, confirmed-only ${row.confirmedOnly ? 'on' : 'off'}, llm ${row.llmProvider ?? 'auto'}`
+          `${row.workspaceId}: memory ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}, confirmed-only ${row.confirmedOnly ? 'on' : 'off'}, llm ${row.llmProvider ?? 'auto'}, auto-review ${row.autoReview} (${row.reviewDailyLimit}/day)`
       );
       return [
         `${counts.active} active, ${counts.pending} pending, ${counts.archived} archived, ${counts.forgotten} forgotten, ${counts.review} to review, ${listOpenConflicts(db).length} pairs to compare`,

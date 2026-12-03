@@ -13,9 +13,17 @@ export interface MemorySettings {
   dailyLlmLimit: number;
   /** Session-start block and `memory_search` use confirmed (`active`) memories only. On unless switched off. */
   confirmedOnly: boolean;
+  /** Background review of the pending queue: `off`, `tag` (store tags only) or `apply` (also act on them). */
+  autoReview: AutoReviewMode;
+  /** Review calls per tool per day the background pass may make. Counts `review` runs only. */
+  reviewDailyLimit: number;
 }
 
+export type AutoReviewMode = 'off' | 'tag' | 'apply';
+export const AUTO_REVIEW_MODES: readonly AutoReviewMode[] = ['off', 'tag', 'apply'];
+
 export const DEFAULT_DAILY_LLM_LIMIT = 20;
+export const DEFAULT_REVIEW_DAILY_LIMIT = 20;
 
 interface Row {
   workspace_id: string;
@@ -24,12 +32,16 @@ interface Row {
   llm_provider: string | null;
   daily_llm_limit: number | null;
   confirmed_only: string | null;
+  auto_review: string | null;
+  review_daily_limit: number | null;
 }
 
 function rows(db: AccDatabase): Map<string, Row> {
   return new Map(
     (
-      db.$sqlite.prepare('SELECT workspace_id, enabled, inject, llm_provider, daily_llm_limit, confirmed_only FROM memory_settings').all() as unknown as Row[]
+      db.$sqlite
+        .prepare('SELECT workspace_id, enabled, inject, llm_provider, daily_llm_limit, confirmed_only, auto_review, review_daily_limit FROM memory_settings')
+        .all() as unknown as Row[]
     ).map((row) => [row.workspace_id, row])
   );
 }
@@ -47,6 +59,8 @@ function resolve(all: Map<string, Row>, workspaceId: string): MemorySettings {
     llmProvider: provider,
     dailyLlmLimit: own?.daily_llm_limit ?? global?.daily_llm_limit ?? DEFAULT_DAILY_LLM_LIMIT,
     confirmedOnly: (own?.confirmed_only ?? global?.confirmed_only ?? 'on') === 'on',
+    autoReview: (own?.auto_review ?? global?.auto_review ?? 'off') as AutoReviewMode,
+    reviewDailyLimit: own?.review_daily_limit ?? global?.review_daily_limit ?? DEFAULT_REVIEW_DAILY_LIMIT,
   };
 }
 
@@ -70,7 +84,7 @@ export function listMemorySettings(db: AccDatabase): ({ workspaceId: string } & 
   return ids.map((workspaceId) => ({ workspaceId, ...resolve(all, workspaceId) }));
 }
 
-export type MemorySettingKey = 'enabled' | 'inject' | 'llm_provider' | 'daily_llm_limit' | 'vectors' | 'confirmed_only';
+export type MemorySettingKey = 'enabled' | 'inject' | 'llm_provider' | 'daily_llm_limit' | 'vectors' | 'confirmed_only' | 'auto_review' | 'review_daily_limit';
 
 /** `workspaceId` `'*'` sets the global switch. A `null` value removes the override. */
 export function setMemorySetting(db: AccDatabase, workspaceId: string, key: MemorySettingKey, value: string | number | null, now: number = Date.now()): void {

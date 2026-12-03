@@ -89,6 +89,8 @@ export function getReviews(db: AccDatabase, ids: string[]): Map<string, LlmRevie
 export interface ReviewScope {
   /** Only memories of this repo. */
   workspace?: string;
+  /** Only memories that belong to no repo (global ones). Ignored when `workspace` is set. */
+  globalOnly?: boolean;
   /** Review memories that already have a current review too. */
   again?: boolean;
   /** With `again`: only reviews made before this ISO time count as old, so one run never reviews a memory twice. */
@@ -109,6 +111,8 @@ export function reviewCandidates(db: AccDatabase, scope: ReviewScope = {}): Cand
   if (scope.workspace) {
     where.push('m.origin_workspace = ?');
     params.push(scope.workspace);
+  } else if (scope.globalOnly) {
+    where.push('m.origin_workspace IS NULL');
   }
   if (scope.again) {
     // Not reviewed since the run started (or never, or reviewed for an older text).

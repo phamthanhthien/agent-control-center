@@ -157,6 +157,8 @@ CREATE TABLE IF NOT EXISTS memory_settings (
   daily_llm_limit integer,
   vectors text CHECK (vectors IS NULL OR vectors IN ('on', 'off')),
   confirmed_only text CHECK (confirmed_only IS NULL OR confirmed_only IN ('on', 'off')),
+  auto_review text CHECK (auto_review IS NULL OR auto_review IN ('off', 'tag', 'apply')),
+  review_daily_limit integer,
   updated_at text NOT NULL
 );
 CREATE TABLE IF NOT EXISTS memory_embeddings (

@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   backfill,
   extractRunning,
   extractSession,
+  hasAutoReviewWork,
+  reviewRunning,
   listOpenConflicts,
   llmUsage,
   makeContext,
@@ -60,6 +62,42 @@ export function kickMemoryExtraction(db: AccDatabase, now: number = Date.now()):
   }
 }
 
+/** A started pass is not repeated sooner than this, so a tool that is not logged in is not tried at every tick. */
+const REVIEW_RETRY_MS = 10 * 60_000;
+const REVIEW_STAMP = 'memory-review.last';
+
+/**
+ * Start `acc memory review --auto` in the background when a repo asks for automatic review, work is waiting, the review limit
+ * of its tool has room and no pass is running. At most one process; hooks never wait for it. Never throws.
+ */
+export function kickMemoryReview(db: AccDatabase, now: number = Date.now()): boolean {
+  try {
+    if (process.env.VITEST || process.env.ACC_NO_MEMORY_EXTRACT) return false;
+    const home = accHome();
+    if (reviewRunning(home, now)) return false;
+    const stamp = path.join(home, REVIEW_STAMP);
+    try {
+      if (now - statSync(stamp).mtimeMs < REVIEW_RETRY_MS) return false;
+    } catch {
+      // No stamp yet.
+    }
+    if (!hasAutoReviewWork(db, now)) return false;
+    writeFileSync(stamp, `${new Date(now).toISOString()}\n`);
+    utimesSync(stamp, new Date(now), new Date(now));
+    const child = spawn(process.execPath, [entry(), 'memory', 'review', '--auto'], {
+      detached: true,
+      stdio: 'ignore',
+      env: { ...process.env, ACC_HOME: home },
+      windowsHide: true,
+    });
+    child.on('error', () => undefined);
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The daily pass (fading, 14-day pending archive, stale paths, purge) when it is due. Called from `tick`. Never throws. */
 export function memoryHousekeeping(): void {
   try {
@@ -69,6 +107,7 @@ export function memoryHousekeeping(): void {
       maintainIfDue(db, accHome());
       refreshMemoryInject(db, accHome());
       kickMemoryEmbedding(db);
+      kickMemoryReview(db);
     } finally {
       db.$sqlite.close();
     }
