@@ -27,7 +27,24 @@ function lockHeld(file: string, now: number): boolean {
 
 /** Run `fn` when no other extraction is running; otherwise return `null` without waiting. */
 export function withExtractLock<T>(accHome: string, fn: () => T, now: number = Date.now()): T | null {
-  const file = path.join(accHome, EXTRACT_LOCK);
+  return withFileLock(accHome, EXTRACT_LOCK, fn, now);
+}
+
+/** Name of the lock file of the automatic review pass (`acc memory review --auto`). */
+export const REVIEW_LOCK = 'memory-review.run';
+
+/** Run `fn` when no other automatic review pass is running; otherwise return `null` without waiting. */
+export function withReviewLock<T>(accHome: string, fn: () => T, now: number = Date.now()): T | null {
+  return withFileLock(accHome, REVIEW_LOCK, fn, now);
+}
+
+/** True while an automatic review pass holds its lock. */
+export function reviewRunning(accHome: string, now: number = Date.now()): boolean {
+  return lockHeld(path.join(accHome, REVIEW_LOCK), now);
+}
+
+function withFileLock<T>(accHome: string, name: string, fn: () => T, now: number): T | null {
+  const file = path.join(accHome, name);
   mkdirSync(accHome, { recursive: true });
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {

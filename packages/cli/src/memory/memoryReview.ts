@@ -8,6 +8,9 @@ import {
   listMemories,
   openDatabase,
   planReview,
+  autoReviewPass,
+  refreshMemoryInject,
+  withReviewLock,
   resolveMemoryId,
   reviewAll,
   reviewBatch,
@@ -46,6 +49,26 @@ function row(memory: MemoryRow, review: LlmReview): string {
   return `${memory.id.slice(0, 12)}  ${review.tag.padEnd(7)} ${review.confidence.toFixed(2)}  ${clip(memory.text, 80)}\n${' '.repeat(14)}${clip(review.reason, 110)}${extra}`;
 }
 
+/** `acc memory review --auto`: one pass for the repos that asked for it. Quiet when another pass is running. */
+function autoReview(db: ReturnType<typeof openDatabase>, json: boolean): string {
+  const home = accHome();
+  const outcome = withReviewLock(home, () => {
+    const result = autoReviewPass(db, { accHome: home });
+    if (result.repos.some((repo) => repo.applied)) refreshMemoryInject(db, home);
+    return result;
+  });
+  if (!outcome) return '';
+  if (json) return JSON.stringify(outcome, null, 2);
+  return outcome.repos
+    .map((repo) => {
+      const applied = repo.applied
+        ? `, applied ${repo.applied.approved} approved ${repo.applied.archived} archived ${repo.applied.merged} merged${repo.applied.failed ? ` ${repo.applied.failed} failed` : ''}`
+        : '';
+      return `${repo.workspace ?? 'global'}: ${repo.mode}, ${repo.reviewed} reviewed in ${repo.calls} call${repo.calls === 1 ? '' : 's'}${applied}; ${repo.stop}`;
+    })
+    .join('\n');
+}
+
 /** `acc memory review [--repo <id>] [--dry-run] [--again] [--tool kiro|cursor] [--json]` and `acc memory review apply <id>`. */
 export async function reviewCommand(parsed: ParsedArgs): Promise<string> {
   const json = parsed.flags.json === true;
@@ -63,6 +86,7 @@ export async function reviewCommand(parsed: ParsedArgs): Promise<string> {
         throw error;
       }
     }
+    if (parsed.flags.auto === true) return autoReview(db, parsed.flags.json === true);
     const tool = one(parsed, 'tool');
     if (tool && tool !== 'kiro' && tool !== 'cursor') throw new Error('--tool must be kiro or cursor');
     const options = {

@@ -518,6 +518,8 @@ export const memorySettings = sqliteTable('memory_settings', {
   llmProvider: text('llm_provider'),
   dailyLlmLimit: integer('daily_llm_limit'),
   confirmedOnly: text('confirmed_only'),
+  autoReview: text('auto_review'),
+  reviewDailyLimit: integer('review_daily_limit'),
   updatedAt: text('updated_at').notNull(),
 });
 

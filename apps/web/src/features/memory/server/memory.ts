@@ -22,6 +22,9 @@ import {
   listMemorySettings,
   listOpenConflicts,
   llmUsage,
+  reviewUsage,
+  type AutoReviewMode,
+  type ReviewUsage,
   listRecentRecalls,
   memoryUsage,
   usedByAgents,
@@ -425,7 +428,7 @@ export function readRepoMemory(workspace: string): RepoMemoryData {
   const fallback: RepoMemoryData = {
     workspace,
     nowMs: Date.now(),
-    settings: { enabled: true, inject: false, llmProvider: null, dailyLlmLimit: 20, confirmedOnly: true },
+    settings: { enabled: true, inject: false, llmProvider: null, dailyLlmLimit: 20, confirmedOnly: true, autoReview: 'off', reviewDailyLimit: 20 },
     profile: null,
     profileManual: null,
     rows: [],
@@ -460,13 +463,18 @@ export interface MemoryRepoSetting {
   /** The repo's own choice, or null when it follows the global one. */
   llmProvider: string | null;
   dailyLlmLimit: number;
+  /** The repo's own choice, or null when it follows the global one. */
+  autoReview: AutoReviewMode | null;
+  reviewDailyLimit: number;
 }
 
 export interface MemorySettingsData {
   nowMs: number;
-  global: { enabled: boolean; llmProvider: string | null; dailyLlmLimit: number; confirmedOnly: boolean };
+  global: { enabled: boolean; llmProvider: string | null; dailyLlmLimit: number; confirmedOnly: boolean; autoReview: AutoReviewMode; reviewDailyLimit: number };
   repos: MemoryRepoSetting[];
   usage: LlmUsage[];
+  /** Review calls per tool today, next to the review limit. */
+  reviewUsage: ReviewUsage[];
   runs: ExtractRunRow[];
   /** Pairs and stale memories waiting in the review queue. */
   waiting: number;
@@ -481,9 +489,10 @@ export interface MemorySettingsData {
 export function readMemorySettings(): MemorySettingsData {
   const fallback: MemorySettingsData = {
     nowMs: Date.now(),
-    global: { enabled: true, llmProvider: null, dailyLlmLimit: 20, confirmedOnly: true },
+    global: { enabled: true, llmProvider: null, dailyLlmLimit: 20, confirmedOnly: true, autoReview: 'off', reviewDailyLimit: 20 },
     repos: [],
     usage: [],
+    reviewUsage: [],
     runs: [],
     waiting: 0,
     inject: [],
@@ -500,17 +509,35 @@ export function readMemorySettings(): MemorySettingsData {
         }[]
       ).map((row) => [row.workspace_id, row.llm_provider])
     );
+    const ownReview = new Map(
+      (
+        db.$sqlite.prepare('SELECT workspace_id, auto_review FROM memory_settings WHERE auto_review IS NOT NULL').all() as {
+          workspace_id: string;
+          auto_review: AutoReviewMode;
+        }[]
+      ).map((row) => [row.workspace_id, row.auto_review])
+    );
     return {
       nowMs: Date.now(),
-      global: { enabled: global.enabled, llmProvider: own.get('*') ?? null, dailyLlmLimit: global.dailyLlmLimit, confirmedOnly: global.confirmedOnly },
+      global: {
+        enabled: global.enabled,
+        llmProvider: own.get('*') ?? null,
+        dailyLlmLimit: global.dailyLlmLimit,
+        confirmedOnly: global.confirmedOnly,
+        autoReview: global.autoReview,
+        reviewDailyLimit: global.reviewDailyLimit,
+      },
       repos: listMemorySettings(db).map((row) => ({
         workspaceId: row.workspaceId,
         enabled: row.enabled,
         inject: row.inject,
         llmProvider: own.get(row.workspaceId) ?? null,
         dailyLlmLimit: row.dailyLlmLimit,
+        autoReview: ownReview.get(row.workspaceId) ?? null,
+        reviewDailyLimit: row.reviewDailyLimit,
       })),
       usage: llmUsage(db),
+      reviewUsage: reviewUsage(db),
       runs: listExtractRuns(db, { limit: 60 }),
       waiting: memoryCounts(db).review + memoryCounts(db).pairs,
       inject: injectUsage(db, accHome()),
