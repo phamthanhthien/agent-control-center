@@ -460,8 +460,21 @@ function SpeckitTab({ data }: { data: RepoPageData }) {
           <div key={f.id} className="flex items-center gap-4 px-4 py-3">
             <span className="mono flex-1 truncate text-[13px]">{f.id}</span>
             <Tag>{f.stage}</Tag>
+            {f.agents.length > 0 ? (
+              <span className="flex gap-1" title="Agents seen on this spec">
+                {f.agents.map((tool) => (
+                  <Tag key={tool}>{tool}</Tag>
+                ))}
+              </span>
+            ) : null}
             <Progress value={pct} className="w-40 gap-0 [&_[data-slot=progress-track]]:h-1.5" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} />
             <span className="w-14 text-right text-xs text-muted-foreground">{f.tasksTotal ? `${f.tasksDone}/${f.tasksTotal}` : '—'}</span>
+            <Link
+              className="text-xs text-primary hover:underline"
+              href={`/library/speckit/specs/${encodeURIComponent(data.repo.id)}/${encodeURIComponent(f.id)}`}
+            >
+              Flow
+            </Link>
             <Link
               className="text-xs text-primary hover:underline"
               href={`/sessions#repo=${encodeURIComponent(data.repo.id)}&feature=${encodeURIComponent(f.id)}`}

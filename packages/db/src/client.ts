@@ -266,6 +266,27 @@ CREATE TABLE IF NOT EXISTS workspace_tools (
   updated_at text NOT NULL,
   PRIMARY KEY (workspace_id, tool_id)
 );
+CREATE TABLE IF NOT EXISTS speckit_flow_defaults (
+  node_key text PRIMARY KEY,
+  enabled text NOT NULL CHECK (enabled IN ('on', 'off')),
+  updated_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS speckit_flow_overrides (
+  workspace_id text NOT NULL,
+  feature_id text NOT NULL,
+  node_key text NOT NULL,
+  enabled text NOT NULL CHECK (enabled IN ('on', 'off')),
+  updated_at text NOT NULL,
+  PRIMARY KEY (workspace_id, feature_id, node_key)
+);
+CREATE TABLE IF NOT EXISTS speckit_flow_assignments (
+  workspace_id text NOT NULL,
+  feature_id text NOT NULL,
+  node_key text NOT NULL,
+  agent_id text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (workspace_id, feature_id, node_key)
+);
 `;
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */

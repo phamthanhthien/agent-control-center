@@ -2,8 +2,8 @@ import 'server-only';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { resolveAccRoot, speckitStatus } from '@acc/cli';
-import { lintRegistry, loadConfig, loadMcpServers, loadProfiles, loadRegistry } from '@acc/core';
-import { closeDatabase, managedFiles, openDatabase } from '@acc/db';
+import { lintRegistry, loadConfig, loadMcpServers, loadProfiles, loadRegistry, observeAgents } from '@acc/core';
+import { closeDatabase, listSpecSessionFacts, managedFiles, openDatabase } from '@acc/db';
 import { homedir } from 'node:os';
 import { readDashboard } from './dashboard';
 
@@ -431,6 +431,8 @@ export interface SpeckitSpecRow {
   done: number;
   total: number;
   updated: string;
+  /** Tools of the sessions that worked on this spec (`kiro`, `cursor`, ...). Empty when none is recorded. */
+  agents: string[];
 }
 
 export interface SpeckitData {
@@ -495,6 +497,22 @@ function cmpVersion(a: string, b: string): number {
   return 0;
 }
 
+/** Sessions that may belong to a spec, per workspace, from acc.db. Empty when there is no database. */
+function sessionFactsByWorkspace(ids: string[]): Map<string, ReturnType<typeof listSpecSessionFacts>> {
+  const out = new Map<string, ReturnType<typeof listSpecSessionFacts>>();
+  const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+  if (!existsSync(file)) return out;
+  const db = openDatabase(file);
+  try {
+    for (const id of ids) out.set(id, listSpecSessionFacts(db, id));
+  } catch {
+    // An old database without the tables: show no agents.
+  } finally {
+    closeDatabase(db);
+  }
+  return out;
+}
+
 export async function readSpeckitData(): Promise<SpeckitData> {
   const status = speckitStatus(process.cwd());
   const dash = await readDashboard();
@@ -520,6 +538,7 @@ export async function readSpeckitData(): Promise<SpeckitData> {
     status: !c ? 'none' : c.version && latest && cmpVersion(c.version, latest) < 0 ? 'behind' : 'present',
     latest,
   }));
+  const facts = sessionFactsByWorkspace(dash.repos.map((repo) => repo.id));
   const specs: SpeckitSpecRow[] = dash.repos.flatMap((repo) =>
     existsSync(repo.path)
       ? listSpecs(repo.path).map((spec) => ({
@@ -529,6 +548,8 @@ export async function readSpeckitData(): Promise<SpeckitData> {
           done: spec.done,
           total: spec.total,
           updated: ago(spec.mtime, now),
+          agents: observeAgents({ featureId: spec.name, stage: undefined, hasClarifications: false, hasConvergence: false, sessions: facts.get(repo.id) ?? [] })
+            .flow,
         }))
       : []
   );

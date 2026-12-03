@@ -33,14 +33,14 @@ const KIND_LABEL: Record<string, V4Key> = {
   other: 'acp_kind_other',
 };
 
-function statusKind(status: string): StatusKind {
+export function statusKind(status: string): StatusKind {
   if (status === 'running' || status === 'waiting_permission') return 'running';
   if (status === 'error') return 'error';
   if (status === 'idle') return 'synced';
   return 'disabled';
 }
 
-function statusKey(state: SessionState): V4Key {
+export function statusKey(state: SessionState): V4Key {
   if (state.hostState === 'waiting_permission') return 'acp_st_waiting';
   if (state.hostState === 'running') return 'acp_st_working';
   if (state.hostState === 'idle') return 'acp_st_ready';
@@ -51,7 +51,7 @@ function statusKey(state: SessionState): V4Key {
 }
 
 /** Polls /api/acp for the cards and host state of one session. The timeline itself streams over /api/live/stream. */
-function useSessionState(id: string | null, initial: SessionState | null): SessionState | null {
+export function useSessionState(id: string | null, initial: SessionState | null): SessionState | null {
   const [state, setState] = useState<SessionState | null>(initial);
   useEffect(() => {
     if (!id) return;
@@ -75,7 +75,7 @@ function useSessionState(id: string | null, initial: SessionState | null): Sessi
   return id && state?.id === id ? state : id ? initial : null;
 }
 
-function PermissionCard({ card, onAnswer, busy }: { card: Card; onAnswer: (id: string, decision: Decision) => void; busy: boolean }) {
+export function PermissionCard({ card, onAnswer, busy }: { card: Card; onAnswer: (id: string, decision: Decision) => void; busy: boolean }) {
   const v = useV();
   const kind = card.kind ?? 'other';
   if (card.status !== 'pending') {

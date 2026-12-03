@@ -26,6 +26,7 @@ import {
   loadSwitchCatalog,
   readAllSwitches,
 } from './commands/switches.js';
+import { archifyCommand } from './archify/command.js';
 import { dashboardCommand } from './commands/dashboard.js';
 import { experimentalCommand, runCommand } from './acp/run.js';
 import { syncUser } from './commands/userInstall.js';
@@ -62,6 +63,20 @@ export {
   sessionLink,
   type PreparedSession,
 } from './acp/run.js';
+export {
+  ARCHIFY_ENV,
+  OVERVIEW_FILE,
+  archifyBinPath,
+  archifyCacheDir,
+  archifyRunner,
+  buildArchify,
+  listArchify,
+  repoDiagramFile,
+  resolveArchifyFile,
+  type ArchifyBuildResult,
+  type ArchifyListing,
+} from './archify/build.js';
+export { archifyCommand, formatArchifyBuild, runArchifyBuild } from './archify/command.js';
 export { deleteWorkspace, readWorkspace, setDisabled, type DeleteResult } from './commands/workspace.js';
 export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
 export {
@@ -128,6 +143,7 @@ Usage:
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
   acc tools list|install|enable|disable   (acc tools help)
+  acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
   acc doctor
   acc lint
   acc dashboard [--port 3456] [--no-open]
@@ -543,6 +559,15 @@ export async function run(args: string[]): Promise<void> {
   }
   if (command === 'workspace') {
     process.stdout.write(await workspaceCommand(positional, { yes }));
+    return;
+  }
+  if (command === 'archify') {
+    try {
+      process.stdout.write(await archifyCommand(rest));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
     return;
   }
   if (command === 'tools') {

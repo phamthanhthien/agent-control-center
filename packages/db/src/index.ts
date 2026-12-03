@@ -34,6 +34,19 @@ export {
 } from './registry/switches.js';
 export { readAllWorkspaceTools, readWorkspaceTools, setWorkspaceTools } from './registry/tools.js';
 export { workspaceTools } from './schema.js';
+export {
+  clearFlowOverride,
+  listSpecSessionFacts,
+  readFlowAssignments,
+  readFlowDefaults,
+  readFlowOverrides,
+  setFlowAssignment,
+  setFlowDefault,
+  setFlowOverride,
+  type FlowSwitchValue,
+  type SpecSessionFact,
+} from './speckit/flow.js';
+export { speckitFlowAssignments, speckitFlowDefaults, speckitFlowOverrides } from './schema.js';
 export { ulid } from './ids.js';
 export { ACC_MCP_SERVER_NAMES, ensureWorkspace, isGitRepo, repoRootOf } from './sessions/workspaceAuto.js';
 export { agentContent, workspaceContent } from './schema.js';
