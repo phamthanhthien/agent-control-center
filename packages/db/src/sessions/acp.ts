@@ -191,30 +191,62 @@ export class AcpRecorder {
 
   static start(db: AccDatabase, accHome: string, init: AcpSessionInit): AcpRecorder {
     const now = init.now ?? Date.now();
-    const id = ulid(now);
-    const startedAt = new Date(now).toISOString();
-    db.$sqlite
-      .prepare(
-        `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path)
-         VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)`
-      )
-      .run(
-        id,
-        init.target,
-        init.nativeId,
-        init.workspaceId,
-        init.machineId,
-        init.memberId ?? 'me',
-        init.mode ?? null,
-        init.model ?? null,
-        startedAt,
-        startedAt,
-        ACP_SOURCE,
-        init.cwd
-      );
-    const recorder = new AcpRecorder(db, accHome, id, init.cwd, init.target, init.nativeId, startedAt);
-    recorder.write([{ type: 'session.start' }], now);
-    return recorder;
+    const iso = new Date(now).toISOString();
+    const sqlite = db.$sqlite;
+    // One transaction: a hook may have created the row for this native id before ACP got here, and the unique index
+    // (target_id, machine_id, native_id) allows only one. Reuse that row and take it over as an ACP session.
+    sqlite.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = sqlite
+        .prepare('SELECT id, started_at AS startedAt FROM agent_sessions WHERE target_id = ? AND machine_id = ? AND native_id = ?')
+        .get(init.target, init.machineId, init.nativeId) as { id: string; startedAt: string } | undefined;
+      let recorder: AcpRecorder;
+      let needsStart = true;
+      if (existing) {
+        sqlite
+          .prepare(
+            `UPDATE agent_sessions SET source = ?, origin_path = COALESCE(origin_path, ?), workspace_id = COALESCE(NULLIF(workspace_id, ''), ?),
+               mode = COALESCE(mode, ?), model = COALESCE(model, ?), status = 'running', ended_at = NULL, end_reason = NULL,
+               last_event_at = MAX(last_event_at, ?) WHERE id = ?`
+          )
+          .run(ACP_SOURCE, init.cwd, init.workspaceId, init.mode ?? null, init.model ?? null, iso, existing.id);
+        recorder = new AcpRecorder(db, accHome, existing.id, init.cwd, init.target, init.nativeId, existing.startedAt);
+        recorder.seq = (sqlite.prepare('SELECT COALESCE(MAX(seq), 0) AS m FROM agent_events WHERE session_id = ?').get(existing.id) as { m: number }).m;
+        recorder.turn = (
+          sqlite.prepare("SELECT COUNT(*) AS n FROM agent_events WHERE session_id = ? AND type = 'turn.start'").get(existing.id) as { n: number }
+        ).n;
+        needsStart = !sqlite.prepare("SELECT 1 AS hit FROM agent_events WHERE session_id = ? AND type = 'session.start' LIMIT 1").get(existing.id);
+      } else {
+        const id = ulid(now);
+        sqlite
+          .prepare(
+            `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path)
+             VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)`
+          )
+          .run(
+            id,
+            init.target,
+            init.nativeId,
+            init.workspaceId,
+            init.machineId,
+            init.memberId ?? 'me',
+            init.mode ?? null,
+            init.model ?? null,
+            iso,
+            iso,
+            ACP_SOURCE,
+            init.cwd
+          );
+        recorder = new AcpRecorder(db, accHome, id, init.cwd, init.target, init.nativeId, iso);
+      }
+      sqlite.exec('COMMIT');
+      // `write` opens its own transaction, so the first event goes in after the row work is committed.
+      if (needsStart) recorder.write([{ type: 'session.start' }], now);
+      return recorder;
+    } catch (error) {
+      if (sqlite.isTransaction) sqlite.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   /**

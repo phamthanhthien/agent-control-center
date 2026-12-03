@@ -8,6 +8,7 @@ import { closeDatabase, decideAcpPermission, getAcpPermission, getResumableAcpSe
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { assertLocalRequest } from '@/lib/server/local';
+import { readableStartError } from './errors';
 
 export interface AgentActionResult {
   ok: boolean;
@@ -51,7 +52,7 @@ export async function startAgentSession(input: { agent: string; workspaceId: str
     revalidatePath('/sessions');
     return { ok: true, message: `Started ${parsed.data.agent} in ${workspace.id}`, sessionId: host.sessionId };
   } catch (error) {
-    return fail(error, 'Could not start the session');
+    return { ok: false, message: readableStartError(error) };
   }
 }
 
@@ -83,7 +84,7 @@ export async function resumeAgentSession(sessionId: string): Promise<AgentAction
     revalidatePath('/sessions');
     return { ok: true, message: 'Session resumed', sessionId: id.data };
   } catch (error) {
-    return fail(error, 'Could not resume the session');
+    return { ok: false, message: readableStartError(error, 'Could not resume the session') };
   }
 }
 

@@ -1,7 +1,8 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { AgentEvent } from '@acc/core';
 import {
   AcpRecorder,
   cancelAcpPermissions,
@@ -10,6 +11,7 @@ import {
   decideAcpPermission,
   getAcpPermission,
   getSession,
+  ingestSpool,
   listAcpPermissions,
   listOpenAcpSessions,
   listSessionEvents,
@@ -338,6 +340,62 @@ describe('running tool calls', () => {
     expect(events.filter((e) => e.type === 'tool.call')).toHaveLength(1);
     expect(events.filter((e) => e.type === 'tool.failed')).toHaveLength(1);
     expect(events.find((e) => e.type === 'tool.call')?.ok).toBe(false);
+    closeDatabase(db);
+  });
+});
+
+describe('a hook and ACP on the same native id', () => {
+  function hookSetup() {
+    const { home, db } = setup();
+    const repo = path.join(home, 'repo');
+    mkdirSync(path.join(repo, '.git'), { recursive: true });
+    db.$sqlite
+      .prepare(
+        "INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES ('app', ?, NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')"
+      )
+      .run(repo);
+    const hook = (type: string, ts: number): AgentEvent =>
+      ({ v: 1, target: 'kiro', surface: 'cli', native: 'agentSpawn', sessionKey: 'native-1', root: repo, type, ts }) as AgentEvent;
+    const send = (events: AgentEvent[], name: string) => {
+      const spool = path.join(home, 'spool');
+      mkdirSync(spool, { recursive: true });
+      writeFileSync(path.join(spool, name), `${events.map((e) => JSON.stringify(e)).join('\n')}\n`);
+      ingestSpool(db, { machineId: 'm1', now: NOW + 60_000, autoPrune: false, spoolDir: spool });
+    };
+    return { home, db, hook, send };
+  }
+
+  it('reuses the row a hook created first, marks it acp and continues its events', async () => {
+    const { home, db, hook, send } = hookSetup();
+    send([hook('session.start', NOW - 1000)], '20261201-kiro.ndjson');
+    const before = db.$sqlite.prepare('SELECT id, source FROM agent_sessions').all() as { id: string; source: string | null }[];
+    expect(before).toHaveLength(1);
+    expect(before[0]?.source).toBeNull();
+    const lastSeq = (db.$sqlite.prepare('SELECT MAX(seq) AS m FROM agent_events').get() as { m: number }).m;
+
+    const rec = start(db, home);
+    expect(rec.id).toBe(before[0]?.id);
+    rec.prompt('hello', NOW + 1000);
+    rec.reply('hi', NOW + 2000);
+    rec.stop('end_turn', NOW + 3000);
+
+    const rows = db.$sqlite.prepare('SELECT id, source, origin_path AS origin FROM agent_sessions').all() as { source: string; origin: string }[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ source: 'acp', origin: '/work/app' });
+    const events = await listSessionEvents(db, rec.id);
+    const seqs = events.map((e) => e.seq);
+    expect(new Set(seqs).size).toBe(seqs.length);
+    expect(Math.min(...events.filter((e) => e.type === 'turn.start').map((e) => e.seq))).toBeGreaterThan(lastSeq);
+    closeDatabase(db);
+  });
+
+  it('keeps source acp when the hook arrives after ACP inserted the row', () => {
+    const { home, db, hook, send } = hookSetup();
+    const rec = start(db, home);
+    rec.prompt('hello', NOW + 1000);
+    send([hook('prompt.submit', NOW + 2000), hook('turn.stop', NOW + 3000)], '20261201-kiro.ndjson');
+    const rows = db.$sqlite.prepare('SELECT source FROM agent_sessions').all() as { source: string | null }[];
+    expect(rows).toEqual([{ source: 'acp' }]);
     closeDatabase(db);
   });
 });
