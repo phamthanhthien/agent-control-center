@@ -292,6 +292,12 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
     column: 'confirmed_only',
     ddl: "ALTER TABLE memory_settings ADD COLUMN confirmed_only text CHECK (confirmed_only IS NULL OR confirmed_only IN ('on', 'off'))",
   },
+  { table: 'memory_promotions', column: 'draft_on', ddl: 'ALTER TABLE memory_promotions ADD COLUMN draft_on integer NOT NULL DEFAULT 0' },
+  {
+    table: 'memory_promotions',
+    column: 'archived_by_promotion',
+    ddl: 'ALTER TABLE memory_promotions ADD COLUMN archived_by_promotion integer NOT NULL DEFAULT 0',
+  },
   { table: 'memory_extract_runs', column: 'trigger', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN trigger text' },
 ];
 

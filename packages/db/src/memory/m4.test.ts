@@ -17,6 +17,8 @@ import {
   readGraphMap,
   recordPromotion,
   recordRecalls,
+  setPromotionDraftOn,
+  archiveMemory,
   registerUnassignedFolder,
   scanAndStoreGraph,
 } from './index.js';
@@ -115,7 +117,7 @@ describe('promotion', () => {
     expect(only).toMatchObject({ sessions: 3, suggested: 'skill' });
   });
 
-  it('records a promotion: the memory is linked, archived and not suggested again', () => {
+  it('records a promotion: the memory is linked, stays active and is not suggested again', () => {
     const memory = addMemory(db, {
       text: 'Always run pnpm lint before a commit',
       type: 'convention',
@@ -126,9 +128,31 @@ describe('promotion', () => {
     seen(memory.id, 3);
     const row = recordPromotion(db, memory.id, { kind: 'rule', artifactId: 'run-pnpm-lint', artifactPath: 'registry/rules/base/run-pnpm-lint.md' });
     expect(row).toMatchObject({ status: 'promoted', kind: 'rule', artifactId: 'run-pnpm-lint', sessions: 3 });
-    expect(getMemory(db, memory.id)?.status).toBe('archived');
+    expect(getMemory(db, memory.id)?.status).toBe('active');
     expect(listPromotionSuggestions(db)).toEqual([]);
     expect(() => recordPromotion(db, memory.id, { kind: 'skill', artifactId: 'x', artifactPath: 'y' })).toThrow(MemoryError);
+  });
+
+  it('archives the memory when the draft is switched on and restores it when it is switched off', () => {
+    const memory = addMemory(db, { text: 'Prefer small pull requests', type: 'convention', scope: 'repo', workspace: 'eshop', method: 'user' }).memory;
+    seen(memory.id, 3);
+    recordPromotion(db, memory.id, { kind: 'rule', artifactId: 'small-prs', artifactPath: 'registry/rules/base/small-prs.md' });
+    expect(setPromotionDraftOn(db, memory.id, false)).toBe('none');
+    expect(setPromotionDraftOn(db, memory.id, true)).toBe('archived');
+    expect(getMemory(db, memory.id)?.status).toBe('archived');
+    expect(setPromotionDraftOn(db, memory.id, true)).toBe('none');
+    expect(setPromotionDraftOn(db, memory.id, false)).toBe('restored');
+    expect(getMemory(db, memory.id)?.status).toBe('active');
+  });
+
+  it('does not restore a memory a person archived by hand', () => {
+    const memory = addMemory(db, { text: 'Name branches after tickets', type: 'convention', scope: 'repo', workspace: 'eshop', method: 'user' }).memory;
+    seen(memory.id, 3);
+    recordPromotion(db, memory.id, { kind: 'rule', artifactId: 'branch-names', artifactPath: 'registry/rules/base/branch-names.md' });
+    archiveMemory(db, memory.id);
+    expect(setPromotionDraftOn(db, memory.id, true)).toBe('none');
+    expect(setPromotionDraftOn(db, memory.id, false)).toBe('none');
+    expect(getMemory(db, memory.id)?.status).toBe('archived');
   });
 
   it('refuses a fact and a memory that is not active, and dismiss hides a suggestion', () => {

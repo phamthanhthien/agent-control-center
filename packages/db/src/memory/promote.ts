@@ -1,12 +1,12 @@
 import type { AccDatabase } from '../client.js';
-import { archiveMemory, getMemory, inTransaction, resolveMemoryId } from './store.js';
+import { archiveMemory, getMemory, inTransaction, resolveMemoryId, restoreMemory } from './store.js';
 import { MemoryError, type MemoryRow, type MemoryType } from './types.js';
 
 /*
  * Promotion of a memory to an ACC rule or skill draft (docs/spec-memory.md §8.6, §13). A convention, decision or lesson that
  * was seen or recalled in at least three sessions is suggested in To review. Accepting writes a draft that is switched off
- * (the caller writes the file); the memory is then linked to it and leaves the inject so the same text is not loaded twice.
- * Nothing here enables anything.
+ * (the caller writes the file); the memory is linked to it and stays active. Only when the draft is switched on is the memory
+ * archived so the same text is not loaded twice, and it comes back if the draft is switched off again. Nothing here enables anything.
  */
 
 /** A memory has to show up in this many sessions before ACC suggests promoting it (spec §13). */
@@ -112,8 +112,8 @@ export function assertPromotable(db: AccDatabase, memory: MemoryRow): void {
 }
 
 /**
- * Record that a draft was written for the memory: link them, and archive the memory so the inject and search stop loading the
- * same text next to the draft. Restoring the memory later keeps the link.
+ * Record that a draft (switched off) was written for the memory and link them. The memory stays active: the draft does not
+ * load anywhere yet. `setPromotionDraftOn` archives it once the draft is turned on.
  */
 export function recordPromotion(
   db: AccDatabase,
@@ -131,7 +131,6 @@ export function recordPromotion(
         "INSERT INTO memory_promotions (memory_id, status, kind, artifact_id, artifact_path, sessions, created_at) VALUES (?, 'promoted', ?, ?, ?, ?, ?)"
       )
       .run(id, draft.kind, draft.artifactId, draft.artifactPath, memorySessionCount(db, id), new Date(now).toISOString());
-    archiveMemory(db, id, { now, reason: `promoted to ${draft.kind} ${draft.artifactId}` });
     return getPromotion(db, id)!;
   });
 }
@@ -144,4 +143,45 @@ export function dismissPromotion(db: AccDatabase, idOrPrefix: string, now: numbe
       "INSERT OR IGNORE INTO memory_promotions (memory_id, status, kind, artifact_id, artifact_path, sessions, created_at) VALUES (?, 'dismissed', NULL, NULL, NULL, ?, ?)"
     )
     .run(id, memorySessionCount(db, id), new Date(now).toISOString());
+}
+
+/**
+ * The linked draft was switched on or off (`on` is the resolved state). Acts only on a change from the last state seen:
+ * turning on archives an active memory so the same text is not loaded twice; turning off restores it, but only when
+ * this promotion archived it. A memory a person archived or restored by hand is left alone. Returns what was done.
+ */
+export function setPromotionDraftOn(db: AccDatabase, idOrPrefix: string, on: boolean, now: number = Date.now()): 'archived' | 'restored' | 'none' {
+  const id = resolveMemoryId(db, idOrPrefix);
+  return inTransaction(db, () => {
+    const row = db.$sqlite.prepare("SELECT draft_on, archived_by_promotion FROM memory_promotions WHERE memory_id = ? AND status = 'promoted'").get(id) as
+      { draft_on: number; archived_by_promotion: number } | undefined;
+    if (!row || Boolean(row.draft_on) === on) return 'none';
+    const memory = getMemory(db, id);
+    let result: 'archived' | 'restored' | 'none' = 'none';
+    let byPromotion = row.archived_by_promotion;
+    if (on && memory?.status === 'active') {
+      archiveMemory(db, id, { now, reason: 'promoted draft switched on' });
+      byPromotion = 1;
+      result = 'archived';
+    } else if (!on && byPromotion) {
+      if (memory?.status === 'archived') {
+        restoreMemory(db, id, { now });
+        result = 'restored';
+      }
+      byPromotion = 0;
+    }
+    db.$sqlite.prepare('UPDATE memory_promotions SET draft_on = ?, archived_by_promotion = ? WHERE memory_id = ?').run(on ? 1 : 0, byPromotion, id);
+    return result;
+  });
+}
+
+/** Promoted drafts with the rule or skill id they point at, for the caller that knows whether each one is on. */
+export function listPromotedDrafts(db: AccDatabase): { memoryId: string; kind: PromotionKind; artifactId: string }[] {
+  return (
+    db.$sqlite.prepare("SELECT memory_id, kind, artifact_id FROM memory_promotions WHERE status = 'promoted' AND artifact_id IS NOT NULL").all() as {
+      memory_id: string;
+      kind: PromotionKind;
+      artifact_id: string;
+    }[]
+  ).map((row) => ({ memoryId: row.memory_id, kind: row.kind, artifactId: row.artifact_id }));
 }

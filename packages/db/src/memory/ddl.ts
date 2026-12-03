@@ -134,7 +134,9 @@ CREATE TABLE IF NOT EXISTS memory_promotions (
   artifact_id text,
   artifact_path text,
   sessions integer,
-  created_at text NOT NULL
+  created_at text NOT NULL,
+  draft_on integer NOT NULL DEFAULT 0,
+  archived_by_promotion integer NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS memory_llm_review (
   memory_id text PRIMARY KEY NOT NULL,
