@@ -30,6 +30,7 @@ export const LIBRARY_NAV: SubGroup[] = [
       { slug: 'tools', key: 'lib_tools', href: '/library/tools', icon: 'wrench' },
       { slug: 'mcp', key: 'lib_mcp', href: '/library/mcp', icon: 'plug' },
       { slug: 'hooks', key: 'lib_hooks', href: '/library/hooks', icon: 'zap' },
+      { slug: 'archify', key: 'lib_archify', href: '/library/archify', icon: 'gitbranch' },
     ],
   },
   {
@@ -58,6 +59,7 @@ export const SETTINGS_NAV: SubGroup[] = [
       { slug: 'display', key: 'set_display', href: '/settings/display', icon: 'monitor' },
       { slug: 'privacy', key: 'set_privacy', href: '/settings/privacy', icon: 'shield' },
       { slug: 'memory', key: 'set_memory', href: '/settings/memory', icon: 'db' },
+      { slug: 'speckit', key: 'set_speckit_flow', href: '/settings/speckit', icon: 'layers' },
     ],
   },
   {
@@ -85,7 +87,7 @@ export type RouteMeta = {
 /** Sidebar item, breadcrumb trail and title for a pathname. */
 export function routeMeta(pathname: string): RouteMeta {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
-  const [first, second, third] = parts;
+  const [first, second, third, fourth, fifth] = parts;
   if (!first) return { parent: 'overview', trail: [], title: 'nav_overview', titleIsKey: true };
   if (first === 'sessions') {
     return second
@@ -113,6 +115,15 @@ export function routeMeta(pathname: string): RouteMeta {
         title: third,
         titleIsKey: false,
         back: second === 'rules' ? ['back_to_rules', '/library/rules'] : ['back_to_skills', '/library/skills'],
+      };
+    }
+    if (second === 'speckit' && third === 'specs' && fourth && fifth) {
+      return {
+        parent: 'library',
+        trail: [...trail, ['lib_preset', '/library/speckit/preset']],
+        title: fifth,
+        titleIsKey: false,
+        back: ['back_to_speckit', '/library/speckit/preset'],
       };
     }
     const slug = second === 'speckit' && third ? `speckit/${third}` : second;

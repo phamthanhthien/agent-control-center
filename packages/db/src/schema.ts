@@ -534,3 +534,36 @@ export const workspaceTools = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.toolId] })]
 );
+
+/** ACC's default for a Spec Kit flow node (`on` or `off`). No row means on. Spec docs/spec-speckit-flow.md §8. */
+export const speckitFlowDefaults = sqliteTable('speckit_flow_defaults', {
+  nodeKey: text('node_key').primaryKey(),
+  enabled: text('enabled').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/** One spec's own choice for a flow node. No row means the default. */
+export const speckitFlowOverrides = sqliteTable(
+  'speckit_flow_overrides',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    featureId: text('feature_id').notNull(),
+    nodeKey: text('node_key').notNull(),
+    enabled: text('enabled').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.featureId, t.nodeKey] })]
+);
+
+/** The agent assigned to a whole flow (`node_key` empty) or to one node of it. */
+export const speckitFlowAssignments = sqliteTable(
+  'speckit_flow_assignments',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    featureId: text('feature_id').notNull(),
+    nodeKey: text('node_key').notNull(),
+    agentId: text('agent_id').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.featureId, t.nodeKey] })]
+);

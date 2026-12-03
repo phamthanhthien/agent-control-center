@@ -277,7 +277,10 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
                   <R>{spec.workspace}</R>
                 </TableCell>
                 <TableCell>
-                  <Link href={`/workspaces/${encodeURIComponent(spec.workspace)}?tab=speckit`} className="mono text-xs text-primary hover:underline">
+                  <Link
+                    href={`/library/speckit/specs/${encodeURIComponent(spec.workspace)}/${encodeURIComponent(spec.name)}`}
+                    className="mono text-xs text-primary hover:underline"
+                  >
                     specs/{spec.name}
                   </Link>
                 </TableCell>
@@ -296,7 +299,17 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
                     </span>
                   </div>
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground">—</TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {spec.agents.length === 0 ? (
+                    '—'
+                  ) : (
+                    <span className="flex flex-wrap gap-1">
+                      {spec.agents.map((tool) => (
+                        <Tag key={tool}>{tool}</Tag>
+                      ))}
+                    </span>
+                  )}
+                </TableCell>
                 <TableCell className="text-muted-foreground">{spec.updated}</TableCell>
               </TableRow>
             ))}

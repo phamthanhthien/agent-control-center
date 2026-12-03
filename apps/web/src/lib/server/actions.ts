@@ -20,8 +20,8 @@ import {
   syncRepo,
   type WorkspaceSync,
 } from '@acc/cli';
-import { kebabId } from '@acc/core';
-import { closeDatabase, openDatabase, setHandoffSetting } from '@acc/db';
+import { FLOW_CORE_STEPS, kebabId } from '@acc/core';
+import { closeDatabase, openDatabase, setFlowDefault, setHandoffSetting } from '@acc/db';
 import { assertLocalRequest } from './local';
 import { readHealth, type HealthData } from './health';
 import { readDashboard } from './dashboard';
@@ -215,5 +215,30 @@ export async function setHandoffSwitch(workspaceId: string, key: 'enabled' | 'in
     return { ok: true, message: `Handoff ${key === 'inject' ? 'inject ' : ''}is ${on ? 'on' : 'off'} for ${global ? 'every repo' : workspaceId}.` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the handoff switch' };
+  }
+}
+
+const flowDefaultSchema = z.object({ step: z.enum(FLOW_CORE_STEPS), enabled: z.boolean() });
+
+/**
+ * Change ACC's default for one core Spec Kit step. Specs with their own choice keep it; every other spec follows the new
+ * default. Stored in acc.db only: nothing is written to Spec Kit.
+ */
+export async function setFlowDefaultSwitch(input: { step: string; enabled: boolean }): Promise<{ ok: boolean; message: string }> {
+  try {
+    await assertLocalRequest();
+    const parsed = flowDefaultSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, message: 'The request is not valid' };
+    const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
+    try {
+      setFlowDefault(db, parsed.data.step, parsed.data.enabled ? 'on' : 'off');
+    } finally {
+      closeDatabase(db);
+    }
+    revalidatePath('/settings/speckit');
+    revalidatePath('/library/speckit/specs/[workspace]/[feature]', 'page');
+    return { ok: true, message: parsed.data.enabled ? `${parsed.data.step} is on by default` : `${parsed.data.step} is off by default` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not save' };
   }
 }

@@ -32,6 +32,7 @@ export const V = {
   lib_preset: { en: 'Preset', vi: 'Preset' },
   lib_extensions: { en: 'Extensions', vi: 'Extension' },
   lib_versions: { en: 'Versions', vi: 'Phiên bản' },
+  lib_archify: { en: 'Architecture', vi: 'Kiến trúc' },
 
   /* settings sub-nav */
   set_title: { en: 'Settings', vi: 'Cài đặt' },
@@ -47,6 +48,7 @@ export const V = {
   set_memory: { en: 'Memory', vi: 'Trí nhớ' },
   set_system: { en: 'Paths & database', vi: 'Đường dẫn và cơ sở dữ liệu' },
   set_about: { en: 'About', vi: 'Giới thiệu' },
+  set_speckit_flow: { en: 'Spec Kit flow', vi: 'Flow Spec Kit' },
 
   /* shell pages that are not in a sub-nav */
   page_search: { en: 'Search', vi: 'Tìm kiếm' },
@@ -56,6 +58,7 @@ export const V = {
   back_to_sessions: { en: 'Back to Sessions', vi: 'Về Phiên làm việc' },
   back_to_memory: { en: 'Back to Memory', vi: 'Về Trí nhớ' },
   back_to_rules: { en: 'Back to Rules', vi: 'Về Rule' },
+  back_to_speckit: { en: 'Back to Spec Kit', vi: 'Về Spec Kit' },
   back_to_skills: { en: 'Back to Skills', vi: 'Về Skill' },
   crumb_rule: { en: 'Rule', vi: 'Rule' },
   crumb_skill: { en: 'Skill', vi: 'Skill' },
