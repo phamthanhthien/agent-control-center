@@ -11,6 +11,7 @@ import { FormSelect } from '@/components/common/form-select';
 import type { GraphMap } from '@acc/db';
 import { GraphLegend, GraphView, type GraphKindStyle, type GraphLinkStyle, type GraphViewNode } from './graph-view';
 import { Icon } from '@/components/common/icon';
+import { MorphStateIcon } from '@/components/common/morph-state-icon';
 import { R } from '@/components/common/redact';
 import { buildModel, memoriesUnder, visibleGraph, type DrillNode } from '@/features/memory/lib/graph-drill';
 import { scanGraphAction } from '@/features/memory/server/actions';
@@ -112,7 +113,7 @@ const LABEL_LIMIT = 40;
 function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <Button type="button" variant={on ? 'secondary' : 'ghost'} size="compact" aria-pressed={on} onClick={onClick}>
-      <Icon n={on ? 'check' : 'minus'} />
+      <MorphStateIcon off="minusbar" on="check" state={on} />
       {children}
     </Button>
   );
@@ -298,7 +299,7 @@ export function GraphPanel({
         ) : null}
         {chosen.expandable ? (
           <Button type="button" variant="secondary" size="compact" onClick={() => toggleOpen(chosen.id)}>
-            <Icon n={expanded.has(chosen.id) ? 'minus' : 'plus'} />
+            <MorphStateIcon off="plus" on="minusbar" state={expanded.has(chosen.id)} />
             {expanded.has(chosen.id) ? t('close') : t('expand')}
           </Button>
         ) : null}
