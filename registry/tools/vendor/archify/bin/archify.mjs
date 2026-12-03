@@ -6,6 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+// ACC: vendored copy, update check off by default.
+process.env.ARCHIFY_UPDATE_CHECK_DISABLED ??= '1';
+process.env.ARCHIFY_UPDATE_NOTICE_DISABLED ??= '1';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const skillRoot = path.resolve(__dirname, '..');
 

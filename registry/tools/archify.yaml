@@ -6,6 +6,8 @@ description: Skill that turns a description or the code into an explorable HTML 
 # archify-pr skill is not vendored.
 # ARCHIFY_UPDATE_CHECK_DISABLED stops the only background request (the update check of finalize/deliver).
 # ARCHIFY_UPDATE_NOTICE_DISABLED hides the update notice. DO_NOT_TRACK is not read by Archify; it is kept as a general opt-out.
+# Every Archify upgrade must re-apply the local patch in vendor/archify/bin/archify.mjs (two default env lines after the
+# imports, see vendor/archify/ACC-MODIFICATIONS.md). ACC cannot put privacy.env into the shell an agent runs the skill in.
 version: '3.3.4'
 default: true
 kinds: [skill]

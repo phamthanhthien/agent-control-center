@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -34,6 +34,12 @@ describe('tool registry', () => {
     for (const name of ['LICENSE', 'NOTICE', 'LICENSE-MIT', 'SKILL.md']) expect(existsSync(path.join(vendor, name))).toBe(true);
     // Only the separate archify-pr skill stays out.
     expect(existsSync(path.join(vendor, '../archify-pr'))).toBe(false);
+  });
+
+  it('keeps the ACC patch that switches the vendored Archify update check off by default', () => {
+    const entry = readFileSync(path.join(process.cwd(), 'registry/tools/vendor/archify/bin/archify.mjs'), 'utf8');
+    expect(entry).toContain("process.env.ARCHIFY_UPDATE_CHECK_DISABLED ??= '1';");
+    expect(entry).toContain("process.env.ARCHIFY_UPDATE_NOTICE_DISABLED ??= '1';");
   });
 
   it('rejects a bad file instead of skipping it', () => {
