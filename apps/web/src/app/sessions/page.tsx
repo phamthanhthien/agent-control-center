@@ -2,17 +2,17 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { ListFallback } from '@/components/common/page-fallback';
 import { SessionsView } from '@/features/sessions/components/sessions';
-import { readSessions } from '@/lib/server/sessions';
+import { readSessionsPage, type SessionsParams } from '@/lib/server/sessions';
 
-export default function SessionsPage() {
+export default function SessionsPage({ searchParams }: { searchParams: Promise<SessionsParams> }) {
   return (
     <Suspense fallback={<ListFallback rows={8} />}>
-      <Sessions />
+      <Sessions searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Sessions() {
+async function Sessions({ searchParams }: { searchParams: Promise<SessionsParams> }) {
   await connection();
-  return <SessionsView data={await readSessions()} />;
+  return <SessionsView data={await readSessionsPage(await searchParams)} />;
 }
