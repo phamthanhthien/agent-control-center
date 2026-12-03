@@ -51,3 +51,33 @@ export const REGISTRY_DICT = {
 } satisfies Dict;
 
 export type RegistryHint = keyof typeof REGISTRY_DICT;
+
+/** Copy of the Library Tools page (registry/tools). */
+export const TOOLS_PAGE_DICT = {
+  'tp.title': { en: 'Tools', vi: 'Công cụ' },
+  'tp.sub': {
+    en: 'Third-party tools the tool hub can set up in a repo. Read-only. Source:',
+    vi: 'Công cụ bên thứ ba mà tool hub có thể cài vào repo. Chỉ xem. Nguồn:',
+  },
+  'tp.manage': { en: 'Switch tools on or off per workspace', vi: 'Bật hoặc tắt công cụ theo workspace' },
+  'tp.error': { en: 'registry/tools has a problem', vi: 'registry/tools có lỗi' },
+  'tp.empty': { en: 'No tools in registry/tools/.', vi: 'Không có công cụ nào trong registry/tools/.' },
+  'tp.pinned': { en: 'Pinned version', vi: 'Phiên bản ghim' },
+  'tp.installed': { en: 'Installed here', vi: 'Đã cài trên máy' },
+  'tp.not_installed': { en: 'not installed', vi: 'chưa cài' },
+  'tp.default': { en: 'Default', vi: 'Mặc định' },
+  'tp.on': { en: 'on', vi: 'bật' },
+  'tp.off': { en: 'off', vi: 'tắt' },
+  'tp.install': { en: 'Install', vi: 'Cài đặt' },
+  'tp.package': { en: 'Package', vi: 'Gói' },
+  'tp.mcp': { en: 'MCP server', vi: 'MCP server' },
+  'tp.gateway': { en: 'through the ACC gateway', vi: 'qua gateway của ACC' },
+  'tp.direct': { en: 'written to each agent MCP file', vi: 'ghi vào file MCP của từng agent' },
+  'tp.workspaces': { en: 'Workspaces', vi: 'Workspace' },
+  'tp.no_workspaces': { en: 'No workspace registered.', vi: 'Chưa đăng ký workspace nào.' },
+  'tp.enabled_in': { en: 'On in', vi: 'Bật ở' },
+  'tp.off_in': { en: 'Off in', vi: 'Tắt ở' },
+  'tp.none': { en: 'none', vi: 'không có' },
+} satisfies Dict;
+
+export type ToolsPageKey = keyof typeof TOOLS_PAGE_DICT;

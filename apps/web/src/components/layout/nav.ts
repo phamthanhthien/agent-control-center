@@ -27,6 +27,7 @@ export const LIBRARY_NAV: SubGroup[] = [
   {
     key: 'lib_g_wiring',
     items: [
+      { slug: 'tools', key: 'lib_tools', href: '/library/tools', icon: 'wrench' },
       { slug: 'mcp', key: 'lib_mcp', href: '/library/mcp', icon: 'plug' },
       { slug: 'hooks', key: 'lib_hooks', href: '/library/hooks', icon: 'zap' },
     ],
