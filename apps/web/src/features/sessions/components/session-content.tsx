@@ -18,6 +18,7 @@ import {
 } from '@acc/ui/components/trace';
 import { cn } from '@acc/ui/lib/utils';
 import { Icon } from '@/components/common/icon';
+import { MorphStateIcon } from '@/components/common/morph-state-icon';
 import { usePrefs } from '@/lib/prefs';
 import { renderMarkdown } from '@/lib/markdown';
 import type { ContentFile, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
@@ -90,7 +91,7 @@ export function CodeBlock({ text, label, lang = null, terminal = false }: { text
           {label}
         </span>
         <Button type="button" variant="ghost" size="xs" onClick={copy} aria-label={`${s('tl.copy')}: ${label}`}>
-          <Icon n={copied ? 'check' : 'copy'} />
+          <MorphStateIcon off="copy" on="check" state={copied} />
           {copied ? s('tl.copied') : s('tl.copy')}
         </Button>
       </div>

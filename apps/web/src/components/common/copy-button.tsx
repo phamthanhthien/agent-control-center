@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
-import { Icon } from './icon';
+import { MorphStateIcon } from './morph-state-icon';
 import { useT } from '@/lib/i18n/use-i18n';
 
 export function CopyButton({ text, className }: { text: string; className?: string }) {
@@ -22,7 +22,7 @@ export function CopyButton({ text, className }: { text: string; className?: stri
         });
       }}
     >
-      <Icon n={done ? 'tick' : 'copy'} />
+      <MorphStateIcon off="copy" on="tick" state={done} />
     </Button>
   );
 }

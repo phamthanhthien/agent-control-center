@@ -10,6 +10,7 @@ import { Label } from '@acc/ui/components/label';
 import { SoonButton } from '@/components/common/soon-button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Icon } from '@/components/common/icon';
+import { MorphStateIcon } from '@/components/common/morph-state-icon';
 import { useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/common/redact';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/server/switches';
@@ -475,6 +476,7 @@ function SwitchDetailSheet({ entry, item, onClose }: { entry?: SwitchRule | Swit
 }
 function SwitchDetailBody({ entry, item, onClose }: { entry: SwitchRule | SwitchSkill; item: SwitchItem; onClose: () => void }) {
   const v = useV();
+  const [pathCopied, setPathCopied] = useState(false);
   const global = useChoice(item, null);
   const globalResult = useResult(item, null);
   const detailHref = item.kind === 'rule' ? `/library/rules/${encodeURIComponent(item.id)}` : `/library/skills/${encodeURIComponent(item.id)}`;
@@ -537,8 +539,17 @@ function SwitchDetailBody({ entry, item, onClose }: { entry: SwitchRule | Switch
         <Button variant="secondary" render={<Link href={detailHref} />} nativeButton={false}>
           {v('dr_full_page')}
         </Button>
-        <Button type="button" variant="ghost" onClick={() => void navigator.clipboard?.writeText(item.sourcePath)}>
-          <Icon n="copy" />
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            void navigator.clipboard?.writeText(item.sourcePath).then(() => {
+              setPathCopied(true);
+              setTimeout(() => setPathCopied(false), 1200);
+            });
+          }}
+        >
+          <MorphStateIcon off="copy" on="tick" state={pathCopied} />
           {v('dr_copy_path')}
         </Button>
       </div>
