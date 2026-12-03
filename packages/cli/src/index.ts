@@ -25,6 +25,7 @@ import {
   lintStoredSwitches,
   loadSwitchCatalog,
   readAllSwitches,
+  reconcilePromotedDrafts,
 } from './commands/switches.js';
 import { dashboardCommand } from './commands/dashboard.js';
 import { experimentalCommand, runCommand } from './acp/run.js';
@@ -74,6 +75,7 @@ export {
   loadSwitchCatalog,
   readAllSwitches,
   readSpeckitState,
+  reconcilePromotedDrafts,
   stateOf,
   storedWorkspaces,
   switchHistory,
@@ -572,6 +574,7 @@ export async function run(args: string[]): Promise<void> {
       }
       const result = await syncRepo(target, { dryRun, ...(skipTools ? { skipTools } : {}), ...(tools ? { tools } : {}) });
       if (!dryRun) ensureHandoff();
+      if (!dryRun) reconcilePromotedDrafts(target);
       if (quiet) return;
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
       for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);

@@ -298,6 +298,12 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
     ddl: "ALTER TABLE memory_settings ADD COLUMN auto_review text CHECK (auto_review IS NULL OR auto_review IN ('off', 'tag', 'apply'))",
   },
   { table: 'memory_settings', column: 'review_daily_limit', ddl: 'ALTER TABLE memory_settings ADD COLUMN review_daily_limit integer' },
+  { table: 'memory_promotions', column: 'draft_on', ddl: 'ALTER TABLE memory_promotions ADD COLUMN draft_on integer NOT NULL DEFAULT 0' },
+  {
+    table: 'memory_promotions',
+    column: 'archived_by_promotion',
+    ddl: 'ALTER TABLE memory_promotions ADD COLUMN archived_by_promotion integer NOT NULL DEFAULT 0',
+  },
   { table: 'memory_extract_runs', column: 'trigger', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN trigger text' },
 ];
 

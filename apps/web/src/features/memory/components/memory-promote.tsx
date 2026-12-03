@@ -20,8 +20,8 @@ type Pair = { en: string; vi: string };
 const T = {
   title: { en: 'Could be a rule or a skill', vi: 'Có thể thành rule hoặc skill' },
   hint: {
-    en: 'Seen in three or more sessions. A rule is always-on guidance; a skill is a procedure an agent loads when it needs it. Accepting writes a draft that is switched off, and archives the memory so it is not loaded twice.',
-    vi: 'Gặp ở từ ba phiên trở lên. Rule là chỉ dẫn luôn áp dụng; skill là quy trình agent nạp khi cần. Chấp nhận sẽ ghi một bản nháp đang tắt và lưu trữ mục này để không nạp hai lần.',
+    en: 'Seen in three or more sessions. A rule is always-on guidance; a skill is a procedure an agent loads when it needs it. Accepting writes a draft that is switched off. The memory stays active until you turn the draft on, then it is archived so it is not loaded twice.',
+    vi: 'Gặp ở từ ba phiên trở lên. Rule là chỉ dẫn luôn áp dụng; skill là quy trình agent nạp khi cần. Chấp nhận sẽ ghi một bản nháp đang tắt. Mục này vẫn hoạt động cho tới khi anh bật bản nháp, lúc đó mục được lưu trữ để không nạp hai lần.',
   },
   sessions: { en: 'sessions', vi: 'phiên' },
   asRule: { en: 'Promote to rule', vi: 'Đưa lên rule' },
@@ -29,8 +29,8 @@ const T = {
   suggested: { en: 'suggested', vi: 'gợi ý' },
   dismiss: { en: 'Not now', vi: 'Để sau' },
   confirm: {
-    en: 'Write a {kind} draft from this memory? It starts switched off and the memory is archived.',
-    vi: 'Ghi bản nháp {kind} từ mục này? Bản nháp bắt đầu ở trạng thái tắt và mục được lưu trữ.',
+    en: 'Write a {kind} draft from this memory? It starts switched off and the memory stays active.',
+    vi: 'Ghi bản nháp {kind} từ mục này? Bản nháp bắt đầu ở trạng thái tắt và mục vẫn hoạt động.',
   },
   promoted: { en: 'Promoted drafts', vi: 'Bản nháp đã đưa lên' },
   promotedHint: { en: 'Switched off until you turn them on in the Library.', vi: 'Đang tắt cho tới khi anh bật trong Thư viện.' },

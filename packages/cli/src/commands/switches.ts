@@ -14,11 +14,13 @@ import {
 import {
   applySwitchBatch,
   closeDatabase,
+  listPromotedDrafts,
   listSwitchChanges,
   openDatabase,
   readSpeckitIndex,
   readSpeckitInstalls,
   readSwitches,
+  setPromotionDraftOn,
   type AccDatabase,
   type SwitchChange,
   type IndexedSpeckitInstall,
@@ -172,6 +174,31 @@ export function stateOf(
   return subject ? resolveArtifactState(subject, workspaceId, switches) : undefined;
 }
 
+/**
+ * Memories promoted to a draft: archive the memory once its draft is on (globally or in any known workspace), restore it
+ * when the draft is off again. Enabling a draft is a frontmatter flag or a switch row, with no code path of its own,
+ * so this runs after a switch change and after `acc sync` and acts only when the state changed since the last run.
+ */
+export function reconcilePromotedDrafts(start: string = process.cwd()): { archived: string[]; restored: string[] } {
+  const out = { archived: [] as string[], restored: [] as string[] };
+  if (!existsSync(databaseFile())) return out;
+  const catalog = loadSwitchCatalog(start);
+  return withDatabase((db) => {
+    const switches = readSwitches(db);
+    for (const draft of listPromotedDrafts(db)) {
+      const states = [null, ...catalog.workspaces.map((item) => item.id)].map((workspaceId) =>
+        stateOf(catalog, draft.kind, draft.artifactId, workspaceId, switches)
+      );
+      // A draft that was deleted from the registry is not on.
+      const on = states.some((state) => state?.on === true);
+      const result = setPromotionDraftOn(db, draft.memoryId, on);
+      if (result === 'archived') out.archived.push(draft.memoryId);
+      if (result === 'restored') out.restored.push(draft.memoryId);
+    }
+    return out;
+  });
+}
+
 /** Why a batch cannot be applied. Empty means every change is valid. Nothing is written here. */
 export function validateSwitchChanges(catalog: SwitchCatalog, changes: readonly SwitchChange[], stored: readonly ArtifactSwitch[] = []): string[] {
   const errors: string[] = [];
@@ -241,6 +268,7 @@ export async function applySwitchChanges(changes: readonly SwitchChange[], optio
   if (errors.length > 0) throw new SwitchValidationError(errors);
   const machineId = (readMachine() ?? detectMachine(resolveAccRoot(start))).machineId;
   const applied = withDatabase((db) => applySwitchBatch(db, changes, { source: options.source, machineId }));
+  if (applied.length > 0) reconcilePromotedDrafts(start);
   const syncs: WorkspaceSync[] = [];
   if (options.sync === false || applied.length === 0) return { applied, syncs };
   const everything = applied.some((change) => change.workspaceId === null);

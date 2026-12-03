@@ -4,6 +4,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addMemory, closeDatabase, openDatabase } from '@acc/db';
+import { applySwitchChanges } from '../commands/switches.js';
 import { memoryCommand } from './memory.js';
 
 const savedHome = process.env.ACC_HOME;
@@ -319,10 +320,29 @@ describe('acc memory promote, unassigned and doctor', () => {
     expect(text).toContain('enabled: false');
     expect(text).toContain('activation: manual');
     expect(text).toContain(`Promoted from memory ${id}`.slice(0, 20));
-    expect(await run(['list'])).toBe('no memories');
-    expect(await run(['list', '--status', 'archived'])).toContain('Always run pnpm lint');
+    // The draft is off, so the memory stays active and loadable.
+    expect(await run(['list'])).toContain('Always run pnpm lint');
+    expect(await run(['list', '--status', 'archived'])).toBe('no memories');
     expect(await run(['promote'])).toMatch(/^nothing to promote/);
     await expect(run(['promote', id, '--skill'], root)).rejects.toThrow(/already promoted/);
+  });
+
+  it('archives the memory when its draft is switched on and restores it when it is switched off', async () => {
+    writeFileSync(
+      path.join(root, 'acc.config.yaml'),
+      'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: me\nsource: { type: local, path: . }\ntargets: []\nworkspaces: []\n'
+    );
+    await run(['add', 'Always run pnpm lint before a commit', '--type', 'convention']);
+    const id = idOf(await run(['list']));
+    seenIn(id, 3);
+    await run(['promote', id, '--rule'], root);
+    const draft = 'run-pnpm-lint-before-commit';
+    await applySwitchChanges([{ kind: 'rule', id: draft, workspaceId: null, state: 'on' }], { source: 'cli', sync: false, start: root });
+    expect(await run(['list'])).toBe('no memories');
+    expect(await run(['list', '--status', 'archived'])).toContain('Always run pnpm lint');
+    await applySwitchChanges([{ kind: 'rule', id: draft, workspaceId: null, state: 'off' }], { source: 'cli', sync: false, start: root });
+    expect(await run(['list'])).toContain('Always run pnpm lint');
+    expect(await run(['list', '--status', 'archived'])).toBe('no memories');
   });
 
   it('writes a skill draft for a lesson and can dismiss a suggestion', async () => {
