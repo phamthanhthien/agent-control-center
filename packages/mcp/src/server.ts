@@ -25,6 +25,7 @@ import {
 } from './tools.js';
 import { callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
 import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
+import { findRepos } from './repoCatalog.js';
 import { recordCall } from './telemetry.js';
 
 function text(value: unknown) {
@@ -174,6 +175,15 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
       inputSchema: { id: z.string() },
     },
     async (args, ctx) => text(memoryForgetTool(ctx.scope, args, savedByAgent))
+  );
+  tool(
+    'find_repo',
+    {
+      description:
+        'List the repos registered in ACC with where each one keeps its CodeGraph index. It returns the repo catalog only, not functions or symbols. To find a function, call a CodeGraph tool with the projectPath returned here. Optional query filters by repo id (case-insensitive, partial).',
+      inputSchema: { query: z.string().optional() },
+    },
+    async (args) => text(findRepos(typeof args.query === 'string' ? args.query : undefined))
   );
   tool(
     'generate_repo_rules',
