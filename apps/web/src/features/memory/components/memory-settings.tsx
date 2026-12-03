@@ -15,7 +15,15 @@ import { StatusBadge, type StatusKind } from '@/components/common/status-badge';
 import { StatusSwitch } from '@/components/common/status-switch';
 import { R } from '@/components/common/redact';
 import { Ago } from '@/components/common/repo-common';
-import { setConfirmedOnlyAction, setMemoryLimitAction, setMemoryLlmAction, setMemorySwitchAction, setVectorsAction } from '@/features/memory/server/actions';
+import {
+  setAutoReviewAction,
+  setConfirmedOnlyAction,
+  setMemoryLimitAction,
+  setMemoryLlmAction,
+  setMemorySwitchAction,
+  setReviewLimitAction,
+  setVectorsAction,
+} from '@/features/memory/server/actions';
 import type { MemorySettingsData } from '@/features/memory/server/memory';
 import { useLocale } from '@/lib/prefs';
 import { MemoryDoctorCard } from './memory-doctor';
@@ -48,6 +56,20 @@ const T = {
     en: 'Each call costs about 3 to 4K tokens of that tool’s credit.',
     vi: 'Mỗi lần tốn khoảng 3–4K token credit của tool đó.',
   },
+  autoReview: { en: 'Automatic review of pending memories', vi: 'Tự duyệt các mục chờ' },
+  autoReviewHint: {
+    en: 'In the background, the CLI tags pending memories as keep, merge, rewrite or reject. Tag only stores the tags and leaves every memory pending for you. Tag and apply also acts on them: keep approves, reject archives (never deletes), rewrite applies the new text and approves, merge folds the memory into its target. It never writes rules or skills.',
+    vi: 'Chạy nền: CLI gắn thẻ giữ, gộp, viết lại hoặc bỏ cho các mục chờ. “Chỉ gắn thẻ” lưu thẻ và để mọi mục vẫn chờ bạn. “Gắn thẻ và áp dụng” làm theo thẻ: giữ thì duyệt, bỏ thì lưu trữ (không xoá), viết lại thì áp dụng câu mới rồi duyệt, gộp thì gộp vào mục đích. Không bao giờ viết rule hay skill.',
+  },
+  autoReviewOff: { en: 'Off', vi: 'Tắt' },
+  autoReviewTag: { en: 'Tag only', vi: 'Chỉ gắn thẻ' },
+  autoReviewApply: { en: 'Tag and apply', vi: 'Gắn thẻ và áp dụng' },
+  reviewLimit: { en: 'Review calls per tool per day', vi: 'Số lần duyệt mỗi tool mỗi ngày' },
+  reviewLimitHint: {
+    en: 'Counts review calls only. The automatic pass also stops when the daily limit above is used up, so it never starves extraction.',
+    vi: 'Chỉ tính các lần duyệt. Lượt tự duyệt cũng dừng khi hết hạn mức ngày ở trên, nên không lấn phần rút trích.',
+  },
+  reviewToday: { en: 'Review today', vi: 'Duyệt hôm nay' },
   save: { en: 'Save', vi: 'Lưu' },
   today: { en: 'Today', vi: 'Hôm nay' },
   of: { en: 'of', vi: 'trên' },
@@ -157,8 +179,44 @@ function ProviderSelect({ workspace, value, withInherit, align = 'end' }: { work
   );
 }
 
-function LimitInput({ workspace, value, align = 'end' }: { workspace: string; value: number; align?: Align }) {
+function AutoReviewSelect({
+  workspace,
+  value,
+  withInherit,
+  align = 'end',
+}: {
+  workspace: string;
+  value: 'off' | 'tag' | 'apply' | null;
+  withInherit: boolean;
+  align?: Align;
+}) {
   const t = useT();
+  const runner = useRunner();
+  const current = value ?? (withInherit ? 'inherit' : 'off');
+  return (
+    <span className={stackClass(align)}>
+      <FormSelect
+        aria-label={`${t('autoReview')}: ${workspace === '*' ? t('allRepos') : workspace}`}
+        value={current}
+        disabled={runner.pending}
+        onValueChange={(next) => {
+          runner.run(() => setAutoReviewAction(workspace, next as 'inherit' | 'off' | 'tag' | 'apply'));
+        }}
+        options={[
+          ...(withInherit ? [{ value: 'inherit', label: t('inherit') }] : []),
+          { value: 'off', label: t('autoReviewOff') },
+          { value: 'tag', label: t('autoReviewTag') },
+          { value: 'apply', label: t('autoReviewApply') },
+        ]}
+      />
+      <RunnerMessage runner={runner} />
+    </span>
+  );
+}
+
+function LimitInput({ workspace, value, align = 'end', kind = 'extract' }: { workspace: string; value: number; align?: Align; kind?: 'extract' | 'review' }) {
+  const t = useT();
+  const label = kind === 'review' ? t('reviewLimit') : t('limit');
   const runner = useRunner();
   const [draft, setDraft] = useState(String(value));
   const number = Number(draft);
@@ -168,15 +226,15 @@ function LimitInput({ workspace, value, align = 'end' }: { workspace: string; va
       className={stackClass(align)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (valid) runner.run(() => setMemoryLimitAction(workspace, number));
+        if (valid) runner.run(() => (kind === 'review' ? setReviewLimitAction(workspace, number) : setMemoryLimitAction(workspace, number)));
       }}
     >
       <span className="inline-flex items-center gap-2">
-        <Label className="sr-only" htmlFor={`limit-${workspace}`}>
-          {t('limit')}
+        <Label className="sr-only" htmlFor={`${kind}-limit-${workspace}`}>
+          {label}
         </Label>
         <Input
-          id={`limit-${workspace}`}
+          id={`${kind}-limit-${workspace}`}
           className="w-20"
           inputMode="numeric"
           value={draft}
@@ -313,6 +371,20 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
             <div className="max-w-xl min-w-0">
+              <p className="text-[13px] font-medium">{t('autoReview')}</p>
+              <p className="text-xs text-muted-foreground">{t('autoReviewHint')}</p>
+            </div>
+            <AutoReviewSelect workspace="*" value={data.global.autoReview} withInherit={false} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+            <div className="max-w-xl min-w-0">
+              <p className="text-[13px] font-medium">{t('reviewLimit')}</p>
+              <p className="text-xs text-muted-foreground">{t('reviewLimitHint')}</p>
+            </div>
+            <LimitInput workspace="*" value={data.global.reviewDailyLimit} kind="review" />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+            <div className="max-w-xl min-w-0">
               <p className="text-[13px] font-medium">{t('confirmedOnly')}</p>
               <p className="text-xs text-muted-foreground">{t('confirmedOnlyHint')}</p>
             </div>
@@ -321,6 +393,12 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
           <div className="flex flex-wrap items-center gap-6 px-4 py-3">
             <span className="lbl">{t('today')}</span>
             {data.usage.map((item) => (
+              <span key={item.provider} className="mono text-[13px]">
+                {item.provider} {item.used} {t('of')} {item.limit}
+              </span>
+            ))}
+            <span className="lbl">{t('reviewToday')}</span>
+            {data.reviewUsage.map((item) => (
               <span key={item.provider} className="mono text-[13px]">
                 {item.provider} {item.used} {t('of')} {item.limit}
               </span>
@@ -343,6 +421,8 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
                   <TableHead>{t('memoryOn')}</TableHead>
                   <TableHead>{t('provider')}</TableHead>
                   <TableHead>{t('limit')}</TableHead>
+                  <TableHead>{t('autoReview')}</TableHead>
+                  <TableHead>{t('reviewLimit')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -359,6 +439,12 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
                     </TableCell>
                     <TableCell>
                       <LimitInput workspace={repo.workspaceId} value={repo.dailyLlmLimit} align="start" />
+                    </TableCell>
+                    <TableCell>
+                      <AutoReviewSelect workspace={repo.workspaceId} value={repo.autoReview} withInherit align="start" />
+                    </TableCell>
+                    <TableCell>
+                      <LimitInput workspace={repo.workspaceId} value={repo.reviewDailyLimit} align="start" kind="review" />
                     </TableCell>
                   </TableRow>
                 ))}

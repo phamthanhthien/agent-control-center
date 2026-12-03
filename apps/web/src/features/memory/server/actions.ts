@@ -32,6 +32,7 @@ import {
   reviewBatch,
   reviewCandidates,
   llmUsage,
+  type AutoReviewMode,
   restoreMemory,
   resolveConflict,
   restoreVersion,
@@ -395,6 +396,35 @@ export async function setMemoryLimitAction(workspace: string, limit: number | nu
     withDb((db) => setMemorySetting(db, target, 'daily_llm_limit', value));
     revalidatePath('/settings/memory');
     return { ok: true, message: value === null ? 'Back to the default limit.' : `Up to ${value} LLM calls per tool per day.` };
+  }, 'Could not change the limit');
+}
+
+/** Automatic review of the pending queue for a repo (`*` is every repo): off, tag only, or tag and apply. `inherit` follows the global row. */
+export async function setAutoReviewAction(workspace: string, mode: 'inherit' | AutoReviewMode): Promise<ActionResult> {
+  return guard(() => {
+    const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
+    const value = z.enum(['inherit', 'off', 'tag', 'apply']).parse(mode);
+    withDb((db) => setMemorySetting(db, target, 'auto_review', value === 'inherit' ? null : value));
+    revalidatePath('/settings/memory');
+    const where = target === '*' ? 'every repo' : target;
+    const text: Record<typeof value, string> = {
+      inherit: 'follows the setting for all repos',
+      off: 'is off',
+      tag: 'tags pending memories and leaves them for you',
+      apply: 'tags pending memories and applies the tags (approve, archive, rewrite, merge)',
+    };
+    return { ok: true, message: `Automatic review for ${where} ${text[value]}.` };
+  }, 'Could not change the setting');
+}
+
+/** How many review calls each tool may make per day in the background (`null` goes back to the default of 20). */
+export async function setReviewLimitAction(workspace: string, limit: number | null): Promise<ActionResult> {
+  return guard(() => {
+    const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
+    const value = limit === null ? null : z.number().int().min(0).max(500).parse(limit);
+    withDb((db) => setMemorySetting(db, target, 'review_daily_limit', value));
+    revalidatePath('/settings/memory');
+    return { ok: true, message: value === null ? 'Back to the default review limit.' : `Up to ${value} automatic review calls per tool per day.` };
   }, 'Could not change the limit');
 }
 
