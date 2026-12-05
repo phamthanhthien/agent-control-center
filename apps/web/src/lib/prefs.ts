@@ -3,9 +3,8 @@
 import { useSyncExternalStore } from 'react';
 import type { Locale } from '@/lib/i18n/locale';
 
-/** Preferences from shell.js: acc-theme (system|light|dark), acc-lang (en|vi), acc-density (default|compact), acc-redact (0|1), acc-telemetry (0|1), plus acc-tl-follow and acc-tl-auto (0|1) for the session timeline. */
+/** Preferences from shell.js (the theme is next-themes' `acc-theme`, see ThemeProvider): acc-lang (en|vi), acc-density (default|compact), acc-redact (0|1), acc-telemetry (0|1), plus acc-tl-follow and acc-tl-auto (0|1) for the session timeline. */
 export type Prefs = {
-  theme: string;
   locale: Locale;
   redact: boolean;
   density: string;
@@ -16,7 +15,6 @@ export type Prefs = {
 };
 
 export const PREF_DEFAULTS: Prefs = {
-  theme: 'system',
   locale: 'en',
   redact: false,
   density: 'default',
@@ -44,7 +42,6 @@ function subscribe(listener: () => void) {
 function readPrefs(): Prefs {
   try {
     return {
-      theme: localStorage.getItem('acc-theme') ?? PREF_DEFAULTS.theme,
       locale: localStorage.getItem('acc-lang') === 'vi' ? 'vi' : 'en',
       redact: localStorage.getItem('acc-redact') === '1',
       density: localStorage.getItem('acc-density') ?? PREF_DEFAULTS.density,
@@ -59,7 +56,6 @@ function readPrefs(): Prefs {
 
 function same(a: Prefs, b: Prefs) {
   return (
-    a.theme === b.theme &&
     a.locale === b.locale &&
     a.redact === b.redact &&
     a.density === b.density &&
@@ -82,9 +78,6 @@ function getServerSnapshot(): Prefs {
 
 function applyToDocument(prefs: Prefs) {
   const root = document.documentElement;
-  const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  root.classList.toggle('dark', dark);
-  root.dataset.themePref = prefs.theme;
   root.dataset.density = prefs.density;
   root.lang = prefs.locale;
   root.classList.toggle('redact', prefs.redact);
@@ -95,7 +88,6 @@ export function usePrefs() {
 
   function setPrefs(patch: Partial<Prefs>) {
     const next = { ...readPrefs(), ...patch };
-    localStorage.setItem('acc-theme', next.theme);
     localStorage.setItem('acc-lang', next.locale);
     localStorage.setItem('acc-redact', next.redact ? '1' : '0');
     localStorage.setItem('acc-density', next.density);
