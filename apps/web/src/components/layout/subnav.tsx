@@ -2,29 +2,21 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Suspense } from 'react';
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarRail,
-  SidebarTrigger,
-} from '@acc/ui/components/sidebar';
+import { Suspense, useCallback, useState } from 'react';
+import { PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react';
+import { Button } from '@acc/ui/components/button';
+import { cn } from '@acc/ui/lib/utils';
 import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
 import { SUBNAV_COOKIE } from './subnav-cookie';
 import type { SubGroup } from './nav';
 import type { V4Key } from '@/lib/i18n/v4';
 
-/** Secondary navigation of Library and Settings (v4 `subnav`): a second sidebar that stays pinned and collapses to icons. `counts` is keyed by item slug. */
+/**
+ * Secondary navigation of Library and Settings (v4 `subnav`): the column it had before the sidebar rebuild, plus a
+ * toggle. It stays pinned under the header while the page scrolls and collapses to an icon rail. `counts` is keyed by
+ * item slug.
+ */
 export type SubnavProps = {
   title: V4Key;
   base: '/library' | '/settings';
@@ -39,15 +31,18 @@ export type SubnavProps = {
 
 export function Subnav(props: SubnavProps) {
   return (
-    <Suspense fallback={<SubnavBody {...props} rest="" />}>
-      <SubnavRoute {...props} />
-    </Suspense>
+    <div className="-m-6 flex min-h-[calc(100svh-3.25rem)]">
+      <Suspense fallback={<SubnavRail {...props} rest="" />}>
+        <SubnavRoute {...props} />
+      </Suspense>
+      <div className={props.contentClassName ?? 'min-w-0 flex-1 px-9 py-6'}>{props.children}</div>
+    </div>
   );
 }
 
 function SubnavRoute(props: SubnavProps) {
   const pathname = usePathname();
-  return <SubnavBody {...props} rest={pathname.startsWith(`${props.base}/`) ? pathname.slice(props.base.length + 1) : ''} />;
+  return <SubnavRail {...props} rest={pathname.startsWith(`${props.base}/`) ? pathname.slice(props.base.length + 1) : ''} />;
 }
 
 /** A spec page is opened from the Preset list, so Preset stays lit while a spec is open. */
@@ -59,87 +54,70 @@ export function isSubItemActive(rest: string, slug: string): boolean {
   return Object.entries(ALIASES).some(([prefix, target]) => target === slug && (rest === prefix || rest.startsWith(`${prefix}/`)));
 }
 
-function SubnavBody({ title, groups, counts = {}, rest, children, contentClassName, defaultOpen = true }: SubnavProps & { rest: string }) {
-  const t = useT();
-  return (
-    <SidebarProvider
-      defaultOpen={defaultOpen}
-      cookieName={SUBNAV_COOKIE}
-      noShortcut
-      width="14rem"
-      widthIcon="3.25rem"
-      className="-m-6 min-h-0"
-      style={{ width: 'auto', minHeight: 'calc(100svh - 3.25rem)' }}
-    >
-      {/* Pinned while the page scrolls: sticky in <main>, with the sidebar's container absolute inside it. On a phone the
-          Sidebar renders its sheet in a portal, so this box staying hidden does not matter. */}
-      <div className="sticky top-0 hidden h-[calc(100svh-3.25rem)] shrink-0 self-start md:block">
-        <Sidebar collapsible="icon" position="absolute" mobileTitle={t(title)} aria-label={t(title)}>
-          <SubnavContent title={title} groups={groups} counts={counts} rest={rest} />
-        </Sidebar>
-      </div>
-      <div className={contentClassName ?? 'min-w-0 flex-1 px-9 py-6'}>
-        <div className="mb-4 flex items-center gap-2 md:hidden">
-          <SidebarTrigger data-nav-trigger="sub" aria-label={t('sub_toggle')} />
-          <b className="text-[15px]">{t(title)}</b>
-        </div>
-        {children}
-      </div>
-    </SidebarProvider>
-  );
-}
+// Open and closed share one duration and curve; only width (and opacity of the text) animates.
+const MOTION = 'duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none';
+const FADE = cn('transition-opacity group-data-[open=false]/subnav:opacity-0', MOTION);
 
-function SubnavContent({ title, groups, counts = {}, rest }: Pick<SubnavProps, 'title' | 'groups' | 'counts'> & { rest: string }) {
+function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Omit<SubnavProps, 'children'> & { rest: string }) {
   const t = useT();
+  const [open, setOpen] = useState(defaultOpen);
+  const toggle = useCallback(() => {
+    setOpen((value) => {
+      document.cookie = `${SUBNAV_COOKIE}=${!value}; path=/; max-age=${60 * 60 * 24 * 7}`;
+      return !value;
+    });
+  }, []);
+  const active = (slug: string) => isSubItemActive(rest, slug);
   return (
-    <>
-      <SidebarHeader className="h-13 shrink-0 flex-row items-center justify-between gap-1 px-3">
-        <h2 className="truncate text-[15px] font-semibold group-data-[collapsible=icon]:hidden">{t(title)}</h2>
-        <SidebarTrigger data-nav-trigger="sub" className="shrink-0 max-md:hidden" aria-label={t('sub_toggle')} />
-      </SidebarHeader>
-      <SidebarContent>
-        <nav aria-label={t(title)}>
-          {groups.map((group) => (
-            <SidebarGroup key={group.key ?? 'top'} className="py-1">
-              {group.key ? <SidebarGroupLabel>{t(group.key)}</SidebarGroupLabel> : null}
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {group.items.map((item) => {
-                    const count = counts[item.slug];
-                    const active = isSubItemActive(rest, item.slug);
-                    return (
-                      <SidebarMenuItem key={item.slug}>
-                        <SidebarMenuButton
-                          render={<Link href={item.href} />}
-                          isActive={active}
-                          tooltip={count != null ? `${t(item.key)} · ${count}` : t(item.key)}
-                          aria-current={active ? 'page' : undefined}
-                        >
-                          <Icon n={item.icon} className="opacity-70" />
-                          <span>{t(item.key)}</span>
-                        </SidebarMenuButton>
-                        {count != null ? (
-                          <>
-                            <SidebarMenuBadge className="font-normal text-muted-foreground">{count}</SidebarMenuBadge>
-                            <span
-                              aria-hidden
-                              data-slot="collapsed-count"
-                              className="pointer-events-none absolute -top-0.5 -right-0.5 hidden h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-medium text-primary-foreground tabular-nums group-data-[collapsible=icon]:flex"
-                            >
-                              {count}
-                            </span>
-                          </>
-                        ) : null}
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
-        </nav>
-      </SidebarContent>
-      <SidebarRail />
-    </>
+    // The outer box animates its width and clips; the inner nav keeps the full width, so labels never re-wrap mid-way.
+    <div
+      data-slot="subnav"
+      data-open={open}
+      className={cn(
+        'group/subnav sticky top-0 h-[calc(100svh-3.25rem)] shrink-0 self-start overflow-hidden border-r transition-[width]',
+        open ? 'w-56' : 'w-15',
+        MOTION
+      )}
+    >
+      <nav className="h-full w-56 overflow-x-hidden overflow-y-auto px-3 py-6" aria-label={t(title)}>
+        <h2 className={cn('px-2.5 pb-4 text-[17px] font-semibold whitespace-nowrap', FADE)}>{t(title)}</h2>
+        {groups.map((group) => (
+          <div key={group.key ?? 'top'} className="pb-4">
+            {group.key ? <p className={cn('lbl px-2.5 pb-1.5 whitespace-nowrap', FADE)}>{t(group.key)}</p> : null}
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const count = counts[item.slug];
+                return (
+                  <Link
+                    key={item.slug}
+                    className="subi"
+                    href={item.href}
+                    title={open ? undefined : count != null ? `${t(item.key)} · ${count}` : t(item.key)}
+                    aria-label={t(item.key)}
+                    aria-current={active(item.slug) ? 'page' : undefined}
+                  >
+                    <Icon n={item.icon} className="shrink-0 opacity-70" />
+                    <span className={cn('flex-1 whitespace-nowrap', FADE)}>{t(item.key)}</span>
+                    {count != null ? <span className={cn('text-xs text-muted-foreground', FADE)}>{count}</span> : null}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        data-nav-trigger="sub"
+        className="absolute top-5.5 right-4"
+        aria-label={t('sub_toggle')}
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        {open ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
+      </Button>
+    </div>
   );
 }
