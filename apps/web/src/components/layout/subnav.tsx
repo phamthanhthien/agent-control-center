@@ -56,6 +56,9 @@ export function isSubItemActive(rest: string, slug: string): boolean {
 
 // Open and closed share one duration and curve; only width (and opacity of the text) animates.
 const MOTION = 'duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none';
+// Same rules as `.subi` in globals.css, written as utilities so the row layout lives next to the markup.
+const ITEM =
+  'flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-foreground/80 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground';
 const FADE = cn('transition-opacity group-data-[open=false]/subnav:opacity-0', MOTION);
 
 function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Omit<SubnavProps, 'children'> & { rest: string }) {
@@ -90,7 +93,7 @@ function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Om
                 return (
                   <Link
                     key={item.slug}
-                    className="subi"
+                    className={ITEM}
                     href={item.href}
                     title={open ? undefined : count != null ? `${t(item.key)} · ${count}` : t(item.key)}
                     aria-label={t(item.key)}
