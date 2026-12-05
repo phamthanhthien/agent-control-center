@@ -48,18 +48,36 @@ const STATE_STYLE: Record<StepperState, string> = {
 };
 
 /** A step's switch, the origin of its value and "Use default", shared by core rows and hook rows. */
-function SwitchCell({ row, base, busy, run }: { row: Row; base: { workspaceId: string; featureId: string; nodeKey: string }; busy: boolean; run: Run }) {
+function SwitchCell({
+  row,
+  base,
+  busy,
+  run,
+  compact,
+}: {
+  row: Row;
+  base: { workspaceId: string; featureId: string; nodeKey: string };
+  busy: boolean;
+  run: Run;
+  /** Collapsed step rows keep to one line: the origin text moves to the detail and stays in the tooltip. */
+  compact?: boolean;
+}) {
   return (
-    <span className="flex items-center gap-1.5" title={`ACC: ${row.enabled ? 'use' : 'skip'} this step`}>
+    <span
+      className="flex items-center gap-1.5"
+      title={compact ? `${switchOrigin(row)}. ACC: ${row.enabled ? 'use' : 'skip'} this step` : `ACC: ${row.enabled ? 'use' : 'skip'} this step`}
+    >
       <StatusSwitch
         aria-label={`${row.label} on for this spec`}
         checked={row.enabled}
         disabled={busy}
         onCheckedChange={(next: boolean) => run(() => setSpecNodeSwitch({ ...base, enabled: next }))}
       />
-      <span className="text-[11px] whitespace-nowrap text-muted-foreground" data-switch-origin={row.source}>
-        {switchOrigin(row)}
-      </span>
+      {compact ? null : (
+        <span className="text-[11px] whitespace-nowrap text-muted-foreground" data-switch-origin={row.source}>
+          {switchOrigin(row)}
+        </span>
+      )}
     </span>
   );
 }
@@ -70,7 +88,9 @@ function AgentCell({
   base,
   busy,
   run,
+  triggerClassName = 'w-32',
 }: {
+  triggerClassName?: string;
   row: Row;
   data: SpecFlowPageData;
   base: { workspaceId: string; featureId: string; nodeKey: string };
@@ -83,7 +103,7 @@ function AgentCell({
       allowEmpty
       emptyLabel={row.assigned.source === 'flow' && row.assigned.agent ? `${AGENT_LABEL[row.assigned.agent] ?? row.assigned.agent} (flow)` : 'no agent'}
       aria-label={`Agent for ${row.label}`}
-      triggerClassName="w-32"
+      triggerClassName={triggerClassName}
       disabled={busy}
       value={row.assigned.source === 'step' ? (row.assigned.agent ?? '') : ''}
       onValueChange={(value) => run(() => assignSpecAgent({ ...base, agent: value === '' ? null : value }))}
@@ -193,24 +213,29 @@ function StepRow({
       data-enabled={row.enabled}
     >
       <Collapsible open={open} onOpenChange={onOpenChange}>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2.5 py-1.5">
+        <div className="flex flex-nowrap items-center gap-2 px-2.5 py-1.5" data-step-line>
           <CollapsibleTrigger
-            className="group/trigger flex min-w-28 flex-1 items-center gap-1.5 rounded-md py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group/trigger flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={`${row.label} details`}
           >
             <Icon n="chev" className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-panel-open/trigger:rotate-90" />
-            <span className="mono truncate text-[13px] font-semibold">{row.label}</span>
+            <span className="mono min-w-0 truncate text-[13px] font-semibold" title={row.label}>
+              {row.label}
+            </span>
             {next ? <Tag active>next</Tag> : null}
           </CollapsibleTrigger>
-          <StatusChip row={row} />
-          {hooks > 0 ? <span className="text-xs whitespace-nowrap text-muted-foreground">{hooks === 1 ? '1 hook' : `${hooks} hooks`}</span> : null}
-          <SwitchCell row={row} base={base} busy={busy} run={run} />
-          <AgentCell row={row} data={data} base={base} busy={busy} run={run} />
+          <span className="flex shrink-0 items-center gap-2 [&>*]:shrink-0">
+            <StatusChip row={row} />
+            {hooks > 0 ? <span className="text-xs whitespace-nowrap text-muted-foreground">{hooks === 1 ? '1 hook' : `${hooks} hooks`}</span> : null}
+            <SwitchCell row={row} base={base} busy={busy} run={run} compact />
+            <AgentCell row={row} data={data} base={base} busy={busy} run={run} triggerClassName="w-24 min-w-0" />
+          </span>
         </div>
         <CollapsibleContent keepMounted>
           <div className="space-y-2 border-t px-2.5 py-2 text-xs text-muted-foreground">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               {row.command ? <span className="mono">{row.command}</span> : null}
+              <span data-switch-origin={row.source}>Switch: {switchOrigin(row)}</span>
               <SeenTools row={row} />
               {row.hasOverride ? (
                 <Button size="compact" variant="outline" disabled={busy} onClick={() => run(() => resetSpecNodeSwitch(base))}>
@@ -309,7 +334,7 @@ export function SpecFlowView({ data, chat }: { data: SpecFlowPageData; chat: Rea
   }, []);
   const feature = flow.feature;
   return (
-    <div data-page="spec-flow" className="mx-auto grid max-w-[1440px] gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div data-page="spec-flow" className="mx-auto grid max-w-[1440px] gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
       <section className="min-w-0 space-y-2.5" aria-label="Spec Kit flow">
         <div className="card space-y-2.5 p-3">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
