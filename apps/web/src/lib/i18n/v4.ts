@@ -13,6 +13,12 @@ export const V = {
   nav_states: { en: 'UI states', vi: 'Trạng thái giao diện' },
   nav_primary: { en: 'Primary', vi: 'Chính' },
   side_local: { en: 'Local', vi: 'Cục bộ' },
+  side_toggle: { en: 'Toggle sidebar', vi: 'Thu gọn hoặc mở thanh bên' },
+  sub_toggle: { en: 'Toggle sub-navigation', vi: 'Thu gọn hoặc mở menu con' },
+  theme_label: { en: 'Theme', vi: 'Giao diện' },
+  theme_light: { en: 'Light', vi: 'Sáng' },
+  theme_dark: { en: 'Dark', vi: 'Tối' },
+  theme_system: { en: 'System', vi: 'Hệ thống' },
   status_chip: { en: 'Machine and rules version. Open Settings.', vi: 'Máy và phiên bản rules. Mở Cài đặt.' },
   palette_open: { en: 'Search or run a command', vi: 'Tìm kiếm hoặc chạy lệnh' },
 

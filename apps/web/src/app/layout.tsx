@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { Suspense } from 'react';
+import { cookies } from 'next/headers';
 import { connection } from 'next/server';
 import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { CommandPalette } from '@/components/layout/command-palette';
 import { SearchTriggerFallback } from '@/components/common/page-fallback';
 import { Shell } from '@/components/layout/shell';
+import { ThemeProvider } from '@/components/layout/theme-provider';
 import { readShellData, searchEntries } from '@/lib/server/dashboard';
 import './globals.css';
 
@@ -19,7 +21,8 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 });
 
-const boot = `(function(){try{var t=localStorage.getItem('acc-theme')||'system';var dark=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.classList.toggle('dark',dark);r.dataset.themePref=t;r.dataset.density=localStorage.getItem('acc-density')||'default';var lang=localStorage.getItem('acc-lang')||'en';document.documentElement.lang=lang;if(localStorage.getItem('acc-redact')==='1')document.documentElement.classList.add('redact');if(t==='system')matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(e){if((localStorage.getItem('acc-theme')||'system')==='system')document.documentElement.classList.toggle('dark',e.matches);});}catch(e){}})();`;
+// Density, language and redaction before first paint. The theme class is next-themes' job (ThemeProvider).
+const boot = `(function(){try{var r=document.documentElement;r.dataset.density=localStorage.getItem('acc-density')||'default';r.lang=localStorage.getItem('acc-lang')||'en';if(localStorage.getItem('acc-redact')==='1')r.classList.add('redact');}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: 'Agent Control Center',
@@ -35,9 +38,12 @@ async function CommandPaletteLoader() {
 async function ShellLoader({ children }: { children: React.ReactNode }) {
   await connection();
   const shell = await readShellData();
+  // The sidebar's own cookie, so the first render is already collapsed or expanded.
+  const sidebarOpen = (await cookies()).get('sidebar_state')?.value !== 'false';
   return (
     <Shell
       {...shell}
+      sidebarOpen={sidebarOpen}
       palette={
         <Suspense fallback={<SearchTriggerFallback />}>
           <CommandPaletteLoader />
@@ -56,17 +62,19 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <script dangerouslySetInnerHTML={{ __html: boot }} />
       </head>
       <body>
-        <AnimateUIProvider tempo={1}>
-          <Suspense
-            fallback={
-              <Shell driftCount={0} machines={[]} rulesVersion={null} palette={<SearchTriggerFallback />}>
-                {children}
-              </Shell>
-            }
-          >
-            <ShellLoader>{children}</ShellLoader>
-          </Suspense>
-        </AnimateUIProvider>
+        <ThemeProvider>
+          <AnimateUIProvider tempo={1}>
+            <Suspense
+              fallback={
+                <Shell driftCount={0} machines={[]} rulesVersion={null} palette={<SearchTriggerFallback />}>
+                  {children}
+                </Shell>
+              }
+            >
+              <ShellLoader>{children}</ShellLoader>
+            </Suspense>
+          </AnimateUIProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -7,6 +7,26 @@ import { Tag } from '@acc/ui/components/tag';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@acc/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@acc/ui/components/dialog';
+import { cn } from '@acc/ui/lib/utils';
+import { useTheme } from 'next-themes';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  sidebarMenuButtonVariants,
+} from '@acc/ui/components/sidebar';
+import { ThemeToggler, type ThemeSelection } from '@acc/ui/components/theme-toggler';
 import { TooltipProvider } from '@acc/ui/components/tooltip';
 import { PageTransition } from './page-transition';
 import { Icon } from '@/components/common/icon';
@@ -31,7 +51,7 @@ export function useHash() {
   );
 }
 
-/** v4 compact shell: 5-item sidebar, slim top bar (crumbs, ⌘K, status chip), main area. docs/design/mockups/v4/shell.js. */
+/** v4 compact shell: collapsible animate-ui sidebar, slim top bar (trigger, crumbs, ⌘K, status chip), main area. docs/design/mockups/v4/shell.js. */
 export function Shell({
   children,
   palette,
@@ -41,6 +61,7 @@ export function Shell({
   workspaceIds = [],
   machineNames,
   acp = false,
+  sidebarOpen = true,
 }: {
   children: React.ReactNode;
   palette: React.ReactNode;
@@ -51,6 +72,8 @@ export function Shell({
   machineNames?: string[];
   /** `experimental.acp` is on: the sidebar shows the Agents item and its approval badge. */
   acp?: boolean;
+  /** The `sidebar_state` cookie, read on the server so the first render is already collapsed or expanded. */
+  sidebarOpen?: boolean;
 }) {
   const t = useT();
   const machineIds = useMemo(() => machineNames ?? machines.map((m) => m.id), [machineNames, machines]);
@@ -65,12 +88,11 @@ export function Shell({
           >
             {t('skip')}
           </a>
-          <div className="flex h-screen overflow-hidden">
-            <aside id="nav" className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar" aria-label={t('nav_primary')}>
-              <Sidebar driftCount={driftCount} acp={acp} />
-            </aside>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <header id="top" className="flex h-13 shrink-0 items-center gap-4 border-b px-6">
+          <SidebarProvider defaultOpen={sidebarOpen} className="h-screen min-h-0 overflow-hidden">
+            <AppSidebar driftCount={driftCount} acp={acp} />
+            <SidebarInset className="h-screen min-w-0 flex-1 overflow-hidden">
+              <header id="top" className="flex h-13 shrink-0 items-center gap-3 border-b px-4">
+                <SidebarTrigger data-nav-trigger="main" className="-ml-1 shrink-0" aria-label={t('side_toggle')} />
                 <Suspense fallback={<nav aria-label="Breadcrumb" className="min-w-0 shrink-0" />}>
                   <Crumbs />
                 </Suspense>
@@ -101,8 +123,8 @@ export function Shell({
                   <Frame>{children}</Frame>
                 </Suspense>
               </main>
-            </div>
-          </div>
+            </SidebarInset>
+          </SidebarProvider>
           <Shortcuts />
         </StagingProvider>
       </TooltipProvider>
@@ -119,7 +141,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Sidebar({ driftCount, acp }: { driftCount: number; acp: boolean }) {
+function AppSidebar({ driftCount, acp }: { driftCount: number; acp: boolean }) {
   return (
     <Suspense fallback={<SidebarBody driftCount={driftCount} parent="" acp={acp} />}>
       <SidebarRoute driftCount={driftCount} acp={acp} />
@@ -133,48 +155,119 @@ function SidebarRoute({ driftCount, acp }: { driftCount: number; acp: boolean })
 
 function SidebarBody({ driftCount, parent, acp }: { driftCount: number; parent: string; acp: boolean }) {
   const t = useT();
+  const { theme, resolvedTheme, setTheme } = useTheme();
+  const local = `${t('side_local')} · 127.0.0.1:3456`;
   return (
-    <>
-      <div className="flex h-13 shrink-0 items-center gap-2 px-4">
-        <span className="grid size-7 place-items-center rounded-md bg-primary text-[13px] font-semibold text-primary-foreground">A</span>
-        <b className="text-sm">Agent Control Center</b>
-      </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 pt-2" aria-label={t('nav_primary')}>
-        {NAV.map((item) => (
-          <Link key={item.id} className="navi h-9" href={item.href} aria-current={item.id === parent ? 'page' : undefined}>
-            <Icon n={item.icon} />
-            <span className="flex-1">{t(item.key)}</span>
-            {item.id === 'workspaces' && driftCount > 0 ? (
-              <StatusBadge kind="drift" className="px-1.5">
-                {driftCount}
-              </StatusBadge>
-            ) : null}
-          </Link>
-        ))}
-        {acp ? (
-          <Link className="navi h-9" href="/console" aria-current={parent === 'agents' ? 'page' : undefined}>
-            <Icon n="bot" />
-            <span className="flex-1">{t('nav_agents')}</span>
-            <ApprovalBadge />
-          </Link>
-        ) : null}
-        {process.env.NODE_ENV === 'development' ? (
-          <Link className="navi h-9 opacity-70" href="/states">
-            <Icon n="info" />
-            <span className="flex-1">{t('nav_states')}</span>
-            <Tag>dev</Tag>
-          </Link>
-        ) : null}
-      </nav>
-      <div className="shrink-0 border-t border-sidebar-border p-3 text-xs text-muted-foreground">
-        <Link href="/settings/system" className="flex items-center gap-2 rounded-md px-1 py-1 hover:text-foreground">
-          <span className="size-2 rounded-full bg-synced" aria-hidden />
-          <span>
-            {t('side_local')} · <span className="mono">127.0.0.1:3456</span>
-          </span>
-        </Link>
-      </div>
-    </>
+    <Sidebar id="nav" collapsible="icon" mobileTitle="Agent Control Center">
+      <SidebarHeader className="h-13 shrink-0 justify-center">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton render={<Link href="/" />} tooltip="Agent Control Center" aria-label="Agent Control Center">
+              <span className="grid size-5 shrink-0 place-items-center rounded-md bg-primary text-[12px] font-semibold text-primary-foreground">A</span>
+              <span className="font-semibold">Agent Control Center</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <nav aria-label={t('nav_primary')}>
+              <SidebarMenu>
+                {NAV.map((item) => (
+                  <SidebarMenuItem key={item.id}>
+                    <SidebarMenuButton
+                      render={<Link href={item.href} />}
+                      isActive={item.id === parent}
+                      tooltip={t(item.key)}
+                      aria-current={item.id === parent ? 'page' : undefined}
+                    >
+                      <Icon n={item.icon} />
+                      <span>{t(item.key)}</span>
+                    </SidebarMenuButton>
+                    {item.id === 'workspaces' && driftCount > 0 ? (
+                      <>
+                        <SidebarMenuBadge>
+                          <StatusBadge kind="drift" className="px-1.5">
+                            {driftCount}
+                          </StatusBadge>
+                        </SidebarMenuBadge>
+                        <CollapsedDot label={String(driftCount)} />
+                      </>
+                    ) : null}
+                  </SidebarMenuItem>
+                ))}
+                {acp ? (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      render={<Link href="/console" />}
+                      isActive={parent === 'agents'}
+                      tooltip={t('nav_agents')}
+                      aria-current={parent === 'agents' ? 'page' : undefined}
+                    >
+                      <Icon n="bot" />
+                      <span>{t('nav_agents')}</span>
+                    </SidebarMenuButton>
+                    <SidebarMenuBadge>
+                      <ApprovalBadge />
+                    </SidebarMenuBadge>
+                  </SidebarMenuItem>
+                ) : null}
+                {process.env.NODE_ENV === 'development' ? (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton render={<Link href="/states" />} tooltip={t('nav_states')} className="opacity-70">
+                      <Icon n="info" />
+                      <span>{t('nav_states')}</span>
+                    </SidebarMenuButton>
+                    <SidebarMenuBadge>
+                      <Tag>dev</Tag>
+                    </SidebarMenuBadge>
+                  </SidebarMenuItem>
+                ) : null}
+              </SidebarMenu>
+            </nav>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter className="border-t border-sidebar-border">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <ThemeToggler
+              theme={(theme as ThemeSelection | undefined) ?? 'system'}
+              resolvedTheme={resolvedTheme === 'dark' ? 'dark' : 'light'}
+              setTheme={setTheme}
+              labels={{ theme: t('theme_label'), light: t('theme_light'), dark: t('theme_dark'), system: t('theme_system') }}
+              showLabel
+              className={cn(sidebarMenuButtonVariants(), 'text-[13px]')}
+              buttonProps={{ 'data-sidebar': 'menu-button' } as React.ComponentProps<'button'>}
+            />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton render={<Link href="/settings/system" />} tooltip={local} className="text-xs text-muted-foreground" aria-label={local}>
+              <span className="grid size-4 shrink-0 place-items-center" aria-hidden>
+                <span className="size-2 rounded-full bg-synced" />
+              </span>
+              <span>
+                {t('side_local')} · <span className="mono">127.0.0.1:3456</span>
+              </span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+/** A small dot on the icon while the sidebar is collapsed to icons (the count badge is hidden then). */
+function CollapsedDot({ label }: { label: string }) {
+  return (
+    <span
+      aria-hidden
+      data-slot="collapsed-dot"
+      className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-drift ring-2 ring-sidebar group-data-[collapsible=icon]:block"
+      title={label}
+    />
   );
 }
 

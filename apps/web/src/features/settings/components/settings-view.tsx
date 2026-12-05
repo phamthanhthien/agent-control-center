@@ -13,7 +13,8 @@ import { L } from '@/lib/i18n/use-i18n';
 import { StatusSwitch } from '@/components/common/status-switch';
 import { setContentRecording, setExperimentalAcp, setHandoffSwitch } from '@/lib/server/actions';
 import { S } from '@/lib/i18n/sessions';
-import { useState, useTransition } from 'react';
+import { useState, useSyncExternalStore, useTransition } from 'react';
+import { useTheme } from 'next-themes';
 import { usePrefs } from '@/lib/prefs';
 import type { SettingsData } from '@/lib/server/system';
 
@@ -201,6 +202,14 @@ export type SettingsPart = 'display' | 'privacy' | 'system' | 'about';
 export function SettingsView({ data, part }: { data: SettingsData; part: SettingsPart }) {
   const v = useV();
   const [prefs, setPrefs] = usePrefs();
+  const { theme: savedTheme, setTheme } = useTheme();
+  // next-themes reads localStorage on the client's first render; show the pressed state only after mount.
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+  const theme = mounted ? (savedTheme ?? 'system') : null;
   const title = v(part === 'display' ? 'di_title' : part === 'privacy' ? 'pr_title' : part === 'system' ? 'sy_title' : 'ab_title');
   const sub = v(part === 'display' ? 'di_sub' : part === 'privacy' ? 'pr_sub' : part === 'system' ? 'sy_sub' : 'ab_sub');
   const { machine, sample } = data;
@@ -236,15 +245,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                     ['dark', 'moon', 'Dark'],
                   ] as const
                 ).map(([val, icon, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    data-pref="theme"
-                    data-val={val}
-                    aria-pressed={prefs.theme === val}
-                    onClick={() => setPrefs({ theme: val })}
-                    className={OPT}
-                  >
+                  <button key={val} type="button" data-pref="theme" data-val={val} aria-pressed={theme === val} onClick={() => setTheme(val)} className={OPT}>
                     <Icon n={icon} />
                     {label}
                   </button>

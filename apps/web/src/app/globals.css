@@ -234,20 +234,8 @@
   .kbd {
     @apply rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground;
   }
-  .navi {
-    @apply flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
-  }
-  .navi[aria-current='page'] {
-    @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground;
-  }
   .lbl {
     @apply text-[11px] font-medium tracking-wider text-muted-foreground uppercase;
-  }
-  .subi {
-    @apply flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-foreground/80 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
-  }
-  .subi[aria-current='page'] {
-    @apply bg-accent font-medium text-accent-foreground;
   }
   .tab {
     @apply inline-flex h-9 items-center gap-1.5 border-b-2 border-transparent px-1 text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
