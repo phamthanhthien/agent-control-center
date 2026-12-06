@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StreamRow, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
-import { applyStream, groupSteps } from './timeline';
+import { applyStream, groupSteps, mergeFiles } from './timeline';
 
 const ev = (seq: number, kind: TimelineEvent['kind'], name: string, at: string, extra: Partial<TimelineEvent> = {}): TimelineEvent => ({
   seq,
@@ -116,5 +116,44 @@ describe('applyStream updates', () => {
     const streamedRunning: StreamRow = { seq: 4, row: ev(4, 'tool', 'ls', '2026-11-27T04:00:02.000Z', { ok: null, running: true, turn: 'a1' }) };
     const both = applyStream(turns, [streamedRunning], 3, [{ seq: 4, row: ev(4, 'tool', 'ls', '2026-11-27T04:00:02.000Z', { ok: true, turn: 'a1' }) }]);
     expect(both[0]!.events.map((e) => e.running)).toEqual([true, false]);
+  });
+});
+
+describe('mergeFiles', () => {
+  const file = (seq: number, path: string, added: number, at: string) =>
+    ({
+      seq,
+      kind: 'file',
+      at,
+      name: 'edit',
+      detail: '',
+      ok: true,
+      running: false,
+      ms: null,
+      path,
+      op: 'edit',
+      added,
+      removed: 0,
+      locked: false,
+      managed: false,
+      calls: null,
+      files: null,
+      pct: null,
+      useId: null,
+      turn: null,
+      content: null,
+    }) as TimelineEvent;
+  const turn = (events: TimelineEvent[]) => ({ start: '', end: null, key: null, events, prompt: null, reply: null, thoughts: [] }) as TimelineTurn;
+  const base = { path: 'a.ts', edits: 1, added: 1, removed: 0, managed: false, locked: false, lastAt: '2026-01-01T00:00:01Z' };
+
+  it('adds files that arrived over the stream after the render and keeps the table untouched otherwise', () => {
+    const files = [base];
+    expect(mergeFiles(files, [turn([file(3, 'a.ts', 5, 'x')])], 5)).toBe(files);
+    const merged = mergeFiles(files, [turn([file(7, 'a.ts', 2, '2026-01-01T00:00:09Z'), file(8, 'b.ts', 4, '2026-01-01T00:00:10Z')])], 5);
+    expect(merged.map((f) => [f.path, f.edits, f.added])).toEqual([
+      ['b.ts', 1, 4],
+      ['a.ts', 2, 3],
+    ]);
+    expect(files[0]?.edits).toBe(1);
   });
 });

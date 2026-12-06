@@ -72,6 +72,12 @@ export function kiroWriteEdit(input: Json): { path: string; op: 'create' | 'edit
   return { path: file, op: created ? 'create' : 'edit', added, removed };
 }
 
+/** The Kiro write tool accepts `~/dir/file`. Without this it would be stored as a path inside the workspace. */
+export function expandHome(file: string, env: Record<string, string | undefined>): string {
+  const home = env.HOME ?? env.USERPROFILE;
+  return home && (file === '~' || file.startsWith('~/')) ? `${home.replace(/[\\/]+$/, '')}${file.slice(1)}` : file;
+}
+
 export function normalizeKiro(rawNative: string, payload: unknown, env: Record<string, string | undefined>): AgentEvent[] {
   const p = rec(payload);
   const native = rawNative;
@@ -114,7 +120,7 @@ export function normalizeKiro(rawNative: string, payload: unknown, env: Record<s
         const edit = kiroWriteEdit(rec(p.tool_input));
         if (edit) {
           const fileEvent = kiroBase(native, 'file.edit', p, env);
-          fileEvent.file = { path: relPath(fileEvent.root, edit.path), op: edit.op, added: edit.added, removed: edit.removed };
+          fileEvent.file = { path: relPath(fileEvent.root, expandHome(edit.path, env)), op: edit.op, added: edit.added, removed: edit.removed };
           out.push(fileEvent);
         }
       }

@@ -562,6 +562,52 @@ describe('retention', () => {
   });
 });
 
+describe('files changed through the shell', () => {
+  it('fills Files touched from git at the end of a turn, marks it edits = 0 and keeps hook rows', async () => {
+    const f = fixture();
+    const t = NOW - 5 * 60_000;
+    const queries: unknown[] = [];
+    const gitFiles = (query: unknown) => {
+      queries.push(query);
+      return [
+        { path: '.worktrees/x/a.ts', added: 4, removed: 1, at: t + 3000 },
+        { path: 'src/hook.ts', added: 9, removed: 9, at: t + 3000 },
+      ];
+    };
+    writeSpool(f, [
+      ev({ type: 'session.start', ts: t, native: 'agentSpawn', target: 'kiro', sessionKey: 'k1' }, f.repo),
+      ev(
+        {
+          type: 'file.edit',
+          ts: t + 1000,
+          native: 'postToolUse',
+          target: 'kiro',
+          sessionKey: 'k1',
+          file: { path: 'src/hook.ts', op: 'edit', added: 2, removed: 0 },
+        },
+        f.repo
+      ),
+      ev({ type: 'shell.exec', ts: t + 2000, native: 'postToolUse', target: 'kiro', sessionKey: 'k1', shell: { program: 'git', sub: 'commit' } }, f.repo),
+      ev({ type: 'turn.stop', ts: t + 3000, native: 'stop', target: 'kiro', sessionKey: 'k1' }, f.repo),
+    ]);
+    ingestSpool(f.db, { ...base, spoolDir: f.spool, gitFiles });
+    expect(queries).toEqual([expect.objectContaining({ repo: f.repo, committed: true })]);
+    const [session] = await listSessions(f.db);
+    const files = await listSessionFiles(f.db, session!.id);
+    expect(files.map((x) => [x.path, x.edits, x.added])).toEqual(
+      expect.arrayContaining([
+        ['.worktrees/x/a.ts', 0, 4],
+        ['src/hook.ts', 1, 2],
+      ])
+    );
+    // A later turn that finds fewer files drops the git-only rows that are gone.
+    writeSpool(f, [ev({ type: 'turn.stop', ts: t + 20_000, native: 'stop', target: 'kiro', sessionKey: 'k1' }, f.repo)], '20261125-kiro2.ndjson');
+    ingestSpool(f.db, { ...base, spoolDir: f.spool, gitFiles: () => [] });
+    expect((await listSessionFiles(f.db, session!.id)).map((x) => x.path)).toEqual(['src/hook.ts']);
+    closeDatabase(f.db);
+  });
+});
+
 describe('migration', () => {
   it('adds drift_events.session_id to a database created before Phase 1', () => {
     const home = mkdtempSync(path.join(tmpdir(), 'acc-mig-'));

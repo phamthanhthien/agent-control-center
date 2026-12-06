@@ -127,6 +127,26 @@ describe('Kiro normalizer', () => {
     expect(JSON.stringify([shell, mcp])).not.toContain(SENTINEL);
   });
 
+  it('maps Kiro write calls in a worktree to paths from the session root, and expands ~', () => {
+    const payload = (input: Record<string, unknown>) => ({ cwd: '/r/app', session_id: 'k', tool_name: 'write', tool_input: input });
+    const edit = (input: Record<string, unknown>) => normalizeKiro('postToolUse', payload(input), { HOME: '/home/u' }).find((e) => e.type === 'file.edit');
+    expect(edit({ command: 'create', path: '/r/app/.worktrees/w1/src/a.ts', content: 'a\nb\n' })?.file).toMatchObject({
+      path: '.worktrees/w1/src/a.ts',
+      op: 'create',
+      added: 2,
+    });
+    expect(edit({ command: 'strReplace', path: '.worktrees/w1/src/a.ts', oldStr: 'a', newStr: 'b\nc' })?.file).toMatchObject({
+      path: '.worktrees/w1/src/a.ts',
+      op: 'edit',
+      added: 2,
+      removed: 1,
+    });
+    expect(edit({ command: 'create', path: '~/notes/a.md', content: 'x' })?.file?.path).toMatch(/^<outside>\//);
+    expect(normalizeKiro('postToolUse', payload({ command: 'create', path: '/r/app/x.ts' }), env)[0]).toMatchObject({
+      tool: { name: 'write', category: 'write' },
+    });
+  });
+
   it('tolerates a missing session id', () => {
     expect(first(normalizeKiro('Stop', { cwd: '/x' }, env)).sessionKey).toBeNull();
     expect(normalizeKiro('PostFileSave', { cwd: '/x' }, env)).toEqual([]);

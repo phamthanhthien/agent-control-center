@@ -1,4 +1,4 @@
-import type { StreamRow, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
+import type { SessionFile, StreamRow, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
 
 /* Client-side timeline model. The page renders the turns once on the server; rows that arrive over SSE are folded into
  * them here, with the same rules `readSessionDetail` uses, so the page never has to be re-rendered to show a new event. */
@@ -134,4 +134,32 @@ export function stepStatus(step: Step): 'running' | 'failed' | 'ok' | 'unknown' 
   if (step.e.ok === false) return 'failed';
   if (step.e.ok === true || step.e.ms !== null) return 'ok';
   return 'unknown';
+}
+
+/**
+ * The Files touched table is rendered once on the server. File edits that arrive over the stream after that render (rows
+ * with a seq above `known`) are folded into it here, so the table grows with the timeline. Pure: `files` is not changed.
+ */
+export function mergeFiles(files: SessionFile[], turns: TimelineTurn[], known: number): SessionFile[] {
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  let changed = false;
+  for (const turn of turns) {
+    for (const e of turn.events) {
+      if (e.kind !== 'file' || !e.path || e.seq <= known) continue;
+      changed = true;
+      const prev = byPath.get(e.path);
+      const sum = (a: number | null | undefined, b: number | null): number | null => (a == null && b == null ? null : (a ?? 0) + (b ?? 0));
+      byPath.set(e.path, {
+        path: e.path,
+        edits: (prev?.edits ?? 0) + 1,
+        added: sum(prev?.added, e.added),
+        removed: sum(prev?.removed, e.removed),
+        managed: prev?.managed ?? e.managed,
+        locked: prev?.locked ?? e.locked,
+        lastAt: prev && prev.lastAt > e.at ? prev.lastAt : e.at,
+      });
+    }
+  }
+  if (!changed) return files;
+  return [...byPath.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 }

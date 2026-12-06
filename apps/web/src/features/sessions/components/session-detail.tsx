@@ -15,7 +15,7 @@ import { BackLink } from '@/components/common/back-link';
 import { HintLine, L } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/common/redact';
 import { S } from '@/lib/i18n/sessions';
-import { applyStream } from '@/features/sessions/lib/timeline';
+import { applyStream, mergeFiles } from '@/features/sessions/lib/timeline';
 import type { SessionDetailData, SessionLive, StreamRow } from '@/lib/server/sessions';
 import type { HandoffCard } from '@/lib/server/handoff';
 import { RecallList, type SessionRecalls } from '@/components/common/recall-list';
@@ -105,6 +105,7 @@ export function SessionDetailView({
     onUpdate,
   });
   const allTurns = useMemo(() => applyStream(data.turns, streamed, since, updates), [data.turns, streamed, since, updates]);
+  const files = useMemo(() => mergeFiles(data.files, allTurns, since), [data.files, allTurns, since]);
   const endedAt = info ? info.endedAt : data.endedAt;
   const durationMs = info ? Math.max(0, new Date(info.endedAt ?? info.lastEventAt).getTime() - new Date(data.startedAt).getTime()) : data.durationMs;
   const none = <span className="text-muted-foreground">{s('d.none')}</span>;
@@ -410,10 +411,18 @@ export function SessionDetailView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.files.map((f) => (
+                  {files.map((f) => (
                     <TableRow key={f.path} className="hover:bg-accent/50">
                       <TableCell className="mono text-xs">{f.path}</TableCell>
-                      <TableCell className="mono text-right text-xs">{f.edits}</TableCell>
+                      <TableCell className="mono text-right text-xs">
+                        {f.edits === 0 ? (
+                          <Tip k="from_git" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
+                            {s('d.f.git')}
+                          </Tip>
+                        ) : (
+                          f.edits
+                        )}
+                      </TableCell>
                       <TableCell className="mono text-right text-xs">
                         {f.added === null && f.removed === null ? (
                           '—'
@@ -446,7 +455,7 @@ export function SessionDetailView({
                   ))}
                 </TableBody>
               </Table>
-              {data.files.length === 0 ? <L t={S['d.f.none']!} as="div" className="px-4 py-6 text-center text-[13px] text-muted-foreground" /> : null}
+              {files.length === 0 ? <L t={S['d.f.none']!} as="div" className="px-4 py-6 text-center text-[13px] text-muted-foreground" /> : null}
             </section>
             <section className="card h-fit p-4 text-[13px]" aria-labelledby="h-priv">
               <h2 id="h-priv" className="flex items-center gap-1.5 text-[15px] font-semibold">

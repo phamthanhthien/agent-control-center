@@ -325,6 +325,10 @@ export const GL: Record<string, { en: string; vi: string }> = {
     en: '<b>Managed file edited</b>: the agent changed a file that ACC generated (not locked). It may drift from the registry.',
     vi: '<b>File managed bị sửa</b>: agent đã sửa file do ACC sinh ra (không khoá). File có thể lệch khỏi registry.',
   },
+  'tip.from_git': {
+    en: '<b>From git</b>: no editor hook reported this file. ACC read it back from git (commits and uncommitted changes in the repo and its worktrees during the session). Other agents working at the same time can show up here too.',
+    vi: '<b>Từ git</b>: không hook editor nào báo file này. ACC đọc lại từ git (commit và thay đổi chưa commit trong repo và các worktree trong lúc phiên chạy). Agent khác chạy cùng lúc cũng có thể hiện ở đây.',
+  },
   'tip.inferred_session': {
     en: '<b>Inferred session</b>: the tool sent no session id, so ACC grouped events by repo, tool and time gap. Counts may be slightly off.',
     vi: '<b>Phiên suy ra</b>: công cụ không gửi session id nên ACC gom event theo repo, công cụ và khoảng cách thời gian. Số đếm có thể lệch nhẹ.',

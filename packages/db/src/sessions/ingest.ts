@@ -8,6 +8,7 @@ import { attributeMcpRecalls, matchMcpCalls } from './mcp.js';
 import { ACC_MCP_SERVER_NAMES, ensureWorkspace, repoRootOf } from './workspaceAuto.js';
 import { GHOST_MAX_MS } from '../migrations.js';
 import { trashedAt } from '../registry/trash.js';
+import { gitFilesProbe, type GitFilesProbe } from './gitFiles.js';
 import { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneResult } from './prune.js';
 
 /** A session with no event for 30 minutes is idle (26/11/2026: was 10 minutes). */
@@ -74,6 +75,8 @@ export interface IngestOptions {
   retentionDays?: number;
   /** Where the once-a-day prune stamp lives. Defaults to the spool's parent directory. */
   stateDir?: string;
+  /** Files a session changed, read from git when a turn or session ends. Tests inject a fake. */
+  gitFiles?: GitFilesProbe;
 }
 
 export interface IngestResult {
@@ -273,6 +276,8 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
   const workspaces = (sqlite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[]).map((row) => ({ id: row.id, path: row.path }));
   const sessions = new Map<string, SessionState>();
   const touched = new Set<string>();
+  // Sessions that reached the end of a turn or of the session in this run: their shell edits are read back from git.
+  const settled = new Set<string>();
   const health = new Map<string, { target: string; ws: string; native: string; count: number; last: number; ms: number[]; problem: string | null }>();
   const seenUse = new Set<string>();
   const accNames = new Set(accServers);
@@ -530,6 +535,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       }
 
       touched.add(state.id);
+      if (event.type === 'turn.stop' || event.type === 'session.end') settled.add(state.id);
       result.events += 1;
       state.lastMs = Math.max(state.lastMs, event.ts);
       state.startedMs = Math.min(state.startedMs, event.ts);
@@ -711,6 +717,34 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
           specFeature,
           id
         );
+    }
+    // Edits made through the shell never reach an editor hook. Read them back from git, marked by `edits = 0`.
+    const probe = options.gitFiles ?? gitFilesProbe;
+    const ranGit = sqlite.prepare(
+      "SELECT 1 AS hit FROM agent_events WHERE session_id = ? AND type = 'shell.exec' AND json_extract(meta_json, '$.program') = 'git' AND json_extract(meta_json, '$.sub') IN ('commit', 'merge', 'rebase', 'cherry-pick') LIMIT 1"
+    );
+    const upsertGitFile = sqlite.prepare(
+      `INSERT INTO agent_session_files (session_id, path, edits, added, removed, managed, locked, first_at, last_at) VALUES (?, ?, 0, ?, ?, 0, 0, ?, ?)
+       ON CONFLICT (session_id, path) DO UPDATE SET added = excluded.added, removed = excluded.removed,
+         first_at = excluded.first_at, last_at = excluded.last_at WHERE edits = 0`
+    );
+    for (const id of settled) {
+      const state = [...sessions.values()].find((item) => item.id === id);
+      if (!state) continue;
+      let list: ReturnType<GitFilesProbe> = [];
+      try {
+        list = probe({ repo: state.workspacePath, startMs: state.startedMs, endMs: state.lastMs, committed: Boolean(ranGit.get(id)) });
+      } catch {
+        list = [];
+      }
+      const keep = list.map((file) => file.path);
+      sqlite
+        .prepare('DELETE FROM agent_session_files WHERE session_id = ? AND edits = 0 AND path NOT IN (SELECT value FROM json_each(?))')
+        .run(id, JSON.stringify(keep));
+      for (const file of list) {
+        const at = new Date(Math.min(Math.max(file.at, state.startedMs), Math.max(state.lastMs, state.startedMs))).toISOString();
+        upsertGitFile.run(id, file.path, file.added, file.removed, at, at);
+      }
     }
     for (const id of touched) {
       const state = [...sessions.values()].find((item) => item.id === id);

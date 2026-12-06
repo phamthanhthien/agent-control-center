@@ -163,6 +163,8 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, open, onRow
         if (row.seq <= lastSeq.current) return;
         lastSeq.current = row.seq;
         if (row.row || row.turn) rowsCb.current?.([row]);
+        // The end of a turn is when the server reads the files the shell changed back from git: show them.
+        if (row.turn?.type === 'turn.stop' && session) refreshSoon(LAYOUT_REFRESH_MS);
       });
       es.addEventListener('update', (ev) => {
         updateCb.current?.(JSON.parse((ev as MessageEvent<string>).data) as StreamRow);

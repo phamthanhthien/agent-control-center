@@ -228,6 +228,7 @@ export const S: Dict = {
   'd.f.edits': { en: 'Edits', vi: 'Lần sửa' },
   'd.f.flags': { en: 'Flags', vi: 'Cờ' },
   'd.f.last': { en: 'Last edit', vi: 'Sửa lần cuối' },
+  'd.f.git': { en: 'from git', vi: 'từ git' },
   'd.f.none': { en: 'No file edits in this session.', vi: 'Phiên này không sửa file nào.' },
   'd.dbg': { en: 'Events (for debugging)', vi: 'Event (để gỡ lỗi)' },
   'd.dbg.h': { en: 'Filtered: only allowlisted fields', vi: 'Đã lọc: chỉ các field cho phép' },
