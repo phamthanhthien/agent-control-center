@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Button } from '@acc/ui/components/button';
+import { Card } from '@acc/ui/components/card';
 import { BackLink } from '@/components/common/back-link';
 import { R } from '@/components/common/redact';
 import { useLocale } from '@/lib/prefs';
@@ -112,9 +113,13 @@ export function ThreadsView({ data }: { data: ThreadsData }) {
         <h1 className="text-xl font-semibold">{t('title')}</h1>
         <p className="text-[13px] text-muted-foreground">{t('hint')}</p>
       </div>
-      {data.threads.length === 0 ? <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">{t('empty')}</p> : null}
+      {data.threads.length === 0 ? (
+        <Card size="flat" render={<p />} className="px-4 py-6 text-center text-[13px] text-muted-foreground">
+          {t('empty')}
+        </Card>
+      ) : null}
       {data.threads.length > 0 ? (
-        <section className="card overflow-hidden" aria-labelledby="h-open">
+        <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-open">
           <div className="border-b px-4 py-3">
             <h2 id="h-open" className="text-[15px] font-semibold">
               {t('open')} <span className="mono text-xs font-normal text-muted-foreground">{open.length}</span>
@@ -122,17 +127,17 @@ export function ThreadsView({ data }: { data: ThreadsData }) {
             <p className="text-xs text-muted-foreground">{h('hint')}</p>
           </div>
           {open.length > 0 ? <ThreadsTable rows={open} nowMs={data.nowMs} /> : <p className="px-4 py-3 text-[13px] text-muted-foreground">{t('noOpen')}</p>}
-        </section>
+        </Card>
       ) : null}
       {ended.length > 0 ? (
-        <section className="card overflow-hidden" aria-labelledby="h-ended">
+        <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-ended">
           <div className="border-b px-4 py-3">
             <h2 id="h-ended" className="text-[15px] font-semibold">
               {t('ended')} <span className="mono text-xs font-normal text-muted-foreground">{ended.length}</span>
             </h2>
           </div>
           <ThreadsTable rows={ended} nowMs={data.nowMs} />
-        </section>
+        </Card>
       ) : null}
     </div>
   );

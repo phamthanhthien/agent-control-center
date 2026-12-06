@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@acc/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
 import { GL } from '@/lib/i18n/shell-dict';
 import { useLocale } from '@/lib/prefs';
@@ -55,7 +56,16 @@ export function Tip({
     return (
       <span className={`tip-wrap ${className ?? ''}`.trim()}>
         <Tooltip>
-          <TooltipTrigger render={<button type="button" className="tip-i" aria-label={`${t('info')}: ${tip.plain.split(/[:·]/)[0] ?? ''}`} />}>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                className="size-[18px] cursor-help rounded-full p-0 text-muted-foreground hover:bg-transparent hover:text-foreground [&_svg]:size-3.5"
+                aria-label={`${t('info')}: ${tip.plain.split(/[:·]/)[0] ?? ''}`}
+              />
+            }
+          >
             <Icon n="info" />
           </TooltipTrigger>
           {content}

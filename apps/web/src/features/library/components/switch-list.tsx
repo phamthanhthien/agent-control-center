@@ -16,6 +16,7 @@ import { R } from '@/components/common/redact';
 import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/server/switches';
 import { Segmented } from '@/components/common/segmented';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@acc/ui/components/sheet';
+import { Card } from '@acc/ui/components/card';
 import {
   DecidedBy,
   GlobalSwitch,
@@ -140,7 +141,7 @@ export function RulesList({ data }: { data: SwitchData }) {
         </SoonButton>
       </div>
       <Toolbar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} />
-      <div className="card mt-4 overflow-hidden">
+      <Card size="flat" className="mt-4 overflow-hidden">
         {items.length === 0 ? (
           <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">{v('lr_empty')}</p>
         ) : (
@@ -170,7 +171,7 @@ export function RulesList({ data }: { data: SwitchData }) {
             </TableBody>
           </Table>
         )}
-      </div>
+      </Card>
       {items.length > 0 && !items.some(({ item }) => matches(item, filter, query)) ? (
         <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p>
       ) : null}
@@ -291,7 +292,7 @@ export function SkillsList({ data }: { data: SwitchData }) {
       <h1 className="text-xl font-semibold">{v('ls_title')}</h1>
       <p className="mt-1 text-[13px] text-muted-foreground">{v('ls_sub')}</p>
       <Toolbar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} />
-      <div className="card mt-4 overflow-hidden">
+      <Card size="flat" className="mt-4 overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -321,9 +322,9 @@ export function SkillsList({ data }: { data: SwitchData }) {
             )}
           </TableBody>
         </Table>
-      </div>
+      </Card>
       {own.length > 0 && shownOwn.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
-      <div className="card mt-6 overflow-hidden" data-group="speckit">
+      <Card size="flat" className="mt-6 overflow-hidden" data-group="speckit">
         <div className="border-b bg-muted/40 px-3 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p>
@@ -377,7 +378,7 @@ export function SkillsList({ data }: { data: SwitchData }) {
             </TableBody>
           </Table>
         )}
-      </div>
+      </Card>
       {speckit.length > 0 && shownKit.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
       <p className="mt-3 text-xs text-muted-foreground">{v('ls_sk_switch_hint')}</p>
       <SwitchDetailSheet entry={detail?.skill} item={detail?.item} onClose={() => setOpen(null)} />

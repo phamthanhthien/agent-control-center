@@ -6,6 +6,7 @@ import { FormSelect } from '@/components/common/form-select';
 import { Segmented } from '@/components/common/segmented';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
+import { Card } from '@acc/ui/components/card';
 import { Icon } from '@/components/common/icon';
 import { StatusBadge } from '@/components/common/status-badge';
 import { R, useRedact } from '@/components/common/redact';
@@ -64,7 +65,7 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
         <div className="min-w-0 space-y-4">
-          <section className="card p-4" aria-label="Run configuration">
+          <Card size="flat" render={<section />} className="p-4" aria-label="Run configuration">
             <div className="grid gap-4 md:grid-cols-3">
               <div>
                 <Label htmlFor="repo" className="lbl mb-1.5 block">
@@ -98,9 +99,9 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                 </li>
               </ul>
             </div>
-          </section>
+          </Card>
 
-          <section className="card" aria-labelledby="h-pr">
+          <Card size="flat" render={<section />} aria-labelledby="h-pr">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
               <h2 id="h-pr" className="text-[15px] font-semibold">
                 Prompt
@@ -145,9 +146,9 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                 </div>
               </div>
             </div>
-          </section>
+          </Card>
 
-          <section className="card overflow-hidden" aria-labelledby="h-out">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-out">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div className="flex items-center gap-3">
                 <h2 id="h-out" className="text-[15px] font-semibold">
@@ -162,10 +163,10 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
             <div className="max-h-[460px] space-y-3 overflow-auto p-4 text-[13px]" aria-live="polite">
               <p className="text-muted-foreground">No session yet. Output appears here once agents can run from the dashboard (later phase).</p>
             </div>
-          </section>
+          </Card>
         </div>
 
-        <aside className="card h-fit" aria-labelledby="h-hi">
+        <Card size="flat" render={<aside />} className="h-fit" aria-labelledby="h-hi">
           <div className="flex items-center justify-between border-b px-4 py-3">
             <h2 id="h-hi" className="text-[15px] font-semibold">
               Session history
@@ -174,7 +175,7 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
           <ul className="divide-y">
             <li className="px-4 py-2.5 text-xs text-muted-foreground">No sessions yet.</li>
           </ul>
-        </aside>
+        </Card>
       </div>
     </div>
   );

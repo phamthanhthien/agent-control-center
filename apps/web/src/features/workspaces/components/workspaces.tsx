@@ -12,6 +12,7 @@ import { SoonButton } from '@/components/common/soon-button';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Tip } from '@/components/common/tip';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { Confirm } from '@/components/common/confirm';
 import { EmptyState } from '@/components/common/empty-state';
 import { HintLine, L } from '@/lib/i18n/use-i18n';
@@ -170,7 +171,7 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
     ['disabled', data.repos.filter((r) => r.status === 'disabled').length],
   ] as const;
   return (
-    <div className="card overflow-hidden">
+    <Card size="flat" className="overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3">
         <div>
           <L t={M['ws.all']!} as="h2" className="text-[15px] font-semibold" />
@@ -272,7 +273,7 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
                   key={r.id}
                   className="cursor-pointer hover:bg-accent/50"
                   onClick={(e) => {
-                    if ((e.target as HTMLElement).closest('a,button,[data-tip],[data-tip-raw],.tip-i,.tip-t')) return;
+                    if ((e.target as HTMLElement).closest('a,button,[data-tip],[data-tip-raw],.tip-t')) return;
                     router.push(`/workspaces/${encodeURIComponent(r.id)}`);
                   }}
                 >
@@ -409,7 +410,7 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
           </Button>
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -431,7 +432,7 @@ function DriftPanel({ data }: { data: MonitorData }) {
   const flagText = (d: (typeof open)[number]) => (d.flag === 'critical' ? <Tip k="flag_critical">critical</Tip> : m(`ov.flag.${d.flag}`));
   return (
     <div className="grid gap-4 xl:grid-cols-[340px_1fr]">
-      <div className="card overflow-hidden">
+      <Card size="flat" className="overflow-hidden">
         <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
           <div>
             <L t={M['ws.df']!} as="h2" className="text-[15px] font-semibold" />
@@ -492,10 +493,10 @@ function DriftPanel({ data }: { data: MonitorData }) {
             </Button>
           )}
         </div>
-      </div>
+      </Card>
 
       {cur ? (
-        <div className="card min-w-0 overflow-hidden">
+        <Card size="flat" className="min-w-0 overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
             <div className="min-w-0 flex-1">
               <p className="mono truncate text-[13px] font-medium">{cur?.path ?? '—'}</p>
@@ -575,7 +576,7 @@ function DriftPanel({ data }: { data: MonitorData }) {
               </Button>
             )}
           </div>
-        </div>
+        </Card>
       ) : null}
       {cur ? null : (
         <EmptyState
@@ -584,7 +585,7 @@ function DriftPanel({ data }: { data: MonitorData }) {
           title={data.repos.length === 1 ? 'No drift, the workspace is synced' : `No drift, all ${data.repos.length} workspaces synced`}
           text={`Every generated file matches rules@${data.rulesVersion ?? '—'}. Nothing to diff or restore.`}
           cli="acc sync --all --dry-run"
-          className="card grid place-items-center content-center gap-2 px-6 py-8 text-center"
+          className="grid place-items-center content-center gap-2 px-6 py-8 text-center"
         />
       )}
     </div>

@@ -7,6 +7,7 @@ import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
+import { Card } from '@acc/ui/components/card';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
@@ -86,7 +87,7 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
   };
 
   return (
-    <div className="card space-y-3 p-4" role="region" aria-label={t('import')}>
+    <Card size="flat" className="space-y-3 p-4" role="region" aria-label={t('import')}>
       <p className="text-[13px] text-muted-foreground">{t('importHint')}</p>
       <div className="flex flex-wrap items-end gap-3">
         <Label className="space-y-1 text-xs">
@@ -239,7 +240,7 @@ export function ImportPanel({ repos, currentRepo }: { repos: string[]; currentRe
           ) : null}
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }
 
@@ -250,7 +251,7 @@ export function ExportPanel({ repos }: { repos: string[] }) {
   const [all, setAll] = useState(false);
   const query = (format: 'json' | 'md') => `/api/memory/export?format=${format}${repo ? `&repo=${encodeURIComponent(repo)}` : ''}${all ? '&all=1' : ''}`;
   return (
-    <div className="card space-y-3 p-4" role="region" aria-label={t('export')}>
+    <Card size="flat" className="space-y-3 p-4" role="region" aria-label={t('export')}>
       <p className="text-[13px] text-muted-foreground">{t('exportHint')}</p>
       <div className="flex flex-wrap items-center gap-3">
         <Label className="sr-only" htmlFor="export-repo">
@@ -278,6 +279,6 @@ export function ExportPanel({ repos }: { repos: string[] }) {
           Markdown
         </Button>
       </div>
-    </div>
+    </Card>
   );
 }

@@ -7,6 +7,7 @@ import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Switch } from '@acc/ui/components/switch';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { FormSelect } from '@/components/common/form-select';
 import type { GraphMap } from '@acc/db';
 import { GraphLegend, GraphView, type GraphKindStyle, type GraphLinkStyle, type GraphViewNode } from './graph-view';
@@ -221,9 +222,15 @@ export function GraphPanel({
     const node = model.nodes.get(id)!;
     return (
       <li key={id}>
-        <button type="button" className="tag text-left hover:underline" onClick={() => select(id)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="h-auto justify-start py-0.5 text-left text-[11px] font-medium hover:underline"
+          onClick={() => select(id)}
+        >
           {memoryKind(node) ? <MemoryText>{node.label}</MemoryText> : nameOf(node)}
-        </button>
+        </Button>
       </li>
     );
   };
@@ -333,9 +340,15 @@ export function GraphPanel({
             <ul className="space-y-1">
               {below.map((node) => (
                 <li key={node.id} className="text-[13px] leading-snug">
-                  <button type="button" className="text-left hover:underline" onClick={() => select(node.id)}>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    className="h-auto justify-start px-0 text-left text-[13px] font-normal text-foreground"
+                    onClick={() => select(node.id)}
+                  >
                     <MemoryText>{node.label}</MemoryText>
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -348,17 +361,19 @@ export function GraphPanel({
   return (
     <div className="space-y-3">
       {scan ? (
-        <div className="card flex flex-wrap items-center gap-3 p-4">
+        <Card size="flat" className="flex flex-wrap items-center gap-3 p-4">
           <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">{t('scanHint')}</p>
           <Button type="button" variant="default" disabled={runner.pending} onClick={() => runner.run(() => scanGraphAction())}>
             <Icon n="refresh" />
             {t('scan')}
           </Button>
           <RunnerMessage runner={runner} />
-        </div>
+        </Card>
       ) : null}
       {map.nodes.length === 0 ? (
-        <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">{t('empty')}</p>
+        <Card size="flat" render={<p />} className="px-4 py-6 text-center text-[13px] text-muted-foreground">
+          {t('empty')}
+        </Card>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2" role="search">
@@ -416,7 +431,9 @@ export function GraphPanel({
           {map.omitted > 0 ? <p className="text-xs text-muted-foreground">{t('omitted').replace('{n}', String(map.omitted))}</p> : null}
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
             {view.nodes.length === 0 ? (
-              <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">{t('nothing')}</p>
+              <Card size="flat" render={<p />} className="px-4 py-6 text-center text-[13px] text-muted-foreground">
+                {t('nothing')}
+              </Card>
             ) : (
               <GraphView
                 nodes={viewNodes}
@@ -428,9 +445,9 @@ export function GraphPanel({
                 label={t('picture')}
               />
             )}
-            <aside className="card max-h-[34rem] overflow-auto p-3" aria-label={t('pick')}>
+            <Card size="flat" render={<aside />} className="max-h-[34rem] overflow-auto p-3" aria-label={t('pick')}>
               {detail()}
-            </aside>
+            </Card>
           </div>
         </>
       )}

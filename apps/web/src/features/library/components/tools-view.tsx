@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Badge } from '@acc/ui/components/badge';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { Icon } from '@/components/common/icon';
 import { TOOLS_PAGE_DICT, type ToolsPageKey } from '@/features/library/dict';
 import type { ToolRow, ToolsData } from '@/features/library/server/tools';
@@ -22,7 +23,7 @@ function ToolCard({ tool, t }: { tool: ToolRow; t: (key: ToolsPageKey) => string
   const on = tool.workspaces.filter((item) => item.on);
   const off = tool.workspaces.filter((item) => !item.on);
   return (
-    <section className="card overflow-hidden" aria-labelledby={`h-tool-${tool.id}`}>
+    <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby={`h-tool-${tool.id}`}>
       <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
         <div className="min-w-0">
           <h2 id={`h-tool-${tool.id}`} className="text-[15px] font-semibold">
@@ -101,7 +102,7 @@ function ToolCard({ tool, t }: { tool: ToolRow; t: (key: ToolsPageKey) => string
           </Field>
         </div>
       </dl>
-    </section>
+    </Card>
   );
 }
 

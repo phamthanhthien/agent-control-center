@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { StatusBadge } from '@/components/common/status-badge';
 import { SoonButton } from '@/components/common/soon-button';
@@ -86,7 +87,7 @@ export function PromptsView({ data }: { data: PromptsData }) {
                   </Button>
                 </div>
               </div>
-              <section className="card">
+              <Card size="flat" render={<section />}>
                 <div className="flex items-center justify-between border-b px-4 py-3">
                   <h3 className="text-[15px] font-semibold">Preview</h3>
                   <span className="text-xs text-muted-foreground">
@@ -94,8 +95,8 @@ export function PromptsView({ data }: { data: PromptsData }) {
                   </span>
                 </div>
                 <pre className="mono p-4 text-[12.5px] leading-5 whitespace-pre-wrap">{p.body}</pre>
-              </section>
-              <section className="card overflow-hidden">
+              </Card>
+              <Card size="flat" render={<section />} className="overflow-hidden">
                 <div className="border-b px-4 py-3">
                   <h3 className="text-[15px] font-semibold">Arguments</h3>
                 </div>
@@ -125,8 +126,8 @@ export function PromptsView({ data }: { data: PromptsData }) {
                 ) : (
                   <p className="px-4 py-3 text-[13px] text-muted-foreground">No arguments.</p>
                 )}
-              </section>
-              <section className="card overflow-hidden">
+              </Card>
+              <Card size="flat" render={<section />} className="overflow-hidden">
                 <div className="flex items-center justify-between border-b px-4 py-3">
                   <h3 className="text-[15px] font-semibold">Exposed as MCP prompt</h3>
                   <span className="mono text-xs text-muted-foreground">server: acc · prompts/list</span>
@@ -193,7 +194,7 @@ export function PromptsView({ data }: { data: PromptsData }) {
                 <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
                   Command names are examples. Each agent decides how MCP prompts are shown; verify when building the adapter.
                 </p>
-              </section>
+              </Card>
             </>
           ) : (
             <p className="text-[13px] text-muted-foreground">

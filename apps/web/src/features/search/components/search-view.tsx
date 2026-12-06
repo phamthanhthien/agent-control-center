@@ -1,5 +1,6 @@
 'use client';
 
+import { ToggleGroup, ToggleGroupItem } from '@acc/ui/components/toggle-group';
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { Tag } from '@acc/ui/components/tag';
@@ -7,6 +8,7 @@ import { Button } from '@acc/ui/components/button';
 import { FormSelect } from '@/components/common/form-select';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
+import { Card } from '@acc/ui/components/card';
 import { EmptyState } from '@/components/common/empty-state';
 import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
@@ -54,7 +56,7 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
         </p>
       </div>
 
-      <div className="card space-y-3 p-4">
+      <Card size="flat" className="space-y-3 p-4">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <Icon n="search" className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
@@ -74,12 +76,30 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2" id="kinds" role="group" aria-label="Filter by type">
-          {(Object.keys(KINDS) as Kind[]).map((k) => (
-            <button key={k} type="button" className="fc" data-k={k} aria-pressed={k === kind} onClick={() => setKind(k)}>
-              {KINDS[k]}
-              <span className="tabular-nums">{count(k)}</span>
-            </button>
-          ))}
+          <ToggleGroup
+            value={[kind]}
+            onValueChange={(next) => {
+              const picked = next[0];
+              if (picked) setKind(picked as Kind);
+            }}
+            spacing={2}
+            className="flex-wrap"
+            aria-label="Filter by type"
+          >
+            {(Object.keys(KINDS) as Kind[]).map((k) => (
+              <ToggleGroupItem
+                key={k}
+                value={k}
+                variant="outline"
+                size="sm"
+                data-k={k}
+                className="h-7 gap-1.5 rounded-full px-2.5 text-[12.5px] font-normal text-muted-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-foreground"
+              >
+                {KINDS[k]}
+                <span className="tabular-nums">{count(k)}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>Refine:</span>
@@ -120,9 +140,9 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
             {rows.length} result{rows.length === 1 ? '' : 's'}
           </span>
         </div>
-      </div>
+      </Card>
 
-      <section className="card divide-y overflow-hidden" id="results" aria-label="Results">
+      <Card size="flat" render={<section />} className="divide-y overflow-hidden" id="results" aria-label="Results">
         {rows.length ? (
           rows.map((r) => (
             <Link
@@ -160,7 +180,7 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
             className="grid place-items-center gap-2 px-4 py-12 text-center"
           />
         )}
-      </section>
+      </Card>
 
       {/* Palette open state */}
       <section aria-labelledby="h-pal">
@@ -176,8 +196,8 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
           <div className="panel w-[min(36rem,100%)]" id="pal">
             <div className="flex items-center gap-2 border-b px-3">
               <Icon n="search" className="text-muted-foreground" />
-              <input
-                className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              <Input
+                className="h-11 flex-1 rounded-none border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
                 placeholder={t('pal_ph')}
                 defaultValue={initialQ}
                 aria-label={t('search')}

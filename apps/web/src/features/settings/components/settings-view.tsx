@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
+import { Card } from '@acc/ui/components/card';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { CopyButton } from '@/components/common/copy-button';
@@ -55,7 +56,7 @@ function AcpSwitch({ initial }: { initial: boolean }) {
   const [message, setMessage] = useState('');
   const [pending, start] = useTransition();
   return (
-    <section className="card" aria-labelledby="h-acp">
+    <Card size="flat" render={<section />} aria-labelledby="h-acp">
       <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
         <div className="max-w-xl min-w-0">
           <h2 id="h-acp" className="flex items-center gap-2 text-[13px] font-medium">
@@ -89,7 +90,7 @@ function AcpSwitch({ initial }: { initial: boolean }) {
           }}
         />
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -175,7 +176,7 @@ function HandoffSection({ data }: { data: SettingsData['handoff'] }) {
   const lang = usePrefs()[0].locale;
   const t = (k: keyof typeof HF) => HF[k][lang] ?? HF[k].en;
   return (
-    <section className="card" aria-labelledby="h-handoff-pri">
+    <Card size="flat" render={<section />} aria-labelledby="h-handoff-pri">
       <div className="border-b px-4 py-3">
         <h2 id="h-handoff-pri" className="text-[15px] font-semibold">
           {t('title')}
@@ -227,7 +228,7 @@ function HandoffSection({ data }: { data: SettingsData['handoff'] }) {
           </ul>
         </>
       ) : null}
-    </section>
+    </Card>
   );
 }
 
@@ -257,7 +258,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
 
       {/* Appearance */}
       {part === 'display' ? (
-        <section className="card" aria-labelledby="h-app">
+        <Card size="flat" render={<section />} aria-labelledby="h-app">
           <div className="flex items-center gap-2 border-b px-4 py-3">
             <Icon n="sun" />
             <h2 id="h-app" className="text-[15px] font-semibold">
@@ -397,12 +398,12 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
               </TableBody>
             </Table>
           </div>
-        </section>
+        </Card>
       ) : null}
 
       {/* Redact (Display) */}
       {part === 'display' ? (
-        <section className="card" aria-labelledby="h-red">
+        <Card size="flat" render={<section />} aria-labelledby="h-red">
           <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
             <div className="max-w-xl min-w-0">
               <h2 id="h-red" className="text-[13px] font-medium">
@@ -416,7 +417,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
             </div>
             <StatusSwitch checked={prefs.redact} data-pref="redact" aria-label={v('di_redact')} onCheckedChange={(next) => setPrefs({ redact: next })} />
           </div>
-        </section>
+        </Card>
       ) : null}
 
       {/* Experimental (Display) */}
@@ -424,7 +425,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
 
       {/* Telemetry (Privacy) */}
       {part === 'privacy' ? (
-        <section className="card" aria-labelledby="h-pri">
+        <Card size="flat" render={<section />} aria-labelledby="h-pri">
           <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
             <div className="max-w-xl min-w-0">
               <h2 id="h-pri" className="text-[13px] font-medium">
@@ -437,12 +438,12 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
             </div>
             <StatusSwitch checked={prefs.telemetry} data-pref="telemetry" aria-label="Telemetry" onCheckedChange={(next) => setPrefs({ telemetry: next })} />
           </div>
-        </section>
+        </Card>
       ) : null}
 
       {/* Session content (Privacy) */}
       {part === 'privacy' ? (
-        <section className="card" aria-labelledby="h-content">
+        <Card size="flat" render={<section />} aria-labelledby="h-content">
           <div className="border-b px-4 py-3">
             <h2 id="h-content" className="text-[15px] font-semibold">
               <L t={{ en: 'Session content', vi: 'Nội dung phiên' }} />
@@ -473,7 +474,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
             <span className="mono rounded-sm border bg-muted px-1.5 py-0.5 text-foreground">acc content purge --workspace &lt;id&gt; --yes</span>
             <CopyButton text="acc content purge --workspace <id> --yes" />
           </div>
-        </section>
+        </Card>
       ) : null}
 
       {/* Session handoff (Privacy) */}
@@ -482,7 +483,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
       {/* Paths */}
       {part === 'system' ? (
         <>
-          <section className="card" aria-labelledby="h-path">
+          <Card size="flat" render={<section />} aria-labelledby="h-path">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div className="flex items-center gap-2">
                 <Icon n="db" />
@@ -540,10 +541,10 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
               To change a path run <span className="mono rounded-sm border bg-muted px-1.5 py-0.5 text-foreground">acc init --registry &lt;path&gt;</span>
               <CopyButton text="acc init --registry <path>" />
             </div>
-          </section>
+          </Card>
 
           {/* MCP */}
-          <section className="card" aria-labelledby="h-mcp">
+          <Card size="flat" render={<section />} aria-labelledby="h-mcp">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div className="flex items-center gap-2">
                 <Icon n="server" />
@@ -586,14 +587,14 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                 <dd className="text-xs text-muted-foreground">localhost only</dd>
               </div>
             </dl>
-          </section>
+          </Card>
         </>
       ) : null}
 
       {part === 'about' ? (
         <>
           {/* This machine */}
-          <section className="card" aria-labelledby="h-mach">
+          <Card size="flat" render={<section />} aria-labelledby="h-mach">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div className="flex items-center gap-2">
                 <Icon n="laptop" />
@@ -627,10 +628,10 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
               </Link>{' '}
               after they run <span className="mono">acc init</span>.
             </p>
-          </section>
+          </Card>
 
           {/* About */}
-          <section className="card" aria-labelledby="h-about">
+          <Card size="flat" render={<section />} aria-labelledby="h-about">
             <div className="flex items-center gap-2 border-b px-4 py-3">
               <Icon n="info" />
               <h2 id="h-about" className="text-[15px] font-semibold">
@@ -655,7 +656,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                 <span className="kbd">?</span> shortcuts
               </dd>
             </dl>
-          </section>
+          </Card>
         </>
       ) : null}
     </div>

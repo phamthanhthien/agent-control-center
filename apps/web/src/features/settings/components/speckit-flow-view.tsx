@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { StatusSwitch } from '@/components/common/status-switch';
 import { setFlowDefaultSwitch } from '@/lib/server/actions';
 import type { FlowDefaultRow } from '@/features/settings/server/speckit-defaults';
+import { Card } from '@acc/ui/components/card';
 
 const HINT: Record<string, string> = {
   specify: 'Write the spec from a description.',
@@ -41,7 +42,7 @@ export function SpeckitFlowView({ rows }: { rows: FlowDefaultRow[] }) {
         Which of the six Spec Kit steps a spec uses by default. The order is fixed. A spec can switch a step the other way on its own screen; a spec with its
         own choice keeps it when you change a default here.
       </p>
-      <section className="card mt-6 divide-y" aria-label="Default steps">
+      <Card size="flat" render={<section />} className="mt-6 divide-y" aria-label="Default steps">
         {rows.map((row) => (
           <div key={row.step} className="flex items-center gap-4 px-4 py-3">
             <div className="min-w-0 flex-1">
@@ -57,7 +58,7 @@ export function SpeckitFlowView({ rows }: { rows: FlowDefaultRow[] }) {
             />
           </div>
         ))}
-      </section>
+      </Card>
       {note ? (
         <p className="mt-3 text-xs text-destructive" role="alert">
           {note}

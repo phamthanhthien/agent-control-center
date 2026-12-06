@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@acc/ui/components/card';
 import type { ReactNode } from 'react';
 import { Tip } from './tip';
 
@@ -23,13 +24,17 @@ export function StatCard({
   tip?: string;
 }) {
   return (
-    <a href={href} className="card block p-4 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+    <Card
+      size="flat"
+      render={<a href={href} />}
+      className="block p-4 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
       <p className="lbl">
         {label}
         {tip ? <Tip k={tip} /> : null}
       </p>
       <p className={`mono mt-1 text-2xl font-semibold ${tone ?? ''}`}>{value}</p>
       <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
-    </a>
+    </Card>
   );
 }

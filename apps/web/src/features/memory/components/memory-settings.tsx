@@ -348,7 +348,7 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
 
       {data.doctor ? <MemoryDoctorCard doctor={data.doctor} /> : null}
 
-      <section className="card" aria-labelledby="h-mem-llm">
+      <Card size="flat" render={<section />} aria-labelledby="h-mem-llm">
         <div className="border-b px-4 py-3">
           <h2 id="h-mem-llm" className="text-[15px] font-semibold">
             {t('extraction')}
@@ -452,7 +452,7 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
             </Table>
           </>
         ) : null}
-      </section>
+      </Card>
 
       <HybridCard vectors={data.doctor?.vectors} />
 
@@ -495,7 +495,7 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
 
       <UnassignedPanel folders={data.unassigned} nowMs={data.nowMs} />
 
-      <section className="card" aria-labelledby="h-mem-log">
+      <Card size="flat" render={<section />} aria-labelledby="h-mem-log">
         <div className="border-b px-4 py-3">
           <h2 id="h-mem-log" className="text-[15px] font-semibold">
             {t('log')}
@@ -555,7 +555,7 @@ export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
             </TableBody>
           </Table>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

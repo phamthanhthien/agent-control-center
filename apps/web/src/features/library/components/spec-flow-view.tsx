@@ -6,6 +6,7 @@ import { Button } from '@acc/ui/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
 import { Progress } from '@acc/ui/components/progress';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { cn } from '@acc/ui/lib/utils';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
@@ -265,10 +266,11 @@ function Stepper({ groups, nextRequired, done, onPick }: { groups: StepGroup[]; 
         const state = stepperState(core, nextRequired);
         return (
           <li key={core.key} className="flex min-w-0 flex-1 items-center" data-step={core.key} data-step-state={state}>
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => onPick(core.key)}
-              className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-md px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-auto min-w-0 flex-1 flex-col items-center gap-1 rounded-md px-1 py-0.5 font-normal hover:bg-transparent"
               aria-label={`${core.label}: ${STATE_LABEL[state]}`}
               title={`${core.label}: ${STATE_LABEL[state]}`}
             >
@@ -291,7 +293,7 @@ function Stepper({ groups, nextRequired, done, onPick }: { groups: StepGroup[]; 
               >
                 {core.label}
               </span>
-            </button>
+            </Button>
             <span className="mt-2.5 -ml-1 h-px w-3 shrink-0 self-start bg-border" aria-hidden />
           </li>
         );
@@ -336,7 +338,7 @@ export function SpecFlowView({ data, chat }: { data: SpecFlowPageData; chat: Rea
   return (
     <div data-page="spec-flow" className="mx-auto grid max-w-[1440px] gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
       <section className="min-w-0 space-y-2.5" aria-label="Spec Kit flow">
-        <div className="card space-y-2.5 p-3">
+        <Card size="flat" className="space-y-2.5 p-3">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <div className="min-w-0">
               <h1 className="truncate text-lg font-semibold">{feature?.name ?? data.featureId}</h1>
@@ -424,7 +426,7 @@ export function SpecFlowView({ data, chat }: { data: SpecFlowPageData; chat: Rea
               {note}
             </p>
           ) : null}
-        </div>
+        </Card>
         <ol className="space-y-1.5" aria-label="Flow steps">
           {groups.map((group) => (
             <StepRow

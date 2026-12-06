@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import type { PromotionSuggestion } from '@acc/db';
 import { Icon } from '@/components/common/icon';
 import { Ago } from '@/components/common/repo-common';
@@ -61,7 +62,7 @@ export function PromotionSection({ items, nowMs, runner }: { items: PromotionSug
         </h2>
         <p className="max-w-3xl text-xs text-muted-foreground">{t('hint')}</p>
       </div>
-      <ul className="card divide-y">
+      <Card size="flat" render={<ul />} className="divide-y">
         {items.map((item) => (
           <li key={item.memory.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
             <TypeTag type={item.memory.type} />
@@ -112,7 +113,7 @@ export function PromotionSection({ items, nowMs, runner }: { items: PromotionSug
             </span>
           </li>
         ))}
-      </ul>
+      </Card>
     </section>
   );
 }
@@ -129,7 +130,7 @@ export function PromotedSection({ items, nowMs }: { items: PromotedView[]; nowMs
         </h2>
         <p className="text-xs text-muted-foreground">{t('promotedHint')}</p>
       </div>
-      <ul className="card divide-y">
+      <Card size="flat" render={<ul />} className="divide-y">
         {done.map((item) => (
           <li key={item.memoryId} className="flex flex-wrap items-center gap-3 px-3 py-2">
             <Tag>{item.kind ? t(item.kind) : '—'}</Tag>
@@ -145,7 +146,7 @@ export function PromotedSection({ items, nowMs }: { items: PromotedView[]; nowMs
             </Button>
           </li>
         ))}
-      </ul>
+      </Card>
     </section>
   );
 }

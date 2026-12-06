@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode
 import { Button } from '@acc/ui/components/button';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
+import { Card } from '@acc/ui/components/card';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
@@ -338,7 +339,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
           </div>
         </section>
       </aside>
-      <section className="card flex min-h-[70vh] min-w-0 flex-1 flex-col overflow-hidden lg:min-h-0" aria-label={v('acp_back_aria')}>
+      <Card size="flat" render={<section />} className="flex min-h-[70vh] min-w-0 flex-1 flex-col overflow-hidden lg:min-h-0" aria-label={v('acp_back_aria')}>
         {!selected ? (
           <StartPanel data={data} />
         ) : !state ? (
@@ -436,7 +437,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
             </div>
           </>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

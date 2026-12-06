@@ -1,18 +1,26 @@
 import * as React from 'react';
 import { cn } from 'cn';
 
-function Card({ className, size = 'default', ...props }: React.ComponentProps<'div'> & { size?: 'default' | 'sm' }) {
-  return (
-    <div
-      data-slot="card"
-      data-size={size}
-      className={cn(
-        'group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(5)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl',
-        className
-      )}
-      {...props}
-    />
-  );
+const CARD_BASE =
+  'group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(5)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl';
+// `flat` is a bordered surface with no padding, gap or ring: the old `.card`. Spacing comes from the caller's classes.
+const CARD_FLAT = 'group/card block rounded-lg border bg-card text-card-foreground';
+
+type CardProps = Omit<React.ComponentProps<'div'>, 'ref'> & {
+  size?: 'default' | 'sm' | 'flat';
+  /** Render as another element (for example `<section />` or `<a />`) while keeping the card classes. */
+  render?: React.ReactElement<React.HTMLAttributes<HTMLElement>>;
+};
+
+function Card({ className, size = 'default', render, ...props }: CardProps) {
+  const merged = {
+    'data-slot': 'card',
+    'data-size': size,
+    className: cn(size === 'flat' ? CARD_FLAT : CARD_BASE, className),
+    ...props,
+  };
+  if (render) return React.cloneElement(render, { ...merged, className: cn(merged.className, render.props.className) } as React.HTMLAttributes<HTMLElement>);
+  return <div {...merged} />;
 }
 
 function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {

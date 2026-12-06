@@ -1,6 +1,6 @@
 'use client';
 
-import { Collapsible as CollapsiblePrimitive } from '@base-ui/react/collapsible';
+import { Collapsible as CollapsiblePrimitive } from '@animate-ui/react/primitives/base-ui/collapsible';
 
 import { inferNativeButton } from '../lib/native-button';
 

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { Icon } from '@/components/common/icon';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Ago } from '@/components/common/repo-common';
@@ -93,7 +94,7 @@ function PairCard({ pair, nowMs, runner }: { pair: ConflictView; nowMs: number; 
   const act = (resolution: 'replace' | 'keep-both' | 'keep-old' | 'merge') => () => runner.run(() => resolveConflictAction(pair.id, resolution));
   const review = pair.kind === 'review';
   return (
-    <article className="card overflow-hidden" aria-label={pair.newer.text.slice(0, 60)}>
+    <Card size="flat" render={<article />} className="overflow-hidden" aria-label={pair.newer.text.slice(0, 60)}>
       <div className="grid divide-y md:grid-cols-2 md:divide-x md:divide-y-0">
         <Side label={t('current')} memory={pair.older} nowMs={nowMs} />
         <Side label={t('incoming')} memory={pair.newer} nowMs={nowMs} />
@@ -119,7 +120,7 @@ function PairCard({ pair, nowMs, runner }: { pair: ConflictView; nowMs: number; 
         </Button>
         {pair.reason ? <span className="ml-auto max-w-md text-xs text-muted-foreground">{pair.reason}</span> : null}
       </div>
-    </article>
+    </Card>
   );
 }
 
@@ -166,7 +167,7 @@ function StaleSection({ rows, nowMs, runner }: { rows: MemoryRow[]; nowMs: numbe
         </h2>
         <p className="text-xs text-muted-foreground">{t('staleHint')}</p>
       </div>
-      <ul className="card divide-y">
+      <Card size="flat" render={<ul />} className="divide-y">
         {rows.map((row) => (
           <li key={row.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
             <TypeTag type={row.type} />
@@ -194,7 +195,7 @@ function StaleSection({ rows, nowMs, runner }: { rows: MemoryRow[]; nowMs: numbe
             </span>
           </li>
         ))}
-      </ul>
+      </Card>
     </section>
   );
 }

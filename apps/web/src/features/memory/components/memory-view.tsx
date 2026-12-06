@@ -5,10 +5,12 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Checkbox } from '@acc/ui/components/checkbox';
+import { Collapsible, CollapsibleContent } from '@acc/ui/components/collapsible';
 import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
@@ -236,8 +238,10 @@ function AddForm({ data, onDone }: { data: MemoryListData; onDone: () => void })
   const [pending, setPending] = useState(false);
   const needRepo = scope === 'repo' && !workspace;
   return (
-    <form
-      className="card space-y-3 p-4"
+    <Card
+      size="flat"
+      render={<form />}
+      className="space-y-3 p-4"
       onSubmit={(e) => {
         e.preventDefault();
         runner.run(
@@ -284,7 +288,7 @@ function AddForm({ data, onDone }: { data: MemoryListData; onDone: () => void })
           </>
         }
       />
-    </form>
+    </Card>
   );
 }
 
@@ -311,7 +315,7 @@ function MemoryTable({ data }: { data: MemoryListData }) {
   };
   const archived = data.tab === 'archive';
   return (
-    <div className="card overflow-hidden">
+    <Card size="flat" className="overflow-hidden">
       {picked.size > 0 ? (
         <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-3 py-2" role="toolbar" aria-label={t('selected')}>
           <span className="text-[13px] font-medium">
@@ -406,7 +410,7 @@ function MemoryTable({ data }: { data: MemoryListData }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+    </Card>
   );
 }
 
@@ -451,7 +455,7 @@ function GraphTab({ graph, repo }: { graph: GraphTabData | null; repo: string })
       <GraphPanel map={graph?.map ?? { nodes: [], links: [], omitted: 0 }} repos={graph?.repos.map((row) => row.workspace) ?? []} repo={repo} scan urlRepo />
       {!graph || graph.repos.length === 0 ? null : (
         <>
-          <div className="card">
+          <Card size="flat">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -487,9 +491,9 @@ function GraphTab({ graph, repo }: { graph: GraphTabData | null; repo: string })
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </Card>
           {graph.links.length > 0 ? (
-            <section className="card overflow-hidden" aria-labelledby="g-shared">
+            <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="g-shared">
               <div className="border-b px-4 py-3">
                 <h2 id="g-shared" className="text-[15px] font-semibold">
                   {t('shared')}{' '}
@@ -509,7 +513,7 @@ function GraphTab({ graph, repo }: { graph: GraphTabData | null; repo: string })
                   </li>
                 ))}
               </ul>
-            </section>
+            </Card>
           ) : null}
         </>
       )}
@@ -519,9 +523,14 @@ function GraphTab({ graph, repo }: { graph: GraphTabData | null; repo: string })
 
 export function RecallTable({ rows, nowMs }: { rows: RecallLogRow[]; nowMs: number }) {
   const t = useT();
-  if (rows.length === 0) return <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">{t('noRecalls')}</p>;
+  if (rows.length === 0)
+    return (
+      <Card size="flat" render={<p />} className="px-4 py-6 text-center text-[13px] text-muted-foreground">
+        {t('noRecalls')}
+      </Card>
+    );
   return (
-    <div className="card">
+    <Card size="flat">
       <Table>
         <TableHeader>
           <TableRow>
@@ -560,7 +569,7 @@ export function RecallTable({ rows, nowMs }: { rows: RecallLogRow[]; nowMs: numb
           ))}
         </TableBody>
       </Table>
-    </div>
+    </Card>
   );
 }
 
@@ -590,13 +599,22 @@ export function MemoryView({ data }: { data: MemoryListData }) {
           </Button>
         </div>
       </div>
-      {adding ? <AddForm data={data} onDone={() => setAdding(false)} /> : null}
-      {tools ? (
-        <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-          <ImportPanel repos={data.allRepos} />
-          <ExportPanel repos={data.allRepos} />
-        </div>
-      ) : null}
+      {/* `contents` keeps the root out of the space-y rhythm; each panel carries its own bottom gap and animates it. */}
+      <Collapsible open={adding} onOpenChange={setAdding} className="contents">
+        <CollapsibleContent>
+          <div className="pb-4">
+            <AddForm data={data} onDone={() => setAdding(false)} />
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+      <Collapsible open={tools} onOpenChange={setTools} className="contents">
+        <CollapsibleContent>
+          <div className="grid gap-4 pb-4 lg:grid-cols-[2fr_1fr]">
+            <ImportPanel repos={data.allRepos} />
+            <ExportPanel repos={data.allRepos} />
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
       <div className="flex gap-6 border-b" role="tablist" aria-label={m('title')}>
         {MEMORY_TABS.map((tab) => {
           const count = tabCount(tab, data);
@@ -637,9 +655,9 @@ export function MemoryView({ data }: { data: MemoryListData }) {
               <LlmReview data={data} />
             ) : data.rows.length === 0 ? (
               data.tab === 'review' && (data.conflicts.length > 0 || data.stale.length > 0 || data.promotions.length > 0 || data.promoted.length > 0) ? null : (
-                <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">
+                <Card size="flat" render={<p />} className="px-4 py-6 text-center text-[13px] text-muted-foreground">
                   {filtered ? t('emptyFilter') : data.tab === 'review' ? t('emptyReview') : t('empty')}
-                </p>
+                </Card>
               )
             ) : (
               <MemoryTable key={`${data.tab}-${data.page}-${data.rows.map((row) => row.id).join('')}`} data={data} />

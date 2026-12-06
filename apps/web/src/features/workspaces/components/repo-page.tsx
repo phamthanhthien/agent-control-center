@@ -27,6 +27,7 @@ import { RulesChip, StatusChip as SessionStatusChip, ToolCell } from '@/componen
 import { DecidedBy, ResultChip, LockIcon, storedChoice, useChoice, useResult, type SwitchItem } from '@/components/common/switch-parts';
 import { Segmented } from '@/components/common/segmented';
 import { Progress } from '@acc/ui/components/progress';
+import { Card } from '@acc/ui/components/card';
 import { REPO_TABS, type RepoTab } from './repo-tabs';
 import { WorkspaceToolsCard } from './workspace-tools';
 
@@ -198,7 +199,7 @@ function RulesTab({ data }: { data: RepoPageData }) {
         </div>
         <Segmented value={show} onValueChange={(next) => setShow(next as Show)} options={options.map(([key, label]) => ({ value: key, label }))} />
       </div>
-      <div className="card mt-4 overflow-hidden">
+      <Card size="flat" className="mt-4 overflow-hidden">
         {rows.length === 0 ? (
           <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">{v('lr_empty')}</p>
         ) : (
@@ -219,7 +220,7 @@ function RulesTab({ data }: { data: RepoPageData }) {
             </TableBody>
           </Table>
         )}
-      </div>
+      </Card>
     </>
   );
 }
@@ -286,7 +287,7 @@ function ToolsTab({ data }: { data: RepoPageData }) {
   return (
     <>
       <p className="text-xs text-muted-foreground">{v('ws_tools_hint')}</p>
-      <div className="card mt-4 overflow-hidden">
+      <Card size="flat" className="mt-4 overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -333,7 +334,7 @@ function ToolsTab({ data }: { data: RepoPageData }) {
             })}
           </TableBody>
         </Table>
-      </div>
+      </Card>
       <WorkspaceToolsCard workspaceId={repo.id} />
     </>
   );
@@ -364,12 +365,12 @@ function DriftTab({ data }: { data: RepoPageData }) {
         ) : null}
       </div>
       {open.length === 0 ? (
-        <div className="card mt-4 px-4 py-10 text-center">
+        <Card size="flat" className="mt-4 px-4 py-10 text-center">
           <Icon n="check" className="mx-auto size-8 text-synced" />
           <p className="mt-2 text-[13px]">{v('ws_drift_none')}</p>
-        </div>
+        </Card>
       ) : (
-        <div className="card mt-4 divide-y">
+        <Card size="flat" className="mt-4 divide-y">
           {open.map((d) => (
             <div key={d.id} className="flex items-center gap-3 px-4 py-3">
               <StatusBadge kind="drift">{v('ws_edited')}</StatusBadge>
@@ -379,7 +380,7 @@ function DriftTab({ data }: { data: RepoPageData }) {
               </span>
             </div>
           ))}
-        </div>
+        </Card>
       )}
     </>
   );
@@ -390,10 +391,15 @@ function DriftTab({ data }: { data: RepoPageData }) {
 function SessionsTab({ data }: { data: RepoPageData }) {
   const v = useV();
   const rows = data.sessions.slice(0, 20);
-  if (rows.length === 0) return <div className="card px-4 py-10 text-center text-[13px] text-muted-foreground">{v('ws_sessions_none')}</div>;
+  if (rows.length === 0)
+    return (
+      <Card size="flat" className="px-4 py-10 text-center text-[13px] text-muted-foreground">
+        {v('ws_sessions_none')}
+      </Card>
+    );
   return (
     <>
-      <div className="card overflow-hidden">
+      <Card size="flat" className="overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -438,7 +444,7 @@ function SessionsTab({ data }: { data: RepoPageData }) {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </Card>
       <Link className="mt-3 inline-block text-[13px] text-primary hover:underline" href={`/sessions?repo=${encodeURIComponent(data.repo.id)}`}>
         {v('ws_sessions_all')}
       </Link>
@@ -451,9 +457,14 @@ function SessionsTab({ data }: { data: RepoPageData }) {
 function SpeckitTab({ data }: { data: RepoPageData }) {
   const v = useV();
   const features = data.features;
-  if (features.length === 0) return <div className="card px-4 py-10 text-center text-[13px] text-muted-foreground">{v('ws_speckit_none')}</div>;
+  if (features.length === 0)
+    return (
+      <Card size="flat" className="px-4 py-10 text-center text-[13px] text-muted-foreground">
+        {v('ws_speckit_none')}
+      </Card>
+    );
   return (
-    <div className="card divide-y">
+    <Card size="flat" className="divide-y">
       {features.map((f) => {
         const pct = f.tasksTotal ? Math.round((f.tasksDone / f.tasksTotal) * 100) : 0;
         return (
@@ -496,6 +507,6 @@ function SpeckitTab({ data }: { data: RepoPageData }) {
           </div>
         );
       })}
-    </div>
+    </Card>
   );
 }

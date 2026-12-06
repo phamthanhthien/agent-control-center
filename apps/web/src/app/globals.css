@@ -225,9 +225,6 @@
     height: 1rem;
     flex: none;
   }
-  .card {
-    @apply rounded-lg border bg-card text-card-foreground;
-  }
   .tag {
     @apply inline-flex items-center gap-1 rounded-sm border bg-muted px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-muted-foreground;
   }
@@ -357,26 +354,9 @@ details > summary::-webkit-details-marker {
   vertical-align: middle;
   margin-left: 0.25rem;
 }
-.tip-i {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 9999px;
-  color: var(--muted-foreground);
-  cursor: help;
-}
-.tip-i:hover {
-  color: var(--foreground);
-}
-.tip-i:focus-visible,
 .tip-t:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-}
-.tip-i .i {
-  width: 14px;
-  height: 14px;
 }
 .tip-t {
   cursor: help;
@@ -513,51 +493,6 @@ html,
   animation: blink 1s steps(1) infinite;
 }
 /* onboarding.html */
-.stp {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 0.6rem;
-  border-radius: 6px;
-  padding: 0.45rem 0.6rem;
-  text-align: left;
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
-.stp:hover {
-  background: color-mix(in oklab, var(--accent) 60%, transparent);
-}
-.stp:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-.stp .no {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  flex: none;
-  place-items: center;
-  border-radius: 9999px;
-  border: 1px solid var(--border);
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.stp[aria-current='step'] {
-  background: var(--accent);
-  color: var(--foreground);
-  font-weight: 500;
-}
-.stp[aria-current='step'] .no {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: transparent;
-}
-.stp.done .no {
-  background: color-mix(in oklab, var(--synced) 15%, transparent);
-  color: var(--synced);
-  border-color: color-mix(in oklab, var(--synced) 40%, transparent);
-}
 .opt {
   display: flex;
   cursor: pointer;
@@ -584,29 +519,6 @@ html,
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;
-}
-.fc {
-  display: inline-flex;
-  height: 28px;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: 9999px;
-  padding: 0 10px;
-  font-size: 12.5px;
-  color: var(--muted-foreground);
-}
-.fc:hover {
-  background: color-mix(in oklab, var(--accent) 60%, transparent);
-}
-.fc:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.fc[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--foreground);
-  border-color: var(--primary);
 }
 /* speckit.html */
 .ph {

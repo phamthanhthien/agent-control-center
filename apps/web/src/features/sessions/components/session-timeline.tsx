@@ -308,8 +308,8 @@ const TurnSection = memo(function TurnSection({
         </span>
         <span className="shrink-0 text-xs text-muted-foreground">{steps.length === 1 ? s('tl.step1') : s('tl.steps', { n: steps.length })}</span>
       </CollapsibleTrigger>
-      {/* Height animates like a Trace row; the panel unmounts when closed, so long sessions stay light. */}
-      <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
+      {/* The animate-ui panel animates height and opacity and unmounts when closed, so long sessions stay light. */}
+      <CollapsibleContent>
         <div className="border-t">
           {turn.prompt || turn.thoughts.length ? (
             <div className="border-b p-3">

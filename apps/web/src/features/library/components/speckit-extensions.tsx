@@ -3,6 +3,7 @@
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Icon } from '@/components/common/icon';
 import type { SpeckitExtension } from '@/lib/server/integrations';
+import { Card } from '@acc/ui/components/card';
 
 /** Library › Spec Kit › Extensions: what lives in registry/speckit/extensions/. */
 export function SpeckitExtensionsView({ items }: { items: SpeckitExtension[] }) {
@@ -15,13 +16,13 @@ export function SpeckitExtensionsView({ items }: { items: SpeckitExtension[] }) 
         </p>
       </div>
       {items.length === 0 ? (
-        <div className="card px-4 py-12 text-center">
+        <Card size="flat" className="px-4 py-12 text-center">
           <Icon n="layers" className="mx-auto size-8 text-muted-foreground" />
           <p className="mt-2 text-sm font-medium">No extensions yet</p>
           <p className="text-xs text-muted-foreground">Add a folder under registry/speckit/extensions/.</p>
-        </div>
+        </Card>
       ) : (
-        <div className="card overflow-hidden">
+        <Card size="flat" className="overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
@@ -41,7 +42,7 @@ export function SpeckitExtensionsView({ items }: { items: SpeckitExtension[] }) 
               ))}
             </TableBody>
           </Table>
-        </div>
+        </Card>
       )}
     </div>
   );

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { SoonButton } from '@/components/common/soon-button';
 import { Icon } from '@/components/common/icon';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
@@ -73,12 +74,12 @@ export function VersionsView({ data }: { data: VersionsData }) {
       </div>
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Summary">
-        <div className="card p-4">
+        <Card size="flat" className="p-4">
           <p className="lbl">Latest</p>
           <p className="mono mt-1 text-2xl font-semibold">{data.latest}</p>
           <p className="mt-1 text-xs text-muted-foreground">{data.releasedAgo ? `released ${data.releasedAgo}` : '—'}</p>
-        </div>
-        <div className="card p-4">
+        </Card>
+        <Card size="flat" className="p-4">
           <p className="lbl">Workspaces on latest</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             <KpiNumber value={onLatest} />
@@ -87,8 +88,8 @@ export function VersionsView({ data }: { data: VersionsData }) {
           <p className="mt-1 text-xs text-muted-foreground">
             {behindWs} not on {data.latest}
           </p>
-        </div>
-        <div className="card p-4">
+        </Card>
+        <Card size="flat" className="p-4">
           <p className="lbl">Machines on latest</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             <KpiNumber value={mOn} />
@@ -97,18 +98,18 @@ export function VersionsView({ data }: { data: VersionsData }) {
           <p className="mt-1 text-xs text-muted-foreground">
             {data.machines.length - mOn} not on {data.latest}
           </p>
-        </div>
-        <div className="card p-4">
+        </Card>
+        <Card size="flat" className="p-4">
           <p className="lbl">Rules, skills, prompts</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             {data.counts.rules} · {data.counts.skills} · {data.counts.prompts}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">—</p>
-        </div>
+        </Card>
       </section>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <section className="card" aria-labelledby="h-log">
+        <Card size="flat" render={<section />} aria-labelledby="h-log">
           <div className="flex items-center justify-between border-b px-4 py-3">
             <h2 id="h-log" className="text-[15px] font-semibold">
               Changelog
@@ -146,10 +147,10 @@ export function VersionsView({ data }: { data: VersionsData }) {
               </li>
             ) : null}
           </ol>
-        </section>
+        </Card>
 
         <div className="space-y-4">
-          <section className="card" aria-labelledby="h-dist">
+          <Card size="flat" render={<section />} aria-labelledby="h-dist">
             <div className="border-b px-4 py-3">
               <h2 id="h-dist" className="text-[15px] font-semibold">
                 Who is on which version
@@ -174,9 +175,9 @@ export function VersionsView({ data }: { data: VersionsData }) {
               ))}
               {data.distribution.length === 0 ? <li className="text-xs text-muted-foreground">No sync runs recorded yet.</li> : null}
             </ul>
-          </section>
+          </Card>
 
-          <section className="card overflow-hidden" aria-labelledby="h-mx">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-mx">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <h2 id="h-mx" className="text-[15px] font-semibold">
                 Workspace × machine
@@ -221,7 +222,7 @@ export function VersionsView({ data }: { data: VersionsData }) {
             <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
               &quot;Behind&quot; means rules version below the latest release. It uses the drift color and the label &quot;Behind {data.latest}&quot;.
             </p>
-          </section>
+          </Card>
         </div>
       </div>
     </div>
