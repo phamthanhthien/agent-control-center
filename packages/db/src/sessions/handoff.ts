@@ -90,19 +90,26 @@ export type GitProbe = (repo: string, branch: string) => GitFacts | null;
 
 /* ------------------------------------------------------------------ settings */
 
+export type SummarizeTool = 'kiro' | 'cursor' | 'off';
+export const SUMMARIZE_TOOLS: readonly SummarizeTool[] = ['kiro', 'cursor', 'off'];
+export const DEFAULT_SUMMARIZE_TOOL: SummarizeTool = 'kiro';
+
 export interface HandoffSettings {
   enabled: boolean;
   inject: boolean;
+  /** Which CLI writes the narrative for `acc handoff write --summarize`. Kiro unless set. */
+  summarizeTool: SummarizeTool;
 }
 
 interface SettingRow {
   workspace_id: string;
   enabled: string | null;
   inject: string | null;
+  summarize_tool: string | null;
 }
 
 function settingRows(db: AccDatabase): Map<string, SettingRow> {
-  const rows = db.$sqlite.prepare('SELECT workspace_id, enabled, inject FROM handoff_settings').all() as unknown as SettingRow[];
+  const rows = db.$sqlite.prepare('SELECT workspace_id, enabled, inject, summarize_tool FROM handoff_settings').all() as unknown as SettingRow[];
   return new Map(rows.map((row) => [row.workspace_id, row]));
 }
 
@@ -112,7 +119,8 @@ function resolveSettings(rows: Map<string, SettingRow>, workspaceId: string): Ha
   const enabled = (own?.enabled ?? global?.enabled ?? 'on') === 'on';
   const injectDefault = configInjectDefault() ? 'on' : 'off';
   const inject = (own?.inject ?? global?.inject ?? injectDefault) === 'on';
-  return { enabled, inject: enabled && inject };
+  const summarizeTool = (own?.summarize_tool ?? global?.summarize_tool ?? DEFAULT_SUMMARIZE_TOOL) as SummarizeTool;
+  return { enabled, inject: enabled && inject, summarizeTool };
 }
 
 /** Effective switches of one workspace: its own row, then the global row, then the built-in default. */
@@ -131,16 +139,33 @@ export function setHandoffSetting(db: AccDatabase, workspaceId: string, key: 'en
     .run(workspaceId, stored, new Date(now).toISOString());
 }
 
-export function listHandoffSettings(
-  db: AccDatabase
-): { workspaceId: string; enabled: boolean; inject: boolean; global: { enabled: boolean | null; inject: boolean | null } }[] {
+/** `workspaceId` `'*'` sets the global tool. `inherit` removes the override. */
+export function setHandoffSummarizeTool(db: AccDatabase, workspaceId: string, value: SummarizeTool | 'inherit', now = Date.now()): void {
+  db.$sqlite
+    .prepare(
+      'INSERT INTO handoff_settings (workspace_id, summarize_tool, updated_at) VALUES (?, ?, ?) ON CONFLICT (workspace_id) DO UPDATE SET summarize_tool = excluded.summarize_tool, updated_at = excluded.updated_at'
+    )
+    .run(workspaceId, value === 'inherit' ? null : value, new Date(now).toISOString());
+}
+
+export function listHandoffSettings(db: AccDatabase): {
+  workspaceId: string;
+  enabled: boolean;
+  inject: boolean;
+  summarizeTool: SummarizeTool;
+  global: { enabled: boolean | null; inject: boolean | null; summarizeTool: SummarizeTool | null };
+}[] {
   const rows = settingRows(db);
   const global = rows.get('*');
   const ids = (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id);
   return ids.map((workspaceId) => ({
     workspaceId,
     ...resolveSettings(rows, workspaceId),
-    global: { enabled: global?.enabled ? global.enabled === 'on' : null, inject: global?.inject ? global.inject === 'on' : null },
+    global: {
+      enabled: global?.enabled ? global.enabled === 'on' : null,
+      inject: global?.inject ? global.inject === 'on' : null,
+      summarizeTool: (global?.summarize_tool as SummarizeTool | null | undefined) ?? null,
+    },
   }));
 }
 

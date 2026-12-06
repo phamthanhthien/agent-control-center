@@ -7,12 +7,13 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { CopyButton } from '@/components/common/copy-button';
 import { Icon } from '@/components/common/icon';
+import { FormSelect } from '@/components/common/form-select';
 import { Segmented } from '@/components/common/segmented';
 import { useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/common/redact';
 import { L } from '@/lib/i18n/use-i18n';
 import { StatusSwitch } from '@/components/common/status-switch';
-import { setContentRecording, setExperimentalAcp, setHandoffSwitch } from '@/lib/server/actions';
+import { setContentRecording, setExperimentalAcp, setHandoffSummarizer, setHandoffSwitch } from '@/lib/server/actions';
 import { S } from '@/lib/i18n/sessions';
 import { useState, useSyncExternalStore, useTransition } from 'react';
 import { useTheme } from 'next-themes';
@@ -135,10 +136,40 @@ const HF = {
     en: 'On by default for the four main repos. Needs the ACC hooks. Off means agents only see it when they call resume_context.',
     vi: 'Bật sẵn cho bốn repo chính. Cần hook của ACC. Tắt thì agent chỉ thấy khi gọi resume_context.',
   },
+  summarize: { en: 'Tool that writes the summary', vi: 'Tool viết phần tóm tắt' },
+  summarizeHint: {
+    en: 'Used by acc handoff write --summarize. The tool reads a redacted excerpt of the last session and writes goal, done, decisions and next step. It uses one credit of that tool and counts against the daily LLM limit. Never runs on its own.',
+    vi: 'Dùng cho acc handoff write --summarize. Tool đọc một đoạn trích đã che secret của phiên cuối rồi viết mục tiêu, đã làm, quyết định và bước tiếp theo. Tốn một credit của tool đó và tính vào giới hạn LLM mỗi ngày. Không tự chạy.',
+  },
   perRepo: { en: 'Per repo', vi: 'Theo repo' },
   repoOn: { en: 'Handoff', vi: 'Bàn giao' },
   repoInject: { en: 'Inject', vi: 'Đưa vào phiên' },
 };
+
+function SummarizerSelect({ value, label }: { value: 'kiro' | 'cursor' | 'off'; label: string }) {
+  const [current, setCurrent] = useState<string>(value);
+  const [pending, start] = useTransition();
+  return (
+    <FormSelect
+      aria-label={label}
+      value={current}
+      disabled={pending}
+      onValueChange={(next) => {
+        const before = current;
+        setCurrent(next);
+        start(async () => {
+          const result = await setHandoffSummarizer(next);
+          if (!result.ok) setCurrent(before);
+        });
+      }}
+      options={[
+        { value: 'kiro', label: 'Kiro' },
+        { value: 'cursor', label: 'Cursor' },
+        { value: 'off', label: 'Off' },
+      ]}
+    />
+  );
+}
 
 function HandoffSection({ data }: { data: SettingsData['handoff'] }) {
   const lang = usePrefs()[0].locale;
@@ -165,6 +196,13 @@ function HandoffSection({ data }: { data: SettingsData['handoff'] }) {
             <p className="text-xs text-muted-foreground">{t('injectHint')}</p>
           </div>
           <HandoffSwitch workspace="*" field="inject" on={data.inject} label={t('inject')} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+          <div className="max-w-xl min-w-0">
+            <p className="text-[13px] font-medium">{t('summarize')}</p>
+            <p className="text-xs text-muted-foreground">{t('summarizeHint')}</p>
+          </div>
+          <SummarizerSelect value={data.summarizeTool} label={t('summarize')} />
         </div>
       </div>
       {data.repos.length > 0 ? (

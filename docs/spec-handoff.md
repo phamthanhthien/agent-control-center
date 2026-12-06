@@ -110,7 +110,8 @@ Hệ quả: tự đưa vào phiên chạy được ở kiro-cli tương tác, Cu
 | `acc handoff show [--workspace] [--branch]` | In bản bàn giao |
 | `acc handoff copy` | Copy prompt làm tiếp |
 | `acc handoff list` | Các mạch và trạng thái |
-| `acc handoff write [--summarize]` | Tính lại ngay; tuỳ chọn để agent viết phần tường thuật |
+| `acc handoff write [--summarize] [--tool kiro\|cursor]` | Tính lại ngay; `--summarize` để Kiro (mặc định) hoặc Cursor viết phần tường thuật |
+| `acc handoff summarizer kiro\|cursor\|off\|inherit [--workspace \| --all]` | Chọn tool cho `--summarize` (cũng ở Settings › Privacy) |
 | `acc handoff on\|off [--workspace]` · `inject on\|off` | Bật/tắt bàn giao và việc tự đưa vào phiên |
 | `acc handoff clear [--branch]` | Xoá bản bàn giao của mạch |
 
@@ -127,7 +128,7 @@ MCP: `resume_context`, `save_handoff`. Dashboard: thẻ *Bàn giao* ở trang ch
 - **H2 — `save_handoff` + steering:** tool MCP, rule ngắn sync ra Kiro/Cursor, kiểm tra agent thực sự gọi ở đầu và cuối việc.
 - **H3 — Tự đưa vào phiên:** hook Kiro CLI (và IDE/Cursor nếu H0 cho phép), opt-in.
 - **H4 — Dashboard:** thẻ Bàn giao, trang Mạch việc, công tắc Privacy.
-- **H5 (tuỳ chọn) — `--summarize`.**
+- **H5 (tuỳ chọn) — `--summarize`. Đã làm (06/12/2026).** Chủ dự án chọn Kiro làm mặc định, nhưng tool chọn được: cài đặt `summarize_tool` (`kiro`, `cursor`, `off`; toàn cục hoặc theo repo; Settings › Privacy hoặc `acc handoff summarizer`) và `--tool` ghi đè từng lần. Dùng lại `buildExcerpt`, `runProvider`, `providerAvailable` của memory: gửi đoạn trích đã che secret của phiên cuối trong mạch, nhận JSON `{goal, done, decisions, next}`, lưu bằng `saveNarrative` (che secret lần nữa). Tính là một lệnh gọi `handoff` vào `daily_llm_limit` (ghi ở `memory_extract_runs`). Bỏ qua và giữ phần tự động khi: tool tắt, repo tắt nội dung phiên, phiên không có prompt, hết giới hạn ngày, tool chưa cài/đăng nhập hoặc trả lời hỏng. Không bao giờ tự chạy.
 
 ## 11. Nghiệm thu
 1. US-H1 thật trên `admin-portal`: phiên mới ở tài khoản khác trả lời đúng mục tiêu và bước tiếp theo ở câu đầu, không cần anh giải thích.

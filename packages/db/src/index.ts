@@ -153,6 +153,9 @@ export {
   resumeContext,
   saveNarrative,
   setHandoffSetting,
+  setHandoffSummarizeTool,
+  DEFAULT_SUMMARIZE_TOOL,
+  SUMMARIZE_TOOLS,
   threadToolsLabel,
   toolLabel,
   writeHandoffFiles,
@@ -166,7 +169,16 @@ export {
   type HandoffSettings,
   type HandoffStatus,
   type ResumeContext,
+  type SummarizeTool,
 } from './sessions/handoff.js';
+export {
+  buildSummaryPrompt,
+  parseNarrative,
+  summarizeHandoff,
+  type SummarizeOptions,
+  type SummarizeResult,
+  type SummarizeStatus,
+} from './sessions/handoffSummarize.js';
 export { handoffSessions, handoffSettings as handoffSettingsTable, handoffs } from './schema.js';
 export * from './memory/index.js';
 export * from './import/index.js';

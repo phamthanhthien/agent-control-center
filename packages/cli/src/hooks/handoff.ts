@@ -14,6 +14,8 @@ import {
   renderHandoff,
   renderResumePrompt,
   setHandoffSetting,
+  setHandoffSummarizeTool,
+  summarizeHandoff,
   threadToolsLabel,
   writeHandoffFiles,
   type AccDatabase,
@@ -275,11 +277,13 @@ export function tick(): string {
 
 export const HANDOFF_USAGE =
   'Usage: acc handoff show|copy|list|write|clear|status|tick [--workspace <id>] [--branch <name>]\n' +
+  '       acc handoff write --summarize [--tool kiro|cursor]   an LLM writes the narrative (goal, done, decisions, next); uses one credit of the tool\n' +
+  '       acc handoff summarizer kiro|cursor|off|inherit [--workspace <id> | --all]   tool for --summarize (default kiro)\n' +
   '       acc handoff on|off|inject on|inject off [--workspace <id> | --all]\n' +
   '       acc handoff agent on|off|status';
 
 export async function handoffCommand(args: string[], cwd: string = process.cwd()): Promise<string> {
-  const parsed = parseArgs(args, ['workspace', 'branch']);
+  const parsed = parseArgs(args, ['workspace', 'branch', 'tool']);
   const sub = parsed.positional[0] ?? 'show';
   const flags = { workspace: flagValues(parsed, 'workspace')[0], branch: flagValues(parsed, 'branch')[0] };
   const all = parsed.flags.all === true;
@@ -313,6 +317,13 @@ export async function handoffCommand(args: string[], cwd: string = process.cwd()
     ingestNow({ autoPrune: false, handoff: 'always' });
     return `handoff ${key === 'inject' ? 'inject ' : ''}${value} for ${target === '*' ? 'every workspace' : target}${value === 'off' && key === 'enabled' ? ' (stored handoffs were removed)' : ''}`;
   }
+  if (sub === 'summarizer') {
+    const value = parsed.positional[1];
+    if (value !== 'kiro' && value !== 'cursor' && value !== 'off' && value !== 'inherit') return HANDOFF_USAGE;
+    const target = all ? '*' : (await resolveThread({ workspace: flags.workspace, branch: 'x' }, cwd)).workspaceId;
+    withDb((db) => setHandoffSummarizeTool(db, target, value));
+    return `handoff summarize tool: ${value === 'inherit' ? 'default (kiro)' : value} for ${target === '*' ? 'every workspace' : target}`;
+  }
   if (sub === 'list') {
     ingestNow({ autoPrune: false });
     return withDb((db) => {
@@ -324,7 +335,9 @@ export async function handoffCommand(args: string[], cwd: string = process.cwd()
     const agent = agentStatus();
     return withDb((db) =>
       [
-        ...listHandoffSettings(db).map((row) => `${row.workspaceId}: handoff ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}`),
+        ...listHandoffSettings(db).map(
+          (row) => `${row.workspaceId}: handoff ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}, summarize ${row.summarizeTool}`
+        ),
         `ingest agent: ${agent.installed ? 'installed' : agent.optedOut ? 'off (opted out)' : 'not installed'}`,
       ].join('\n')
     );
@@ -333,7 +346,15 @@ export async function handoffCommand(args: string[], cwd: string = process.cwd()
   if (sub === 'write') {
     ingestNow({ autoPrune: false, handoff: 'never' });
     const result = withDb((db) => computeHandoffs(db, { accHome: accHome(), workspaceId: thread.workspaceId, branch: thread.branch, force: true }));
-    return `handoff recomputed for ${thread.workspaceId} · ${thread.branch} (${result.updated} updated)`;
+    const line = `handoff recomputed for ${thread.workspaceId} · ${thread.branch} (${result.updated} updated)`;
+    if (parsed.flags.summarize !== true) return line;
+    const tool = flagValues(parsed, 'tool')[0];
+    if (tool !== undefined && tool !== 'kiro' && tool !== 'cursor') return `${line}\nunknown --tool ${tool}: use kiro or cursor`;
+    const summary = withDb((db) =>
+      summarizeHandoff(db, { accHome: accHome(), workspaceId: thread.workspaceId, branch: thread.branch, ...(tool ? { tool } : {}) })
+    );
+    if (summary.status === 'ok') return `${line}\nnarrative written by ${summary.tool}`;
+    return `${line}\nsummarize skipped (${summary.status}${summary.reason ? `: ${summary.reason}` : ''}): kept the automatic summary`;
   }
   if (sub === 'clear') {
     const removed = withDb((db) => clearHandoffs(db, accHome(), thread.workspaceId, flags.branch));

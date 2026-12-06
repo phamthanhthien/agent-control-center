@@ -149,6 +149,8 @@ export interface HandoffSwitches {
   /** Global switches. `inject` is false only when it was switched off for every repo. */
   enabled: boolean;
   inject: boolean;
+  /** Tool that writes the narrative for `acc handoff write --summarize`. */
+  summarizeTool: 'kiro' | 'cursor' | 'off';
   repos: { workspace: string; enabled: boolean; inject: boolean }[];
 }
 
@@ -160,9 +162,10 @@ export function readHandoffSwitches(): HandoffSwitches {
       return {
         enabled: global?.enabled !== false,
         inject: global?.inject !== false,
+        summarizeTool: global?.summarizeTool ?? 'kiro',
         repos: rows.map((row) => ({ workspace: row.workspaceId, enabled: row.enabled, inject: row.inject })),
       };
     },
-    { enabled: true, inject: true, repos: [] }
+    { enabled: true, inject: true, summarizeTool: 'kiro', repos: [] }
   );
 }

@@ -21,7 +21,7 @@ import {
   type WorkspaceSync,
 } from '@acc/cli';
 import { FLOW_CORE_STEPS, kebabId } from '@acc/core';
-import { closeDatabase, openDatabase, setFlowDefault, setHandoffSetting } from '@acc/db';
+import { closeDatabase, openDatabase, setFlowDefault, setHandoffSetting, setHandoffSummarizeTool } from '@acc/db';
 import { assertLocalRequest } from './local';
 import { readHealth, type HealthData } from './health';
 import { readDashboard } from './dashboard';
@@ -215,6 +215,25 @@ export async function setHandoffSwitch(workspaceId: string, key: 'enabled' | 'in
     return { ok: true, message: `Handoff ${key === 'inject' ? 'inject ' : ''}is ${on ? 'on' : 'off'} for ${global ? 'every repo' : workspaceId}.` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the handoff switch' };
+  }
+}
+
+/** Tool that writes the handoff narrative for `acc handoff write --summarize` (Settings > Privacy). Every repo; Kiro is the default. */
+export async function setHandoffSummarizer(tool: string): Promise<ActionResult> {
+  try {
+    await assertLocalRequest();
+    if (tool !== 'kiro' && tool !== 'cursor' && tool !== 'off') throw new Error('Pick kiro, cursor or off.');
+    const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
+    try {
+      // Kiro is the default, so choosing it removes the override.
+      setHandoffSummarizeTool(db, '*', tool === 'kiro' ? 'inherit' : tool);
+    } finally {
+      closeDatabase(db);
+    }
+    revalidatePath('/settings/privacy');
+    return { ok: true, message: tool === 'off' ? 'Handoff summaries by an LLM are off.' : `Handoff summaries are written by ${tool}.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not change the summary tool' };
   }
 }
 

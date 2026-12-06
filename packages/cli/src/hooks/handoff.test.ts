@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -11,7 +11,7 @@ import { agentPlistPath, agentStatus, handoffCommand, installIngestAgent, render
 import { setTelemetry } from './telemetry.js';
 import { refreshContentRoots } from '../sessions/content.js';
 
-const saved = { acc: process.env.ACC_HOME, home: process.env.HOME, clip: process.env.ACC_NO_CLIPBOARD };
+const saved = { acc: process.env.ACC_HOME, home: process.env.HOME, clip: process.env.ACC_NO_CLIPBOARD, kiro: process.env.ACC_KIRO_CLI };
 const FAKE_GH = `ghp_${'x'.repeat(36)}`;
 
 interface Env {
@@ -55,10 +55,39 @@ afterEach(() => {
     ['ACC_HOME', saved.acc],
     ['HOME', saved.home],
     ['ACC_NO_CLIPBOARD', saved.clip],
+    ['ACC_KIRO_CLI', saved.kiro],
   ] as const) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
+});
+
+describe('acc handoff write --summarize', () => {
+  it('writes the narrative with the chosen tool, and keeps the automatic summary when the tool is missing', async () => {
+    const env = setup();
+    await hook(env, 'userPromptSubmit', { prompt: 'Add the export button to the orders page' });
+    await hook(env, 'stop', { assistant_response: 'done' });
+    process.env.ACC_KIRO_CLI = path.join(env.home, 'no-such-kiro');
+    const skipped = await handoffCommand(['write', '--summarize'], env.repo);
+    expect(skipped).toContain('summarize skipped (unavailable');
+    expect(skipped).toContain('kept the automatic summary');
+    expect(await handoffCommand(['write', '--summarize', '--tool', 'bogus'], env.repo)).toContain('unknown --tool bogus');
+
+    const fake = path.join(env.home, 'fake-kiro.sh');
+    writeFileSync(
+      fake,
+      '#!/bin/sh\nif [ "$1" = "whoami" ]; then echo "Logged in"; exit 0; fi\necho \'{"goal":"Ship the export button","done":"Button added","decisions":"","next":"Write tests"}\'\n'
+    );
+    chmodSync(fake, 0o755);
+    process.env.ACC_KIRO_CLI = fake;
+    expect(await handoffCommand(['write', '--summarize'], env.repo)).toContain('narrative written by kiro');
+    expect(await handoffCommand(['show'], env.repo)).toContain('Ship the export button');
+
+    expect(await handoffCommand(['summarizer', 'off', '--all'], env.repo)).toContain('summarize tool: off');
+    expect(await handoffCommand(['write', '--summarize'], env.repo)).toContain('summarize skipped (disabled');
+    expect(await handoffCommand(['status'], env.repo)).toContain('summarize off');
+    expect(await handoffCommand(['summarizer', 'inherit', '--all'], env.repo)).toContain('default (kiro)');
+  });
 });
 
 describe('acc handoff', () => {

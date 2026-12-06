@@ -62,7 +62,12 @@ describe('handoff data for the dashboard', () => {
 
   it('reports the switches: defaults, a repo override and the global switch', () => {
     const { home } = setup();
-    expect(readHandoffSwitches()).toEqual({ enabled: true, inject: true, repos: [{ workspace: 'admin-portal', enabled: true, inject: false }] });
+    expect(readHandoffSwitches()).toEqual({
+      enabled: true,
+      inject: true,
+      summarizeTool: 'kiro',
+      repos: [{ workspace: 'admin-portal', enabled: true, inject: false }],
+    });
     const db = openDatabase(path.join(home, 'acc.db'));
     setHandoffSetting(db, 'admin-portal', 'inject', 'on');
     closeDatabase(db);

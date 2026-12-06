@@ -117,7 +117,7 @@ export function availability(ctx: ExtractContext, provider: Provider): Availabil
 
 export interface RunRecord {
   sessionId: string;
-  method: 'rule' | 'llm' | 'judge' | 'review';
+  method: 'rule' | 'llm' | 'judge' | 'review' | 'handoff';
   status: 'ok' | 'error' | 'unavailable' | 'skipped';
   lastEventId?: string | null;
   error?: string | null;
@@ -161,7 +161,7 @@ export function startOfLocalDay(now: number): number {
 export function llmCallsToday(db: AccDatabase, provider: Provider, now: number = Date.now()): number {
   const row = db.$sqlite
     .prepare(
-      "SELECT COUNT(*) AS n FROM memory_extract_runs WHERE tool = ? AND method IN ('llm', 'judge', 'review') AND status IN ('ok', 'error') AND created_at >= ?"
+      "SELECT COUNT(*) AS n FROM memory_extract_runs WHERE tool = ? AND method IN ('llm', 'judge', 'review', 'handoff') AND status IN ('ok', 'error') AND created_at >= ?"
     )
     .get(provider, new Date(startOfLocalDay(now)).toISOString()) as { n: number };
   return Number(row.n);

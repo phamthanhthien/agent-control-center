@@ -241,6 +241,7 @@ CREATE TABLE IF NOT EXISTS handoff_settings (
   workspace_id text PRIMARY KEY NOT NULL,
   enabled text CHECK (enabled IS NULL OR enabled IN ('on', 'off')),
   inject text CHECK (inject IS NULL OR inject IN ('on', 'off')),
+  summarize_tool text CHECK (summarize_tool IS NULL OR summarize_tool IN ('kiro', 'cursor', 'off')),
   updated_at text NOT NULL
 );
 CREATE TABLE IF NOT EXISTS acp_permissions (
@@ -326,6 +327,11 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
     ddl: 'ALTER TABLE memory_promotions ADD COLUMN archived_by_promotion integer NOT NULL DEFAULT 0',
   },
   { table: 'memory_extract_runs', column: 'trigger', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN trigger text' },
+  {
+    table: 'handoff_settings',
+    column: 'summarize_tool',
+    ddl: "ALTER TABLE handoff_settings ADD COLUMN summarize_tool text CHECK (summarize_tool IS NULL OR summarize_tool IN ('kiro', 'cursor', 'off'))",
+  },
 ];
 
 function upgradeColumns(sqlite: DatabaseSync): void {

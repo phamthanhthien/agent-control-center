@@ -310,6 +310,8 @@ export const handoffSettings = sqliteTable('handoff_settings', {
   workspaceId: text('workspace_id').primaryKey(),
   enabled: text('enabled'),
   inject: text('inject'),
+  /** Tool that writes the narrative for `acc handoff write --summarize`: `kiro`, `cursor` or `off`. Null means Kiro. */
+  summarizeTool: text('summarize_tool'),
   updatedAt: text('updated_at').notNull(),
 });
 

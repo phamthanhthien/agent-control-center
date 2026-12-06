@@ -428,15 +428,15 @@ describe('narrative and settings', () => {
     vi.stubEnv('ACC_ROOT', root);
     try {
       config('');
-      expect(handoffSettings(f.db, 'admin-portal')).toEqual({ enabled: true, inject: false });
+      expect(handoffSettings(f.db, 'admin-portal')).toMatchObject({ enabled: true, inject: false });
       config('defaults: { inject: on }');
-      expect(handoffSettings(f.db, 'admin-portal')).toEqual({ enabled: true, inject: true });
+      expect(handoffSettings(f.db, 'admin-portal')).toMatchObject({ enabled: true, inject: true });
       setHandoffSetting(f.db, '*', 'inject', 'off');
       expect(handoffSettings(f.db, 'admin-portal').inject).toBe(false);
       setHandoffSetting(f.db, 'admin-portal', 'inject', 'on');
       expect(handoffSettings(f.db, 'admin-portal').inject).toBe(true);
       setHandoffSetting(f.db, '*', 'enabled', 'off');
-      expect(handoffSettings(f.db, 'admin-portal')).toEqual({ enabled: false, inject: false });
+      expect(handoffSettings(f.db, 'admin-portal')).toMatchObject({ enabled: false, inject: false });
     } finally {
       vi.unstubAllEnvs();
     }
