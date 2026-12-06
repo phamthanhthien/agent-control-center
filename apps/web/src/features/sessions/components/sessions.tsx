@@ -492,9 +492,9 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
             {rows.length === 0 ? (
               <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">
                 <L t={S['s.none']!} />{' '}
-                <button type="button" className="underline" onClick={clearParams}>
+                <Button type="button" variant="link" size="xs" className="px-0 underline" onClick={clearParams}>
                   <L t={S['s.f.clear']!} />
-                </button>
+                </Button>
               </div>
             ) : null}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs text-muted-foreground">

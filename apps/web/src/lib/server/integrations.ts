@@ -2,8 +2,19 @@ import 'server-only';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { resolveAccRoot, speckitStatus } from '@acc/cli';
-import { lintRegistry, loadConfig, loadMcpServers, loadProfiles, loadRegistry, observeAgents } from '@acc/core';
-import { closeDatabase, listSpecSessionFacts, managedFiles, openDatabase } from '@acc/db';
+import {
+  SPEC_STAGES,
+  coreStatus,
+  lintRegistry,
+  loadConfig,
+  loadMcpServers,
+  loadProfiles,
+  loadRegistry,
+  observeAgents,
+  parseSpecFeature,
+  specHeadlineAgent,
+} from '@acc/core';
+import { closeDatabase, listSpecSessionFacts, managedFiles, openDatabase, readFlowAssignments } from '@acc/db';
 import { homedir } from 'node:os';
 import { readDashboard } from './dashboard';
 
@@ -356,8 +367,10 @@ export interface SpecInfo {
   total: number;
   mtime: number;
   birth: number;
-  /** specify, clarify, plan, tasks, implement, review: 'd' done, 'r' running, '' not started. */
+  /** One dot per `SPEC_STAGES` entry (specify ... converge, done): 'd' done, 'r' running, '' not started. */
   phases: ('d' | 'r' | '')[];
+  /** The spec went past clarify and spec.md has no Clarifications section. */
+  skipClarify: boolean;
 }
 
 function analyzeSpec(wsPath: string, name: string): SpecInfo {
@@ -383,7 +396,9 @@ function analyzeSpec(wsPath: string, name: string): SpecInfo {
   const hasPlan = files.includes('plan.md');
   const hasTasks = files.includes('tasks.md');
   const clarified = hasSpec && (!/NEEDS CLARIFICATION/.test(spec) || /^##\s+Clarifications/m.test(spec));
-  const implement = total > 0 && done === total ? 'd' : done > 0 ? 'r' : '';
+  const stage = parseSpecFeature(dir, name)?.stage;
+  const status = coreStatus(stage);
+  const dot = (value: 'done' | 'running' | 'not_started'): 'd' | 'r' | '' => (value === 'done' ? 'd' : value === 'running' ? 'r' : '');
   return {
     name,
     files,
@@ -395,7 +410,8 @@ function analyzeSpec(wsPath: string, name: string): SpecInfo {
     total,
     mtime,
     birth: birth === Number.MAX_SAFE_INTEGER ? mtime : birth,
-    phases: [hasSpec ? 'd' : '', clarified ? 'd' : '', hasPlan ? 'd' : '', hasTasks ? 'd' : '', implement, ''],
+    phases: SPEC_STAGES.map((item) => (item === 'done' ? (stage === 'done' ? 'd' : '') : dot(status[item]))),
+    skipClarify: Boolean(stage) && ['plan', 'tasks', 'implement', 'converge', 'done'].includes(stage ?? '') && !/^#{2,3}\s+Clarifications?\b/im.test(spec),
   };
 }
 
@@ -433,6 +449,9 @@ export interface SpeckitSpecRow {
   updated: string;
   /** Tools of the sessions that worked on this spec (`kiro`, `cursor`, ...). Empty when none is recorded. */
   agents: string[];
+  /** The agent assigned to the whole flow, else the tool of the latest linked session. */
+  agent: { id: string; source: 'assigned' | 'session' } | null;
+  skipClarify: boolean;
 }
 
 export interface SpeckitData {
@@ -497,14 +516,21 @@ function cmpVersion(a: string, b: string): number {
   return 0;
 }
 
-/** Sessions that may belong to a spec, per workspace, from acc.db. Empty when there is no database. */
-function sessionFactsByWorkspace(ids: string[]): Map<string, ReturnType<typeof listSpecSessionFacts>> {
-  const out = new Map<string, ReturnType<typeof listSpecSessionFacts>>();
+type SpecFacts = { facts: ReturnType<typeof listSpecSessionFacts>; assignments: Map<string, Record<string, string>> };
+
+/** Sessions that may belong to a spec and the flow assignments, per workspace, from acc.db. Empty when there is no database. */
+function specFactsByWorkspace(items: { id: string; features: string[] }[]): Map<string, SpecFacts> {
+  const out = new Map<string, SpecFacts>();
   const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
   if (!existsSync(file)) return out;
   const db = openDatabase(file);
   try {
-    for (const id of ids) out.set(id, listSpecSessionFacts(db, id));
+    for (const item of items) {
+      out.set(item.id, {
+        facts: listSpecSessionFacts(db, item.id),
+        assignments: new Map(item.features.map((feature) => [feature, readFlowAssignments(db, item.id, feature)])),
+      });
+    }
   } catch {
     // An old database without the tables: show no agents.
   } finally {
@@ -538,20 +564,25 @@ export async function readSpeckitData(): Promise<SpeckitData> {
     status: !c ? 'none' : c.version && latest && cmpVersion(c.version, latest) < 0 ? 'behind' : 'present',
     latest,
   }));
-  const facts = sessionFactsByWorkspace(dash.repos.map((repo) => repo.id));
+  const specsByRepo = new Map(dash.repos.map((repo) => [repo.id, existsSync(repo.path) ? listSpecs(repo.path) : []]));
+  const facts = specFactsByWorkspace(dash.repos.map((repo) => ({ id: repo.id, features: (specsByRepo.get(repo.id) ?? []).map((spec) => spec.name) })));
   const specs: SpeckitSpecRow[] = dash.repos.flatMap((repo) =>
-    existsSync(repo.path)
-      ? listSpecs(repo.path).map((spec) => ({
-          workspace: repo.id,
-          name: spec.name,
-          phases: spec.phases,
-          done: spec.done,
-          total: spec.total,
-          updated: ago(spec.mtime, now),
-          agents: observeAgents({ featureId: spec.name, stage: undefined, hasClarifications: false, hasConvergence: false, sessions: facts.get(repo.id) ?? [] })
-            .flow,
-        }))
-      : []
+    (specsByRepo.get(repo.id) ?? []).map((spec) => {
+      const known = facts.get(repo.id);
+      const observed = observeAgents({ featureId: spec.name, stage: undefined, hasClarifications: false, hasConvergence: false, sessions: known?.facts ?? [] });
+      const headline = specHeadlineAgent(known?.assignments.get(spec.name) ?? {}, known?.facts ?? [], observed.sessionIds);
+      return {
+        workspace: repo.id,
+        name: spec.name,
+        phases: spec.phases,
+        done: spec.done,
+        total: spec.total,
+        updated: ago(spec.mtime, now),
+        agents: observed.flow,
+        agent: headline ? { id: headline.agent, source: headline.source } : null,
+        skipClarify: spec.skipClarify,
+      };
+    })
   );
   return {
     specifyVersion: status.specifyVersion,

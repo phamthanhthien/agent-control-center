@@ -211,14 +211,16 @@ function AddForm({ onClose }: { onClose: () => void }) {
               {listing?.crumbs.map((crumb, i) => (
                 <span key={crumb.path} className="flex items-center gap-1">
                   {i > 0 ? <span className="text-muted-foreground">/</span> : null}
-                  <button
+                  <Button
                     type="button"
-                    className="mono rounded px-1 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    variant="ghost"
+                    size="xs"
+                    className="mono px-1"
                     aria-current={i === listing.crumbs.length - 1 ? 'location' : undefined}
                     onClick={() => void go(crumb.path, hidden)}
                   >
                     <R>{crumb.name}</R>
-                  </button>
+                  </Button>
                 </span>
               ))}
             </nav>
@@ -233,9 +235,10 @@ function AddForm({ onClose }: { onClose: () => void }) {
               <ul className="divide-y text-[13px]">
                 {listing?.entries.map((entry) => (
                   <li key={entry.path}>
-                    <button
+                    <Button
                       type="button"
-                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"
+                      variant="ghost"
+                      className="h-auto w-full justify-start gap-2 rounded-none px-3 py-1.5 text-left font-normal"
                       onClick={() => void go(entry.path, hidden)}
                     >
                       <Icon n={entry.isRepoRoot ? 'gitbranch' : 'folder'} className={entry.isRepoRoot ? 'text-primary' : 'text-muted-foreground'} />
@@ -244,7 +247,7 @@ function AddForm({ onClose }: { onClose: () => void }) {
                       </span>
                       {entry.isRepoRoot ? <Tag>{t('add.tag.repo')}</Tag> : null}
                       {entry.registeredId ? <Tag>{t('add.tag.reg')}</Tag> : null}
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
