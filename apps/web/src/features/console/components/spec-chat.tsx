@@ -4,8 +4,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
+import { Card } from '@acc/ui/components/card';
 import { Icon } from '@/components/common/icon';
 import { Segmented } from '@/components/common/segmented';
 import { StatusBadge } from '@/components/common/status-badge';
@@ -69,7 +71,7 @@ export function SpecChat({
 
   if (!data.enabled) {
     return (
-      <div className="card space-y-2 p-4" data-spec-chat="off">
+      <Card size="flat" className="space-y-2 p-4" data-spec-chat="off">
         <h2 className="text-[15px] font-semibold">Chat with an agent</h2>
         <p className="text-[13px] text-muted-foreground">
           The chat runs agents over ACP, which is off. Turn on <span className="mono">experimental.acp</span> in{' '}
@@ -78,7 +80,7 @@ export function SpecChat({
           </Link>
           , or run <span className="mono">acc experimental acp on</span>, then reload this page.
         </p>
-      </div>
+      </Card>
     );
   }
 
@@ -95,7 +97,7 @@ export function SpecChat({
 
   if (!selected) {
     return (
-      <div className="card space-y-4 p-4" data-spec-chat="start">
+      <Card size="flat" className="space-y-4 p-4" data-spec-chat="start">
         <div>
           <h2 className="text-[15px] font-semibold">Chat with an agent</h2>
           <p className="mt-1 text-[13px] text-muted-foreground">
@@ -115,10 +117,15 @@ export function SpecChat({
           />
           {chosen?.problem ? <p className="mt-1.5 text-xs text-destructive">{chosen.problem}</p> : null}
         </div>
-        <details className="rounded-md border bg-muted/30 px-3 py-2 text-xs">
-          <summary className="cursor-pointer font-medium">What the agent is told first</summary>
-          <pre className="mono mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-muted-foreground">{context}</pre>
-        </details>
+        <Collapsible className="rounded-md border bg-muted/30 px-3 py-2 text-xs">
+          <CollapsibleTrigger className="group/ctx flex w-full cursor-pointer items-center gap-1.5 text-left font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+            <Icon n="chev" className="size-3 transition-transform group-data-panel-open/ctx:rotate-90" />
+            What the agent is told first
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <pre className="mono mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-muted-foreground">{context}</pre>
+          </CollapsibleContent>
+        </Collapsible>
         <div>
           <Label htmlFor="spec-first" className="lbl mb-1.5 block">
             Your message
@@ -147,7 +154,7 @@ export function SpecChat({
           <Icon n="play" />
           {pending ? v('acp_starting') : v('acp_start')}
         </Button>
-      </div>
+      </Card>
     );
   }
 
@@ -162,7 +169,7 @@ export function SpecChat({
     );
   };
   return (
-    <div className="card flex max-h-[calc(100vh-6rem)] min-h-[60vh] flex-col overflow-hidden" data-spec-chat="session">
+    <Card size="flat" className="flex max-h-[calc(100vh-6rem)] min-h-[60vh] flex-col overflow-hidden" data-spec-chat="session">
       {!state ? (
         <div className="space-y-2 p-4">
           <p className="text-[13px] text-muted-foreground">{v('acp_missing')}</p>
@@ -243,6 +250,6 @@ export function SpecChat({
           </div>
         </>
       )}
-    </div>
+    </Card>
   );
 }
