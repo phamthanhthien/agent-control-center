@@ -8,6 +8,7 @@ import { MorphStateIcon } from './morph-state-icon';
 import { R } from './redact';
 import { StatusBadge } from './status-badge';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { useLocale, usePrefs } from '@/lib/prefs';
 import type { HandoffCard, HandoffCardData, HandoffStatus } from '@/lib/server/handoff';
 import { Ago } from './repo-common';
@@ -144,7 +145,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function HandoffCardView({ card, showThreads = true }: { card: HandoffCard; showThreads?: boolean }) {
   const h = useH();
   return (
-    <section className="card" aria-labelledby="h-handoff" data-handoff>
+    <Card size="flat" render={<section />} aria-labelledby="h-handoff" data-handoff>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <div>
           <h2 id="h-handoff" className="flex items-center gap-2 text-[15px] font-semibold">
@@ -176,7 +177,7 @@ export function HandoffCardView({ card, showThreads = true }: { card: HandoffCar
       ) : null}
       {card.state === 'none' ? <p className="px-4 py-3 text-[13px] text-muted-foreground">{h('none')}</p> : null}
       {card.state === 'ok' ? <HandoffBody data={card.data} nowMs={card.nowMs} /> : null}
-    </section>
+    </Card>
   );
 }
 

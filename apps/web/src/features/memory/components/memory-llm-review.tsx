@@ -10,6 +10,7 @@ import { Segmented } from '@/components/common/segmented';
 import { Icon, type IconName } from '@/components/common/icon';
 import { StatusBadge, type StatusKind } from '@/components/common/status-badge';
 import { UsageMeter } from '@acc/ui/components/usage-meter';
+import { Card } from '@acc/ui/components/card';
 import { Ago } from '@/components/common/repo-common';
 import { applyReviewAction, memoryBulkAction, reviewStepAction } from '@/features/memory/server/actions';
 import type { MemoryListData, ReviewView } from '@/features/memory/server/memory';
@@ -150,7 +151,7 @@ function ReviewBar({ data }: { data: MemoryListData }) {
     { value: 'none', label: `${t('none')} ${review.counts.none}` },
   ];
   return (
-    <section className="card space-y-3 p-4" aria-label={t('run')}>
+    <Card size="flat" render={<section />} className="space-y-3 p-4" aria-label={t('run')}>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="default" disabled={running || review.unreviewed === 0} onClick={() => void start(false)}>
           <Icon n="sparkles" />
@@ -195,7 +196,7 @@ function ReviewBar({ data }: { data: MemoryListData }) {
           ))}
         </div>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -258,7 +259,7 @@ export function ReviewTable({ data }: { data: MemoryListData }) {
     );
   };
   return (
-    <div className="card overflow-hidden">
+    <Card size="flat" className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-3 py-2" role="toolbar" aria-label={t('selected')}>
         <Button type="button" variant="secondary" size="compact" onClick={() => pickTag('keep')}>
           <Icon n="check" />
@@ -343,7 +344,7 @@ export function ReviewTable({ data }: { data: MemoryListData }) {
           })}
         </TableBody>
       </Table>
-    </div>
+    </Card>
   );
 }
 
@@ -357,7 +358,9 @@ export function LlmReview({ data }: { data: MemoryListData }) {
     <div className="space-y-3">
       <ReviewBar data={data} />
       {data.rows.length === 0 ? (
-        <p className="card px-4 py-6 text-center text-[13px] text-muted-foreground">{t('empty')}</p>
+        <Card size="flat" render={<p />} className="px-4 py-6 text-center text-[13px] text-muted-foreground">
+          {t('empty')}
+        </Card>
       ) : (
         <ReviewTable key={data.rows.map((row) => row.id).join('')} data={data} />
       )}

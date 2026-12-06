@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { Icon } from '@/components/common/icon';
 import { SoonButton } from '@/components/common/soon-button';
 import { R } from '@/components/common/redact';
@@ -71,13 +72,13 @@ export function MachinesView({ data }: { data: MonitorData }) {
       </div>
 
       {machines.length === 0 ? (
-        <div className="card px-4 py-12 text-center">
+        <Card size="flat" className="px-4 py-12 text-center">
           <Icon n="laptop" className="mx-auto size-8 text-muted-foreground" />
           <p className="mt-2 text-sm font-medium">No machines yet</p>
           <p className="text-xs text-muted-foreground">
             Run <span className="mono">acc init</span> on a machine to register it.
           </p>
-        </div>
+        </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {machines.map((mc) => {
@@ -85,7 +86,7 @@ export function MachinesView({ data }: { data: MonitorData }) {
             const od = drift.filter((d) => d.machineId === mc.id && !d.resolvedAt).length;
             const isBehind = behind(run?.rulesVersion ?? null, rulesVersion);
             return (
-              <article key={mc.id} className="card" aria-labelledby={`m-${mc.id}`}>
+              <Card size="flat" render={<article />} key={mc.id} aria-labelledby={`m-${mc.id}`}>
                 <div className="flex items-center gap-2 border-b px-4 py-3">
                   <Icon n={mc.current ? 'laptop' : 'monitor'} className="size-5" />
                   <h2 id={`m-${mc.id}`} className="mono text-[15px] font-semibold">
@@ -143,13 +144,13 @@ export function MachinesView({ data }: { data: MonitorData }) {
                     )}
                   </dd>
                 </dl>
-              </article>
+              </Card>
             );
           })}
         </div>
       )}
 
-      <section className="card overflow-hidden" aria-labelledby="h-ws">
+      <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-ws">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h2 id="h-ws" className="text-[15px] font-semibold">
             Workspaces per machine
@@ -217,7 +218,7 @@ export function MachinesView({ data }: { data: MonitorData }) {
           Syncs run on the machine itself (<span className="mono">acc sync</span>). The dashboard shows what each machine last reported; it cannot reach a
           machine that is offline.
         </p>
-      </section>
+      </Card>
     </div>
   );
 }

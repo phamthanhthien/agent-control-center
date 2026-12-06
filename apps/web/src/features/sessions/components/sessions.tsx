@@ -23,6 +23,7 @@ import { S } from '@/lib/i18n/sessions';
 import type { HookHealthRow, SessionsKpis, SessionsPageData } from '@/lib/server/sessions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
+import { Card } from '@acc/ui/components/card';
 import { DayClock, RulesChip, StatusChip, ToolCell, TOOLS, fmtDur, toolInfo, useS, useSRich } from '@/components/common/sessions-common';
 
 const STATUSES = ['running', 'idle', 'ended', 'error'] as const;
@@ -91,7 +92,7 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
     return s('s.hh.ago', { x });
   };
   return (
-    <Collapsible id="health" className="card" open={open} onOpenChange={setOpen}>
+    <Collapsible id="health" render={<Card size="flat" />} open={open} onOpenChange={setOpen}>
       <div className="flex items-center gap-2 px-4 py-3">
         <CollapsibleTrigger className="flex cursor-pointer list-none items-center gap-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
           <Icon n="chev" className={cn('size-4 transition-transform', open && 'rotate-90')} />
@@ -277,7 +278,7 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
       ) : null}
 
       {state === 'nohooks' ? (
-        <section className="card px-6 py-10 text-center" aria-labelledby="h-nohooks">
+        <Card size="flat" render={<section />} className="px-6 py-10 text-center" aria-labelledby="h-nohooks">
           <span className="mx-auto grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
             <Icon n="plug" />
           </span>
@@ -301,11 +302,11 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
               <L t={S['s.nh.l']!} />
             </Button>
           </div>
-        </section>
+        </Card>
       ) : null}
 
       {state === 'noevents' || state === 'silent' ? (
-        <section className="card px-6 py-10 text-center" aria-labelledby="h-noev">
+        <Card size="flat" render={<section />} className="px-6 py-10 text-center" aria-labelledby="h-noev">
           <span
             className={`mx-auto grid size-10 place-items-center rounded-full ${state === 'silent' ? 'text-drift' : 'bg-primary/15 text-primary'}`}
             style={state === 'silent' ? { background: 'color-mix(in oklab,var(--drift) 14%,transparent)' } : undefined}
@@ -317,13 +318,13 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
           </h2>
           <L t={S[state === 'silent' ? 's.ban.d' : 's.ne.d']!} as="p" className="mx-auto mt-1 max-w-lg text-[13px] text-muted-foreground" />
           <CodeCopy cmd="acc hooks status" className="mx-auto mt-4 max-w-md py-2 text-left" />
-        </section>
+        </Card>
       ) : null}
 
       {state === 'data' ? (
         <div className="space-y-4">
           <Kpis kpis={data.kpis} />
-          <section className="card overflow-hidden" aria-labelledby="h-list">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-list">
             <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
               <h2 id="h-list" className="mr-auto text-[15px] font-semibold">
                 <L t={S['s.list']!} />
@@ -502,7 +503,7 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
               <Pager page={data.page} total={data.total} pageSize={data.pageSize} onPage={setPage} />
               <L t={S['s.foot']!} />
             </div>
-          </section>
+          </Card>
         </div>
       ) : null}
 

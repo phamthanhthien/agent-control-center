@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Card } from '@acc/ui/components/card';
 import { Icon } from '@/components/common/icon';
 import { useV } from '@/lib/i18n/use-i18n';
 import { Tip } from '@/components/common/tip';
@@ -28,7 +29,7 @@ export function HealthView({ initial, nowMs, machine }: { initial: HealthData; n
       <h1 className="text-xl font-semibold">{v('he_title')}</h1>
       <p className="mt-1 text-[13px] text-muted-foreground">{v('he_sub')}</p>
 
-      <div className="card mt-6 flex items-center gap-4 p-5">
+      <Card size="flat" className="mt-6 flex items-center gap-4 p-5">
         <span className={`grid size-10 place-items-center rounded-full ${bad ? 'bg-error/15 text-error' : 'bg-synced/15 text-synced'}`}>
           <Icon n={bad ? 'alert' : 'check'} />
         </span>
@@ -60,7 +61,7 @@ export function HealthView({ initial, nowMs, machine }: { initial: HealthData; n
             {v('he_run')}
           </Button>
         </Tip>
-      </div>
+      </Card>
       {error ? (
         <p role="alert" className="mt-2 text-xs text-error">
           {error}
@@ -76,14 +77,14 @@ export function HealthView({ initial, nowMs, machine }: { initial: HealthData; n
             ['he_k_drift', health.facts.openDrift],
           ] as const
         ).map(([key, value]) => (
-          <div key={key} className="card p-4">
+          <Card size="flat" key={key} className="p-4">
             <p className="lbl">{v(key)}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-          </div>
+          </Card>
         ))}
       </div>
 
-      <div className="card mt-4 divide-y">
+      <Card size="flat" className="mt-4 divide-y">
         {health.checks.length === 0 ? (
           <p className="px-5 py-6 text-center text-[13px] text-muted-foreground">{v('he_none')}</p>
         ) : (
@@ -99,7 +100,7 @@ export function HealthView({ initial, nowMs, machine }: { initial: HealthData; n
             </div>
           ))
         )}
-      </div>
+      </Card>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/common/data-table';
 import type { UnassignedFolder } from '@acc/db';
 import { Icon } from '@/components/common/icon';
@@ -47,7 +48,7 @@ export function UnassignedPanel({ folders, nowMs }: { folders: UnassignedFolder[
   const runner = useRunner();
   const total = folders.reduce((sum, item) => sum + item.sessions, 0);
   return (
-    <section className="card" aria-labelledby="h-mem-unassigned">
+    <Card size="flat" render={<section />} aria-labelledby="h-mem-unassigned">
       <div className="border-b px-4 py-3">
         <h2 id="h-mem-unassigned" className="text-[15px] font-semibold">
           {t('title')} <Tag>{total}</Tag>
@@ -120,6 +121,6 @@ export function UnassignedPanel({ folders, nowMs }: { folders: UnassignedFolder[
           <RunnerMessage runner={runner} />
         </div>
       ) : null}
-    </section>
+    </Card>
   );
 }

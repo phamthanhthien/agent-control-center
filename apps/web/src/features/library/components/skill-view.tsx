@@ -5,6 +5,7 @@ import { badgeVariants } from '@acc/ui/components/badge';
 import { Tag } from '@acc/ui/components/tag';
 import { cn } from '@acc/ui/lib/utils';
 import { Button } from '@acc/ui/components/button';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { StatusBadge } from '@/components/common/status-badge';
 import { BackLink } from '@/components/common/back-link';
@@ -24,7 +25,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
   const { skill } = detail;
   return (
     <div data-page="skill" className="mx-auto max-w-[1440px] space-y-4">
-      <section className="card p-5" aria-labelledby="h-skill">
+      <Card size="flat" render={<section />} className="p-5" aria-labelledby="h-skill">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-2">
             <BackLink />
@@ -54,11 +55,11 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
             </Button>
           </div>
         </div>
-      </section>
+      </Card>
 
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
-          <section className="card overflow-hidden" aria-labelledby="h-fm">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-fm">
             <div className="border-b px-4 py-3">
               <h2 id="h-fm" className="text-[15px] font-semibold">
                 Frontmatter
@@ -108,9 +109,9 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 </TableRow>
               </TableBody>
             </Table>
-          </section>
+          </Card>
 
-          <section className="card" aria-labelledby="h-md">
+          <Card size="flat" render={<section />} aria-labelledby="h-md">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-md" className="text-[15px] font-semibold">
@@ -121,9 +122,9 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
               <Tag>Rendered markdown</Tag>
             </div>
             <Markdown html={detail.bodyHtml} className="max-w-[72ch] space-y-3 p-5 text-sm leading-6" />
-          </section>
+          </Card>
 
-          <section className="card overflow-hidden" aria-labelledby="h-files">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-files">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-files" className="text-[15px] font-semibold">
@@ -162,11 +163,11 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 ))}
               </TableBody>
             </Table>
-          </section>
+          </Card>
         </div>
 
         <div className="space-y-4">
-          <section className="card overflow-hidden" aria-labelledby="h-del">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-del">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-del" className="text-[15px] font-semibold">
@@ -208,9 +209,9 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 </li>
               ))}
             </ul>
-          </section>
+          </Card>
 
-          <section className="card" aria-labelledby="h-use">
+          <Card size="flat" render={<section />} aria-labelledby="h-use">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-use" className="text-[15px] font-semibold">
@@ -237,7 +238,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 </Link>
               </p>
             </div>
-          </section>
+          </Card>
         </div>
       </div>
     </div>

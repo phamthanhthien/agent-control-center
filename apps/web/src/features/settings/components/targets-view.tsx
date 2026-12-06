@@ -17,6 +17,8 @@ import { StatusSwitch } from '@/components/common/status-switch';
 import { Tip } from '@/components/common/tip';
 import { Tag } from '@acc/ui/components/tag';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@acc/ui/components/dialog';
+import { cn } from 'cn';
+import { Card as Surface } from '@acc/ui/components/card';
 import { toggleTarget } from '@/lib/server/actions';
 import { HINTS } from '@/lib/i18n/integrations';
 import type { TargetCard, TargetsData } from '@/lib/server/integrations';
@@ -80,7 +82,7 @@ function Card({ card, onRemove }: { card: TargetCard; onRemove: (card: TargetCar
   const [on, setOn] = useState(card.enabled);
   const off = !on;
   return (
-    <article className={`card p-4 ${off ? 'border-dashed' : ''}`.trim()} aria-label={`${card.name} adapter${off ? ', disabled' : ''}`}>
+    <Surface size="flat" render={<article />} className={cn('p-4', off && 'border-dashed')} aria-label={`${card.name} adapter${off ? ', disabled' : ''}`}>
       <div className="flex items-start gap-3">
         <span
           className={`grid size-9 place-items-center rounded-md font-semibold ${card.chart ? CHART[card.chart] : 'border border-dashed text-muted-foreground'}`}
@@ -126,7 +128,7 @@ function Card({ card, onRemove }: { card: TargetCard; onRemove: (card: TargetCar
           </Button>
         )}
       </div>
-    </article>
+    </Surface>
   );
 }
 
@@ -196,7 +198,7 @@ export function TargetsView({ data }: { data: TargetsData }) {
         </div>
       </Highlight>
 
-      <section className="card overflow-hidden" aria-labelledby="h-m">
+      <Surface size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-m">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h2 id="h-m" className="text-[15px] font-semibold">
             Target × Workspace
@@ -258,7 +260,7 @@ export function TargetsView({ data }: { data: TargetsData }) {
             ))}
           </TableBody>
         </Table>
-      </section>
+      </Surface>
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="gap-0 p-0 sm:max-w-md">

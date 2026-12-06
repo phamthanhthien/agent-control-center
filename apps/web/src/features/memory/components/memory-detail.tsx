@@ -7,6 +7,7 @@ import { Tag } from '@acc/ui/components/tag';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
+import { Card } from '@acc/ui/components/card';
 import { BackLink } from '@/components/common/back-link';
 import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
@@ -184,7 +185,7 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
         </div>
       </div>
 
-      <section className="card space-y-3 p-4" aria-label={m('text')}>
+      <Card size="flat" render={<section />} className="space-y-3 p-4" aria-label={m('text')}>
         {editing ? (
           <EditForm data={data} onDone={() => setEditing(false)} />
         ) : (
@@ -248,10 +249,10 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
             </div>
           </>
         )}
-      </section>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="card overflow-hidden" aria-labelledby="d-versions">
+        <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="d-versions">
           <div className="border-b px-4 py-3">
             <h2 id="d-versions" className="text-[15px] font-semibold">
               {t('versions')} <span className="mono text-xs font-normal text-muted-foreground">{data.versions.length}</span>
@@ -286,10 +287,10 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
               </li>
             ))}
           </ol>
-        </section>
+        </Card>
 
         <div className="space-y-4">
-          <section className="card overflow-hidden" aria-labelledby="d-sources">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="d-sources">
             <div className="border-b px-4 py-3">
               <h2 id="d-sources" className="text-[15px] font-semibold">
                 {t('sources')} <span className="mono text-xs font-normal text-muted-foreground">{data.sources.length}</span>
@@ -317,9 +318,9 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
                 ))}
               </ul>
             )}
-          </section>
+          </Card>
 
-          <section className="card overflow-hidden" aria-labelledby="d-entities">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="d-entities">
             <div className="border-b px-4 py-3">
               <h2 id="d-entities" className="text-[15px] font-semibold">
                 {t('entities')}
@@ -336,10 +337,10 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
                 ))}
               </p>
             )}
-          </section>
+          </Card>
 
           {editable ? (
-            <section className="card space-y-2 p-4" aria-labelledby="d-merge">
+            <Card size="flat" render={<section />} className="space-y-2 p-4" aria-labelledby="d-merge">
               <h2 id="d-merge" className="text-[15px] font-semibold">
                 {t('merge')}
               </h2>
@@ -372,13 +373,13 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
                 </Button>
                 <RunnerMessage runner={mergeRunner} />
               </form>
-            </section>
+            </Card>
           ) : null}
         </div>
       </div>
 
       {data.related.length > 0 ? (
-        <section className="card overflow-hidden" aria-labelledby="d-related">
+        <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="d-related">
           <div className="border-b px-4 py-3">
             <h2 id="d-related" className="text-[15px] font-semibold">
               {t('related')}
@@ -399,7 +400,7 @@ export function MemoryDetailView({ data }: { data: MemoryDetailData }) {
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       ) : null}
 
       <UsageSummary id="d-usage" usage={data.usage} sessions={data.recallSessions} nowMs={data.nowMs} />

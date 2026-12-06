@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
 import { buildArchifyDiagrams } from '@/features/library/server/actions';
@@ -51,7 +52,7 @@ export function ArchifyView({ data, selected }: { data: ArchifyPageData; selecte
         </p>
       ) : null}
       <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className="card divide-y self-start" aria-label="Diagrams">
+        <Card size="flat" render={<aside />} className="divide-y self-start" aria-label="Diagrams">
           <Link
             href="/library/archify"
             aria-current={selected === 'overview' ? 'page' : undefined}
@@ -83,8 +84,8 @@ export function ArchifyView({ data, selected }: { data: ArchifyPageData; selecte
             </div>
           ))}
           {data.repos.length === 0 ? <p className="px-3 py-4 text-xs text-muted-foreground">No registered workspace. Run acc sync in a repo.</p> : null}
-        </aside>
-        <section className="card min-h-[70vh] overflow-hidden" aria-label="Diagram">
+        </Card>
+        <Card size="flat" render={<section />} className="min-h-[70vh] overflow-hidden" aria-label="Diagram">
           {current ? (
             <iframe
               key={current}
@@ -104,7 +105,7 @@ export function ArchifyView({ data, selected }: { data: ArchifyPageData; selecte
               </div>
             </div>
           )}
-        </section>
+        </Card>
       </div>
     </div>
   );

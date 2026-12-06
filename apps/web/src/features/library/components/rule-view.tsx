@@ -6,6 +6,7 @@ import { badgeVariants } from '@acc/ui/components/badge';
 import { Tag } from '@acc/ui/components/tag';
 import { cn } from '@acc/ui/lib/utils';
 import { Button } from '@acc/ui/components/button';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { StatusBadge } from '@/components/common/status-badge';
 import { BackLink } from '@/components/common/back-link';
@@ -37,7 +38,7 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
   const out = rule.outputs[k];
   return (
     <div data-page="rule" className="mx-auto max-w-[1440px] space-y-4">
-      <section className="card p-5" aria-labelledby="h-rule">
+      <Card size="flat" render={<section />} className="p-5" aria-labelledby="h-rule">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-2">
             <BackLink />
@@ -83,11 +84,11 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
             </p>
           </div>
         </div>
-      </section>
+      </Card>
 
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
-          <section className="card overflow-hidden" aria-labelledby="h-fm">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-fm">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-fm" className="text-[15px] font-semibold">
@@ -183,9 +184,9 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                 </TableRow>
               </TableBody>
             </Table>
-          </section>
+          </Card>
 
-          <section className="card" aria-labelledby="h-body">
+          <Card size="flat" render={<section />} aria-labelledby="h-body">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-body" className="text-[15px] font-semibold">
@@ -196,9 +197,9 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
               <Tag>Rendered markdown</Tag>
             </div>
             <Markdown html={rule.bodyHtml} className="max-w-[72ch] space-y-3 p-5 text-sm leading-6" />
-          </section>
+          </Card>
 
-          <section className="card overflow-hidden" aria-labelledby="h-out">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-out">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
               <div>
                 <h2 id="h-out" className="text-[15px] font-semibold">
@@ -222,11 +223,11 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
             <pre className="mono overflow-x-auto p-4 text-[12.5px] leading-5" tabIndex={0}>
               {out.content}
             </pre>
-          </section>
+          </Card>
         </div>
 
         <div className="space-y-4">
-          <section className="card overflow-hidden" aria-labelledby="h-ap">
+          <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-ap">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-ap" className="text-[15px] font-semibold">
@@ -304,9 +305,9 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
             <p className="border-t px-4 py-2 text-xs text-muted-foreground">
               {deliveryReason(detail.rule)} <span className="mono">auto</span> and <span className="mono">manual</span> rules go through MCP in hybrid mode.
             </p>
-          </section>
+          </Card>
 
-          <section className="card" aria-labelledby="h-lint">
+          <Card size="flat" render={<section />} aria-labelledby="h-lint">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-lint" className="text-[15px] font-semibold">
@@ -329,9 +330,9 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                 </li>
               ))}
             </ul>
-          </section>
+          </Card>
 
-          <section className="card" aria-labelledby="h-hist">
+          <Card size="flat" render={<section />} aria-labelledby="h-hist">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-hist" className="text-[15px] font-semibold">
@@ -361,7 +362,7 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
               ))}
               {detail.history.length === 0 ? <li className="px-4 py-2.5 text-xs text-muted-foreground">No commits yet for this file.</li> : null}
             </ol>
-          </section>
+          </Card>
         </div>
       </div>
     </div>

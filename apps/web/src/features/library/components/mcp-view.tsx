@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Badge } from '@acc/ui/components/badge';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { HintLine } from '@/lib/i18n/use-i18n';
 import { Icon } from '@/components/common/icon';
@@ -76,7 +77,7 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
       ) : null}
 
       {section === 'mcp' ? (
-        <section className="card overflow-hidden" aria-labelledby="h-mcp">
+        <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-mcp">
           <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
             <div>
               <h2 id="h-mcp" className="text-[15px] font-semibold">
@@ -190,12 +191,12 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
           <p className="border-t px-4 py-2 text-xs text-muted-foreground">
             Secrets appear only as <span className="mono">{'${env:NAME}'}</span> references.
           </p>
-        </section>
+        </Card>
       ) : null}
 
       {section === 'hooks' ? (
         <div className="grid gap-4 xl:grid-cols-3">
-          <section className="card overflow-hidden xl:col-span-2" aria-labelledby="h-hk">
+          <Card size="flat" render={<section />} className="overflow-hidden xl:col-span-2" aria-labelledby="h-hk">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
                 <h2 id="h-hk" className="text-[15px] font-semibold">
@@ -273,9 +274,9 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
                 exit 0, it goes into the agent&apos;s context.
               </p>
             </div>
-          </section>
+          </Card>
 
-          <section className="card" aria-labelledby="h-ad">
+          <Card size="flat" render={<section />} aria-labelledby="h-ad">
             <div className="border-b px-4 py-3">
               <h2 id="h-ad" className="text-[15px] font-semibold">
                 Hook delivery by adapter
@@ -311,7 +312,7 @@ export function McpView({ data, section = 'mcp' }: { data: McpData; section?: 'm
                 </li>
               ))}
             </ul>
-          </section>
+          </Card>
         </div>
       ) : null}
     </div>

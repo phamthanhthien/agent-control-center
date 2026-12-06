@@ -6,6 +6,7 @@ import type { WorkspaceToolRow } from '@acc/cli';
 import { Button } from '@acc/ui/components/button';
 import { Checkbox } from '@acc/ui/components/checkbox';
 import { Label } from '@acc/ui/components/label';
+import { Card } from '@acc/ui/components/card';
 import { fillConfirm } from '@/components/common/confirm';
 import { Icon } from '@/components/common/icon';
 import { pick } from '@/lib/i18n/use-i18n';
@@ -60,7 +61,7 @@ export function WorkspaceToolsCard({ workspaceId }: { workspaceId: string }) {
   };
 
   return (
-    <section aria-labelledby="ws-tools" className="card mt-6 p-4" data-testid="workspace-tools">
+    <Card size="flat" render={<section />} aria-labelledby="ws-tools" className="mt-6 p-4" data-testid="workspace-tools">
       <h3 id="ws-tools" className="text-[13px] font-semibold">
         {t('tools.title')}
       </h3>
@@ -119,6 +120,6 @@ export function WorkspaceToolsCard({ workspaceId }: { workspaceId: string }) {
           {note}
         </p>
       ))}
-    </section>
+    </Card>
   );
 }

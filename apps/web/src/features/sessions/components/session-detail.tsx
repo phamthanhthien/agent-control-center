@@ -21,6 +21,7 @@ import type { HandoffCard } from '@/lib/server/handoff';
 import { RecallList, type SessionRecalls } from '@/components/common/recall-list';
 import { useLocale } from '@/lib/prefs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { HandoffCardView } from '@/components/common/handoff-card';
 import { eventText, turnText } from './session-content';
@@ -38,10 +39,10 @@ function Dd({ k, children }: { k: string; children: React.ReactNode }) {
 
 function Counter({ k, v, tone }: { k: string; v: string | number; tone?: string }) {
   return (
-    <div className="card p-3">
+    <Card size="flat" className="p-3">
       <L t={S[k]!} as="p" className="lbl" />
       <p className={`mono mt-1 text-lg font-semibold ${tone ?? ''}`}>{v}</p>
-    </div>
+    </Card>
   );
 }
 
@@ -165,7 +166,7 @@ export function SessionDetailView({
           </div>
 
           <div className="grid gap-4 xl:grid-cols-3">
-            <section className="card xl:col-span-2" aria-labelledby="h-hdr">
+            <Card size="flat" render={<section />} className="xl:col-span-2" aria-labelledby="h-hdr">
               <div className="border-b px-4 py-3">
                 <h2 id="h-hdr" className="text-[15px] font-semibold">
                   <L t={S['d.hdr']!} />
@@ -234,9 +235,9 @@ export function SessionDetailView({
                   </span>
                 </Dd>
               </dl>
-            </section>
+            </Card>
 
-            <section className="card" aria-labelledby="h-comp">
+            <Card size="flat" render={<section />} aria-labelledby="h-comp">
               <div className="border-b px-4 py-3">
                 <h2 id="h-comp" className="text-[15px] font-semibold">
                   <L t={S['d.comp']!} />
@@ -293,7 +294,7 @@ export function SessionDetailView({
                   </Button>
                 ) : null}
               </div>
-            </section>
+            </Card>
           </div>
 
           {handoff ? <HandoffCardView card={handoff} /> : null}
@@ -312,7 +313,7 @@ export function SessionDetailView({
         </>
       )}
 
-      <section className={embedded ? undefined : 'card'} aria-labelledby="h-tl">
+      <Card size="flat" render={<section />} className={embedded ? 'rounded-none border-0 bg-transparent' : undefined} aria-labelledby="h-tl">
         <div className={cn('flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3', embedded && 'sr-only')}>
           <div>
             <h2 id="h-tl" className="text-[15px] font-semibold">
@@ -379,12 +380,12 @@ export function SessionDetailView({
             }
           />
         </div>
-      </section>
+      </Card>
 
       {embedded ? null : (
         <>
           <div className="grid gap-4 xl:grid-cols-3">
-            <section className="card overflow-hidden xl:col-span-2" aria-labelledby="h-files">
+            <Card size="flat" render={<section />} className="overflow-hidden xl:col-span-2" aria-labelledby="h-files">
               <div className="border-b px-4 py-3">
                 <h2 id="h-files" className="text-[15px] font-semibold">
                   <L t={S['d.files']!} />
@@ -447,8 +448,8 @@ export function SessionDetailView({
                 </TableBody>
               </Table>
               {data.files.length === 0 ? <L t={S['d.f.none']!} as="div" className="px-4 py-6 text-center text-[13px] text-muted-foreground" /> : null}
-            </section>
-            <section className="card h-fit p-4 text-[13px]" aria-labelledby="h-priv">
+            </Card>
+            <Card size="flat" render={<section />} className="h-fit p-4 text-[13px]" aria-labelledby="h-priv">
               <h2 id="h-priv" className="flex items-center gap-1.5 text-[15px] font-semibold">
                 <Icon n="shield" className="text-muted-foreground" />
                 <L t={S['d.priv']!} />
@@ -458,7 +459,7 @@ export function SessionDetailView({
                   <L key={n} t={S[`d.priv.${n}`]!} as="li" />
                 ))}
               </ul>
-            </section>
+            </Card>
           </div>
 
           <DebugEvents events={data.events} />
@@ -468,10 +469,15 @@ export function SessionDetailView({
   );
 }
 
+const EVENT_PREVIEW = 200;
+
 function DebugEvents({ events }: { events: SessionDetailData['events'] }) {
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  // Long sessions have thousands of events; render the first rows so the panel opens without a long task.
+  const rows = all ? events : events.slice(0, EVENT_PREVIEW);
   return (
-    <Collapsible className="card" open={open} onOpenChange={setOpen}>
+    <Collapsible render={<Card size="flat" />} open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="flex w-full cursor-pointer list-none items-center gap-2 px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
         <Icon n="chev" className={cn('size-4 transition-transform', open && 'rotate-90')} />
         <h2 className="text-[15px] font-semibold">
@@ -505,7 +511,7 @@ function DebugEvents({ events }: { events: SessionDetailData['events'] }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {events.map((e) => (
+            {rows.map((e) => (
               <TableRow key={e.seq}>
                 <TableCell className="mono text-right text-xs text-muted-foreground">{e.seq}</TableCell>
                 <TableCell className="mono text-xs">
@@ -521,6 +527,13 @@ function DebugEvents({ events }: { events: SessionDetailData['events'] }) {
             ))}
           </TableBody>
         </Table>
+        {rows.length < events.length ? (
+          <div className="border-t px-4 py-2">
+            <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => setAll(true)}>
+              Show all {events.length} events
+            </Button>
+          </div>
+        ) : null}
       </CollapsibleContent>
     </Collapsible>
   );

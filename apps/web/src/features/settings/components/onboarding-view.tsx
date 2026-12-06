@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
+import { cn } from '@acc/ui/lib/utils';
 import { FormSelect } from '@/components/common/form-select';
 import { Checkbox } from '@acc/ui/components/checkbox';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@acc/ui/components/radio-group';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { StatusBadge } from '@/components/common/status-badge';
 import { SoonButton } from '@/components/common/soon-button';
@@ -391,26 +393,34 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
-        <nav className="card h-fit space-y-0.5 p-2" aria-label="Steps" id="steps">
+        <Card size="flat" render={<nav />} className="h-fit space-y-0.5 p-2" aria-label="Steps" id="steps">
           {STEPS.map((name, i) => (
-            <button
+            <Button
               key={name}
               type="button"
-              className={`stp ${i < s ? 'done' : ''}`.trim()}
+              variant="ghost"
+              className="group/step h-auto w-full justify-start gap-2.5 px-2.5 py-1.5 text-left text-[13px] font-normal aria-[current=step]:bg-accent aria-[current=step]:font-medium aria-[current=step]:text-foreground"
               aria-current={i === s ? 'step' : undefined}
               data-s={i}
               onClick={() => setS(i)}
             >
-              <span className="no">{i < s ? <Icon n="tick" className="size-3" /> : i + 1}</span>
+              <span
+                className={cn(
+                  'no grid size-[22px] flex-none place-items-center rounded-full border text-[11px] font-semibold text-muted-foreground tabular-nums group-aria-[current=step]/step:border-transparent group-aria-[current=step]/step:bg-primary group-aria-[current=step]/step:text-primary-foreground',
+                  i < s && 'border-synced/40 bg-synced/15 text-synced'
+                )}
+              >
+                {i < s ? <Icon n="tick" className="size-3" /> : i + 1}
+              </span>
               {name}
-            </button>
+            </Button>
           ))}
-        </nav>
+        </Card>
 
         <div className="space-y-4">
-          <section className="card" id="panel" aria-live="polite">
+          <Card size="flat" render={<section />} id="panel" aria-live="polite">
             {panels[s]}
-          </section>
+          </Card>
 
           <div className="flex items-center justify-between">
             <Button
@@ -441,7 +451,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
             </div>
           </div>
 
-          <section className="card" aria-labelledby="h-cli">
+          <Card size="flat" render={<section />} aria-labelledby="h-cli">
             <div className="flex items-center justify-between border-b px-4 py-2.5">
               <h2 id="h-cli" className="text-[13px] font-semibold">
                 CLI equivalent
@@ -469,7 +479,7 @@ export function OnboardingView({ data }: { data: OnboardingData }) {
                 <MorphStateIcon off="copy" on="tick" state={copied} />
               </Button>
             </div>
-          </section>
+          </Card>
         </div>
       </div>
     </div>

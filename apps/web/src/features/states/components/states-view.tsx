@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Confirm, ConfirmBody } from '@/components/common/confirm';
 import { EmptyState } from '@/components/common/empty-state';
@@ -183,7 +184,7 @@ export function StatesView() {
           Loading
         </h2>
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="card overflow-hidden">
+          <Card size="flat" className="overflow-hidden">
             <div className="relative h-0.5 overflow-hidden bg-muted">
               <i className="absolute inset-y-0 left-0 w-1/3 animate-pulse rounded-none bg-primary" />
             </div>
@@ -221,18 +222,18 @@ export function StatesView() {
             <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
               Table skeleton: rows match final column widths. A 2 px top bar shows background refetch while old data stays visible.
             </p>
-          </div>
+          </Card>
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               {[0, 1].map((i) => (
-                <div key={i} className="card space-y-2 p-4">
+                <Card size="flat" key={i} className="space-y-2 p-4">
                   <Skel className="h-3 w-24" />
                   <Skel className="h-7 w-16" />
                   <Skel className="h-3 w-32" />
-                </div>
+                </Card>
               ))}
             </div>
-            <div className="card flex items-center gap-3 p-4">
+            <Card size="flat" className="flex items-center gap-3 p-4">
               <Icon n="loader" className="animate-spin text-running" />
               <div className="flex-1">
                 <p className="text-[13px] font-medium">
@@ -247,7 +248,7 @@ export function StatesView() {
                 </div>
               </div>
               <span className="mono text-xs text-muted-foreground tabular-nums">16 / 24 files</span>
-            </div>
+            </Card>
             <p className="text-xs text-muted-foreground">
               Under <span className="mono">prefers-reduced-motion</span> the pulse stops and the spinner becomes a static icon with a pulsing dot.
             </p>
@@ -261,7 +262,7 @@ export function StatesView() {
         </h2>
         <HintLine t={SYSTEM_DICT['hint.st.tip']} className="mb-3 text-xs text-muted-foreground" />
         <div className="grid gap-4 md:grid-cols-3">
-          <div className="card space-y-3 p-4">
+          <Card size="flat" className="space-y-3 p-4">
             <p className="lbl">Live (hover or Tab to it)</p>
             <p className="text-[13px]">
               Delivery
@@ -275,12 +276,12 @@ export function StatesView() {
             <p className="text-xs text-muted-foreground">
               Appears after about 150 ms on hover and at once on keyboard focus. Escape, blur or leaving the trigger hides it. Tap toggles on touch.
             </p>
-          </div>
-          <div className="card space-y-3 p-4">
+          </Card>
+          <Card size="flat" className="space-y-3 p-4">
             <p className="lbl">Hover state (static copy)</p>
             <div className="flex items-center gap-1 text-[13px]">
               Delivery{' '}
-              <span className="tip-i" style={{ color: 'var(--foreground)' }}>
+              <span className="inline-grid size-[18px] place-items-center rounded-full text-foreground [&_svg]:size-3.5">
                 <Icon n="info" />
               </span>
             </div>
@@ -288,19 +289,19 @@ export function StatesView() {
               <b>Delivery</b>: how generated files live in the repo. <b>local</b>: kept out of git through <code>.git/info/exclude</code>. <b>committed</b>:
               generated files are committed.
             </div>
-          </div>
-          <div className="card space-y-3 p-4">
+          </Card>
+          <Card size="flat" className="space-y-3 p-4">
             <p className="lbl">Keyboard focus state (static copy)</p>
             <div className="flex items-center gap-1 text-[13px]">
               Content mode{' '}
-              <span className="tip-i" style={{ outline: '2px solid var(--ring)', outlineOffset: 2, color: 'var(--foreground)' }}>
+              <span className="inline-grid size-[18px] place-items-center rounded-full text-foreground outline-2 outline-offset-2 outline-ring [&_svg]:size-3.5">
                 <Icon n="info" />
               </span>
             </div>
             <div className="max-w-xs rounded-md border bg-popover px-3 py-2 text-[12px] text-popover-foreground shadow-md" role="presentation">
               <b>Content mode</b>: how many rules are written as files. <b>full</b>, <b>hybrid</b> or <b>mcp-only</b>.
             </div>
-          </div>
+          </Card>
         </div>
       </section>
 

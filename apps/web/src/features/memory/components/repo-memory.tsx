@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Tag } from '@acc/ui/components/tag';
+import { Card } from '@acc/ui/components/card';
 import { Icon } from '@/components/common/icon';
 import { StatusBadge } from '@/components/common/status-badge';
 import { StatusSwitch } from '@/components/common/status-switch';
@@ -91,7 +92,7 @@ function Profile({ data }: { data: RepoMemoryData }) {
   const [text, setText] = useState(data.profile ?? '');
   const bytes = new TextEncoder().encode(text).length;
   return (
-    <section className="card space-y-3 p-4" aria-labelledby="rm-profile">
+    <Card size="flat" render={<section />} className="space-y-3 p-4" aria-labelledby="rm-profile">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id="rm-profile" className="text-[15px] font-semibold">
           {t('profile')}
@@ -164,7 +165,7 @@ function Profile({ data }: { data: RepoMemoryData }) {
         <p className="text-[13px] text-muted-foreground">{t('noProfile')}</p>
       )}
       <RunnerMessage runner={runner} />
-    </section>
+    </Card>
   );
 }
 
@@ -175,12 +176,12 @@ export function RepoMemoryTab({ data }: { data: RepoMemoryData }) {
   return (
     <div className="space-y-4">
       <p className="text-[13px] text-muted-foreground">{t('hint')}</p>
-      <div className="card grid gap-4 p-4 md:grid-cols-2">
+      <Card size="flat" className="grid gap-4 p-4 md:grid-cols-2">
         <Switch workspace={data.workspace} field="enabled" on={data.settings.enabled} label={t('on')} hint={t('onHint')} />
         <Switch workspace={data.workspace} field="inject" on={data.settings.inject} label={t('inject')} hint={t('injectHint')} />
-      </div>
+      </Card>
       <Profile key={`${data.profile ?? ''}|${data.profileManual ?? ''}`} data={data} />
-      <section className="card overflow-hidden" aria-labelledby="rm-list">
+      <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="rm-list">
         <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
           <h2 id="rm-list" className="text-[15px] font-semibold">
             {t('memories')} <span className="mono text-xs font-normal text-muted-foreground">{data.total}</span>
@@ -223,7 +224,7 @@ export function RepoMemoryTab({ data }: { data: RepoMemoryData }) {
             {t('more').replace('{n}', String(data.rows.length)).replace('{total}', String(data.total))}
           </p>
         ) : null}
-      </section>
+      </Card>
       {data.graph.nodes.length > 0 ? (
         <section className="space-y-2" aria-labelledby="rm-graph">
           <div>

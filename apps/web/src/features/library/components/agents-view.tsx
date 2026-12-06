@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Tag } from '@acc/ui/components/tag';
 import { Button } from '@acc/ui/components/button';
+import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { StatusBadge } from '@/components/common/status-badge';
 import { SoonButton } from '@/components/common/soon-button';
@@ -51,7 +52,7 @@ export function AgentsView({ data }: { data: AgentsData }) {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <section className="card overflow-hidden" aria-labelledby="h-list">
+        <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-list">
           <div className="flex items-center justify-between border-b px-4 py-3">
             <h2 id="h-list" className="text-[15px] font-semibold">
               Profiles
@@ -113,9 +114,9 @@ export function AgentsView({ data }: { data: AgentsData }) {
               ) : null}
             </TableBody>
           </Table>
-        </section>
+        </Card>
 
-        <section className="card" aria-labelledby="h-det">
+        <Card size="flat" render={<section />} aria-labelledby="h-det">
           {a ? (
             <>
               <div className="flex items-center justify-between border-b px-4 py-3">
@@ -160,10 +161,10 @@ export function AgentsView({ data }: { data: AgentsData }) {
           ) : (
             <p className="p-4 text-[13px] text-muted-foreground">No agent selected.</p>
           )}
-        </section>
+        </Card>
       </div>
 
-      <section className="card overflow-hidden" aria-labelledby="h-sup">
+      <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-sup">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h2 id="h-sup" className="text-[15px] font-semibold">
             Support per adapter
@@ -231,7 +232,7 @@ export function AgentsView({ data }: { data: AgentsData }) {
         <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
           Output formats come from each adapter&apos;s capability flags (<span className="mono">agents</span> in the Targets cards).
         </p>
-      </section>
+      </Card>
     </div>
   );
 }

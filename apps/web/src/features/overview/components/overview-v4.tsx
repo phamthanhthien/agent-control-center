@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { Card } from '@acc/ui/components/card';
 import { Confirm } from '@/components/common/confirm';
 import { Icon, type IconName } from '@/components/common/icon';
 import { useV } from '@/lib/i18n/use-i18n';
@@ -191,7 +192,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
         />
       </div>
 
-      <section className="card mt-6" aria-labelledby="h-needs">
+      <Card size="flat" render={<section />} className="mt-6" aria-labelledby="h-needs">
         <div className="flex items-center justify-between px-5 pt-4">
           <h2 id="h-needs" className="text-[15px] font-semibold">
             {v('ov_needs')}
@@ -216,18 +217,18 @@ export function OverviewView({ data }: { data: OverviewData }) {
             ))}
           </ul>
         )}
-      </section>
+      </Card>
 
       <section className="mt-6 grid grid-cols-3 gap-4" aria-label="KPI">
-        <Link href="/workspaces" className="card block p-5 hover:bg-accent/40">
+        <Card size="flat" render={<Link href="/workspaces" />} className="block p-5 hover:bg-accent/40">
           <p className="lbl">{v('ov_k_sync')}</p>
           <p className="mt-2 text-3xl font-semibold tabular-nums">
             <KpiNumber value={inSync} />
             <span className="text-lg text-muted-foreground"> / {repos.length}</span>
           </p>
           <p className="mt-1 text-xs text-muted-foreground">{handEdited ? v('ov_k_sync_sub', { n: handEdited }) : v('ov_k_sync_sub0')}</p>
-        </Link>
-        <Link href="/sessions" className="card block p-5 hover:bg-accent/40">
+        </Card>
+        <Card size="flat" render={<Link href="/sessions" />} className="block p-5 hover:bg-accent/40">
           <p className="lbl">{v('ov_k_sess')}</p>
           <p className="mt-2 text-3xl font-semibold tabular-nums">
             {week.length ? (
@@ -242,18 +243,18 @@ export function OverviewView({ data }: { data: OverviewData }) {
           <p className="mt-1 text-xs text-muted-foreground">
             {week.length ? v('ov_k_sess_sub', { got: gotRules, all: week.length, locked: lockedEdits }) : v('ov_k_sess_none')}
           </p>
-        </Link>
-        <Link href="/library/rules" className="card block p-5 hover:bg-accent/40">
+        </Card>
+        <Card size="flat" render={<Link href="/library/rules" />} className="block p-5 hover:bg-accent/40">
           <p className="lbl">{v('ov_k_rules')}</p>
           <p className="mt-2 text-3xl font-semibold tabular-nums">
             <KpiNumber value={switches.rules.length} />
           </p>
           <p className="mt-1 text-xs text-muted-foreground">{v('ov_k_rules_sub', { shared: sharedRules, repo: repoRules, v: monitor.rulesVersion ?? '—' })}</p>
-        </Link>
+        </Card>
       </section>
 
       <section className="mt-6 grid grid-cols-5 gap-4">
-        <div className="card col-span-3 overflow-hidden">
+        <Card size="flat" className="col-span-3 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-[15px] font-semibold">{v('ov_ws_title')}</h2>
             <Link className="text-[13px] text-primary hover:underline" href="/workspaces">
@@ -296,8 +297,8 @@ export function OverviewView({ data }: { data: OverviewData }) {
               </TableBody>
             </Table>
           )}
-        </div>
-        <div className="card col-span-2">
+        </Card>
+        <Card size="flat" className="col-span-2">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-[15px] font-semibold">{v('ov_act_title')}</h2>
             <span className="text-xs text-muted-foreground">{v('ov_act_sub')}</span>
@@ -321,7 +322,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
               ))}
             </ol>
           )}
-        </div>
+        </Card>
       </section>
     </div>
   );

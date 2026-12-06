@@ -11,6 +11,7 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { R } from '@/components/common/redact';
 import { installSpeckit, type ActionResult } from '@/lib/server/actions';
 import { Progress } from '@acc/ui/components/progress';
+import { Card } from '@acc/ui/components/card';
 import type { SpeckitData } from '@/lib/server/integrations';
 
 /** Same order as the dots of `SpeckitSpecRow.phases` (`SPEC_STAGES` of @acc/core). */
@@ -62,7 +63,7 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
       </div>
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Versions">
-        <div className="card p-4">
+        <Card size="flat" className="p-4">
           <p className="lbl">specify CLI</p>
           <p className="mono mt-1 text-2xl font-semibold">{data.specifyVersion?.replace(/^specify\s+/i, '') ?? '—'}</p>
           {data.specifyVersion ? (
@@ -76,8 +77,8 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
               Not installed
             </p>
           )}
-        </div>
-        <div className="card p-4">
+        </Card>
+        <Card size="flat" className="p-4">
           <p className="lbl">
             Preset <span className="mono normal-case">{data.presetName}</span>
           </p>
@@ -85,16 +86,16 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
           <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
             {data.presetFiles} file{data.presetFiles === 1 ? '' : 's'} in registry/speckit/preset
           </p>
-        </div>
-        <div className="card p-4">
+        </Card>
+        <Card size="flat" className="p-4">
           <p className="lbl">Integrations in use</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             {data.integrationsInUse.length}
             <span className="text-base font-normal text-muted-foreground"> / {data.integrationTotal}</span>
           </p>
           <p className="mt-1 text-xs text-muted-foreground">{data.integrationsInUse.join(', ') || '—'}</p>
-        </div>
-        <div className="card p-4">
+        </Card>
+        <Card size="flat" className="p-4">
           <p className="lbl">Constitution</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             {present}
@@ -103,11 +104,11 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
           <p className="mt-1 text-xs text-muted-foreground">
             {none} workspace{none === 1 ? '' : 's'} {none === 1 ? 'has' : 'have'} none yet
           </p>
-        </div>
+        </Card>
       </section>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <section className="card overflow-hidden" aria-labelledby="h-int">
+        <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-int">
           <div className="flex items-center justify-between border-b px-4 py-3">
             <h2 id="h-int" className="text-[15px] font-semibold">
               Integrations per workspace
@@ -179,9 +180,9 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
           <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
             Spec Kit files such as <span className="mono">.specify/</span> are shown as foreign: ACC never rewrites them and does not count them as drift.
           </p>
-        </section>
+        </Card>
 
-        <section className="card overflow-hidden" aria-labelledby="h-con">
+        <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-con">
           <div className="flex items-center justify-between border-b px-4 py-3">
             <h2 id="h-con" className="text-[15px] font-semibold">
               Constitution
@@ -238,10 +239,10 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
             Run <span className="mono rounded-sm border bg-muted px-1.5 py-0.5 text-foreground">/speckit.constitution</span> in the agent to create or amend.
             ACC only reads it.
           </div>
-        </section>
+        </Card>
       </div>
 
-      <section className="card overflow-hidden" aria-labelledby="h-spec">
+      <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-spec">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h2 id="h-spec" className="text-[15px] font-semibold">
             Specs in progress
@@ -325,7 +326,7 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
         <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
           Progress is read from <span className="mono">specs/*</span> on disk (files present, task checkboxes).
         </p>
-      </section>
+      </Card>
     </div>
   );
 }

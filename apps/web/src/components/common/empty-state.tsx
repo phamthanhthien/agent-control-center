@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@acc/ui/components/card';
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './icon';
 import { CodeCopy } from './code-copy';
@@ -12,7 +13,7 @@ export function EmptyState({
   text,
   cli,
   action,
-  className = 'card grid place-items-center gap-2 px-6 py-8 text-center',
+  className = 'grid place-items-center gap-2 px-6 py-8 text-center',
 }: {
   icon: IconName;
   tone: string;
@@ -23,7 +24,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={className}>
+    <Card size="flat" className={className}>
       <span className={`grid size-11 place-items-center rounded-full ${tone}`}>
         <Icon n={icon} className="size-6" />
       </span>
@@ -31,6 +32,6 @@ export function EmptyState({
       <p className="max-w-sm text-[13px] text-muted-foreground">{text}</p>
       {cli ? <CodeCopy cmd={cli} className="mt-1" /> : null}
       {action ? <div className="mt-1 flex gap-2">{action}</div> : null}
-    </div>
+    </Card>
   );
 }
