@@ -18,7 +18,7 @@
 - [x] M5 CLI `acc sessions`, `acc workflow status`
 - [x] M6 Parser Spec Kit `specs/*` → stage
 - [x] M7 Web: Agent sessions (list + detail), Workflow (chờ anh duyệt mockup `sessions.html`/`session-detail.html`)
-- [ ] M8 Dogfood 3 repo, sửa chỗ vướng (việc của anh trên máy thật, §16)
+- [ ] M8 Dogfood 3 repo, sửa chỗ vướng (việc của anh trên máy thật, §16). Đã chạy từ 27/11; số đo từ DB ngày 06/12 nằm trong `docs/dogfood-log.md`. Còn lại: đếm tay phiên, xem 19 dòng nghi secret, quyết định mốc 50 ms cho Kiro `PostToolUse` (p95 60 ms).
 
 ## 0. Tóm tắt
 
@@ -785,6 +785,8 @@ Thử: làm một việc ngắn bằng Kiro CLI rồi một việc bằng Kiro I
 - Cuối ngày 1: `acc hooks probe off`, dùng danh sách key thu được để viết normalizer Kiro IDE (commit `fix: Map Kiro IDE payload fields`).
 
 ### 16.4 Số liệu và tiêu chí xong
+Số đo đầu tiên (06/12/2026) và việc còn lại: `docs/dogfood-log.md`.
+
 | Chỉ số | Ngưỡng |
 |---|---|
 | Phiên ghi được / phiên anh nhớ đã mở (đếm tay 3 ngày) | ≥ 90% với Cursor và Kiro CLI; Kiro IDE ghi lại kết quả thật |

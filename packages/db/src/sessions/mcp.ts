@@ -39,7 +39,8 @@ export function logMcpCall(db: AccDatabase, call: McpCallInput): string {
 
 const CLIENT_TARGETS: [RegExp, string][] = [
   [/cursor/i, 'cursor'],
-  [/kiro/i, 'kiro'],
+  // kiro-cli still reports the name of its predecessor, "Q DEV CLI", as its MCP client name.
+  [/kiro|q dev|amazon q/i, 'kiro'],
   [/claude/i, 'claude-code'],
   [/codex/i, 'codex'],
 ];
@@ -107,4 +108,38 @@ export function matchMcpCalls(db: AccDatabase, accServerNames: readonly string[]
     matched += 1;
   }
   return matched;
+}
+
+/** MCP tool that logs recall rows, and the recall path it writes. */
+const RECALL_TOOLS: Record<string, string> = { resume_context: 'resume_context', memory_search: 'mcp-search' };
+/** Slack after the call returns: the server logs the recall rows just before it answers. */
+const RECALL_SLACK_MS = 3000;
+
+/**
+ * Give recall rows the session of the MCP call that made them. The server cannot tell which session it serves, so a recall
+ * written by `resume_context` or `memory_search` may have no session. Once `matchMcpCalls` paired the call with the hook's
+ * event, the rows logged during that call (same path, between its start and its end) belong to that session. Calls whose
+ * windows overlap another call of a different session are skipped: the rows cannot be told apart. Returns the rows updated.
+ */
+export function attributeMcpRecalls(db: AccDatabase): number {
+  const sqlite = db.$sqlite;
+  const calls = sqlite
+    .prepare(`SELECT tool, ts, duration_ms AS ms, session_id AS sessionId FROM mcp_calls WHERE tool IN ('resume_context', 'memory_search') ORDER BY ts`)
+    .all() as { tool: string; ts: string; ms: number | null; sessionId: string | null }[];
+  const windows = calls.map((call) => {
+    const start = Date.parse(call.ts);
+    return { ...call, start, end: start + (call.ms ?? 0) + RECALL_SLACK_MS };
+  });
+  const update = sqlite.prepare('UPDATE memory_recalls SET session_id = ? WHERE session_id IS NULL AND path = ? AND created_at >= ? AND created_at <= ?');
+  let updated = 0;
+  for (const call of windows) {
+    const recallPath = RECALL_TOOLS[call.tool];
+    if (!call.sessionId || !recallPath || Number.isNaN(call.start)) continue;
+    const clash = windows.some(
+      (other) => other !== call && other.tool === call.tool && other.start <= call.end && other.end >= call.start && other.sessionId !== call.sessionId
+    );
+    if (clash) continue;
+    updated += Number(update.run(call.sessionId, recallPath, new Date(call.start).toISOString(), new Date(call.end).toISOString()).changes);
+  }
+  return updated;
 }

@@ -390,6 +390,15 @@ describe('narrative and settings', () => {
     expect(result.found).toBe(true);
     expect(result.handoff).toContain('Button added');
     expect(result.resumePrompt).toContain('xác nhận lại mục tiêu');
+    // Three lines at the top: goal, last done, next step, with secrets redacted.
+    const lines = (result.summary ?? '').split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatch(/^Mục tiêu: Ship export/);
+    expect(lines[1]).toBe('Đã làm: Button added');
+    expect(lines[2]).toMatch(/^Việc tiếp theo: Write tests/);
+    expect(Object.keys(result)[1]).toBe('summary');
+    expect(result.summary).not.toContain(SENTINEL);
+    expect(result.summary).not.toContain(FAKE_GH);
     closeDatabase(f.db);
   });
 

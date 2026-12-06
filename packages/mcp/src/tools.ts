@@ -430,7 +430,8 @@ export function freshen(db: ReturnType<typeof openDatabase>): void {
 
 export function toolOf(client: string | undefined): { tool?: string; surface?: string } {
   const name = (client ?? '').toLowerCase();
-  if (name.includes('kiro')) return { tool: 'kiro', surface: name.includes('cli') ? 'cli' : undefined };
+  // kiro-cli still reports the name of its predecessor, "Q DEV CLI", as its MCP client name.
+  if (name.includes('kiro') || name.includes('q dev') || name.includes('amazon q')) return { tool: 'kiro', surface: name.includes('cli') ? 'cli' : undefined };
   if (name.includes('cursor')) return { tool: 'cursor' };
   if (name.includes('claude')) return { tool: 'claude-code' };
   if (name.includes('codex')) return { tool: 'codex' };

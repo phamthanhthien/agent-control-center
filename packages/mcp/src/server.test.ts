@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeDatabase, listMcpCalls, openDatabase, setSwitch } from '@acc/db';
+import { closeDatabase, listMcpCalls, openDatabase, repoRootOf, setSwitch } from '@acc/db';
 import { artifactIdsOf } from './telemetry.js';
-import { workflowStatus } from './tools.js';
+import { toolOf, workflowStatus } from './tools.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const server = path.join(root, 'packages/mcp/dist/index.js');
@@ -28,7 +28,8 @@ describe('MCP tool contract', () => {
       .prepare(
         "INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES ('acc', ?, NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')"
       )
-      .run(root);
+      // A linked worktree resolves to its main checkout, so that is the folder the server registers.
+      .run(repoRootOf(root) ?? root);
     closeDatabase(seed);
     const transport = new StdioClientTransport({
       command: process.execPath,
@@ -203,6 +204,9 @@ describe('handoff tools', () => {
     expect(resumed).toContain('Write the tests');
     expect(resumed).not.toContain(secret);
     expect(resumed).toContain('feature/update');
+    // The three-line summary comes first, ahead of the full brief.
+    expect(resumed.startsWith('{"found":true,"summary":"Mục tiêu: Ship the export button')).toBe(true);
+    expect(resumed).toContain('Việc tiếp theo: Write the tests');
     // The confirmed memories that fit the thread come with it, a pending one does not, and the call is logged as a recall.
     const memories = (await call('resume_context')) as { memories?: { id: string; label?: string; status: string }[] };
     expect(memories.memories).toEqual([expect.objectContaining({ id: '01CONFIRMED', status: 'active' })]);
@@ -359,5 +363,14 @@ describe('MCP without --workspace', () => {
     const outside = await connect(loose, accHome);
     expect(JSON.stringify(await outside.callTool({ name: 'resume_context', arguments: {} }))).toContain('No git repository');
     expect(JSON.stringify(await outside.callTool({ name: 'save_handoff', arguments: { goal: 'x' } }))).toContain('No git repository');
+  });
+});
+
+describe('toolOf', () => {
+  it('knows kiro-cli by the name of its predecessor, so its recalls get a session', () => {
+    expect(toolOf('Q DEV CLI')).toEqual({ tool: 'kiro', surface: 'cli' });
+    expect(toolOf('kiro')).toEqual({ tool: 'kiro', surface: undefined });
+    expect(toolOf('cursor-vscode')).toEqual({ tool: 'cursor' });
+    expect(toolOf('something-else')).toEqual({});
   });
 });
