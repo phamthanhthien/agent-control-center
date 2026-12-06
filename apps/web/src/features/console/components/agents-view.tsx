@@ -15,13 +15,12 @@ import { Clock } from '@/components/common/sessions-common';
 import { askNotificationPermissionOnce } from '@/components/layout/agent-approvals';
 import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt, startAgentSession, stopAgentSession } from '@/features/console/server/actions';
 import type { AgentsPageData, AcpSessionItem, SessionState } from '@/features/console/server/agents';
+import { subscribeAcp } from '@/lib/acp-live-client';
 import { useV } from '@/lib/i18n/use-i18n';
 import type { V4Key } from '@/lib/i18n/v4';
 
 type Decision = 'allow_once' | 'allow_session' | 'reject';
 type Card = SessionState['permissions'][number];
-
-const POLL_MS = 1500;
 
 const KIND_LABEL: Record<string, V4Key> = {
   edit: 'acp_kind_edit',
@@ -50,27 +49,12 @@ export function statusKey(state: SessionState): V4Key {
   return state.turnOpen ? 'acp_st_working' : 'acp_st_ready';
 }
 
-/** Polls /api/acp for the cards and host state of one session. The timeline itself streams over /api/live/stream. */
+/** Cards and host state of one session, from the shared /api/acp/stream subscription. The timeline streams over /api/live/stream. */
 export function useSessionState(id: string | null, initial: SessionState | null): SessionState | null {
   const [state, setState] = useState<SessionState | null>(initial);
   useEffect(() => {
     if (!id) return;
-    let stopped = false;
-    const tick = async () => {
-      try {
-        const res = await fetch(`/api/acp?session=${encodeURIComponent(id)}`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const body = (await res.json()) as { state: SessionState | null };
-        if (!stopped && body.state) setState(body.state);
-      } catch {
-        // The dashboard may be restarting. The next poll tries again.
-      }
-    };
-    const timer = setInterval(() => void tick(), POLL_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
+    return subscribeAcp({ session: id, state: (data) => setState(data as SessionState) });
   }, [id]);
   return id && state?.id === id ? state : id ? initial : null;
 }

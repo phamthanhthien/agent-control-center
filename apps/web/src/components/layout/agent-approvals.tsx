@@ -6,7 +6,8 @@ import { useV } from '@/lib/i18n/use-i18n';
 import { V } from '@/lib/i18n/v4';
 import { useLocale } from '@/lib/prefs';
 
-const POLL_MS = 2000;
+import { subscribeAcp } from '@/lib/acp-live-client';
+
 const ASKED_KEY = 'acc-notify-asked';
 
 export interface PendingCard {
@@ -15,7 +16,7 @@ export interface PendingCard {
   title: string;
 }
 
-/** Approvals waiting over every ACP session, from /api/acp. Polls while mounted; null until the first answer. */
+/** Approvals waiting over every ACP session, from the shared /api/acp/stream subscription; null until the first answer. */
 export function usePendingApprovals(): PendingCard[] | null {
   const [items, setItems] = useState<PendingCard[] | null>(null);
   const seen = useRef<Set<string> | null>(null);
@@ -25,35 +26,24 @@ export function usePendingApprovals(): PendingCard[] | null {
     title.current = V.acp_notify_title[lang];
   }, [lang]);
 
-  useEffect(() => {
-    let stopped = false;
-    const tick = async () => {
-      try {
-        const res = await fetch('/api/acp', { cache: 'no-store' });
-        if (!res.ok) return;
-        const body = (await res.json()) as { approvals: { enabled: boolean; items: PendingCard[] } };
-        if (stopped) return;
-        const next = body.approvals.items;
-        setItems(next);
-        // A request that was not there at the last poll, while this tab is hidden: tell the person who is somewhere else.
-        const before = seen.current;
-        seen.current = new Set(next.map((item) => item.id));
-        if (before && document.visibilityState === 'hidden' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          for (const card of next) {
-            if (!before.has(card.id)) new Notification(title.current, { body: card.title, tag: card.id });
+  useEffect(
+    () =>
+      subscribeAcp({
+        session: null,
+        approvals: ({ items: next }) => {
+          setItems(next);
+          // A request that was not there before, while this tab is hidden: tell the person who is somewhere else.
+          const before = seen.current;
+          seen.current = new Set(next.map((item) => item.id));
+          if (before && document.visibilityState === 'hidden' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            for (const card of next) {
+              if (!before.has(card.id)) new Notification(title.current, { body: card.title, tag: card.id });
+            }
           }
-        }
-      } catch {
-        // The dashboard may be restarting. The next poll tries again.
-      }
-    };
-    void tick();
-    const timer = setInterval(() => void tick(), POLL_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, []);
+        },
+      }),
+    []
+  );
 
   return items;
 }
