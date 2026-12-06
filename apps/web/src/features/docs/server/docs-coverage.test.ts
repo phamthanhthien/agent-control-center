@@ -1,0 +1,170 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseDoc } from '@/features/docs/lib/markdown';
+
+/*
+ * Keeps docs/features in step with the code. It reads source files as text, so it needs no build:
+ * - every `acc <command> <sub>` of the CLI help and usage strings is written in cli.md,
+ * - every MCP tool registered in packages/mcp/src/server.ts has its own section in mcp.md,
+ * - every static dashboard route is mentioned somewhere in the docs,
+ * - every link in the docs points to a file or a route that exists.
+ */
+
+const ROOT = path.resolve(import.meta.dirname, '../../../../../..');
+const DOCS = path.join(ROOT, 'docs', 'features');
+const APP = path.join(ROOT, 'apps', 'web', 'src', 'app');
+
+const read = (file: string): string => fs.readFileSync(file, 'utf8');
+const doc = (name: string): string => read(path.join(DOCS, name));
+const docFiles = (): string[] => fs.readdirSync(DOCS).filter((file) => file.endsWith('.md'));
+
+/** The text of `export const NAME = ...;` (up to the semicolon that ends the line). */
+function constant(file: string, name: string): string {
+  const source = read(path.join(ROOT, file));
+  const match = new RegExp(`export const ${name} =([\\s\\S]*?);\\n`).exec(source);
+  if (!match) throw new Error(`${name} not found in ${file}; update docs-coverage.test.ts`);
+  // The source holds the two characters \n inside template literals; read them as line breaks.
+  return (match[1] ?? '').replace(/\\n/g, '\n');
+}
+
+const USAGE_SOURCES: [file: string, name: string][] = [
+  ['packages/cli/src/index.ts', 'CLI_HELP'],
+  ['packages/cli/src/memory/memory.ts', 'MEMORY_USAGE'],
+  ['packages/cli/src/hooks/handoff.ts', 'HANDOFF_USAGE'],
+  ['packages/cli/src/commands/toolsCommand.ts', 'TOOLS_USAGE'],
+  ['packages/cli/src/commands/workspaceCommand.ts', 'WORKSPACE_USAGE'],
+  ['packages/cli/src/archify/command.ts', 'ARCHIFY_USAGE'],
+  ['packages/cli/src/commands/dashboard.ts', 'DASHBOARD_HELP'],
+];
+
+/** Every `acc <command>` and `acc <command> <sub>` (each alternative of `a|b|c`) found in the CLI's own help texts. */
+function cliForms(): string[] {
+  const forms = new Set<string>();
+  for (const [file, name] of USAGE_SOURCES) {
+    for (const match of constant(file, name).matchAll(/\bacc ([a-z][a-z-]*)(?: ([a-z][a-z-]*(?:\|[a-z][a-z-]*)*))?/g)) {
+      forms.add(`acc ${match[1]}`);
+      for (const sub of (match[2] ?? '').split('|').filter(Boolean)) forms.add(`acc ${match[1]} ${sub}`);
+    }
+  }
+  return [...forms].sort();
+}
+
+function mcpTools(): string[] {
+  const source = read(path.join(ROOT, 'packages/mcp/src/server.ts'));
+  return [...source.matchAll(/\btool\(\s*'([a-z_]+)'/g)].map((m) => m[1] ?? '').filter(Boolean);
+}
+
+/** `/library/rules/[id]` style routes of the dashboard, as URL paths. */
+function appRoutes(dir: string = APP, prefix = ''): string[] {
+  const routes: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (entry.name === 'api') continue;
+      routes.push(...appRoutes(path.join(dir, entry.name), `${prefix}/${entry.name}`));
+    } else if (entry.name === 'page.tsx') routes.push(prefix || '/');
+  }
+  return routes;
+}
+
+describe('docs/features coverage', () => {
+  it('has the index and the areas the owner asked for', () => {
+    const files = docFiles();
+    for (const name of [
+      'index',
+      'install',
+      'workspaces',
+      'sessions',
+      'agents',
+      'handoff',
+      'memory',
+      'library',
+      'speckit',
+      'settings',
+      'cli',
+      'mcp',
+      'packaging',
+      'privacy',
+      'troubleshooting',
+    ]) {
+      expect(files, `docs/features/${name}.md`).toContain(`${name}.md`);
+    }
+  });
+
+  it('documents every CLI command and subcommand in cli.md', () => {
+    const text = doc('cli.md');
+    const forms = cliForms();
+    // Guards the extraction itself: if the help texts change shape and nothing is found, the test must not pass.
+    expect(forms.length).toBeGreaterThan(100);
+    expect(forms).toEqual(expect.arrayContaining(['acc sync', 'acc memory approve', 'acc handoff tick', 'acc tools enable', 'acc workspace undelete']));
+    const missing = forms.filter((form) => !text.includes(`\`${form}`) && !text.includes(`${form} `) && !text.includes(`${form}|`));
+    expect(missing, `add these to docs/features/cli.md:\n${missing.join('\n')}`).toEqual([]);
+  });
+
+  it('documents every MCP tool in mcp.md', () => {
+    const tools = mcpTools();
+    expect(tools.length).toBeGreaterThan(10);
+    const text = doc('mcp.md');
+    const missing = tools.filter((tool) => !text.includes(`## \`${tool}\``));
+    expect(missing, `add a "## \`tool\`" section to docs/features/mcp.md for:\n${missing.join('\n')}`).toEqual([]);
+  });
+
+  it('mentions every static dashboard route', () => {
+    const all = docFiles().map(doc).join('\n');
+    const skip = new Set(['/states', '/docs']);
+    const missing = appRoutes()
+      .filter((route) => !route.includes('[') && !skip.has(route))
+      .filter((route) => !all.includes(`](${route})`) && !all.includes(`\`${route}\``) && !all.includes(`](${route}?`) && !all.includes(`](${route}#`));
+    expect(missing, `mention these routes in docs/features:\n${missing.join('\n')}`).toEqual([]);
+  });
+
+  it('only links to docs and routes that exist', () => {
+    const routes = appRoutes().map((route) => new RegExp(`^${route.replace(/\[[^\]]+\]/g, '[^/]+')}$`));
+    const files = new Set(docFiles());
+    const broken: string[] = [];
+    for (const file of docFiles()) {
+      for (const match of doc(file).matchAll(/\]\(([^)\s]+)\)/g)) {
+        const href = match[1] ?? '';
+        if (/^https?:\/\//.test(href)) continue;
+        const local = /^\.\/([\w-]+\.md)(#.*)?$/.exec(href);
+        if (local) {
+          if (!files.has(local[1] ?? '')) broken.push(`${file}: ${href}`);
+          continue;
+        }
+        if (href.startsWith('/')) {
+          const route = href.replace(/[?#].*$/, '');
+          if (!routes.some((pattern) => pattern.test(route))) broken.push(`${file}: ${href}`);
+          continue;
+        }
+        broken.push(`${file}: ${href}`);
+      }
+    }
+    expect(broken).toEqual([]);
+  });
+
+  it('gives every page front matter and every feature section its four fields', () => {
+    const orders = new Set<number>();
+    const problems: string[] = [];
+    for (const file of docFiles()) {
+      const parsed = parseDoc(doc(file));
+      const { title, order, summary } = parsed.meta;
+      if (!title || order === undefined || Number.isNaN(order) || !summary) problems.push(`${file}: front matter needs title, order and summary`);
+      if (order !== undefined) {
+        if (orders.has(order)) problems.push(`${file}: order ${order} is used twice`);
+        orders.add(order);
+      }
+      if (parsed.headings.filter((h) => h.level === 1).length !== 1) problems.push(`${file}: needs exactly one H1`);
+      if (file === 'index.md') continue;
+      // Split the raw text at each `## ` heading and check the four labels in every feature section.
+      const sections = doc(file).split(/^## /m).slice(1);
+      for (const section of sections) {
+        const heading = section.split('\n')[0] ?? '';
+        if (heading.trim() === 'Chưa có') continue;
+        for (const label of ['**Mở ở đâu:**', '**CLI / MCP:**', '**Cài đặt:**', '**Giới hạn:**']) {
+          if (!section.includes(label)) problems.push(`${file}: "${heading.trim()}" lacks ${label}`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+});
