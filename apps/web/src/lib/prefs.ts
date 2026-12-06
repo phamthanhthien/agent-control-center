@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import type { Locale } from '@/lib/i18n/locale';
+import { LOCALE_COOKIE, type Locale } from '@/lib/i18n/locale';
 
 /** Preferences from shell.js (the theme is next-themes' `acc-theme`, see ThemeProvider): acc-lang (en|vi), acc-density (default|compact), acc-redact (0|1), acc-telemetry (0|1), plus acc-tl-follow and acc-tl-auto (0|1) for the session timeline. */
 export type Prefs = {
@@ -89,6 +89,8 @@ export function usePrefs() {
   function setPrefs(patch: Partial<Prefs>) {
     const next = { ...readPrefs(), ...patch };
     localStorage.setItem('acc-lang', next.locale);
+    // The server reads this cookie (the docs render per language); localStorage alone never reaches it.
+    document.cookie = `${LOCALE_COOKIE}=${next.locale}; path=/; max-age=31536000; samesite=lax`;
     localStorage.setItem('acc-redact', next.redact ? '1' : '0');
     localStorage.setItem('acc-density', next.density);
     localStorage.setItem('acc-telemetry', next.telemetry ? '1' : '0');

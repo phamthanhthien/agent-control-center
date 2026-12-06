@@ -1,5 +1,12 @@
 export type Locale = 'en' | 'vi';
 
+export const LOCALES: readonly Locale[] = ['en', 'vi'];
+
+/** The cookie that mirrors `acc-lang` of localStorage, so the server renders text (the docs) in the same language. */
+export const LOCALE_COOKIE = 'acc-lang';
+
+export const parseLocale = (value: string | undefined | null): Locale => (value === 'vi' ? 'vi' : 'en');
+
 export const copy = {
   en: {
     overview: 'Overview',

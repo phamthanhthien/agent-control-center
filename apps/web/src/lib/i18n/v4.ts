@@ -17,6 +17,7 @@ export const V = {
   side_toggle: { en: 'Toggle sidebar', vi: 'Thu gọn hoặc mở thanh bên' },
   sub_toggle: { en: 'Toggle sub-navigation', vi: 'Thu gọn hoặc mở menu con' },
   theme_label: { en: 'Theme', vi: 'Giao diện' },
+  lang_label: { en: 'Language', vi: 'Ngôn ngữ' },
   theme_light: { en: 'Light', vi: 'Sáng' },
   theme_dark: { en: 'Dark', vi: 'Tối' },
   theme_system: { en: 'System', vi: 'Hệ thống' },

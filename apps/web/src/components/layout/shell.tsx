@@ -27,10 +27,14 @@ import {
   sidebarMenuButtonVariants,
 } from '@acc/ui/components/sidebar';
 import { ThemeToggler, type ThemeSelection } from '@acc/ui/components/theme-toggler';
+import { LanguageToggler } from '@acc/ui/components/language-toggler';
 import { TooltipProvider } from '@acc/ui/components/tooltip';
 import { PageTransition } from './page-transition';
 import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
+import { LOCALES } from '@/lib/i18n/locale';
+import { useSwitchLocale } from '@/lib/i18n/locale-sync';
+import { useLocale } from '@/lib/prefs';
 import { NAV, routeMeta } from './nav';
 import { R, RedactNamesProvider } from '@/components/common/redact';
 import { StagingProvider } from '@/components/common/staging';
@@ -156,6 +160,8 @@ function SidebarRoute({ driftCount, acp }: { driftCount: number; acp: boolean })
 function SidebarBody({ driftCount, parent, acp }: { driftCount: number; parent: string; acp: boolean }) {
   const t = useT();
   const { theme, resolvedTheme, setTheme } = useTheme();
+  const locale = useLocale();
+  const switchLocale = useSwitchLocale();
   const local = `${t('side_local')} · 127.0.0.1:3456`;
   return (
     <Sidebar id="nav" collapsible="icon" mobileTitle="Agent Control Center">
@@ -231,14 +237,23 @@ function SidebarBody({ driftCount, parent, acp }: { driftCount: number; parent: 
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
-          <SidebarMenuItem>
+          <SidebarMenuItem className="flex gap-1 group-data-[collapsible=icon]:flex-col">
             <ThemeToggler
               theme={(theme as ThemeSelection | undefined) ?? 'system'}
               resolvedTheme={resolvedTheme === 'dark' ? 'dark' : 'light'}
               setTheme={setTheme}
               labels={{ theme: t('theme_label'), light: t('theme_light'), dark: t('theme_dark'), system: t('theme_system') }}
               showLabel
-              className={cn(sidebarMenuButtonVariants(), 'text-[13px]')}
+              className={cn(sidebarMenuButtonVariants(), 'min-w-0 flex-1 text-[13px]')}
+              buttonProps={{ 'data-sidebar': 'menu-button' } as React.ComponentProps<'button'>}
+            />
+            <LanguageToggler
+              locale={locale}
+              locales={LOCALES}
+              onChange={switchLocale}
+              labels={{ language: t('lang_label'), en: 'English', vi: 'Tiếng Việt' }}
+              showLabel
+              className={cn(sidebarMenuButtonVariants(), 'min-w-0 flex-1 text-[13px]')}
               buttonProps={{ 'data-sidebar': 'menu-button' } as React.ComponentProps<'button'>}
             />
           </SidebarMenuItem>

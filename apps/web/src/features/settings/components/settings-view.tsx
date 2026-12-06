@@ -19,6 +19,8 @@ import { S } from '@/lib/i18n/sessions';
 import { useState, useSyncExternalStore, useTransition } from 'react';
 import { useTheme } from 'next-themes';
 import { usePrefs } from '@/lib/prefs';
+import { useWipe } from '@acc/ui/components/language-toggler';
+import { useSwitchLocale } from '@/lib/i18n/locale-sync';
 import type { SettingsData } from '@/lib/server/system';
 
 function ContentRow({ row }: { row: SettingsData['content'][number] }) {
@@ -238,6 +240,8 @@ export type SettingsPart = 'display' | 'privacy' | 'system' | 'about';
 export function SettingsView({ data, part }: { data: SettingsData; part: SettingsPart }) {
   const v = useV();
   const [prefs, setPrefs] = usePrefs();
+  const wipe = useWipe();
+  const switchLocale = useSwitchLocale();
   const { theme: savedTheme, setTheme } = useTheme();
   // next-themes reads localStorage on the client's first render; show the pressed state only after mount.
   const mounted = useSyncExternalStore(
@@ -321,7 +325,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
               </div>
               <Segmented
                 value={prefs.locale}
-                onValueChange={(next) => setPrefs({ locale: next as typeof prefs.locale })}
+                onValueChange={(next) => void wipe(() => switchLocale(next as typeof prefs.locale))}
                 aria-label="Language"
                 options={[
                   {
