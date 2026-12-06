@@ -431,6 +431,23 @@ export function observeAgents(input: ObserveInput): ObservedAgents {
   };
 }
 
+/**
+ * The one agent to show for a spec: the flow assignment when there is one, else the tool of the latest session linked to the
+ * spec (`sessionIds` come from `observeAgents`). `startedAt` is an ISO string.
+ */
+export function specHeadlineAgent(
+  assignments: Record<string, string>,
+  sessions: { id: string; tool: string; startedAt: string }[],
+  sessionIds: string[]
+): { agent: string; source: 'assigned' | 'session' } | null {
+  const assigned = assignments[''];
+  if (assigned) return { agent: assigned, source: 'assigned' };
+  const linked = new Set(sessionIds);
+  let latest: { tool: string; startedAt: string } | null = null;
+  for (const session of sessions) if (linked.has(session.id) && (!latest || session.startedAt >= latest.startedAt)) latest = session;
+  return latest ? { agent: latest.tool, source: 'session' } : null;
+}
+
 /** True when the spec has a `## Clarifications` or `### Clarifications` section. */
 export function hasClarifications(specMarkdown: string): boolean {
   return /^#{2,3}\s+Clarifications?\b/im.test(specMarkdown);

@@ -13,6 +13,9 @@ import { installSpeckit, type ActionResult } from '@/lib/server/actions';
 import { Progress } from '@acc/ui/components/progress';
 import type { SpeckitData } from '@/lib/server/integrations';
 
+/** Same order as the dots of `SpeckitSpecRow.phases` (`SPEC_STAGES` of @acc/core). */
+const SPEC_STAGES = ['specify', 'clarify', 'plan', 'tasks', 'implement', 'converge', 'done'] as const;
+
 export function SpeckitView({ data }: { data: SpeckitData }) {
   const router = useRouter();
   const installed = data.workspaces.filter((ws) => ws.installed);
@@ -256,7 +259,7 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
               <i className="ph" />
               not started
             </span>
-            <span className="hidden md:inline">Phases: specify · clarify · plan · tasks · implement · review</span>
+            <span className="hidden md:inline">Phases: specify · clarify · plan · tasks · implement · converge · done</span>
           </div>
         </div>
         <Table>
@@ -285,10 +288,11 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
                   </Link>
                 </TableCell>
                 <TableCell>
-                  <span className="flex gap-1.5">
+                  <span className="flex items-center gap-1.5">
                     {spec.phases.map((phase, index) => (
-                      <i key={index} className={`ph ${phase}`.trim()} />
+                      <i key={index} className={`ph ${phase}`.trim()} title={SPEC_STAGES[index]} />
                     ))}
+                    {spec.skipClarify ? <Tag title="The spec went past clarify and spec.md has no Clarifications section">clarify skipped</Tag> : null}
                   </span>
                 </TableCell>
                 <TableCell>
@@ -300,14 +304,10 @@ export function SpeckitView({ data }: { data: SpeckitData }) {
                   </div>
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
-                  {spec.agents.length === 0 ? (
-                    '—'
+                  {spec.agent ? (
+                    <Tag title={spec.agent.source === 'assigned' ? 'Assigned to the flow' : 'Tool of the latest linked session'}>{spec.agent.id}</Tag>
                   ) : (
-                    <span className="flex flex-wrap gap-1">
-                      {spec.agents.map((tool) => (
-                        <Tag key={tool}>{tool}</Tag>
-                      ))}
-                    </span>
+                    '—'
                   )}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{spec.updated}</TableCell>

@@ -17,6 +17,7 @@ import {
   resolveFlow,
   specChatContext,
   specFileOf,
+  specHeadlineAgent,
   type SessionFact,
 } from './flow.js';
 
@@ -328,5 +329,22 @@ describe('specChatContext', () => {
     expect(text).toContain('- approval gate: review-spec');
     expect(text).toContain('Agents seen on this spec: cursor. Assigned to the whole flow: kiro.');
     expect(text).toContain('Do not edit .specify/ or specs/ because of ACC settings alone');
+  });
+});
+
+describe('specHeadlineAgent', () => {
+  const sessions = [
+    { id: 'a', tool: 'kiro', startedAt: '2026-01-01T00:00:00Z' },
+    { id: 'b', tool: 'cursor', startedAt: '2026-01-02T00:00:00Z' },
+    { id: 'c', tool: 'codex', startedAt: '2026-01-03T00:00:00Z' },
+  ];
+  it('prefers the flow assignment', () => {
+    expect(specHeadlineAgent({ '': 'claude' }, sessions, ['a', 'b'])).toEqual({ agent: 'claude', source: 'assigned' });
+  });
+  it('falls back to the latest linked session and ignores unlinked ones', () => {
+    expect(specHeadlineAgent({ 'core:plan': 'kiro' }, sessions, ['a', 'b'])).toEqual({ agent: 'cursor', source: 'session' });
+  });
+  it('is null with nothing assigned or linked', () => {
+    expect(specHeadlineAgent({}, sessions, [])).toBeNull();
   });
 });
