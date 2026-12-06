@@ -9,7 +9,7 @@ import { cn } from '@acc/ui/lib/utils';
 import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
 import { SUBNAV_COOKIE } from './subnav-cookie';
-import type { SubGroup } from './nav';
+import type { SubGroup, SubItem } from './nav';
 import type { V4Key } from '@/lib/i18n/v4';
 
 /**
@@ -19,7 +19,7 @@ import type { V4Key } from '@/lib/i18n/v4';
  */
 export type SubnavProps = {
   title: V4Key;
-  base: '/library' | '/settings';
+  base: '/library' | '/settings' | '/docs';
   groups: SubGroup[];
   counts?: Record<string, string | number | null>;
   /** The page next to the navigation. */
@@ -71,6 +71,7 @@ function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Om
     });
   }, []);
   const active = (slug: string) => isSubItemActive(rest, slug);
+  const label = (item: SubItem) => item.label ?? t(item.key);
   return (
     // The outer box animates its width and clips; the inner nav keeps the full width, so labels never re-wrap mid-way.
     <div
@@ -95,12 +96,12 @@ function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Om
                     key={item.slug}
                     className={ITEM}
                     href={item.href}
-                    title={open ? undefined : count != null ? `${t(item.key)} · ${count}` : t(item.key)}
-                    aria-label={t(item.key)}
+                    title={open ? undefined : count != null ? `${label(item)} · ${count}` : label(item)}
+                    aria-label={label(item)}
                     aria-current={active(item.slug) ? 'page' : undefined}
                   >
                     <Icon n={item.icon} className="shrink-0 opacity-70" />
-                    <span className={cn('flex-1 whitespace-nowrap', FADE)}>{t(item.key)}</span>
+                    <span className={cn('min-w-0 flex-1 truncate', FADE)}>{label(item)}</span>
                     {count != null ? <span className={cn('text-xs text-muted-foreground', FADE)}>{count}</span> : null}
                   </Link>
                 );
