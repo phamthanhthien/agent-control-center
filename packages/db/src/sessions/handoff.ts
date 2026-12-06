@@ -845,6 +845,19 @@ export function renderInject(row: HandoffRow): string {
   return `${header}${cutBytes(body, HANDOFF_MAX_BYTES - 16)}\n`;
 }
 
+/**
+ * Three one-line lines for the top of `resume_context`: goal, last thing done, next step. An agent can state them back
+ * without reading the whole brief. Each line is cut to 200 characters; secrets are redacted by `cut`.
+ */
+export function renderSummary(row: HandoffRow): string {
+  const { auto, narrative } = row;
+  const goal = cut(narrative?.goal ?? auto.firstPrompt, 200) ?? '(chưa ghi)';
+  const automatic = `${auto.sessions} phiên, ${auto.turns} lượt, ${auto.files.length} file đã đổi${auto.git?.lastCommit ? `; commit cuối: ${auto.git.lastCommit}` : ''}`;
+  const done = cut(narrative?.done, 200) ?? cut(automatic, 200);
+  const next = cut(narrative?.next ?? (auto.interrupted?.prompt ? `Làm tiếp yêu cầu bị ngắt: ${auto.interrupted.prompt}` : undefined), 200) ?? '(chưa ghi)';
+  return `Mục tiêu: ${goal}\nĐã làm: ${done}\nViệc tiếp theo: ${next}`;
+}
+
 /** Prompt to paste into any tool (`acc handoff copy`, the dashboard button). */
 export function renderResumePrompt(row: HandoffRow): string {
   return `Đây là bản bàn giao của việc đang dở trong repo ${row.workspaceId}, nhánh ${row.branch}. Đọc nó, xác nhận lại mục tiêu và bước tiếp theo trong 3 dòng, rồi làm tiếp.\n\n${renderHandoff(row)}`;
@@ -957,6 +970,8 @@ export function writeHandoffFiles(db: AccDatabase, accHome: string, now = Date.n
 
 export interface ResumeContext {
   found: boolean;
+  /** Goal, last thing done and next step, one line each. First field of the answer. */
+  summary?: string;
   workspace: string;
   branch: string;
   status?: HandoffStatus;
@@ -998,6 +1013,7 @@ export function resumeContext(db: AccDatabase, accHome: string, input: { workspa
   }
   return {
     found: true,
+    summary: renderSummary(row),
     ...base,
     status: row.status,
     updatedAt: row.updatedAt,

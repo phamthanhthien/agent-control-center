@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeDatabase, listMcpCalls, openDatabase, setSwitch } from '@acc/db';
+import { closeDatabase, listMcpCalls, openDatabase, repoRootOf, setSwitch } from '@acc/db';
 import { artifactIdsOf } from './telemetry.js';
 import { workflowStatus } from './tools.js';
 
@@ -28,7 +28,8 @@ describe('MCP tool contract', () => {
       .prepare(
         "INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES ('acc', ?, NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')"
       )
-      .run(root);
+      // A linked worktree resolves to its main checkout, so that is the folder the server registers.
+      .run(repoRootOf(root) ?? root);
     closeDatabase(seed);
     const transport = new StdioClientTransport({
       command: process.execPath,
@@ -203,6 +204,9 @@ describe('handoff tools', () => {
     expect(resumed).toContain('Write the tests');
     expect(resumed).not.toContain(secret);
     expect(resumed).toContain('feature/update');
+    // The three-line summary comes first, ahead of the full brief.
+    expect(resumed.startsWith('{"found":true,"summary":"Mục tiêu: Ship the export button')).toBe(true);
+    expect(resumed).toContain('Việc tiếp theo: Write the tests');
     // The confirmed memories that fit the thread come with it, a pending one does not, and the call is logged as a recall.
     const memories = (await call('resume_context')) as { memories?: { id: string; label?: string; status: string }[] };
     expect(memories.memories).toEqual([expect.objectContaining({ id: '01CONFIRMED', status: 'active' })]);

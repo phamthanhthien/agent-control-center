@@ -148,6 +148,7 @@ export {
   renderHandoff,
   renderInject,
   renderResumePrompt,
+  renderSummary,
   resumeContext,
   saveNarrative,
   setHandoffSetting,
