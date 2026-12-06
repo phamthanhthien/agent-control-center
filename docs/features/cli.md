@@ -425,7 +425,8 @@ Mô tả: Xem và quản lý handoff, bản bàn giao giữa các session và c�
 | `acc handoff show` | In handoff của nhánh hiện tại (mặc định khi chỉ gõ `acc handoff`) |
 | `acc handoff copy` | Chép prompt tiếp tục (resume prompt) vào clipboard |
 | `acc handoff list` | Liệt kê handoff (thêm `--json` để xuất JSON) |
-| `acc handoff write` | Tính lại handoff của luồng này |
+| `acc handoff write [--summarize [--tool kiro\|cursor]]` | Tính lại handoff của luồng này; `--summarize` nhờ LLM viết phần tường thuật |
+| `acc handoff summarizer kiro\|cursor\|off\|inherit [--workspace <id> \| --all]` | Chọn tool cho `--summarize` (mặc định kiro) |
 | `acc handoff clear` | Xóa handoff của workspace (hoặc của `--branch`) |
 | `acc handoff status` | Công tắc handoff và inject từng workspace, trạng thái ingest agent |
 | `acc handoff tick` | Điểm vào định kỳ: nạp dữ liệu hook rồi xét lại mọi luồng |
@@ -440,7 +441,7 @@ Mô tả: Xem và quản lý handoff, bản bàn giao giữa các session và c�
 Cờ chung: `--workspace <id>`, `--branch <name>`.
 
 - **Mở ở đâu:** trang repo [Workspaces](/workspaces)
-- **CLI / MCP:** `acc handoff show`, `acc handoff copy`, `acc handoff list`, `acc handoff write`, `acc handoff clear`, `acc handoff status`, `acc handoff tick`, `acc handoff on`, `acc handoff off`, `acc handoff inject`, `acc handoff agent`; MCP có `resume_context` và `save_handoff`
+- **CLI / MCP:** `acc handoff show`, `acc handoff copy`, `acc handoff list`, `acc handoff write`, `acc handoff summarizer`, `acc handoff clear`, `acc handoff status`, `acc handoff tick`, `acc handoff on`, `acc handoff off`, `acc handoff inject`, `acc handoff agent`; MCP có `resume_context` và `save_handoff`
 - **Cài đặt:** `defaults.inject` trong `acc.config.yaml` (mặc định `off`); công tắc theo workspace thắng giá trị mặc định
 - **Giới hạn:** `on`, `off` và `inject` cũng nhận giá trị `inherit` trong code. LaunchAgent chỉ có trên macOS; nơi khác lệnh báo không hỗ trợ. Lệnh sai in `HANDOFF_USAGE` và thoát mã 1; lỗi khác in thông báo ra stderr và thoát mã 1.
 
@@ -475,6 +476,7 @@ Tạo và sửa:
 | `acc memory merge <keep-id> <fold-id> [--text "<text>"]` | Gộp hai memory |
 | `acc memory restore-version <id> <version>` | Quay về văn bản của một phiên bản |
 | `acc memory purge` | Xóa hẳn dữ liệu memory |
+| `acc memory sources backfill [--dry-run]` | Gán phiên cho nguồn memory do agent lưu, ghép với lệnh `memory_save` đã ghi ra chúng |
 
 Nhập, xuất:
 
@@ -512,6 +514,7 @@ Rút, review và dọn:
 | `acc memory review apply <id>` | Áp dụng bản viết lại hoặc gộp mà LLM đề xuất |
 | `acc memory auto-review off\|tag\|apply\|inherit [--repo <id> \| --all] [--limit n]` | Review nền; `tag` chỉ gắn nhãn, `apply` còn tự duyệt, lưu trữ, viết lại, gộp |
 | `acc memory pairs prune [--kind review\|replace\|contradiction] [--dry-run]` | Đóng các cặp còn mở mà một memory không còn sống |
+| `acc memory sources backfill [--dry-run]` | Gán phiên cho nguồn memory do agent lưu, ghép với lệnh `memory_save` đã ghi ra chúng |
 | `acc memory embed [--limit n]` | Tính vector cho tìm kiếm lai |
 | `acc memory vectors on\|off\|status` | Bật, tắt hoặc xem vector (mô hình tải lần đầu chạy) |
 

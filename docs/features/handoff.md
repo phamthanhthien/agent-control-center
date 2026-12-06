@@ -62,6 +62,15 @@ Mô tả: Nút **Copy resume prompt** trên thẻ **Handoff** và trong từng d
 - **Cài đặt:** Không có.
 - **Giới hạn:** Chế độ **Redact names** chỉ ẩn trên màn hình, bản copy vẫn mang nội dung thật.
 
+## Tóm tắt bằng LLM (summarize)
+
+Mô tả: `acc handoff write --summarize` nhờ một tool (mặc định Kiro, hoặc Cursor) viết phần tường thuật gồm mục tiêu, đã làm, quyết định và bước tiếp theo, từ một đoạn trích đã che secret của phiên cuối. Tốn một credit của tool đó và tính vào `daily_llm_limit`; không tự chạy. Nếu không chạy được, bản bàn giao giữ phần tóm tắt tự động. `acc handoff summarizer` chọn tool cho từng repo hoặc cho tất cả.
+
+- **Mở ở đâu:** [Settings → Privacy](/settings/privacy), ô chọn **Tool that writes the summary** (`kiro`, `cursor`, `off`).
+- **CLI / MCP:** `acc handoff write --summarize [--tool kiro|cursor]`, `acc handoff summarizer kiro|cursor|off|inherit [--workspace <id> | --all]`.
+- **Cài đặt:** tool lưu theo repo trong `acc.db`; `inherit` quay về mặc định (`kiro`). `acc handoff status` in thêm cột `summarize`.
+- **Giới hạn:** `off` tắt hẳn `--summarize`. Khi bị bỏ qua, lệnh in `summarize skipped (<trạng thái>): kept the automatic summary`.
+
 ## Bật và tắt bàn giao
 
 Mô tả: Công tắc **Keep handoffs** bật hoặc tắt bàn giao toàn cục hay từng repo. Tắt thì ACC ngừng tạo bản mới, xoá bản đã lưu và không đưa vào phiên: thẻ hiện `Handoff is off for this repo` kèm link tới Privacy. `acc handoff clear` xoá bản của một mạch mà không tắt tính năng.

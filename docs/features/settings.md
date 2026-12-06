@@ -61,6 +61,15 @@ Mô tả: tuỳ chọn giao diện của trình duyệt này, gồm năm điều
 - **Cài đặt:** Theme, Language, Density và Redact lưu trong `localStorage` của trình duyệt (`acc-theme`, `acc-lang`, `acc-density`, `acc-redact`), không ghi gì lên máy hay database; mỗi trình duyệt có giá trị riêng. Công tắc `experimental.acp` ghi vào `~/.acc/machine.yaml` (`experimental.acp`), mặc định tắt.
 - **Giới hạn:** công tắc `experimental.acp` cần đã chạy `acc init`; tắt đi chỉ ẩn trang Agents và huy hiệu, phiên đang chạy không bị dừng. Các phiên chạy qua ACC được ghi ở [Sessions](/sessions).
 
+## Chuyển động
+
+Mô tả: các phần đóng mở và ô điều khiển của dashboard có hiệu ứng (thư viện animate-ui). Mục đóng mở (Collapsible) trượt chiều cao và mờ dần: **Events (for debugging)** và các lượt của dòng thời gian trên chi tiết phiên, thẻ sức khoẻ của Sessions, nhóm trong luồng Spec Kit, khung **What the agent is told first** của chat cạnh spec, ô Add và Import/Export của trang Memory. Công tắc, ô chọn, nút radio, thanh tiến trình và nhóm nút chọn (Segmented) cũng có chuyển động. Bảng **Events (for debugging)** chỉ vẽ 200 dòng đầu, nút **Show all** hiện phần còn lại.
+
+- **Mở ở đâu:** Mọi trang của dashboard.
+- **CLI / MCP:** Không có.
+- **Cài đặt:** Không có công tắc riêng; hiệu ứng tôn trọng `prefers-reduced-motion` của hệ điều hành.
+- **Giới hạn:** Bảng event gỡ lỗi giới hạn 200 dòng đầu cho tới khi bấm **Show all**, để phiên có hàng nghìn event không làm đơ trang.
+
 ## Privacy
 
 Mô tả: ba khối kiểm soát ACC ghi gì trên máy này. Không gì rời khỏi máy.

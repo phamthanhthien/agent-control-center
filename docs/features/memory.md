@@ -54,6 +54,15 @@ Mô tả: rút trích lại các phiên cũ, mới nhất trước. Dùng sau kh
 - **Cài đặt:** `--days` mặc định 30. Hạn mức LLM theo ngày vẫn áp dụng.
 - **Giới hạn:** kết quả in số phiên đọc, số mục tạo ở tầng luật, số lần gọi LLM, số lỗi, và số phiên còn lại cho ngày sau hoặc do chạm trần. Chỉ đọc phiên còn trong cửa sổ lưu nội dung. Nếu có một lần rút trích khác đang chạy, lệnh trả "another extraction is already running".
 
+## Gán phiên cho nguồn của memory (sources backfill)
+
+Mô tả: ghép những nguồn memory do agent lưu mà chưa có phiên với lệnh `memory_save` đã ghi ra chúng, dùng cùng cửa sổ thời gian với việc gán lượt recall cho phiên. Nhờ đó memory do agent lưu cho thấy đúng phiên đã tạo ra nó.
+
+- **Mở ở đâu:** không có (chỉ CLI).
+- **CLI / MCP:** `acc memory sources backfill [--dry-run]`.
+- **Cài đặt:** Không có.
+- **Giới hạn:** `--dry-run` chỉ in kế hoạch. Kết quả in số nguồn không có phiên, số đã ghép, số bỏ qua và số đã cập nhật, kèm từng cặp nguồn, memory và phiên. Lệnh con khác `backfill` in cách dùng.
+
 ## Duyệt bằng LLM
 
 Mô tả: LLM đọc các mục `pending` và gắn thẻ `keep`, `merge`, `rewrite` hoặc `reject`, kèm lý do. Nó không đổi trạng thái nào; bạn quyết định. Mỗi lần gọi xử lý một lô tối đa 25 mục.

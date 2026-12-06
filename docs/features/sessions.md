@@ -60,7 +60,7 @@ Mô tả: Mục **Timeline** nhóm theo lượt: prompt, từng tool call (đầ
 
 ## File đã đụng (Files touched)
 
-Mô tả: Bảng các file phiên đã sửa: đường dẫn tương đối theo repo, số lần sửa, số dòng `+ / −`, cờ `locked` hoặc `managed`, và lần sửa cuối. File có nhãn `from git` là file được suy ra từ trạng thái git chứ không từ event của công cụ. File khoá và file managed cũng được tách riêng ở mục Compliance.
+Mô tả: Bảng các file phiên đã sửa: đường dẫn tương đối theo repo, số lần sửa, số dòng `+ / −`, cờ `locked` hoặc `managed`, và lần sửa cuối. File có nhãn `từ git` (`from git`) là file được suy ra từ trạng thái git chứ không từ event của công cụ: lệnh shell (sed, heredoc, python, git commit) không đi qua hook của editor, nên cuối mỗi lượt ACC đọc git trong workspace và các worktree của nó theo cửa sổ thời gian của phiên và ghi các file đó với số lần sửa 0. Khi phiên đang chạy, bảng nhận thêm dòng file qua luồng trực tiếp và chỉ tải lại một lần khi lượt kết thúc. Đường dẫn Kiro bắt đầu bằng `~/` được mở rộng. File khoá và file managed cũng được tách riêng ở mục Compliance.
 
 - **Mở ở đâu:** Mục **Files touched** trong [chi tiết phiên](/sessions).
 - **CLI / MCP:** `acc sessions show <id>` in danh sách file kèm nhãn `LOCKED` hoặc `managed`.

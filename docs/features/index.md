@@ -57,7 +57,3 @@ Mục `## Chưa có` ở cuối trang gom những thứ spec nói tới nhưng m
 ## Giữ tài liệu đúng
 
 Một test (`apps/web/src/features/docs/server/docs-coverage.test.ts`) đọc mã nguồn và báo lỗi khi một lệnh CLI hoặc một MCP tool tồn tại trong mã mà `cli.md` hoặc `mcp.md` không nhắc tới. Khi thêm lệnh hoặc tool, thêm luôn vào hai file đó. Test cũng kiểm tra mọi link trong tài liệu trỏ tới file hoặc route có thật.
-
-## Chưa có trong bộ tài liệu này
-
-Các tính năng đang được làm ở nhánh khác và chưa vào bản gốc, sẽ được bổ sung sau khi merge: hiệu ứng chuyển động của dashboard, sửa mục Files touched, `acc handoff --summarize`, backfill nguồn của memory.

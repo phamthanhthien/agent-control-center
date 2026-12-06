@@ -42,7 +42,7 @@ Mô tả: Chọn một phiên ở cột trái để chat. Phần chính hiện d
 - **Mở ở đâu:** [Agents](/console), chọn một phiên (`?session=<id>`).
 - **CLI / MCP:** Không có cho chat tiếp. `acc run` chạy một prompt rồi dừng.
 - **Cài đặt:** Không có.
-- **Giới hạn:** Chỉ gửi tin, huỷ lượt và dừng được phiên do chính dashboard này chạy. Phiên do `acc run` chạy ở tiến trình khác chỉ duyệt được, không chat hay dừng được. Tin nhắn tối đa 20 000 ký tự. Trang hỏi lại trạng thái phiên mỗi 1,5 giây qua `/api/acp`. Phiên dừng khi tắt dashboard.
+- **Giới hạn:** Chỉ gửi tin, huỷ lượt và dừng được phiên do chính dashboard này chạy. Phiên do `acc run` chạy ở tiến trình khác chỉ duyệt được, không chat hay dừng được. Tin nhắn tối đa 20 000 ký tự. Trạng thái phiên đến qua luồng SSE `/api/acp/stream?session=<id>` (một luồng chung cho cả tab), không còn hỏi định kỳ; chỉ khi luồng mất, trang hỏi `/api/acp` mỗi 30 giây cho tới khi luồng mở lại. Phiên dừng khi tắt dashboard.
 
 ## Duyệt hành động (approvals)
 
@@ -51,7 +51,7 @@ Mô tả: Agent hỏi quyền trước khi làm việc rủi ro. ACC trả lời
 - **Mở ở đâu:** Trang [Agents](/console). Huy hiệu số thẻ đang chờ nằm cạnh mục **Agents** ở thanh bên và có ở mọi trang.
 - **CLI / MCP:** Trong `acc run` chạy ở terminal: hỏi `[y]es once / [a]lways in this session / [N]o`, Enter hoặc Ctrl-D là từ chối.
 - **Cài đặt:** Trình duyệt hỏi quyền thông báo một lần (khi bấm bắt đầu hoặc gửi). Khi có thẻ mới mà tab đang ẩn, trình duyệt hiện thông báo **Approval needed**.
-- **Giới hạn:** "Luôn cho phép" bị từ chối với thao tác ngoài thư mục phiên: các thao tác đó luôn hỏi. Huy hiệu hỏi `/api/acp` mỗi 2 giây, danh sách thẻ chờ lấy tối đa 50 thẻ. Tiêu đề và mô tả thẻ được che secret khi ghi.
+- **Giới hạn:** "Luôn cho phép" bị từ chối với thao tác ngoài thư mục phiên: các thao tác đó luôn hỏi. Huy hiệu nhận thẻ mới qua luồng SSE `/api/acp/stream` (một `EventSource` cho mỗi tab, máy chủ gửi khi dữ liệu đổi, kiểm tra 500 ms trên SQLite cục bộ), nên lúc rảnh không có request nào; luồng vẫn mở khi tab ẩn để thông báo vẫn hiện. Khi luồng mất, huy hiệu hỏi `/api/acp` mỗi 30 giây. Danh sách thẻ chờ lấy tối đa 50 thẻ. Tiêu đề và mô tả thẻ được che secret khi ghi.
 
 ## Lệnh acc run
 
