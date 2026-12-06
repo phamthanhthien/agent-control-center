@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { hooksStatus, ingestNow, listWorkspaces, workflowStatus } from '@acc/cli';
-import { observeAgents } from '@acc/core';
+import { observeAgents, specHeadlineAgent } from '@acc/core';
 import {
   closeDatabase,
   contentExpired,
@@ -19,6 +19,7 @@ import {
   listSessions,
   listSpecSessionFacts,
   openDatabase,
+  readFlowAssignments,
   readSessionContent,
   sessionFacets,
   sessionMaxSeq,
@@ -835,6 +836,8 @@ export interface WorkflowFeature {
   sessions: WorkflowSession[];
   /** Tools of the sessions that worked on this spec: linked by `spec_feature` or by files edited under `specs/<feature>/`. */
   agents: string[];
+  /** The agent assigned to the whole flow, else the tool of the latest linked session. */
+  agent: { id: string; source: 'assigned' | 'session' } | null;
 }
 
 export interface WorkflowPageData {
@@ -866,7 +869,13 @@ export async function readWorkflowPage(wsParam?: string): Promise<WorkflowPageDa
   const found = rows.find((r) => r.workspaceId === repo)?.features ?? [];
   const sessions = recent.filter((s) => s.workspaceId === repo);
   const facts = await withDb(async (db) => listSpecSessionFacts(db, repo), [] as ReturnType<typeof listSpecSessionFacts>);
+  const assignments = await withDb(
+    async (db) => Object.fromEntries(found.map((f) => [f.featureId, readFlowAssignments(db, repo, f.featureId)])),
+    {} as Record<string, Record<string, string>>
+  );
   const features: WorkflowFeature[] = found.map((f) => {
+    const observed = observeAgents({ featureId: f.featureId, stage: undefined, hasClarifications: false, hasConvergence: false, sessions: facts });
+    const headline = specHeadlineAgent(assignments[f.featureId] ?? {}, facts, observed.sessionIds);
     const related = sessions.filter((s) => s.specFeature === f.featureId);
     let skipClarify = false;
     if (ref && ['plan', 'tasks', 'implement', 'converge', 'done'].includes(f.stage)) {
@@ -888,7 +897,8 @@ export async function readWorkflowPage(wsParam?: string): Promise<WorkflowPageDa
       skipClarify,
       live: related.some((s) => s.status === 'running'),
       sessions: related.map((s) => ({ id: s.id, tool: s.targetId, startedAt: s.startedAt, d: daysAgo(s.startedAt, nowMs), status: toRow(s, nowMs).status })),
-      agents: observeAgents({ featureId: f.featureId, stage: undefined, hasClarifications: false, hasConvergence: false, sessions: facts }).flow,
+      agents: observed.flow,
+      agent: headline ? { id: headline.agent, source: headline.source } : null,
     };
   });
   features.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

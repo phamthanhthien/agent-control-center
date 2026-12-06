@@ -457,30 +457,42 @@ function SpeckitTab({ data }: { data: RepoPageData }) {
       {features.map((f) => {
         const pct = f.tasksTotal ? Math.round((f.tasksDone / f.tasksTotal) * 100) : 0;
         return (
-          <div key={f.id} className="flex items-center gap-4 px-4 py-3">
-            <span className="mono flex-1 truncate text-[13px]">{f.id}</span>
-            <Tag>{f.stage}</Tag>
-            {f.agents.length > 0 ? (
-              <span className="flex gap-1" title="Agents seen on this spec">
-                {f.agents.map((tool) => (
-                  <Tag key={tool}>{tool}</Tag>
+          <div key={f.id} className="px-4 py-3">
+            <div className="flex items-center gap-4">
+              <span className="mono flex-1 truncate text-[13px]">{f.id}</span>
+              <Tag>{f.stage}</Tag>
+              {f.skipClarify ? <Tag title="The spec went past clarify and spec.md has no Clarifications section">clarify skipped</Tag> : null}
+              {f.agent ? <Tag title={f.agent.source === 'assigned' ? 'Assigned to the flow' : 'Tool of the latest linked session'}>{f.agent.id}</Tag> : null}
+              <Progress value={pct} className="w-40 gap-0 [&_[data-slot=progress-track]]:h-1.5" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} />
+              <span className="w-14 text-right text-xs text-muted-foreground">{f.tasksTotal ? `${f.tasksDone}/${f.tasksTotal}` : '—'}</span>
+              <Link
+                className="text-xs text-primary hover:underline"
+                href={`/library/speckit/specs/${encodeURIComponent(data.repo.id)}/${encodeURIComponent(f.id)}`}
+              >
+                Flow
+              </Link>
+              <Link
+                className="text-xs text-primary hover:underline"
+                href={`/sessions?repo=${encodeURIComponent(data.repo.id)}&feature=${encodeURIComponent(f.id)}`}
+              >
+                {v('ws_speckit_open')}
+              </Link>
+            </div>
+            {f.sessions.length > 0 ? (
+              <ul className="mt-2 space-y-1 border-l pl-3 text-xs" aria-label={`Sessions linked to ${f.id}`}>
+                {f.sessions.slice(0, 5).map((session) => (
+                  <li key={session.id} className="flex items-center gap-3">
+                    <ToolCell tool={session.tool} />
+                    <Ago iso={session.startedAt} nowMs={data.monitor.nowMs} className="text-muted-foreground" />
+                    <SessionStatusChip status={session.status} />
+                    <Link className="text-primary hover:underline" href={`/sessions/${encodeURIComponent(session.id)}`}>
+                      Open
+                    </Link>
+                  </li>
                 ))}
-              </span>
+                {f.sessions.length > 5 ? <li className="text-muted-foreground">+{f.sessions.length - 5} more</li> : null}
+              </ul>
             ) : null}
-            <Progress value={pct} className="w-40 gap-0 [&_[data-slot=progress-track]]:h-1.5" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} />
-            <span className="w-14 text-right text-xs text-muted-foreground">{f.tasksTotal ? `${f.tasksDone}/${f.tasksTotal}` : '—'}</span>
-            <Link
-              className="text-xs text-primary hover:underline"
-              href={`/library/speckit/specs/${encodeURIComponent(data.repo.id)}/${encodeURIComponent(f.id)}`}
-            >
-              Flow
-            </Link>
-            <Link
-              className="text-xs text-primary hover:underline"
-              href={`/sessions?repo=${encodeURIComponent(data.repo.id)}&feature=${encodeURIComponent(f.id)}`}
-            >
-              {v('ws_speckit_open')}
-            </Link>
           </div>
         );
       })}
