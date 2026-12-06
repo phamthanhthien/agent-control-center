@@ -133,12 +133,13 @@ export function attributeMcpRecalls(db: AccDatabase): number {
   const update = sqlite.prepare('UPDATE memory_recalls SET session_id = ? WHERE session_id IS NULL AND path = ? AND created_at >= ? AND created_at <= ?');
   let updated = 0;
   for (const call of windows) {
-    if (!call.sessionId || Number.isNaN(call.start)) continue;
+    const recallPath = RECALL_TOOLS[call.tool];
+    if (!call.sessionId || !recallPath || Number.isNaN(call.start)) continue;
     const clash = windows.some(
       (other) => other !== call && other.tool === call.tool && other.start <= call.end && other.end >= call.start && other.sessionId !== call.sessionId
     );
     if (clash) continue;
-    updated += Number(update.run(call.sessionId, RECALL_TOOLS[call.tool], new Date(call.start).toISOString(), new Date(call.end).toISOString()).changes);
+    updated += Number(update.run(call.sessionId, recallPath, new Date(call.start).toISOString(), new Date(call.end).toISOString()).changes);
   }
   return updated;
 }
