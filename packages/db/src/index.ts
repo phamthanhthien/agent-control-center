@@ -110,6 +110,7 @@ export {
   type AcpToolStep,
   type NewAcpPermission,
 } from './sessions/acp.js';
+export { backfillMemorySources, type SourcesBackfillResult } from './memory/sourcesBackfill.js';
 export { MATCH_WINDOW_MS, attributeMcpRecalls, logMcpCall, matchMcpCalls, type McpCallInput } from './sessions/mcp.js';
 export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './sessions/prune.js';
 export {

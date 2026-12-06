@@ -40,6 +40,7 @@ import {
   restoreVersion,
   scanAndStoreGraph,
   agentStatuses,
+  backfillMemorySources,
   searchMemoriesHybrid,
   setManualProfile,
   setMemorySetting,
@@ -101,6 +102,7 @@ export const MEMORY_USAGE = `Usage:
   acc memory review --auto                                     one automatic pass now (what the tick starts): only for repos with auto-review on
   acc memory auto-review off|tag|apply|inherit [--repo <id> | --all] [--limit n]   background review of pending memories; tag = tags only, apply = also approve, archive, rewrite, merge
   acc memory review apply <id>                                apply the rewrite or merge the LLM proposed
+  acc memory sources backfill [--dry-run]                      give agent-saved memories the session of the memory_save call that wrote them (same window as the recall attribution)
   acc memory embed [--limit n]  |  acc memory vectors on|off|status          vectors for hybrid search (model downloads on first run)
 Import shows a preview and writes nothing until you add --yes.`;
 
@@ -676,6 +678,15 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
   }
 
   if (sub === 'extract' || sub === 'runs' || sub === 'maintain') return extractCommand(parsed, sub);
+  if (sub === 'sources') {
+    if (parsed.positional[1] !== 'backfill') return MEMORY_USAGE;
+    const dryRun = parsed.flags['dry-run'] === true;
+    const result = run((db) => backfillMemorySources(db, { dryRun }));
+    return [
+      `${dryRun ? 'dry run: ' : ''}${result.candidates} agent sources without a session, ${result.matched} matched, ${result.skipped} skipped, ${result.updated} updated`,
+      ...result.plan.map((item) => `  source ${item.sourceId}  memory ${short(item.memoryId)}  → session ${item.sessionId}`),
+    ].join('\n');
+  }
   if (sub === 'review') return reviewCommand(parsed);
   if (sub === 'embed' || sub === 'vectors') return vectorsCommand(parsed, sub);
 

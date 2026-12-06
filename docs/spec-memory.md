@@ -179,6 +179,7 @@ Mục `convention`/`lesson` active, `count ≥ 3` → ACC đề xuất. Anh duy�
 | `acc memory add "<text>" --type --scope` | Thêm tay |
 | `acc memory edit <id>` · `approve <id>` · `pin <id>` · `forget <id>` | Sửa, duyệt, ghim, quên |
 | `acc memory import <file> [--format]` · `export [--repo] [--format]` | Import/export |
+| `acc memory sources backfill [--dry-run]` | Gán session cho nguồn của memory do agent lưu (`memory_save`) mà chưa có session, bằng cách ghép với lệnh gọi MCP cùng cửa sổ thời gian (như gán recall) |
 | `acc memory extract [--session]` | Rút trích ngay (thường không cần) |
 | `acc memory on\|off [--workspace]` · `inject on\|off` · `llm kiro\|cursor\|off` | Công tắc |
 
