@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { CopyButton } from '@/components/common/copy-button';
 import { Icon } from '@/components/common/icon';
+import { Segmented } from '@/components/common/segmented';
 import { useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/common/redact';
 import { L } from '@/lib/i18n/use-i18n';
@@ -17,10 +18,6 @@ import { useState, useSyncExternalStore, useTransition } from 'react';
 import { useTheme } from 'next-themes';
 import { usePrefs } from '@/lib/prefs';
 import type { SettingsData } from '@/lib/server/system';
-
-const OPT =
-  'inline-flex h-7 items-center gap-1.5 rounded-sm px-3 text-[13px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-const OPT_PLAIN = 'h-7 rounded-sm px-3 text-[13px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 function ContentRow({ row }: { row: SettingsData['content'][number] }) {
   const [on, setOn] = useState(row.on);
@@ -237,20 +234,40 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                   System follows the OS (<span className="mono">prefers-color-scheme</span>) and is the default. Light and Dark override it.
                 </p>
               </div>
-              <div className="flex rounded-md border bg-muted p-0.5" role="group" aria-label="Theme">
-                {(
-                  [
-                    ['system', 'monitor', 'System'],
-                    ['light', 'sun', 'Light'],
-                    ['dark', 'moon', 'Dark'],
-                  ] as const
-                ).map(([val, icon, label]) => (
-                  <button key={val} type="button" data-pref="theme" data-val={val} aria-pressed={theme === val} onClick={() => setTheme(val)} className={OPT}>
-                    <Icon n={icon} />
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                value={theme ?? ''}
+                onValueChange={setTheme}
+                aria-label="Theme"
+                options={[
+                  {
+                    value: 'system',
+                    label: (
+                      <>
+                        <Icon n="monitor" />
+                        System
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'light',
+                    label: (
+                      <>
+                        <Icon n="sun" />
+                        Light
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'dark',
+                    label: (
+                      <>
+                        <Icon n="moon" />
+                        Dark
+                      </>
+                    ),
+                  },
+                ]}
+              />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
               <div>
@@ -263,53 +280,46 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
                   shows a fully translated page.
                 </p>
               </div>
-              <div className="flex rounded-md border bg-muted p-0.5" role="group" aria-label="Language">
-                {(
-                  [
-                    ['vi', 'Tiếng Việt'],
-                    ['en', 'English'],
-                  ] as const
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    data-pref="lang"
-                    data-val={val}
-                    aria-pressed={prefs.locale === val}
-                    onClick={() => setPrefs({ locale: val })}
-                    className={OPT}
-                  >
-                    <Icon n="globe" />
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                value={prefs.locale}
+                onValueChange={(next) => setPrefs({ locale: next as typeof prefs.locale })}
+                aria-label="Language"
+                options={[
+                  {
+                    value: 'vi',
+                    label: (
+                      <>
+                        <Icon n="globe" />
+                        Tiếng Việt
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'en',
+                    label: (
+                      <>
+                        <Icon n="globe" />
+                        English
+                      </>
+                    ),
+                  },
+                ]}
+              />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
               <div>
                 <p className="text-[13px] font-medium">Density</p>
                 <p className="text-xs text-muted-foreground">Table row height: Default 40 px, Compact 32 px. Try it, then open any table.</p>
               </div>
-              <div className="flex rounded-md border bg-muted p-0.5" role="group" aria-label="Density">
-                {(
-                  [
-                    ['default', 'Default'],
-                    ['compact', 'Compact'],
-                  ] as const
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    data-pref="density"
-                    data-val={val}
-                    aria-pressed={prefs.density === val}
-                    onClick={() => setPrefs({ density: val })}
-                    className={OPT_PLAIN}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                value={prefs.density}
+                onValueChange={(next) => setPrefs({ density: next as typeof prefs.density })}
+                aria-label="Density"
+                options={[
+                  { value: 'default', label: 'Default' },
+                  { value: 'compact', label: 'Compact' },
+                ]}
+              />
             </div>
           </div>
           <div className="overflow-hidden border-t">
