@@ -8,7 +8,7 @@ import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotoc
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeDatabase, listMcpCalls, openDatabase, repoRootOf, setSwitch } from '@acc/db';
 import { artifactIdsOf } from './telemetry.js';
-import { workflowStatus } from './tools.js';
+import { toolOf, workflowStatus } from './tools.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const server = path.join(root, 'packages/mcp/dist/index.js');
@@ -363,5 +363,14 @@ describe('MCP without --workspace', () => {
     const outside = await connect(loose, accHome);
     expect(JSON.stringify(await outside.callTool({ name: 'resume_context', arguments: {} }))).toContain('No git repository');
     expect(JSON.stringify(await outside.callTool({ name: 'save_handoff', arguments: { goal: 'x' } }))).toContain('No git repository');
+  });
+});
+
+describe('toolOf', () => {
+  it('knows kiro-cli by the name of its predecessor, so its recalls get a session', () => {
+    expect(toolOf('Q DEV CLI')).toEqual({ tool: 'kiro', surface: 'cli' });
+    expect(toolOf('kiro')).toEqual({ tool: 'kiro', surface: undefined });
+    expect(toolOf('cursor-vscode')).toEqual({ tool: 'cursor' });
+    expect(toolOf('something-else')).toEqual({});
   });
 });

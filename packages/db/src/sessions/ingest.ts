@@ -4,7 +4,7 @@ import { contentHash } from '@acc/core';
 import type { AgentEvent } from '@acc/core';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
-import { matchMcpCalls } from './mcp.js';
+import { attributeMcpRecalls, matchMcpCalls } from './mcp.js';
 import { ACC_MCP_SERVER_NAMES, ensureWorkspace, repoRootOf } from './workspaceAuto.js';
 import { GHOST_MAX_MS } from '../migrations.js';
 import { trashedAt } from '../registry/trash.js';
@@ -766,6 +766,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
     apply();
     finalize();
     result.matchedMcpCalls = matchMcpCalls(db, accServers);
+    attributeMcpRecalls(db);
     sqlite.exec('COMMIT');
   } catch (error) {
     sqlite.exec('ROLLBACK');

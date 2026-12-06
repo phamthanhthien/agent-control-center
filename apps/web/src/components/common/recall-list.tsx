@@ -26,6 +26,11 @@ const T = {
   rank: { en: 'rank', vi: 'hạng' },
   score: { en: 'score', vi: 'điểm' },
   session: { en: 'session', vi: 'phiên' },
+  noSession: { en: 'session unknown', vi: 'chưa rõ phiên' },
+  noSessionHint: {
+    en: 'The server could not tell which session asked, and no hook event matched this call.',
+    vi: 'Server không biết phiên nào gọi và chưa có sự kiện hook nào khớp với lần gọi này.',
+  },
   unconfirmed: { en: 'unconfirmed', vi: 'chưa xác nhận' },
 } satisfies Record<string, Pair>;
 
@@ -129,6 +134,11 @@ export function RecallList({
                   <Link className="mono ml-auto text-xs hover:underline" href={`/sessions/${encodeURIComponent(item.sessionId)}`} title={T.session[lang]}>
                     {item.sessionId.slice(0, 8)}
                   </Link>
+                ) : null}
+                {!hideSession && !item.sessionId ? (
+                  <span className="ml-auto text-xs text-muted-foreground" title={T.noSessionHint[lang]}>
+                    {T.noSession[lang]}
+                  </span>
                 ) : null}
               </li>
             ))}
