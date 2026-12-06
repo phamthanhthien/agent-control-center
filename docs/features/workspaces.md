@@ -1,0 +1,133 @@
+---
+title: Workspace và mục lục repo
+order: 2
+summary: Đăng ký repo, xem trạng thái sync và drift, đặt rule, skill, công cụ riêng cho từng repo, tắt hoặc xoá repo.
+---
+
+# Workspace và mục lục repo
+
+Một workspace là một git repo đã đăng ký với ACC. ACC lưu workspace trong bảng `workspaces` của `~/.acc/acc.db`, ghi rule vào repo bằng `acc sync`, và theo dõi hash của từng file đã ghi.
+
+## Danh sách workspace
+
+Mô tả: Bảng mọi repo đã đăng ký. Mỗi dòng có trạng thái (`Drift`, `Lỗi`, `Đang sync`, `Đã đồng bộ`, `Đã tắt`), id và đường dẫn repo, icon adapter đang bật (Cursor, Kiro, AGENTS.md, Claude Code, Codex), content mode, delivery, rules version, lần sync gần nhất và máy đã sync. Bấm vào dòng để mở trang workspace. Có ô tìm theo id, đường dẫn hoặc máy, chip lọc trạng thái (`All`, `Drifted`, `Synced`, `Disabled`), lọc theo adapter và sắp xếp (`Drifted first`, `Name`, `Last sync`). Mỗi dòng có nút **Sync**, nút tắt và nút xoá.
+
+- **Mở ở đâu:** [Workspaces](/workspaces), menu **Workspaces**. Tab **All repos** là danh sách, tab **Drift** là danh sách file bị drift.
+- **CLI / MCP:** `acc status [repo]` liệt kê trạng thái từng file ACC quản lý. `acc sync [repo]` sync một repo. Không có lệnh CLI liệt kê workspace kèm trạng thái; MCP có `find_repo` (xem mục Mục lục repo cho agent).
+- **Cài đặt:** Danh sách adapter bật cho cả máy: [AI tools](/settings/ai-tools) (hoặc `acc target list|enable <id>|disable <id>`). Không đặt adapter riêng từng repo.
+- **Giới hạn:** Nếu đường dẫn đã đăng ký không còn trên đĩa, dòng hiện `path not found` màu đỏ. Nút **Sync** đổi thành **Retry** khi lần sync trước lỗi và bị khoá khi repo đang sync.
+
+## Thêm workspace
+
+Mô tả: Hộp thoại **Add workspace** duyệt thư mục trên máy, chọn một git repo rồi đăng ký và sync ngay (giống `acc sync <repo>`). Chọn thư mục con trong repo thì ACC dùng thư mục gốc của repo. Workspace id là tên thư mục repo. Hộp thoại có các tuỳ chọn: **Adapters** (chỉ xem, đặt ở AI tools), **Tools** (công cụ trong `registry/tools`, cài đúng phiên bản đã ghim khi bật lần đầu vào `~/.acc/tools`), **Delivery** (`local`: file không vào git, `commit`: file dành để commit) và **Profile**. Bấm **Add and sync**. Kết quả báo số file đã ghi, số file bỏ qua vì git đang theo dõi và số lỗi.
+
+- **Mở ở đâu:** Nút **Add workspace** ở [Workspaces](/workspaces). Link `/workspaces#add` mở sẵn hộp thoại (dùng trong onboarding).
+- **CLI / MCP:** `acc sync <repo> [--tools codegraph,archify] [--skip-tools] [--dry-run]`. Repo mới trên terminal sẽ được hỏi chọn công cụ với giá trị mặc định của registry.
+- **Cài đặt:** `delivery` (`local` là mặc định, `commit` để file vào git), `profile` (đặt trong `~/.acc/machine.yaml`, chỉ để hiển thị), công cụ mặc định trong `registry/tools/<id>.yaml`.
+- **Giới hạn:** Chỉ duyệt và thêm được repo nằm trong thư mục home. Thư mục không nằm trong git repo bị từ chối. Mỗi thư mục chỉ liệt kê tối đa 500 mục con, muốn đi tiếp thì gõ đường dẫn. Từ chối khi id không hợp lệ (chỉ chữ, số, `.`, `-`, `_`), khi repo đã là workspace, hoặc khi id đã được repo khác dùng.
+
+## Trang workspace
+
+Mô tả: Trang của một repo. Đầu trang có ô chọn nhanh sang repo khác (giữ nguyên tab), trạng thái, đường dẫn, nhánh, delivery, content mode, thời điểm sync gần nhất, nút **Sync repo** và thẻ handoff gần nhất của repo (xem [Handoff](./handoff.md)). Dưới đó là sáu tab: **Rules**, **AI tools**, **Drift**, **Sessions**, **Memory**, **Spec Kit**. Tab đang mở nằm trong `?tab=`, mặc định là `rules`.
+
+- **Mở ở đâu:** Đường dẫn `/workspaces/<id>`. Bấm một dòng ở [Workspaces](/workspaces).
+- **CLI / MCP:** `acc sync [repo]`, `acc status [repo]`, `acc restore [repo]`.
+- **Cài đặt:** Không có.
+- **Giới hạn:** Id không tồn tại trả trang 404. Tab **Drift**, **Sessions** và **Memory** hiện số lượng bên cạnh tên tab khi lớn hơn 0.
+
+## Rule và skill theo từng repo
+
+Mô tả: Tab **Rules** liệt kê rule và skill áp dụng cho repo. Mỗi dòng có cột **Global** (công tắc toàn cục ở Library), cột **This repo** với ba lựa chọn `Inherit`, `On`, `Off`, cột **Result** (bật hay tắt thật sự) và cột **Decided by**. Đầu tab hiện tổng số rule bật, tắt và số mục do repo này đặt, cùng trạng thái Spec Kit của repo. Bộ lọc `All`, `On here`, `Set by this repo`. Rule bị khoá (`Locked`) không tắt được. Rule của riêng repo (nhãn `repo rule`) chỉ hiện ở repo đó. Thay đổi được gom trong thanh chờ, bấm **Apply & sync** để lưu vào `acc.db` và sync, hoặc **Discard** để bỏ.
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **Rules** (`?tab=rules`).
+- **CLI / MCP:** `acc rule list [--workspace <id>]`, `acc rule on|off|inherit <id> [--workspace <id>]`, `acc skill list|on|off|inherit <id> [--workspace <id>]`. Các lệnh này lưu lựa chọn, sau đó chạy `acc sync <repo>` để áp dụng. Rule riêng của repo: `acc rules scan <workspace>` và `acc rules brief <workspace>`.
+- **Cài đặt:** Công tắc toàn cục ở [Rules](/library/rules) và [Skills](/library/skills). `defaults.inject` trong `acc.config.yaml` không liên quan đến mục này.
+- **Giới hạn:** Công tắc skill của Spec Kit chỉ ẩn bản sao của ACC và MCP, không xoá skill khỏi repo. Rule riêng của repo lưu ở `~/.acc/project/<workspace-id>/`, không nằm trong registry.
+
+## Tab AI tools
+
+Mô tả: Bảng năm adapter (Cursor, Kiro, AGENTS.md, Claude Code, Codex): adapter đang bật hay tắt, file mà adapter ghi ra, và tình trạng hook của repo (`Reporting` khi hook đang gửi dữ liệu, `Silent` khi hook đã cài nhưng không có báo cáo, `Not installed`). Bật hoặc tắt adapter cho mọi repo ở Settings → AI tools.
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **AI tools** (`?tab=tools`).
+- **CLI / MCP:** `acc target list|enable <id>|disable <id>`, `acc hooks status [--json]` (xem [Hook và ingest](./hooks.md)).
+- **Cài đặt:** [AI tools](/settings/ai-tools).
+- **Giới hạn:** Trang này chỉ xem. Muốn đổi adapter phải sang Settings, và thay đổi áp dụng cho cả máy.
+
+## Công cụ của workspace
+
+Mô tả: Thẻ **Workspace tools** nằm cuối tab **AI tools**. Nó liệt kê công cụ trong `registry/tools` (ví dụ CodeGraph, Archify, Spec Kit, Figma MCP) kèm phiên bản ghim, phiên bản đã cài và trạng thái bật cho repo. Tick hoặc bỏ tick rồi bấm **Save and sync**. Tắt công cụ gỡ MCP entry, skill và link của nó khỏi repo. Khi tắt công cụ có dữ liệu trong repo thì có thêm ô để xoá luôn dữ liệu (với CodeGraph là `.acc/codegraph`).
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **AI tools** → thẻ **Workspace tools**.
+- **CLI / MCP:** `acc tools list [--workspace <id>]`, `acc tools install <id>`, `acc tools enable <id...> --workspace <id>`, `acc tools disable <id...> --workspace <id> [--delete-data] [--yes]`, `acc sync [repo] --tools a,b`, `acc sync [repo] --skip-tools`. Công cụ đánh dấu `gateway: true` đi qua MCP tool `acc_search_tool` và `acc_call_tool`.
+- **Cài đặt:** `registry/tools/<id>.yaml` (phiên bản ghim, cách cài, telemetry). Công cụ cài vào `<ACC_HOME>/tools/<id>/` (mặc định `~/.acc/tools`).
+- **Giới hạn:** ACC không bao giờ chạy script cài đặt: Spec Kit cần `uv` do bạn tự cài. `acc doctor` báo công cụ thiếu hoặc khác phiên bản ghim. Thiết kế: `docs/spec-tool-hub.md` trong repo ACC.
+
+## Drift
+
+Mô tả: Drift là file ACC đã ghi nhưng nội dung hiện tại khác hash đã lưu (thường do sửa tay). Tab **Drift** của một repo liệt kê từng file với hash `expected` và `actual` (7 ký tự đầu) và nút **Restore all**. Trang [Workspaces](/workspaces) có tab **Drift** gộp mọi repo: chọn một file để xem chi tiết, có nút **Restore from source** cho repo đó và **Restore all N** cho tất cả. ACC chỉ lưu hash chứ không lưu nội dung file, nên không có diff từng dòng. File critical như bootstrap rule được khôi phục khi session bắt đầu. File mà git đã theo dõi thì ACC bỏ qua (`tracked-skipped`), không tính là drift.
+
+- **Mở ở đâu:** [Workspaces](/workspaces) tab **Drift** (`#drift`), hoặc `/workspaces/<id>?tab=drift`. Số drift mở cũng hiện ở [Overview](/).
+- **CLI / MCP:** `acc status [repo]`, `acc restore [repo]` (chạy lại sync để ghi đè), `acc sync [repo] --dry-run`, `acc doctor`.
+- **Cài đặt:** `defaults.link: copy` buộc ghi bản copy thay vì symlink. Quy tắc `line-endings`: hash tính sau khi đổi CRLF sang LF.
+- **Giới hạn:** Các nút **Copy diff**, **Open file** và **Contribute as PR** là nút `soon`, chưa dùng được. Sync và restore trên web chỉ nhận yêu cầu tới `127.0.0.1`. Với bản link, file được thay bằng link chỉ khi nó chưa bị sửa tay; file sửa tay được báo `kept-modified` và để nguyên.
+
+## Tab Sessions của repo
+
+Mô tả: Bảng tối đa 20 phiên gần nhất của repo: công cụ và tiêu đề, thời điểm bắt đầu, nguồn rule, số lệnh gọi, số file và trạng thái. Có link tới trang chi tiết từng phiên và link **All sessions for this repo**.
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **Sessions** (`?tab=sessions`). Link xem tất cả mở `/sessions?repo=<id>`.
+- **CLI / MCP:** `acc sessions --ws <id>` (xem [Phiên làm việc](./sessions.md)).
+- **Cài đặt:** Không có.
+- **Giới hạn:** Chỉ hiện 20 phiên.
+
+## Tab Memory của repo
+
+Mô tả: Gói các thiết lập trí nhớ của repo: hồ sơ repo (`profile`, sửa tay tối đa 500 byte), hai công tắc (bật memory và `inject`), bảng memory gần đây của repo kèm số memory cần review, đồ thị quan hệ và link mở toàn bộ ở trang Memory. Chi tiết nằm ở tài liệu Memory.
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **Memory** (`?tab=memory`). Trang đầy đủ ở [Memory](/memory).
+- **CLI / MCP:** `acc memory help` liệt kê lệnh, ví dụ `acc memory profile`, `acc memory on|off`. MCP: `memory_search`, `memory_save`, `memory_forget`.
+- **Cài đặt:** `acc handoff inject on|off --workspace <id>` và công tắc memory theo repo thắng giá trị `defaults.inject` trong `acc.config.yaml`.
+- **Giới hạn:** Tab chỉ tải dữ liệu khi được mở.
+
+## Tab Spec Kit
+
+Mô tả: Liệt kê feature Spec Kit tìm thấy trong repo: id, giai đoạn (stage), thanh tiến độ task (số task xong trên tổng), agent được gán hoặc agent của phiên liên kết gần nhất, nhãn `clarify skipped` khi spec đi qua bước clarify mà `spec.md` không có mục Clarifications. Mỗi feature có link **Flow** và link xem các phiên của feature, kèm tối đa 5 phiên liên kết.
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **Spec Kit** (`?tab=speckit`). Nếu repo chưa cài Spec Kit, tab Rules hiện lệnh cài.
+- **CLI / MCP:** `acc speckit status [repo] [--all]`, `acc speckit install [repo]`, `acc workflow status [workspace] [--json]`. MCP: `get_workflow`.
+- **Cài đặt:** Bật công cụ Spec Kit cho repo ở thẻ **Workspace tools** (mặc định tắt). Luồng làm việc: [Spec Kit flow](/settings/speckit).
+- **Giới hạn:** Không có feature nào thì tab báo `No Spec Kit features found in this repo.`. `acc speckit install` cần `uv`.
+
+## Tắt và bật lại workspace
+
+Mô tả: Tắt một workspace thì `acc sync` bỏ qua nó (hook re-sync tự động bỏ qua im lặng), file đã ghi vẫn nằm trong repo. Dòng của repo bị tắt có nút **Enable** để bật lại, trạng thái hiện `Disabled`.
+
+- **Mở ở đâu:** Nút dừng (icon vuông) ở cột thao tác của [Workspaces](/workspaces); nút **Enable** khi repo đang tắt.
+- **CLI / MCP:** `acc workspace disable <id>`, `acc workspace enable <id>`.
+- **Cài đặt:** Không có.
+- **Giới hạn:** `acc sync <repo>` chạy tay trên repo bị tắt có thông báo `the workspace is disabled` khi dùng `--if-registered`.
+
+## Xoá và khôi phục workspace
+
+Mô tả: Xoá workspace gỡ các file ACC đã ghi vào repo (file bạn sửa tay được giữ lại và báo `kept-modified`), gỡ repo khỏi các file hook, rồi ẩn phiên, memory và lịch sử của repo. Dữ liệu bị xoá hẳn sau 30 ngày (`TRASH_DAYS`). Trước hạn đó có thể khôi phục, sau đó chạy `acc sync <repo>` để ghi lại file. Xoá luôn có hộp xác nhận.
+
+- **Mở ở đâu:** Nút thùng rác ở cột thao tác của [Workspaces](/workspaces). Web không có nút khôi phục.
+- **CLI / MCP:** `acc workspace delete <id> [--yes]` (thiếu `--yes` chỉ in cảnh báo), `acc workspace deleted` (liệt kê, kèm ngày xoá hẳn), `acc workspace undelete <id>`.
+- **Cài đặt:** Không có.
+- **Giới hạn:** 30 ngày, cố định trong code. Khôi phục chỉ có bằng CLI. Repo không còn trên đĩa vẫn xoá được, khi đó không có gì để dọn trên đĩa.
+
+## Mục lục repo cho agent
+
+Mô tả: ACC dựng mục lục repo từ bảng `workspaces`, không lưu bản sao và không copy database CodeGraph. MCP tool `find_repo` trả danh sách repo đã đăng ký, mỗi repo có `id`, `path`, `disabled` và `codegraph` (`status`: `present`, `missing` hoặc `repo-missing`, cùng `indexPath` và `projectPath`). Agent lấy `projectPath` rồi gọi tool CodeGraph (`codegraph_search`, `codegraph_explore`, `codegraph_node`). Index được tìm ở `<path>/.codegraph/codegraph.db`, rồi `<path>/.acc/codegraph/codegraph.db`. Repo bị tắt vẫn có trong danh sách với `disabled: true`.
+
+- **Mở ở đâu:** Không có trang web.
+- **CLI / MCP:** MCP tool `find_repo` với tham số `query` (tuỳ chọn, lọc theo `id`, không phân biệt hoa thường, khớp một phần). Không có lệnh CLI riêng.
+- **Cài đặt:** Dùng `ACC_HOME` để trỏ tới `acc.db` khác. Spec: `docs/spec-repo-catalog.md` trong repo ACC.
+- **Giới hạn:** Tool không mở `codegraph.db`, không trả danh sách hàm hay symbol. Không có `acc.db` hoặc chưa có workspace thì trả `{ "repos": [] }`. Kết quả sắp theo `id`.
+
+## Chưa có
+
+- Trang web cho mục lục repo (spec-repo-catalog.md, mục 5 "Không làm" chủ ý không có trang).
+- Tool `find_function`, `find_services` và skill cho mục lục repo (spec-repo-catalog.md, đã quyết định không làm).
+- Diff từng dòng cho file bị drift, nút **Copy diff**, **Open file** và **Contribute as PR** (đang là nút `soon` trong trang Workspaces).
+- Khôi phục workspace đã xoá trên web (chỉ có `acc workspace undelete`).
