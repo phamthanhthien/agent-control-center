@@ -1,0 +1,105 @@
+---
+title: Privacy and data on disk
+order: 14
+summary: What ACC stores in ~/.acc, the content switch, masking of secrets and names, backups, the workspace trash and what leaves the machine.
+---
+
+# Privacy and data on disk
+
+ACC data lives on your machine, in `~/.acc`. There is no ACC server and no account. Session content (prompts, replies, tool output, diffs) is not sent anywhere.
+
+## The `~/.acc` folder
+The default data folder. Change it with the `ACC_HOME` variable. The `~/.acc` folder is created with mode `0700`. Database backups are set to mode `0600`.
+
+| Path | Content |
+| --- | --- |
+| `acc.db` | SQLite database: workspaces, managed files, syncs, drift, sessions, memory, switches |
+| `machine.yaml` | `machineId`, `accPath`, `telemetry`, `profiles`, `kiroCliAgent`, `experimental` |
+| `content/` | Session content, gzip-compressed, one folder per session (`content/<yyyy-mm>/<session-id>/content.ndjson.gz`) |
+| `content-spool/`, `spool/` | Hook queues written temporarily before ingest |
+| `content.json` | List of repos that record content, read by the hook |
+| `bin/` | Hook script (`acc-hook.mjs`) and `acc-cli.json` (the recorded node and `acc.js`) |
+| `models/` | The memory embedding model, downloaded when needed |
+| `tools/<id>/` | Tools installed through `acc tools` |
+| `archify/` | Diagrams created by `acc archify build` |
+| `trash/` | Deleted workspaces, kept for 30 days |
+| `project/<workspace-id>/` | Rules specific to each repo |
+| `telemetry.on`, `probe.on` | Flags for telemetry and probe |
+| `mcp-repair.log` | Log of when the hook repairs the user-level MCP entry |
+
+- **Where to open:** [Paths & database](/settings/system), the **Paths** section (read-only)
+- **CLI / MCP:** `acc db path` prints the path of `acc.db`
+- **Settings:** `ACC_HOME`
+- **Limits:** The list above is the folders the code writes. Not every folder exists on every machine (for example `models/` exists only after semantic search is used)
+
+## `acc.db` and `machine.yaml`
+`acc.db` holds state. `machine.yaml` holds machine information and personal settings. `acc db migrate` applies migrations. `acc db reset` deletes `acc.db`, along with the rule and skill switches and their history.
+
+- **Where to open:** [Paths & database](/settings/system) for the path and `acc.db` information; [About](/settings/about) for the machine
+- **CLI / MCP:** `acc db path|migrate|backup [--with-content]|reset [--yes]`
+- **Settings:** The `telemetry:` block in `machine.yaml` (`enabled`, `shell`, `retention.days`), the `profiles:` block for personal profiles
+- **Limits:** `acc db reset` asks for confirmation, and `--yes` skips the question. Run `acc db backup` first
+
+## Session content switch
+Each repo has a switch for recording content. It is on by default (a repo with no row of its own is on). When off, ACC records only metadata from that point on. Content already saved stays until you delete it.
+
+- **Where to open:** [Privacy](/settings/privacy), the **Session content** section
+- **CLI / MCP:** `acc content on|off [--workspace <id>]`, `acc content status [--json]`
+- **Settings:** The state is stored in the `workspace_content` table of `acc.db`
+- **Limits:** Without `--workspace`, the command uses the workspace found from the current folder. If none is found, it reports `Pass --workspace <id>`. An id that does not exist reports `Unknown workspace`. `status` prints the number of sessions, the number of records, the size and the oldest date for each repo
+
+## Delete session content (`acc content purge`)
+Deletes stored content (prompts, replies, tool output, diffs). The session metadata stays. Content is also deleted automatically after 30 days (`CONTENT_RETENTION_DAYS`). The cleanup runs during ingest, once a day.
+
+- **Where to open:** [Privacy](/settings/privacy) shows the command `acc content purge --workspace <id> --yes` with a copy button
+- **CLI / MCP:** `acc content purge [--workspace <id>] [--before <date>] [--yes]`; `acc sessions prune [--all --yes]`
+- **Settings:** `--before` takes a date such as `2026-11-01` or a full ISO timestamp
+- **Limits:** Without `--yes`, the command only prints a warning and exits with an error code. Without `--workspace`, it deletes for every workspace. `acc sessions prune --all --yes` deletes all sessions, events, MCP calls and all content
+
+## Masking secrets before writing
+All content goes through a secret filter before it enters the spool or `content/`. Ingest filters again the parts it adds. Secrets are replaced with a tag of the form `[REDACTED:<kind>]`. The kinds it recognizes: private keys, JWTs, GitHub tokens, npm tokens, AWS keys, GCP keys, Slack tokens, Stripe keys, `sk-...` API keys, `Bearer` and `Basic`, passwords in connection strings, headers such as `Authorization` and `Cookie`, and values assigned to names like `password`, `token`, `secret`.
+
+- **Where to open:** [Sessions](/sessions), the **What ACC stores** section in the session detail
+- **CLI / MCP:** None
+- **Settings:** None
+- **Limits:** Each text field keeps at most 48,000 characters. The excess is cut and marked. Diffs are at most 200,000 characters. Never stored: `.env` files, `~/.ssh`, `~/.aws`, tokens or costs. The filter is pattern-based and does not guarantee it catches every secret
+
+## Telemetry
+Telemetry records agent sessions, MCP calls and drift events into `acc.db` on this machine. When it is off, the Sessions page is empty. Metadata is cleaned up after 180 days by default.
+
+- **Where to open:** [Privacy](/settings/privacy) has a **Telemetry** switch, but this switch only stores the choice in the browser (`localStorage`, key `acc-telemetry`) and does not call `acc telemetry`
+- **CLI / MCP:** `acc telemetry on|off` (with no argument it prints the state), `acc hooks probe on|off`
+- **Settings:** `telemetry.retention.days` and `telemetry.shell` (`off`, `program`, `program+sub`; default `program+sub`) in `machine.yaml`. The real flag is the file `~/.acc/telemetry.on`, created and deleted by `acc telemetry on|off`
+- **Limits:** Nothing leaves the machine. `acc hooks probe on` expires by itself after 24 hours. Sessions imported with `acc sessions import` count retention from the time of import, not from when they happened
+
+## Redact names
+Masks the names and paths of workspaces, repos and machines in the UI. Use it before sharing a screenshot. Session content is also hidden when it is on.
+
+- **Where to open:** [Display](/settings/display), the **Redact names** section
+- **CLI / MCP:** None
+- **Settings:** Stored in the browser's `localStorage` (key `acc-redact`)
+- **Limits:** It masks the UI only and does not change data on disk. It applies per browser
+
+## Backups
+`acc db backup` copies `acc.db` to `acc.db.<timestamp>.bak` next to the original, with mode `0600`. Session content is not copied by default. Add `--with-content` to copy the `content/` folder to `<copy>.content`.
+
+- **Where to open:** None
+- **CLI / MCP:** `acc db backup [--with-content]`
+- **Settings:** None
+- **Limits:** There is no restore command. To restore, copy the `.bak` file back to `acc.db` yourself while no ACC process is running. The command fails if `acc.db` does not exist yet (run `acc init`). For user-level MCP files only, ACC backs up each file once before the first edit
+
+## Workspace trash (30 days)
+`acc workspace delete` removes the files ACC wrote into the repo, removes the repo from the hook files, then moves the repo's sessions, memory, sync history, drift, switches and handoff out of `acc.db` into `trash/<id>@<timestamp>.db`. After 30 days the entry is deleted for good. Until then it can be undone.
+
+- **Where to open:** [Workspaces](/workspaces)
+- **CLI / MCP:** `acc workspace delete <id> --yes`, `acc workspace undelete <id>`, `acc workspace deleted`, `acc workspace disable|enable <id>`
+- **Settings:** None
+- **Limits:** Without `--yes`, the command only describes what it would do. After `undelete`, run `acc sync <repo>` to write the files again. `disable` only stops sync and the files stay
+
+## What leaves the machine
+No ACC data is sent to an ACC server, because no such server exists. The dashboard listens only on `127.0.0.1`, and write actions reject requests to other hosts. Anything that uses the network is something you start yourself.
+
+- **Where to open:** [Privacy](/settings/privacy)
+- **CLI / MCP:** `acc memory review` runs through an agent CLI you already use; `acc run <kiro|cursor> "<prompt>"` runs an agent (needs `experimental.acp`); `acc tools install <id>` downloads a tool at its pinned version, with the tool's telemetry turned off
+- **Settings:** `acc experimental acp on|off|status`
+- **Limits:** The agents you use (Cursor, Kiro, Claude Code, Codex) send data on their own, under their own policies. ACC does not control that. The embedding model is downloaded to `~/.acc/models` the first time it is used

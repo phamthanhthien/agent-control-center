@@ -1,0 +1,613 @@
+---
+title: CLI reference
+order: 11
+summary: Every `acc` command, subcommand, flag, environment variable and exit code of the CLI.
+---
+
+# CLI reference
+
+This page lists every `acc` command by group, taken from `CLI_HELP` and the `*_USAGE` strings in `packages/cli/src`. A command with no arguments, or with the `--help` / `-h` flag, prints the help table. An unknown command prints `Unknown command` and exits with code 1.
+
+## Global options and environment variables
+
+Description: `--registry <dir>` (or `--registry=<dir>`) selects the ACC root folder (the folder that holds `acc.config.yaml` and `registry/`) for the running command. The flag is removed from the argument list and written to `ACC_REGISTRY`, so child processes see it too. See also [Install](./install.md) and [General settings](./settings.md).
+
+- **Where to open:** None
+- **CLI / MCP:** `acc --registry <dir> <command>`, `acc --help`
+- **Settings:** Order in which the ACC root folder is looked up: (1) `ACC_REGISTRY`, then `ACC_ROOT`; if set, that folder must contain `acc.config.yaml`, otherwise the command reports an error; (2) `accPath` in `<ACC_HOME>/machine.yaml`; (3) the packaged `pack/` copy inside the package; (4) walking up from the current folder; (5) the clone that contains the running module. Other variables: `ACC_HOME` (default `~/.acc`, holds `acc.db`, `machine.yaml`, `tools/`, `archify/`, `project/`), `ACC_WEB_URL` (dashboard address that `acc run` uses to print the permission approval link, default `http://127.0.0.1:3456`).
+- **Limits:** `--registry` needs a value that does not start with `--`, otherwise the command reports the error `--registry needs a folder with acc.config.yaml and registry/`. `ACC_REGISTRY` wins over `ACC_ROOT` when both are set.
+
+## `acc init`
+
+Description: Creates `machine.yaml` and `acc.db` in `ACC_HOME`, then installs the user-level MCP entry for every enabled target. See [Install](./install.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc init` | Writes the machine info, then runs the user-level install (one MCP entry, hook, handoff rule in the home folder) |
+| `acc init --no-user` | Writes only the machine info, skips the user-level install |
+| `acc init --dry-run` | Applies only to the user-level install step: prints the result without writing |
+
+- **Where to open:** None
+- **CLI / MCP:** `acc init`
+- **Settings:** `ACC_HOME`, `ACC_ROOT`, `ACC_REGISTRY`
+- **Limits:** If the user-level install step fails, the command prints `user install skipped: ...` to stderr and keeps the machine info it already wrote. Running it again changes nothing when everything already matches.
+
+## `acc sync`
+
+Description: Writes rules, skills, prompts and MCP config into the repo in each agent's format, and records hashes to detect drift. See [Workspace](./workspaces.md) and [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc sync [repo]` | Syncs the repo (default: the current folder) |
+| `acc sync [repo] --dry-run` | Prints the list of files that would change, writes nothing |
+| `acc sync [repo] --quiet` | Prints nothing, not even errors (errors are swallowed) |
+| `acc sync [repo] --if-registered` | Skips if the repo is not registered or the workspace is disabled |
+| `acc sync [repo] --tools codegraph,archify` | Chooses the tools for the workspace (also accepts `--tools=a,b`) |
+| `acc sync [repo] --skip-tools` | Leaves the tool layer alone |
+| `acc sync --user` | One-time install in the home folder for every repo (Cursor, Kiro), no `[repo]` needed |
+| `acc sync --user --dry-run` | Same as above but writes nothing |
+
+- **Where to open:** [Workspaces](/workspaces), the sync button on the repo page
+- **CLI / MCP:** `acc sync`; MCP has `sync_status`
+- **Settings:** `defaults.delivery` (`local` or `commit`), `defaults.link`, `defaults.inject` in `acc.config.yaml`
+- **Limits:** For a new workspace in a terminal with a TTY (no `--quiet`, no `--dry-run`), the command asks which tools to enable. After a real sync, the command ensures the handoff and reconciles promoted drafts. `acc sync --user --quiet` prints nothing. Files already tracked by git are not written.
+
+## `acc status`
+
+Description: Lists the state of every file ACC manages in the repo (hash matches or drift). See [Workspace](./workspaces.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc status [repo]` | Prints `<state> <path>` for each file; `no managed files` if empty |
+
+- **Where to open:** [Workspaces](/workspaces)
+- **CLI / MCP:** `acc status`
+- **Settings:** None
+- **Limits:** Read-only, it does not change files.
+
+## `acc restore`
+
+Description: Restores the files ACC manages to the content it wrote, discarding hand edits. See [Workspace](./workspaces.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc restore [repo]` | Restores drifted files, prints `restored <workspace> (<n> files)` |
+
+- **Where to open:** [Workspaces](/workspaces)
+- **CLI / MCP:** `acc restore`
+- **Settings:** None
+- **Limits:** This command has no `--dry-run` flag of its own.
+
+## `acc workspace`
+
+Description: Disables, enables, deletes and restores registered workspaces. See [Workspace](./workspaces.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc workspace disable <id>` | Stops syncing the repo, files stay as they are |
+| `acc workspace enable <id>` | Syncs again |
+| `acc workspace delete <id> --yes` | Removes the ACC files written into the repo, removes it from the hooks, hides its sessions, memory and history for 30 days, then deletes them for good |
+| `acc workspace undelete <id>` | Brings a deleted workspace back within 30 days (then run `acc sync <repo>`) |
+| `acc workspace deleted` | Lists deleted workspaces, their deletion date and their permanent-deletion date |
+
+- **Where to open:** [Workspaces](/workspaces)
+- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`
+- **Settings:** None
+- **Limits:** The trash keeps items for 30 days (`TRASH_DAYS`). `acc workspace delete` needs `--yes` (see the exit codes section). An unknown id reports the error `Unknown workspace`. A missing id or a wrong subcommand prints the usage.
+
+## `acc tools`
+
+Description: Manages tools (CodeGraph, Archify, Spec Kit, Figma MCP...) installed in `<ACC_HOME>/tools/<id>/` at a pinned version. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc tools list [--workspace <id>]` | Tools in the registry, their state on this machine and in the workspace |
+| `acc tools install <id>` | Installs the pinned version (Spec Kit needs `uv`, ACC does not install it) |
+| `acc tools enable <id...> [--workspace <id>]` | Enables the tool for the workspace and syncs |
+| `acc tools disable <id...> [--workspace <id>] [--delete-data] [--yes]` | Disables the tool; `--delete-data` also deletes `.acc/codegraph` (asks, or use `--yes`) |
+| `acc tools help` | Prints the usage |
+
+- **Where to open:** [Tools](/library/tools); the **Add workspace** dialog and the workspace Tools tab
+- **CLI / MCP:** `acc tools list`, `acc tools install`, `acc tools enable`, `acc tools disable`, `acc tools help`; MCP has `acc_search_tool` and `acc_call_tool` for tools with `gateway: true`
+- **Settings:** `registry/tools/<id>.yaml` (version, install method, privacy)
+- **Limits:** An unknown tool id prints `Unknown tool` with the usage. The confirmation prompt only runs when there is a terminal; without a terminal the default answer is no.
+
+## `acc archify`
+
+Description: Builds architecture diagrams for the registered workspaces into `~/.acc/archify`. See [Workspace](./workspaces.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc archify build` | Builds diagrams for every workspace and the overview page |
+| `acc archify build --workspace <id>` | Builds only this workspace (one id) |
+
+- **Where to open:** [Workspaces](/workspaces)
+- **CLI / MCP:** `acc archify build`
+- **Settings:** `<ACC_HOME>/archify/repos/` (storage location), the `archify` tool in the registry
+- **Limits:** A subcommand other than `build` prints `Usage: acc archify build [--workspace <id>]` and exits with code 1. An unknown id reports `Unknown workspace`. For each repo the command prints `ok` or `failed`, with the module count and import count.
+
+## `acc doctor`
+
+Description: Checks the install: MCP entry, hooks, the registry in use, tool versions, `acc` on the PATH. See [Troubleshooting](./troubleshooting.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc doctor` | Prints one line per check; a line starting with `warn ...` is a warning |
+
+- **Where to open:** [Health](/settings/health)
+- **CLI / MCP:** `acc doctor`
+- **Settings:** None
+- **Limits:** Always exits with code 0, even when there are warnings. If the extended checks fail, the command prints one line `warn extra checks failed: ...` and still prints the rest.
+
+## `acc lint`
+
+Description: Checks the registry (rules, skills, agents, prompts) and the saved switches. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc lint` | Prints each problem as `<file>: <message>`; `ok registry` if clean |
+
+- **Where to open:** None
+- **CLI / MCP:** `acc lint`
+- **Settings:** None
+- **Limits:** A line starting with `warn` is a warning and does not make the command fail. Errors make it exit with code 1.
+
+## `acc dashboard`
+
+Description: Opens the web dashboard on `127.0.0.1`. See [Install](./install.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc dashboard` | Runs the dashboard on port 3456 and opens the browser |
+| `acc dashboard --port <n>` | Changes the port (also accepts `--port=<n>`) |
+| `acc dashboard --no-open` | Does not open the browser |
+| `acc dashboard --help` | Prints the help |
+
+- **Where to open:** [Overview](/)
+- **CLI / MCP:** `acc dashboard`
+- **Settings:** `--port`, `--no-open`, `--registry`
+- **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. The server runs from the `dashboard/` folder of the npm package; in a clone use `pnpm --filter @acc/web dev`. An unknown option reports the error `Unknown option for acc dashboard`.
+
+## `acc mcp`
+
+Description: Runs the ACC MCP server over stdio, or lists the MCP servers in the registry. See [MCP](./mcp.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc mcp serve` | Runs the MCP server over stdio (the default when you type only `acc mcp`) |
+| `acc mcp serve --workspace <id>` | Runs it bound to one workspace |
+| `acc mcp list` | Lists the MCP servers in the registry: `<id> <command or url>` |
+
+- **Where to open:** [MCP](/library/mcp)
+- **CLI / MCP:** `acc mcp serve`, `acc mcp list`
+- **Settings:** `registry/mcp/servers.yaml`, `ACC_REGISTRY`, `ACC_ROOT`
+- **Limits:** Any other subcommand prints `Unknown mcp command` and exits with code 1. Agents usually run this command outside the ACC repo, so the root folder comes from `accPath` in `machine.yaml`.
+
+## `acc run`
+
+Description: Runs a prompt through an agent over the ACP protocol, using the same engine as the dashboard Agents page. See [Agents page](./agents.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc run kiro "<prompt>" [--workspace <path>]` | Runs Kiro CLI (`kiro-cli-chat acp`, or `kiro-cli acp`) |
+| `acc run cursor "<prompt>" [--workspace <path>]` | Runs `cursor-agent acp` |
+| `acc run claude "<prompt>" [--workspace <path>]` | Runs Claude Code through `@agentclientprotocol/claude-agent-acp` |
+| `acc run codex "<prompt>" [--workspace <path>]` | Runs Codex through `@agentclientprotocol/codex-acp` |
+
+- **Where to open:** [Agents](/console)
+- **CLI / MCP:** `acc run`
+- **Settings:** `experimental.acp` (turn it on with `acc experimental acp on` or in Settings), `ACC_WEB_URL`, `ACC_HOME`
+- **Limits:** The main help text (`CLI_HELP`) lists only `<kiro|cursor>`, but `RUN_USAGE` and the code (`AGENT_IDS` in `packages/acp/src/registry.ts`) accept four agents: `kiro`, `cursor`, `claude`, `codex`. Any other agent reports `Unknown agent`. `--workspace` is a folder path and must be inside a git repo (an unregistered repo gets registered). When the agent asks for permission: with a TTY the command asks, `y` for once and `a` for the whole session, anything else denies; without a TTY but with the dashboard running, it prints an approval link on the dashboard; with neither, it denies. Exit codes: 0 when the run ends with `end_turn`, 1 when it stops for another reason, the agent fails to start or the turn fails, 2 when an argument is missing, `experimental.acp` is off or the session could not be prepared, 130 on Ctrl-C.
+
+## `acc experimental`
+
+Description: Turns the experimental ACP feature on or off, or shows its state (running agents through `acc run` and the Agents page). See [Agents page](./agents.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc experimental acp on` | Turns `experimental.acp` on |
+| `acc experimental acp off` | Turns it off |
+| `acc experimental acp status` | Prints `experimental.acp on` or `off` (the default when no action is given) |
+
+- **Where to open:** [Display](/settings/display)
+- **CLI / MCP:** `acc experimental acp on`, `acc experimental acp off`, `acc experimental acp status`
+- **Settings:** the `experimental.acp` key in `<ACC_HOME>/machine.yaml`; a missing file or key means off
+- **Limits:** Only the `acp` feature exists. Any other argument prints the usage and exits with code 2.
+
+## `acc db`
+
+Description: Manages the SQLite file `acc.db`. See [Data and privacy](./privacy.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc db path` | Prints the path of `acc.db` (the default when you type only `acc db`) |
+| `acc db migrate` | Runs migrations, prints `migrated <version>` |
+| `acc db backup` | Backs up the DB, prints `backup <file>` |
+| `acc db backup --with-content` | Also backs up session content (not backed up by default) |
+| `acc db reset` | Deletes the DB after asking for confirmation |
+| `acc db reset --yes` | Deletes the DB without asking |
+
+- **Where to open:** None
+- **CLI / MCP:** `acc db path`, `acc db migrate`, `acc db backup`, `acc db reset`
+- **Settings:** `ACC_HOME`
+- **Limits:** `acc db reset` exits with code 1 and prints `database kept` if you do not confirm. Any other subcommand prints `Unknown db command` and exits with code 1.
+
+## `acc rule`
+
+Description: Creates new rules and turns rules on or off globally or per workspace. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc rule new <id>` | Creates a new rule in the registry, then lints the registry |
+| `acc rule on <id> [--workspace <id>]` | Turns the rule on (globally or for one workspace) |
+| `acc rule off <id> [--workspace <id>]` | Turns the rule off |
+| `acc rule inherit <id> [--workspace <id>]` | Removes the own setting and inherits from the higher level |
+| `acc rule list [--workspace <id>]` | Lists rules and their switch state |
+
+Combined syntax: `acc rule on|off|inherit <id> [--workspace <id>]`.
+
+- **Where to open:** [Rules](/library/rules)
+- **CLI / MCP:** `acc rule new`, `acc rule on`, `acc rule off`, `acc rule inherit`, `acc rule list`; MCP has `get_rules`
+- **Settings:** switches are stored in `acc.db`; `registry/rules/`
+- **Limits:** A switch takes effect only after you run `acc sync <repo>` (the command reminds you). A wrong id prints a validation error and exits with code 1. `acc rule` with no subcommand prints the usage and exits with code 1.
+
+## `acc skill`
+
+Description: Creates new skills and turns skills on or off globally or per workspace. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc skill new <id>` | Creates a new skill, then lints the registry |
+| `acc skill on <id> [--workspace <id>]` | Turns the skill on |
+| `acc skill off <id> [--workspace <id>]` | Turns the skill off |
+| `acc skill inherit <id> [--workspace <id>]` | Inherits |
+| `acc skill list [--workspace <id>]` | Lists skills and their state |
+
+Combined syntax: `acc skill on|off|inherit <id> [--workspace <id>]`.
+
+- **Where to open:** [Skills](/library/skills)
+- **CLI / MCP:** `acc skill new`, `acc skill on`, `acc skill off`, `acc skill inherit`, `acc skill list`; MCP has `get_skill`
+- **Settings:** switches are stored in `acc.db`; `registry/skills/`
+- **Limits:** Same as `acc rule`: you need `acc sync` to apply the change.
+
+## `acc agent`
+
+Description: Creates a new agent definition in the registry. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc agent new <id>` | Creates a new agent, then lints the registry |
+
+- **Where to open:** [Agents](/library/agents)
+- **CLI / MCP:** `acc agent new`
+- **Settings:** `registry/agents/`
+- **Limits:** Only `new` exists. Any other subcommand prints `Usage: acc agent new <id>` and exits with code 1. If lint reports problems, the command prints each one and exits with code 1.
+
+## `acc target`
+
+Description: Lists, enables or disables the targets (Cursor, Kiro, Claude Code, Codex, `AGENTS.md`) that `acc sync` writes files for. See [General settings](./settings.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc target list` | Lists targets and their state (the default when you type only `acc target`) |
+| `acc target enable <id>` | Enables the target |
+| `acc target disable <id>` | Disables the target |
+
+- **Where to open:** [Settings](/settings/system)
+- **CLI / MCP:** `acc target list`, `acc target enable`, `acc target disable`
+- **Settings:** `acc.config.yaml`
+- **Limits:** Any other subcommand prints `Usage: acc target list|enable <id>|disable <id>` and exits with code 1.
+
+## `acc speckit`
+
+Description: Shows and installs Spec Kit for a repo. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc speckit status [repo]` | Spec Kit state in the registry and in the repo (default: the current folder) |
+| `acc speckit status --all` | Adds the state of every workspace |
+| `acc speckit install [repo]` | Installs Spec Kit for the repo |
+
+- **Where to open:** [Spec Kit](/library/speckit/preset)
+- **CLI / MCP:** `acc speckit status`, `acc speckit install`
+- **Settings:** the `speckit` tool in `registry/tools/`; off by default
+- **Limits:** Spec Kit needs `uv`, which you install yourself. Any other subcommand prints `Usage: acc speckit status [repo] [--all] | install [repo]` and exits with code 1.
+
+## `acc rules`
+
+Description: Scans a repo to create repo-specific rules. Repo-specific rules live in `<ACC_HOME>/project/<workspace-id>/`. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc rules scan <workspace>` | Scans the repo, prints the facts |
+| `acc rules scan <workspace> --json` | Prints the facts as JSON |
+| `acc rules brief <workspace>` | Prints the JSON brief, same as the MCP tool `generate_repo_rules` |
+| `acc rules migrate` | Copies the old `registry/project/` to `<ACC_HOME>/project/`, without overwriting existing files |
+
+- **Where to open:** [Workspaces](/workspaces)
+- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`; MCP has `generate_repo_rules`
+- **Settings:** `ACC_HOME`
+- **Limits:** `scan` and `brief` need a workspace id. If it is missing, the command prints `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate` and exits with code 1. `migrate` keeps the source.
+
+## `acc hooks`
+
+Description: Installs, removes and shows the status of the hooks that record agent sessions. See [Sessions](./sessions.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc hooks install [ws...]` | Installs hooks for the named workspaces (default: the current workspace) |
+| `acc hooks install --all` | Installs for every workspace |
+| `acc hooks install --target <t>` | Chooses the target: `cursor`, `kiro`, `claude-code`, `codex` (default: `cursor` and `kiro`) |
+| `acc hooks install --scope workspace\|user` | Installs in the repo or in the home folder |
+| `acc hooks install --kiro-agent <name>` | Sets the Kiro CLI agent name to attach the hook to |
+| `acc hooks install --dry-run` | Prints the plan, writes nothing |
+| `acc hooks uninstall [ws...\|--all] [--target <t>]` | Removes hooks |
+| `acc hooks status [--json]` | Hook state of each workspace |
+| `acc hooks probe on` | Turns on a 24-hour probe: hooks also record the key names of each payload (not the values) |
+| `acc hooks probe off` | Turns off the probe and prints the key names collected |
+
+- **Where to open:** [Hooks](/library/hooks)
+- **CLI / MCP:** `acc hooks install`, `acc hooks uninstall`, `acc hooks status`, `acc hooks probe`
+- **Settings:** `--target`, `--scope`, `--kiro-agent`; `acc hooks probe` with no argument prints the state
+- **Limits:** `--scope` accepts only `workspace` or `user`. `--kiro-agent` must be lowercase and must not start with `kirocrew-`. An unknown target reports an error. After you upgrade the package, run `acc hooks install` again. With no subcommand the default is `status`; a wrong subcommand prints `Usage: acc hooks install|uninstall|status|probe` and exits with code 1.
+
+## `acc hook`
+
+Description: The internal entry point of hooks. Agents call this command (through a shim) when an event happens; you only run it by hand to try a payload. See [Sessions](./sessions.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc hook <target> <native>` | Reads the payload from stdin, records the event, then prints the hook response for the agent |
+
+- **Where to open:** None
+- **CLI / MCP:** `acc hook <target> <native>`
+- **Settings:** `acc hooks install` creates the hooks that call this command
+- **Limits:** Never breaks the calling process (it sets no error exit code). It is not a command for everyday use.
+
+## `acc sessions`
+
+Description: Views, imports and cleans up agent sessions. See [Sessions](./sessions.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc sessions` | Lists sessions |
+| `acc sessions --ws <id>` | Filters by workspace |
+| `acc sessions --target <t>` | Filters by target |
+| `acc sessions --since <range>` | Filters by time: `7d`, `12h`, `2w`, `30m` or an ISO date |
+| `acc sessions --status <s>` | Filters by status |
+| `acc sessions --no-rules` | Only sessions that never called ACC rules |
+| `acc sessions --locked` | Only sessions with locked files |
+| `acc sessions --limit <n>` | Limits the number of rows |
+| `acc sessions --json` | Outputs JSON |
+| `acc sessions show <id> [--json]` | Details of one session, including MCP calls |
+| `acc sessions ingest` | Loads the spooled hook data into the DB, prints the result |
+| `acc sessions prune` | Cleans up old sessions according to the retention policy |
+| `acc sessions prune --all --yes` | Deletes every session, event, MCP call and stored content |
+| `acc sessions import` | Imports the chat history that the agents keep for themselves |
+
+Flags of `acc sessions import`:
+
+| Syntax | What it does |
+| --- | --- |
+| `acc sessions import --from cursor\|cursor-cli\|kiro\|kiro-ide\|all` | Chooses the source |
+| `acc sessions import --since <date\|30d>` | Imports only from this point on |
+| `acc sessions import --dry-run` | Only reports, writes nothing |
+| `acc sessions import --json` | Outputs JSON |
+| `acc sessions import --extract` | After importing, extracts memory from the sessions |
+| `acc sessions import --extract --no-llm` | Extracts memory without using an LLM |
+| `acc sessions import --extract --llm-cap kiro=10,cursor=5` | Caps the number of LLM calls per tool |
+
+- **Where to open:** [Sessions](/sessions)
+- **CLI / MCP:** `acc sessions`, `acc sessions show`, `acc sessions ingest`, `acc sessions prune`, `acc sessions import`
+- **Settings:** `acc content on|off` decides whether content is stored; see `acc content`
+- **Limits:** `acc sessions prune --all` requires `--yes`, otherwise it prints a warning and exits with code 1. `import` only reads the agents' data (SQLite files are copied first), a second import adds nothing, and imported sessions are marked `imported`. An unrecognized source reports an error with `IMPORT_USAGE` and exits with code 1. A malformed `--since` reports an error.
+
+## `acc workflow`
+
+Description: Shows which step of the workflow each workspace is at (Spec Kit and related artifacts). See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc workflow status [workspace]` | Workflow status table (the default when you type only `acc workflow`) |
+| `acc workflow status [workspace] --json` | Outputs JSON |
+
+- **Where to open:** [Workspaces](/workspaces)
+- **CLI / MCP:** `acc workflow status`; MCP has `get_workflow`
+- **Settings:** None
+- **Limits:** A subcommand other than `status` reports the error `Usage: acc workflow status [workspace] [--json]`.
+
+## `acc handoff`
+
+Description: Views and manages handoffs, the notes passed between sessions and tools. See [Handoff](./handoff.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc handoff show` | Prints the handoff of the current branch (the default when you type only `acc handoff`) |
+| `acc handoff copy` | Copies the resume prompt to the clipboard |
+| `acc handoff list` | Lists handoffs (add `--json` for JSON output) |
+| `acc handoff write [--summarize [--tool kiro\|cursor]]` | Recomputes the handoff of this thread; `--summarize` asks an LLM to write the narrative part |
+| `acc handoff summarizer kiro\|cursor\|off\|inherit [--workspace <id> \| --all]` | Chooses the tool for `--summarize` (default: kiro) |
+| `acc handoff clear` | Deletes the handoff of the workspace (or of `--branch`) |
+| `acc handoff status` | Handoff and inject switches of each workspace, agent ingest state |
+| `acc handoff tick` | Periodic entry point: loads hook data, then re-evaluates every thread |
+| `acc handoff on [--workspace <id> \| --all]` | Turns handoff on |
+| `acc handoff off [--workspace <id> \| --all]` | Turns handoff off (saved handoffs are deleted) |
+| `acc handoff inject on [--workspace <id> \| --all]` | Turns on loading the handoff at the start of a session |
+| `acc handoff inject off [--workspace <id> \| --all]` | Turns the loading off |
+| `acc handoff agent on` | Installs the ingest LaunchAgent (macOS) |
+| `acc handoff agent off` | Removes the LaunchAgent |
+| `acc handoff agent status` | Shows the LaunchAgent state (also the default of `acc handoff agent`) |
+
+Shared flags: `--workspace <id>`, `--branch <name>`.
+
+- **Where to open:** the repo page in [Workspaces](/workspaces)
+- **CLI / MCP:** `acc handoff show`, `acc handoff copy`, `acc handoff list`, `acc handoff write`, `acc handoff summarizer`, `acc handoff clear`, `acc handoff status`, `acc handoff tick`, `acc handoff on`, `acc handoff off`, `acc handoff inject`, `acc handoff agent`; MCP has `resume_context` and `save_handoff`
+- **Settings:** `defaults.inject` in `acc.config.yaml` (default `off`); a per-workspace switch wins over the default
+- **Limits:** `on`, `off` and `inject` also accept the value `inherit` in the code. The LaunchAgent exists only on macOS; elsewhere the command reports it is not supported. A wrong command prints `HANDOFF_USAGE` and exits with code 1; other errors print a message to stderr and exit with code 1.
+
+## `acc memory`
+
+Description: Manages per-repo or global memory, stored in `acc.db`. See [Memory](./memory.md). `acc memory help` prints the full usage.
+
+View and search:
+
+| Syntax | What it does |
+| --- | --- |
+| `acc memory list [--repo <id>] [--scope global\|repo] [--type t] [--status s\|all] [--pinned] [--limit n] [--json]` | Lists memories |
+| `acc memory search <query> [--repo <id>] [--all] [--type t] [--limit n] [--include-pending] [--json]` | Searches by words and by meaning; by default only confirmed memories |
+| `acc memory show <id> [--json]` | Details of one memory |
+| `acc memory versions <id>` | Version history |
+| `acc memory status` | Counts by status and the switches of each repo |
+| `acc memory doctor [--json]` | Numbers, queue, LLM calls today, latest run |
+
+Create and edit:
+
+| Syntax | What it does |
+| --- | --- |
+| `acc memory add "<text>" [--type decision\|fix\|convention\|lesson\|fact] [--scope global\|repo] [--repo <id>] [--pending]` | Adds a memory |
+| `acc memory edit <id> [--text "<text>"] [--type t] [--scope s] [--repo <id>]` | Edits a memory |
+| `acc memory approve <id>` | Confirms |
+| `acc memory reject <id>` | Rejects |
+| `acc memory archive <id>` | Archives |
+| `acc memory restore <id>` | Restores |
+| `acc memory forget <id>` | Forgets, kept for 30 days; add `--now` to delete for good |
+| `acc memory pin <id>` | Pins |
+| `acc memory unpin <id>` | Unpins |
+| `acc memory merge <keep-id> <fold-id> [--text "<text>"]` | Merges two memories |
+| `acc memory restore-version <id> <version>` | Goes back to the text of a version |
+| `acc memory purge` | Permanently deletes memory data |
+| `acc memory sources backfill [--dry-run]` | Assigns sessions to the sources of memories saved by agents, matching them with the `memory_save` calls that wrote them |
+
+Import and export:
+
+| Syntax | What it does |
+| --- | --- |
+| `acc memory import <file> [--format markdown\|acc-json\|agentmemory] [--scope s] [--type t] [--repo <id>] [--yes]` | Imports from a file; preview only until you add `--yes` |
+| `acc memory import --from-repo [<id>] [--yes]` | Imports from the repo's `AGENTS.md`, rules and steering |
+| `acc memory export [--repo <id>] [--format json\|md] [--all] [--output <file>]` | Exports to stdout or a file |
+
+Switches and loading into sessions:
+
+| Syntax | What it does |
+| --- | --- |
+| `acc memory on [--repo <id> \| --all]` | Turns memory on |
+| `acc memory off [--repo <id> \| --all]` | Turns memory off |
+| `acc memory inject on [--repo <id> \| --all]` | Turns on loading memory at the start of a session |
+| `acc memory inject off [--repo <id> \| --all]` | Turns the loading off |
+| `acc memory inject show [--repo <id> \| --all] [--branch <name>]` | Shows the block that will be printed at session start, with its size |
+| `acc memory confirmed-only on\|off [--repo <id> \| --all]` | Uses only confirmed memories (on by default) |
+| `acc memory llm kiro\|cursor\|off [--repo <id> \| --all]` | Chooses the LLM tool for the repo (the value `auto` is also valid) |
+| `acc memory profile show [--repo <id>]` | Shows the repo profile |
+| `acc memory profile set "<text>" [--repo <id>]` | Sets the repo profile |
+| `acc memory profile clear [--repo <id>]` | Clears the repo profile |
+
+Extract, review and clean up:
+
+| Syntax | What it does |
+| --- | --- |
+| `acc memory extract [--session <id>] [--no-llm] [--llm-cap kiro=n,cursor=n]` | Extracts memories from the sessions that are due |
+| `acc memory extract --backfill [--days 30] [--no-llm] [--llm-cap cursor=5]` | Extracts from the sessions of recent days, newest first |
+| `acc memory runs [--limit n] [--json]` | Log of extraction runs |
+| `acc memory maintain` | Fades, marks stale, cleans up |
+| `acc memory review [--repo <id>] [--dry-run] [--again] [--tool kiro\|cursor] [--json]` | An LLM labels pending memories (keep, merge, rewrite, drop); it does not change the status |
+| `acc memory review --auto` | One automatic pass now (only repos with auto-review on) |
+| `acc memory review apply <id>` | Applies the rewrite or merge that the LLM proposed |
+| `acc memory auto-review off\|tag\|apply\|inherit [--repo <id> \| --all] [--limit n]` | Background review; `tag` only labels, `apply` also approves, archives, rewrites and merges on its own |
+| `acc memory pairs prune [--kind review\|replace\|contradiction] [--dry-run]` | Closes open pairs in which one memory is no longer alive |
+| `acc memory sources backfill [--dry-run]` | Assigns sessions to the sources of memories saved by agents, matching them with the `memory_save` calls that wrote them |
+| `acc memory embed [--limit n]` | Computes vectors for hybrid search |
+| `acc memory vectors on\|off\|status` | Turns vectors on or off, or shows their state (the model downloads on the first run) |
+
+Graph, proposals and unassigned memory:
+
+| Syntax | What it does |
+| --- | --- |
+| `acc memory graph scan [--repo <id>]` | Scans the memory graph |
+| `acc memory graph show [--repo <id>]` | Shows the graph |
+| `acc memory promote [--repo <id>]` | Suggests memories that appear in 3 or more sessions and could become a rule or a skill |
+| `acc memory promote <id> --rule\|--skill [--id <draft-id>]` | Writes a disabled draft into `registry/` and links it to the memory |
+| `acc memory promote <id> --dismiss` | Stops suggesting it |
+| `acc memory unassigned [--json]` | Folders of imported sessions that belong to no registered repo |
+| `acc memory unassigned register <folder>` | Registers that repo and assigns the sessions to it |
+
+Combined forms in the help: `acc memory approve|reject|archive|restore|forget <id>`, `acc memory pin|unpin <id>`, `acc memory on|off`.
+
+- **Where to open:** [Memory](/memory)
+- **CLI / MCP:** every command in the tables above; MCP has `memory_search`, `memory_save`, `memory_forget`
+- **Settings:** per-repo switches (`acc memory on`, `acc memory inject on`, `acc memory confirmed-only`, `acc memory llm`, `acc memory auto-review`); `defaults.inject` in `acc.config.yaml`. The block loaded into a session is limited to 4096 bytes (`INJECT_BYTES`).
+- **Limits:** `acc memory import` writes nothing until you pass `--yes`. A command with missing arguments prints `MEMORY_USAGE` and exits with code 1. The `--format` of `export` accepts only `json`, `md` or `markdown`. `acc memory review` runs through an agent CLI you already have (Kiro or Cursor).
+
+## `acc telemetry`
+
+Description: Turns local hook telemetry on or off. See [Data and privacy](./privacy.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc telemetry on` | Turns it on |
+| `acc telemetry off` | Turns it off |
+| `acc telemetry` | Prints `telemetry on` or `telemetry off` |
+
+- **Where to open:** [Privacy](/settings/privacy)
+- **CLI / MCP:** `acc telemetry on`, `acc telemetry off`
+- **Settings:** The telemetry config written by `acc telemetry`
+- **Limits:** Any value other than `on` and `off` only prints the current state.
+
+## `acc content`
+
+Description: The per-workspace switch for storing chat content (prompts, replies, tool output, diffs). The content stays on your machine. See [Data and privacy](./privacy.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc content on [--workspace <id>]` | Turns content storage on |
+| `acc content off [--workspace <id>]` | Turns it off: only metadata is stored from now on |
+| `acc content status [--json]` | State of each workspace (the default when you type only `acc content`) |
+| `acc content purge [--workspace <id>] [--before <date>] --yes` | Deletes stored content, keeps metadata |
+
+- **Where to open:** [Privacy](/settings/privacy)
+- **CLI / MCP:** `acc content on`, `acc content off`, `acc content status`, `acc content purge`
+- **Settings:** per-workspace switch
+- **Limits:** `on` and `off` need `--workspace <id>` or a workspace that can be recognized from the current folder, otherwise they report `Pass --workspace <id>`. `purge` without `--yes` only prints a warning and exits with code 1. Chats run through ACC itself (`acc run`, the Agents page) are always stored, even when the switch is off.
+
+## `acc release`
+
+Description: Bumps the rules version (`rules@x.y.z`) and adds a tag. For registry maintainers. See [Install](./install.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc release patch` | Bumps the patch version |
+| `acc release minor` | Bumps the minor version |
+| `acc release major` | Bumps the major version |
+
+- **Where to open:** None
+- **CLI / MCP:** `acc release patch`, `acc release minor`, `acc release major`
+- **Settings:** None
+- **Limits:** Refuses to run on a registry inside an installed package. A value other than `patch`, `minor`, `major` prints `Usage: acc release patch|minor|major` and exits with code 1. This command differs from `pnpm release:package`, which only bumps the package version.
+
+## Exit codes and output conventions
+
+Description: How commands report results to scripts. Shared by every command group above.
+
+- **Where to open:** None
+- **CLI / MCP:** `--json`, `--yes`, `--dry-run`, `--quiet`
+- **Settings:** These flags have no environment variables of their own
+- **Limits:** See the sections below.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success. `acc doctor` always returns 0 |
+| 1 | Unknown command, missing or wrong arguments, lint errors, the user did not confirm (`acc db reset`, `acc content purge`, `acc sessions prune --all`), errors from `acc memory`, `acc handoff`, `acc archify` |
+| 2 | Only for `acc run` and `acc experimental`: a missing argument, `experimental.acp` is off, or the session could not be prepared |
+| 130 | `acc run` interrupted with Ctrl-C |
+
+### Shared flags
+
+| Flag | Meaning | Applies to |
+| --- | --- | --- |
+| `--json` | Outputs JSON instead of text | `acc sessions`, `acc sessions show`, `acc sessions import`, `acc hooks status`, `acc content status`, `acc rules scan`, `acc workflow status`, `acc handoff list`, many `acc memory` commands |
+| `--yes` | Confirms a destructive action without asking | `acc workspace delete`, `acc tools disable`, `acc db reset`, `acc sessions prune --all`, `acc content purge`, `acc memory import` |
+| `--dry-run` | Only prints the result, writes nothing | `acc sync`, `acc sync --user`, `acc init`, `acc hooks install`, `acc sessions import`, `acc memory review`, `acc memory pairs prune` |
+| `--quiet` | Prints nothing | `acc sync` (errors are also swallowed), `acc sync --user` |
+
+Error and usage messages go to stderr; results go to stdout.

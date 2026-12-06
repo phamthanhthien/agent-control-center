@@ -13,5 +13,9 @@ export const DOCS_DICT = {
   },
   prev: { en: 'Previous', vi: 'Trang trước' },
   next: { en: 'Next', vi: 'Trang sau' },
+  not_translated: {
+    en: 'This page is not translated yet. Showing the Vietnamese version.',
+    vi: 'Trang này chưa có bản dịch. Đang hiện bản tiếng Việt.',
+  },
   copy: { en: 'Copy', vi: 'Sao chép' },
 } as const;

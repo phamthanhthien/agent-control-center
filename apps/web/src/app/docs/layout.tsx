@@ -1,13 +1,27 @@
 import { Suspense } from 'react';
+import { connection } from 'next/server';
 import { Subnav } from '@/components/layout/subnav';
 import { SubnavLoader } from '@/components/layout/subnav-loader';
 import { readDocPages } from '@/features/docs/server/docs';
 import { docsNav } from '@/features/docs/server/nav';
+import { readLocale } from '@/lib/server/locale';
 
 const CONTENT = 'min-w-0 flex-1 px-9 py-6';
 
+/** The sub-navigation in the language of the dashboard, which the server only knows from the request's cookie. */
+async function DocsSubnav({ children }: { children: React.ReactNode }) {
+  await connection();
+  const { groups, counts } = docsNav(readDocPages(await readLocale()));
+  return (
+    <SubnavLoader title="nav_docs" base="/docs" groups={groups} counts={counts} contentClassName={CONTENT}>
+      {children}
+    </SubnavLoader>
+  );
+}
+
 export default function DocsLayout({ children }: { children: React.ReactNode }) {
-  const { groups, counts } = docsNav(readDocPages());
+  // Until the cookie is read the English list is shown (English is the default language).
+  const { groups, counts } = docsNav(readDocPages('en'));
   return (
     <Suspense
       fallback={
@@ -16,9 +30,7 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
         </Subnav>
       }
     >
-      <SubnavLoader title="nav_docs" base="/docs" groups={groups} counts={counts} contentClassName={CONTENT}>
-        {children}
-      </SubnavLoader>
+      <DocsSubnav>{children}</DocsSubnav>
     </Suspense>
   );
 }

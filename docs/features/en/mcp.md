@@ -1,0 +1,310 @@
+---
+title: MCP
+order: 12
+summary: Reference for the ACC MCP server (acc mcp serve): each tool, resource, prompt, the gateway, how a repo is chosen, the mcp_calls log and how the entry is written for each agent.
+---
+
+# MCP
+
+ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 18 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
+
+## `get_rules`
+
+Description: returns the rules that apply to a file. `always` rules come without a body (it is already in the repo files). Result: `{ rulesVersion, rules: [{ id, title, activation, project?, body? }] }`. `project` is the workspace id of a repo-specific rule. `body` is present only when `path` is passed and the rule is not `always`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `path` | string, optional | Path of the file about to be touched. `glob` rules match by `globs`, `always` and `auto` rules always match, `manual` rules never match. Without `path`, every rule except `manual` is returned, without a body. |
+| `tags` | string[], optional | Keep rules that share at least one tag. |
+| `target` | string, optional | Only rules that apply to this adapter (`targets.include/exclude`). |
+
+- **Where to open:** None. The `acc-bootstrap` rule tells the agent to call this tool before planning or editing code. The call count shows on the rule detail page and in [Health](/settings/health).
+- **CLI / MCP:** MCP `get_rules`, resource `acc://rules/<id>`. Closest CLI: `acc rule list`.
+- **Settings:** the rule switch (`acc rule on|off|inherit`) decides which rules appear. `defaults.contentMode` (`files`, `hybrid`, `mcp-only`) decides which rules live in files and which are only fetched through MCP.
+- **Limits:** rule bodies are cut at 800 characters with `…` added. Only rules enabled for the session's repo are returned.
+
+## `get_skill`
+
+Description: returns one skill by id, with the full body. Result: `{ rulesVersion, name, description, body, speckit? }`, or `{ rulesVersion, error: "unknown skill <id>" }`. `speckit` (`source`, `version`, `sourcePath`) is present when the skill was installed in the repo by Spec Kit.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | Skill name (`name`). |
+
+- **Where to open:** None. The call count shows on the skill detail page, in the MCP usage section ([Skills](/library/skills)).
+- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<name>`. CLI: `acc skill list`.
+- **Settings:** the skill switch (`acc skill on|off|inherit`).
+- **Limits:** Spec Kit skills are read from the repo files at call time, so a Spec Kit upgrade takes effect at once, with no restart. If the source file is missing, `body` is `Source file <path> is missing. Run acc sync.`
+
+## `search`
+
+Description: searches the registry's rules, skills and prompts with the FTS index. Result: `{ hits: [{ id, kind, title }] }`, at most 20 rows. On every call ACC rebuilds the index in `acc.db` from the content enabled for the repo.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, required | Keywords. Only words made of `a-z` and `0-9` are used, each matched by prefix. If no word is left, `hits` is empty. |
+| `kind` | string, optional | `rule`, `skill` or `prompt`. |
+
+- **Where to open:** None. The UI has its own search box at [Search](/search).
+- **CLI / MCP:** MCP `search`.
+- **Settings:** none.
+- **Limits:** keywords with accents or characters outside `a-z0-9` are dropped. Results hold only the id, kind and title. To read the content, call `get_skill`, `get_prompt` or a resource.
+
+## `list_prompts`
+
+Description: lists the enabled prompts and skills. Result: `{ prompts: [{ id, title, description, source? }] }`. `source` has the form `speckit:<source>` for Spec Kit skills. No parameters.
+
+- **Where to open:** None. See [Library › Prompts](/library/prompts).
+- **CLI / MCP:** MCP `list_prompts`, and an MCP prompt with the same id.
+- **Settings:** the skill switch. Prompts have no switch.
+- **Limits:** the list mixes prompts (`registry/prompts/`) and skills, and a skill's `title` is the skill name.
+
+## `get_prompt`
+
+Description: returns the body of one prompt or skill. Result: `{ id, title, body }` or `{ error: "unknown prompt <id>" }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | Prompt id, or skill name. |
+
+- **Where to open:** None. The [Library › Prompts](/library/prompts) page shows the command name for each agent. Codex has no MCP prompts, so it uses this tool.
+- **CLI / MCP:** MCP `get_prompt`.
+- **Settings:** none.
+- **Limits:** prompts are searched first, so on an id clash the prompt wins. `{{name}}` placeholders in the body are returned as written, ACC does not substitute values.
+
+## `sync_status`
+
+Description: the files ACC manages and the number of drifted files for every synced workspace on this machine. Result: `{ rulesVersion, workspaces: [{ id, managed, drift }] }`. No parameters.
+
+- **Where to open:** None. The same data shows in [Workspaces](/workspaces).
+- **CLI / MCP:** MCP `sync_status`. CLI: `acc status [repo]`, `acc restore [repo]`.
+- **Settings:** none.
+- **Limits:** lists every workspace in `acc.db`, not only the session's repo. Without `acc.db`, `workspaces` is empty. `tracked-skipped` files do not count as drift. When ACC is off for the repo, the result is `{ workspaces: [] }`.
+
+## `get_workflow`
+
+Description: the common working steps and skills. Result: `{ steps: ["plan", "implement", "review", "finalize"], skills: [{ id, description }] }`. No parameters.
+
+- **Where to open:** None.
+- **CLI / MCP:** MCP `get_workflow`.
+- **Settings:** none.
+- **Limits:** the step list is fixed in code. `skills` comes from the whole registry and is not filtered by the repo's switches. This is not the Spec Kit flow of a spec, see `workflow_status` and [Spec Kit](./speckit.md).
+
+## `workflow_status`
+
+Description: the Spec Kit stage of each feature in the repo, and the feature the git branch points to. Result: `{ workspace, branch, current, features: [{ featureId, name, stage, tasksDone, tasksTotal, updatedAt }] }`. No parameters.
+
+- **Where to open:** None. The same data shows in the Spec Kit tab of a [Workspace](/workspaces).
+- **CLI / MCP:** MCP `workflow_status`, CLI `acc workflow status [workspace] [--json]`.
+- **Settings:** none.
+- **Limits:** `current` is the feature whose `featureId` equals the part after the last `/` of the branch name, otherwise `null`. It reads only the `specs/` folder. When ACC is off for the repo, the result is `workspace: null, branch: null, current: null, features: []`. The `git` command has a 2 second timeout.
+
+## `resume_context`
+
+Description: the handoff for the repo and current git branch, called at the start of a new session. Result when found: `{ found: true, summary, workspace, branch, status, updatedAt, handoff, since, resumePrompt }` plus `profile` (the project profile) and `memories` (at most 8, each with `id`, `type`, `text`, `status`, `repo?`, `source`, and `unconfirmed: true` with `label: "chưa xác nhận"` when nobody has confirmed it). `since` describes what happened since the agent last wrote the handoff: at most 20 edited files, at most 10 failed commands, the number of turns. When not found: `{ found: false, reason }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `branch` | string, optional | Branch to read, default the current branch. |
+| `spec` | string, optional | Split the handoff by spec. |
+
+- **Where to open:** None. The handoff shows on the session and workspace pages, see [Handoff](./handoff.md).
+- **CLI / MCP:** MCP `resume_context`. CLI: `acc handoff show|copy|list|write|clear|status`.
+- **Settings:** `acc handoff on|off [--workspace <id> | --all]`. Memory for a repo on or off: `acc memory on|off`.
+- **Limits:** `reason` can be: ACC is off for the repo, no git repo, no `acc.db` yet (run `acc init`), folder not registered, branch cannot be guessed (pass `branch`), handoff is off, or no handoff for the branch yet. Before reading, the tool also loads the hook events still in the spool. Memories are written to the recall log with the `resume_context` path. When memory is off for the repo, there is no `profile` and no `memories`.
+
+## `save_handoff`
+
+Description: saves a handoff for the next session (which can be another account or tool). Call it when the work is done or when the user says "bàn giao" or "handoff". Result: `{ saved: true, workspace, branch, updatedAt }` or `{ saved: false, reason }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `goal` | string, optional | The goal. |
+| `done` | string, optional | What was done. |
+| `decisions` | string, optional | Decisions. |
+| `next` | string, optional | The next step. |
+| `notes` | string, optional | Extra notes. |
+
+- **Where to open:** None. See the result in [Handoff](./handoff.md).
+- **CLI / MCP:** MCP `save_handoff`. CLI: `acc handoff write`.
+- **Settings:** `acc handoff on|off`.
+- **Limits:** each field has sensitive data masked, is trimmed and is capped at 2000 characters, and empty fields are dropped. A field present in the call overwrites that field and the other fields stay as they were. The calling tool is taken from the client name (`kiro`, `cursor`, `claude-code`, `codex`). With no git repo, no `acc.db`, or handoff turned off, the result is `saved: false`.
+
+## `memory_search`
+
+Description: searches long-term memory (decisions, fixes, conventions, lessons from sessions in every tool). Call it on an error, before an architecture decision, or when working in unfamiliar code. Result: `{ memories: [{ id, type, scope, repo?, text, status, confidence, unconfirmed?, label?, pinned?, score, seenIn, source, sources }] }`. `sources` has at most 3 entries `{ method, tool?, at }`. When unavailable: `{ memories: [], reason }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, required | What to search for. If empty, it returns `reason: Pass a query.` |
+| `repo` | string, optional | Workspace id, default the session's repo. |
+| `type` | `decision`, `fix`, `convention`, `lesson`, `fact` | Filter by type. |
+| `limit` | integer | Default 5, clamped to the range 1 to 20. |
+| `includePending` | boolean | Include unconfirmed memories (label `chưa xác nhận`). |
+
+- **Where to open:** None. Memory shows in [Memory](/memory).
+- **CLI / MCP:** MCP `memory_search`. CLI: `acc memory search`.
+- **Settings:** each repo can turn memory off and choose to return confirmed memories only (`confirmed_only`). See `acc memory help`.
+- **Limits:** by default only confirmed memories are returned. Search combines BM25 and vectors when the model is on disk and the vectors are built, otherwise BM25 only. When memory is off for the repo, `reason: Memory is off for this repo.` Every result is written to the recall log with the `mcp-search` path.
+
+## `memory_save`
+
+Description: saves one self-contained sentence to long-term memory when a decision is made or a hard bug has just been fixed. Result: `{ saved: true, id, action, type, scope, status, conflict?, note? }` or `{ saved: false, reason }`. The memory is stored with status `active` and source `agent`. A sentence that duplicates an existing memory is merged into it (`action`).
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `text` | string, required | One sentence, at most 300 characters, no secrets. |
+| `type` | `decision`, `fix`, `convention`, `lesson`, `fact` | Default `fact`. |
+| `scope` | `repo` or `global` | Default `repo` when there is a repo, otherwise `global`. |
+| `entities` | string[] | At most 10 entries are kept. |
+
+- **Where to open:** None. View and review in [Memory](/memory).
+- **CLI / MCP:** MCP `memory_save`. CLI: `acc memory add`.
+- **Settings:** when memory is off for the repo, nothing is saved.
+- **Limits:** empty text or text longer than 300 characters is rejected with a reason. If it contradicts an active memory, the result has `conflict: true` and the memory waits for a person to confirm. `scope: repo` without a repo becomes `global`. The tool remembers the ids of the memories saved on this connection so that `memory_forget` knows them.
+
+## `memory_forget`
+
+Description: forgets a memory. A memory saved by this same connection is forgotten at once. Any other memory (including the `[mem:<id>]` lines printed at session start or the `memory_search` results) is only flagged for a person to review. Result: `{ forgotten: true, id }`, or `{ forgotten: false, proposed: true, id, reason }`, or `{ forgotten: false, reason }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | Full id or the first 12 characters, the `mem:` prefix is accepted. |
+
+- **Where to open:** None. The delete proposal shows in [Memory](/memory) for the reviewer.
+- **CLI / MCP:** MCP `memory_forget`. CLI: `acc memory forget`.
+- **Settings:** none.
+- **Limits:** without an id, `reason: Pass the memory id.`, and when not found `No memory <id>.` Forgetting is a soft delete, and the record is purged after 30 days. The list of "memories saved by this connection" is lost when the server stops.
+
+## `find_repo`
+
+Description: lists the repos registered in ACC and where each repo keeps its CodeGraph index. The tool returns only the repo catalog, not functions or symbols. To find a function, call a CodeGraph tool with the `projectPath` taken from here. Result: `{ repos: [{ id, path, disabled, codegraph: { status, indexPath, projectPath } }] }`, sorted by `id`. `status` is `present`, `missing` or `repo-missing`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, optional | Filter by repo id, case-insensitive, partial match. |
+
+- **Where to open:** None. The repo list is in [Workspaces](/workspaces).
+- **CLI / MCP:** MCP `find_repo`.
+- **Settings:** the CodeGraph tool is enabled for the workspace ([Library › Tools](/library/tools)).
+- **Limits:** it only checks that files exist and does not open CodeGraph. It looks for the index at `.codegraph/codegraph.db` first, then `.acc/codegraph/codegraph.db`. It returns every workspace, not limited to the session's repo. Without `acc.db`, `repos` is empty.
+
+## `generate_repo_rules`
+
+Description: a document bundle for an agent to draft repo-specific rules for one workspace: scanned facts, the constitution title, existing repo rules, a rule template and writing guidance. The agent writes the rules to `<ACC_HOME>/project/<workspace>/*.md` (default `~/.acc/project/<workspace>/`). The result is the brief, or `{ error }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `workspace` | string, required | Workspace id. |
+
+- **Where to open:** None. Repo-specific rules show in [Library › Rules](/library/rules), in the Repo rules group.
+- **CLI / MCP:** MCP `generate_repo_rules` and an MCP prompt with the same name. CLI: `acc rules scan <workspace> [--json]`, `acc rules brief <workspace>`.
+- **Settings:** `ACC_HOME` changes the `project/` folder.
+- **Limits:** error `unknown workspace <id>` when the id is not in `workspaces` of `acc.config.yaml`. Error `has not been synced on this machine` when the repo has not been `acc sync`ed or the folder is gone. `acc rules brief` does not check the `workspaces` list of `acc.config.yaml` and uses the workspace stored in `acc.db`. The tool writes no files, the agent does the writing.
+
+## `acc_search_tool`
+
+Description: finds tools in the large MCP servers that ACC serves for this repo (for example Figma). The keywords are matched against the server name, tool name and description, and then you call the tool you found with `acc_call_tool`. Result: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, required | All words (`a-z`, `0-9`, `_`) must appear. If empty, it lists everything. |
+
+- **Where to open:** None. The gateway switch is in [Library › Tools](/library/tools).
+- **CLI / MCP:** MCP `acc_search_tool`.
+- **Settings:** the tool has `mcp.gateway: true` in `registry/tools/<id>.yaml` and is enabled for the workspace.
+- **Limits:** at most 20 results. Each search starts every server, asks for its tool list, then closes it, with a 60 second timeout per server. A failing server is listed in `errors` and does not break the whole result. Without a workspace, the gateway is empty.
+
+## `acc_call_tool`
+
+Description: calls a tool of a gateway server found with `acc_search_tool`. Result: `{ server, tool, isError, content }`. Connection or call error: `{ server, tool, error }`. Server missing or disabled: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `server` | string, required | Tool id (for example `figma`). |
+| `tool` | string, required | Tool name on that server. |
+| `args` | object, optional | Arguments of the tool. |
+
+- **Where to open:** None.
+- **CLI / MCP:** MCP `acc_call_tool`.
+- **Settings:** same as `acc_search_tool`.
+- **Limits:** 60 second timeout per call. The gateway is not a way around the switches: a server not enabled for the workspace is refused. ACC stores no tokens. For the Figma server (HTTP), sign in through the agent when it asks.
+
+## `get_constitution`
+
+Description: the Spec Kit constitution template. Result: `{ path: "registry/speckit/preset/constitution-template.md", body }` or `{ error: "constitution template is missing" }`. No parameters.
+
+- **Where to open:** None. See the constitution status of each repo in [Library › Preset](/library/speckit/preset).
+- **CLI / MCP:** MCP `get_constitution`, resource `acc://constitution`.
+- **Settings:** none.
+- **Limits:** returns ACC's template, not the constitution installed in the repo (`.specify/memory/constitution.md`).
+
+## Resources
+
+Description: ACC publishes content as `text/markdown` resources: `acc://rules/<id>` (content `# <title>` followed by the rule body), `acc://skills/<name>` and `acc://constitution`. The resource list is taken once when the server starts.
+
+- **Where to open:** None. In Cursor, open Settings › MCP and enable **agent-control-center** to see the tools and resources.
+- **CLI / MCP:** MCP `resources/list`, `resources/read`.
+- **Settings:** `--workspace <id>` decides the list.
+- **Limits:** with `--workspace`, it lists the enabled rules and skills of that workspace. Without it, it lists only content not tied to a repo (rules that are not repo-specific, ACC skills). Reading a resource applies the switches at that moment. Reading a missing id returns `unknown rule <id>` or `unknown skill <id>`.
+
+## Prompts
+
+Description: ACC publishes MCP prompts: `generate_repo_rules` (parameter `workspace`, the content is the JSON of the brief) and every prompt or skill in the registry is a prompt with the same id, and its content is the JSON `{ id, title, body }`. This is where agents with slash commands (Cursor, Kiro, Claude Code) get them. Codex has no MCP prompts.
+
+- **Where to open:** [Library › Prompts](/library/prompts) has a table of command names per agent.
+- **CLI / MCP:** MCP `prompts/list`, `prompts/get`.
+- **Settings:** `--workspace <id>` as for Resources.
+- **Limits:** the list is taken once at startup, so adding or changing a prompt needs a server restart. The command name each agent shows is decided by the agent.
+
+## Gateway
+
+Description: tools with `mcp.gateway: true` (currently Figma MCP) are not written to each agent's MCP file, because their tool lists are too long. Agents reach them through `acc_search_tool` and `acc_call_tool`. On each call ACC starts the server (the tool's stdio command, or an HTTP URL), queries it, then closes it. The tool's `privacy.env` variables are passed to that process.
+
+- **Where to open:** [Library › Tools](/library/tools) shows which tools go through the gateway (`through the ACC gateway`) and which workspaces have them enabled.
+- **CLI / MCP:** MCP `acc_search_tool`, `acc_call_tool`. CLI: `acc tools enable|disable <id> --workspace <id>`.
+- **Settings:** `mcp.gateway` in `registry/tools/<id>.yaml`. Tools with `gateway: false` (CodeGraph) are still declared directly in each agent's MCP file.
+- **Limits:** only tools enabled for the session's workspace. 60 second timeout. Design details are in `docs/spec-tool-hub.md`.
+
+## Choosing the repo and workspace
+
+Description: each request is tied to a repo so that the rule, skill and memory switches of the right repo apply. There are two ways. Fixed: `acc mcp serve --workspace <id>` pins the workspace for the whole process. Automatic: without the flag, each request takes the first `file://` folder that the client reports through MCP roots (waiting up to 1.5 seconds), or if there is none, the process folder, and then finds the git root. A repo that was never synced is registered at once (nothing is written into the repo). Without a git repo, only content not tied to a repo is available. A repo that was deleted from ACC is not registered again by the agent, and gets the global scope only. A repo with ACC turned off (the handoff switch) makes every tool return empty.
+
+- **Where to open:** None. Turn ACC on or off per repo on the workspace page.
+- **CLI / MCP:** `acc mcp serve [--workspace <id>]`, `acc handoff on|off [--workspace <id> | --all]`.
+- **Settings:** `--workspace`. Rule and skill switches are re-read on every call, so changes take effect at once.
+- **Limits:** with `--workspace`, ACC does not check the per-repo off switch. Without `--workspace`, an off repo gets empty rules, prompts and skills, empty `sync_status` and `workflow_status`, and `resume_context`, `save_handoff` and `memory_*` return a reason. `get_workflow`, `get_constitution`, `find_repo` and `generate_repo_rules` do not change with this switch.
+
+## The mcp_calls log
+
+Description: every ACC tool call writes one row to the `mcp_calls` table in `~/.acc/acc.db`: the tool name, the parameter names (no values), the rule or skill ids in the result (for `get_rules`, `get_skill`, `get_prompt`), the client name and version taken from `initialize`, the workspace, the run time and the call time. It is used to count tool calls, match them to agent sessions and show a skill's usage count.
+
+- **Where to open:** [Health](/settings/health) (`MCP calls today`), the skill detail page (MCP usage), and the link between calls and sessions in [Sessions](/sessions).
+- **CLI / MCP:** `acc sessions prune` deletes expired data, including `mcp_calls`. No MCP tool reads the log.
+- **Settings:** There is no separate switch, and `recordCall` does not read `acc telemetry`. `ACC_HOME` changes where `acc.db` lives.
+- **Limits:** metadata only, the content of the question or the result is not stored. It writes only when `acc.db` already exists (`acc init` creates it) and never makes a tool fail. Kept for 180 days by default. A call that fails before returning a result is not recorded.
+
+## Running the server: acc mcp serve and acc mcp list
+
+Description: `acc mcp serve [--workspace <id>]` runs the MCP server over stdio. It is the default when you type `acc mcp`. The server finds the ACC root (registry and `acc.config.yaml`) from the current folder, and if it finds none, uses the path saved by `acc init`. `acc mcp list` prints each server in `registry/mcp/servers.yaml` on one line `<id> <command or url>`.
+
+- **Where to open:** [Library › MCP servers](/library/mcp) shows the registry's server list.
+- **CLI / MCP:** `acc mcp serve [--workspace <id>]`, `acc mcp list`, `acc --registry <dir> mcp serve`.
+- **Settings:** `--registry <dir>`, `ACC_REGISTRY`, `ACC_ROOT`, `ACC_HOME`.
+- **Limits:** stdout is reserved for the MCP protocol, and startup errors go to stderr. Any other subcommand reports `Unknown mcp command` and exits with code 1. There is no `acc mcp sync` command: MCP entries are written by `acc init` and `acc sync`.
+
+## MCP entry for each agent
+
+Description: `acc sync` writes an entry named `agent-control-center` into the repo's MCP file, and `acc init` (or `acc sync --user`) writes it into the user-level file. ACC merges only this key and leaves other servers and keys alone. Agents run with their own PATH, which often has no `acc`, so ACC writes the absolute path of the node and `acc.js` that are running (computed on the machine that writes the file, not hardcoded in the registry).
+
+| Agent | Repo file | User-level file |
+| --- | --- | --- |
+| Cursor | `.cursor/mcp.json` | `~/.cursor/mcp.json` |
+| Kiro | `.kiro/settings/mcp.json` | `~/.kiro/settings/mcp.json` |
+| Claude Code | `.mcp.json` | `~/.claude.json` |
+| Codex | `.codex/config.toml` | `~/.codex/config.toml` |
+
+- **Where to open:** [Settings › AI tools](/settings/ai-tools) and [Library › MCP servers](/library/mcp). The state of each file shows in [Workspaces](/workspaces).
+- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc doctor`, `acc hooks install`.
+- **Settings:** `delivery` in `acc.config.yaml` or per workspace. `local` (default) writes `<absolute node> <absolute acc.js> mcp serve --workspace <id>` and excludes the file from git through `.git/info/exclude`. `commit` writes `acc mcp serve --workspace <id>` (no machine path, needs `acc` on the agent's PATH). A repo MCP file already tracked by git is skipped (`tracked-skipped`).
+- **Limits:** when both the repo file and the user file define `agent-control-center`, the repo entry wins and is used whole, with no field-by-field merge. Codex writes a block between `# >>> agent-control-center` and `# <<< agent-control-center`. When an old path breaks (node upgrade, install moved), `acc doctor` reports it and says how to fix it (`acc init` for the user file, `acc sync` for the repo file). The session-start hook repairs the user-level entry by itself from `~/.acc/bin/acc-cli.json` and writes `~/.acc/mcp-repair.log`. It does not touch repo files, git-tracked files or other servers, and it leaves a bare `acc` entry alone. If the node binary itself is gone, the hook cannot run and nothing repairs it.

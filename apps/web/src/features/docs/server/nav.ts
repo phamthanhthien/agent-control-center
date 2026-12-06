@@ -2,9 +2,12 @@ import 'server-only';
 import type { SubGroup } from '@/components/layout/nav';
 import type { DocPage } from '@/features/docs/server/docs';
 
-/** Feature sections of a page: its `##` headings except the closing "Chưa có" list. */
+/** The closing list of what the docs do not cover yet, in each language. It is not a feature. */
+const CLOSING_HEADINGS = new Set(['Chưa có', 'Not yet available']);
+
+/** Feature sections of a page: its `##` headings except the closing "not yet" list. */
 export function featureCount(page: DocPage): number {
-  return page.parsed.headings.filter((h) => h.level === 2 && h.text !== 'Chưa có').length;
+  return page.parsed.headings.filter((h) => h.level === 2 && !CLOSING_HEADINGS.has(h.text)).length;
 }
 
 /** Sub-navigation of the docs: one item per file, the index first. Counts are keyed by item slug. */
@@ -18,7 +21,7 @@ export function docsNav(pages: DocPage[]): { groups: SubGroup[]; counts: Record<
       key: 'nav_docs' as const,
       href: page.slug === 'index' ? '/docs' : `/docs/${page.slug}`,
       icon: page.slug === 'index' ? ('home' as const) : ('file' as const),
-      label: page.slug === 'index' ? 'Tổng quan' : page.title,
+      label: page.slug === 'index' ? (page.locale === 'en' ? 'Overview' : 'Tổng quan') : page.title,
     };
   });
   return { groups: [{ key: null, items }], counts };

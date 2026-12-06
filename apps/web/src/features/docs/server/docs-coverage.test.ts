@@ -5,6 +5,7 @@ import { parseDoc } from '@/features/docs/lib/markdown';
 
 /*
  * Keeps docs/features in step with the code. It reads source files as text, so it needs no build:
+ * Every check runs for both languages: docs/features (Vietnamese) and docs/features/en (English).
  * - every `acc <command> <sub>` of the CLI help and usage strings is written in cli.md,
  * - every MCP tool registered in packages/mcp/src/server.ts has its own section in mcp.md,
  * - every static dashboard route is mentioned somewhere in the docs,
@@ -12,12 +13,26 @@ import { parseDoc } from '@/features/docs/lib/markdown';
  */
 
 const ROOT = path.resolve(import.meta.dirname, '../../../../../..');
-const DOCS = path.join(ROOT, 'docs', 'features');
 const APP = path.join(ROOT, 'apps', 'web', 'src', 'app');
 
+type Lang = { name: string; dir: string; closing: string; labels: string[] };
+const LANGS: Lang[] = [
+  {
+    name: 'vi',
+    dir: path.join(ROOT, 'docs', 'features'),
+    closing: 'Chưa có',
+    labels: ['**Mở ở đâu:**', '**CLI / MCP:**', '**Cài đặt:**', '**Giới hạn:**'],
+  },
+  {
+    name: 'en',
+    dir: path.join(ROOT, 'docs', 'features', 'en'),
+    closing: 'Not yet available',
+    labels: ['**Where to open:**', '**CLI / MCP:**', '**Settings:**', '**Limits:**'],
+  },
+];
 const read = (file: string): string => fs.readFileSync(file, 'utf8');
-const doc = (name: string): string => read(path.join(DOCS, name));
-const docFiles = (): string[] => fs.readdirSync(DOCS).filter((file) => file.endsWith('.md'));
+const doc = (lang: Lang, name: string): string => read(path.join(lang.dir, name));
+const docFiles = (lang: Lang): string[] => fs.readdirSync(lang.dir).filter((file) => file.endsWith('.md'));
 
 /** The text of `export const NAME = ...;` (up to the semicolon that ends the line). */
 function constant(file: string, name: string): string {
@@ -67,9 +82,11 @@ function appRoutes(dir: string = APP, prefix = ''): string[] {
   return routes;
 }
 
-describe('docs/features coverage', () => {
+describe.each(LANGS)('docs/features coverage ($name)', (lang) => {
+  const where = path.relative(ROOT, lang.dir);
+
   it('has the index and the areas the owner asked for', () => {
-    const files = docFiles();
+    const files = docFiles(lang);
     for (const name of [
       'index',
       'install',
@@ -87,43 +104,49 @@ describe('docs/features coverage', () => {
       'privacy',
       'troubleshooting',
     ]) {
-      expect(files, `docs/features/${name}.md`).toContain(`${name}.md`);
+      expect(files, `${where}/${name}.md`).toContain(`${name}.md`);
     }
   });
 
+  it('has the same files as the Vietnamese docs', () => {
+    expect(docFiles(lang)).toEqual(docFiles(LANGS[0] as Lang));
+  });
+
   it('documents every CLI command and subcommand in cli.md', () => {
-    const text = doc('cli.md');
+    const text = doc(lang, 'cli.md');
     const forms = cliForms();
     // Guards the extraction itself: if the help texts change shape and nothing is found, the test must not pass.
     expect(forms.length).toBeGreaterThan(100);
     expect(forms).toEqual(expect.arrayContaining(['acc sync', 'acc memory approve', 'acc handoff tick', 'acc tools enable', 'acc workspace undelete']));
     const missing = forms.filter((form) => !text.includes(`\`${form}`) && !text.includes(`${form} `) && !text.includes(`${form}|`));
-    expect(missing, `add these to docs/features/cli.md:\n${missing.join('\n')}`).toEqual([]);
+    expect(missing, `add these to ${where}/cli.md:\n${missing.join('\n')}`).toEqual([]);
   });
 
   it('documents every MCP tool in mcp.md', () => {
     const tools = mcpTools();
     expect(tools.length).toBeGreaterThan(10);
-    const text = doc('mcp.md');
+    const text = doc(lang, 'mcp.md');
     const missing = tools.filter((tool) => !text.includes(`## \`${tool}\``));
-    expect(missing, `add a "## \`tool\`" section to docs/features/mcp.md for:\n${missing.join('\n')}`).toEqual([]);
+    expect(missing, `add a "## \`tool\`" section to ${where}/mcp.md for:\n${missing.join('\n')}`).toEqual([]);
   });
 
   it('mentions every static dashboard route', () => {
-    const all = docFiles().map(doc).join('\n');
+    const all = docFiles(lang)
+      .map((file) => doc(lang, file))
+      .join('\n');
     const skip = new Set(['/states', '/docs']);
     const missing = appRoutes()
       .filter((route) => !route.includes('[') && !skip.has(route))
       .filter((route) => !all.includes(`](${route})`) && !all.includes(`\`${route}\``) && !all.includes(`](${route}?`) && !all.includes(`](${route}#`));
-    expect(missing, `mention these routes in docs/features:\n${missing.join('\n')}`).toEqual([]);
+    expect(missing, `mention these routes in ${where}:\n${missing.join('\n')}`).toEqual([]);
   });
 
   it('only links to docs and routes that exist', () => {
     const routes = appRoutes().map((route) => new RegExp(`^${route.replace(/\[[^\]]+\]/g, '[^/]+')}$`));
-    const files = new Set(docFiles());
+    const files = new Set(docFiles(lang));
     const broken: string[] = [];
-    for (const file of docFiles()) {
-      for (const match of doc(file).matchAll(/\]\(([^)\s]+)\)/g)) {
+    for (const file of docFiles(lang)) {
+      for (const match of doc(lang, file).matchAll(/\]\(([^)\s]+)\)/g)) {
         const href = match[1] ?? '';
         if (/^https?:\/\//.test(href)) continue;
         const local = /^\.\/([\w-]+\.md)(#.*)?$/.exec(href);
@@ -143,24 +166,26 @@ describe('docs/features coverage', () => {
   });
 
   it('gives every page front matter and every feature section its four fields', () => {
+    const vi = LANGS[0] as Lang;
     const orders = new Set<number>();
     const problems: string[] = [];
-    for (const file of docFiles()) {
-      const parsed = parseDoc(doc(file));
+    for (const file of docFiles(lang)) {
+      const parsed = parseDoc(doc(lang, file));
       const { title, order, summary } = parsed.meta;
       if (!title || order === undefined || Number.isNaN(order) || !summary) problems.push(`${file}: front matter needs title, order and summary`);
       if (order !== undefined) {
         if (orders.has(order)) problems.push(`${file}: order ${order} is used twice`);
         orders.add(order);
+        if (lang !== vi && parseDoc(doc(vi, file)).meta.order !== order) problems.push(`${file}: order differs from the Vietnamese file`);
       }
       if (parsed.headings.filter((h) => h.level === 1).length !== 1) problems.push(`${file}: needs exactly one H1`);
       if (file === 'index.md') continue;
       // Split the raw text at each `## ` heading and check the four labels in every feature section.
-      const sections = doc(file).split(/^## /m).slice(1);
+      const sections = doc(lang, file).split(/^## /m).slice(1);
       for (const section of sections) {
         const heading = section.split('\n')[0] ?? '';
-        if (heading.trim() === 'Chưa có') continue;
-        for (const label of ['**Mở ở đâu:**', '**CLI / MCP:**', '**Cài đặt:**', '**Giới hạn:**']) {
+        if (heading.trim() === lang.closing) continue;
+        for (const label of lang.labels) {
           if (!section.includes(label)) problems.push(`${file}: "${heading.trim()}" lacks ${label}`);
         }
       }
