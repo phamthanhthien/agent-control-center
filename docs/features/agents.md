@@ -1,0 +1,95 @@
+---
+title: Agent và chat ACP
+order: 5
+summary: Chạy Kiro, Cursor, Claude Code hoặc Codex từ dashboard hoặc `acc run` qua Agent Client Protocol, xem từng bước và duyệt hành động rủi ro.
+---
+
+# Agent và chat ACP
+
+ACC có thể mở một agent trong một repo, nhận prompt của bạn, cho bạn xem từng bước và hỏi bạn trước khi agent làm việc rủi ro. Việc này chạy qua Agent Client Protocol (ACP) và là tính năng thử nghiệm, mặc định tắt. Mọi phiên ACP được ghi vào [Sessions](/sessions) như phiên thường.
+
+## Library Agents và trang Agents
+
+Mô tả: Hai thứ cùng tên "Agents" khác nhau. Trang **Library › Agents** liệt kê hồ sơ subagent trong `registry/agents/` và cho biết ACC render từng hồ sơ ra file nào của adapter nào (Kiro: `.kiro/agents/<name>.json`, Claude Code: `.claude/agents/<name>.md`, AGENTS.md: một dòng mỗi vai trò, Cursor và Codex không có file riêng). Trang **Agents** (`/console`) là nơi chạy agent thật và chat, chỉ có khi bật `experimental.acp`.
+
+- **Mở ở đâu:** Hồ sơ: [Agents](/library/agents), menu **Library** → **Agents**. Chat: [Agents](/console), mục **Agents** ở thanh bên (chỉ hiện khi `experimental.acp` bật).
+- **CLI / MCP:** `acc agent new <id>` tạo hồ sơ mới trong `registry/agents/`. Chạy agent: `acc run` (xem mục riêng).
+- **Cài đặt:** Adapter bật cho cả máy ở [AI tools](/settings/ai-tools). Nút **New agent** ở Library ghi `Coming later`.
+- **Giới hạn:** Khi `experimental.acp` tắt, `/console` chỉ hiện bản mockup bố cục tên **Agent console**, có ghi chú `Later phase`: không chạy gì và không ghi phiên.
+
+## Công tắc experimental.acp
+
+Mô tả: Công tắc bật toàn bộ phần chạy agent: trang Agents, mục **Agents** ở thanh bên cùng huy hiệu duyệt, các thao tác của trang chat và lệnh `acc run`. Trạng thái nằm trong `<ACC_HOME>/machine.yaml` (khoá `experimental.acp`). Chưa bật thì mọi nơi trả thông báo hướng dẫn bật.
+
+- **Mở ở đâu:** Công tắc **Run agents from the dashboard** ở [Display](/settings/display) (menu **Settings** → **Display**).
+- **CLI / MCP:** `acc experimental acp on|off|status`.
+- **Cài đặt:** Khoá `experimental.acp` trong `machine.yaml`. Mặc định tắt (thiếu khoá cũng là tắt).
+- **Giới hạn:** Cần chạy `acc init` trước: chưa có `machine.yaml` thì không bật được (`Run acc init first.`). Mọi thao tác chat và duyệt trên web chỉ nhận yêu cầu từ `127.0.0.1`.
+
+## Bắt đầu phiên agent
+
+Mô tả: Trong cột trái của trang Agents, **New session** cho chọn **Workspace**, **Agent** và **First prompt** (không bắt buộc, `⌘ Enter` để gửi). Bấm **Start session**: ACC mở agent trong thư mục workspace, nối MCP server `agent-control-center` của ACC vào phiên và chạy nền prompt đầu (nếu có). Agent không khởi động được (thiếu lệnh, thiếu npm) bị khoá trong ô chọn, kèm lý do. Agent chưa kiểm thử hiện nhãn `untested`.
+
+- **Mở ở đâu:** [Agents](/console) → **New session**.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]`.
+- **Cài đặt:** Biến `ACC_ACP_<ID>` (ví dụ `ACC_ACP_KIRO`) thay lệnh khởi động agent bằng một dòng lệnh tách theo dấu cách.
+- **Giới hạn:** Prompt tối đa 20 000 ký tự. Workspace phải là repo đã đăng ký. Cột trái chỉ liệt kê 30 phiên ACP gần nhất.
+
+## Chat và điều khiển phiên
+
+Mô tả: Chọn một phiên ở cột trái để chat. Phần chính hiện dòng thời gian của phiên (cùng timeline của trang chi tiết phiên, cập nhật trực tiếp), các thẻ duyệt và ô nhắn tin. Nút **Cancel turn** huỷ lượt đang chạy, **Stop** dừng phiên. Phiên kết thúc vì dashboard dừng có nút **Resume**: ACC chạy lại agent và nạp lại cuộc trò chuyện, phiên cũ đi tiếp trên cùng dòng thời gian. Trạng thái: `Starting`, `Ready`, `Working`, `Waiting for approval`, `Ended`, `Error`.
+
+- **Mở ở đâu:** [Agents](/console), chọn một phiên (`?session=<id>`).
+- **CLI / MCP:** Không có cho chat tiếp. `acc run` chạy một prompt rồi dừng.
+- **Cài đặt:** Không có.
+- **Giới hạn:** Chỉ gửi tin, huỷ lượt và dừng được phiên do chính dashboard này chạy. Phiên do `acc run` chạy ở tiến trình khác chỉ duyệt được, không chat hay dừng được. Tin nhắn tối đa 20 000 ký tự. Trang hỏi lại trạng thái phiên mỗi 1,5 giây qua `/api/acp`. Phiên dừng khi tắt dashboard.
+
+## Duyệt hành động (approvals)
+
+Mô tả: Agent hỏi quyền trước khi làm việc rủi ro. ACC trả lời ngay cho thao tác đọc, tìm kiếm và suy nghĩ trong thư mục của phiên. Mọi thứ khác thành một thẻ chờ bạn: sửa, xoá, di chuyển file, chạy lệnh, truy cập mạng, loại hành động không rõ, và mọi thao tác ngoài thư mục phiên. Thẻ có ba nút: **Allow once**, **Always allow in this session** và **Reject**. "Luôn cho phép" chỉ nhớ trong phiên đó, theo loại hành động (với lệnh thì theo từng chương trình, nên cho phép `git` không mở khoá `rm`), không ghi ra đĩa và không chuyển cho agent làm quyền vĩnh viễn. Thẻ đã trả lời hiện gọn kèm người quyết định.
+
+- **Mở ở đâu:** Trang [Agents](/console). Huy hiệu số thẻ đang chờ nằm cạnh mục **Agents** ở thanh bên và có ở mọi trang.
+- **CLI / MCP:** Trong `acc run` chạy ở terminal: hỏi `[y]es once / [a]lways in this session / [N]o`, Enter hoặc Ctrl-D là từ chối.
+- **Cài đặt:** Trình duyệt hỏi quyền thông báo một lần (khi bấm bắt đầu hoặc gửi). Khi có thẻ mới mà tab đang ẩn, trình duyệt hiện thông báo **Approval needed**.
+- **Giới hạn:** "Luôn cho phép" bị từ chối với thao tác ngoài thư mục phiên: các thao tác đó luôn hỏi. Huy hiệu hỏi `/api/acp` mỗi 2 giây, danh sách thẻ chờ lấy tối đa 50 thẻ. Tiêu đề và mô tả thẻ được che secret khi ghi.
+
+## Lệnh acc run
+
+Mô tả: `acc run` chạy một prompt qua cùng engine với dashboard, trong tiến trình hiện tại. Thư mục là `--workspace <path>` hoặc thư mục hiện tại, phải nằm trong một git repo (chưa đăng ký thì ACC đăng ký). Lệnh in từng bước, câu trả lời của agent và đường dẫn tới phiên (`/console?session=<id>`). Kết thúc `end_turn` trả mã 0, trường hợp khác 1, thiếu tham số hoặc `experimental.acp` tắt trả 2. Khi có thẻ duyệt: ở terminal thì hỏi ngay; không có terminal mà dashboard đang chạy thì in link để duyệt trên web; không có cả hai thì từ chối.
+
+- **Mở ở đâu:** Không có (phiên hiện ở [Agents](/console) và [Sessions](/sessions)).
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]`.
+- **Cài đặt:** `ACC_WEB_URL` đổi địa chỉ dashboard dùng để phát hiện và tạo link (mặc định `http://127.0.0.1:3456`). `experimental.acp` phải bật.
+- **Giới hạn:** Một prompt mỗi lần chạy, rồi phiên dừng. Ctrl-C dừng phiên và thoát mã 130.
+
+## Agent được hỗ trợ
+
+Mô tả: Bốn agent, mỗi agent chạy qua một lệnh ACP. Kiro: `kiro-cli-chat acp`, nếu không có thì `kiro-cli acp`. Cursor: `cursor-agent acp`. Claude Code và Codex chạy qua adapter npm ghim phiên bản (`@agentclientprotocol/claude-agent-acp@0.114.0`, `@agentclientprotocol/codex-acp@2.12.1`) bằng `npm exec`, nên cần `npm` trên PATH. Lệnh đầu tiên có trên PATH được dùng.
+
+- **Mở ở đâu:** Ô **Agent** của **New session** trong [Agents](/console).
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> ...`.
+- **Cài đặt:** `ACC_ACP_KIRO`, `ACC_ACP_CURSOR`, `ACC_ACP_CLAUDE`, `ACC_ACP_CODEX` thay lệnh mặc định.
+- **Giới hạn:** Claude Code và Codex có nhãn `untested`: ACC chưa chạy thử thật với chúng trên máy này, có thể không khởi động được hoặc cần đăng nhập. Adapter npm không nằm trong gói ACC vì kéo theo binary lớn: lần chạy đầu `npm exec` tải về.
+
+## Phạm vi file của agent
+
+Mô tả: Package `@acc/acp` (host ACP) cho agent đọc và ghi file qua ACC, và chặn mọi đường dẫn nằm ngoài thư mục của phiên. ACC khai báo với agent là không cấp terminal qua ACP (`terminal: false`).
+
+- **Mở ở đâu:** Không có.
+- **CLI / MCP:** Không có.
+- **Cài đặt:** Không có.
+- **Giới hạn:** Đường dẫn ngoài thư mục phiên bị từ chối với lỗi tham số. Khi duyệt, việc đọc file mà ACC không thấy đường dẫn bị coi là ngoài thư mục và phải hỏi.
+
+## Chat cạnh spec
+
+Mô tả: Trang luồng của một spec Spec Kit có khung chat dùng chung hành động với trang Agents (bắt đầu, gửi tin, huỷ lượt, duyệt, dừng). Prompt đầu tiên là ngữ cảnh của spec cộng với câu bạn gõ, và ngữ cảnh được hiện ra trước khi gửi để bạn thấy agent được nói gì. Câu hỏi mặc định là `Tell me where this spec stands and what the next step is.`. Agent mặc định là agent đã gán cho flow nếu khởi động được.
+
+- **Mở ở đâu:** Trang spec của một feature, đường dẫn dạng `/library/speckit/specs/<workspace>/<feature>`. Tab **Spec Kit** của repo có link **Flow** tới đó (xem [Workspace và mục lục repo](./workspaces.md)).
+- **CLI / MCP:** Không có.
+- **Cài đặt:** `experimental.acp` phải bật, nếu không khung hiện hướng dẫn bật (**Settings › Display** hoặc `acc experimental acp on`).
+- **Giới hạn:** Chỉ chat được trong phiên do dashboard này chạy.
+
+## Chưa có
+
+- Chạy agent từ bản mockup **Agent console** (chọn agent, mode, rule và skill đính kèm, prompt đã lưu, nút **Run**, `Later phase` trong giao diện): chỉ là bố cục, không có spec. Phần chạy thật nằm ở trang Agents khi bật `experimental.acp`.
+- Tạo hồ sơ agent từ giao diện (nút **New agent**, `Coming later`).

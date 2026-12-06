@@ -9,9 +9,17 @@ export const NAV: { key: V4Key; id: string; href: string; icon: IconName }[] = [
   { key: 'nav_memory', id: 'memory', href: '/memory', icon: 'db' },
   { key: 'nav_library', id: 'library', href: '/library/rules', icon: 'book' },
   { key: 'nav_settings', id: 'settings', href: '/settings/health', icon: 'settings' },
+  { key: 'nav_docs', id: 'docs', href: '/docs', icon: 'help' },
 ];
 
-export type SubItem = { slug: string; key: V4Key; href: string; icon: IconName };
+export type SubItem = {
+  slug: string;
+  key: V4Key;
+  href: string;
+  icon: IconName;
+  /** Text shown instead of the translated `key`, for items that come from files (Docs). */
+  label?: string;
+};
 export type SubGroup = { key: V4Key | null; items: SubItem[] };
 
 export const LIBRARY_NAV: SubGroup[] = [
@@ -133,6 +141,11 @@ export function routeMeta(pathname: string): RouteMeta {
   if (first === 'settings') {
     const item = SETTINGS_NAV.flatMap((g) => g.items).find((i) => i.slug === second);
     return { parent: 'settings', trail: [['nav_settings', '/settings/health']], title: item?.key ?? 'set_health', titleIsKey: true };
+  }
+  if (first === 'docs') {
+    return second
+      ? { parent: 'docs', trail: [['nav_docs', '/docs']], title: second, titleIsKey: false }
+      : { parent: 'docs', trail: [], title: 'nav_docs', titleIsKey: true };
   }
   if (first === 'search') return { parent: '', trail: [], title: 'page_search', titleIsKey: true };
   if (first === 'console') return { parent: 'agents', trail: [], title: 'page_console', titleIsKey: true };

@@ -1,0 +1,310 @@
+---
+title: MCP
+order: 12
+summary: Tham chiếu máy chủ MCP của ACC (acc mcp serve): từng tool, resource, prompt, gateway, cách chọn repo, nhật ký mcp_calls và cách ghi entry cho từng agent.
+---
+
+# MCP
+
+ACC chạy một máy chủ MCP qua stdio (`acc mcp serve`, tên server `agent-control-center`, phiên bản khai báo `0.0.0`). Agent gọi nó để lấy rule, skill, prompt, handoff, memory và trạng thái Spec Kit. Mọi tool trả về một khối `text` chứa JSON. Mọi tool ghi một dòng vào `mcp_calls`. Trang này liệt kê 18 tool trong `packages/mcp/src/server.ts`, rồi resource, prompt, gateway, cách chọn repo và cách ghi cấu hình cho từng agent.
+
+## `get_rules`
+
+Mô tả: trả các rule áp dụng cho một file. Rule `always` không kèm nội dung (đã nằm trong file của repo). Kết quả: `{ rulesVersion, rules: [{ id, title, activation, project?, body? }] }`. `project` là id workspace của rule riêng repo. `body` chỉ có khi truyền `path` và rule không phải `always`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `path` | string, tùy chọn | Đường dẫn file sắp sửa. Rule `glob` khớp theo `globs`, rule `always` và `auto` luôn khớp, rule `manual` không khớp. Không truyền `path` thì trả mọi rule trừ `manual`, không kèm nội dung. |
+| `tags` | string[], tùy chọn | Giữ rule có ít nhất một tag trùng. |
+| `target` | string, tùy chọn | Chỉ rule áp dụng cho adapter này (`targets.include/exclude`). |
+
+- **Mở ở đâu:** Không có. Rule `acc-bootstrap` dặn agent gọi tool này trước khi lên kế hoạch hay sửa code. Số lần gọi hiện ở trang chi tiết của rule và [Health](/settings/health).
+- **CLI / MCP:** MCP `get_rules`, resource `acc://rules/<id>`. Gần nhất trên CLI: `acc rule list`.
+- **Cài đặt:** công tắc rule (`acc rule on|off|inherit`) quyết định rule nào xuất hiện. `defaults.contentMode` (`files`, `hybrid`, `mcp-only`) quyết định rule nào nằm trong file và rule nào chỉ lấy qua MCP.
+- **Giới hạn:** nội dung rule bị cắt ở 800 ký tự và thêm `…`. Chỉ rule đang bật cho repo của phiên mới được trả.
+
+## `get_skill`
+
+Mô tả: trả một skill theo id, đủ nội dung. Kết quả: `{ rulesVersion, name, description, body, speckit? }`, hoặc `{ rulesVersion, error: "unknown skill <id>" }`. `speckit` (`source`, `version`, `sourcePath`) có khi skill do Spec Kit cài trong repo.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `id` | string, bắt buộc | Tên skill (`name`). |
+
+- **Mở ở đâu:** Không có. Số lần gọi hiện ở trang chi tiết skill, mục MCP usage ([Skills](/library/skills)).
+- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<tên>`. CLI: `acc skill list`.
+- **Cài đặt:** công tắc skill (`acc skill on|off|inherit`).
+- **Giới hạn:** skill Spec Kit được đọc từ file của repo lúc gọi, nên nâng cấp Spec Kit có hiệu lực ngay, không cần khởi động lại. Nếu file nguồn mất, `body` là `Source file <đường dẫn> is missing. Run acc sync.`
+
+## `search`
+
+Mô tả: tìm trong rule, skill và prompt của registry bằng chỉ mục FTS. Kết quả: `{ hits: [{ id, kind, title }] }`, tối đa 20 dòng. Mỗi lần gọi ACC dựng lại chỉ mục trong `acc.db` từ nội dung đang bật cho repo.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, bắt buộc | Từ khóa. Chỉ lấy các từ gồm `a-z` và `0-9`, mỗi từ khớp theo tiền tố. Không còn từ nào thì trả `hits` rỗng. |
+| `kind` | string, tùy chọn | `rule`, `skill` hoặc `prompt`. |
+
+- **Mở ở đâu:** Không có. Giao diện có ô tìm riêng ở [Search](/search).
+- **CLI / MCP:** MCP `search`.
+- **Cài đặt:** không có.
+- **Giới hạn:** từ khóa có dấu hoặc ký tự ngoài `a-z0-9` bị bỏ. Kết quả chỉ có id, loại và tiêu đề, muốn đọc nội dung hãy gọi `get_skill`, `get_prompt` hoặc resource.
+
+## `list_prompts`
+
+Mô tả: liệt kê prompt và skill đang bật. Kết quả: `{ prompts: [{ id, title, description, source? }] }`. `source` có dạng `speckit:<nguồn>` cho skill của Spec Kit. Không có tham số.
+
+- **Mở ở đâu:** Không có. Xem [Library › Prompts](/library/prompts).
+- **CLI / MCP:** MCP `list_prompts`, prompt MCP cùng id.
+- **Cài đặt:** công tắc skill. Prompt không có công tắc.
+- **Giới hạn:** danh sách trộn prompt (`registry/prompts/`) và skill, `title` của skill là tên skill.
+
+## `get_prompt`
+
+Mô tả: trả nội dung một prompt hoặc skill. Kết quả: `{ id, title, body }` hoặc `{ error: "unknown prompt <id>" }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `id` | string, bắt buộc | Id prompt, hoặc tên skill. |
+
+- **Mở ở đâu:** Không có. Trang [Library › Prompts](/library/prompts) hiện tên lệnh cho từng agent. Codex không có MCP prompt nên dùng tool này.
+- **CLI / MCP:** MCP `get_prompt`.
+- **Cài đặt:** không có.
+- **Giới hạn:** prompt được tìm trước, trùng id thì lấy prompt. Nội dung `{{tên}}` trả nguyên văn, ACC không thay giá trị.
+
+## `sync_status`
+
+Mô tả: các file ACC quản lý và số file lệch (drift) của mọi workspace đã đồng bộ trên máy này. Kết quả: `{ rulesVersion, workspaces: [{ id, managed, drift }] }`. Không có tham số.
+
+- **Mở ở đâu:** Không có. Cùng dữ liệu hiện ở [Workspaces](/workspaces).
+- **CLI / MCP:** MCP `sync_status`. CLI: `acc status [repo]`, `acc restore [repo]`.
+- **Cài đặt:** không có.
+- **Giới hạn:** liệt kê mọi workspace trong `acc.db`, không chỉ repo của phiên. Chưa có `acc.db` thì `workspaces` rỗng. File `tracked-skipped` không tính là drift. Khi ACC tắt cho repo, kết quả là `{ workspaces: [] }`.
+
+## `get_workflow`
+
+Mô tả: các bước làm việc chung và skill. Kết quả: `{ steps: ["plan", "implement", "review", "finalize"], skills: [{ id, description }] }`. Không có tham số.
+
+- **Mở ở đâu:** Không có.
+- **CLI / MCP:** MCP `get_workflow`.
+- **Cài đặt:** không có.
+- **Giới hạn:** danh sách bước cố định trong code. `skills` lấy từ toàn registry, không lọc theo công tắc của repo. Đây không phải flow Spec Kit của một spec, xem `workflow_status` và [Spec Kit](./speckit.md).
+
+## `workflow_status`
+
+Mô tả: giai đoạn Spec Kit của từng feature trong repo và feature mà nhánh git đang trỏ tới. Kết quả: `{ workspace, branch, current, features: [{ featureId, name, stage, tasksDone, tasksTotal, updatedAt }] }`. Không có tham số.
+
+- **Mở ở đâu:** Không có. Cùng dữ liệu ở tab Spec Kit của một [Workspace](/workspaces).
+- **CLI / MCP:** MCP `workflow_status`, CLI `acc workflow status [workspace] [--json]`.
+- **Cài đặt:** không có.
+- **Giới hạn:** `current` là feature có `featureId` bằng đoạn sau dấu `/` cuối của tên nhánh, ngoài ra là `null`. Chỉ đọc thư mục `specs/`. Khi ACC tắt cho repo, kết quả là `workspace: null, branch: null, current: null, features: []`. Lệnh `git` có thời hạn 2 giây.
+
+## `resume_context`
+
+Mô tả: handoff của repo và nhánh git hiện tại, gọi đầu phiên mới. Kết quả khi có: `{ found: true, summary, workspace, branch, status, updatedAt, handoff, since, resumePrompt }` cộng `profile` (hồ sơ dự án) và `memories` (tối đa 8, mỗi mục `id`, `type`, `text`, `status`, `repo?`, `source`, và `unconfirmed: true` kèm `label: "chưa xác nhận"` nếu chưa ai xác nhận). `since` cho biết từ lần agent ghi handoff gần nhất: tối đa 20 file sửa, tối đa 10 lệnh lỗi, số lượt. Khi không có: `{ found: false, reason }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `branch` | string, tùy chọn | Nhánh cần đọc, mặc định nhánh hiện tại. |
+| `spec` | string, tùy chọn | Tách handoff theo spec. |
+
+- **Mở ở đâu:** Không có. Handoff hiện ở trang phiên và workspace, xem [Handoff](./handoff.md).
+- **CLI / MCP:** MCP `resume_context`. CLI: `acc handoff show|copy|list|write|clear|status`.
+- **Cài đặt:** `acc handoff on|off [--workspace <id> | --all]`. Memory của repo bật hay tắt: `acc memory on|off`.
+- **Giới hạn:** `reason` có thể là: ACC tắt cho repo, không có git repo, chưa có `acc.db` (chạy `acc init`), thư mục chưa đăng ký, không đoán được nhánh (truyền `branch`), handoff tắt, hoặc chưa có handoff cho nhánh. Trước khi đọc, tool nạp thêm sự kiện hook còn trong spool. Memory được ghi vào nhật ký recall với đường `resume_context`. Memory tắt cho repo thì không có `profile` và `memories`.
+
+## `save_handoff`
+
+Mô tả: lưu handoff cho phiên sau (có thể là tài khoản hoặc tool khác). Gọi khi xong việc hoặc khi người dùng nói "bàn giao" hay "handoff". Kết quả: `{ saved: true, workspace, branch, updatedAt }` hoặc `{ saved: false, reason }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `goal` | string, tùy chọn | Mục tiêu. |
+| `done` | string, tùy chọn | Đã làm. |
+| `decisions` | string, tùy chọn | Quyết định. |
+| `next` | string, tùy chọn | Bước kế tiếp. |
+| `notes` | string, tùy chọn | Ghi chú thêm. |
+
+- **Mở ở đâu:** Không có. Xem kết quả ở [Handoff](./handoff.md).
+- **CLI / MCP:** MCP `save_handoff`. CLI: `acc handoff write`.
+- **Cài đặt:** `acc handoff on|off`.
+- **Giới hạn:** mỗi trường được che thông tin nhạy cảm, cắt khoảng trắng và giới hạn 2000 ký tự, trường rỗng bị bỏ. Trường nào có trong lần gọi thì ghi đè trường đó, các trường khác giữ nguyên. Công cụ gọi được nhận từ tên client (`kiro`, `cursor`, `claude-code`, `codex`). Không có git repo, `acc.db`, hoặc handoff đang tắt thì `saved: false`.
+
+## `memory_search`
+
+Mô tả: tìm trong memory dài hạn (quyết định, cách sửa lỗi, quy ước, bài học từ các phiên ở mọi tool). Gọi khi gặp lỗi, trước quyết định kiến trúc, hoặc khi làm trong mã lạ. Kết quả: `{ memories: [{ id, type, scope, repo?, text, status, confidence, unconfirmed?, label?, pinned?, score, seenIn, source, sources }] }`. `sources` có tối đa 3 mục `{ method, tool?, at }`. Khi không dùng được: `{ memories: [], reason }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, bắt buộc | Nội dung cần tìm. Rỗng thì trả `reason: Pass a query.` |
+| `repo` | string, tùy chọn | Id workspace, mặc định repo của phiên. |
+| `type` | `decision`, `fix`, `convention`, `lesson`, `fact` | Lọc theo loại. |
+| `limit` | số nguyên | Mặc định 5, kẹp trong khoảng 1 đến 20. |
+| `includePending` | boolean | Gồm cả memory chưa xác nhận (nhãn `chưa xác nhận`). |
+
+- **Mở ở đâu:** Không có. Memory hiện ở [Memory](/memory).
+- **CLI / MCP:** MCP `memory_search`. CLI: `acc memory search`.
+- **Cài đặt:** mỗi repo có thể tắt memory và chọn chỉ trả memory đã xác nhận (`confirmed_only`). Xem `acc memory help`.
+- **Giới hạn:** mặc định chỉ trả memory đã xác nhận. Tìm kết hợp BM25 và vector khi mô hình có trên đĩa và vector đã dựng, nếu không thì chỉ BM25. Memory tắt cho repo thì `reason: Memory is off for this repo.` Mỗi lần trả được ghi vào nhật ký recall với đường `mcp-search`.
+
+## `memory_save`
+
+Mô tả: lưu một câu tự đủ nghĩa vào memory dài hạn khi có quyết định hoặc vừa sửa xong lỗi khó. Kết quả: `{ saved: true, id, action, type, scope, status, conflict?, note? }` hoặc `{ saved: false, reason }`. Memory được lưu trạng thái `active` với nguồn `agent`. Câu trùng với memory đã có được gộp vào (`action`).
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `text` | string, bắt buộc | Một câu, tối đa 300 ký tự, không chứa bí mật. |
+| `type` | `decision`, `fix`, `convention`, `lesson`, `fact` | Mặc định `fact`. |
+| `scope` | `repo` hoặc `global` | Mặc định `repo` khi có repo, ngược lại `global`. |
+| `entities` | string[] | Tối đa 10 mục được giữ. |
+
+- **Mở ở đâu:** Không có. Xem và duyệt ở [Memory](/memory).
+- **CLI / MCP:** MCP `memory_save`. CLI: `acc memory add`.
+- **Cài đặt:** memory tắt cho repo thì không lưu.
+- **Giới hạn:** văn bản rỗng hoặc dài quá 300 ký tự bị từ chối kèm lý do. Nếu mâu thuẫn với memory đang hoạt động thì kết quả có `conflict: true` và memory chờ người xác nhận. `scope: repo` mà không có repo thì thành `global`. Tool nhớ id các memory đã lưu trong kết nối này để `memory_forget` biết.
+
+## `memory_forget`
+
+Mô tả: quên một memory. Memory do chính kết nối này lưu thì bị quên ngay. Memory khác (kể cả dòng `[mem:<id>]` in lúc bắt đầu phiên hay kết quả `memory_search`) chỉ được đánh dấu để người xem lại. Kết quả: `{ forgotten: true, id }`, hoặc `{ forgotten: false, proposed: true, id, reason }`, hoặc `{ forgotten: false, reason }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `id` | string, bắt buộc | Id đầy đủ hoặc 12 ký tự đầu, chấp nhận tiền tố `mem:`. |
+
+- **Mở ở đâu:** Không có. Đề xuất xóa hiện ở [Memory](/memory) để người duyệt.
+- **CLI / MCP:** MCP `memory_forget`. CLI: `acc memory forget`.
+- **Cài đặt:** không có.
+- **Giới hạn:** không có id thì `reason: Pass the memory id.`, không tìm thấy thì `No memory <id>.` Quên là xóa mềm, bản ghi bị dọn sau 30 ngày. Danh sách "memory do kết nối này lưu" mất khi server dừng.
+
+## `find_repo`
+
+Mô tả: liệt kê các repo đã đăng ký trong ACC và nơi mỗi repo giữ chỉ mục CodeGraph. Tool chỉ trả danh mục repo, không trả hàm hay ký hiệu. Muốn tìm hàm, gọi tool CodeGraph với `projectPath` lấy từ đây. Kết quả: `{ repos: [{ id, path, disabled, codegraph: { status, indexPath, projectPath } }] }`, sắp theo `id`. `status` là `present`, `missing` hoặc `repo-missing`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, tùy chọn | Lọc theo id repo, không phân biệt hoa thường, khớp một phần. |
+
+- **Mở ở đâu:** Không có. Danh sách repo ở [Workspaces](/workspaces).
+- **CLI / MCP:** MCP `find_repo`.
+- **Cài đặt:** công cụ CodeGraph bật cho workspace ([Library › Tools](/library/tools)).
+- **Giới hạn:** chỉ kiểm tra file tồn tại, không mở CodeGraph. Tìm chỉ mục ở `.codegraph/codegraph.db` trước, rồi `.acc/codegraph/codegraph.db`. Trả mọi workspace, không giới hạn theo repo của phiên. Chưa có `acc.db` thì `repos` rỗng.
+
+## `generate_repo_rules`
+
+Mô tả: gói tài liệu để agent soạn rule riêng cho một workspace: sự thật đã quét, tiêu đề constitution, rule riêng hiện có, mẫu rule và hướng dẫn viết. Agent ghi rule vào `<ACC_HOME>/project/<workspace>/*.md` (mặc định `~/.acc/project/<workspace>/`). Kết quả là bản brief, hoặc `{ error }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `workspace` | string, bắt buộc | Id workspace. |
+
+- **Mở ở đâu:** Không có. Rule riêng hiện ở [Library › Rules](/library/rules), nhóm Repo rules.
+- **CLI / MCP:** MCP `generate_repo_rules` và prompt MCP cùng tên. CLI: `acc rules scan <workspace> [--json]`, `acc rules brief <workspace>`.
+- **Cài đặt:** `ACC_HOME` đổi thư mục `project/`.
+- **Giới hạn:** lỗi `unknown workspace <id>` khi id không có trong `workspaces` của `acc.config.yaml`. Lỗi `has not been synced on this machine` khi repo chưa `acc sync` hoặc thư mục không còn. `acc rules brief` không kiểm tra danh sách `workspaces` của `acc.config.yaml` mà dùng workspace đã lưu trong `acc.db`. Tool không ghi file, agent mới là bên viết.
+
+## `acc_search_tool`
+
+Mô tả: tìm tool trong các server MCP lớn mà ACC phục vụ cho repo này (ví dụ Figma). Từ khóa được khớp với tên server, tên tool và mô tả, sau đó gọi tool tìm được bằng `acc_call_tool`. Kết quả: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, bắt buộc | Tất cả các từ (`a-z`, `0-9`, `_`) phải xuất hiện. Rỗng thì liệt kê hết. |
+
+- **Mở ở đâu:** Không có. Công tắc gateway ở [Library › Tools](/library/tools).
+- **CLI / MCP:** MCP `acc_search_tool`.
+- **Cài đặt:** công cụ có `mcp.gateway: true` trong `registry/tools/<id>.yaml` và đang bật cho workspace.
+- **Giới hạn:** tối đa 20 kết quả. Mỗi lần tìm khởi động từng server, hỏi danh sách tool rồi đóng, thời hạn 60 giây mỗi server. Server lỗi nằm trong `errors`, không làm hỏng cả kết quả. Không có workspace thì gateway rỗng.
+
+## `acc_call_tool`
+
+Mô tả: gọi một tool của server gateway đã tìm bằng `acc_search_tool`. Kết quả: `{ server, tool, isError, content }`. Lỗi kết nối hay lỗi gọi: `{ server, tool, error }`. Server không có hoặc đã tắt: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `server` | string, bắt buộc | Id công cụ (ví dụ `figma`). |
+| `tool` | string, bắt buộc | Tên tool của server đó. |
+| `args` | object, tùy chọn | Tham số của tool. |
+
+- **Mở ở đâu:** Không có.
+- **CLI / MCP:** MCP `acc_call_tool`.
+- **Cài đặt:** như `acc_search_tool`.
+- **Giới hạn:** thời hạn 60 giây mỗi lần gọi. Gateway không phải đường vòng qua công tắc: server không bật cho workspace bị từ chối. ACC không lưu token. Với server Figma (HTTP), đăng nhập qua agent khi nó hỏi.
+
+## `get_constitution`
+
+Mô tả: mẫu constitution của Spec Kit. Kết quả: `{ path: "registry/speckit/preset/constitution-template.md", body }` hoặc `{ error: "constitution template is missing" }`. Không có tham số.
+
+- **Mở ở đâu:** Không có. Xem trạng thái constitution của từng repo ở [Library › Preset](/library/speckit/preset).
+- **CLI / MCP:** MCP `get_constitution`, resource `acc://constitution`.
+- **Cài đặt:** không có.
+- **Giới hạn:** trả mẫu của ACC, không phải constitution đã cài trong repo (`.specify/memory/constitution.md`).
+
+## Resources
+
+Mô tả: ACC công bố nội dung dạng resource `text/markdown`: `acc://rules/<id>` (nội dung `# <tiêu đề>` rồi thân rule), `acc://skills/<tên>` và `acc://constitution`. Danh sách resource lấy một lần lúc server khởi động.
+
+- **Mở ở đâu:** Không có. Trong Cursor, mở Settings › MCP và bật **agent-control-center** để thấy tool và resource.
+- **CLI / MCP:** MCP `resources/list`, `resources/read`.
+- **Cài đặt:** `--workspace <id>` quyết định danh sách.
+- **Giới hạn:** có `--workspace` thì liệt kê rule và skill đang bật của workspace đó. Không có thì chỉ liệt kê nội dung không gắn với repo (rule không phải rule riêng của repo, skill của ACC). Đọc một resource thì áp công tắc lúc đó. Đọc id không có trả `unknown rule <id>` hoặc `unknown skill <id>`.
+
+## Prompts
+
+Mô tả: ACC công bố prompt MCP: `generate_repo_rules` (tham số `workspace`, nội dung là JSON của bản brief) và mỗi prompt hay skill trong registry là một prompt cùng id, nội dung là JSON `{ id, title, body }`. Đây là chỗ agent có slash command (Cursor, Kiro, Claude Code). Codex không có MCP prompt.
+
+- **Mở ở đâu:** [Library › Prompts](/library/prompts) có bảng tên lệnh từng agent.
+- **CLI / MCP:** MCP `prompts/list`, `prompts/get`.
+- **Cài đặt:** `--workspace <id>` như Resources.
+- **Giới hạn:** danh sách lấy một lần lúc khởi động, thêm hay đổi prompt cần khởi động lại server. Tên lệnh mỗi agent hiện ra do agent quyết định.
+
+## Gateway
+
+Mô tả: công cụ có `mcp.gateway: true` (hiện là Figma MCP) không bị ghi vào file MCP của từng agent, vì danh sách tool của chúng quá dài. Agent tới chúng qua `acc_search_tool` và `acc_call_tool`. Mỗi lần gọi ACC khởi động server (lệnh stdio của công cụ, hoặc URL HTTP), hỏi, rồi đóng. Biến `privacy.env` của công cụ được truyền cho tiến trình đó.
+
+- **Mở ở đâu:** [Library › Tools](/library/tools) cho biết công cụ nào đi qua gateway (`through the ACC gateway`) và workspace nào đang bật.
+- **CLI / MCP:** MCP `acc_search_tool`, `acc_call_tool`. CLI: `acc tools enable|disable <id> --workspace <id>`.
+- **Cài đặt:** `mcp.gateway` trong `registry/tools/<id>.yaml`. Công cụ `gateway: false` (CodeGraph) vẫn khai báo thẳng trong file MCP của từng agent.
+- **Giới hạn:** chỉ công cụ đang bật cho workspace của phiên. Thời hạn 60 giây. Chi tiết thiết kế ở `docs/spec-tool-hub.md`.
+
+## Chọn repo và workspace
+
+Mô tả: mỗi yêu cầu được gắn với một repo để áp công tắc rule, skill và memory đúng repo. Có hai cách. Cố định: `acc mcp serve --workspace <id>` ghim workspace cho cả tiến trình. Tự nhận: không có cờ thì mỗi yêu cầu lấy thư mục đầu tiên dạng `file://` mà client báo qua MCP roots (chờ tối đa 1,5 giây), không có thì lấy thư mục của tiến trình, rồi tìm thư mục gốc git. Repo chưa từng sync được đăng ký ngay (không ghi gì vào repo). Không có repo git thì chỉ có nội dung không gắn với repo. Repo đã xóa khỏi ACC thì agent không đăng ký lại, chỉ nhận phạm vi toàn cục. Repo tắt ACC (công tắc handoff) thì mọi tool trả rỗng.
+
+- **Mở ở đâu:** Không có. Bật hay tắt ACC theo repo ở trang workspace.
+- **CLI / MCP:** `acc mcp serve [--workspace <id>]`, `acc handoff on|off [--workspace <id> | --all]`.
+- **Cài đặt:** `--workspace`. Công tắc rule và skill được đọc lại mỗi lần gọi nên đổi có hiệu lực ngay.
+- **Giới hạn:** có `--workspace` thì ACC không kiểm tra công tắc tắt theo repo. Không có `--workspace`, repo tắt thì rule, prompt, skill rỗng, `sync_status` và `workflow_status` rỗng, `resume_context`, `save_handoff` và `memory_*` báo lý do. `get_workflow`, `get_constitution`, `find_repo`, `generate_repo_rules` không đổi theo công tắc này.
+
+## Nhật ký mcp_calls
+
+Mô tả: mỗi lần gọi tool của ACC được ghi một dòng vào bảng `mcp_calls` trong `~/.acc/acc.db`: tên tool, tên các tham số (không có giá trị), id rule hoặc skill trong kết quả (cho `get_rules`, `get_skill`, `get_prompt`), tên và phiên bản client lấy từ `initialize`, workspace, thời gian chạy và thời điểm gọi. Dùng để đếm tool được gọi, ghép với phiên agent và hiện số lần dùng của skill.
+
+- **Mở ở đâu:** [Health](/settings/health) (`MCP calls today`), trang chi tiết skill (MCP usage), và liên kết lệnh gọi với phiên ở [Sessions](/sessions).
+- **CLI / MCP:** `acc sessions prune` xóa dữ liệu quá hạn, gồm `mcp_calls`. Không có tool MCP đọc nhật ký.
+- **Cài đặt:** Không có công tắc riêng, `recordCall` không đọc `acc telemetry`. `ACC_HOME` đổi chỗ đặt `acc.db`.
+- **Giới hạn:** chỉ metadata, không lưu nội dung câu hỏi hay kết quả. Chỉ ghi khi `acc.db` đã tồn tại (`acc init` tạo), không bao giờ làm lỗi tool. Giữ mặc định 180 ngày. Lệnh gọi lỗi trước khi trả kết quả thì không được ghi.
+
+## Chạy server: acc mcp serve và acc mcp list
+
+Mô tả: `acc mcp serve [--workspace <id>]` chạy server MCP qua stdio. Đây là lệnh mặc định khi gõ `acc mcp`. Server tìm gốc ACC (registry và `acc.config.yaml`) từ thư mục hiện tại, nếu không thấy thì dùng đường dẫn `acc init` đã lưu. `acc mcp list` in mỗi server trong `registry/mcp/servers.yaml` trên một dòng `<id> <lệnh hoặc url>`.
+
+- **Mở ở đâu:** [Library › MCP servers](/library/mcp) hiện danh sách server của registry.
+- **CLI / MCP:** `acc mcp serve [--workspace <id>]`, `acc mcp list`, `acc --registry <dir> mcp serve`.
+- **Cài đặt:** `--registry <dir>`, `ACC_REGISTRY`, `ACC_ROOT`, `ACC_HOME`.
+- **Giới hạn:** stdout dành cho giao thức MCP, lỗi khởi động ghi ra stderr. Lệnh con khác báo `Unknown mcp command` và thoát mã 1. Không có lệnh `acc mcp sync`: entry MCP được ghi bởi `acc init` và `acc sync`.
+
+## Entry MCP cho từng agent
+
+Mô tả: `acc sync` ghi một entry tên `agent-control-center` vào file MCP của repo và `acc init` (hoặc `acc sync --user`) ghi vào file cấp người dùng. ACC chỉ gộp đúng khóa này, giữ nguyên server và khóa khác. Agent chạy với PATH riêng, thường không có `acc`, nên ACC ghi đường dẫn tuyệt đối của node và `acc.js` đang chạy (tính trên máy ghi file, không ghi cứng trong registry).
+
+| Agent | File của repo | File cấp người dùng |
+| --- | --- | --- |
+| Cursor | `.cursor/mcp.json` | `~/.cursor/mcp.json` |
+| Kiro | `.kiro/settings/mcp.json` | `~/.kiro/settings/mcp.json` |
+| Claude Code | `.mcp.json` | `~/.claude.json` |
+| Codex | `.codex/config.toml` | `~/.codex/config.toml` |
+
+- **Mở ở đâu:** [Settings › AI tools](/settings/ai-tools) và [Library › MCP servers](/library/mcp). Trạng thái từng file hiện ở [Workspaces](/workspaces).
+- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc doctor`, `acc hooks install`.
+- **Cài đặt:** `delivery` trong `acc.config.yaml` hoặc của workspace. `local` (mặc định) ghi `<node tuyệt đối> <acc.js tuyệt đối> mcp serve --workspace <id>` và loại file khỏi git qua `.git/info/exclude`. `commit` ghi `acc mcp serve --workspace <id>` (không có đường dẫn máy, cần `acc` trên PATH của agent). File MCP của repo đã được git theo dõi thì bị bỏ qua (`tracked-skipped`).
+- **Giới hạn:** khi cả file repo và file người dùng định nghĩa `agent-control-center`, entry của repo thắng và dùng nguyên, không gộp từng trường. Codex ghi khối giữa `# >>> agent-control-center` và `# <<< agent-control-center`. Khi đường dẫn cũ hỏng (nâng cấp node, đổi chỗ cài), `acc doctor` báo và chỉ cách sửa (`acc init` cho file người dùng, `acc sync` cho file repo). Hook đầu phiên tự sửa entry cấp người dùng theo `~/.acc/bin/acc-cli.json` và ghi `~/.acc/mcp-repair.log`, không đụng file repo, file đã git theo dõi hay server khác, và để nguyên entry `acc` trần. Nếu chính binary node không còn, hook không chạy được và không ai sửa.
