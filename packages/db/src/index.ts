@@ -97,6 +97,9 @@ export {
   getAcpPermission,
   listAcpPermissions,
   listOpenAcpSessions,
+  getSessionWorktree,
+  listSessionWorktrees,
+  setWorktreeState,
   getResumableAcpSession,
   RESUMABLE_END,
   normalizeDiff,
@@ -108,6 +111,8 @@ export {
   type AcpSessionInit,
   type AcpTarget,
   type AcpToolStep,
+  type SessionWorktree,
+  type WorktreeState,
   type NewAcpPermission,
 } from './sessions/acp.js';
 export { backfillMemorySources, type SourcesBackfillResult } from './memory/sourcesBackfill.js';

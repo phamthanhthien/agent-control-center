@@ -130,8 +130,10 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
             {rows.map((h) => (
               <TableRow key={`${h.tool}/${h.surface ?? ''}/${h.repo}`}>
                 <TableCell>
-                  <ToolCell tool={h.tool} />
-                  {h.surface ? <Tag className="ml-1.5">{h.surface === 'ide' ? 'IDE' : 'CLI'}</Tag> : null}
+                  <span className="flex items-center gap-1.5">
+                    <ToolCell tool={h.tool} />
+                    {h.surface ? <Tag>{h.surface === 'ide' ? 'IDE' : 'CLI'}</Tag> : null}
+                  </span>
                 </TableCell>
                 <TableCell className="mono text-xs">
                   <R kind="repo">{h.repo}</R>

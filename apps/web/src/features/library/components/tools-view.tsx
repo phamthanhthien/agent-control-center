@@ -45,7 +45,7 @@ function ToolCard({ tool, t }: { tool: ToolRow; t: (key: ToolsPageKey) => string
           {tool.installed ? <span className="mono">{tool.installed}</span> : <span className="text-muted-foreground">{t('tp.not_installed')}</span>}
         </Field>
         <Field label={t('tp.default')}>
-          <Badge variant={tool.defaultOn ? 'deviceOn' : 'deviceOff'} size="device">
+          <Badge variant={tool.defaultOn ? 'deviceOn' : 'deviceOff'} size="sm">
             {tool.defaultOn ? t('tp.on') : t('tp.off')}
           </Badge>
         </Field>
@@ -79,7 +79,7 @@ function ToolCard({ tool, t }: { tool: ToolRow; t: (key: ToolsPageKey) => string
                   {on.length === 0 ? <span className="text-muted-foreground">{t('tp.none')}</span> : null}
                   {on.map((item) => (
                     <Link key={item.id} href={`/workspaces/${encodeURIComponent(item.id)}`} className="mr-1.5 inline-block">
-                      <Badge variant="deviceOn" size="device">
+                      <Badge variant="deviceOn" size="sm">
                         {item.id}
                       </Badge>
                     </Link>
@@ -90,7 +90,7 @@ function ToolCard({ tool, t }: { tool: ToolRow; t: (key: ToolsPageKey) => string
                     <span className="text-muted-foreground">{t('tp.off_in')}: </span>
                     {off.map((item) => (
                       <Link key={item.id} href={`/workspaces/${encodeURIComponent(item.id)}`} className="mr-1.5 inline-block">
-                        <Badge variant="deviceOff" size="device">
+                        <Badge variant="deviceOff" size="sm">
                           {item.id}
                         </Badge>
                       </Link>

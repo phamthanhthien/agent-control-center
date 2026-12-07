@@ -7,7 +7,16 @@ import { createAcpHub, type AcpMessage, type AcpSource } from './acp-live';
 import type { ApprovalsState, SessionState } from './agents';
 
 const none: ApprovalsState = { enabled: true, count: 0, items: [] };
-const session = (status: string): SessionState => ({ id: 's1', status, hostState: null, hosted: false, turnOpen: false, permissions: [], resumable: false });
+const session = (status: string): SessionState => ({
+  id: 's1',
+  status,
+  hostState: null,
+  hosted: false,
+  turnOpen: false,
+  permissions: [],
+  resumable: false,
+  worktree: null,
+});
 
 describe('acp hub', () => {
   it('sends the current state on connect, then only changes, and stops the timer with the last client', () => {

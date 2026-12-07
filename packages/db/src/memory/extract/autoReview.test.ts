@@ -7,6 +7,9 @@ import { getReviews } from './review.js';
 
 const NOW = Date.parse('2026-11-28T10:00:00.000Z');
 let db: AccDatabase;
+// Each memory gets its own creation time. Rows made in the same millisecond are ordered by their random
+// ulid suffix, which would shuffle the M1..M4 labels the fake CLI answers by.
+let tick = 0;
 
 function repo(id: string): void {
   db.$sqlite
@@ -15,7 +18,8 @@ function repo(id: string): void {
 }
 
 function pending(text: string, workspace = 'repo-a'): string {
-  return addMemory(db, { text, type: 'decision', scope: 'repo', workspace, method: 'llm', status: 'pending' }).memory.id;
+  return addMemory(db, { text, type: 'decision', scope: 'repo', workspace, method: 'llm', status: 'pending', now: NOW - 3_600_000 + (tick += 1) * 1000 }).memory
+    .id;
 }
 
 type Answer = (label: string, index: number) => Record<string, unknown>;
@@ -41,6 +45,7 @@ const status = (id: string): string => getMemory(db, id)!.status;
 
 beforeEach(() => {
   db = openDatabase(':memory:');
+  tick = 0;
   repo('repo-a');
   repo('repo-b');
   setMemorySetting(db, '*', 'llm_provider', 'kiro');
