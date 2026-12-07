@@ -10,11 +10,41 @@ export const MODE_ICON: Record<string, IconName> = { always: 'infinity', glob: '
 
 /** Adapter avatar colours from the mockups (C / K / A / CC / Cx). Class names are literal so Tailwind keeps them. */
 export const TARGET_META: Record<TargetKey, { label: string; letter: string; avatar: string; dot: string; small: string }> = {
-  cursor: { label: 'Cursor', letter: 'C', avatar: 'bg-chart-1/20 text-chart-1', dot: 'bg-chart-1', small: 'bg-chart-1/20 text-chart-1' },
-  kiro: { label: 'Kiro', letter: 'K', avatar: 'bg-chart-2/20 text-chart-2', dot: 'bg-chart-2', small: 'bg-chart-2/20 text-chart-2' },
-  'agents-md': { label: 'AGENTS.md', letter: 'A', avatar: 'bg-chart-3/20 text-chart-3', dot: 'bg-chart-3', small: 'bg-chart-3/20 text-chart-3' },
-  'claude-code': { label: 'Claude Code', letter: 'CC', avatar: 'bg-chart-5/20 text-chart-5', dot: 'bg-chart-5', small: 'bg-chart-5/20 text-chart-5' },
-  codex: { label: 'Codex', letter: 'Cx', avatar: 'bg-chart-4/20 text-chart-4', dot: 'bg-chart-4', small: 'bg-chart-4/20 text-chart-4' },
+  cursor: {
+    label: 'Cursor',
+    letter: 'C',
+    avatar: 'bg-chart-1/20 text-foreground dark:text-chart-1',
+    dot: 'bg-chart-1',
+    small: 'bg-chart-1/20 text-foreground dark:text-chart-1',
+  },
+  kiro: {
+    label: 'Kiro',
+    letter: 'K',
+    avatar: 'bg-chart-2/20 text-foreground dark:text-chart-2',
+    dot: 'bg-chart-2',
+    small: 'bg-chart-2/20 text-foreground dark:text-chart-2',
+  },
+  'agents-md': {
+    label: 'AGENTS.md',
+    letter: 'A',
+    avatar: 'bg-chart-3/20 text-foreground dark:text-chart-3',
+    dot: 'bg-chart-3',
+    small: 'bg-chart-3/20 text-foreground dark:text-chart-3',
+  },
+  'claude-code': {
+    label: 'Claude Code',
+    letter: 'CC',
+    avatar: 'bg-chart-5/20 text-foreground dark:text-chart-5',
+    dot: 'bg-chart-5',
+    small: 'bg-chart-5/20 text-foreground dark:text-chart-5',
+  },
+  codex: {
+    label: 'Codex',
+    letter: 'Cx',
+    avatar: 'bg-chart-4/20 text-foreground dark:text-chart-4',
+    dot: 'bg-chart-4',
+    small: 'bg-chart-4/20 text-foreground dark:text-chart-4',
+  },
 };
 
 export function Avatar({ id }: { id: TargetKey }) {

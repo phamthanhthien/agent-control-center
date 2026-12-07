@@ -193,7 +193,7 @@ function StartPanel({ data }: { data: AgentsPageData }) {
                 <span className="inline-flex items-center gap-1.5">
                   {a.label}
                   {a.untested ? (
-                    <span className="rounded bg-muted-foreground/15 px-1 text-[10px] font-normal text-muted-foreground">{v('acp_untested')}</span>
+                    <span className="rounded bg-muted-foreground/15 px-1 text-[10px] font-normal text-foreground/80">{v('acp_untested')}</span>
                   ) : null}
                 </span>
               ),

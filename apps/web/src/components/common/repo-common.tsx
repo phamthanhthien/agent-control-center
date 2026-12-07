@@ -122,10 +122,10 @@ export const ADAPTERS = [
 
 /* Tailwind needs literal class names. */
 export const ADAPTER_BADGE: Record<string, string> = {
-  'chart-1': 'bg-chart-1/20 text-chart-1',
-  'chart-2': 'bg-chart-2/20 text-chart-2',
-  'chart-3': 'bg-chart-3/20 text-chart-3',
-  'chart-4': 'bg-chart-4/20 text-chart-4',
-  'chart-5': 'bg-chart-5/20 text-chart-5',
+  'chart-1': 'bg-chart-1/20 text-foreground dark:text-chart-1',
+  'chart-2': 'bg-chart-2/20 text-foreground dark:text-chart-2',
+  'chart-3': 'bg-chart-3/20 text-foreground dark:text-chart-3',
+  'chart-4': 'bg-chart-4/20 text-foreground dark:text-chart-4',
+  'chart-5': 'bg-chart-5/20 text-foreground dark:text-chart-5',
 };
 export const adapterInfo = (id: string) => ADAPTERS.find((a) => a.id === id);

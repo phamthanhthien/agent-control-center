@@ -101,7 +101,7 @@
   --drift: oklch(0.518 0.253 323.9); /* #a21caf magenta (no amber/brown) */
   --error: oklch(0.505 0.213 27.5); /* #b91c1c */
   --disabled: oklch(0.5 0.04 257); /* ~#5b6b82 cool gray */
-  --running: oklch(0.52 0.105 223.1); /* #0e7490 cyan */
+  --running: oklch(0.49 0.1 223.1); /* darker cyan, 4.5:1 on its 12% tint */
 
   /* Diff */
   --diff-add: oklch(0.508 0.118 165.6);

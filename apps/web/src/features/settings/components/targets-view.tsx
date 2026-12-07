@@ -24,11 +24,11 @@ import { HINTS } from '@/lib/i18n/integrations';
 import type { TargetCard, TargetsData } from '@/lib/server/integrations';
 
 const CHART: Record<number, string> = {
-  1: 'bg-chart-1/20 text-chart-1',
-  2: 'bg-chart-2/20 text-chart-2',
-  3: 'bg-chart-3/20 text-chart-3',
-  4: 'bg-chart-4/20 text-chart-4',
-  5: 'bg-chart-5/20 text-chart-5',
+  1: 'bg-chart-1/20 text-foreground dark:text-chart-1',
+  2: 'bg-chart-2/20 text-foreground dark:text-chart-2',
+  3: 'bg-chart-3/20 text-foreground dark:text-chart-3',
+  4: 'bg-chart-4/20 text-foreground dark:text-chart-4',
+  5: 'bg-chart-5/20 text-foreground dark:text-chart-5',
 };
 
 function Switch({ card, on, setOn }: { card: TargetCard; on: boolean; setOn: (on: boolean) => void }) {
