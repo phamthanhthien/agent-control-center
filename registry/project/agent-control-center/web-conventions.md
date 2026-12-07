@@ -32,6 +32,12 @@ owner: me
 - A `'use client'` file only does `import type` from a `server/` file. The exception is a server action file named `actions.ts`.
 - `apps/web/src/structure-rules.test.ts` lints one bad and one good import per rule. `next build` also stops a client import of a module that pulls `node:*` or `@acc/db`, but not a server-only module that happens to be client-safe.
 
+## File names
+
+- `.ts` and `.tsx` files in `apps/web` and `packages/*` have kebab-case names (`use-foo.ts`, `foo-view.tsx`, `foo.test.ts`). Identifiers keep their usual case: components and types PascalCase, functions and hooks camelCase. ESLint enforces it (`acc-files/kebab-case`, `packages/config/eslint-file-names.mjs`), plus `react/jsx-pascal-case` in `apps/web`.
+- Next.js names pass as they are: `page`, `layout`, `route`, `[id]`, `(group)`, `@slot`, `_private`. Folder names are not checked.
+- Old camelCase files in `packages/*` stay as they are and are listed in `LEGACY_FILE_NAMES` in that file, with the reason. Do not add to the list: name a new file in kebab-case. Do not rename a file only to remove it from the list.
+
 ## Copy, actions and readers
 
 - UI copy is a pair `{ en, vi }` in the feature's `dict.ts`, or in `src/lib/i18n/*.ts` when several features read it (`v4.ts` for the shell and switches). Read it with `useV()`. Add both languages in the same change.

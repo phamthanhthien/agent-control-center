@@ -2,6 +2,7 @@ import eslintConfigPrettier from 'eslint-config-prettier';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
+import { fileNamesConfig } from '@acc/config/eslint-file-names';
 
 /*
  * Structure rules for apps/web/src (see registry/project/agent-control-center/web-conventions.md).
@@ -90,6 +91,10 @@ const eslintConfig = defineConfig([
       ],
     },
   })),
+  // React components are PascalCase in JSX (`<my-thing />` and `<Foo_bar />` are flagged).
+  { files: ['src/**/*.tsx'], rules: { 'react/jsx-pascal-case': ['error', { allowAllCaps: false }] } },
+  // kebab-case file names (packages/config/eslint-file-names.mjs).
+  fileNamesConfig,
   eslintConfigPrettier,
 ]);
 

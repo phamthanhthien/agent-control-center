@@ -1,6 +1,7 @@
 import eslint from '@eslint/js';
 import eslintConfigPrettier from 'eslint-config-prettier';
 import tseslint from 'typescript-eslint';
+import { fileNamesConfig } from './eslint-file-names.mjs';
 
 export default tseslint.config(
   {
@@ -15,5 +16,6 @@ export default tseslint.config(
     files: ['**/*.{ts,tsx}'],
     extends: [eslint.configs.recommended, tseslint.configs.recommended],
   },
+  fileNamesConfig,
   eslintConfigPrettier
 );
