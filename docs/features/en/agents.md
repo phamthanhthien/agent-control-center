@@ -98,7 +98,7 @@ Description: Hermes Agent (Nous Research) serves ACP itself. Install it from its
 - **Where to open:** [Agents](/console), field **Agent**.
 - **CLI / MCP:** `acc run hermes "<prompt>"`, `hermes acp --check`, `hermes acp --setup`.
 - **Settings:** `ACC_ACP_HERMES` replaces the command. `HERMES_HOME` moves the Hermes home.
-- **Limits:** Untested: ACC has not run it against a real Hermes yet. Hermes has no hook that reports to ACC (below), so only sessions run from ACC and imported ones appear. Hermes runs shell commands without asking when another host answers its prompts; inside ACC every prompt goes through ACC's policy.
+- **Limits:** Untested: ACC has not run it against a real Hermes yet. Hermes hooks that report to ACC are opt-in (`acc hooks install --target hermes`, see [Hooks](./hooks.md)), so by default only sessions run from ACC and imported ones appear. Hermes runs shell commands without asking when another host answers its prompts; inside ACC every prompt goes through ACC's policy.
 
 ## Agent file scope
 

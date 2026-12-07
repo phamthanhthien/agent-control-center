@@ -98,7 +98,7 @@ Mô tả: Hermes Agent (Nous Research) tự phục vụ ACP. Cài theo [hướng
 - **Mở ở đâu:** [Agents](/console), ô **Agent**.
 - **CLI / MCP:** `acc run hermes "<prompt>"`, `hermes acp --check`, `hermes acp --setup`.
 - **Cài đặt:** `ACC_ACP_HERMES` thay lệnh mặc định. `HERMES_HOME` đổi thư mục home của Hermes.
-- **Giới hạn:** Chưa thử thật: ACC chưa chạy với Hermes thật. Hermes không có hook báo về ACC (xem mục Hook), nên chỉ phiên chạy từ ACC và phiên nhập mới hiện. Hermes chạy lệnh shell không hỏi khi host khác tự trả lời prompt của nó; trong ACC mọi prompt đều qua chính sách của ACC.
+- **Giới hạn:** Chưa thử thật: ACC chưa chạy với Hermes thật. Hook Hermes báo về ACC là tùy chọn (`acc hooks install --target hermes`, xem [Hook](./hooks.md)), nên mặc định chỉ phiên chạy từ ACC và phiên nhập mới hiện. Hermes chạy lệnh shell không hỏi khi host khác tự trả lời prompt của nó; trong ACC mọi prompt đều qua chính sách của ACC.
 
 ## Phạm vi file của agent
 

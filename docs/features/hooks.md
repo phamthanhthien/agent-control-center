@@ -11,11 +11,11 @@ Hook là lệnh mà công cụ AI tự chạy ở những thời điểm nhất 
 
 ## Cài và gỡ hook
 
-Mô tả: `acc hooks install` ghi hook vào file cấu hình của từng công cụ cho repo đã đăng ký, copy script hook (`acc-hook.mjs`) vào `~/.acc/bin/` và bật telemetry. Mặc định cài cho `cursor` và `kiro`. `claude-code` và `codex` chỉ cài khi bạn chọn bằng `--target`. ACC chỉ thêm mục của mình vào file có sẵn và nhớ nội dung gốc, nên `acc hooks uninstall` gỡ đúng phần đã thêm: file do ACC tạo mà không còn gì khác thì bị xoá, file có sẵn được trả về nội dung ban đầu khi chỉ ACC đã thay đổi nó.
+Mô tả: `acc hooks install` ghi hook vào file cấu hình của từng công cụ cho repo đã đăng ký, copy script hook (`acc-hook.mjs`) vào `~/.acc/bin/` và bật telemetry. Mặc định cài cho `cursor` và `kiro`. `claude-code`, `codex` và `hermes` chỉ cài khi bạn chọn bằng `--target`. ACC chỉ thêm mục của mình vào file có sẵn và nhớ nội dung gốc, nên `acc hooks uninstall` gỡ đúng phần đã thêm: file do ACC tạo mà không còn gì khác thì bị xoá, file có sẵn được trả về nội dung ban đầu khi chỉ ACC đã thay đổi nó.
 
 - **Mở ở đâu:** [Sessions](/sessions) hiện nút **Install hooks** khi chưa cài hook nào (kèm link tới [Hooks](/library/hooks)).
 - **CLI / MCP:** `acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--dry-run]`, `acc hooks uninstall [ws...|--all] [--target t]`. Sau khi nâng cấp gói ACC, chạy lại `acc hooks install`.
-- **Cài đặt:** `--target` nhận `cursor`, `kiro`, `claude-code`, `codex`. Với repo `delivery: local`, file hook ở repo được thêm vào `.git/info/exclude`. Trạng thái cài lưu ở `~/.acc/hooks-state.json`.
+- **Cài đặt:** `--target` nhận `cursor`, `kiro`, `claude-code`, `codex` và `hermes` (cấp user, xem bên dưới). Với repo `delivery: local`, file hook ở repo được thêm vào `.git/info/exclude`. Trạng thái cài lưu ở `~/.acc/hooks-state.json`.
 - **Giới hạn:** Nếu file hook trong repo đã được git theo dõi, ACC không sửa mà cài ở cấp user và in ghi chú. Khi hook của ACC có ở cả file user và file repo của cùng công cụ, hook chạy hai lần nhưng ACC chỉ ghi một lần. `--dry-run` không ghi gì. Gỡ hook không xoá phiên đã ghi.
 
 ## Trạng thái hook
@@ -83,12 +83,12 @@ Mô tả: ACC ghi `.codex/hooks.json` cùng cấu trúc ba cấp như Claude, `c
 
 ## Hermes Agent
 
-Mô tả: Hermes có hook vòng đời (shell hook trong khối `hooks:` của `config.yaml`, hook của plugin Python, hook gateway), nên có thể có hook gọi ACC. ACC không ghi chúng: mỗi hook cần bạn duyệt lần đầu, và thêm một khóa `hooks:` hay sự kiện thứ hai vào `config.yaml` sẽ làm hỏng file. Không có `acc hooks install --target hermes` và không có dòng hook health cho Hermes. Phiên chạy ngoài ACC vào bằng `acc sessions import --from hermes`.
+Mô tả: Tùy chọn (opt-in) và **chưa thử với Hermes thật**. Hermes chạy shell hook từ khối `hooks:` của `<thư mục Hermes>/config.yaml` (`HERMES_HOME`, nếu không thì `~/.hermes`; `%LOCALAPPDATA%\hermes` trên Windows): mỗi sự kiện nó chạy lệnh, ghi một object JSON vào stdin (`hook_event_name`, `tool_name`, `tool_input`, `session_id`, `cwd`, `profile`, `extra`) và bỏ qua stdout rỗng. `acc hooks install --target hermes` thêm bảy hook quan sát trong một khối có đánh dấu (`# >>> acc-hermes-hooks` … `# <<< acc-hermes-hooks`): `on_session_start` (bắt đầu phiên), `pre_llm_call` (bắt đầu lượt), `post_tool_call` (gọi tool, shell, file và MCP), `post_llm_call` (kết thúc lượt), `subagent_stop`, `post_compaction` và `on_session_finalize` (kết thúc phiên). Mỗi hook chạy `node ~/.acc/bin/acc-hook.mjs hermes <sự kiện>` với timeout 5 giây. ACC không dùng hook `pre_tool_call`, không đặt `fail_closed` và không in gì ra stdout, nên hook không thể chặn tool hay đổi một lượt. Prompt và câu trả lời chỉ được giữ khi công tắc nội dung của workspace bật, như với các công cụ khác. Hook này không bao giờ được cài bởi `acc hooks install --all`, `acc init`, onboarding hay việc bật adapter `hermes`: chỉ khi bạn gọi đúng tên.
 
-- **Mở ở đâu:** Không có.
-- **CLI / MCP:** `acc sessions import --from hermes`.
-- **Cài đặt:** Nguồn: https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks
-- **Giới hạn:** Phiên Hermes khởi động từ ACC (ACP) do chính ACC ghi. Sự kiện hook của phiên ACP không được dùng: một prompt là một lượt.
+- **Mở ở đâu:** Bảng **Hook health** trong [Sessions](/sessions) có một dòng Hermes (chỉ khi adapter `hermes` đang bật), ghi "untested with real Hermes".
+- **CLI / MCP:** `acc hooks install --target hermes [--hermes-home <thư mục>] [--dry-run]`, `acc hooks uninstall --target hermes`, `acc hooks status` (một dòng `hermes:`, hiện khi Hermes đã cài hoặc hook đã được cài). Phiên chạy ngoài ACC vẫn vào bằng `acc sessions import --from hermes`.
+- **Cài đặt:** Thư mục Hermes là `HERMES_HOME`, nếu không thì mặc định của hệ điều hành, hoặc thư mục bạn đưa vào `--hermes-home` (mỗi profile có `config.yaml` riêng). Trước khi sửa `config.yaml`, ACC chép nó sang `config.yaml.acc-backup-<ngày>-<giờ>` cạnh file và giữ nguyên quyền truy cập. Trạng thái cài là `~/.acc/hermes-hooks.json`. Nguồn: https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks và mã nguồn Hermes (`agent/shell_hooks.py`, `hermes_cli/plugins.py`).
+- **Giới hạn:** **Hermes hỏi bạn duyệt từng hook ở lần chạy đầu tiên** (bảy hook, bảy lần duyệt). `hermes hooks list` cho biết hook nào đã duyệt, `hermes chat` sẽ hỏi; gateway, cron và `hermes acp` không bao giờ hỏi, nên hãy duyệt một lần trong `hermes chat` hoặc khởi động Hermes với `--accept-hooks` hay `HERMES_ACCEPT_HOOKS=1`. ACC không bao giờ ghi allowlist của Hermes. Hermes đợi từng hook, nên mỗi sự kiện tốn một lần khởi động Node ngắn (p95 dưới 50 ms trên macOS và Linux, dưới 80 ms trên Windows). ACC không ghi gì khi `config.yaml` chưa có (hãy chạy `hermes setup`), không parse được, không phải mapping, `hooks:` không phải khối thường, hoặc `hooks:` đã có một trong bảy sự kiện: nó in `manual` cùng đoạn YAML chính xác để bạn dán tay, và không sửa file nào. Khối `hooks:` của bạn với sự kiện khác (ví dụ `pre_tool_call`, `outbound`) được giữ nguyên. `acc hooks uninstall --target hermes` chỉ gỡ khối có đánh dấu; `acc hooks uninstall --all` để nguyên và báo lại. Phiên Hermes đổi id sau khi nén ngữ cảnh sẽ hiện thành phiên mới trong ACC. Tên trường lấy từ tài liệu và mã nguồn Hermes, không phải payload thu thật.
 
 ## Script hook và spool
 
