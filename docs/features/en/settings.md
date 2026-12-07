@@ -76,14 +76,14 @@ Description: three blocks that control what ACC records on this machine. Nothing
 
 | Block | Effect |
 | --- | --- |
-| **Telemetry** | A switch that lives in the browser (see Limits). |
+| **Telemetry** | The real machine switch: creates or deletes `<ACC_HOME>/telemetry.on` (see Limits). |
 | **Session content** | A per-repo switch for recording prompts, replies, tool input and output, and code changes. Secrets are masked before writing. Content is deleted automatically after 30 days. Each row shows the number of sessions, the number of records and the size. |
 | **Session handoff** | A global switch and per-repo switches. **Keep handoffs**: when off, it stops creating new handoffs and deletes the saved ones. **Print the handoff into new sessions**: when off, the agent sees the handoff only when it calls `resume_context`. See [Handoff](./handoff.md). |
 
 - **Where to open:** [Settings → Privacy](/settings/privacy).
 - **CLI / MCP:** `acc telemetry on|off`, `acc content on|off [--workspace <id>]`, `acc content status [--json]`, `acc content purge [--workspace <id>] [--before <date>] [--yes]`, `acc handoff on|off|inject on|inject off [--workspace <id> | --all]`.
 - **Settings:** the **Session content** switch writes the repo's content state into `acc.db` and refreshes the list of content-recording folders. The **Session handoff** switch writes into `acc.db`. Turning the global switch on means "back to default" (`inherit`), not "on for every repo". Under the **Session content** block are the path of the content folder and the command `acc content purge --workspace <id> --yes` to copy. The **Telemetry** switch stores `acc-telemetry` in `localStorage`.
-- **Limits:** the **Telemetry** switch on this page only changes a value in the browser. No other code reads it. Real telemetry recording is decided by `acc telemetry on|off` and `acc hooks install`. Turning content off only stops recording from now on. Saved content stays until the 30 days pass or you run `acc content purge`. Recording the handoff is on by default and needs ACC's hook. Injecting it into new sessions (`inject`) is off by default (`defaults.inject: off`); a repo switch or the global switch turns it on.
+- **Limits:** the **Telemetry** switch on this page is the same as `acc telemetry on|off`: it creates or deletes `<ACC_HOME>/telemetry.on`, the file the hooks and the MCP server read before recording. The page reads the real state on load. Turning content off only stops recording from now on. Saved content stays until the 30 days pass or you run `acc content purge`. Recording the handoff is on by default and needs ACC's hook. Injecting it into new sessions (`inject`) is off by default (`defaults.inject: off`); a repo switch or the global switch turns it on.
 
 ## Memory
 
@@ -126,5 +126,5 @@ Description: a read-only page about the build and the machine. The **This machin
 - Adding and removing adapters from the AI tools page (the **Add adapter** dialog, the **Remove** button, the **Configure** button) and the commands `acc target add` and `acc target remove`: the UI is only a mock-up and the CLI does not have them (spec-phase0, custom adapter section).
 - Adding a machine by hand in Machines: the **Add machine** button is locked, and machines only enter through `acc init` (spec-phase0).
 - HTTP transport for MCP and the HTTP port field in Paths & database: the field is locked, and MCP has only stdio (Phase 1 note in the UI).
-- The **Telemetry** switch in Privacy does not yet control telemetry recording: it only stores a browser preference. Use `acc telemetry on|off`.
+- The **Telemetry** switch in Privacy changes the flag of the whole machine, not a preference of one browser. Switching from the CLI (`acc telemetry on|off`) gives the same result.
 - The Onboarding wizard does not yet apply the registry, repo and targets choices: the last button only runs `acc init`.

@@ -76,14 +76,14 @@ Mô tả: ba khối kiểm soát ACC ghi gì trên máy này. Không gì rời k
 
 | Khối | Tác dụng |
 | --- | --- |
-| **Telemetry** | Công tắc nằm trong trình duyệt (xem Giới hạn). |
+| **Telemetry** | Công tắc thật của máy: tạo hoặc xoá `<ACC_HOME>/telemetry.on` (xem Giới hạn). |
 | **Session content** | Công tắc từng repo cho việc ghi prompt, câu trả lời, đầu vào và đầu ra của tool, thay đổi code. Secret được che trước khi ghi. Nội dung tự xoá sau 30 ngày. Mỗi dòng hiện số phiên, số bản ghi và dung lượng. |
 | **Session handoff** | Công tắc toàn cục và theo repo. **Keep handoffs**: tắt thì dừng tạo bản bàn giao mới và xoá các bản đã lưu. **Print the handoff into new sessions**: tắt thì agent chỉ thấy bàn giao khi gọi `resume_context`. Xem [Handoff](./handoff.md). |
 
 - **Mở ở đâu:** [Settings → Privacy](/settings/privacy).
 - **CLI / MCP:** `acc telemetry on|off`, `acc content on|off [--workspace <id>]`, `acc content status [--json]`, `acc content purge [--workspace <id>] [--before <date>] [--yes]`, `acc handoff on|off|inject on|inject off [--workspace <id> | --all]`.
 - **Cài đặt:** công tắc **Session content** ghi trạng thái nội dung của repo vào `acc.db` và làm mới danh sách thư mục ghi nội dung. Công tắc **Session handoff** ghi vào `acc.db`; bật công tắc toàn cục nghĩa là "về mặc định" (`inherit`), không phải "bật cho mọi repo". Dưới khối **Session content** có đường dẫn thư mục nội dung và lệnh `acc content purge --workspace <id> --yes` để sao chép. Công tắc **Telemetry** lưu `acc-telemetry` trong `localStorage`.
-- **Giới hạn:** công tắc **Telemetry** trên trang này chỉ đổi giá trị trong trình duyệt; không có code nào khác đọc nó. Việc ghi telemetry thật do `acc telemetry on|off` và `acc hooks install` quyết định. Tắt nội dung chỉ dừng ghi từ bây giờ, nội dung đã lưu ở lại đến khi hết 30 ngày hoặc bạn chạy `acc content purge`. Ghi bàn giao mặc định bật và cần hook của ACC. Việc đưa bản bàn giao vào phiên mới (`inject`) mặc định tắt (`defaults.inject: off`); công tắc của repo hoặc công tắc toàn cục bật nó.
+- **Giới hạn:** công tắc **Telemetry** trên trang này giống `acc telemetry on|off`: nó tạo hoặc xoá `<ACC_HOME>/telemetry.on`, file mà hook và máy chủ MCP đọc trước khi ghi. Trang đọc trạng thái thật khi tải. Tắt nội dung chỉ dừng ghi từ bây giờ, nội dung đã lưu ở lại đến khi hết 30 ngày hoặc bạn chạy `acc content purge`. Ghi bàn giao mặc định bật và cần hook của ACC. Việc đưa bản bàn giao vào phiên mới (`inject`) mặc định tắt (`defaults.inject: off`); công tắc của repo hoặc công tắc toàn cục bật nó.
 
 ## Memory
 
@@ -126,5 +126,5 @@ Mô tả: trang chỉ đọc về bản build và máy. Khối **This machine**:
 - Thêm và gỡ adapter từ trang AI tools (hộp thoại **Add adapter**, nút **Remove**, nút **Configure**) và các lệnh `acc target add` và `acc target remove`: UI chỉ là bản mẫu và CLI chưa có (spec-phase0, phần adapter tuỳ chỉnh).
 - Thêm máy bằng tay ở Machines: nút **Add machine** bị khoá, máy chỉ vào qua `acc init` (spec-phase0).
 - HTTP transport cho MCP và ô cổng HTTP ở Paths & database: ô bị khoá, MCP chỉ có stdio (ghi chú Phase 1 trong giao diện).
-- Công tắc **Telemetry** ở Privacy chưa điều khiển việc ghi telemetry: chỉ lưu tuỳ chọn trong trình duyệt; dùng `acc telemetry on|off`.
+- Công tắc **Telemetry** ở Privacy đổi cờ của cả máy, không phải tuỳ chọn của một trình duyệt. Bật hoặc tắt từ CLI (`acc telemetry on|off`) cho cùng kết quả.
 - Trình hướng dẫn Onboarding chưa áp dụng các lựa chọn registry, repo và targets: nút cuối chỉ chạy `acc init`.

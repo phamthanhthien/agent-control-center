@@ -14,8 +14,17 @@ export interface CallRecord {
   ts: number;
 }
 
+function accHome(): string {
+  return process.env.ACC_HOME ?? path.join(homedir(), '.acc');
+}
+
 export function dbFile(): string {
-  return path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+  return path.join(accHome(), 'acc.db');
+}
+
+/** The machine telemetry switch: `acc telemetry on` writes this flag file, `acc telemetry off` and the Privacy switch remove it. */
+export function telemetryOn(): boolean {
+  return existsSync(path.join(accHome(), 'telemetry.on'));
 }
 
 /** Ids of the rules or skills a tool result carries, for the mcp_calls row (spec-phase1 §12). */
@@ -32,9 +41,11 @@ export function artifactIdsOf(tool: string, args: Record<string, unknown> | unde
  * Record one tool call. Never throws and never blocks the tool: the agent must get its answer
  * even when the database is missing, locked or read-only. The database is only written when it
  * already exists (`acc init` creates it), so a bare MCP run does not create files in HOME.
+ * Nothing is recorded while the telemetry switch is off.
  */
 export function recordCall(call: CallRecord): void {
   try {
+    if (!telemetryOn()) return;
     const file = dbFile();
     if (!existsSync(file)) return;
     const db = openDatabase(file);

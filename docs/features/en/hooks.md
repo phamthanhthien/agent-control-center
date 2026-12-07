@@ -86,7 +86,7 @@ Description: Every hook runs the same script, `<ACC_HOME>/bin/acc-hook.mjs`, wit
 
 - **Where to open:** None.
 - **CLI / MCP:** `acc hook <target> <native>` runs the same logic through the full CLI so you can test a payload by hand (it reads stdin and prints exactly the stdout the tool expects).
-- **Settings:** `acc telemetry on|off` (creates or deletes `<ACC_HOME>/telemetry.on`; when it is off, the hook writes nothing). `telemetry.shell` in `machine.yaml`: `off`, `program`, `program+sub` (default `program+sub`). The [Privacy](/settings/privacy) page has a **Telemetry** switch (stored in the browser).
+- **Settings:** `acc telemetry on|off` (creates or deletes `<ACC_HOME>/telemetry.on`; when it is off, the hook writes nothing). `telemetry.shell` in `machine.yaml`: `off`, `program`, `program+sub` (default `program+sub`). The [Privacy](/settings/privacy) page has a **Telemetry** switch that writes the same flag file.
 - **Limits:** The hook stops itself after 300 ms. Each spool line is at most 3900 characters. If the spool is too large, the oldest file is deleted and ingest reports `spool overflow`. `.env` files, `~/.ssh`, `~/.aws`, tokens and cost are never stored.
 
 ## Probe

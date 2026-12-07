@@ -281,7 +281,7 @@ Mô tả: mỗi lần gọi tool của ACC được ghi một dòng vào bảng 
 
 - **Mở ở đâu:** [Health](/settings/health) (`MCP calls today`), trang chi tiết skill (MCP usage), và liên kết lệnh gọi với phiên ở [Sessions](/sessions).
 - **CLI / MCP:** `acc sessions prune` xóa dữ liệu quá hạn, gồm `mcp_calls`. Không có tool MCP đọc nhật ký.
-- **Cài đặt:** Không có công tắc riêng, `recordCall` không đọc `acc telemetry`. `ACC_HOME` đổi chỗ đặt `acc.db`.
+- **Cài đặt:** `recordCall` chỉ ghi khi công tắc telemetry bật (`acc telemetry on`, hoặc công tắc ở Privacy); tắt thì không ghi dòng nào. `ACC_HOME` đổi chỗ đặt `acc.db`.
 - **Giới hạn:** chỉ metadata, không lưu nội dung câu hỏi hay kết quả. Chỉ ghi khi `acc.db` đã tồn tại (`acc init` tạo), không bao giờ làm lỗi tool. Giữ mặc định 180 ngày. Lệnh gọi lỗi trước khi trả kết quả thì không được ghi.
 
 ## Chạy server: acc mcp serve và acc mcp list

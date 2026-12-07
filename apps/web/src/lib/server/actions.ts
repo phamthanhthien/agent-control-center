@@ -14,6 +14,7 @@ import {
   initAcc,
   restoreRepo,
   setAcpEnabled,
+  setTelemetry,
   setTargetEnabled,
   setWorkspaceContent,
   speckitInstall,
@@ -175,6 +176,19 @@ export async function setContentRecording(workspaceId: string, on: boolean): Pro
     return { ok: true, message: `Session content is ${on ? 'on' : 'off'} for ${workspaceId}.` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the content switch' };
+  }
+}
+
+/** Turns the machine telemetry switch on or off: creates or removes `<ACC_HOME>/telemetry.on`, which hooks and the MCP server read. Same as `acc telemetry on|off`. */
+export async function setTelemetryEnabled(on: boolean): Promise<ActionResult> {
+  try {
+    await assertLocalRequest();
+    setTelemetry(on === true);
+    revalidatePath('/settings/privacy');
+    revalidatePath('/sessions');
+    return { ok: true, message: `Telemetry is ${on ? 'on' : 'off'}.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not change the telemetry switch' };
   }
 }
 

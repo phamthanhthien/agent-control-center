@@ -31,6 +31,8 @@ describe('MCP tool contract', () => {
       // A linked worktree resolves to its main checkout, so that is the folder the server registers.
       .run(repoRootOf(root) ?? root);
     closeDatabase(seed);
+    // Calls are logged only while the telemetry switch is on.
+    writeFileSync(path.join(accHome, 'telemetry.on'), '{}');
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [server],

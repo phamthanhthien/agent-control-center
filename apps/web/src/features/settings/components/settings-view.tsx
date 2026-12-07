@@ -14,7 +14,7 @@ import { useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/common/redact';
 import { L } from '@/lib/i18n/use-i18n';
 import { StatusSwitch } from '@/components/common/status-switch';
-import { setContentRecording, setExperimentalAcp, setHandoffSummarizer, setHandoffSwitch } from '@/lib/server/actions';
+import { setContentRecording, setExperimentalAcp, setHandoffSummarizer, setHandoffSwitch, setTelemetryEnabled } from '@/lib/server/actions';
 import { S } from '@/lib/i18n/sessions';
 import { useState, useSyncExternalStore, useTransition } from 'react';
 import { useTheme } from 'next-themes';
@@ -53,6 +53,54 @@ function ContentRow({ row }: { row: SettingsData['content'][number] }) {
 }
 
 /** `experimental.acp`: the Agents page, the approval badge and `acc run`. Off by default. */
+/** Keyed by the server value, so a refresh after a change from the CLI shows the real state. */
+function TelemetrySwitch({ on }: { on: boolean }) {
+  return <TelemetrySwitchInner key={on ? 'on' : 'off'} initial={on} />;
+}
+
+function TelemetrySwitchInner({ initial }: { initial: boolean }) {
+  const [on, setOn] = useState(initial);
+  const [message, setMessage] = useState('');
+  const [pending, start] = useTransition();
+  return (
+    <Card size="flat" render={<section />} aria-labelledby="h-pri">
+      <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+        <div className="max-w-xl min-w-0">
+          <h2 id="h-pri" className="text-[13px] font-medium">
+            Telemetry
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Record agent sessions and MCP calls in the local database. Prompts and code are recorded separately, see Session content below. Nothing leaves this
+            machine. Same switch as <span className="mono">acc telemetry on|off</span>; off stops the hooks and the MCP server from recording.
+          </p>
+          {message ? (
+            <p className="mt-1 text-xs text-destructive" role="alert">
+              {message}
+            </p>
+          ) : null}
+        </div>
+        <StatusSwitch
+          checked={on}
+          data-pref="telemetry"
+          aria-label="Telemetry"
+          disabled={pending}
+          onCheckedChange={(next) => {
+            setOn(next);
+            setMessage('');
+            start(async () => {
+              const result = await setTelemetryEnabled(next);
+              if (!result.ok) {
+                setOn(!next);
+                setMessage(result.message);
+              }
+            });
+          }}
+        />
+      </div>
+    </Card>
+  );
+}
+
 function AcpSwitch({ initial }: { initial: boolean }) {
   const [on, setOn] = useState(initial);
   const [message, setMessage] = useState('');
@@ -428,22 +476,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
       {part === 'display' ? <AcpSwitch initial={data.experimentalAcp} /> : null}
 
       {/* Telemetry (Privacy) */}
-      {part === 'privacy' ? (
-        <Card size="flat" render={<section />} aria-labelledby="h-pri">
-          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-            <div className="max-w-xl min-w-0">
-              <h2 id="h-pri" className="text-[13px] font-medium">
-                Telemetry
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Record agent sessions, MCP calls and drift events in the local database. Prompts and code are recorded separately, see Session content below.
-                Nothing leaves this machine. This switch is a browser preference only; recording is controlled by `acc telemetry on|off`.
-              </p>
-            </div>
-            <StatusSwitch checked={prefs.telemetry} data-pref="telemetry" aria-label="Telemetry" onCheckedChange={(next) => setPrefs({ telemetry: next })} />
-          </div>
-        </Card>
-      ) : null}
+      {part === 'privacy' ? <TelemetrySwitch on={data.telemetry} /> : null}
 
       {/* Session content (Privacy) */}
       {part === 'privacy' ? (

@@ -65,10 +65,10 @@ All content goes through a secret filter before it enters the spool or `content/
 - **Limits:** Each text field keeps at most 48,000 characters. The excess is cut and marked. Diffs are at most 200,000 characters. Never stored: `.env` files, `~/.ssh`, `~/.aws`, tokens or costs. The filter is pattern-based and does not guarantee it catches every secret
 
 ## Telemetry
-Telemetry records agent sessions, MCP calls and drift events into `acc.db` on this machine. When it is off, the Sessions page is empty. Metadata is cleaned up after 180 days by default.
+Telemetry records agent sessions (through hooks) and MCP calls into `acc.db` on this machine. When it is off, the hooks and the MCP server record nothing new, so new sessions do not appear on the Sessions page. Drift events are the state of `acc sync` and are recorded whether the switch is on or off. Metadata is cleaned up after 180 days by default.
 
-- **Where to open:** [Privacy](/settings/privacy) has a **Telemetry** switch, but this switch only stores the choice in the browser (`localStorage`, key `acc-telemetry`) and does not call `acc telemetry`
-- **CLI / MCP:** `acc telemetry on|off` (with no argument it prints the state), `acc hooks probe on|off`
+- **Where to open:** [Privacy](/settings/privacy) has a **Telemetry** switch, and it is the real machine switch: turning it on or off creates or deletes `~/.acc/telemetry.on`, the same as `acc telemetry on|off`. The page reads that state on load, so a change made from the CLI shows after a refresh. It is off until `acc hooks install` or `acc telemetry on` turns it on
+- **CLI / MCP:** `acc telemetry on|off` (`acc telemetry status`, or no argument, prints the state), `acc hooks probe on|off`
 - **Settings:** `telemetry.retention.days` and `telemetry.shell` (`off`, `program`, `program+sub`; default `program+sub`) in `machine.yaml`. The real flag is the file `~/.acc/telemetry.on`, created and deleted by `acc telemetry on|off`
 - **Limits:** Nothing leaves the machine. `acc hooks probe on` expires by itself after 24 hours. Sessions imported with `acc sessions import` count retention from the time of import, not from when they happened
 

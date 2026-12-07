@@ -1,15 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initAcc, readAllSwitches, syncRepo } from '@acc/cli';
+import { initAcc, readAllSwitches, readTelemetryConfig, syncRepo } from '@acc/cli';
 
 const hostHeader = vi.hoisted(() => ({ value: '127.0.0.1:3456' as string | null }));
 vi.mock('next/headers', () => ({ headers: async () => ({ get: (name: string) => (name === 'host' ? hostHeader.value : null) }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { applySwitchChanges, restoreWorkspace, runDoctor, syncWorkspace } from './actions';
+import { applySwitchChanges, restoreWorkspace, runDoctor, setTelemetryEnabled, syncWorkspace } from './actions';
 
 const previousHome = process.env.ACC_HOME;
 const cwd = process.cwd();
@@ -114,5 +114,25 @@ describe('existing actions keep their Host check', () => {
     hostHeader.value = 'evil.example.com';
     expect((await syncWorkspace('alpha')).ok).toBe(false);
     expect((await restoreWorkspace('alpha')).ok).toBe(false);
+  });
+});
+
+describe('setTelemetryEnabled', () => {
+  it('is off by default, turns on and off through the flag file the hooks read', async () => {
+    expect(readTelemetryConfig().enabled).toBe(false);
+    expect((await setTelemetryEnabled(true)).ok).toBe(true);
+    expect(existsSync(path.join(process.env.ACC_HOME!, 'telemetry.on'))).toBe(true);
+    expect(readTelemetryConfig().enabled).toBe(true);
+    expect((await setTelemetryEnabled(false)).ok).toBe(true);
+    expect(existsSync(path.join(process.env.ACC_HOME!, 'telemetry.on'))).toBe(false);
+    expect(readTelemetryConfig().enabled).toBe(false);
+  });
+
+  it('refuses a non-local Host and changes nothing', async () => {
+    hostHeader.value = 'evil.example.com';
+    const result = await setTelemetryEnabled(true);
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('127.0.0.1');
+    expect(readTelemetryConfig().enabled).toBe(false);
   });
 });

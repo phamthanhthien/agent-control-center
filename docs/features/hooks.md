@@ -86,7 +86,7 @@ Mô tả: Mọi hook chạy cùng một script `<ACC_HOME>/bin/acc-hook.mjs` v�
 
 - **Mở ở đâu:** Không có.
 - **CLI / MCP:** `acc hook <target> <native>` chạy cùng logic qua CLI đầy đủ để thử payload bằng tay (đọc stdin, in đúng stdout mà công cụ mong đợi).
-- **Cài đặt:** `acc telemetry on|off` (tạo hoặc xoá `<ACC_HOME>/telemetry.on`; khi tắt, hook không ghi gì). `telemetry.shell` trong `machine.yaml`: `off`, `program`, `program+sub` (mặc định `program+sub`). Trang [Privacy](/settings/privacy) có công tắc **Telemetry** (lưu trong trình duyệt).
+- **Cài đặt:** `acc telemetry on|off` (tạo hoặc xoá `<ACC_HOME>/telemetry.on`; khi tắt, hook không ghi gì). `telemetry.shell` trong `machine.yaml`: `off`, `program`, `program+sub` (mặc định `program+sub`). Trang [Privacy](/settings/privacy) có công tắc **Telemetry** ghi cùng file cờ này.
 - **Giới hạn:** Hook tự dừng sau 300 ms. Mỗi dòng spool tối đa 3900 ký tự. Spool quá lớn thì file cũ nhất bị xoá và ingest báo `spool overflow`. Không bao giờ lưu file `.env`, `~/.ssh`, `~/.aws`, token hay chi phí.
 
 ## Probe

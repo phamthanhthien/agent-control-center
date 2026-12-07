@@ -179,7 +179,7 @@ Usage:
   acc handoff on|off|inject on|inject off [--workspace <id> | --all]
   acc handoff agent on|off|status
   acc memory list|search|show|add|edit|approve|pin|forget|merge|import|export|on|off|graph|profile|promote|unassigned|doctor|status ...   (acc memory help)
-  acc telemetry on|off
+  acc telemetry on|off|status
   acc content on|off [--workspace <id>]
   acc content status [--json]
   acc content purge [--workspace <id>] [--before <date>] [--yes]
@@ -434,6 +434,7 @@ export async function run(args: string[]): Promise<void> {
       process.stdout.write(`telemetry ${sub}\n`);
       return;
     }
+    if (sub !== undefined && sub !== 'status') throw new Error(`Unknown telemetry argument "${sub}". Use on, off or status.`);
     process.stdout.write(`telemetry ${readTelemetryConfig().enabled ? 'on' : 'off'}\n`);
     return;
   }

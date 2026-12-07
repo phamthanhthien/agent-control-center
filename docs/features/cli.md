@@ -550,18 +550,19 @@ Dạng gộp trong help: `acc memory approve|reject|archive|restore|forget <id>`
 
 ## `acc telemetry`
 
-Mô tả: Bật hoặc tắt telemetry cục bộ của hook. Xem [Dữ liệu và quyền riêng tư](./privacy.md).
+Mô tả: Bật, tắt hoặc xem công tắc telemetry cục bộ. Hook và máy chủ MCP chỉ ghi khi công tắc bật. Xem [Dữ liệu và quyền riêng tư](./privacy.md).
 
 | Cú pháp | Chức năng |
 | --- | --- |
 | `acc telemetry on` | Bật |
 | `acc telemetry off` | Tắt |
-| `acc telemetry` | In `telemetry on` hoặc `telemetry off` |
+| `acc telemetry status` | In `telemetry on` hoặc `telemetry off` |
+| `acc telemetry` | Như `status` |
 
 - **Mở ở đâu:** [Privacy](/settings/privacy)
-- **CLI / MCP:** `acc telemetry on`, `acc telemetry off`
-- **Cài đặt:** Cấu hình telemetry do `acc telemetry` ghi
-- **Giới hạn:** Giá trị khác `on` và `off` chỉ in trạng thái hiện tại.
+- **CLI / MCP:** `acc telemetry on`, `acc telemetry off`, `acc telemetry status`
+- **Cài đặt:** Cờ là file `<ACC_HOME>/telemetry.on`; công tắc **Telemetry** ở Privacy ghi cùng file này. Mặc định tắt cho đến khi `acc hooks install` hoặc `acc telemetry on` bật nó
+- **Giới hạn:** Đối số khác `on`, `off` và `status` báo lỗi.
 
 ## `acc content`
 

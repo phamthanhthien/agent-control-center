@@ -281,7 +281,7 @@ Description: every ACC tool call writes one row to the `mcp_calls` table in `~/.
 
 - **Where to open:** [Health](/settings/health) (`MCP calls today`), the skill detail page (MCP usage), and the link between calls and sessions in [Sessions](/sessions).
 - **CLI / MCP:** `acc sessions prune` deletes expired data, including `mcp_calls`. No MCP tool reads the log.
-- **Settings:** There is no separate switch, and `recordCall` does not read `acc telemetry`. `ACC_HOME` changes where `acc.db` lives.
+- **Settings:** `recordCall` writes only while the telemetry switch is on (`acc telemetry on`, or the switch in Privacy); while it is off, no row is written. `ACC_HOME` changes where `acc.db` lives.
 - **Limits:** metadata only, the content of the question or the result is not stored. It writes only when `acc.db` already exists (`acc init` creates it) and never makes a tool fail. Kept for 180 days by default. A call that fails before returning a result is not recorded.
 
 ## Running the server: acc mcp serve and acc mcp list

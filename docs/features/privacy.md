@@ -65,10 +65,10 @@ Mọi nội dung đi qua bộ lọc secret trước khi vào spool hoặc `conte
 - **Giới hạn:** Mỗi trường văn bản giữ tối đa 48.000 ký tự, phần dư bị cắt và đánh dấu. Diff tối đa 200.000 ký tự. Không bao giờ lưu: file `.env`, `~/.ssh`, `~/.aws`, token hay chi phí. Bộ lọc dựa trên mẫu, không đảm bảo bắt hết mọi secret
 
 ## Telemetry
-Telemetry ghi phiên agent, lệnh gọi MCP và sự kiện drift vào `acc.db` trên máy. Tắt thì trang Sessions trống. Metadata được dọn sau 180 ngày mặc định.
+Telemetry ghi phiên agent (qua hook) và lệnh gọi MCP vào `acc.db` trên máy. Tắt thì hook và máy chủ MCP không ghi gì mới, nên phiên mới không xuất hiện ở trang Sessions. Sự kiện drift là trạng thái của `acc sync`, được ghi dù công tắc bật hay tắt. Metadata được dọn sau 180 ngày mặc định.
 
-- **Mở ở đâu:** [Privacy](/settings/privacy) có công tắc **Telemetry**, nhưng công tắc này chỉ lưu lựa chọn trong trình duyệt (`localStorage`, khoá `acc-telemetry`), không gọi `acc telemetry`
-- **CLI / MCP:** `acc telemetry on|off` (không đối số thì in trạng thái), `acc hooks probe on|off`
+- **Mở ở đâu:** [Privacy](/settings/privacy) có công tắc **Telemetry**, là công tắc thật của máy: bật hoặc tắt sẽ tạo hoặc xoá `~/.acc/telemetry.on`, giống `acc telemetry on|off`. Trang đọc trạng thái này khi tải, nên đổi bằng CLI cũng hiện ra sau khi làm mới. Mặc định tắt cho đến khi `acc hooks install` hoặc `acc telemetry on` bật nó
+- **CLI / MCP:** `acc telemetry on|off` (`acc telemetry status` hoặc không đối số thì in trạng thái), `acc hooks probe on|off`
 - **Cài đặt:** `telemetry.retention.days` và `telemetry.shell` (`off`, `program`, `program+sub`; mặc định `program+sub`) trong `machine.yaml`. Cờ thật nằm ở file `~/.acc/telemetry.on`, do `acc telemetry on|off` tạo và xoá
 - **Giới hạn:** Không có gì rời máy. `acc hooks probe on` tự hết hạn sau 24 giờ. Phiên được nhập bằng `acc sessions import` tính hạn lưu từ lúc nhập, không phải từ lúc xảy ra
 

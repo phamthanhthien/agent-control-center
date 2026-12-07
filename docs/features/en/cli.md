@@ -550,18 +550,19 @@ Combined forms in the help: `acc memory approve|reject|archive|restore|forget <i
 
 ## `acc telemetry`
 
-Description: Turns local hook telemetry on or off. See [Data and privacy](./privacy.md).
+Description: Turns the local telemetry switch on or off, or shows it. Hooks and the MCP server record only while it is on. See [Data and privacy](./privacy.md).
 
 | Syntax | What it does |
 | --- | --- |
 | `acc telemetry on` | Turns it on |
 | `acc telemetry off` | Turns it off |
-| `acc telemetry` | Prints `telemetry on` or `telemetry off` |
+| `acc telemetry status` | Prints `telemetry on` or `telemetry off` |
+| `acc telemetry` | Same as `status` |
 
 - **Where to open:** [Privacy](/settings/privacy)
-- **CLI / MCP:** `acc telemetry on`, `acc telemetry off`
-- **Settings:** The telemetry config written by `acc telemetry`
-- **Limits:** Any value other than `on` and `off` only prints the current state.
+- **CLI / MCP:** `acc telemetry on`, `acc telemetry off`, `acc telemetry status`
+- **Settings:** The flag is the file `<ACC_HOME>/telemetry.on`; the **Telemetry** switch in Privacy writes the same file. It is off until `acc hooks install` or `acc telemetry on` turns it on
+- **Limits:** Any argument other than `on`, `off` and `status` is an error.
 
 ## `acc content`
 

@@ -275,9 +275,14 @@ describe('acc hooks status, probe and sessions commands', () => {
       await run(['sessions', 'ingest']);
       await run(['sessions', 'prune']);
       await run(['telemetry', 'off']);
+      await run(['telemetry', 'status']);
+      await run(['telemetry', 'on']);
+      await run(['telemetry']);
+      await run(['telemetry', 'off']);
     } finally {
       process.stdout.write = write;
     }
+    expect(out.join('')).toContain('telemetry off\ntelemetry off\ntelemetry on\ntelemetry on\ntelemetry off\n');
     expect(out.join('')).toContain('ingested 1 events, 1 new sessions');
     expect(out.join('')).toContain('pruned 0 sessions');
     expect(readTelemetryConfig().enabled).toBe(false);
