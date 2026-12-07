@@ -731,7 +731,7 @@ const STATUS_TEXT: Record<HandoffStatus, string> = {
   ended: 'phiên đã kết thúc',
 };
 
-const TOOL_NAMES: Record<string, string> = { kiro: 'Kiro', cursor: 'Cursor', 'claude-code': 'Claude Code', codex: 'Codex' };
+const TOOL_NAMES: Record<string, string> = { kiro: 'Kiro', cursor: 'Cursor', 'claude-code': 'Claude Code', codex: 'Codex', hermes: 'Hermes' };
 
 export function toolLabel(tool: string | null, surface: string | null): string {
   const name = tool ? (TOOL_NAMES[tool] ?? tool) : 'không rõ';

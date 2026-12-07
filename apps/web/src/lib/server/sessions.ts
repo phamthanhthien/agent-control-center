@@ -83,7 +83,7 @@ export interface HookHealthRow {
   p95Ms: number | null;
   status: HookRowStatus;
   /** Dictionary key suffix for the "what to do" cell, plus the optional raw text from `acc hooks status`. */
-  todo: 'none' | 't1' | 't2' | 't3' | 't4' | 't5';
+  todo: 'none' | 't1' | 't2' | 't3' | 't4' | 't5' | 't6';
   problem: string | null;
 }
 
@@ -217,7 +217,27 @@ async function readHealth(): Promise<HookHealthRow[]> {
   try {
     const status = await hooksStatus({ workspaces: await listWorkspaces() });
     // Hook health is about the tools that are switched on; a tool that is off is not listed.
-    return onlyEnabled(status.rows, readEnabledAgents(), (row) => row.target).map((row) => {
+    const enabled = readEnabledAgents();
+    const hermes = status.hermes;
+    const hermesRow: HookHealthRow[] =
+      hermes && onlyEnabled([{ target: 'hermes' }], enabled, (row) => row.target).length > 0
+        ? [
+            {
+              tool: 'hermes',
+              // Hermes has one config for every repo, so its hooks are not listed per repo.
+              repo: '—',
+              surface: null,
+              scope: hermes.installed ? 'user' : null,
+              lastSeenAt: hermes.lastSeenAt,
+              p95Ms: hermes.p95Ms,
+              status: !hermes.installed ? 'off' : hermes.lastSeenAt ? 'ok' : 'bad',
+              todo: !hermes.installed ? 't3' : hermes.lastSeenAt ? 'none' : 't6',
+              // Never run against a real Hermes: said on the row, not only in the docs.
+              problem: 'untested with real Hermes',
+            },
+          ]
+        : [];
+    const rows = onlyEnabled(status.rows, enabled, (row) => row.target).map((row) => {
       const health: HookRowStatus = !row.installed ? 'off' : row.lastSeenAt ? 'ok' : 'bad';
       const manual = row.target === 'claude-code' || row.target === 'codex';
       const todo: HookHealthRow['todo'] =
@@ -234,6 +254,7 @@ async function readHealth(): Promise<HookHealthRow[]> {
         problem: row.problems[0] ?? null,
       };
     });
+    return [...rows, ...hermesRow];
   } catch {
     return [];
   }
