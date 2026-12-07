@@ -63,7 +63,8 @@ export function worktreesOf(repo: string): string[] {
 /** Prefix that turns a path inside `dir` into a path from the workspace root. */
 function real(dir: string): string {
   try {
-    return realpathSync(dir);
+    // `.native` expands Windows 8.3 short names (RUNNER~1) so a temp path and the long path git prints compare equal.
+    return realpathSync.native(dir);
   } catch {
     return path.resolve(dir);
   }

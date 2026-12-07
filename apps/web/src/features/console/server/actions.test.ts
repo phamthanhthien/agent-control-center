@@ -237,9 +237,13 @@ describe('sessions in a worktree', () => {
 
   beforeEach(() => {
     // A real repository: the fake .git of the other tests cannot hold a worktree.
-    repo = path.join(realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-web-wt-'))), 'real');
+    repo = path.join(realpathSync.native(mkdtempSync(path.join(tmpdir(), 'acc-web-wt-'))), 'real');
     mkdirSync(repo, { recursive: true });
     git(repo, 'init', '-q', '-b', 'main');
+    // A local identity: a CI machine has no global one, and a merge commit made by the code under test needs it.
+    git(repo, 'config', 'user.name', 't');
+    git(repo, 'config', 'user.email', 't@t');
+    git(repo, 'config', 'core.autocrlf', 'false');
     writeFileSync(path.join(repo, 'seed.txt'), 'seed\n');
     git(repo, 'add', 'seed.txt');
     git(repo, 'commit', '-q', '-m', 'seed');
@@ -264,7 +268,7 @@ describe('sessions in a worktree', () => {
     const saved = row(id)!;
     expect(host.cwd).toBe(saved.path);
     expect(saved).toMatchObject({ baseRef: 'main', baseSha: head, branch: 'acc/hello-1234', state: 'active' });
-    expect(saved.path).toMatch(/\.worktrees\/acc-[a-z0-9]{8}$/);
+    expect(saved.path).toMatch(/[\\/]\.worktrees[\\/]acc-[a-z0-9]{8}$/);
     expect(git(saved.path, 'branch', '--show-current')).toBe('acc/hello-1234');
 
     const card = await until(() => readApprovals().items[0], 'a waiting card');

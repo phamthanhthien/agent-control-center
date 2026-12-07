@@ -48,7 +48,8 @@ export function worktreePath(repo: string, sessionKey: string, p: Pick<typeof pa
 }
 
 export async function repoRoot(cwd: string): Promise<string> {
-  return realpathSync((await git(cwd, ['rev-parse', '--show-toplevel'])).trim());
+  // `.native` also expands Windows 8.3 short names (RUNNER~1), which the plain JS realpath leaves as they are.
+  return realpathSync.native((await git(cwd, ['rev-parse', '--show-toplevel'])).trim());
 }
 
 /** What HEAD points at: a branch name when on a branch, otherwise the commit. */
@@ -118,7 +119,7 @@ export async function createWorktree(input: { repo: string; sessionKey: string; 
   if (existsSync(target)) throw new WorktreeError(`${target} already exists`);
   await excludeWorktreeFolder(repo);
   await git(repo, ['worktree', 'add', '-b', input.branch, target, baseSha]);
-  return { path: realpathSync(target), branch: input.branch, baseRef, baseSha };
+  return { path: realpathSync.native(target), branch: input.branch, baseRef, baseSha };
 }
 
 export interface WorktreeStatus {
@@ -157,6 +158,19 @@ export interface MergeResult {
 }
 
 /**
+ * A merge commit needs a committer identity. When git cannot work one out (no user.name/user.email, a fresh CI machine), pass
+ * a throwaway one for this command only; a configured identity is never overridden and nothing is written to any config.
+ */
+async function identityFallback(repo: string): Promise<string[]> {
+  try {
+    await git(repo, ['var', 'GIT_COMMITTER_IDENT']);
+    return [];
+  } catch {
+    return ['-c', 'user.name=ACC', '-c', 'user.email=acc@localhost'];
+  }
+}
+
+/**
  * Merge the worktree branch into the base branch in the main checkout. Refuses when the main checkout is not on the base
  * branch or has uncommitted changes, and when the worktree has uncommitted changes (they would stay out of the merge). On a
  * conflict the merge is aborted so the checkout is as it was, and the conflicting files are returned in the error: nothing
@@ -173,7 +187,7 @@ export async function mergeWorktree(input: { repo: string; branch: string; base:
     throw new WorktreeError('The worktree has uncommitted changes. Commit them in the worktree first, or they stay out of the merge.');
   const before = head.sha;
   try {
-    await git(repo, ['merge', '--no-edit', input.branch]);
+    await git(repo, [...(await identityFallback(repo)), 'merge', '--no-edit', input.branch]);
   } catch (error) {
     const conflicts = lines(await git(repo, ['diff', '--name-only', '--diff-filter=U']).catch(() => ''));
     if (conflicts.length > 0) {
@@ -236,7 +250,8 @@ export async function listAccWorktrees(repoPath: string): Promise<ListedWorktree
         .find((line) => line.startsWith('branch '))
         ?.slice('branch '.length)
         .replace(/^refs\/heads\//, '') ?? null;
-    found.push({ path: dir, branch });
+    // Git prints forward slashes on Windows; callers compare with path.join, so hand back the native form.
+    found.push({ path: path.resolve(dir), branch });
   }
   return found;
 }

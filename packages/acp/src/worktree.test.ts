@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -36,8 +36,12 @@ const commit = (cwd: string, file: string, text: string, message = 'change'): vo
 };
 
 beforeEach(() => {
-  repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-wt-')));
+  repo = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'acc-wt-')));
   git(repo, 'init', '-q', '-b', 'main');
+  // A local identity and no EOL conversion: a CI machine has no global config and Windows git defaults to autocrlf.
+  git(repo, 'config', 'user.name', 't');
+  git(repo, 'config', 'user.email', 't@t');
+  git(repo, 'config', 'core.autocrlf', 'false');
   commit(repo, 'a.txt', 'one\n', 'init');
 });
 
@@ -121,6 +125,32 @@ describe('mergeWorktree', () => {
     expect((await mergeWorktree({ repo, branch: made.branch, base: 'main' })).kind).toBe('up-to-date');
   });
 
+  it('merges with a throwaway identity when git has none', async () => {
+    const made = await createWorktree({ repo, sessionKey: 'id000000', branch: 'acc/id-1111' });
+    commit(made.path, 'b.txt', 'b');
+    commit(repo, 'c.txt', 'c');
+    git(repo, 'config', '--unset', 'user.name');
+    git(repo, 'config', '--unset', 'user.email');
+    const empty = path.join(repo, '..', `${path.basename(repo)}-gitconfig`);
+    writeFileSync(empty, '');
+    const saved = { ...process.env };
+    // useConfigOnly stops git from guessing an identity from the host, so the merge has none.
+    Object.assign(process.env, {
+      GIT_CONFIG_GLOBAL: empty,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'user.useConfigOnly',
+      GIT_CONFIG_VALUE_0: 'true',
+    });
+    for (const key of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'EMAIL']) delete process.env[key];
+    try {
+      expect((await mergeWorktree({ repo, branch: made.branch, base: 'main', worktree: made.path })).kind).toBe('merge');
+    } finally {
+      process.env = saved;
+      rmSync(empty, { force: true });
+    }
+  });
+
   it('stops on a conflict, lists the files and leaves the checkout as it was', async () => {
     const made = await createWorktree({ repo, sessionKey: 'cf000000', branch: 'acc/cf-1111' });
     commit(made.path, 'a.txt', 'worktree\n');
@@ -180,7 +210,7 @@ describe('.acc/worktree.json', () => {
   it('runs the setup command in the worktree and streams its output', async () => {
     const made = await createWorktree({ repo, sessionKey: 'su000000', branch: 'acc/su-1111' });
     const out: string[] = [];
-    expect(await runSetup('pwd && echo done', made.path, (t) => out.push(t))).toBe(0);
+    expect(await runSetup('node -p "process.cwd()" && echo done', made.path, (t) => out.push(t))).toBe(0);
     expect(out.join('')).toContain(made.path);
     expect(out.join('')).toContain('done');
     expect(await runSetup('exit 3', made.path, () => undefined)).toBe(3);
