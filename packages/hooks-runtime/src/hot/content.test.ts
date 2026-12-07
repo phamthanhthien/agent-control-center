@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import type { ContentRecord } from '@acc/core';
 import { bundleHook } from '../bundle.js';
-import { FAKE_GH_TOKEN, SENTINEL, kiroCliContentFixtures } from '../fixtures.js';
+import { FAKE_GH_TOKEN, SENTINEL, hermesFixtures, kiroCliContentFixtures } from '../fixtures.js';
 import { buildContent, outputText, splitPatch } from './content.js';
 import { normalizeKiro } from './kiro.js';
 import { runHook, stdoutFor } from './run.js';
@@ -151,6 +151,59 @@ function homeWith(roots: string[]): string {
   writeFileSync(path.join(home, 'content.json'), JSON.stringify({ roots }));
   return home;
 }
+
+describe('Hermes content (payloads written from the Hermes docs)', () => {
+  const f = hermesFixtures;
+
+  it('keeps the prompt and the reply, redacted, and never the conversation history', () => {
+    const prompt = build('hermes', 'pre_llm_call', {
+      ...f.pre_llm_call,
+      extra: { ...(f.pre_llm_call!.extra as object), user_message: `deploy with ${FAKE_GH_TOKEN}` },
+    });
+    expect(prompt).toMatchObject({ kind: 'prompt', target: 'hermes', sessionKey: 'sess_abc123', turnKey: 'turn-1', root: ROOT });
+    expect(prompt.text).toContain('deploy with');
+    expect(JSON.stringify(prompt)).not.toContain(FAKE_GH_TOKEN);
+    const reply = build('hermes', 'post_llm_call', f.post_llm_call);
+    expect(reply).toMatchObject({ kind: 'reply', text: 'Done: fixed it.' });
+    expect(JSON.stringify(reply)).not.toContain(SENTINEL);
+    const parts = build('hermes', 'pre_llm_call', {
+      ...f.pre_llm_call,
+      extra: {
+        user_message: [
+          { type: 'text', text: 'look at this' },
+          { type: 'image_url', image_url: SENTINEL },
+        ],
+      },
+    });
+    expect(parts.text).toBe('look at this');
+    expect(buildContent('hermes', 'on_session_start', f.on_session_start, env, 1)).toBeNull();
+  });
+
+  it('keeps the tool call, its output and the edit of a file tool', () => {
+    const shell = build('hermes', 'post_tool_call', f.post_tool_call_terminal);
+    expect(shell).toMatchObject({ kind: 'tool', tool: 'terminal', ok: true, durationMs: 1500, useId: 'call_1' });
+    expect(shell.command).toContain('pnpm test');
+    expect(shell.output).toContain('exit_code');
+    expect(JSON.stringify(shell)).not.toContain(FAKE_GH_TOKEN);
+    const write = build('hermes', 'post_tool_call', f.post_tool_call_write_file);
+    expect(write.edits?.[0]).toMatchObject({ path: 'src/new.ts', op: 'edit' });
+    expect(write.input).not.toContain('"content"');
+    const patch = build('hermes', 'post_tool_call', f.post_tool_call_patch);
+    expect(patch.edits).toEqual([{ path: 'src/a.ts', op: 'edit', old: 'one\n', new: 'two\nthree\n' }]);
+    expect(build('hermes', 'post_tool_call', f.post_tool_call_error).ok).toBe(false);
+  });
+
+  it('writes content only for a workspace with content on', async () => {
+    const on = homeWith([ROOT]);
+    const events = await runHook(['hermes', 'post_llm_call'], { ACC_HOME: on }, Readable.from([JSON.stringify(f.post_llm_call)]));
+    expect(events[0]?.cid).toBeTruthy();
+    const off = homeWith(['/somewhere/else']);
+    const offEvents = await runHook(['hermes', 'post_llm_call'], { ACC_HOME: off }, Readable.from([JSON.stringify(f.post_llm_call)]));
+    expect(offEvents[0]?.cid).toBeUndefined();
+    expect(offEvents[0]?.type).toBe('turn.stop');
+    expect(readdirSync(off)).not.toContain('content-spool');
+  });
+});
 
 function allFiles(dir: string): string[] {
   const out: string[] = [];

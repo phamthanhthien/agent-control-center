@@ -44,6 +44,7 @@ import { IMPORT_USAGE, sessionsImportCommand } from './sessions/sessionsImport.j
 import { backfillFailureText, sessionsBackfillCommand } from './sessions/sessionsBackfill.js';
 import { sessionsCommand } from './sessions/sessionsView.js';
 import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './hooks/handoff.js';
+import { describeHermesHooks, hermesHooksInstalled, installHermesHooks, uninstallHermesHooks } from './hooks/hermesHooks.js';
 import { MEMORY_USAGE, memoryCommand } from './memory/memory.js';
 import { disabledWorkspaceAt } from './commands/workspace.js';
 import { workflowCommand } from './commands/workflow.js';
@@ -108,6 +109,14 @@ export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatu
 export { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath, type ScanResult } from './commands/rulesScan.js';
 export { lintAll } from './commands/commands.js';
 export { draftId, promoteMemory, type PromoteResult } from './memory/memoryPromote.js';
+export {
+  describeHermesHooks,
+  hermesHooksSnippet,
+  installHermesHooks,
+  readHermesHooksStatus,
+  uninstallHermesHooks,
+  type HermesHooksResult,
+} from './hooks/hermesHooks.js';
 export { installHooks, planInstall, uninstallHooks, hooksStatus, selectWorkspaces, listWorkspaces, type WorkspaceRef } from './hooks/hooks.js';
 export { ingestNow, pruneNow, lockedPredicate } from './sessions/sessions.js';
 export { contentStatus, purgeNow, refreshContentRoots, setWorkspaceContent, type ContentStatusRow } from './sessions/content.js';
@@ -151,7 +160,7 @@ Usage:
   acc lint
   acc dashboard [--port 3456] [--no-open]
   acc mcp serve [--workspace <id>]
-  acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
+  acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
   acc experimental acp on|off|status
   acc mcp list
   acc db path|migrate|backup [--with-content]|reset [--yes]
@@ -165,7 +174,9 @@ Usage:
   acc target list|enable <id>|disable <id>
   acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>
   acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--dry-run]
+  acc hooks install --target hermes [--hermes-home dir] [--dry-run]   (opt-in, user level, untested with real Hermes)
   acc hooks uninstall [ws...|--all] [--target t]
+  acc hooks uninstall --target hermes [--hermes-home dir]
   acc hooks status [--json]
   acc hooks probe on|off
   acc hook <target> <native>
@@ -173,7 +184,7 @@ Usage:
   acc sessions show <id> [--json]
   acc sessions ingest|prune [--all --yes]
   acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]   fill Files touched of old sessions from events and git
-  acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]
+  acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]
   acc workflow status [workspace] [--json]
   acc handoff show|copy|list|write|clear|status [--workspace <id>] [--branch <name>]
   acc handoff on|off|inject on|inject off [--workspace <id> | --all]
@@ -376,10 +387,15 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'hooks') {
-    const parsed = parseArgs(rest, ['target', 'scope', 'kiro-agent']);
+    const parsed = parseArgs(rest, ['target', 'scope', 'kiro-agent', 'hermes-home']);
     const sub = parsed.positional[0] ?? 'status';
     const names = parsed.positional.slice(1);
-    const targets = flagValues(parsed, 'target');
+    const allTargets = flagValues(parsed, 'target');
+    // Hermes hooks are user level and opt-in: only an explicit `--target hermes` reaches them, never `--all` or a default.
+    const hermesWanted = allTargets.includes('hermes');
+    const targets = allTargets.filter((target) => target !== 'hermes');
+    const onlyHermes = hermesWanted && targets.length === 0;
+    const hermesHomeFlag = flagValues(parsed, 'hermes-home')[0];
     const all = parsed.flags.all === true;
     if (sub === 'install') {
       const scope = flagValues(parsed, 'scope')[0];
@@ -387,19 +403,37 @@ export async function run(args: string[]): Promise<void> {
       const kiroAgent = flagValues(parsed, 'kiro-agent')[0];
       if (kiroAgent !== undefined && !validKiroAgentName(kiroAgent)) throw new Error('--kiro-agent must be a plain agent name and cannot start with kirocrew-');
       const dryRun = parsed.flags['dry-run'] === true;
-      const result = installHooks({ workspaces: await selectWorkspaces(names, all, process.cwd()), targets, scope, dryRun, kiroAgent });
-      if (kiroAgent && !dryRun) setKiroCliAgent(kiroAgent);
-      if (!dryRun) {
-        refreshContentRoots();
-        ensureHandoff();
+      if (!onlyHermes) {
+        const result = installHooks({ workspaces: await selectWorkspaces(names, all, process.cwd()), targets, scope, dryRun, kiroAgent });
+        if (kiroAgent && !dryRun) setKiroCliAgent(kiroAgent);
+        if (!dryRun) {
+          refreshContentRoots();
+          ensureHandoff();
+        }
+        process.stdout.write(`${describePlan(result)}\n`);
       }
-      process.stdout.write(`${describePlan(result)}\n`);
+      if (hermesWanted) {
+        const result = installHermesHooks({ dryRun, hermesHome: hermesHomeFlag });
+        if (!dryRun && result.status === 'written') {
+          refreshContentRoots();
+          ensureHandoff();
+        }
+        process.stdout.write(`${describeHermesHooks(result, 'install')}\n`);
+      }
       return;
     }
     if (sub === 'uninstall') {
-      const actions = uninstallHooks({ workspaces: all ? [] : await selectWorkspaces(names, false, process.cwd()), all, targets });
-      for (const action of actions) process.stdout.write(`${action.result} ${action.target} ${action.dest}\n`);
-      if (actions.length === 0) process.stdout.write('nothing to uninstall\n');
+      if (!onlyHermes) {
+        const actions = uninstallHooks({ workspaces: all ? [] : await selectWorkspaces(names, false, process.cwd()), all, targets });
+        for (const action of actions) process.stdout.write(`${action.result} ${action.target} ${action.dest}\n`);
+        if (actions.length === 0) process.stdout.write('nothing to uninstall\n');
+        // Hermes hooks are only removed when asked for by name.
+        if (!hermesWanted && hermesHooksInstalled()) process.stdout.write('hermes hooks are still installed: acc hooks uninstall --target hermes\n');
+      }
+      if (hermesWanted)
+        process.stdout.write(
+          `${describeHermesHooks(uninstallHermesHooks({ hermesHome: hermesHomeFlag, dryRun: parsed.flags['dry-run'] === true }), 'uninstall')}\n`
+        );
       return;
     }
     if (sub === 'status') {
@@ -559,7 +593,8 @@ export async function run(args: string[]): Promise<void> {
     // New installs are user-level: one MCP entry, hooks and the handoff rule in the home folder (opt out with --no-user).
     if (!rest.includes('--no-user')) {
       try {
-        for (const action of syncUser({ dryRun })) if (action.status !== 'unchanged') process.stdout.write(`${action.status} ${action.path}\n`);
+        for (const action of syncUser({ dryRun }))
+          if (action.status !== 'unchanged') process.stdout.write(`${action.status} ${action.path}${action.note ? ` (${action.note})` : ''}\n`);
       } catch (error) {
         process.stderr.write(`user install skipped: ${error instanceof Error ? error.message : String(error)}\n`);
       }
@@ -568,7 +603,9 @@ export async function run(args: string[]): Promise<void> {
   }
   if (command === 'sync' && rest.includes('--user')) {
     const actions = syncUser({ dryRun });
-    if (!quiet) for (const action of actions) process.stdout.write(`${dryRun ? 'dry-run ' : ''}${action.status} ${action.path}\n`);
+    if (!quiet)
+      for (const action of actions)
+        process.stdout.write(`${dryRun ? 'dry-run ' : ''}${action.status} ${action.path}${action.note ? ` (${action.note})` : ''}\n`);
     return;
   }
   if (command === 'workspace') {

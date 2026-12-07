@@ -1,11 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { closeDatabase, openDatabase } from '@acc/db';
-import { contentHash, loadConfig, loadMcpServers, loadRegistry, materialize, type McpServer, type OutputFile } from '@acc/core';
+import { contentHash, loadConfig, loadMcpServers, loadRegistry, materialize, YamlRegionConflict, type McpServer, type OutputFile } from '@acc/core';
 import { renderClaudeMcp } from '@acc/adapters-claude-code';
 import { renderCodexMcp } from '@acc/adapters-codex';
+import { renderHermesMcp } from '@acc/adapters-hermes';
 import { renderCursorHooks } from '@acc/adapters-cursor';
 import { renderKiro, renderKiroHooks } from '@acc/adapters-kiro';
 import {
@@ -36,8 +37,12 @@ export interface UserInstallOptions {
 
 export interface UserInstallAction {
   path: string;
-  /** `written` changed the file, `unchanged` left it alone, `removed-old-key` dropped the old `acc` entry. */
-  status: 'written' | 'unchanged' | 'removed-old-key';
+  /**
+   * `written` changed the file, `unchanged` left it alone, `removed-old-key` dropped the old `acc` entry, `manual` means ACC
+   * did not touch the file because of its shape (see `note`) and the entry has to be added by hand.
+   */
+  status: 'written' | 'unchanged' | 'removed-old-key' | 'manual';
+  note?: string;
 }
 
 /** The ACC server without `--workspace`: the server works out the repo per request. */
@@ -52,7 +57,10 @@ export function userMcpServers(servers: McpServer[]): McpServer[] {
 /** Workspace id the user-level files are recorded under in `managed_files`. Not a repo, so no workspace row exists for it. */
 export const USER_WORKSPACE_ID = 'user';
 
-/** The user-level MCP file of every target that has one: Cursor, Kiro, Claude Code (`~/.claude.json`) and Codex (`~/.codex/config.toml`). */
+/**
+ * The user-level MCP file of every target that has one: Cursor, Kiro, Claude Code (`~/.claude.json`), Codex
+ * (`~/.codex/config.toml`) and Hermes (`mcp_servers:` of `<hermes home>/config.yaml`).
+ */
 function userMcpFiles(servers: McpServer[]): OutputFile[] {
   const patch = Object.fromEntries(servers.map((server) => [server.id, { command: server.command, args: server.args, url: server.url }]));
   const json = (path: string, targetId: string): OutputFile => ({
@@ -68,6 +76,7 @@ function userMcpFiles(servers: McpServer[]): OutputFile[] {
     json('.kiro/settings/mcp.json', 'kiro'),
     ...renderClaudeMcp(servers).map((file) => ({ ...file, scope: 'user' as const })),
     ...renderCodexMcp(servers).map((file) => ({ ...file, scope: 'user' as const })),
+    ...renderHermesMcp(servers),
   ];
 }
 
@@ -85,7 +94,7 @@ function enabledMcpTargets(accRoot: string): string[] {
 
 /** The part of an MCP file ACC owns: the ACC server entry (JSON) or the marked region (TOML). Other servers never count as drift. */
 function managedPart(file: OutputFile, text: string): string {
-  if (file.format === 'toml-region') {
+  if (file.format === 'toml-region' || file.format === 'yaml-region') {
     const match = /# >>> agent-control-center[\s\S]*?# <<< agent-control-center/.exec(text);
     return match?.[0] ?? '';
   }
@@ -188,15 +197,29 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
   const mcpRecords: { file: OutputFile; destination: string; before: string; after: string }[] = [];
   for (const file of files) {
     const destination = destinationFor(file, home, home);
+    // Hermes writes its own config.yaml on first setup. A file ACC creates first would pass for a finished setup.
+    if (file.targetId === 'hermes' && !existsSync(destination)) {
+      actions.push({ path: destination, status: 'manual', note: 'Hermes has no config.yaml here yet: run `hermes setup`, then `acc sync --user`' });
+      continue;
+    }
     const existing = existsSync(destination) ? readFileSync(destination, 'utf8') : '';
-    const next = materialize(existing, file);
-    if (file.mergeKey === 'mcpServers' || file.path === '.codex/config.toml') mcpRecords.push({ file, destination, before: existing, after: next });
+    let next: string;
+    try {
+      next = materialize(existing, file);
+    } catch (error) {
+      if (!(error instanceof YamlRegionConflict)) throw error;
+      actions.push({ path: destination, status: 'manual', note: error.message });
+      continue;
+    }
+    if (file.mergeKey === 'mcpServers' || file.format === 'yaml-region' || file.path === '.codex/config.toml')
+      mcpRecords.push({ file, destination, before: existing, after: next });
     if (next === existing) {
       actions.push({ path: destination, status: 'unchanged' });
       continue;
     }
     if (!options.dryRun) {
       backupOnce(destination);
+      mkdirSync(path.dirname(destination), { recursive: true });
       writeAtomic(destination, next);
     }
     actions.push({ path: destination, status: 'written' });

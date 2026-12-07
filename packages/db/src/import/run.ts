@@ -14,6 +14,7 @@ import {
 import { readClaudeCode } from './claudeCode.js';
 import { readCodex } from './codex.js';
 import { readCursorCli } from './cursorCli.js';
+import { readHermes } from './hermes.js';
 import { readCursorIde } from './cursorIde.js';
 import { readKiroCli } from './kiroCli.js';
 import { readKiroIde } from './kiroIde.js';
@@ -94,6 +95,7 @@ const READERS: Record<ImportSource, (context: ReaderContext) => Generator<Import
   'kiro-ide': readKiroIde,
   claude: readClaudeCode,
   codex: readCodex,
+  hermes: readHermes,
 };
 
 function emptySource(): SourceReport {

@@ -22,6 +22,7 @@ import { openDatabase, listHookHealth, workspaces as workspacesTable } from '@ac
 import { accHome, destinationFor, resolveAccRoot, isTracked, kiroCliAgent, writeAtomic, writeCliPointer } from '../commands/engine.js';
 import { hookNode, probeActive, probeFlagPath, setProbe, setTelemetry } from './telemetry.js';
 import { ingestNow } from '../sessions/sessions.js';
+import { hermesHooksInstalled, readHermesHooksStatus, HERMES_HOOKS_NOTES, type HermesHooksStatus } from './hermesHooks.js';
 
 export const DEFAULT_HOOK_TARGETS = ['cursor', 'kiro'] as const;
 export const ALL_HOOK_TARGETS = ['cursor', 'kiro', 'claude-code', 'codex'] as const;
@@ -344,7 +345,7 @@ export function uninstallHooks(options: { workspaces: WorkspaceRef[]; all?: bool
     delete state.files[dest];
   }
   writeState(state);
-  if (Object.keys(state.files).length === 0) setTelemetry(false);
+  if (Object.keys(state.files).length === 0 && !hermesHooksInstalled()) setTelemetry(false);
   return actions;
 }
 
@@ -383,10 +384,21 @@ function kiroLastSeen(dbFile: string): Map<string, string> {
   return seen;
 }
 
+/** Hermes hooks are user level (one `config.yaml` for every repo), so they are reported on their own, not per workspace. */
+export interface HermesStatusRow extends HermesHooksStatus {
+  lastSeenAt: string | null;
+  events: number;
+  p95Ms: number | null;
+  problems: string[];
+  actions: string[];
+  /** ACC has not run these hooks against a real Hermes. */
+  untested: true;
+}
+
 export async function hooksStatus(options: {
   workspaces: WorkspaceRef[];
   home?: string;
-}): Promise<{ telemetry: boolean; shim: 'ok' | 'missing' | 'outdated'; probe: boolean; rows: HookStatusRow[] }> {
+}): Promise<{ telemetry: boolean; shim: 'ok' | 'missing' | 'outdated'; probe: boolean; rows: HookStatusRow[]; hermes: HermesStatusRow | null }> {
   const home = options.home ?? homedir();
   try {
     ingestNow({ autoPrune: false });
@@ -509,7 +521,44 @@ export async function hooksStatus(options: {
       });
     }
   }
-  return { telemetry: telemetryOn, shim: shimState, probe: probeActive(), rows };
+  return { telemetry: telemetryOn, shim: shimState, probe: probeActive(), rows, hermes: hermesRow(options.home, health, telemetryOn, shimState) };
+}
+
+/** Null when Hermes is not set up here and ACC never installed hooks for it: nothing to report. */
+function hermesRow(
+  home: string | undefined,
+  health: Awaited<ReturnType<typeof listHookHealth>>,
+  telemetryOn: boolean,
+  shimState: 'ok' | 'missing' | 'outdated'
+): HermesStatusRow | null {
+  const status = readHermesHooksStatus({ home });
+  const mine = health.filter((row) => row.targetId === 'hermes');
+  if (!status.installed && !status.hermesPresent && mine.length === 0) return null;
+  const seen = mine
+    .map((row) => row.lastSeenAt)
+    .filter((value): value is string => Boolean(value))
+    .sort()
+    .at(-1);
+  const p95s = mine.map((row) => row.p95Ms).filter((value): value is number => typeof value === 'number');
+  const problems = [...status.problems, ...new Set(mine.map((row) => row.lastProblem).filter((value): value is string => Boolean(value)))];
+  const actions: string[] = [];
+  if (!status.installed) actions.push('Off by default. To record Hermes sessions: acc hooks install --target hermes');
+  else {
+    if (status.entries < status.expected)
+      actions.push(`Only ${status.entries} of ${status.expected} hooks found in ${status.configPath}: run acc hooks install --target hermes`);
+    if (!telemetryOn) actions.push('Telemetry is off: run acc telemetry on');
+    if (shimState !== 'ok') actions.push(`Hook script is ${shimState}: run acc hooks install --target hermes`);
+    if (!seen) actions.push(HERMES_HOOKS_NOTES.approval);
+  }
+  return {
+    ...status,
+    problems,
+    lastSeenAt: seen ?? null,
+    events: mine.reduce((sum, row) => sum + row.count, 0),
+    p95Ms: p95s.length > 0 ? Math.max(...p95s) : null,
+    actions,
+    untested: true,
+  };
 }
 
 export function formatStatus(status: Awaited<ReturnType<typeof hooksStatus>>): string {
@@ -522,6 +571,15 @@ export function formatStatus(status: Awaited<ReturnType<typeof hooksStatus>>): s
     lines.push(`${row.workspace} ${name}: ${state}${where}${seen}`);
     for (const problem of row.problems) lines.push(`  ! ${problem}`);
     for (const action of row.actions) lines.push(`  -> ${action}`);
+  }
+  const hermes = status.hermes;
+  if (hermes) {
+    const state = !hermes.installed ? 'not installed (opt-in)' : hermes.lastSeenAt ? 'Hooks working' : 'installed, no events yet';
+    const where = hermes.installed ? ` (user, ${hermes.entries}/${hermes.expected} hooks)` : '';
+    const seen = hermes.lastSeenAt ? ` · last event ${hermes.lastSeenAt}${hermes.p95Ms === null ? '' : ` · p95 ${hermes.p95Ms} ms`}` : '';
+    lines.push(`hermes: ${state}${where}${seen} · untested with real Hermes`);
+    for (const problem of hermes.problems) lines.push(`  ! ${problem}`);
+    for (const action of hermes.actions) lines.push(`  -> ${action}`);
   }
   return lines.join('\n');
 }

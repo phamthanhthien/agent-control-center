@@ -7,7 +7,6 @@ import { cn } from '@acc/ui/lib/utils';
 import { Button } from '@acc/ui/components/button';
 import { Card } from '@acc/ui/components/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
-import { StatusBadge } from '@/components/common/status-badge';
 import { BackLink } from '@/components/common/back-link';
 import { CopyButton } from '@/components/common/copy-button';
 import { SoonButton } from '@/components/common/soon-button';
@@ -180,34 +179,28 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
               </Link>
             </div>
             <ul className="divide-y text-[13px]">
-              {detail.delivery.map((d) => (
-                <li key={d.id} className={`space-y-1 px-4 py-2.5 ${d.enabled ? '' : 'opacity-80'}`}>
-                  <div className="flex items-center gap-2">
-                    <Avatar id={d.id} />
-                    <b className="font-medium">{TARGET_META[d.id].label}</b>
-                    {!d.enabled ? (
-                      <StatusBadge kind="disabled" className="ml-auto">
-                        <Icon n="minus" />
-                        Adapter off
-                      </StatusBadge>
-                    ) : d.kind === 'file' ? (
-                      <Tip k="via_file" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'ml-auto')}>
-                        <Icon n="file" className="size-3" />
-                        file
-                      </Tip>
-                    ) : (
-                      <Tag className="ml-auto">
-                        <Icon n="server" className="size-3" />
-                        MCP
-                      </Tag>
-                    )}
-                  </div>
-                  <p className="mono text-xs text-muted-foreground">
-                    {d.where}
-                    {d.enabled ? '' : ' when enabled'}
-                  </p>
-                </li>
-              ))}
+              {detail.delivery
+                .filter((d) => d.enabled)
+                .map((d) => (
+                  <li key={d.id} className="space-y-1 px-4 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <Avatar id={d.id} />
+                      <b className="font-medium">{TARGET_META[d.id].label}</b>
+                      {d.kind === 'file' ? (
+                        <Tip k="via_file" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'ml-auto')}>
+                          <Icon n="file" className="size-3" />
+                          file
+                        </Tip>
+                      ) : (
+                        <Tag className="ml-auto">
+                          <Icon n="server" className="size-3" />
+                          MCP
+                        </Tag>
+                      )}
+                    </div>
+                    <p className="mono text-xs text-muted-foreground">{d.where}</p>
+                  </li>
+                ))}
             </ul>
           </Card>
 

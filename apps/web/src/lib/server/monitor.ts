@@ -139,7 +139,14 @@ function pkgVersion(file: string): string | null {
   }
 }
 
-const ADAPTER_DIR: Record<string, string> = { cursor: 'cursor', kiro: 'kiro', 'agents-md': 'agents-md', 'claude-code': 'claude-code', codex: 'codex' };
+const ADAPTER_DIR: Record<string, string> = {
+  cursor: 'cursor',
+  kiro: 'kiro',
+  'agents-md': 'agents-md',
+  'claude-code': 'claude-code',
+  codex: 'codex',
+  hermes: 'hermes',
+};
 
 export async function readMonitor(): Promise<MonitorData> {
   const nowMs = Date.now();

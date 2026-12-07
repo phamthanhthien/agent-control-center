@@ -3,6 +3,16 @@ export { HOT_MODULES, bundleHook, hotDir } from './bundle.js';
 export { normalizeClaude, normalizeCodex } from './hot/claude.js';
 export { normalizeCursor } from './hot/cursor.js';
 export { normalizeKiro } from './hot/kiro.js';
+export { normalizeHermes } from './hot/hermes.js';
+export {
+  HERMES_HOOK_EVENTS,
+  HERMES_HOOKS_REGION_LABEL,
+  hermesHookCommand,
+  hermesToken,
+  isHermesAccCommand,
+  renderHermesHooksBody,
+  type HermesHookEvent,
+} from './hermesHooks.js';
 export { NORMALIZERS, runHook, stdoutFor, type StdinLike } from './hot/run.js';
 export { accHomeDir, appendContent, contentEnabledFor, contentSpoolFile, readContentRoots, spoolFile } from './hot/spool.js';
 export { buildContent, outputText, splitPatch } from './hot/content.js';

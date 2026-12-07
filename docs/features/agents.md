@@ -2,7 +2,7 @@
 title: Agent và chat ACP
 order: 6
 icon: bot
-summary: Chạy Kiro, Cursor, Claude Code hoặc Codex từ dashboard hoặc `acc run` qua Agent Client Protocol, xem từng bước và duyệt hành động rủi ro.
+summary: Chạy Kiro, Cursor, Claude Code, Codex hoặc Hermes Agent từ dashboard hoặc `acc run` qua Agent Client Protocol, xem từng bước và duyệt hành động rủi ro.
 ---
 
 # Agent và chat ACP
@@ -32,7 +32,7 @@ Mô tả: Công tắc bật toàn bộ phần chạy agent: trang Agents, mục 
 Mô tả: Trong cột trái của trang Agents, **New session** cho chọn **Workspace**, **Agent** và **First prompt** (không bắt buộc, `⌘ Enter` để gửi). Bấm **Start session**: ACC mở agent trong thư mục workspace, nối MCP server `agent-control-center` của ACC vào phiên và chạy nền prompt đầu (nếu có). Agent không khởi động được (thiếu lệnh, thiếu npm) bị khoá trong ô chọn, kèm lý do. Agent chưa kiểm thử hiện nhãn `untested`.
 
 - **Mở ở đâu:** [Agents](/console) → **New session**.
-- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]`.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]`.
 - **Cài đặt:** Biến `ACC_ACP_<ID>` (ví dụ `ACC_ACP_KIRO`) thay lệnh khởi động agent bằng một dòng lệnh tách theo dấu cách.
 - **Giới hạn:** Prompt tối đa 20 000 ký tự. Workspace phải là repo đã đăng ký. Cột trái chỉ liệt kê 30 phiên ACP gần nhất.
 
@@ -78,18 +78,27 @@ Mô tả: Agent hỏi quyền trước khi làm việc rủi ro. ACC trả lời
 Mô tả: `acc run` chạy một prompt qua cùng engine với dashboard, trong tiến trình hiện tại. Thư mục là `--workspace <path>` hoặc thư mục hiện tại, phải nằm trong một git repo (chưa đăng ký thì ACC đăng ký). Lệnh in từng bước, câu trả lời của agent và đường dẫn tới phiên (`/console?session=<id>`). Kết thúc `end_turn` trả mã 0, trường hợp khác 1, thiếu tham số hoặc `experimental.acp` tắt trả 2. Khi có thẻ duyệt: ở terminal thì hỏi ngay; không có terminal mà dashboard đang chạy thì in link để duyệt trên web; không có cả hai thì từ chối.
 
 - **Mở ở đâu:** Không có (phiên hiện ở [Agents](/console) và [Sessions](/sessions)).
-- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]`.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]`.
 - **Cài đặt:** `ACC_WEB_URL` đổi địa chỉ dashboard dùng để phát hiện và tạo link (mặc định `http://127.0.0.1:3456`). `experimental.acp` phải bật.
 - **Giới hạn:** Một prompt mỗi lần chạy, rồi phiên dừng. Ctrl-C dừng phiên và thoát mã 130.
 
 ## Agent được hỗ trợ
 
-Mô tả: Bốn agent, mỗi agent chạy qua một lệnh ACP. Kiro: `kiro-cli-chat acp`, nếu không có thì `kiro-cli acp`. Cursor: `cursor-agent acp`. Claude Code và Codex chạy qua adapter npm ghim phiên bản (`@agentclientprotocol/claude-agent-acp@0.114.0`, `@agentclientprotocol/codex-acp@2.12.1`) bằng `npm exec`, nên cần `npm` trên PATH. Lệnh đầu tiên có trên PATH được dùng.
+Mô tả: Năm agent, mỗi agent chạy qua một lệnh ACP. Kiro: `kiro-cli-chat acp`, nếu không có thì `kiro-cli acp`. Cursor: `cursor-agent acp`. Claude Code và Codex chạy qua adapter npm ghim phiên bản (`@agentclientprotocol/claude-agent-acp@0.114.0`, `@agentclientprotocol/codex-acp@2.12.1`) bằng `npm exec`, nên cần `npm` trên PATH. Lệnh đầu tiên có trên PATH được dùng. Hermes Agent: `hermes acp`, hoặc launcher `hermes-acp` đi kèm; ACC chạy `hermes acp --check` trước và hiện kết quả khi thiếu phần ACP. **New session** chỉ đưa ra các agent có adapter đang bật ở [Settings › AI tools](/settings/ai-tools).
 
 - **Mở ở đâu:** Ô **Agent** của **New session** trong [Agents](/console).
-- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> ...`.
-- **Cài đặt:** `ACC_ACP_KIRO`, `ACC_ACP_CURSOR`, `ACC_ACP_CLAUDE`, `ACC_ACP_CODEX` thay lệnh mặc định.
-- **Giới hạn:** Claude Code và Codex có nhãn `untested`: ACC chưa chạy thử thật với chúng trên máy này, có thể không khởi động được hoặc cần đăng nhập. Adapter npm không nằm trong gói ACC vì kéo theo binary lớn: lần chạy đầu `npm exec` tải về.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> ...`.
+- **Cài đặt:** `ACC_ACP_KIRO`, `ACC_ACP_CURSOR`, `ACC_ACP_CLAUDE`, `ACC_ACP_CODEX`, `ACC_ACP_HERMES` thay lệnh mặc định.
+- **Giới hạn:** Claude Code, Codex và Hermes Agent có nhãn `untested`: ACC chưa chạy thử thật với chúng trên máy này, có thể không khởi động được hoặc cần đăng nhập. Adapter npm không nằm trong gói ACC vì kéo theo binary lớn: lần chạy đầu `npm exec` tải về.
+
+## Hermes Agent
+
+Mô tả: Hermes Agent (Nous Research) tự phục vụ ACP. Cài theo [hướng dẫn cài đặt](https://hermes-agent.nousresearch.com/docs/getting-started/installation), rồi chạy `hermes acp --check` (kiểm tra phần phụ thuộc ACP) và `hermes acp --setup` (chọn provider và model; ACC không cấu hình provider và không cài Hermes). Bật adapter `hermes` ở [Settings › AI tools](/settings/ai-tools) thì Hermes Agent hiện trong **New session** và trong `acc run hermes "<prompt>"`. Phiên Hermes đã lưu có thể mở lại từ ACC bằng `session/load`. ACC đổi câu trả lời quyền của nó thành `allow_once` và `deny` của Hermes: không bao giờ chọn `allow_always` hay `allow_session`, nên Hermes không giữ quyền vĩnh viễn. MCP server của ACC được đưa cho Hermes trong `session/new`, và `acc init` cũng có thể ghi nó vào `~/.hermes/config.yaml` (xem [MCP](./mcp.md)).
+
+- **Mở ở đâu:** [Agents](/console), ô **Agent**.
+- **CLI / MCP:** `acc run hermes "<prompt>"`, `hermes acp --check`, `hermes acp --setup`.
+- **Cài đặt:** `ACC_ACP_HERMES` thay lệnh mặc định. `HERMES_HOME` đổi thư mục home của Hermes.
+- **Giới hạn:** Chưa thử thật: ACC chưa chạy với Hermes thật. Hook Hermes báo về ACC là tùy chọn (`acc hooks install --target hermes`, xem [Hook](./hooks.md)), nên mặc định chỉ phiên chạy từ ACC và phiên nhập mới hiện. Hermes chạy lệnh shell không hỏi khi host khác tự trả lời prompt của nó; trong ACC mọi prompt đều qua chính sách của ACC.
 
 ## Phạm vi file của agent
 

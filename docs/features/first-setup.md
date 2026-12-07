@@ -21,7 +21,7 @@ acc sync ~/work/repo-b
 ```
 
 - **Mở ở đâu:** [Workspaces](/workspaces), nút **Add workspace** đăng ký repo ngay trên dashboard
-- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` và `acc target enable codex` nếu bạn dùng hai công cụ đó (mặc định chỉ bật Cursor và Kiro). Xem [Cài đặt](./install.md)
+- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` và `acc target enable codex` nếu bạn dùng các công cụ đó, và `acc target enable hermes` cho Hermes Agent (mặc định chỉ bật Cursor và Kiro; công cụ đang tắt không hiện ở đâu trong dashboard). Xem [Cài đặt](./install.md)
 - **Cài đặt:** `ACC_HOME` đổi thư mục dữ liệu (mặc định `~/.acc`). Worktree của một repo đã đăng ký được gán về repo đó
 - **Giới hạn:** Repo bỏ sót ở bước này không mất: phiên của nó được nhập vào `unassigned` và bước 6 đăng ký sau. Đừng setup ACC bằng `npx`: đường dẫn nó ghi trỏ vào cache của npx
 
@@ -40,7 +40,7 @@ acc db backup
 
 ## 3. Nhập lịch sử chat
 
-ACC đọc lịch sử mà mỗi agent tự giữ, chỉ đọc (file SQLite được chép ra trước). Nguồn: Cursor IDE (`cursor`), Cursor CLI (`cursor-cli`), Kiro IDE (`kiro-ide`), Kiro CLI (`kiro`), Claude Code (`claude`) và Codex (`codex`). Xem trước bằng `--dry-run`: không ghi gì, chỉ in số lượng theo từng nguồn. Sau đó chạy thật, và thêm `--extract` để biến phiên thành memory ngay trong lượt chạy đó.
+ACC đọc lịch sử mà mỗi agent tự giữ, chỉ đọc (file SQLite được chép ra trước). Nguồn: Cursor IDE (`cursor`), Cursor CLI (`cursor-cli`), Kiro IDE (`kiro-ide`), Kiro CLI (`kiro`), Claude Code (`claude`), Codex (`codex`) và Hermes Agent (`hermes`, `state.db` trong `HERMES_HOME`, mặc định `~/.hermes`, cùng các profile đặt tên). Một chuỗi nén của Hermes là một phiên. Xem trước bằng `--dry-run`: không ghi gì, chỉ in số lượng theo từng nguồn. Sau đó chạy thật, và thêm `--extract` để biến phiên thành memory ngay trong lượt chạy đó.
 
 ```sh
 acc sessions import --from all --since 90d --dry-run
@@ -51,7 +51,7 @@ acc sessions import --from all --since 90d --extract
 Lệnh cuối bỏ qua những gì lệnh thứ hai đã nhập và rút trích memory từ tất cả. `--extract` luôn chạy tầng luật. Tầng LLM chỉ chạy khi hạn mức ngày của workspace còn. `--no-llm` tắt tầng LLM cho lượt này, còn `--llm-cap kiro=10,cursor=5` giới hạn số lần gọi LLM của từng provider trong lượt này. Phiên mà cap hoặc hạn mức ngày để lại sẽ chờ ở hàng đợi cho lượt rút trích định kỳ hoặc `acc memory extract`.
 
 - **Mở ở đâu:** [Sessions](/sessions). Phiên nhập về được đánh dấu là imported
-- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`
+- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`
 - **Cài đặt:** `--since` nhận ngày (`2026-09-01`) hoặc khoảng (`12h`, `90d`, `2w`). `ACC_HOME` phải giống bước 1
 - **Giới hạn:** Chạy lần hai không thêm gì: một cuộc chat được nhận lại bằng id mà công cụ của nó đặt. Cuộc chat hook đã ghi thì để cho hook. Phiên đang chạy (vừa được chạm trong 10 phút), phiên ở thư mục tạm và phiên không có prompt bị bỏ qua, báo cáo đếm từng lý do. Sub-agent được nhập thành phiên riêng, xem bên dưới. `CLAUDE_CONFIG_DIR` và `CODEX_HOME` đổi thư mục ACC đọc cho Claude Code và Codex
 

@@ -29,6 +29,7 @@ const TARGETS = [
   { id: 'agents-md', label: 'AGENTS.md', tool: null, path: 'AGENTS.md (overview mode)', pathMono: true },
   { id: 'claude-code', label: 'Claude Code', tool: 'claude-code', path: 'Off by default (T3)', pathMono: false },
   { id: 'codex', label: 'Codex', tool: 'codex', path: 'Off by default (T3)', pathMono: false },
+  { id: 'hermes', label: 'Hermes Agent', tool: 'hermes', path: 'Off by default: MCP in ~/.hermes/config.yaml', pathMono: false },
 ] as const;
 
 function Found({ ok, className }: { ok: boolean; className?: string }) {

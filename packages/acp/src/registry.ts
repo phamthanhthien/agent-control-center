@@ -6,12 +6,19 @@ import path from 'node:path';
  * `commands` are tried in order; the first one that is on the PATH wins. `ACC_ACP_<ID>` (for example `ACC_ACP_KIRO`) replaces
  * them with one command line, split on spaces: tests use it to start a fake agent, and it lets a user point at another binary.
  */
+export interface AgentCommand {
+  command: string;
+  args: string[];
+  /** Arguments that make this command verify its own dependencies and exit (`hermes acp --check`). Absent: nothing to check. */
+  check?: string[];
+}
+
 export interface AgentSpec {
   id: string;
   label: string;
   /** `agent_sessions.target_id` of the sessions it records. */
   target: string;
-  commands: { command: string; args: string[] }[];
+  commands: AgentCommand[];
   /**
    * True when ACC has never run this adapter against the real agent (the agent's CLI or login is not on the machine that built
    * this entry). The UI says so; the agent is still startable.
@@ -19,6 +26,8 @@ export interface AgentSpec {
   untested?: boolean;
   /** The pinned npm package an adapter is launched from, for the UI and the docs. */
   npmPackage?: string;
+  /** What to tell the user when the agent is missing or cannot start: where to install it and how to sign in. Never run by ACC. */
+  setupHint?: string;
 }
 
 /**
@@ -65,6 +74,20 @@ export const AGENTS: Record<string, AgentSpec> = {
     commands: [pinned(CODEX_ACP.name, CODEX_ACP.version, CODEX_ACP.bin)],
     untested: true,
     npmPackage: `${CODEX_ACP.name}@${CODEX_ACP.version}`,
+  },
+  // Hermes Agent (Nous Research) serves ACP itself: `hermes acp`, or the `hermes-acp` launcher it installs next to it. Its provider
+  // and model are set with `hermes acp --setup` or `hermes model`, outside ACC. Docs: hermes-agent.nousresearch.com/docs/user-guide/features/acp
+  hermes: {
+    id: 'hermes',
+    label: 'Hermes Agent',
+    target: 'hermes',
+    commands: [
+      { command: 'hermes', args: ['acp'], check: ['acp', '--check'] },
+      { command: 'hermes-acp', args: [], check: ['--check'] },
+    ],
+    untested: true,
+    setupHint:
+      'Install: https://hermes-agent.nousresearch.com/docs/getting-started/installation . Then add the ACP extra and pick a provider: hermes acp --check, hermes acp --setup',
   },
 };
 
@@ -123,6 +146,8 @@ export interface ResolvedAgent {
   spec: AgentSpec;
   command: string;
   args: string[];
+  /** Arguments for the availability check of this command, when the agent has one (never set for an `ACC_ACP_<ID>` override). */
+  check?: string[];
 }
 
 /** The command line to start an agent, or an error that names what was tried. */
@@ -137,8 +162,9 @@ export function resolveAgent(id: string, env: NodeJS.ProcessEnv = process.env, o
   }
   for (const candidate of spec.commands) {
     const found = onPath(candidate.command, env, platform, options.canRun ?? canRunFile);
-    if (found) return { spec, command: found, args: candidate.args };
+    if (found) return { spec, command: found, args: candidate.args, ...(candidate.check ? { check: candidate.check } : {}) };
   }
   if (spec.npmPackage) throw new Error(`${spec.label} needs npm on the PATH: it starts ${spec.npmPackage} through \`npm exec\``);
-  throw new Error(`${spec.label} is not installed: none of ${spec.commands.map((c) => c.command).join(', ')} is on the PATH`);
+  const missing = `${spec.label} is not installed: none of ${spec.commands.map((c) => c.command).join(', ')} is on the PATH`;
+  throw new Error(spec.setupHint ? `${missing}. ${spec.setupHint}` : missing);
 }

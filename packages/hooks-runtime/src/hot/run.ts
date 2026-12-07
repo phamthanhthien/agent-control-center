@@ -1,6 +1,7 @@
 import type { AgentEvent } from '@acc/core';
 import { normalizeClaude, normalizeCodex } from './claude.js';
 import { normalizeCursor } from './cursor.js';
+import { normalizeHermes } from './hermes.js';
 import { normalizeKiro } from './kiro.js';
 import { buildContent, linkContent, rootOf } from './content.js';
 import { callKey, claimCall } from './dedupe.js';
@@ -17,6 +18,7 @@ export const NORMALIZERS: Record<string, Normalizer> = {
   'claude-code': normalizeClaude,
   codex: normalizeCodex,
   kiro: normalizeKiro,
+  hermes: normalizeHermes,
 };
 
 /**

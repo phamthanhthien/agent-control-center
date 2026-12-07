@@ -58,6 +58,7 @@ export {
 } from './config/links.js';
 export { contentHash, normalizeNewlines } from './config/hash.js';
 export { sameLinkTarget, toPosix } from './config/paths.js';
+export { hermesHome } from './config/hermes.js';
 export { splitFrontmatter } from './config/frontmatter.js';
 export {
   accConfigSchema,
@@ -107,7 +108,12 @@ export {
   materialize,
   mergeJsonRecords,
   mergeMarkedRegion,
+  mergeYamlRegion,
+  removeYamlRegion,
+  yamlEntryNames,
+  YAML_REGION_LABEL,
   updateExcludeBlock,
+  YamlRegionConflict,
   type ManagedRecord,
   type OutputFile,
 } from './config/delivery.js';

@@ -399,6 +399,28 @@ describe('AcpHost resume (session/load)', () => {
   });
 });
 
+describe('AcpHost with the hermes agent', () => {
+  it('starts it from ACC_ACP_HERMES, records the hermes target and resumes through session/load', async () => {
+    const { dbFile, options } = setup({ agent: 'hermes' }, { ACC_ACP_HERMES: `${process.execPath} ${FAKE}` });
+    const first = await start(options);
+    await first.prompt('hello hermes');
+    const id = first.sessionId;
+    expect(peek(dbFile, (db) => (db.$sqlite.prepare('SELECT target_id AS target FROM agent_sessions WHERE id = ?').get(id) as { target: string }).target)).toBe(
+      'hermes'
+    );
+    await first.stop('server-stop');
+    const second = await start({ ...options, resume: { sessionId: id } });
+    expect(second.sessionId).toBe(id);
+    expect(second.agentSessionId).toBe(first.agentSessionId);
+    await second.stop('test');
+  });
+
+  it('adds how to set Hermes up when it fails to open a session', async () => {
+    const { options } = setup({ agent: 'hermes' }, { ACC_ACP_HERMES: `${process.execPath} ${FAKE}`, FAKE_NO_NEW: '1' });
+    await expect(AcpHost.start(options)).rejects.toThrow(/hermes acp --setup/);
+  });
+});
+
 describe('AcpManager', () => {
   it('lists, stops and stops all sessions', async () => {
     const manager = new AcpManager();

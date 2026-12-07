@@ -101,6 +101,6 @@ Che tên và đường dẫn của workspace, repo và máy trên giao diện, d
 Không có dữ liệu ACC nào được gửi lên server của ACC; không có server như vậy. Dashboard chỉ nghe `127.0.0.1` và các hành động ghi từ chối request tới host khác. Những việc có kết nối mạng đều do bạn chủ động.
 
 - **Mở ở đâu:** [Privacy](/settings/privacy)
-- **CLI / MCP:** `acc memory review` chạy qua một agent CLI bạn đã dùng; `acc run <kiro|cursor|claude|codex> "<prompt>"` chạy agent (cần `experimental.acp`); `acc tools install <id>` tải công cụ theo phiên bản ghim, với telemetry của công cụ bị tắt
+- **CLI / MCP:** `acc memory review` chạy qua một agent CLI bạn đã dùng; `acc run <kiro|cursor|claude|codex|hermes> "<prompt>"` chạy agent (cần `experimental.acp`); `acc tools install <id>` tải công cụ theo phiên bản ghim, với telemetry của công cụ bị tắt
 - **Cài đặt:** `acc experimental acp on|off|status`
 - **Giới hạn:** Các agent bạn dùng (Cursor, Kiro, Claude Code, Codex) tự gửi dữ liệu theo chính sách của chúng; ACC không kiểm soát việc đó. Mô hình embedding tải về `~/.acc/models` lần đầu dùng

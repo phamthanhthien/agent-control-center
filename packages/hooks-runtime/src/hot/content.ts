@@ -1,7 +1,8 @@
 import type { AgentEvent, ContentEdit, ContentKind, ContentRecord } from '@acc/core';
 import { REDACTED_FILE_NOTE, capText, commandTouchesSensitive, inputPaths, isSensitivePath, redactJson, redactText } from './redact.js';
+import { hermesFlat, hermesWriteEdit } from './hermes.js';
 import { kiroSurface } from './kiro.js';
-import { ident, rec, relPath, str, toPosix, type Json } from './util.js';
+import { categoryOf, ident, rec, relPath, str, toPosix, type Json } from './util.js';
 
 /**
  * Session content for the content spool (spec-phase1 §8.5). Runs in the hot path: it only redacts and reshapes. Diffs,
@@ -296,6 +297,47 @@ function claudeContent(target: 'claude-code' | 'codex', native: string, p: Json,
   }
 }
 
+/** Message text: a plain string, or the `text` parts of a multimodal turn (a list of content parts). */
+function hermesText(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (!Array.isArray(value)) return undefined;
+  const parts = value.map((part) => (typeof part === 'string' ? part : str(rec(part).text, 20_000))).filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join('\n') : undefined;
+}
+
+function hermesContent(native: string, p: Json, env: Record<string, string | undefined>, ts: number): ContentRecord | null {
+  const root = rootOf('hermes', p, env);
+  switch (native) {
+    case 'pre_llm_call':
+      return contentText(contentBase('hermes', native, 'prompt', p, env, ts), hermesText(p.user_message));
+    case 'post_llm_call':
+      return contentText(contentBase('hermes', native, 'reply', p, env, ts), hermesText(p.assistant_response));
+    case 'post_tool_call': {
+      const toolName = ident(p.tool_name) ?? 'unknown';
+      const input = rec(p.tool_input);
+      const edit = isWriteTool(toolName) ? hermesWriteEdit(input) : undefined;
+      const edits = edit
+        ? [contentEdit(root, edit.path, 'edit', input.old_string ?? input.old_str, input.content ?? input.new_string ?? input.new_str)]
+        : undefined;
+      return contentTool(contentBase('hermes', native, 'tool', p, env, ts), {
+        name: toolName,
+        input: p.tool_input,
+        output: p.result,
+        ok: !ident(p.error_type),
+        useId: ident(p.tool_call_id),
+        durationMs: typeof p.duration_ms === 'number' ? Math.round(p.duration_ms) : undefined,
+        edits,
+      });
+    }
+    default:
+      return null;
+  }
+}
+
+function isWriteTool(toolName: string): boolean {
+  return categoryOf(toolName) === 'write';
+}
+
 /** Build the content record for one hook call, or null when the event carries no content. */
 export function buildContent(target: string, native: string, payload: unknown, env: Record<string, string | undefined>, ts: number): ContentRecord | null {
   const p = rec(payload);
@@ -303,6 +345,7 @@ export function buildContent(target: string, native: string, payload: unknown, e
   if (target === 'kiro') record = kiroContent(native, p, env, ts);
   else if (target === 'cursor') record = cursorContent(native, p, env, ts);
   else if (target === 'claude-code' || target === 'codex') record = claudeContent(target, native, p, env, ts);
+  else if (target === 'hermes') record = hermesContent(native, hermesFlat(payload), env, ts);
   if (!record) return null;
   return fitContent(record);
 }

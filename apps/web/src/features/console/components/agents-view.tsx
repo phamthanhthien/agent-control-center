@@ -200,6 +200,7 @@ function StartPanel({ data }: { data: AgentsPageData }) {
               disabled: Boolean(a.problem),
             }))}
           />
+          {data.agents.length === 0 ? <p className="mt-1.5 text-xs text-muted-foreground">{v('acp_no_agents')}</p> : null}
           {chosen?.problem ? <p className="mt-1.5 text-xs text-destructive">{chosen.problem}</p> : null}
           {chosen?.untested ? <p className="mt-1.5 text-xs text-muted-foreground">{v('acp_untested_hint')}</p> : null}
         </div>

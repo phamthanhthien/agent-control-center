@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { hooksFileEntryCount, loadProfiles, readSpeckitInstall, SPECKIT_NOT_SET_UP, unknownProfileWarnings } from '@acc/core';
+import { hermesHome, hooksFileEntryCount, loadProfiles, readSpeckitInstall, SPECKIT_NOT_SET_UP, unknownProfileWarnings } from '@acc/core';
 import { openDatabase } from '@acc/db';
 import { accBinPath, accHome, kiroCliAgent, resolveAccRoot } from '../commands/engine.js';
 import { hooksStatus, listWorkspaces, type WorkspaceRef } from '../hooks/hooks.js';
@@ -53,6 +53,13 @@ interface McpEntryShape {
 function mcpEntry(file: string): McpEntryShape | null {
   try {
     const text = readFileSync(file, 'utf8');
+    if (file.endsWith('.yaml')) {
+      // Hermes: the marked region `acc init` writes under `mcp_servers:` of config.yaml. Lines outside it are never read.
+      const region = /# >>> agent-control-center[\s\S]*?# <<< agent-control-center/.exec(text)?.[0];
+      const command = region ? /^\s+command: (".*")\s*$/m.exec(region)?.[1] : undefined;
+      const args = region ? /^\s+args: (\[.*\])\s*$/m.exec(region)?.[1] : undefined;
+      return command ? { command: JSON.parse(command) as string, ...(args ? { args: JSON.parse(args) as string[] } : {}) } : null;
+    }
     if (file.endsWith('.toml')) {
       const region = /# >>> agent-control-center[\s\S]*?# <<< agent-control-center/.exec(text)?.[0];
       const command = region ? /^command = (".*")$/m.exec(region)?.[1] : undefined;
@@ -100,6 +107,12 @@ function mcpChecks(workspaces: WorkspaceRef[], pathEnv: string, home: string): s
     if (!existsSync(file)) continue;
     const entry = mcpEntry(file);
     if (entry) lines.push(mcpLine(`~/${rel}`, entry, pathEnv, 'acc init (or acc sync for a repo file)'));
+  }
+  // Hermes keeps its MCP servers in its own home (HERMES_HOME), only when the `hermes` target wrote a region there.
+  const hermes = path.join(hermesHome(home === homedir() ? {} : { home }), 'config.yaml');
+  if (existsSync(hermes)) {
+    const entry = mcpEntry(hermes);
+    if (entry) lines.push(mcpLine('hermes config.yaml', entry, pathEnv, 'acc init'));
   }
   return lines;
 }

@@ -2,6 +2,7 @@ import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } f
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hermesHome as hermesHomeOf } from '@acc/core';
 
 /*
  * Reading the chat history that agents keep for themselves (spec: acc sessions import). Everything here is read-only:
@@ -10,8 +11,8 @@ import { fileURLToPath } from 'node:url';
  * `write.ts` stores it.
  */
 
-export type ImportSource = 'cursor' | 'cursor-cli' | 'kiro' | 'kiro-ide' | 'claude' | 'codex';
-export const IMPORT_SOURCES: readonly ImportSource[] = ['cursor', 'cursor-cli', 'kiro', 'kiro-ide', 'claude', 'codex'];
+export type ImportSource = 'cursor' | 'cursor-cli' | 'kiro' | 'kiro-ide' | 'claude' | 'codex' | 'hermes';
+export const IMPORT_SOURCES: readonly ImportSource[] = ['cursor', 'cursor-cli', 'kiro', 'kiro-ide', 'claude', 'codex', 'hermes'];
 
 /** One thing that happened in a conversation, in order. `ts` is filled for every step before the session is written. */
 /**
@@ -37,7 +38,7 @@ export type Step =
 export interface ImportedSession {
   source: ImportSource;
   /** The target id the hooks use for the same tool, so a conversation both captured is found by its native id. */
-  target: 'kiro' | 'cursor' | 'claude-code' | 'codex';
+  target: 'kiro' | 'cursor' | 'claude-code' | 'codex' | 'hermes';
   surface: 'ide' | 'cli';
   /** The conversation id the tool itself uses. Stable across runs, so a second import finds the first. */
   nativeId: string;
@@ -84,16 +85,22 @@ export interface SourcePaths {
   claudeProjects: string;
   /** `~/.codex/sessions` (or `$CODEX_HOME/sessions`): `YYYY/MM/DD/rollout-<time>-<id>.jsonl` per Codex session. */
   codexSessions: string;
+  /**
+   * The Hermes home (`$HERMES_HOME`, else `~/.hermes`, or `%LOCALAPPDATA%\hermes` on Windows). `state.db` lives in it, and
+   * each named profile has its own under `profiles/<name>/`.
+   */
+  hermesHome: string;
 }
 
 /**
- * Where each agent keeps its history. `home` is injectable for tests; when it is given, CLAUDE_CONFIG_DIR and CODEX_HOME
+ * Where each agent keeps its history. `home` is injectable for tests; when it is given, CLAUDE_CONFIG_DIR, CODEX_HOME and HERMES_HOME
  * are not read, so a test never sees the real machine.
  */
 export function defaultSourcePaths(homeArg?: string): SourcePaths {
   const home = homeArg ?? homedir();
   const claudeDir = homeArg === undefined && process.env.CLAUDE_CONFIG_DIR ? process.env.CLAUDE_CONFIG_DIR : path.join(home, '.claude');
   const codexDir = homeArg === undefined && process.env.CODEX_HOME ? process.env.CODEX_HOME : path.join(home, '.codex');
+  const hermesHome = homeArg === undefined ? hermesHomeOf() : hermesHomeOf({ home: homeArg });
   const support =
     process.platform === 'darwin'
       ? path.join(home, 'Library', 'Application Support')
@@ -109,6 +116,7 @@ export function defaultSourcePaths(homeArg?: string): SourcePaths {
     cursorWorkspaceStorage: path.join(support, 'Cursor', 'User', 'workspaceStorage'),
     claudeProjects: path.join(claudeDir, 'projects'),
     codexSessions: path.join(codexDir, 'sessions'),
+    hermesHome,
   };
 }
 

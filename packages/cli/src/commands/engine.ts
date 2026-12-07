@@ -30,6 +30,7 @@ import {
   skillLinkFiles,
   skillSourceFiles,
   skillsForMode,
+  hermesHome,
   toolEnabled,
   updateExcludeBlock,
   type ArtifactSwitch,
@@ -61,6 +62,7 @@ import { MCP_KEY, OLD_MCP_KEY, cleanAccFile, dropEmptyDirs, planClean, writeAtom
 import { renderAgentsMd } from '@acc/adapters-agents-md';
 import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
 import { renderCodex, renderCodexHooks, renderCodexMcp, renderCodexSkills } from '@acc/adapters-codex';
+import { renderHermes } from '@acc/adapters-hermes';
 import { renderCursor, renderCursorHooks, renderCursorMcp, renderCursorSkills } from '@acc/adapters-cursor';
 import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@acc/adapters-kiro';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -101,6 +103,7 @@ const BUILTIN: Record<string, (rules: ReturnType<typeof rulesForMode>, version: 
   'agents-md': (rules, version) => renderAgentsMd(rules, version),
   'claude-code': (rules) => renderClaudeCode(rules),
   codex: (rules, version) => renderCodex(rules, version),
+  hermes: () => renderHermes(),
 };
 
 export function accHome(): string {
@@ -364,6 +367,8 @@ export function destinationFor(file: OutputFile, repo: string, home = homedir())
     return path.join(home, '.cursor', 'skills', `acc-${id}`, 'SKILL.md');
   }
   if (file.targetId === 'codex' && file.path === 'AGENTS.override.md') return path.join(home, '.codex', 'AGENTS.md');
+  // Hermes keeps its files in its own home (HERMES_HOME, `%LOCALAPPDATA%\\hermes`), not under the home folder as such.
+  if (file.targetId === 'hermes') return path.join(hermesHome(home === homedir() ? {} : { home }), ...parts);
   if (file.targetId === 'claude-code' && file.path === '.mcp.json') return path.join(home, '.claude.json');
   return path.join(home, ...parts);
 }

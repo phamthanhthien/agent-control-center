@@ -103,6 +103,10 @@ export const S: Dict = {
   's.hh.t1': { en: 'Open a chat in this repo to test.', vi: 'Mở một chat trong repo này để thử.' },
   's.hh.t2': { en: 'In Codex run /hooks and trust this project.', vi: 'Trong Codex chạy /hooks và tin cậy project này.' },
   's.hh.t4': { en: 'Repo has committed hooks, so ACC uses user scope.', vi: 'Repo đã commit hooks nên ACC cài ở cấp máy (user).' },
+  's.hh.t6': {
+    en: 'Run hermes hooks list and approve each ACC hook (Hermes asks on first use), then start a Hermes chat.',
+    vi: 'Chạy hermes hooks list và duyệt từng hook của ACC (Hermes hỏi ở lần dùng đầu), rồi mở một chat Hermes.',
+  },
   's.hh.none': { en: 'Nothing, it works.', vi: 'Không cần, đang hoạt động.' },
   's.hh.scope.ws': { en: 'repo', vi: 'repo' },
   's.hh.scope.user': { en: 'user', vi: 'user' },

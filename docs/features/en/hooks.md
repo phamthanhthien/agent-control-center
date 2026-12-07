@@ -11,11 +11,11 @@ A hook is a command that an AI tool runs by itself at certain points in a sessio
 
 ## Install and remove hooks
 
-Description: `acc hooks install` writes hooks into each tool's configuration file for registered repos, copies the hook script (`acc-hook.mjs`) into `~/.acc/bin/` and turns on telemetry. By default it installs for `cursor` and `kiro`. `claude-code` and `codex` are installed only when you choose them with `--target`. ACC only adds its own entries to existing files and remembers the original content, so `acc hooks uninstall` removes exactly what was added: a file created by ACC with nothing else left is deleted, and an existing file is returned to its original content when only ACC changed it.
+Description: `acc hooks install` writes hooks into each tool's configuration file for registered repos, copies the hook script (`acc-hook.mjs`) into `~/.acc/bin/` and turns on telemetry. By default it installs for `cursor` and `kiro`. `claude-code`, `codex` and `hermes` are installed only when you choose them with `--target`. ACC only adds its own entries to existing files and remembers the original content, so `acc hooks uninstall` removes exactly what was added: a file created by ACC with nothing else left is deleted, and an existing file is returned to its original content when only ACC changed it.
 
 - **Where to open:** [Sessions](/sessions) shows an **Install hooks** button when no hook is installed yet (with a link to [Hooks](/library/hooks)).
 - **CLI / MCP:** `acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--dry-run]`, `acc hooks uninstall [ws...|--all] [--target t]`. After upgrading the ACC package, run `acc hooks install` again.
-- **Settings:** `--target` accepts `cursor`, `kiro`, `claude-code`, `codex`. For a repo with `delivery: local`, the hook file in the repo is added to `.git/info/exclude`. The install state is stored in `~/.acc/hooks-state.json`.
+- **Settings:** `--target` accepts `cursor`, `kiro`, `claude-code`, `codex` and `hermes` (user level, see below). For a repo with `delivery: local`, the hook file in the repo is added to `.git/info/exclude`. The install state is stored in `~/.acc/hooks-state.json`.
 - **Limits:** If the hook file in the repo is already tracked by git, ACC does not edit it. It installs at user level and prints a note. When ACC's hook exists in both the user file and the repo file of the same tool, the hook runs twice but ACC records it only once. `--dry-run` writes nothing. Removing hooks does not delete sessions already recorded.
 
 ## Hook status
@@ -81,6 +81,15 @@ Description: ACC writes `.codex/hooks.json` with the same three-level structure 
 - **Settings:** Off by default: you must pass `--target codex`.
 - **Limits:** Codex needs you to trust the hook once: run `/hooks` in Codex and trust the project (trust is based on a hash, so if the script changes you must trust it again). `PostModelRequest` (tokens) and permission events are not registered. There is no command to import chat history, and the hook does not print the handoff.
 
+## Hermes Agent
+
+Description: Opt-in and **untested with a real Hermes**. Hermes runs shell hooks from the `hooks:` block of `<Hermes home>/config.yaml` (`HERMES_HOME`, else `~/.hermes`; `%LOCALAPPDATA%\hermes` on Windows): for each event it starts the command, writes one JSON object to its stdin (`hook_event_name`, `tool_name`, `tool_input`, `session_id`, `cwd`, `profile`, `extra`) and ignores an empty stdout. `acc hooks install --target hermes` adds seven observer hooks in one marked block (`# >>> acc-hermes-hooks` … `# <<< acc-hermes-hooks`): `on_session_start` (session start), `pre_llm_call` (turn start), `post_tool_call` (tool, shell, file and MCP call), `post_llm_call` (turn stop), `subagent_stop`, `post_compaction` and `on_session_finalize` (session end). Each runs `node ~/.acc/bin/acc-hook.mjs hermes <event>` with a 5 second timeout. ACC uses no `pre_tool_call` hook, no `fail_closed` and prints nothing, so a hook can never block a tool or change a turn. Prompts and replies are kept only while the content switch of the workspace is on, as for the other tools. It is never installed by `acc hooks install --all`, by `acc init`, by onboarding or by switching the `hermes` adapter on: only by naming it.
+
+- **Where to open:** The **Hook health** table in [Sessions](/sessions) shows one Hermes row (only while the `hermes` adapter is on), marked "untested with real Hermes".
+- **CLI / MCP:** `acc hooks install --target hermes [--hermes-home <dir>] [--dry-run]`, `acc hooks uninstall --target hermes`, `acc hooks status` (a `hermes:` line, shown when Hermes is set up or the hooks are installed). Sessions that ran outside ACC still come in with `acc sessions import --from hermes`.
+- **Settings:** The Hermes home is `HERMES_HOME`, else the platform default, or the folder you pass with `--hermes-home` (a profile has its own `config.yaml`). Before it changes `config.yaml`, ACC copies it to `config.yaml.acc-backup-<date>-<time>` next to it and keeps its permissions. The install state is `~/.acc/hermes-hooks.json`. Sources: https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks and the Hermes source (`agent/shell_hooks.py`, `hermes_cli/plugins.py`).
+- **Limits:** **Hermes asks you to approve each hook the first time it runs it** (seven hooks, seven approvals). `hermes hooks list` shows which are approved, and `hermes chat` asks; the gateway, cron and `hermes acp` never ask, so approve once in `hermes chat` or start Hermes with `--accept-hooks` or `HERMES_ACCEPT_HOOKS=1`. ACC never writes Hermes' allowlist. Hermes waits for each hook, so every event costs one short Node start (p95 under 50 ms on macOS and Linux, under 80 ms on Windows). ACC writes nothing when `config.yaml` does not exist (run `hermes setup`), does not parse, is not a mapping, has `hooks:` as something other than a plain block, or already has one of the seven events under `hooks:`: it prints `manual` and the exact YAML to paste, and changes no file. A `hooks:` block of yours with other events (for example `pre_tool_call`, `outbound`) is kept as it is. `acc hooks uninstall --target hermes` removes only the marked block; `acc hooks uninstall --all` leaves it and says so. A Hermes session whose id changes after a context compression shows up as a new session in ACC. The field names come from the Hermes docs and source, not from a captured payload.
+
 ## Hook script and spool
 
 Description: Every hook runs the same script, `<ACC_HOME>/bin/acc-hook.mjs`, with the arguments `<target> <native>`. The script reads the payload from stdin (up to 1 MiB), normalizes it into an event, masks secrets and appends one line to `<ACC_HOME>/spool/<yyyymmdd>-<target>.ndjson`. Session content (prompts, replies, diffs) goes into a separate `content-spool` and only when the repo's content switch is on. The script does not open SQLite, does not run git and never breaks the tool that calls it.
@@ -122,9 +131,9 @@ Description: `acc sessions prune` deletes sessions, events, files, MCP calls and
 Description: `acc sessions import` reads the chat history that agents keep for themselves and creates sessions marked `imported`, so older sessions (from before the hooks were installed) are also in ACC. It is read-only: SQLite files are copied first. A second run adds nothing. Sources: Cursor IDE, Cursor CLI, Kiro CLI, Kiro IDE.
 
 - **Where to open:** Imported sessions show the **Imported** label in [Sessions](/sessions).
-- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`.
+- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`.
 - **Settings:** `--since` accepts `30m`, `12h`, `7d`, `2w` or an ISO date.
-- **Limits:** There is no source for Claude Code and Codex. For imported sessions, the 180-day period counts from the time of import.
+- **Limits:** The sources include Claude Code, Codex and Hermes Agent (`state.db`, read-only, a compression chain is one session). For imported sessions, the 180-day period counts from the time of import.
 
 ## Ingest agent on macOS
 

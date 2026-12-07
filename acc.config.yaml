@@ -16,6 +16,7 @@ targets:
   - { id: agents-md, use: builtin:agents-md, enabled: false, options: { mode: overview } }
   - { id: claude-code, use: builtin:claude-code, enabled: false }
   - { id: codex, use: builtin:codex, enabled: false }
+  - { id: hermes, use: builtin:hermes, enabled: false }
   # Custom in-repo adapter (package @acc/adapters-<name>):
   # - { id: copilot, use: ./packages/adapters/copilot }
 

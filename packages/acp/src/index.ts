@@ -1,4 +1,16 @@
-export { AGENTS, agentForTarget, AGENT_IDS, CLAUDE_ACP, CODEX_ACP, isAgentId, resolveAgent, type AgentSpec, type ResolvedAgent } from './registry.js';
+export {
+  AGENTS,
+  agentForTarget,
+  AGENT_IDS,
+  CLAUDE_ACP,
+  CODEX_ACP,
+  isAgentId,
+  resolveAgent,
+  type AgentCommand,
+  type AgentSpec,
+  type ResolvedAgent,
+} from './registry.js';
+export { checkAgent, type AgentCheck } from './check.js';
 export { PathOutsideError, isInside, resolveInside } from './pathGuard.js';
 export { SessionPolicy, commandOf, pathsOf, pickOption, programOf, type Decision, type PermissionOption, type ToolInfo, type Verdict } from './policy.js';
 export { UpdateMapper, outputText, type Sink, type UpdateLike } from './mapper.js';

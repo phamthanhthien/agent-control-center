@@ -2,8 +2,9 @@ import 'server-only';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { sharedAcpManager, AGENTS, resolveAgent, listAccWorktrees, pathKey, type HostState } from '@acc/acp';
+import { sharedAcpManager, AGENTS, checkAgent, resolveAgent, listAccWorktrees, pathKey, type HostState } from '@acc/acp';
 import { acpEnabled, listWorkspaces } from '@acc/cli';
+import { readEnabledAgents } from '@/lib/server/enabled-agents';
 import {
   closeDatabase,
   getSessionWorktree,
@@ -170,6 +171,34 @@ export function readSessionState(id: string): SessionState | null {
   }, null);
 }
 
+const CHECK_TTL_MS = 60_000;
+const checks = new Map<string, { at: number; problem: string | null }>();
+
+/** An agent that has its own dependency check (`hermes acp --check`) is checked at most once a minute, so opening the page stays quick. */
+async function checkProblem(id: string): Promise<string | null> {
+  const cached = checks.get(id);
+  if (cached && Date.now() - cached.at < CHECK_TTL_MS) return cached.problem;
+  const resolved = resolveAgent(id);
+  const result = await checkAgent(resolved);
+  const hint = resolved.spec.setupHint ? ` ${resolved.spec.setupHint}` : '';
+  const problem =
+    result && !result.ok
+      ? `${resolved.spec.label} is not ready: ${[resolved.command, ...(resolved.check ?? [])].join(' ')} failed. ${result.output}${hint}`.trim()
+      : null;
+  checks.set(id, { at: Date.now(), problem });
+  return problem;
+}
+
+async function agentOption(spec: (typeof AGENTS)[string]): Promise<AgentOption> {
+  const untested = Boolean(spec.untested);
+  try {
+    resolveAgent(spec.id);
+  } catch (error) {
+    return { id: spec.id, label: spec.label, problem: error instanceof Error ? error.message : 'Cannot start', untested };
+  }
+  return { id: spec.id, label: spec.label, problem: await checkProblem(spec.id), untested };
+}
+
 export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData> {
   const enabled = acpEnabled();
   const empty: AgentsPageData = {
@@ -184,14 +213,13 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
     orphans: [],
   };
   if (!enabled) return empty;
-  const agents: AgentOption[] = Object.values(AGENTS).map((spec) => {
-    try {
-      resolveAgent(spec.id);
-      return { id: spec.id, label: spec.label, problem: null, untested: Boolean(spec.untested) };
-    } catch (error) {
-      return { id: spec.id, label: spec.label, problem: error instanceof Error ? error.message : 'Cannot start', untested: Boolean(spec.untested) };
-    }
-  });
+  // The picker offers the tools that are switched on in acc.config.yaml; a tool that is off is not listed, not even greyed out.
+  const on = new Set(readEnabledAgents());
+  const agents: AgentOption[] = await Promise.all(
+    Object.values(AGENTS)
+      .filter((spec) => on.has(spec.target))
+      .map(agentOption)
+  );
   const workspaces = (await listWorkspaces()).map((w) => ({ id: w.id, path: w.path })).sort((a, b) => a.id.localeCompare(b.id));
   const manager = sharedAcpManager();
   const sessions = withDb(

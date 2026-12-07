@@ -13,6 +13,8 @@ import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
 import { StatusBadge } from '@/components/common/status-badge';
 import { StatusSwitch } from '@/components/common/status-switch';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
+import { targetOfAgent } from '@/lib/agents';
 import { assignSpecAgent, resetSpecNodeSwitch, setSpecNodeSwitch, type FlowActionResult } from '@/features/library/server/actions';
 import type { SpecFlowPageData } from '@/features/library/server/speckit-flow';
 import {
@@ -30,6 +32,12 @@ type Row = FlowRowData;
 type Run = (action: () => Promise<FlowActionResult>) => void;
 
 const AGENT_LABEL: Record<string, string> = { kiro: 'Kiro', cursor: 'Cursor', claude: 'Claude Code', codex: 'Codex' };
+
+/** The agents a step or the flow can be given: the ones that are switched on, plus the one already assigned. */
+function useFlowAgents(all: readonly string[], assigned?: string | null): string[] {
+  const enabled = useEnabledAgents();
+  return all.filter((id) => enabled.has(targetOfAgent(id)) || id === assigned);
+}
 
 function StatusChip({ row }: { row: Row }) {
   if (!row.enabled) return <StatusBadge kind="disabled">off</StatusBadge>;
@@ -98,6 +106,7 @@ function AgentCell({
   busy: boolean;
   run: Run;
 }) {
+  const agents = useFlowAgents(data.agents, row.assigned.agent);
   return (
     <FormSelect
       size="sm"
@@ -108,7 +117,7 @@ function AgentCell({
       disabled={busy}
       value={row.assigned.source === 'step' ? (row.assigned.agent ?? '') : ''}
       onValueChange={(value) => run(() => assignSpecAgent({ ...base, agent: value === '' ? null : value }))}
-      options={data.agents.map((id) => ({ value: id, label: AGENT_LABEL[id] ?? id }))}
+      options={agents.map((id) => ({ value: id, label: AGENT_LABEL[id] ?? id }))}
     />
   );
 }
@@ -314,6 +323,7 @@ export function SpecFlowView({ data, chat }: { data: SpecFlowPageData; chat: Rea
   const [note, setNote] = useState('');
   const [pending, start] = useTransition();
   const { flow } = data;
+  const flowAgents = useFlowAgents(data.agents, flow.flowAssignment.agent);
   const groups = groupFlowRows(flow.rows);
   const next = flow.nextRequired ? flow.rows.find((row) => row.key === flow.nextRequired) : null;
   // Closed by default, except the next required step.
@@ -378,7 +388,7 @@ export function SpecFlowView({ data, chat }: { data: SpecFlowPageData; chat: Rea
                 onValueChange={(value) =>
                   run(() => assignSpecAgent({ workspaceId: data.workspaceId, featureId: data.featureId, nodeKey: '', agent: value === '' ? null : value }))
                 }
-                options={data.agents.map((id) => ({ value: id, label: AGENT_LABEL[id] ?? id }))}
+                options={flowAgents.map((id) => ({ value: id, label: AGENT_LABEL[id] ?? id }))}
               />
             </span>
           </div>

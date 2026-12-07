@@ -168,6 +168,44 @@ describe('UpdateMapper tool calls', () => {
   });
 });
 
+describe('UpdateMapper with Hermes updates', () => {
+  it('writes a terminal call whose result is a JSON string, with its exit status', () => {
+    const { mapper, tools } = setup();
+    mapper.update({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'h1',
+      title: 'terminal: pnpm test',
+      kind: 'execute',
+      status: 'pending',
+      rawInput: { command: 'pnpm test' },
+    });
+    mapper.update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'h1',
+      status: 'completed',
+      rawOutput: JSON.stringify({ output: 'FAIL a.test.ts', exit_code: 1 }),
+    });
+    expect(tools[0]).toMatchObject({ kind: 'execute', command: 'pnpm test', ok: false });
+    expect(tools[0]?.output).toBe('exit status: 1\nFAIL a.test.ts');
+  });
+
+  it('writes a write_file call with its diff, and keeps a JSON string without an exit code as text', () => {
+    const { mapper, tools } = setup();
+    mapper.update({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'h2',
+      title: 'write: src/a.ts',
+      kind: 'edit',
+      locations: [{ path: '/w/src/a.ts' }],
+      content: [{ type: 'diff', path: '/w/src/a.ts', oldText: null, newText: 'export const a = 1;\n' }],
+      rawInput: { path: '/w/src/a.ts', content: 'export const a = 1;\n' },
+    });
+    mapper.update({ sessionUpdate: 'tool_call_update', toolCallId: 'h2', status: 'completed', rawOutput: '{"bytes_written": 20}' });
+    expect(tools[0]).toMatchObject({ kind: 'edit', ok: true, output: '{"bytes_written": 20}' });
+    expect(tools[0]?.diffs).toEqual([{ path: '/w/src/a.ts', oldText: null, newText: 'export const a = 1;\n' }]);
+  });
+});
+
 describe('UpdateMapper.info', () => {
   it('gives the policy the kind of a call whose permission request carries none', () => {
     const { mapper } = setup();
@@ -196,5 +234,8 @@ describe('outputText', () => {
     expect(outputText('plain').text).toBe('plain');
     expect(outputText({ other: 1 }).text).toBe('{"other":1}');
     expect(outputText(undefined)).toEqual({});
+    expect(outputText('{"output":"ok","exit_code":0}')).toEqual({ text: 'exit status: 0\nok', exitCode: 0 });
+    expect(outputText('{not json')).toEqual({ text: '{not json' });
+    expect(outputText('{"output":"no exit code"}').text).toBe('{"output":"no exit code"}');
   });
 });

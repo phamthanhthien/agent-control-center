@@ -20,6 +20,7 @@ import type { GraphTabData, MemoryListData } from '@/features/memory/server/memo
 import { MEMORY_TABS, type MemoryTab } from '@/features/memory/lib/memory-shared';
 import { useLocale, usePrefs } from '@/lib/prefs';
 import { Ago } from '@/components/common/repo-common';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
 import { ExportPanel, ImportPanel } from './memory-import';
 import { GraphPanel } from './memory-graph';
 import { ReviewPanel } from './memory-review';
@@ -130,6 +131,9 @@ function FilterBar({ data }: { data: MemoryListData }) {
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
   const f = data.filters;
+  // The tool filter lists the tools that are switched on. Memories of a tool switched off later stay in the list.
+  const enabledAgents = useEnabledAgents();
+  const toolOptions = data.tools.filter((x) => enabledAgents.has(x) || x === f.tool);
   const active = Object.values(f).some(Boolean);
   const sel = (id: string, label: string, key: string, value: string, any: string, items: [string, string][]) => (
     <>
@@ -197,14 +201,14 @@ function FilterBar({ data }: { data: MemoryListData }) {
         t('anySource'),
         METHODS.map((x) => [x, x])
       )}
-      {data.tools.length
+      {toolOptions.length
         ? sel(
             'f-tool',
             'tool',
             'tool',
             f.tool,
             t('anyTool'),
-            data.tools.map((x) => [x, x])
+            toolOptions.map((x) => [x, x])
           )
         : null}
       <Label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">

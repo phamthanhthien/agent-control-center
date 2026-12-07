@@ -6,9 +6,10 @@ import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@acc/core';
 import { bundleHook } from '../bundle.js';
-import { SENTINEL, claudeFixtures, codexFixtures, cursorFixtures, kiroCliFixtures, kiroFixtures } from '../fixtures.js';
+import { SENTINEL, claudeFixtures, codexFixtures, cursorFixtures, hermesFixtures, kiroCliFixtures, kiroFixtures } from '../fixtures.js';
 import { normalizeClaude, normalizeCodex } from './claude.js';
 import { cursorSurface, normalizeCursor } from './cursor.js';
+import { normalizeHermes } from './hermes.js';
 import { normalizeKiro } from './kiro.js';
 import { DEDUPE_WINDOW_MS, callKey, claimCall } from './dedupe.js';
 import { runHook, stdoutFor } from './run.js';
@@ -150,6 +151,73 @@ describe('Kiro normalizer', () => {
   it('tolerates a missing session id', () => {
     expect(first(normalizeKiro('Stop', { cwd: '/x' }, env)).sessionKey).toBeNull();
     expect(normalizeKiro('PostFileSave', { cwd: '/x' }, env)).toEqual([]);
+  });
+});
+
+describe('Hermes normalizer (payloads written from the Hermes docs, not captured)', () => {
+  const f = hermesFixtures;
+
+  it('maps the lifecycle events to ACC events', () => {
+    expect(first(normalizeHermes('on_session_start', f.on_session_start, env))).toMatchObject({
+      target: 'hermes',
+      type: 'session.start',
+      sessionKey: 'sess_abc123',
+      root: '/Users/thien/code/app',
+      surface: 'cli',
+      model: 'anthropic/claude-sonnet-4.6',
+    });
+    expect(first(normalizeHermes('pre_llm_call', f.pre_llm_call, env))).toMatchObject({ type: 'turn.start', turnKey: 'turn-1' });
+    expect(first(normalizeHermes('post_llm_call', f.post_llm_call, env)).type).toBe('turn.stop');
+    expect(first(normalizeHermes('post_compaction', f.post_compaction, env)).type).toBe('context.compact');
+    expect(first(normalizeHermes('on_session_finalize', f.on_session_finalize, env)).type).toBe('session.end');
+    expect(first(normalizeHermes('subagent_stop', f.subagent_stop, env)).subagent).toEqual({ type: 'leaf', status: 'completed', durationMs: 900 });
+  });
+
+  it('derives shell, file and mcp events from post_tool_call', () => {
+    const shell = normalizeHermes('post_tool_call', f.post_tool_call_terminal, env);
+    expect(shell.map((event) => event.type)).toEqual(['tool.call', 'shell.exec']);
+    expect(shell[0]?.tool).toEqual({ name: 'terminal', category: 'shell', ok: true, durationMs: 1500 });
+    expect(shell[1]?.shell).toEqual({ program: 'pnpm', sub: 'test' });
+    const failed = normalizeHermes('post_tool_call', f.post_tool_call_terminal_failed, env);
+    expect(failed[0]?.tool?.ok).toBe(false);
+    expect(failed[1]?.tool?.ok).toBe(false);
+    const write = normalizeHermes('post_tool_call', f.post_tool_call_write_file, env);
+    expect(write[1]?.file).toEqual({ path: 'src/new.ts', op: 'edit', added: 3, removed: 0 });
+    const patch = normalizeHermes('post_tool_call', f.post_tool_call_patch, env);
+    expect(patch[1]?.file).toEqual({ path: 'src/a.ts', op: 'edit', added: 2, removed: 1 });
+    const mcp = first(normalizeHermes('post_tool_call', f.post_tool_call_mcp, env));
+    expect(mcp).toMatchObject({ type: 'mcp.call', mcp: { server: 'agent-control-center', tool: 'get_rules', argKeys: ['paths', 'workspace'] } });
+    const error = normalizeHermes('post_tool_call', f.post_tool_call_error, env);
+    expect(error).toHaveLength(1);
+    expect(error[0]).toMatchObject({ type: 'tool.failed', tool: { name: 'read_file', category: 'read', ok: false, failure: 'FileNotFoundError' } });
+  });
+
+  it('ignores unknown events and unknown fields, and survives a payload of the wrong shape', () => {
+    expect(normalizeHermes('on_stream_delta', f.on_session_start, env)).toEqual([]);
+    expect(normalizeHermes('post_tool_call', 'not an object', env)).toHaveLength(1);
+    expect(normalizeHermes('post_tool_call', { extra: 'x', tool_name: 12, tool_input: [], future_field: { a: 1 } }, env)[0]?.tool?.name).toBe('unknown');
+    expect(normalizeHermes('on_session_start', null, env)).toHaveLength(1);
+    // The top level wins over `extra`, so `extra.cwd` cannot move the event to another workspace.
+    expect(first(normalizeHermes('on_session_start', { cwd: '/a', session_id: 's', extra: { cwd: '/b', session_id: 'x' } }, env))).toMatchObject({
+      root: '/a',
+      sessionKey: 's',
+    });
+  });
+
+  it('keeps no message, tool output or argument value in the events', async () => {
+    const home = tempHome();
+    for (const payload of Object.values(f)) {
+      await runHook(['hermes', String(payload.hook_event_name)], { ACC_HOME: home }, Readable.from([JSON.stringify(payload)]) as never);
+    }
+    const text = spoolText(home);
+    expect(text.trim().split('\n').length).toBeGreaterThan(12);
+    expect(text).not.toContain(SENTINEL);
+    expect(text).not.toContain('Fix the bug');
+    expect(text).not.toContain('conversation_history');
+  });
+
+  it('prints nothing on stdout: Hermes would read it as a directive', () => {
+    for (const native of Object.keys(f)) expect(stdoutFor('hermes', native)).toBe('');
   });
 });
 
@@ -345,6 +413,27 @@ describe('bundled acc-hook.mjs', () => {
     expect(spoolText(home)).not.toContain(SENTINEL);
     expect(run(['kiro', 'SessionStart'], '{}').stdout).toBe('');
     expect(run(['codex', 'Stop'], '{}').stdout).toBe('{}\n');
+  });
+
+  it('runs a Hermes hook: exit 0, empty stdout, one event in a hermes spool file', () => {
+    const result = run(['hermes', 'post_tool_call'], JSON.stringify(hermesFixtures.post_tool_call_terminal));
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('');
+    const dir = path.join(home, 'spool');
+    const file = readdirSync(dir).find((name) => name.includes('hermes'));
+    expect(file).toBeTruthy();
+    const events = readFileSync(path.join(dir, file!), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as AgentEvent);
+    expect(events.map((event) => event.type)).toEqual(['tool.call', 'shell.exec']);
+    expect(events[1]?.shell).toEqual({ program: 'pnpm', sub: 'test' });
+    // Garbage, no input and a closed stdin never change the exit code or print anything Hermes could read as a directive.
+    for (const input of ['', '{{{', 'null', '[]']) {
+      const bad = run(['hermes', 'pre_llm_call'], input);
+      expect(bad.status).toBe(0);
+      expect(bad.stdout).toBe('');
+    }
   });
 
   it('prints the repo handoff at session start, within 2 KB, and always exits 0', () => {

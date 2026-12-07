@@ -73,9 +73,9 @@ describe('Agents page data', () => {
     const data = await readAgentsPage();
     expect(data.enabled).toBe(true);
     expect(data.workspaces).toEqual([{ id: 'app', path: repo }]);
-    expect(data.agents.map((a) => a.id)).toEqual(['kiro', 'cursor', 'claude', 'codex']);
-    // Claude and Codex are marked untested: ACC has not run them on this machine.
-    expect(data.agents.map((a) => a.untested)).toEqual([false, false, true, true]);
+    // Only the tools switched on in acc.config.yaml (Cursor and Kiro by default) are offered.
+    expect(data.agents.map((a) => a.id)).toEqual(['kiro', 'cursor']);
+    expect(data.agents.map((a) => a.untested)).toEqual([false, false]);
     expect(data.agents.find((a) => a.id === 'kiro')?.problem).toBeNull();
   });
 });

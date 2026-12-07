@@ -19,14 +19,15 @@ import { Tip } from '@/components/common/tip';
 import type { RuleDetail } from '@/features/library/server/registry';
 import { REGISTRY_DICT } from '@/features/library/dict';
 import { Segmented } from '@/components/common/segmented';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
 import { Markdown, ModeTag } from './parts';
 
 const SEG = [
-  ['cursor', 'Cursor .mdc'],
-  ['kiro', 'Kiro steering'],
-  ['claude', 'Claude'],
-  ['codex', 'Codex'],
-  ['agents', 'AGENTS.md'],
+  ['cursor', 'Cursor .mdc', 'cursor'],
+  ['kiro', 'Kiro steering', 'kiro'],
+  ['claude', 'Claude', 'claude-code'],
+  ['codex', 'Codex', 'codex'],
+  ['agents', 'AGENTS.md', 'agents-md'],
 ] as const;
 
 const KEY = 'mono text-xs text-muted-foreground';
@@ -34,8 +35,12 @@ const MEAN = 'text-xs text-muted-foreground';
 
 export function RuleView({ detail }: { detail: RuleDetail }) {
   const { rule } = detail;
-  const [k, setK] = useState<(typeof SEG)[number][0]>('cursor');
-  const out = rule.outputs[k];
+  // One segment per adapter that is switched on; an adapter that is off has no tab.
+  const enabled = useEnabledAgents();
+  const segs = SEG.filter(([, , target]) => enabled.hasTarget(target));
+  const [picked, setK] = useState<(typeof SEG)[number][0]>('cursor');
+  const k = segs.find(([id]) => id === picked)?.[0] ?? segs[0]?.[0];
+  const out = k ? rule.outputs[k] : undefined;
   return (
     <div data-page="rule" className="mx-auto max-w-[1440px] space-y-4">
       <Card size="flat" render={<section />} className="p-5" aria-labelledby="h-rule">
@@ -207,22 +212,30 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
                 </h2>
                 <HintLine t={REGISTRY_DICT['rl.out']} />
               </div>
-              <Segmented
-                role="tablist"
-                aria-label="Adapter"
-                value={k}
-                onValueChange={(next) => setK(next as (typeof SEG)[number][0])}
-                options={SEG.map(([id, label]) => ({ value: id, label }))}
-              />
+              {k ? (
+                <Segmented
+                  role="tablist"
+                  aria-label="Adapter"
+                  value={k}
+                  onValueChange={(next) => setK(next as (typeof SEG)[number][0])}
+                  options={segs.map(([id, label]) => ({ value: id, label }))}
+                />
+              ) : null}
             </div>
-            <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2">
-              <Icon n="file" className="text-muted-foreground" />
-              <span className="mono text-xs">{out.path}</span>
-              <span className="ml-auto text-xs text-muted-foreground">{out.note}</span>
-            </div>
-            <pre className="mono overflow-x-auto p-4 text-[12.5px] leading-5" tabIndex={0}>
-              {out.content}
-            </pre>
+            {out ? (
+              <>
+                <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2">
+                  <Icon n="file" className="text-muted-foreground" />
+                  <span className="mono text-xs">{out.path}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">{out.note}</span>
+                </div>
+                <pre className="mono overflow-x-auto p-4 text-[12.5px] leading-5" tabIndex={0}>
+                  {out.content}
+                </pre>
+              </>
+            ) : (
+              <p className="px-4 py-3 text-[13px] text-muted-foreground">No adapter is switched on. Turn one on in Settings &gt; AI tools to see its output.</p>
+            )}
           </Card>
         </div>
 

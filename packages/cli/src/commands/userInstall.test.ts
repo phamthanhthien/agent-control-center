@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { openDatabase } from '@acc/db';
 import { initAcc, removeOldMcpKey } from './engine.js';
 import { syncUser } from './userInstall.js';
@@ -114,5 +115,67 @@ describe('syncUser', () => {
     const actions = syncUser({ home, accRoot: process.cwd(), targets: ['cursor'] }).filter((action) => action.status === 'removed-old-key');
     expect(actions.map((action) => action.path)).toContain(file);
     expect(json(file).mcpServers.acc).toBeUndefined();
+  });
+});
+
+describe('syncUser: Hermes', () => {
+  const enableHermes = (): string => {
+    const root = mkdtempSync(path.join(tmpdir(), 'acc-uroot-'));
+    const config = readFileSync(path.join(process.cwd(), 'acc.config.yaml'), 'utf8').replace(
+      '{ id: hermes, use: builtin:hermes, enabled: false }',
+      '{ id: hermes, use: builtin:hermes, enabled: true }'
+    );
+    writeFileSync(path.join(root, 'acc.config.yaml'), config);
+    cpSync(path.join(process.cwd(), 'registry'), path.join(root, 'registry'), { recursive: true });
+    return root;
+  };
+
+  it('writes the ACC server into mcp_servers of an existing config.yaml, keeps the rest, and is idempotent', () => {
+    const { home } = setup();
+    const accRoot = enableHermes();
+    const file = path.join(home, '.hermes', 'config.yaml');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, '# Hermes\nmodel: nous/x\nmcp_servers:\n  github:\n    command: npx\n');
+    const first = syncUser({ home, accRoot, targets: ['hermes'], workspacePaths: [] });
+    expect(first.find((action) => action.path === file)?.status).toBe('written');
+    const parsed = parse(readFileSync(file, 'utf8')) as { model: string; mcp_servers: Record<string, { command: string; args?: string[] }> };
+    expect(parsed.model).toBe('nous/x');
+    expect(parsed.mcp_servers.github?.command).toBe('npx');
+    expect(parsed.mcp_servers['agent-control-center']?.args).toContain('serve');
+    expect(parsed.mcp_servers['agent-control-center']?.args).not.toContain('--workspace');
+    expect(readFileSync(file, 'utf8').startsWith('# Hermes\n')).toBe(true);
+    expect(syncUser({ home, accRoot, targets: ['hermes'], workspacePaths: [] }).find((action) => action.path === file)?.status).toBe('unchanged');
+  });
+
+  it('does not create config.yaml when Hermes has none yet', () => {
+    const { home } = setup();
+    const accRoot = enableHermes();
+    const actions = syncUser({ home, accRoot, targets: ['hermes'], workspacePaths: [] });
+    const manual = actions.find((action) => action.status === 'manual');
+    expect(manual?.note).toMatch(/hermes setup/);
+    expect(existsSync(path.join(home, '.hermes'))).toBe(false);
+  });
+
+  it('leaves a file it cannot merge alone and says what to do', () => {
+    const { home } = setup();
+    const accRoot = enableHermes();
+    const file = path.join(home, '.hermes', 'config.yaml');
+    mkdirSync(path.dirname(file), { recursive: true });
+    const text = 'mcp_servers: {a: {command: x}}\n';
+    writeFileSync(file, text);
+    const action = syncUser({ home, accRoot, targets: ['hermes'], workspacePaths: [] }).find((item) => item.path === file);
+    expect(action).toMatchObject({ status: 'manual' });
+    expect(action?.note).toMatch(/not a block mapping/);
+    expect(readFileSync(file, 'utf8')).toBe(text);
+  });
+
+  it('writes nothing on a dry run', () => {
+    const { home } = setup();
+    const accRoot = enableHermes();
+    const file = path.join(home, '.hermes', 'config.yaml');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, 'a: 1\n');
+    syncUser({ home, accRoot, targets: ['hermes'], dryRun: true, workspacePaths: [] });
+    expect(readFileSync(file, 'utf8')).toBe('a: 1\n');
   });
 });

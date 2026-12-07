@@ -14,6 +14,8 @@ import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
 import { useRedact } from '@/components/common/redact';
 import { PaletteList } from '@/components/layout/command-palette';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
+import { agentLabel } from '@/lib/agents';
 import type { SearchEntry } from '@/lib/server/dashboard';
 import type { SearchDoc } from '@/lib/server/system';
 
@@ -34,6 +36,8 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
   const [refineMode, setRefineMode] = useState('any');
   const [refineScope, setRefineScope] = useState('any');
   const [refineAdapter, setRefineAdapter] = useState('any');
+  // The adapter facet lists the adapters that are switched on.
+  const enabledAgents = useEnabledAgents();
   const query = q.trim();
   const match = (r: SearchDoc) => `${r.id} ${r.desc}`.toLowerCase().includes(query.toLowerCase());
   const count = (k: Kind) => docs.filter((r) => (k === 'all' || r.kind === k) && match(r)).length;
@@ -133,7 +137,7 @@ export function SearchView({ docs, entries, initialQ }: { docs: SearchDoc[]; ent
               triggerClassName="h-7 text-xs"
               aria-label="Adapter"
               onValueChange={setRefineAdapter}
-              options={['any', 'Cursor', 'Kiro', 'AGENTS.md'].map((x) => ({ value: x, label: x }))}
+              options={['any', ...enabledAgents.targets.map(agentLabel)].map((x) => ({ value: x, label: x }))}
             />
           </Label>
           <span className="ml-auto" id="count" aria-live="polite">

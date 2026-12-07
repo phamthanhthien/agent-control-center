@@ -36,6 +36,7 @@ export const TOOLS: Record<string, [label: string, icon: IconName]> = {
   kiro: ['Kiro', 'bot'],
   'claude-code': ['Claude Code', 'sparkles'],
   codex: ['Codex', 'term'],
+  hermes: ['Hermes Agent', 'bot'],
 };
 
 export const toolInfo = (tool: string): [string, IconName] => TOOLS[tool] ?? [tool, 'bot'];
