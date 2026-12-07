@@ -292,6 +292,14 @@ CREATE TABLE IF NOT EXISTS speckit_flow_assignments (
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */
 const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
+  { table: 'agent_sessions', column: 'parent_native_id', ddl: 'ALTER TABLE agent_sessions ADD COLUMN parent_native_id text' },
+  { table: 'agent_sessions', column: 'subagent_label', ddl: 'ALTER TABLE agent_sessions ADD COLUMN subagent_label text' },
+  { table: 'agent_sessions', column: 'tokens_input', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_input integer' },
+  { table: 'agent_sessions', column: 'tokens_output', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_output integer' },
+  { table: 'agent_sessions', column: 'tokens_cache_read', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_cache_read integer' },
+  { table: 'agent_sessions', column: 'tokens_cache_write', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_cache_write integer' },
+  { table: 'agent_sessions', column: 'tokens_reasoning', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_reasoning integer' },
+  { table: 'agent_sessions', column: 'usage_checked_at', ddl: 'ALTER TABLE agent_sessions ADD COLUMN usage_checked_at text' },
   { table: 'workspaces', column: 'disabled_at', ddl: 'ALTER TABLE workspaces ADD COLUMN disabled_at text' },
   { table: 'agent_sessions', column: 'source', ddl: 'ALTER TABLE agent_sessions ADD COLUMN source text' },
   { table: 'agent_sessions', column: 'origin_path', ddl: 'ALTER TABLE agent_sessions ADD COLUMN origin_path text' },

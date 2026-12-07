@@ -91,6 +91,19 @@ export const agentSessions = sqliteTable(
     title: text('title'),
     /** When the import wrote the session. Retention for imported sessions counts from here, not from the old last event. */
     importedAt: text('imported_at'),
+    /** Imported sub-agent runs: the native id of the parent session (same tool, same machine). Null for a top-level session. */
+    parentNativeId: text('parent_native_id'),
+    /** Imported sub-agent runs: what the run is called (agent type, nickname, `review`). Non-null marks a sub-agent session. */
+    subagentLabel: text('subagent_label'),
+    /** Token usage read from the agent's own history. Null means the source holds no usage; zero is never filled in. */
+    tokensInput: integer('tokens_input'),
+    tokensOutput: integer('tokens_output'),
+    tokensCacheRead: integer('tokens_cache_read'),
+    tokensCacheWrite: integer('tokens_cache_write'),
+    /** Reasoning tokens (a part of the output tokens for Codex). */
+    tokensReasoning: integer('tokens_reasoning'),
+    /** When the importer last looked for usage in the source. Null: not looked at yet (an import from before usage was read). */
+    usageCheckedAt: text('usage_checked_at'),
     /** Folder of the git worktree an ACP session runs in; null when it runs in the checkout itself. */
     worktreePath: text('worktree_path'),
     /** The branch or commit the worktree started from, as the person gave it. */

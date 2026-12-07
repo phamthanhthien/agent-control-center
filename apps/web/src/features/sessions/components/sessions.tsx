@@ -205,7 +205,7 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
   // New sessions and status changes show up without a reload while the tab is visible.
   const live = useLiveRefresh({ enabled: true, stamp: data.stamp });
   const { state, sessions, health } = data;
-  const { range, repo, tool, feature, status, noRules, locked } = data.filters;
+  const { range, repo, tool, feature, status, noRules, locked, subagents } = data.filters;
   const rows = sessions;
   const features = data.features;
   const bad = health.filter((h) => h.status === 'bad');
@@ -359,6 +359,14 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
                 <Icon n="lock" />
                 <L t={S['s.f.locked']!} />
               </Button>
+              <Button
+                type="button"
+                variant={subagents ? 'default' : 'secondary'}
+                aria-pressed={subagents}
+                onClick={() => setParam('sub', subagents ? null : '1')}
+              >
+                <L t={S['s.f.sub']!} />
+              </Button>
               <Button type="button" variant="ghost" onClick={clearParams}>
                 <L t={S['s.f.clear']!} />
               </Button>
@@ -428,6 +436,14 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
                         <Badge variant="secondary" className="ml-1.5">
                           {s('s.imported')}
                         </Badge>
+                      ) : null}
+                      {x.subagent ? (
+                        <Badge variant="tag" className="ml-1.5" title={x.subagent}>
+                          {s('s.sub')}
+                        </Badge>
+                      ) : null}
+                      {x.tokens !== null ? (
+                        <span className="mono ml-1.5 text-xs text-muted-foreground">{s('s.tokens', { n: x.tokens.toLocaleString('en-US') })}</span>
                       ) : null}
                       {x.title ? (
                         <span className="block max-w-[32ch] truncate text-xs text-muted-foreground">

@@ -14,10 +14,25 @@ export type ImportSource = 'cursor' | 'cursor-cli' | 'kiro' | 'kiro-ide' | 'clau
 export const IMPORT_SOURCES: readonly ImportSource[] = ['cursor', 'cursor-cli', 'kiro', 'kiro-ide', 'claude', 'codex'];
 
 /** One thing that happened in a conversation, in order. `ts` is filled for every step before the session is written. */
+/**
+ * Token counts a tool wrote itself. A field is left out when the source does not say; nothing is ever filled in with a
+ * guess or a zero. `input` never includes the cache fields (a source that counts them inside the input is normalised).
+ */
+export interface TokenUsage {
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  /** Reasoning tokens. For Codex they are already part of `output`. */
+  reasoning?: number;
+}
+
 export type Step =
   | { kind: 'prompt'; ts: number | null; text: string }
-  | { kind: 'reply'; ts: number | null; text: string }
-  | { kind: 'tool'; ts: number | null; id: string; name: string; input?: unknown; output?: string; ok?: boolean };
+  | { kind: 'reply'; ts: number | null; text: string; usage?: TokenUsage }
+  /** Model thinking (Claude `thinking` blocks, Codex reasoning summaries). Only read with `--with-thinking`. */
+  | { kind: 'thought'; ts: number | null; text: string }
+  | { kind: 'tool'; ts: number | null; id: string; name: string; input?: unknown; output?: string; ok?: boolean; usage?: TokenUsage };
 
 export interface ImportedSession {
   source: ImportSource;
@@ -34,6 +49,22 @@ export interface ImportedSession {
   startedMs: number;
   endedMs: number;
   steps: Step[];
+  /** Sub-agent run: the native id of the session that started it (same tool). Absent when the source does not name it. */
+  parentNativeId?: string;
+  /** Sub-agent run: its agent type, nickname or kind. Set on every sub-agent session. */
+  subagentLabel?: string;
+  /** Totals for the whole session, when the source holds usage. */
+  usage?: TokenUsage;
+  /**
+   * The session is already stored: only its usage and sub-agent link are written (a session imported before usage was read).
+   * `steps` are not stored.
+   */
+  usageOnly?: boolean;
+}
+
+/** True when a usage object holds at least one number. */
+export function hasUsage(usage: TokenUsage | undefined): usage is TokenUsage {
+  return usage !== undefined && Object.values(usage).some((value) => typeof value === 'number');
 }
 
 export interface SourcePaths {
@@ -106,6 +137,10 @@ export interface ReaderContext {
   now: number;
   /** True when the importer already holds this conversation (so the reader need not parse it). Counted by the caller. */
   known(target: string, nativeId: string): boolean;
+  /** True when the conversation was imported before usage was read: the reader yields it again with `usageOnly`. */
+  needsUsage(target: string, nativeId: string): boolean;
+  /** Import thinking and reasoning summaries as `thought` steps (`--with-thinking`). Off by default. */
+  withThinking: boolean;
   /** True when the folder lies inside a registered workspace: such a folder is never treated as temporary. */
   registered(folder: string): boolean;
   stats: ReaderStats;

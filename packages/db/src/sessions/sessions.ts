@@ -27,6 +27,8 @@ export interface SessionFilter {
   pinLive?: boolean;
   /** Keep sessions that opened and closed in under 2 s with no events (Cursor empty chat tabs). Hidden by default. */
   includeGhosts?: boolean;
+  /** Imported sub-agent runs are hidden unless this is true. They are listed under their parent. */
+  includeSubagents?: boolean;
   /** Only sessions that worked on this Spec Kit feature (`005-account-address`). */
   specFeature?: string;
   limit?: number;
@@ -52,6 +54,7 @@ function sessionWhere(filter: SessionFilter): SQL | undefined {
   }
   if (filter.noRules) where.push(eq(agentSessions.rulesSource, 'none'));
   if (filter.locked) where.push(sql`${agentSessions.lockedEdits} > 0`);
+  if (!filter.includeSubagents) where.push(sql`${agentSessions.subagentLabel} IS NULL`);
   if (!filter.includeGhosts) where.push(sql`NOT ${sql.raw(GHOST_PREDICATE)}`);
   return where.length > 0 ? and(...where) : undefined;
 }
@@ -93,6 +96,30 @@ export async function sessionFacets(db: AccDatabase, filter: Pick<SessionFilter,
     .where(sessionWhere(filter));
   const sorted = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))].sort();
   return { repos: sorted(rows.map((r) => r.repo)), tools: sorted(rows.map((r) => r.tool)), features: sorted(rows.map((r) => r.feature)) };
+}
+
+/** Sub-agent runs of one session (imported), oldest first. */
+export async function listSubagentSessions(db: AccDatabase, parent: Pick<AgentSessionRow, 'targetId' | 'machineId' | 'nativeId'>): Promise<AgentSessionRow[]> {
+  if (!parent.nativeId) return [];
+  return db
+    .select()
+    .from(agentSessions)
+    .where(and(eq(agentSessions.targetId, parent.targetId), eq(agentSessions.machineId, parent.machineId), eq(agentSessions.parentNativeId, parent.nativeId)))
+    .orderBy(asc(agentSessions.startedAt));
+}
+
+/** The session a sub-agent run belongs to, when it is stored. */
+export async function getParentSession(
+  db: AccDatabase,
+  child: Pick<AgentSessionRow, 'targetId' | 'machineId' | 'parentNativeId'>
+): Promise<AgentSessionRow | null> {
+  if (!child.parentNativeId) return null;
+  const rows = await db
+    .select()
+    .from(agentSessions)
+    .where(and(eq(agentSessions.targetId, child.targetId), eq(agentSessions.machineId, child.machineId), eq(agentSessions.nativeId, child.parentNativeId)))
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 export async function getSession(db: AccDatabase, id: string): Promise<AgentSessionRow | null> {

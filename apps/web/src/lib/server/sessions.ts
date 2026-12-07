@@ -10,6 +10,7 @@ import {
   contentExpired,
   countSessions,
   contentStateOf,
+  getParentSession,
   getSession,
   listMcpCalls,
   listSessionEvents,
@@ -18,6 +19,7 @@ import {
   listSessionFiles,
   listSessions,
   listSpecSessionFacts,
+  listSubagentSessions,
   openDatabase,
   readFlowAssignments,
   readSessionContent,
@@ -36,8 +38,21 @@ import type { Stage } from '@/lib/stages';
 export type RulesSource = 'mcp' | 'mcp_est' | 'files' | 'none';
 export type SessionStatus = 'running' | 'idle' | 'ended' | 'error';
 
+/** Token usage of one session as the agent's own history reports it. A field is null when the source holds none. */
+export interface TokenCounts {
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+  reasoning: number | null;
+}
+
 export interface SessionRow {
   id: string;
+  /** Imported sub-agent run: its label (agent type, nickname). Null for a top-level session. */
+  subagent: string | null;
+  /** Input + output + cache tokens, or null when the source holds no usage. */
+  tokens: number | null;
   tool: string;
   repo: string;
   inferred: boolean;
@@ -120,11 +135,37 @@ function safeIngest() {
 
 type DbSession = Awaited<ReturnType<typeof listSessions>>[number];
 
+function tokenCounts(s: DbSession): TokenCounts {
+  return { input: s.tokensInput, output: s.tokensOutput, cacheRead: s.tokensCacheRead, cacheWrite: s.tokensCacheWrite, reasoning: s.tokensReasoning };
+}
+
+/** The four counts that never overlap (reasoning is part of the output). Null when none is known. */
+function tokenTotal(t: TokenCounts): number | null {
+  const parts = [t.input, t.output, t.cacheRead, t.cacheWrite];
+  return parts.every((value) => value === null) ? null : parts.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+}
+
+function sumCounts(rows: TokenCounts[]): TokenCounts {
+  const add = (pick: (t: TokenCounts) => number | null): number | null => {
+    const known = rows.map(pick).filter((value): value is number => value !== null);
+    return known.length > 0 ? known.reduce((a, b) => a + b, 0) : null;
+  };
+  return {
+    input: add((t) => t.input),
+    output: add((t) => t.output),
+    cacheRead: add((t) => t.cacheRead),
+    cacheWrite: add((t) => t.cacheWrite),
+    reasoning: add((t) => t.reasoning),
+  };
+}
+
 function toRow(s: DbSession, nowMs: number): SessionRow {
   const end = new Date(s.endedAt ?? s.lastEventAt).getTime();
   const start = new Date(s.startedAt).getTime();
   return {
     id: s.id,
+    subagent: s.subagentLabel,
+    tokens: tokenTotal(tokenCounts(s)),
     tool: s.targetId,
     repo: s.workspaceId,
     inferred: s.inferred,
@@ -270,6 +311,8 @@ export interface SessionsParams {
   status?: string;
   norules?: string;
   locked?: string;
+  /** `1` lists imported sub-agent runs too. */
+  sub?: string;
 }
 
 export interface SessionsFilters {
@@ -280,6 +323,8 @@ export interface SessionsFilters {
   status: string;
   noRules: boolean;
   locked: boolean;
+  /** Imported sub-agent runs are listed too. */
+  subagents: boolean;
 }
 
 export interface SessionsKpis {
@@ -321,6 +366,7 @@ export function sessionsFilters(params: SessionsParams): SessionsFilters {
     status: STATUS_VALUES.includes(params.status ?? '') ? (params.status as string) : '',
     noRules: params.norules === '1',
     locked: params.locked === '1',
+    subagents: params.sub === '1',
   };
 }
 
@@ -340,6 +386,7 @@ function sessionFilter(f: SessionsFilters, nowMs: number): SessionFilter {
     status: f.status || undefined,
     noRules: f.noRules || undefined,
     locked: f.locked || undefined,
+    includeSubagents: f.subagents || undefined,
   };
 }
 
@@ -535,6 +582,16 @@ export interface SessionDetailData {
   lockedFiles: { path: string; n: number }[];
   managedFiles: { path: string; n: number }[];
   counters: { turns: number; calls: number; fail: number; files: number; mcp: number; sub: number; ctx: number | null };
+  /** Token usage of this session alone; every field null when the source holds none. */
+  tokens: TokenCounts;
+  /** This session plus its imported sub-agent runs. Null when nothing is known. */
+  tokensWithSubagents: TokenCounts | null;
+  /** Set when this session is itself an imported sub-agent run. */
+  subagent: string | null;
+  /** The session this run belongs to; null for a top-level one, or when the parent is not stored. */
+  parent: { id: string; title: string | null } | null;
+  /** Imported sub-agent runs of this session. */
+  subagents: { id: string; label: string; title: string | null; status: SessionStatus; turns: number; startedAt: string; tokens: number | null }[];
   turns: TimelineTurn[];
   files: SessionFile[];
   events: DebugEvent[];
@@ -668,6 +725,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
     const s = await getSession(db, id);
     if (!s) return null;
     const [events, files, calls] = await Promise.all([listSessionEvents(db, s.id), listSessionFiles(db, s.id), listMcpCalls(db, { sessionId: s.id })]);
+    const [children, parentRow] = await Promise.all([listSubagentSessions(db, s), getParentSession(db, s)]);
 
     const ruleIds = new Set<string>();
     for (const call of calls) if (call.tool === 'get_rules') for (const rid of artifactIds(call.artifactIdsJson)) ruleIds.add(rid);
@@ -800,6 +858,19 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       lockedFiles: files.filter((f) => f.locked).map((f) => ({ path: f.path, n: f.edits })),
       managedFiles: files.filter((f) => f.managed && !f.locked).map((f) => ({ path: f.path, n: f.edits })),
       counters: { turns: s.turns, calls: s.toolCalls, fail: s.toolFailures, files: s.fileEdits, mcp: s.mcpCalls, sub: s.subagents, ctx: s.contextPeakPct },
+      tokens: tokenCounts(s),
+      tokensWithSubagents: children.length > 0 ? sumCounts([tokenCounts(s), ...children.map(tokenCounts)]) : null,
+      subagent: s.subagentLabel,
+      parent: parentRow ? { id: parentRow.id, title: parentRow.title } : null,
+      subagents: children.map((c) => ({
+        id: c.id,
+        label: c.subagentLabel ?? 'sub-agent',
+        title: c.title,
+        status: (['running', 'idle', 'ended', 'error'].includes(c.status) ? c.status : 'ended') as SessionStatus,
+        turns: c.turns,
+        startedAt: c.startedAt,
+        tokens: tokenTotal(tokenCounts(c)),
+      })),
       turns,
       files: fileRows,
       events: debug,

@@ -17,7 +17,7 @@ import { readCursorCli } from './cursorCli.js';
 import { readCursorIde } from './cursorIde.js';
 import { readKiroCli } from './kiroCli.js';
 import { readKiroIde } from './kiroIde.js';
-import { UNASSIGNED_WORKSPACE, writeImportedSession } from './write.js';
+import { UNASSIGNED_WORKSPACE, applyImportedUsage, writeImportedSession } from './write.js';
 
 export interface ImportOptions {
   db: AccDatabase;
@@ -29,6 +29,8 @@ export interface ImportOptions {
   since?: number;
   /** Read and count, write nothing. */
   dryRun?: boolean;
+  /** Import Claude thinking blocks and Codex reasoning summaries as `thought` content. Off by default. */
+  withThinking?: boolean;
   /** Where the agents keep their history. Tests point these at fixtures. */
   paths?: SourcePaths;
   now?: number;
@@ -41,6 +43,10 @@ export interface SourceReport {
   imported: number;
   /** Already imported by an earlier run. */
   alreadyImported: number;
+  /** Imported before usage was read, and given their token totals (or their sub-agent link) now. */
+  usageBackfilled: number;
+  /** Written sessions that are sub-agent runs (included in `imported`). */
+  subagents: number;
   /** The same conversation, or one overlapping it in time and workspace, was captured by the hooks. */
   duplicatesOfHooks: number;
   skipped: Record<string, number>;
@@ -66,6 +72,8 @@ export interface ImportReport {
   sources: Partial<Record<ImportSource, SourceReport>>;
   imported: number;
   alreadyImported: number;
+  usageBackfilled: number;
+  subagents: number;
   duplicatesOfHooks: number;
   unassigned: number;
   /** Imported per `target/surface`. */
@@ -89,7 +97,7 @@ const READERS: Record<ImportSource, (context: ReaderContext) => Generator<Import
 };
 
 function emptySource(): SourceReport {
-  return { found: 0, imported: 0, alreadyImported: 0, duplicatesOfHooks: 0, skipped: {}, errors: [] };
+  return { found: 0, imported: 0, alreadyImported: 0, usageBackfilled: 0, subagents: 0, duplicatesOfHooks: 0, skipped: {}, errors: [] };
 }
 
 function bump(map: Record<string, number>, key: string): void {
@@ -123,6 +131,8 @@ export function runImport(options: ImportOptions): ImportReport {
     sources: {},
     imported: 0,
     alreadyImported: 0,
+    usageBackfilled: 0,
+    subagents: 0,
     duplicatesOfHooks: 0,
     unassigned: 0,
     byTool: {},
@@ -133,6 +143,9 @@ export function runImport(options: ImportOptions): ImportReport {
   };
   const workspaces = (sqlite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[]).map((row) => ({ id: row.id, path: row.path }));
   const byNative = sqlite.prepare('SELECT source FROM agent_sessions WHERE target_id = ? AND machine_id = ? AND native_id = ?');
+  const unchecked = sqlite.prepare(
+    "SELECT 1 AS hit FROM agent_sessions WHERE target_id = ? AND machine_id = ? AND native_id = ? AND source = 'import' AND usage_checked_at IS NULL"
+  );
   const overlapping = sqlite.prepare(
     'SELECT 1 AS hit FROM agent_sessions WHERE source IS NULL AND target_id = ? AND workspace_id = ? AND started_at <= ? AND last_event_at >= ? LIMIT 1'
   );
@@ -149,6 +162,8 @@ export function runImport(options: ImportOptions): ImportReport {
         stats,
         temp,
         registered: (folder) => mapWorkspace(folder, workspaces) !== null,
+        withThinking: Boolean(options.withThinking),
+        needsUsage: (target, nativeId) => !options.dryRun && Boolean(unchecked.get(target, options.machineId, nativeId)),
         known: (target, nativeId) => {
           const row = byNative.get(target, options.machineId, nativeId) as { source: string | null } | undefined;
           if (!row) return false;
@@ -158,13 +173,19 @@ export function runImport(options: ImportOptions): ImportReport {
         },
       };
       for (const session of READERS[source](context)) {
+        if (session.usageOnly) {
+          if (applyImportedUsage({ db, accHome: options.accHome, machineId: options.machineId, workspaces, now }, session)) mine.usageBackfilled += 1;
+          continue;
+        }
         let mapped = null as ReturnType<typeof mapWorkspace>;
         for (const folder of session.paths) {
           mapped = mapWorkspace(folder, workspaces);
           if (mapped) break;
         }
+        // A sub-agent run has its own id and is never what the hooks captured as the parent.
         if (
           mapped &&
+          !session.subagentLabel &&
           overlapping.get(session.target, mapped.workspace.id, new Date(session.endedMs).toISOString(), new Date(session.startedMs).toISOString())
         ) {
           mine.duplicatesOfHooks += 1;
@@ -187,6 +208,7 @@ export function runImport(options: ImportOptions): ImportReport {
           }
         }
         mine.imported += 1;
+        if (session.subagentLabel) mine.subagents += 1;
         report.imported += 1;
         bump(report.byTool, `${session.target}/${session.surface}`);
         bump(report.byWorkspace, workspaceId);
@@ -217,6 +239,8 @@ export function runImport(options: ImportOptions): ImportReport {
       mine.skipped = stats.skipped;
       mine.errors.push(...stats.errors);
       report.alreadyImported += mine.alreadyImported;
+      report.usageBackfilled += mine.usageBackfilled;
+      report.subagents += mine.subagents;
       report.duplicatesOfHooks += mine.duplicatesOfHooks;
     }
   } finally {
@@ -233,7 +257,7 @@ export function formatImportReport(report: ImportReport): string {
       .map(([reason, count]) => `${count} ${reason}`)
       .join(', ');
     lines.push(
-      `${source.padEnd(11)} ${item.found} found, ${item.imported} ${report.dryRun ? 'to import' : 'imported'}, ${item.alreadyImported} already imported, ${item.duplicatesOfHooks} already captured by hooks${skipped ? `, skipped: ${skipped}` : ''}`
+      `${source.padEnd(11)} ${item.found} found, ${item.imported} ${report.dryRun ? 'to import' : 'imported'}, ${item.alreadyImported} already imported, ${item.duplicatesOfHooks} already captured by hooks${item.subagents > 0 ? `, ${item.subagents} sub-agent runs` : ''}${item.usageBackfilled > 0 ? `, ${item.usageBackfilled} given token usage` : ''}${skipped ? `, skipped: ${skipped}` : ''}`
     );
     for (const error of item.errors.slice(0, 5)) lines.push(`  error: ${error}`);
     if (item.errors.length > 5) lines.push(`  ... ${item.errors.length - 5} more errors`);

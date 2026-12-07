@@ -169,11 +169,11 @@ Usage:
   acc hooks status [--json]
   acc hooks probe on|off
   acc hook <target> <native>
-  acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]
+  acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--subagents] [--limit n] [--json]
   acc sessions show <id> [--json]
   acc sessions ingest|prune [--all --yes]
   acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]   fill Files touched of old sessions from events and git
-  acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]
+  acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]
   acc workflow status [workspace] [--json]
   acc handoff show|copy|list|write|clear|status [--workspace <id>] [--branch <name>]
   acc handoff on|off|inject on|inject off [--workspace <id> | --all]

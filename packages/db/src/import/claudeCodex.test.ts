@@ -200,12 +200,11 @@ describe('import: Claude Code', () => {
     expect((f.db.$sqlite.prepare('SELECT COUNT(*) AS n FROM agent_sessions').get() as { n: number }).n).toBe(1);
   });
 
-  it('keeps an unknown folder unassigned, skips temp folders, empty sessions and sub-agent files', () => {
+  it('keeps an unknown folder unassigned, skips temp folders and empty sessions', () => {
     const f = fixture();
     claudeFile(f, 'cs-out', '/Users/someone/elsewhere', claudeLines('/Users/someone/elsewhere', ['a']));
     claudeFile(f, 'cs-tmp', '/private/var/folders/x/T/acc-memory-llm-abc', claudeLines('/private/var/folders/x/T/acc-memory-llm-abc', ['a']));
     claudeFile(f, 'cs-empty', f.repo, [{ type: 'file-history-snapshot', files: [] }]);
-    claudeFile(f, 'agent-1234abcd', f.repo, claudeLines(f.repo, ['sub agent']));
     const report = run(f, { sources: ['claude'] });
     expect(report.imported).toBe(1);
     expect(report.byWorkspace).toEqual({ [UNASSIGNED_WORKSPACE]: 1 });

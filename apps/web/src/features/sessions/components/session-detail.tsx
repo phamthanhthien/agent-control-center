@@ -37,6 +37,29 @@ function Dd({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
+/** The token counts the agent reported, or a dash when it reported none. */
+function TokenLine({ counts, s }: { counts: SessionDetailData['tokens']; s: (key: string, vars?: Record<string, string | number>) => string }) {
+  const parts: [string, number | null][] = [
+    ['d.tok.in', counts.input],
+    ['d.tok.out', counts.output],
+    ['d.tok.cr', counts.cacheRead],
+    ['d.tok.cw', counts.cacheWrite],
+    ['d.tok.re', counts.reasoning],
+  ];
+  const known = parts.filter((part): part is [string, number] => part[1] !== null);
+  if (known.length === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="mono">
+      {known.map(([key, value], i) => (
+        <span key={key}>
+          {i > 0 ? ' · ' : ''}
+          {s(key)} {value.toLocaleString('en-US')}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Counter({ k, v, tone }: { k: string; v: string | number; tone?: string }) {
   return (
     <Card size="flat" className="p-3">
@@ -155,7 +178,20 @@ export function SessionDetailView({
                     {s('d.imported')}
                   </Badge>
                 ) : null}
+                {data.subagent ? (
+                  <Badge variant="tag" title={data.subagent}>
+                    {s('d.subrun')}: {data.subagent}
+                  </Badge>
+                ) : null}
               </Heading>
+              {data.parent ? (
+                <p className="mt-0.5 text-[13px] text-muted-foreground">
+                  {s('d.subof')}{' '}
+                  <Link className="mono hover:underline" href={`/sessions/${encodeURIComponent(data.parent.id)}`}>
+                    {data.parent.id}
+                  </Link>
+                </p>
+              ) : null}
               {data.title ? (
                 <p className="mt-0.5 text-sm font-medium">
                   <R>{data.title}</R>
@@ -230,12 +266,41 @@ export function SessionDetailView({
                     <span className="text-muted-foreground">—</span>
                   )}
                 </Dd>
+                <Dd k="d.h.tokens">
+                  <TokenLine counts={data.tokens} s={s} />
+                  {data.tokensWithSubagents ? (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {s('d.tok.all')}: <TokenLine counts={data.tokensWithSubagents} s={s} />
+                    </span>
+                  ) : null}
+                </Dd>
                 <Dd k="d.h.machine">
                   <span className="mono">
                     <R kind="machine">{data.machine}</R>
                   </span>
                 </Dd>
               </dl>
+              {data.subagents.length > 0 ? (
+                <details className="border-t px-4 py-3 text-[13px]">
+                  <summary className="cursor-pointer font-medium">{s('d.subs', { n: data.subagents.length })}</summary>
+                  <ul className="mt-2 space-y-1">
+                    {data.subagents.map((run) => (
+                      <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <Link className="mono hover:underline" href={`/sessions/${encodeURIComponent(run.id)}`}>
+                          {run.id}
+                        </Link>
+                        <span className="max-w-[40ch] truncate">
+                          <R>{run.label}</R>
+                        </span>
+                        <span className="text-muted-foreground">{s('d.subturns', { n: run.turns })}</span>
+                        {run.tokens !== null ? (
+                          <span className="mono text-muted-foreground">{s('s.tokens', { n: run.tokens.toLocaleString('en-US') })}</span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
             </Card>
 
             <Card size="flat" render={<section />} aria-labelledby="h-comp">

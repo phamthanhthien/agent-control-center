@@ -15,7 +15,7 @@ import { flagValues, parseArgs } from '../args.js';
 import { accHome, detectMachine, resolveAccRoot, readMachine } from '../commands/engine.js';
 
 export const IMPORT_USAGE =
-  'Usage: acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]';
+  'Usage: acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]';
 
 function machine() {
   const known = readMachine();
@@ -63,6 +63,7 @@ export async function sessionsImportCommand(args: string[]): Promise<string> {
       sources: sources(flagValues(parsed, 'from')),
       since: sinceText ? parseSince(sinceText) : undefined,
       dryRun,
+      withThinking: parsed.flags['with-thinking'] === true,
     });
     let extraction: ReturnType<typeof extractImported> | 'busy' | null = null;
     if (parsed.flags.extract === true && !dryRun) {

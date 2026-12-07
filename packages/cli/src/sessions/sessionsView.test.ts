@@ -131,6 +131,37 @@ describe('acc sessions', () => {
     await expect(sessionsCommand(['show', 'nope'])).rejects.toThrow(/no session/);
   });
 
+  it('shows tokens, hides sub-agent runs from the list until asked, and links them to the parent', async () => {
+    const env = seed();
+    const parent = (await sessionsList({ target: 'cursor' }))[0]!;
+    const db = openDatabase(path.join(env.acc, 'acc.db'));
+    try {
+      db.$sqlite
+        .prepare('UPDATE agent_sessions SET native_id = ?, tokens_input = 1200, tokens_output = 300, tokens_cache_read = 5000 WHERE id = ?')
+        .run('native-parent', parent.id);
+      db.$sqlite
+        .prepare(
+          `INSERT INTO agent_sessions (id, target_id, native_id, surface, workspace_id, machine_id, started_at, last_event_at, status, source, parent_native_id, subagent_label, tokens_input)
+           SELECT 'sub-1', target_id, 'native-parent:a1', surface, workspace_id, machine_id, started_at, last_event_at, 'ended', 'import', 'native-parent', 'Explore: find usages', 7 FROM agent_sessions WHERE id = ?`
+        )
+        .run(parent.id);
+    } finally {
+      closeDatabase(db);
+    }
+    expect((await sessionsList({ target: 'cursor' })).map((row) => row.id)).toEqual([parent.id]);
+    expect((await sessionsList({ target: 'cursor', subagents: true })).map((row) => row.id).sort()).toEqual([parent.id, 'sub-1'].sort());
+    const text = await sessionsCommand(['show', parent.id]);
+    expect(text).toContain('tokens in 1,200  out 300  cache read 5,000');
+    expect(text).toContain('Sub-agents');
+    expect(text).toContain('Explore: find usages');
+    const child = await sessionsCommand(['show', 'sub-1']);
+    expect(child).toContain('sub-agent: Explore: find usages');
+    expect(child).toContain(`of ${parent.id}`);
+    expect(child).toContain('tokens in 7');
+    expect(await sessionsCommand(['show', parent.id, '--json'])).toContain('"subagents"');
+    expect(await sessionsCommand(['--target', 'cursor'])).not.toContain('sub-1'.slice(-10));
+  });
+
   it('shows the program and subcommand of shell events, not the tool name', async () => {
     const env = setup();
     const t = Date.now() - 60_000;

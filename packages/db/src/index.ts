@@ -121,8 +121,10 @@ export { MATCH_WINDOW_MS, attributeMcpRecalls, logMcpCall, matchMcpCalls, type M
 export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './sessions/prune.js';
 export {
   countSessions,
+  getParentSession,
   getSession,
   listHookHealth,
+  listSubagentSessions,
   listMcpCalls,
   listSessionEvents,
   listSessionEventsAfter,

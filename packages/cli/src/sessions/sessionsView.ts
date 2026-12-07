@@ -1,6 +1,17 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { getSession, listMcpCalls, listSessionEvents, listSessionFiles, listSessions, openDatabase, type AccDatabase, type SessionFilter } from '@acc/db';
+import {
+  getParentSession,
+  getSession,
+  listMcpCalls,
+  listSubagentSessions,
+  listSessionEvents,
+  listSessionFiles,
+  listSessions,
+  openDatabase,
+  type AccDatabase,
+  type SessionFilter,
+} from '@acc/db';
 import { accHome } from '../commands/engine.js';
 import { flagValues, parseArgs } from '../args.js';
 import { ingestNow } from './sessions.js';
@@ -29,6 +40,8 @@ export interface SessionsListOptions {
   since?: string;
   noRules?: boolean;
   locked?: boolean;
+  /** Also list imported sub-agent runs (hidden by default). */
+  subagents?: boolean;
   limit?: number;
 }
 
@@ -40,6 +53,7 @@ export function toFilter(options: SessionsListOptions, now = Date.now()): Sessio
     since: options.since ? parseSince(options.since, now) : undefined,
     noRules: options.noRules,
     locked: options.locked,
+    includeSubagents: options.subagents,
     limit: options.limit,
   };
 }
@@ -69,6 +83,10 @@ export interface SessionDetail {
   events: AgentEventRow[];
   files: AgentSessionFileRow[];
   mcpCalls: McpCallRow[];
+  /** Sub-agent runs of this session (imported). */
+  subagents: AgentSessionRow[];
+  /** The session this one is a sub-agent run of, when it is stored. */
+  parent: AgentSessionRow | null;
 }
 
 /** One session by full id or by a unique id prefix. Null when nothing matches. */
@@ -77,7 +95,7 @@ export function sessionDetail(id: string): Promise<SessionDetail | null> {
   return withDb<SessionDetail | null>(async (db) => {
     let session = await getSession(db, id);
     if (!session) {
-      const matches = (await listSessions(db, { limit: 5000 })).filter((row) => row.id.startsWith(id));
+      const matches = (await listSessions(db, { limit: 5000, includeSubagents: true })).filter((row) => row.id.startsWith(id));
       if (matches.length > 1) throw new Error(`id prefix "${id}" matches ${matches.length} sessions; use more characters`);
       session = matches[0] ?? null;
     }
@@ -87,11 +105,34 @@ export function sessionDetail(id: string): Promise<SessionDetail | null> {
       events: await listSessionEvents(db, session.id),
       files: await listSessionFiles(db, session.id),
       mcpCalls: await listMcpCalls(db, { sessionId: session.id }),
+      subagents: await listSubagentSessions(db, session),
+      parent: await getParentSession(db, session),
     };
   }, null);
 }
 
+/** Token columns of a session as `in 1,200  out 300  cache read 5,000  cache write 100  reasoning 20`; null when the source had none. */
+export function formatTokens(
+  row: Pick<AgentSessionRow, 'tokensInput' | 'tokensOutput' | 'tokensCacheRead' | 'tokensCacheWrite' | 'tokensReasoning'>
+): string | null {
+  const parts: [string, number | null][] = [
+    ['in', row.tokensInput],
+    ['out', row.tokensOutput],
+    ['cache read', row.tokensCacheRead],
+    ['cache write', row.tokensCacheWrite],
+    ['reasoning', row.tokensReasoning],
+  ];
+  const known = parts.filter((part): part is [string, number] => part[1] !== null);
+  return known.length > 0 ? known.map(([name, value]) => `${name} ${value.toLocaleString('en-US')}`).join('  ') : null;
+}
+
 const pad = (value: string | number, width: number): string => String(value).padEnd(width);
+
+/** Input + output + cache tokens in one number for the list; `-` when the source had no usage. */
+function tokenTotal(row: AgentSessionRow): string {
+  const values = [row.tokensInput, row.tokensOutput, row.tokensCacheRead, row.tokensCacheWrite];
+  return values.every((value) => value === null) ? '-' : values.reduce<number>((sum, value) => sum + (value ?? 0), 0).toLocaleString('en-US');
+}
 
 export function formatSessions(rows: AgentSessionRow[]): string {
   if (rows.length === 0) return 'no sessions';
@@ -106,7 +147,8 @@ export function formatSessions(rows: AgentSessionRow[]): string {
       pad('TOOLS', 5),
       pad('EDITS', 5),
       pad('RULES', 5),
-      'LOCKED',
+      pad('LOCKED', 6),
+      'TOKENS',
     ].join(' '),
   ];
   for (const row of rows) {
@@ -121,7 +163,8 @@ export function formatSessions(rows: AgentSessionRow[]): string {
         pad(row.toolCalls, 5),
         pad(row.fileEdits, 5),
         pad(row.rulesSource, 5),
-        row.lockedEdits > 0 ? String(row.lockedEdits) : '-',
+        pad(row.lockedEdits > 0 ? String(row.lockedEdits) : '-', 6),
+        tokenTotal(row),
       ].join(' ')
     );
   }
@@ -151,16 +194,26 @@ function label(event: AgentEventRow): string {
 }
 
 export function formatSessionDetail(detail: SessionDetail): string {
-  const { session, events, files, mcpCalls } = detail;
+  const { session, events, files, mcpCalls, subagents, parent } = detail;
+  const tokens = formatTokens(session);
   const lines = [
     `${session.id}  ${session.targetId}${session.surface !== 'unknown' ? ` (${session.surface})` : ''}  ${session.workspaceId}  ${session.status}`,
+    ...(session.subagentLabel
+      ? [`sub-agent: ${session.subagentLabel}${parent ? `  of ${parent.id}` : session.parentNativeId ? `  of ${session.parentNativeId} (not imported)` : ''}`]
+      : []),
     `started ${session.startedAt}${session.endedAt ? `  ended ${session.endedAt}${session.endReason ? ` (${session.endReason})` : ''}` : ''}`,
     `branch ${session.gitBranch ?? '-'}  rules ${session.rulesSource}${session.rulesVersion ? ` @${session.rulesVersion}` : ''}  spec ${session.specFeature ?? '-'}`,
     `turns ${session.turns}  tools ${session.toolCalls} (${session.toolFailures} failed)  edits ${session.fileEdits}  mcp ${session.mcpCalls}  locked edits ${session.lockedEdits}`,
+    `tokens ${tokens ?? '-'}`,
     '',
     'Timeline',
     ...(events.length > 0 ? events.map((event) => `  ${label(event)}`) : ['  (no events)']),
   ];
+  if (subagents.length > 0) {
+    lines.push('', 'Sub-agents');
+    for (const run of subagents)
+      lines.push(`  ${pad(run.id, 28)} ${pad(run.subagentLabel ?? '', 28)} ${pad(run.turns, 3)} turns  tokens ${formatTokens(run) ?? '-'}`);
+  }
   if (files.length > 0) {
     lines.push('', 'Files');
     for (const file of files) lines.push(`  ${pad(file.path, 48)} ${file.edits} edits${file.locked ? '  LOCKED' : file.managed ? '  managed' : ''}`);
@@ -191,6 +244,7 @@ export async function sessionsCommand(args: string[]): Promise<string> {
     since: flagValues(parsed, 'since')[0],
     noRules: parsed.flags['no-rules'] === true,
     locked: parsed.flags.locked === true,
+    subagents: parsed.flags.subagents === true,
     limit: limit ? Number(limit) : undefined,
   });
   return json ? JSON.stringify(rows, null, 2) : formatSessions(rows);

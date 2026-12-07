@@ -7,7 +7,7 @@ import { CONTENT_DIR, contentStateOf, storeSessionContent, toStored, type Conten
 import { ulid } from '../ids.js';
 import { exitCodeOf } from '../memory/extract/slice.js';
 import { mapWorkspace } from '../sessions/ingest.js';
-import type { ImportedSession, Step } from './common.js';
+import { hasUsage, type ImportedSession, type Step, type TokenUsage } from './common.js';
 
 /*
  * Store one imported conversation: a row in agent_sessions (source = 'import'), the events the dashboard and the extractor
@@ -183,6 +183,11 @@ interface Pending {
   edit?: { path: string; added: number; removed: number };
 }
 
+/** The usage of one API message, as it is kept on the event that came first from it. */
+function usageMeta(usage: TokenUsage | undefined): { usage?: TokenUsage } {
+  return hasUsage(usage) ? { usage } : {};
+}
+
 /** Build the events (and the content next to them) of one conversation. Pure. */
 export function buildEvents(session: ImportedSession, roots: string[]): { pending: Pending[]; turns: number } {
   const pending: Pending[] = [];
@@ -203,9 +208,14 @@ export function buildEvents(session: ImportedSession, roots: string[]): { pendin
       openTurn = true;
       pending.push({ ts, type: 'turn.start', meta: { turn: `t${turns}` }, content: { kind: 'prompt', text: clean(step.text) } });
     } else if (step.kind === 'reply') {
-      pending.push({ ts, type: 'agent.reply', meta: { turn: `t${turns}` }, content: { kind: 'reply', text: clean(step.text) } });
+      pending.push({ ts, type: 'agent.reply', meta: { turn: `t${turns}`, ...usageMeta(step.usage) }, content: { kind: 'reply', text: clean(step.text) } });
+    } else if (step.kind === 'thought') {
+      pending.push({ ts, type: 'agent.thought', meta: { turn: `t${turns}` }, content: { kind: 'thought', text: clean(step.text) } });
     } else {
-      pending.push(...toolEvents(step, ts, roots, turns));
+      const events = toolEvents(step, ts, roots, turns);
+      const first = events[0];
+      if (first && hasUsage(step.usage)) first.meta = { ...first.meta, ...usageMeta(step.usage) };
+      pending.push(...events);
     }
   }
   close();
@@ -312,7 +322,8 @@ export function writeImportedSession(context: WriteContext, session: ImportedSes
     sqlite
       .prepare(
         `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, ended_at, end_reason, status,
-           source, origin_path, title, imported_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'imported', 'ended', 'import', ?, ?, ?)`
+           source, origin_path, title, imported_at, parent_native_id, subagent_label, tokens_input, tokens_output, tokens_cache_read, tokens_cache_write, tokens_reasoning,
+           usage_checked_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'imported', 'ended', 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -329,6 +340,14 @@ export function writeImportedSession(context: WriteContext, session: ImportedSes
         lastAt,
         session.paths[0] ?? null,
         session.title ? clean(session.title, 300) : null,
+        new Date(context.now).toISOString(),
+        session.parentNativeId ?? null,
+        session.subagentLabel ? clean(session.subagentLabel, 120) : null,
+        session.usage?.input ?? null,
+        session.usage?.output ?? null,
+        session.usage?.cacheRead ?? null,
+        session.usage?.cacheWrite ?? null,
+        session.usage?.reasoning ?? null,
         new Date(context.now).toISOString()
       );
     for (const item of pending) {
@@ -381,4 +400,32 @@ export function writeImportedSession(context: WriteContext, session: ImportedSes
     throw error;
   }
   return { id, workspaceId, assigned: Boolean(mapped), turns, events: pending.length, records: items.length };
+}
+
+/**
+ * A session imported before usage was read: store its totals and sub-agent link, nothing else. Returns false when no
+ * stored import matches. Sets `usage_checked_at` even when the source has no usage, so the file is not read again.
+ */
+export function applyImportedUsage(context: WriteContext, session: ImportedSession): boolean {
+  const usage = session.usage;
+  const result = context.db.$sqlite
+    .prepare(
+      `UPDATE agent_sessions SET tokens_input = ?, tokens_output = ?, tokens_cache_read = ?, tokens_cache_write = ?, tokens_reasoning = ?,
+         parent_native_id = COALESCE(?, parent_native_id), subagent_label = COALESCE(?, subagent_label), usage_checked_at = ?
+       WHERE target_id = ? AND machine_id = ? AND native_id = ? AND source = 'import'`
+    )
+    .run(
+      usage?.input ?? null,
+      usage?.output ?? null,
+      usage?.cacheRead ?? null,
+      usage?.cacheWrite ?? null,
+      usage?.reasoning ?? null,
+      session.parentNativeId ?? null,
+      session.subagentLabel ? clean(session.subagentLabel, 120) : null,
+      new Date(context.now).toISOString(),
+      session.target,
+      context.machineId,
+      session.nativeId
+    );
+  return Number(result.changes) > 0;
 }
