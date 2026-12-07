@@ -21,13 +21,27 @@ const payload = JSON.stringify({
   file_path: '/tmp/ws/src/a.ts',
   edits: [{ old_string: 'a', new_string: 'b' }],
 });
-const times = [];
-for (let i = 0; i < runs; i += 1) {
-  const start = process.hrtime.bigint();
-  const result = spawnSync(process.execPath, [shim, 'cursor', 'afterFileEdit'], { input: payload, env: { ...process.env, ACC_HOME: home } });
-  times.push(Number(process.hrtime.bigint() - start) / 1e6);
-  if (result.status !== 0) throw new Error(`hook exited ${result.status}`);
+const hermesPayload = JSON.stringify({
+  hook_event_name: 'post_tool_call',
+  tool_name: 'terminal',
+  tool_input: { command: 'cd /tmp/ws && pnpm test' },
+  session_id: 'bench',
+  cwd: '/tmp/ws',
+  profile: 'default',
+  extra: { result: '{"output":"ok","exit_code":0}', duration_ms: 1200, tool_call_id: 'c1' },
+});
+function measure(args, input) {
+  const list = [];
+  for (let i = 0; i < runs; i += 1) {
+    const start = process.hrtime.bigint();
+    const result = spawnSync(process.execPath, [shim, ...args], { input, env: { ...process.env, ACC_HOME: home } });
+    list.push(Number(process.hrtime.bigint() - start) / 1e6);
+    if (result.status !== 0) throw new Error(`hook exited ${result.status}`);
+  }
+  return list;
 }
+const times = measure(['cursor', 'afterFileEdit'], payload);
+const hermesTimes = measure(['hermes', 'post_tool_call'], hermesPayload);
 const baseline = [];
 for (let i = 0; i < 40; i += 1) {
   const start = process.hrtime.bigint();
@@ -37,11 +51,19 @@ for (let i = 0; i < 40; i += 1) {
 const pct = (list, q) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.ceil(list.length * q) - 1)];
 const p50 = pct(times, 0.5);
 const p95 = pct(times, 0.95);
+const hermesP50 = pct(hermesTimes, 0.5);
+const hermesP95 = pct(hermesTimes, 0.95);
 const limit = process.platform === 'win32' ? 80 : 50;
 process.stdout.write(
   `hook runs=${runs} p50=${p50.toFixed(1)}ms p95=${p95.toFixed(1)}ms (bare node -e 0: p50=${pct(baseline, 0.5).toFixed(1)}ms p95=${pct(baseline, 0.95).toFixed(1)}ms; hook overhead p50=${(p50 - pct(baseline, 0.5)).toFixed(1)}ms) limit=${limit}ms\n`
 );
-if (enforce && p95 > limit * 1.2) {
-  process.stderr.write(`p95 ${p95.toFixed(1)}ms is more than 20% over the ${limit}ms target\n`);
-  process.exit(1);
+process.stdout.write(`hermes hook runs=${runs} p50=${hermesP50.toFixed(1)}ms p95=${hermesP95.toFixed(1)}ms limit=${limit}ms\n`);
+for (const [name, value] of [
+  ['cursor', p95],
+  ['hermes', hermesP95],
+]) {
+  if (enforce && value > limit * 1.2) {
+    process.stderr.write(`${name} p95 ${value.toFixed(1)}ms is more than 20% over the ${limit}ms target\n`);
+    process.exit(1);
+  }
 }

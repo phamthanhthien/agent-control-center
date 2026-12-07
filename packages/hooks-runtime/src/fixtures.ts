@@ -336,3 +336,118 @@ export const kiroCliContentFixtures: Record<string, Record<string, unknown>> = {
     assistant_response: `Done. I used password=${SENTINEL} and **bold** text.`,
   },
 };
+
+/**
+ * Hermes Agent shell-hook payloads. Shape from https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks (JSON wire
+ * protocol) and `agent/shell_hooks.py::_payload_fields` of hermes-agent: `{hook_event_name, tool_name, tool_input, session_id,
+ * cwd, profile, extra}`. What goes in `extra` follows the plugin-hook catalog of the same page. Written from the docs, NOT
+ * captured from a running Hermes: replace with probe output once one is installed. Sentinels sit in fields ACC must never keep.
+ */
+const hermesCommon = { profile: 'default', cwd: '/Users/thien/code/app', session_id: 'sess_abc123' };
+
+export const hermesFixtures: Record<string, Record<string, unknown>> = {
+  on_session_start: {
+    ...hermesCommon,
+    hook_event_name: 'on_session_start',
+    tool_name: null,
+    tool_input: null,
+    extra: { model: 'anthropic/claude-sonnet-4.6', platform: 'cli', kanban_task_id: '' },
+  },
+  pre_llm_call: {
+    ...hermesCommon,
+    hook_event_name: 'pre_llm_call',
+    tool_name: null,
+    tool_input: null,
+    extra: {
+      user_message: `Fix the bug, key ${SENTINEL}`,
+      conversation_history: [{ role: 'user', content: SENTINEL }],
+      is_first_turn: true,
+      model: 'anthropic/claude-sonnet-4.6',
+      platform: 'cli',
+      turn_id: 'turn-1',
+    },
+  },
+  post_llm_call: {
+    ...hermesCommon,
+    hook_event_name: 'post_llm_call',
+    tool_name: null,
+    tool_input: null,
+    extra: {
+      user_message: 'Fix the bug',
+      assistant_response: 'Done: fixed it.',
+      conversation_history: [{ role: 'assistant', content: SENTINEL }],
+      model: 'anthropic/claude-sonnet-4.6',
+      platform: 'cli',
+      turn_id: 'turn-1',
+    },
+  },
+  post_tool_call_terminal: {
+    ...hermesCommon,
+    hook_event_name: 'post_tool_call',
+    tool_name: 'terminal',
+    tool_input: { command: `cd /tmp && GITHUB_TOKEN=${FAKE_GH_TOKEN} pnpm test` },
+    extra: {
+      result: JSON.stringify({ output: `token ${FAKE_GH_TOKEN}`, exit_code: 0 }),
+      duration_ms: 1500,
+      task_id: 't1',
+      tool_call_id: 'call_1',
+      turn_id: 'turn-1',
+    },
+  },
+  post_tool_call_terminal_failed: {
+    ...hermesCommon,
+    hook_event_name: 'post_tool_call',
+    tool_name: 'terminal',
+    tool_input: { command: 'git commit -m x' },
+    extra: { result: JSON.stringify({ output: 'nothing to commit', exit_code: 1 }), duration_ms: 20, tool_call_id: 'call_2' },
+  },
+  post_tool_call_write_file: {
+    ...hermesCommon,
+    hook_event_name: 'post_tool_call',
+    tool_name: 'write_file',
+    tool_input: { path: '/Users/thien/code/app/src/new.ts', content: `a\nb ${SENTINEL}\nc\n` },
+    extra: { result: JSON.stringify({ ok: true }), duration_ms: 4, tool_call_id: 'call_3' },
+  },
+  post_tool_call_patch: {
+    ...hermesCommon,
+    hook_event_name: 'post_tool_call',
+    tool_name: 'patch',
+    tool_input: { path: 'src/a.ts', old_string: 'one\n', new_string: 'two\nthree\n' },
+    extra: { result: JSON.stringify({ ok: true }), duration_ms: 6, tool_call_id: 'call_4' },
+  },
+  post_tool_call_mcp: {
+    ...hermesCommon,
+    hook_event_name: 'post_tool_call',
+    tool_name: 'mcp_agent-control-center_get_rules',
+    tool_input: { paths: [SENTINEL], workspace: SENTINEL },
+    extra: { result: SENTINEL, duration_ms: 12, tool_call_id: 'call_5' },
+  },
+  post_tool_call_error: {
+    ...hermesCommon,
+    hook_event_name: 'post_tool_call',
+    tool_name: 'read_file',
+    tool_input: { path: 'missing.txt' },
+    extra: { result: '{"error":"not found"}', status: 'error', error_type: 'FileNotFoundError', error_message: SENTINEL, duration_ms: 2 },
+  },
+  subagent_stop: {
+    ...hermesCommon,
+    hook_event_name: 'subagent_stop',
+    tool_name: null,
+    tool_input: null,
+    extra: { child_role: 'leaf', child_summary: SENTINEL, child_status: 'completed', tool_call_history: [{ tool_name: 'read_file' }], duration_ms: 900 },
+  },
+  post_compaction: {
+    ...hermesCommon,
+    hook_event_name: 'post_compaction',
+    tool_name: null,
+    tool_input: null,
+    extra: { old_session_id: 'sess_old', kind: 'summarize', reason: 'pre_api', before_tokens: 90000, after_tokens: 20000, messages_removed: 40 },
+  },
+  on_session_finalize: {
+    ...hermesCommon,
+    hook_event_name: 'on_session_finalize',
+    tool_name: null,
+    tool_input: null,
+    extra: { platform: 'cli' },
+  },
+};
