@@ -127,7 +127,9 @@ describe('user-level MCP entry (acc init)', () => {
     const old = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
     utimesSync(file, old, old);
     const again = syncUser({ home: env.home, accRoot: env.accRoot, workspacePaths: [] });
-    expect(again.every((action) => action.status === 'unchanged')).toBe(true);
+    // Hermes has no config.yaml in this home, so ACC leaves it to the user (`manual`) and writes nothing.
+    expect(again.filter((action) => !action.path.includes('.hermes')).every((action) => action.status === 'unchanged')).toBe(true);
+    expect(again.find((action) => action.path.includes('.hermes'))?.status).toBe('manual');
     expect(statSync(file).mtimeMs).toBe(old.getTime());
   });
 
