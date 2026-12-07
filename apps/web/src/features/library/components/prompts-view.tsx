@@ -141,7 +141,7 @@ export function PromptsView({ data }: { data: PromptsData }) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {COMMANDS.map((c) => (
+                    {COMMANDS.filter((c) => on(c.id)).map((c) => (
                       <TableRow key={c.id}>
                         <TableCell>
                           <span className="inline-flex items-center gap-2">
@@ -151,44 +151,32 @@ export function PromptsView({ data }: { data: PromptsData }) {
                         </TableCell>
                         <TableCell className="mono text-xs">{c.cmd(p.id)}</TableCell>
                         <TableCell>
-                          {on(c.id) ? (
-                            <StatusBadge kind="synced">
-                              <Icon n="check" />
-                              Available
-                            </StatusBadge>
-                          ) : (
-                            <StatusBadge kind="disabled">
-                              <Icon n="minus" />
-                              Adapter off
-                            </StatusBadge>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                    <TableRow>
-                      <TableCell>
-                        <span className="inline-flex items-center gap-2">
-                          <Avatar id="codex" />
-                          Codex
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        No MCP prompt support. Use tool <span className="mono">acc.get_prompt</span>
-                      </TableCell>
-                      <TableCell>
-                        {on('codex') ? (
                           <StatusBadge kind="synced">
                             <Icon n="check" />
                             Available
                           </StatusBadge>
-                        ) : (
-                          <StatusBadge kind="disabled">
-                            <Icon n="minus" />
-                            Adapter off
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {on('codex') ? (
+                      <TableRow>
+                        <TableCell>
+                          <span className="inline-flex items-center gap-2">
+                            <Avatar id="codex" />
+                            Codex
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          No MCP prompt support. Use tool <span className="mono">acc.get_prompt</span>
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge kind="synced">
+                            <Icon n="check" />
+                            Available
                           </StatusBadge>
-                        )}
-                      </TableCell>
-                    </TableRow>
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
                   </TableBody>
                 </Table>
                 <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">

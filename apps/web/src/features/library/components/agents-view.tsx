@@ -25,6 +25,8 @@ export function AgentsView({ data }: { data: AgentsData }) {
   const [sel, setSel] = useState(data.agents[0]?.name ?? '');
   const a = data.agents.find((x) => x.name === sel) ?? data.agents[0];
   const on = (id: TargetKey) => data.enabled.includes(id);
+  // An adapter that is off is not listed.
+  const support = SUPPORT.filter((s) => on(s.id));
   return (
     <div data-page="agents" className="mx-auto max-w-[1440px] space-y-4">
       <div className="flex items-end justify-between gap-4">
@@ -184,8 +186,8 @@ export function AgentsView({ data }: { data: AgentsData }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {SUPPORT.map((s) => (
-              <TableRow key={s.id} className={`${on(s.id) ? '' : 'opacity-80'} hover:bg-accent/50`}>
+            {support.map((s) => (
+              <TableRow key={s.id} className="hover:bg-accent/50">
                 <TableCell>
                   <span className="inline-flex items-center gap-2">
                     <Avatar id={s.id} />
@@ -213,17 +215,10 @@ export function AgentsView({ data }: { data: AgentsData }) {
                 <TableCell className={`mono text-xs ${s.output === '—' ? 'text-muted-foreground' : ''}`}>{s.output}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">{s.mapped}</TableCell>
                 <TableCell>
-                  {on(s.id) ? (
-                    <StatusBadge kind="synced">
-                      <Icon n="check" />
-                      Enabled
-                    </StatusBadge>
-                  ) : (
-                    <StatusBadge kind="disabled">
-                      <Icon n="minus" />
-                      Disabled
-                    </StatusBadge>
-                  )}
+                  <StatusBadge kind="synced">
+                    <Icon n="check" />
+                    Enabled
+                  </StatusBadge>
                 </TableCell>
               </TableRow>
             ))}

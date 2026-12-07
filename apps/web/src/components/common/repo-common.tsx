@@ -111,13 +111,14 @@ export function StatusChip({ status, drift }: { status: RepoStatus; drift: numbe
   );
 }
 
-/** [id, letter, chart token, label, output paths] for the five builtin adapters (mockup `AD`). */
+/** [id, letter, chart token, label, output paths] for the builtin adapters (mockup `AD`). Screens show only the enabled ones (`useEnabledAgents`). */
 export const ADAPTERS = [
   { id: 'cursor', letter: 'C', chart: 'chart-1', name: 'Cursor', out: '.cursor/rules/acc/*.mdc · .cursor/mcp.json · .cursor/hooks.json' },
   { id: 'kiro', letter: 'K', chart: 'chart-2', name: 'Kiro', out: '.kiro/steering/acc-*.md · .kiro/settings/mcp.json · .kiro/hooks/' },
   { id: 'agents-md', letter: 'A', chart: 'chart-3', name: 'AGENTS.md', out: 'AGENTS.md (overview mode)' },
   { id: 'claude-code', letter: 'CC', chart: 'chart-5', name: 'Claude Code', out: 'CLAUDE.md · .claude/rules/acc-*.md · .claude/settings.json · .mcp.json' },
   { id: 'codex', letter: 'Cx', chart: 'chart-4', name: 'Codex', out: 'AGENTS.md · .codex/config.toml · .codex/hooks.json' },
+  { id: 'hermes', letter: 'H', chart: 'chart-3', name: 'Hermes Agent', out: 'reads AGENTS.md · ~/.hermes/config.yaml (MCP, user-level)' },
 ] as const;
 
 /* Tailwind needs literal class names. */

@@ -19,6 +19,8 @@ import { S } from '@/lib/i18n/sessions';
 import { useState, useSyncExternalStore, useTransition } from 'react';
 import { useTheme } from 'next-themes';
 import { usePrefs } from '@/lib/prefs';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
+import { agentLabel } from '@/lib/agents';
 import { useWipe } from '@acc/ui/components/language-toggler';
 import { useSwitchLocale } from '@/lib/i18n/locale-sync';
 import type { SettingsData } from '@/lib/server/system';
@@ -199,6 +201,9 @@ const HF = {
 
 function SummarizerSelect({ value, label }: { value: 'kiro' | 'cursor' | 'off'; label: string }) {
   const [current, setCurrent] = useState<string>(value);
+  // The summary runs through the CLI of Kiro or Cursor: offer the ones that are switched on, and the one chosen now.
+  const agents = useEnabledAgents();
+  const choices = (['kiro', 'cursor'] as const).filter((id) => agents.has(id) || id === value);
   const [pending, start] = useTransition();
   return (
     <FormSelect
@@ -213,11 +218,7 @@ function SummarizerSelect({ value, label }: { value: 'kiro' | 'cursor' | 'off'; 
           if (!result.ok) setCurrent(before);
         });
       }}
-      options={[
-        { value: 'kiro', label: 'Kiro' },
-        { value: 'cursor', label: 'Cursor' },
-        { value: 'off', label: 'Off' },
-      ]}
+      options={[...choices.map((id) => ({ value: id, label: agentLabel(id) })), { value: 'off', label: 'Off' }]}
     />
   );
 }

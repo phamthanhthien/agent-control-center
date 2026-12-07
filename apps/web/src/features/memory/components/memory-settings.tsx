@@ -28,6 +28,7 @@ import type { MemorySettingsData } from '@/features/memory/server/memory';
 import { useLocale } from '@/lib/prefs';
 import { MemoryDoctorCard } from './memory-doctor';
 import { RunnerMessage, useRunner } from './memory-parts';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
 import { UnassignedPanel } from './memory-unassigned';
 
 /* Settings → Memory (docs/spec-memory.md §4.3, §13): which CLI reads sessions for each repo, the daily limits, and the extraction log. */
@@ -157,6 +158,9 @@ function ProviderSelect({ workspace, value, withInherit, align = 'end' }: { work
   const t = useT();
   const runner = useRunner();
   const current = value ?? (withInherit ? 'inherit' : 'auto');
+  // The LLM step runs through the CLI of Kiro or Cursor: offer the ones that are switched on, and the one already chosen.
+  const agents = useEnabledAgents();
+  const llm = (['kiro', 'cursor'] as const).filter((id) => agents.has(id) || id === value);
   return (
     <span className={stackClass(align)}>
       <FormSelect
@@ -169,8 +173,7 @@ function ProviderSelect({ workspace, value, withInherit, align = 'end' }: { work
         options={[
           ...(withInherit ? [{ value: 'inherit', label: t('inherit') }] : []),
           { value: 'auto', label: t('auto') },
-          { value: 'kiro', label: t('kiro') },
-          { value: 'cursor', label: t('cursor') },
+          ...llm.map((id) => ({ value: id, label: t(id) })),
           { value: 'off', label: t('off') },
         ]}
       />

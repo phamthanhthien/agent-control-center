@@ -116,9 +116,18 @@ const BUILTIN: Record<
     note: 'Also writes CLAUDE.local.md (@AGENTS.md)',
   },
   codex: { name: 'Codex', letter: 'Cx', chart: 4, key: 'codex', output: 'AGENTS.override.md', note: 'AGENTS.override.md · 32 KiB limit' },
+  hermes: {
+    name: 'Hermes Agent',
+    letter: 'H',
+    chart: 3,
+    key: null,
+    output: '~/.hermes/config.yaml (mcp_servers, user-level)',
+    note: 'Reads AGENTS.md (turn on AGENTS.md) · MCP in ~/.hermes/config.yaml',
+    rulesLabel: 'no rule files',
+  },
 };
 
-const DEFAULT_OFF = new Set(['claude-code', 'codex']);
+const DEFAULT_OFF = new Set(['claude-code', 'codex', 'hermes']);
 
 function adapterInfo(root: string, use: string): { version: string | null; caps: Record<'skills' | 'agents' | 'mcp' | 'hooks', boolean> } {
   let dir: string | null = null;
@@ -206,17 +215,19 @@ export async function readTargetsData(): Promise<TargetsData> {
     };
   });
   const matrix = {
-    columns: cards.map((card) => ({ id: card.id, name: card.name })),
+    // Only the adapters that are switched on get a column.
+    columns: cards.filter((card) => card.enabled).map((card) => ({ id: card.id, name: card.name })),
     rows: repoIds.map((id) => ({
       id,
-      cells: cards.map((card): MatrixCell => {
-        if (!card.enabled) return { kind: 'off', n: 0 };
-        const s = stat(card.id, id);
-        if (s.drift > 0) return { kind: 'drift', n: s.drift };
-        if (s.skipped > 0 && s.skipped === s.total) return { kind: 'skipped', n: s.skipped };
-        if (s.total > 0) return { kind: 'ok', n: s.total };
-        return { kind: 'off', n: 0 };
-      }),
+      cells: cards
+        .filter((card) => card.enabled)
+        .map((card): MatrixCell => {
+          const s = stat(card.id, id);
+          if (s.drift > 0) return { kind: 'drift', n: s.drift };
+          if (s.skipped > 0 && s.skipped === s.total) return { kind: 'skipped', n: s.skipped };
+          if (s.total > 0) return { kind: 'ok', n: s.total };
+          return { kind: 'off', n: 0 };
+        }),
     })),
   };
   return { cards, matrix, totalWorkspaces: repoIds.length };
@@ -294,7 +305,11 @@ export async function readMcpData(): Promise<McpData> {
     { id: 'kiro', short: 'K', name: 'Kiro', on: false },
     { id: 'claude-code', short: 'CC', name: 'Claude', on: false },
     { id: 'codex', short: 'Cx', name: 'Codex', on: false },
-  ].map((adapter) => ({ ...adapter, on: enabledTarget(adapter.id) && adapterInfo(root, `builtin:${adapter.id}`).caps.mcp }));
+    { id: 'hermes', short: 'H', name: 'Hermes', on: false },
+  ]
+    .map((adapter) => ({ ...adapter, on: enabledTarget(adapter.id) && adapterInfo(root, `builtin:${adapter.id}`).caps.mcp }))
+    // A column for an adapter that is off is not drawn.
+    .filter((adapter) => adapter.on);
   const raw = safeRead(path.join(root, 'registry', 'mcp', 'servers.yaml'));
   const blocks = serverBlocks(raw);
   const profiles = loadProfiles(root) as Record<string, { mcp?: string[] }>;
@@ -343,14 +358,16 @@ export async function readMcpData(): Promise<McpData> {
     { id: 'kiro', short: 'K', name: 'Kiro', path: '.kiro/hooks/acc-*.json' },
     { id: 'claude-code', short: 'CC', name: 'Claude Code', path: '.claude/settings.local.json' },
     { id: 'codex', short: 'Cx', name: 'Codex', path: '.codex/hooks.json · needs trust' },
-  ].map((adapter) => ({
-    short: adapter.short,
-    name: adapter.name,
-    path: adapter.path,
-    on: enabledTarget(adapter.id),
-    hooks: hooks.length,
-    drift: dash.events.filter((event) => !event.resolvedAt && event.path.includes(adapter.path.split('/')[0] ?? '#') && /hook/i.test(event.path)).length,
-  }));
+  ]
+    .map((adapter) => ({
+      short: adapter.short,
+      name: adapter.name,
+      path: adapter.path,
+      on: enabledTarget(adapter.id),
+      hooks: hooks.length,
+      drift: dash.events.filter((event) => !event.resolvedAt && event.path.includes(adapter.path.split('/')[0] ?? '#') && /hook/i.test(event.path)).length,
+    }))
+    .filter((adapter) => adapter.on);
   return { adapters, servers, hooks, hookAdapters, lint };
 }
 

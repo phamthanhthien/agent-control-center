@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { sharedAcpManager, AGENTS, checkAgent, resolveAgent, listAccWorktrees, pathKey, type HostState } from '@acc/acp';
 import { acpEnabled, listWorkspaces } from '@acc/cli';
+import { readEnabledAgents } from '@/lib/server/enabled-agents';
 import {
   closeDatabase,
   getSessionWorktree,
@@ -212,7 +213,13 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
     orphans: [],
   };
   if (!enabled) return empty;
-  const agents: AgentOption[] = await Promise.all(Object.values(AGENTS).map(agentOption));
+  // The picker offers the tools that are switched on in acc.config.yaml; a tool that is off is not listed, not even greyed out.
+  const on = new Set(readEnabledAgents());
+  const agents: AgentOption[] = await Promise.all(
+    Object.values(AGENTS)
+      .filter((spec) => on.has(spec.target))
+      .map(agentOption)
+  );
   const workspaces = (await listWorkspaces()).map((w) => ({ id: w.id, path: w.path })).sort((a, b) => a.id.localeCompare(b.id));
   const manager = sharedAcpManager();
   const sessions = withDb(

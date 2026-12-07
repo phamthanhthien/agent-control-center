@@ -294,14 +294,11 @@ function AddForm({ onClose }: { onClose: () => void }) {
             <div>
               <p className="mb-1 text-xs font-medium">{t('add.adapters')}</p>
               <div className="flex flex-wrap items-center gap-1.5">
-                {ADAPTERS.map((adapter) => {
-                  const on = options?.targets.find((target) => target.id === adapter.id)?.enabled ?? false;
-                  return (
-                    <Tag key={adapter.id} className={on ? '' : 'opacity-50'}>
-                      {adapter.name} · {on ? t('add.on') : t('add.off')}
-                    </Tag>
-                  );
-                })}
+                {ADAPTERS.filter((adapter) => options?.targets.find((target) => target.id === adapter.id)?.enabled).map((adapter) => (
+                  <Tag key={adapter.id}>
+                    {adapter.name} · {t('add.on')}
+                  </Tag>
+                ))}
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
                 {t('add.adapters.h')}{' '}

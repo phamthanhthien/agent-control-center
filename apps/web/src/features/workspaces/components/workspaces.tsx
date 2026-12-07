@@ -25,6 +25,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Segmented } from '@/components/common/segmented';
 import { AddWorkspaceDialog, useAdd } from '@/features/workspaces/components/add-workspace';
 import { deleteWorkspaceAction, setWorkspaceEnabledAction } from '@/features/workspaces/server/actions';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, deliveryLabel, modeLabel, useM } from '@/components/common/repo-common';
 
 const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
@@ -118,14 +119,17 @@ export function WorkspacesView({ data }: { data: MonitorData }) {
 
 function AdapterIcons({ r }: { r: MRepo }) {
   const m = useM();
-  const on = ADAPTERS.filter((a) => r.adapters.includes(a.id));
-  const off = ADAPTERS.filter((a) => !r.adapters.includes(a.id));
+  // Only the adapters that are switched on get an icon; one that is off is not drawn, not even greyed out.
+  const enabled = useEnabledAgents();
+  const shown = ADAPTERS.filter((a) => enabled.hasTarget(a.id));
+  const on = shown.filter((a) => r.adapters.includes(a.id));
+  const off = shown.filter((a) => !r.adapters.includes(a.id));
   const names = (list: readonly { name: string }[]) => (list.length ? list.map((a) => a.name).join(', ') : m('ws.none'));
   const tip = `${m('ws.on')}: ${names(on)}. ${m('ws.off')}: ${names(off)}.`;
   return (
     <Tip raw={tip} className="inline-flex items-center gap-1.5">
       <span className="inline-flex items-center gap-1" aria-hidden="true">
-        {ADAPTERS.map((a) => (
+        {shown.map((a) => (
           <span
             key={a.id}
             className={`grid size-5 place-items-center rounded-md text-[10px] font-semibold ${r.adapters.includes(a.id) ? ADAPTER_BADGE[a.chart] : 'border border-dashed text-muted-foreground/50'}`}
@@ -135,7 +139,7 @@ function AdapterIcons({ r }: { r: MRepo }) {
         ))}
       </span>
       <span className="text-xs text-muted-foreground tabular-nums">
-        <b className="font-medium text-foreground">{on.length}</b>/{ADAPTERS.length}
+        <b className="font-medium text-foreground">{on.length}</b>/{shown.length}
         <span className="sr-only"> {tip}</span>
       </span>
     </Tip>
@@ -149,6 +153,8 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
   const [q, setQ] = useState('');
   const [f, setF] = useState<'all' | 'drift' | 'synced' | 'disabled'>('all');
   const [ad, setAd] = useState('all');
+  const enabledAdapters = useEnabledAgents();
+  const adapterOptions = ADAPTERS.filter((a) => enabledAdapters.hasTarget(a.id) || a.id === ad).map((a) => ({ value: a.id, label: a.name }));
   const [sort, setSort] = useState<'drift' | 'name' | 'sync'>('drift');
   const age = (r: MRepo) => (r.lastSyncAt ? data.nowMs - new Date(r.lastSyncAt).getTime() : 1e15);
   const list = useMemo(() => {
@@ -211,12 +217,7 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
         <Label className="sr-only" htmlFor="fad">
           {m('ws.adapter')}
         </Label>
-        <FormSelect
-          id="fad"
-          value={ad}
-          onValueChange={setAd}
-          options={[{ value: 'all', label: m('ws.ad.all') }, ...ADAPTERS.map((a) => ({ value: a.id, label: a.name }))]}
-        />
+        <FormSelect id="fad" value={ad} onValueChange={setAd} options={[{ value: 'all', label: m('ws.ad.all') }, ...adapterOptions]} />
         <span className="ml-auto"></span>
         <Label className="text-xs text-muted-foreground" htmlFor="sort">
           {m('ws.sort')}

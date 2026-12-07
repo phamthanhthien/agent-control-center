@@ -442,6 +442,10 @@ export const V = {
     en: 'ACC has not been run against this agent on this machine: it may not start or may need a login.',
     vi: 'ACC chưa chạy thử với agent này trên máy này: có thể không khởi động được hoặc cần đăng nhập.',
   },
+  acp_no_agents: {
+    en: 'No AI tool is switched on. Turn one on in Settings > AI tools to start a session with it.',
+    vi: 'Chưa bật công cụ AI nào. Bật một công cụ ở Cài đặt > Công cụ AI để bắt đầu phiên với nó.',
+  },
   acp_kind_edit: { en: 'Edit files', vi: 'Sửa file' },
   acp_kind_delete: { en: 'Delete files', vi: 'Xóa file' },
   acp_kind_move: { en: 'Move files', vi: 'Di chuyển file' },

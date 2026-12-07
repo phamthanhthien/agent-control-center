@@ -242,6 +242,7 @@ const TOOLS: { key: string; name: string; bin: string; note: string }[] = [
   { key: 'kiro', name: 'Kiro', bin: 'kiro', note: 'adapter: kiro' },
   { key: 'claude-code', name: 'Claude Code', bin: 'claude', note: 'adapter: claude-code (off by default)' },
   { key: 'codex', name: 'Codex', bin: 'codex', note: 'adapter: codex (off by default)' },
+  { key: 'hermes', name: 'Hermes Agent', bin: 'hermes', note: 'adapter: hermes (off by default)' },
   { key: 'python', name: 'python', bin: process.platform === 'win32' ? 'python' : 'python3', note: 'needed by Spec Kit' },
   { key: 'uv', name: 'uv', bin: 'uv', note: 'installs specify' },
   { key: 'specify', name: 'specify', bin: 'specify', note: 'Spec Kit CLI. Install from the Spec Kit page' },

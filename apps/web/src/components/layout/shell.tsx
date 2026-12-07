@@ -39,6 +39,7 @@ import { NAV, routeMeta } from './nav';
 import { R, RedactNamesProvider } from '@/components/common/redact';
 import { StagingProvider } from '@/components/common/staging';
 import { ApprovalBadge } from './agent-approvals';
+import { EnabledAgentsProvider } from './enabled-agents';
 
 export type ShellMachine = { id: string; platform: string; current: boolean };
 
@@ -65,6 +66,7 @@ export function Shell({
   workspaceIds = [],
   machineNames,
   acp = false,
+  enabledTargets,
   sidebarOpen = true,
 }: {
   children: React.ReactNode;
@@ -76,6 +78,8 @@ export function Shell({
   machineNames?: string[];
   /** `experimental.acp` is on: the sidebar shows the Agents item and its approval badge. */
   acp?: boolean;
+  /** The adapters switched on in acc.config.yaml. Undefined (the loading fallback): every adapter counts as on. */
+  enabledTargets?: string[];
   /** The `sidebar_state` cookie, read on the server so the first render is already collapsed or expanded. */
   sidebarOpen?: boolean;
 }) {
@@ -83,59 +87,61 @@ export function Shell({
   const machineIds = useMemo(() => machineNames ?? machines.map((m) => m.id), [machineNames, machines]);
   const current = machines.find((m) => m.current) ?? machines[0];
   return (
-    <RedactNamesProvider workspaces={workspaceIds} machines={machineIds}>
-      <TooltipProvider delay={150} closeDelay={100}>
-        <StagingProvider>
-          <a
-            href="#main"
-            className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground"
-          >
-            {t('skip')}
-          </a>
-          <SidebarProvider defaultOpen={sidebarOpen} className="h-screen min-h-0 overflow-hidden">
-            <AppSidebar driftCount={driftCount} acp={acp} />
-            <SidebarInset className="h-screen min-w-0 flex-1 overflow-hidden">
-              <header
-                id="top"
-                className="flex h-[calc(3.25rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b px-4 pt-[env(safe-area-inset-top)]"
-              >
-                <SidebarTrigger data-nav-trigger="main" className="-ml-1 shrink-0" aria-label={t('side_toggle')} />
-                <Suspense fallback={<nav aria-label="Breadcrumb" className="min-w-0 shrink-0" />}>
-                  <Crumbs />
-                </Suspense>
-                {palette}
-                <Link
-                  href="/settings/health"
-                  id="acc-status"
-                  title={t('status_chip')}
-                  className="flex h-8 shrink-0 items-center gap-2 rounded-full border px-3 text-xs text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    <EnabledAgentsProvider targets={enabledTargets}>
+      <RedactNamesProvider workspaces={workspaceIds} machines={machineIds}>
+        <TooltipProvider delay={150} closeDelay={100}>
+          <StagingProvider>
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground"
+            >
+              {t('skip')}
+            </a>
+            <SidebarProvider defaultOpen={sidebarOpen} className="h-screen min-h-0 overflow-hidden">
+              <AppSidebar driftCount={driftCount} acp={acp} />
+              <SidebarInset className="h-screen min-w-0 flex-1 overflow-hidden">
+                <header
+                  id="top"
+                  className="flex h-[calc(3.25rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b px-4 pt-[env(safe-area-inset-top)]"
                 >
-                  <span className="size-2 rounded-full bg-synced" aria-hidden />
-                  <span className="mono">
-                    <R kind="machine">{current?.id ?? '—'}</R>
-                  </span>
-                  {rulesVersion ? (
-                    <>
-                      <span className="opacity-50" aria-hidden>
-                        ·
-                      </span>
-                      <span className="mono">rules@{rulesVersion}</span>
-                    </>
-                  ) : null}
-                </Link>
-              </header>
-              {/* relative: contain absolute .sr-only children so they cannot stretch document height and let the window scroll the whole shell */}
-              <main id="main" className="relative min-h-0 flex-1 overflow-auto p-6">
-                <Suspense fallback={<>{children}</>}>
-                  <Frame>{children}</Frame>
-                </Suspense>
-              </main>
-            </SidebarInset>
-          </SidebarProvider>
-          <Shortcuts />
-        </StagingProvider>
-      </TooltipProvider>
-    </RedactNamesProvider>
+                  <SidebarTrigger data-nav-trigger="main" className="-ml-1 shrink-0" aria-label={t('side_toggle')} />
+                  <Suspense fallback={<nav aria-label="Breadcrumb" className="min-w-0 shrink-0" />}>
+                    <Crumbs />
+                  </Suspense>
+                  {palette}
+                  <Link
+                    href="/settings/health"
+                    id="acc-status"
+                    title={t('status_chip')}
+                    className="flex h-8 shrink-0 items-center gap-2 rounded-full border px-3 text-xs text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    <span className="size-2 rounded-full bg-synced" aria-hidden />
+                    <span className="mono">
+                      <R kind="machine">{current?.id ?? '—'}</R>
+                    </span>
+                    {rulesVersion ? (
+                      <>
+                        <span className="opacity-50" aria-hidden>
+                          ·
+                        </span>
+                        <span className="mono">rules@{rulesVersion}</span>
+                      </>
+                    ) : null}
+                  </Link>
+                </header>
+                {/* relative: contain absolute .sr-only children so they cannot stretch document height and let the window scroll the whole shell */}
+                <main id="main" className="relative min-h-0 flex-1 overflow-auto p-6">
+                  <Suspense fallback={<>{children}</>}>
+                    <Frame>{children}</Frame>
+                  </Suspense>
+                </main>
+              </SidebarInset>
+            </SidebarProvider>
+            <Shortcuts />
+          </StagingProvider>
+        </TooltipProvider>
+      </RedactNamesProvider>
+    </EnabledAgentsProvider>
   );
 }
 

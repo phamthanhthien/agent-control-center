@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { acpEnabled, resolveAccRoot } from '@acc/cli';
 import { loadRegistry } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+import { readEnabledTargetIds } from './enabled-agents';
 import { recentSessionEntries } from './sessions';
 
 /** One ⌘K row (shell.js PAL): group key, icon, label, href, meta. */
@@ -286,6 +287,7 @@ export async function readShellData(): Promise<{
   workspaceIds: string[];
   machineNames: string[];
   acp: boolean;
+  enabledTargets: string[];
 }> {
   const data = await readDashboard();
   const local = readLocalMachine();
@@ -307,5 +309,6 @@ export async function readShellData(): Promise<{
     workspaceIds: data.repos.map((repo) => repo.id),
     machineNames: [...ids, ...(local && local.hostname !== local.machineId ? [local.hostname, local.hostname.replace(/\.local$/, '')] : [])],
     acp: acpEnabled(),
+    enabledTargets: readEnabledTargetIds(),
   };
 }

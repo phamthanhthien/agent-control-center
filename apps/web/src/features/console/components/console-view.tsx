@@ -11,10 +11,10 @@ import { Icon } from '@/components/common/icon';
 import { StatusBadge } from '@/components/common/status-badge';
 import { R, useRedact } from '@/components/common/redact';
 import { SoonButton } from '@/components/common/soon-button';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
+import { agentLabel } from '@/lib/agents';
 import type { ConsoleData } from '@/lib/server/integrations';
 
-const AGENTS = ['Cursor', 'Kiro', 'Claude Code', 'Codex'];
-const AGENT_ID: Record<string, string> = { Cursor: 'cursor', Kiro: 'kiro', 'Claude Code': 'claude-code', Codex: 'codex' };
 const MODES = ['ask', 'agent', 'plan'];
 
 function Seg({ label, id, items, value, onChange }: { label: string; id: string; items: string[]; value: string; onChange: (v: string) => void }) {
@@ -37,12 +37,17 @@ function Seg({ label, id, items, value, onChange }: { label: string; id: string;
 export function ConsoleView({ data }: { data: ConsoleData }) {
   const redactText = useRedact();
   const [repo, setRepo] = useState(data.repos[0] ?? '');
-  const [agent, setAgent] = useState('Claude Code');
+  // Only the tools that are switched on can be picked; the labels map back to ids for the command line.
+  const enabled = useEnabledAgents();
+  const agentIds = new Map(enabled.ids.map((id) => [agentLabel(id), id]));
+  const agentNames = [...agentIds.keys()];
+  const [picked, setAgent] = useState('Claude Code');
+  const agent = agentIds.has(picked) ? picked : (agentNames[0] ?? '');
   const [mode, setMode] = useState('plan');
   const [saved, setSaved] = useState('');
   const [prompt, setPrompt] = useState('');
   const tokens = Math.ceil(prompt.length / 4);
-  const cmd = `acc run --agent ${AGENT_ID[agent]} --repo ${repo || '<repo>'}${saved ? ` --prompt ${saved}` : ''}`;
+  const cmd = `acc run --agent ${agentIds.get(agent) ?? '<agent>'} --repo ${repo || '<repo>'}${saved ? ` --prompt ${saved}` : ''}`;
   return (
     <div data-page="console" className="mx-auto max-w-[1440px] space-y-4">
       <div className="flex items-end justify-between">
@@ -85,7 +90,7 @@ export function ConsoleView({ data }: { data: ConsoleData }) {
                   options={data.repos.map((id) => ({ value: id, label: redactText(id) }))}
                 />
               </div>
-              <Seg label="Agent" id="l-agent" items={AGENTS} value={agent} onChange={setAgent} />
+              <Seg label="Agent" id="l-agent" items={agentNames} value={agent} onChange={setAgent} />
               <Seg label="Mode" id="l-mode" items={MODES} value={mode} onChange={setMode} />
             </div>
             <div className="mt-4">

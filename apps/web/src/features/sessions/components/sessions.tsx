@@ -24,7 +24,8 @@ import type { HookHealthRow, SessionsKpis, SessionsPageData } from '@/lib/server
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
 import { Card } from '@acc/ui/components/card';
-import { DayClock, RulesChip, StatusChip, ToolCell, TOOLS, fmtDur, toolInfo, useS, useSRich } from '@/components/common/sessions-common';
+import { DayClock, RulesChip, StatusChip, ToolCell, fmtDur, toolInfo, useS, useSRich } from '@/components/common/sessions-common';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
 
 const STATUSES = ['running', 'idle', 'ended', 'error'] as const;
 
@@ -210,7 +211,9 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
   const features = data.features;
   const bad = health.filter((h) => h.status === 'bad');
   const first = bad[0];
-  const tools = useMemo(() => [...new Set([...Object.keys(TOOLS), ...data.tools])], [data.tools]);
+  // The filter lists the tools that are switched on. Sessions of a tool switched off later stay in the list (browse all).
+  const agents = useEnabledAgents();
+  const tools = useMemo(() => agents.picker(tool), [agents, tool]);
 
   const sel = (id: string, label: string, value: string, key: string, items: [string, string][]) => {
     const empty = items.find(([v]) => v === '');

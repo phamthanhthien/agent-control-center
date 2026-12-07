@@ -29,7 +29,9 @@ import {
   type SessionFilter,
 } from '@acc/db';
 
+import { onlyEnabled } from '@/lib/agents';
 import type { Stage } from '@/lib/stages';
+import { readEnabledAgents } from './enabled-agents';
 
 /* Read helpers for the Agent sessions, Session detail and Workflow pages (spec-phase1 §14). Server only. */
 
@@ -214,7 +216,8 @@ async function withDb<T>(fn: (db: AccDatabase) => Promise<T>, fallback: T): Prom
 async function readHealth(): Promise<HookHealthRow[]> {
   try {
     const status = await hooksStatus({ workspaces: await listWorkspaces() });
-    return status.rows.map((row) => {
+    // Hook health is about the tools that are switched on; a tool that is off is not listed.
+    return onlyEnabled(status.rows, readEnabledAgents(), (row) => row.target).map((row) => {
       const health: HookRowStatus = !row.installed ? 'off' : row.lastSeenAt ? 'ok' : 'bad';
       const manual = row.target === 'claude-code' || row.target === 'codex';
       const todo: HookHealthRow['todo'] =

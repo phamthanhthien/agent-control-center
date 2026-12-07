@@ -81,7 +81,7 @@ export function HandoffChip({ status }: { status: HandoffStatus }) {
   );
 }
 
-const TOOLS: Record<string, string> = { kiro: 'Kiro', cursor: 'Cursor', 'claude-code': 'Claude Code', codex: 'Codex' };
+const TOOLS: Record<string, string> = { kiro: 'Kiro', cursor: 'Cursor', 'claude-code': 'Claude Code', codex: 'Codex', hermes: 'Hermes Agent' };
 
 export function toolName(tool: string | null, surface: string | null): string {
   const name = tool ? (TOOLS[tool] ?? tool) : '—';

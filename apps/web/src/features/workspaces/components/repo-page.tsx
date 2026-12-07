@@ -298,7 +298,7 @@ function ToolsTab({ data }: { data: RepoPageData }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {ADAPTERS.map((adapter) => {
+            {ADAPTERS.filter((adapter) => monitor.targets.find((t) => t.id === adapter.id)?.enabled).map((adapter) => {
               const target = monitor.targets.find((t) => t.id === adapter.id);
               const enabled = target?.enabled ?? false;
               const wrote = repo.adapters.includes(adapter.id);
