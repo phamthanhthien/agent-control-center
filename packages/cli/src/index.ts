@@ -41,6 +41,7 @@ import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, 
 import { formatIngest, ingestNow, pruneNow } from './sessions/sessions.js';
 import { backupContent, contentStatus, formatContentStatus, parseBefore, purgeNow, refreshContentRoots, setWorkspaceContent } from './sessions/content.js';
 import { IMPORT_USAGE, sessionsImportCommand } from './sessions/sessionsImport.js';
+import { BACKFILL_USAGE, sessionsBackfillCommand } from './sessions/sessionsBackfill.js';
 import { sessionsCommand } from './sessions/sessionsView.js';
 import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './hooks/handoff.js';
 import { MEMORY_USAGE, memoryCommand } from './memory/memory.js';
@@ -150,7 +151,7 @@ Usage:
   acc lint
   acc dashboard [--port 3456] [--no-open]
   acc mcp serve [--workspace <id>]
-  acc run <kiro|cursor> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
+  acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
   acc experimental acp on|off|status
   acc mcp list
   acc db path|migrate|backup [--with-content]|reset [--yes]
@@ -171,6 +172,7 @@ Usage:
   acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]
   acc sessions show <id> [--json]
   acc sessions ingest|prune [--all --yes]
+  acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]   fill Files touched of old sessions from events and git
   acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]
   acc workflow status [workspace] [--json]
   acc handoff show|copy|list|write|clear|status [--workspace <id>] [--branch <name>]
@@ -484,6 +486,15 @@ export async function run(args: string[]): Promise<void> {
         process.stdout.write(`${await sessionsImportCommand(rest.slice(rest.indexOf('import') + 1))}\n`);
       } catch (error) {
         process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n${IMPORT_USAGE}\n`);
+        process.exitCode = 1;
+      }
+      return;
+    }
+    if (sub === 'backfill-files') {
+      try {
+        process.stdout.write(`${sessionsBackfillCommand(rest.slice(rest.indexOf('backfill-files') + 1))}\n`);
+      } catch (error) {
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n${BACKFILL_USAGE}\n`);
         process.exitCode = 1;
       }
       return;

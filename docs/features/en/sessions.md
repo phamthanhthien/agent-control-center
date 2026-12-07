@@ -117,7 +117,7 @@ Description: The Sessions page and the session details update themselves and sho
 Description: The CLI commands to view, import, ingest and clean up sessions. `acc sessions` lists, `acc sessions show <id>` prints one session. `acc sessions ingest` ingests the events still in the spool right away. `acc sessions import` reads the chat history that agents keep themselves (read-only, SQLite files are copied first) and creates sessions marked `imported`. A second run adds nothing. `acc sessions prune` deletes old data.
 
 - **Where to open:** None.
-- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]`, `acc sessions show <id> [--json]`, `acc sessions ingest`, `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`, `acc sessions prune [--all --yes]`.
+- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]`, `acc sessions show <id> [--json]`, `acc sessions ingest`, `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`, `acc sessions prune [--all --yes]`, `acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]`.
 - **Settings:** `--since` accepts `30m`, `12h`, `7d`, `2w` or an ISO date.
 - **Limits:** `acc sessions prune` deletes agent sessions, events, files, MCP calls and drift older than 180 days, plus expired content. `--all` deletes everything and requires `--yes`. For imported sessions, the 180 days are counted from the time of import.
 

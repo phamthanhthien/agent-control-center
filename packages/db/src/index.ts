@@ -88,6 +88,7 @@ export {
   type IngestOptions,
   type IngestResult,
 } from './sessions/ingest.js';
+export { backfillSessionFiles, formatBackfill, type FilesBackfillOptions, type FilesBackfillResult } from './sessions/backfillFiles.js';
 export {
   ACP_SOURCE,
   AcpRecorder,

@@ -384,6 +384,17 @@ Description: Views, imports and cleans up agent sessions. See [Sessions](./sessi
 | `acc sessions prune` | Cleans up old sessions according to the retention policy |
 | `acc sessions prune --all --yes` | Deletes every session, event, MCP call and stored content |
 | `acc sessions import` | Imports the chat history that the agents keep for themselves |
+| `acc sessions backfill-files` | Fills **Files touched** of old sessions from recorded events and from git |
+
+Flags of `acc sessions backfill-files`:
+
+| Flag | Meaning |
+| --- | --- |
+| `--session <id>` | Only one session |
+| `--since <date\|30d>` | Only sessions that started at or after this point |
+| `--dry-run` | Only counts, writes nothing |
+
+The command only adds or refreshes rows and never deletes. A row that already has edits (`edits` > 0) is left alone, so a second run changes nothing and no path is duplicated. Sources: the session's recorded `file.edit` events, then git (commits and uncommitted changes inside the session's time window, in the repo and its worktrees), stored with `edits = 0` and shown as "from git". A session whose repo folder is gone skips the git step. The last line prints the sessions checked, the sessions changed, and the files from events and from git.
 
 Flags of `acc sessions import`:
 
@@ -398,7 +409,7 @@ Flags of `acc sessions import`:
 | `acc sessions import --extract --llm-cap kiro=10,cursor=5` | Caps the number of LLM calls per tool |
 
 - **Where to open:** [Sessions](/sessions)
-- **CLI / MCP:** `acc sessions`, `acc sessions show`, `acc sessions ingest`, `acc sessions prune`, `acc sessions import`
+- **CLI / MCP:** `acc sessions`, `acc sessions show`, `acc sessions ingest`, `acc sessions prune`, `acc sessions import`, `acc sessions backfill-files`
 - **Settings:** `acc content on|off` decides whether content is stored; see `acc content`
 - **Limits:** `acc sessions prune --all` requires `--yes`, otherwise it prints a warning and exits with code 1. `import` only reads the agents' data (SQLite files are copied first), a second import adds nothing, and imported sessions are marked `imported`. An unrecognized source reports an error with `IMPORT_USAGE` and exits with code 1. A malformed `--since` reports an error.
 

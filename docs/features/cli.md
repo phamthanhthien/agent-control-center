@@ -384,6 +384,17 @@ Mô tả: Xem, nhập và dọn session của agent. Xem [Session](./sessions.md
 | `acc sessions prune` | Dọn session cũ theo chính sách giữ dữ liệu |
 | `acc sessions prune --all --yes` | Xóa mọi session, sự kiện, lời gọi MCP và nội dung đã lưu |
 | `acc sessions import` | Nhập lịch sử chat mà các agent tự lưu |
+| `acc sessions backfill-files` | Điền lại **Files touched** của session cũ từ event đã ghi và từ git |
+
+Cờ của `acc sessions backfill-files`:
+
+| Cờ | Ý nghĩa |
+| --- | --- |
+| `--session <id>` | Chỉ một session |
+| `--since <date\|30d>` | Chỉ session bắt đầu từ mốc này |
+| `--dry-run` | Chỉ đếm, không ghi |
+
+Lệnh chỉ thêm hoặc làm mới dòng, không xoá. Dòng đã có số lần sửa (`edits` > 0) không bị đụng, nên chạy lại không đổi gì và không có đường dẫn nào bị lặp. Nguồn: event `file.edit` đã ghi của session, rồi git (commit và thay đổi chưa commit trong cửa sổ thời gian của session, ở repo và các worktree), lưu với `edits = 0` và hiện là "từ git". Session có thư mục repo đã mất thì bỏ qua bước git. Dòng cuối in số session đã xét, số đã đổi và số file từ event, từ git.
 
 Cờ của `acc sessions import`:
 
@@ -398,7 +409,7 @@ Cờ của `acc sessions import`:
 | `acc sessions import --extract --llm-cap kiro=10,cursor=5` | Giới hạn số lần gọi LLM mỗi công cụ |
 
 - **Mở ở đâu:** [Sessions](/sessions)
-- **CLI / MCP:** `acc sessions`, `acc sessions show`, `acc sessions ingest`, `acc sessions prune`, `acc sessions import`
+- **CLI / MCP:** `acc sessions`, `acc sessions show`, `acc sessions ingest`, `acc sessions prune`, `acc sessions import`, `acc sessions backfill-files`
 - **Cài đặt:** `acc content on|off` quyết định có lưu nội dung hay không; xem `acc content`
 - **Giới hạn:** `acc sessions prune --all` yêu cầu `--yes`, nếu không in cảnh báo và thoát mã 1. `import` chỉ đọc dữ liệu của agent (file SQLite được sao ra trước), nhập lần hai không thêm gì, session nhập có đánh dấu `imported`. Nguồn không nhận ra báo lỗi kèm `IMPORT_USAGE` và thoát mã 1. `--since` sai định dạng báo lỗi.
 
