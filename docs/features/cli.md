@@ -1,6 +1,6 @@
 ---
 title: Tham chiếu CLI
-order: 11
+order: 12
 icon: term
 summary: Mọi lệnh `acc`, lệnh con, cờ, biến môi trường và mã thoát của CLI.
 ---
@@ -401,7 +401,7 @@ Cờ của `acc sessions import`:
 
 | Cú pháp | Chức năng |
 | --- | --- |
-| `acc sessions import --from cursor\|cursor-cli\|kiro\|kiro-ide\|all` | Chọn nguồn |
+| `acc sessions import --from cursor\|cursor-cli\|kiro\|kiro-ide\|claude\|codex\|all` | Chọn nguồn |
 | `acc sessions import --since <date\|30d>` | Chỉ nhập từ mốc này |
 | `acc sessions import --dry-run` | Chỉ báo cáo, không ghi |
 | `acc sessions import --json` | Xuất JSON |

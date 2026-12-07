@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-order: 11
+order: 12
 icon: term
 summary: Every `acc` command, subcommand, flag, environment variable and exit code of the CLI.
 ---
@@ -401,7 +401,7 @@ Flags of `acc sessions import`:
 
 | Syntax | What it does |
 | --- | --- |
-| `acc sessions import --from cursor\|cursor-cli\|kiro\|kiro-ide\|all` | Chooses the source |
+| `acc sessions import --from cursor\|cursor-cli\|kiro\|kiro-ide\|claude\|codex\|all` | Chooses the source |
 | `acc sessions import --since <date\|30d>` | Imports only from this point on |
 | `acc sessions import --dry-run` | Only reports, writes nothing |
 | `acc sessions import --json` | Outputs JSON |

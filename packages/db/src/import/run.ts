@@ -11,6 +11,8 @@ import {
   type ReaderStats,
   type SourcePaths,
 } from './common.js';
+import { readClaudeCode } from './claudeCode.js';
+import { readCodex } from './codex.js';
 import { readCursorCli } from './cursorCli.js';
 import { readCursorIde } from './cursorIde.js';
 import { readKiroCli } from './kiroCli.js';
@@ -82,6 +84,8 @@ const READERS: Record<ImportSource, (context: ReaderContext) => Generator<Import
   'cursor-cli': readCursorCli,
   kiro: readKiroCli,
   'kiro-ide': readKiroIde,
+  claude: readClaudeCode,
+  codex: readCodex,
 };
 
 function emptySource(): SourceReport {

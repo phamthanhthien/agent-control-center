@@ -1,6 +1,6 @@
 ---
 title: Hooks and ingest
-order: 4
+order: 5
 icon: zap
 summary: How ACC installs hooks into each AI tool, receives events, loads them into the database and cleans up old data.
 ---
@@ -122,7 +122,7 @@ Description: `acc sessions prune` deletes sessions, events, files, MCP calls and
 Description: `acc sessions import` reads the chat history that agents keep for themselves and creates sessions marked `imported`, so older sessions (from before the hooks were installed) are also in ACC. It is read-only: SQLite files are copied first. A second run adds nothing. Sources: Cursor IDE, Cursor CLI, Kiro CLI, Kiro IDE.
 
 - **Where to open:** Imported sessions show the **Imported** label in [Sessions](/sessions).
-- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`.
+- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`.
 - **Settings:** `--since` accepts `30m`, `12h`, `7d`, `2w` or an ISO date.
 - **Limits:** There is no source for Claude Code and Codex. For imported sessions, the 180-day period counts from the time of import.
 

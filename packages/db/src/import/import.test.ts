@@ -41,6 +41,8 @@ function fixture(): Fixture {
     cursorChats: path.join(home, 'cursor-chats'),
     cursorGlobalDb: path.join(home, 'cursor-global', 'state.vscdb'),
     cursorWorkspaceStorage: path.join(home, 'cursor-ws'),
+    claudeProjects: path.join(home, 'claude-projects'),
+    codexSessions: path.join(home, 'codex-sessions'),
   };
   return { home, repo, db, paths };
 }

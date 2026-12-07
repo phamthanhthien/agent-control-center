@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
  * `write.ts` stores it.
  */
 
-export type ImportSource = 'cursor' | 'cursor-cli' | 'kiro' | 'kiro-ide';
-export const IMPORT_SOURCES: readonly ImportSource[] = ['cursor', 'cursor-cli', 'kiro', 'kiro-ide'];
+export type ImportSource = 'cursor' | 'cursor-cli' | 'kiro' | 'kiro-ide' | 'claude' | 'codex';
+export const IMPORT_SOURCES: readonly ImportSource[] = ['cursor', 'cursor-cli', 'kiro', 'kiro-ide', 'claude', 'codex'];
 
 /** One thing that happened in a conversation, in order. `ts` is filled for every step before the session is written. */
 export type Step =
@@ -21,7 +21,8 @@ export type Step =
 
 export interface ImportedSession {
   source: ImportSource;
-  target: 'kiro' | 'cursor';
+  /** The target id the hooks use for the same tool, so a conversation both captured is found by its native id. */
+  target: 'kiro' | 'cursor' | 'claude-code' | 'codex';
   surface: 'ide' | 'cli';
   /** The conversation id the tool itself uses. Stable across runs, so a second import finds the first. */
   nativeId: string;
@@ -48,9 +49,20 @@ export interface SourcePaths {
   cursorGlobalDb: string;
   /** Cursor's `workspaceStorage`: which folder each composer belongs to. */
   cursorWorkspaceStorage: string;
+  /** `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`): one `<encoded cwd>/<session id>.jsonl` per Claude Code session. */
+  claudeProjects: string;
+  /** `~/.codex/sessions` (or `$CODEX_HOME/sessions`): `YYYY/MM/DD/rollout-<time>-<id>.jsonl` per Codex session. */
+  codexSessions: string;
 }
 
-export function defaultSourcePaths(home: string = homedir()): SourcePaths {
+/**
+ * Where each agent keeps its history. `home` is injectable for tests; when it is given, CLAUDE_CONFIG_DIR and CODEX_HOME
+ * are not read, so a test never sees the real machine.
+ */
+export function defaultSourcePaths(homeArg?: string): SourcePaths {
+  const home = homeArg ?? homedir();
+  const claudeDir = homeArg === undefined && process.env.CLAUDE_CONFIG_DIR ? process.env.CLAUDE_CONFIG_DIR : path.join(home, '.claude');
+  const codexDir = homeArg === undefined && process.env.CODEX_HOME ? process.env.CODEX_HOME : path.join(home, '.codex');
   const support =
     process.platform === 'darwin'
       ? path.join(home, 'Library', 'Application Support')
@@ -64,6 +76,8 @@ export function defaultSourcePaths(home: string = homedir()): SourcePaths {
     cursorChats: path.join(home, '.cursor', 'chats'),
     cursorGlobalDb: path.join(support, 'Cursor', 'User', 'globalStorage', 'state.vscdb'),
     cursorWorkspaceStorage: path.join(support, 'Cursor', 'User', 'workspaceStorage'),
+    claudeProjects: path.join(claudeDir, 'projects'),
+    codexSessions: path.join(codexDir, 'sessions'),
   };
 }
 
