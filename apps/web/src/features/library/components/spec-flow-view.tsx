@@ -41,8 +41,8 @@ function StatusChip({ row }: { row: Row }) {
 
 const STATE_LABEL: Record<StepperState, string> = { done: 'done', running: 'running', next: 'next', off: 'off', todo: 'to do' };
 const STATE_STYLE: Record<StepperState, string> = {
-  done: 'border-synced bg-synced text-white',
-  running: 'border-running bg-running text-white',
+  done: 'border-synced bg-synced text-background',
+  running: 'border-running bg-running text-background',
   next: 'border-primary bg-background text-primary ring-2 ring-primary/30',
   off: 'border-dashed bg-muted text-muted-foreground',
   todo: 'bg-background text-muted-foreground',
@@ -280,7 +280,7 @@ function Stepper({ groups, nextRequired, done, onPick }: { groups: StepGroup[]; 
                 ) : state === 'off' ? (
                   '–'
                 ) : state === 'running' ? (
-                  <span className="size-1.5 rounded-full bg-white" />
+                  <span className="size-1.5 rounded-full bg-background" />
                 ) : (
                   ''
                 )}
