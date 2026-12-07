@@ -2,11 +2,17 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { sameLinkTarget } from '@acc/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadTools, type ToolDef } from '@acc/core';
 import { closeDatabase, openDatabase, readWorkspaceTools } from '@acc/db';
 import { accHome, initAcc, syncRepo } from './engine.js';
 import { doctorToolLines, installTool, type Runner } from './tools.js';
+
+/** Windows reports backslashes and absolute junction targets, so a link is compared by where it points. */
+function linkPointsTo(file: string, target: string): boolean {
+  return sameLinkTarget(file, readlinkSync(file), target);
+}
 
 const cwd = process.cwd();
 const previous = process.env.ACC_HOME;
@@ -92,13 +98,13 @@ describe('tools in sync', () => {
     expect(entry?.env).toEqual({ CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1' });
     expect(mcp('.kiro/settings/mcp.json').codegraph?.env).toEqual({ CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1' });
     // Data and index: .codegraph -> .acc/codegraph, indexed through the link.
-    expect(readlinkSync(path.join(repo, '.codegraph'))).toBe('.acc/codegraph');
+    expect(linkPointsTo(path.join(repo, '.codegraph'), '.acc/codegraph')).toBe(true);
     expect(readFileSync(path.join(repo, '.acc/codegraph/codegraph.db'), 'utf8')).toBe('index');
     expect(calls.find((call) => call.args[0] === 'init')?.env).toMatchObject({ CODEGRAPH_TELEMETRY: '0' });
     // Archify: a skill folder linked from .acc/skills, which every tool folder points at.
-    expect(readlinkSync(path.join(repo, '.acc/skills/archify'))).toBe(path.join(accHome(), 'tools/archify/skills/archify'));
+    expect(linkPointsTo(path.join(repo, '.acc/skills/archify'), path.join(accHome(), 'tools/archify/skills/archify'))).toBe(true);
     expect(existsSync(path.join(repo, '.kiro/skills/archify/SKILL.md'))).toBe(true);
-    expect(readlinkSync(path.join(repo, '.agents/skills'))).toBe('../.acc/skills');
+    expect(linkPointsTo(path.join(repo, '.agents/skills'), '../.acc/skills')).toBe(true);
     // The choice is stored; a second sync installs nothing and changes nothing.
     const db = openDatabase(path.join(accHome(), 'acc.db'));
     const stored = readWorkspaceTools(db, path.basename(repo));
@@ -132,7 +138,7 @@ describe('tools in sync', () => {
     expect(mcp('.cursor/mcp.json').codegraph).toBeDefined();
     expect(mcp('.cursor/mcp.json')['agent-control-center']).toBeDefined();
     // The pointers of the tool layer that Cursor still needs stay, and a second sync is quiet.
-    expect(readlinkSync(path.join(repo, '.agents/skills'))).toBe('../.acc/skills');
+    expect(linkPointsTo(path.join(repo, '.agents/skills'), '../.acc/skills')).toBe(true);
     const again = await syncRepo(repo, { accRoot: root, skipTools: false, run: fakeRunner([]) });
     expect(again.files.filter((file) => file.status === 'remove' || file.status === 'clean')).toEqual([]);
   });
@@ -164,7 +170,7 @@ describe('tools in sync', () => {
     mkdirSync(path.join(repo, '.codegraph'));
     writeFileSync(path.join(repo, '.codegraph/old.db'), 'old index');
     await syncRepo(repo, { accRoot: cwd, skipTools: false, run: fakeRunner([]) });
-    expect(readlinkSync(path.join(repo, '.codegraph'))).toBe('.acc/codegraph');
+    expect(linkPointsTo(path.join(repo, '.codegraph'), '.acc/codegraph')).toBe(true);
     expect(readFileSync(path.join(repo, '.acc/codegraph/old.db'), 'utf8')).toBe('old index');
     await syncRepo(repo, { accRoot: cwd, skipTools: false, tools: [], run: fakeRunner([]) });
     // ACC's write replaced the owner's key on the way in (merge), so after off it is gone only if it was ACC's entry.

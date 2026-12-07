@@ -57,6 +57,7 @@ export {
   unionRuleContent,
 } from './config/links.js';
 export { contentHash, normalizeNewlines } from './config/hash.js';
+export { sameLinkTarget, toPosix } from './config/paths.js';
 export { splitFrontmatter } from './config/frontmatter.js';
 export {
   accConfigSchema,
