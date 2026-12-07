@@ -29,6 +29,7 @@
     "@acc/adapters-agents-md": "workspace:*",
     "@acc/adapters-claude-code": "workspace:*",
     "@acc/adapters-codex": "workspace:*",
+    "@acc/adapters-hermes": "workspace:*",
     "@acc/adapters-cursor": "workspace:*",
     "@acc/adapters-kiro": "workspace:*",
     "@acc/core": "workspace:*",

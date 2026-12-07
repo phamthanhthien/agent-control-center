@@ -10,7 +10,7 @@ export interface OutputFile {
   scope: 'workspace' | 'user';
   content: string;
   targetId: string;
-  format?: 'text' | 'json-merge' | 'toml-region' | 'hooks-merge';
+  format?: 'text' | 'json-merge' | 'toml-region' | 'yaml-region' | 'hooks-merge';
   mergeKey?: string;
   /** For `hooks-merge`: how to append ACC hook entries without touching the user's. */
   hooksFormat?: HooksFormat;
@@ -65,6 +65,66 @@ export function mergeMarkedRegion(existing: string, begin: string, end: string, 
   return `${base}${base ? '\n\n' : ''}${block}`;
 }
 
+/** Thrown by `mergeYamlRegion` when the YAML file is shaped in a way ACC will not edit. The file is left alone. */
+export class YamlRegionConflict extends Error {}
+
+const YAML_BEGIN = '# >>> agent-control-center';
+const YAML_END = '# <<< agent-control-center';
+
+/**
+ * Put `inner` (YAML lines of the entries, written as if `key:` were at the top) in a marked region under the top-level
+ * mapping `key:` of a YAML file, without parsing or rewriting the rest, so comments and the user's own entries stay as they
+ * are. An existing region is replaced in place; a missing `key:` is appended; `key: {}` / `null` / `~` with no entries is
+ * filled. Anything else (an inline mapping with entries, a flow sequence, an entry with the same name written by hand, an
+ * unclosed region) throws `YamlRegionConflict`: ACC does not guess.
+ */
+export function mergeYamlRegion(existing: string, key: string, inner: string, entryName = 'agent-control-center'): string {
+  const eol = existing.includes('\r\n') ? '\r\n' : '\n';
+  const lines = existing === '' ? [] : existing.replace(/\r?\n$/, '').split(/\r?\n/);
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const header = new RegExp(`^${escaped}:[ \\t]*(?:#.*)?$`);
+  const empty = new RegExp(`^${escaped}:[ \\t]*(?:\\{\\}|null|~)[ \\t]*(?:#.*)?$`);
+  const anyKey = new RegExp(`^${escaped}:`);
+  const body = inner.trim().split('\n');
+  const render = (indent: string): string[] => [`${indent}${YAML_BEGIN}`, ...body.map((line) => (line ? `${indent}${line}` : line)), `${indent}${YAML_END}`];
+
+  const begin = lines.findIndex((line) => line.trim() === YAML_BEGIN);
+  if (begin >= 0) {
+    const end = lines.findIndex((line, index) => index > begin && line.trim() === YAML_END);
+    if (end < 0) throw new YamlRegionConflict(`The ACC region in the YAML file is not closed (${YAML_END} is missing)`);
+    const indent = /^[ ]*/.exec(lines[begin]!)![0];
+    lines.splice(begin, end - begin + 1, ...render(indent));
+    return `${lines.join(eol)}${eol}`;
+  }
+
+  const top = lines.findIndex((line) => anyKey.test(line));
+  if (top < 0) {
+    const base = lines.length > 0 ? [...lines, ''] : [];
+    return `${[...base, `${key}:`, ...render('  ')].join(eol)}${eol}`;
+  }
+  const end = (() => {
+    let last = top;
+    for (let index = top + 1; index < lines.length; index += 1) {
+      const line = lines[index]!;
+      if (line.trim() === '' || /^\s*#/.test(line)) continue;
+      if (/^\s/.test(line)) last = index;
+      else break;
+    }
+    return last;
+  })();
+  const entries = lines.slice(top + 1, end + 1).filter((line) => line.trim() !== '' && !/^\s*#/.test(line));
+  if (empty.test(lines[top]!) && entries.length === 0) {
+    lines.splice(top, 1, `${key}:`, ...render('  '));
+    return `${lines.join(eol)}${eol}`;
+  }
+  if (!header.test(lines[top]!)) throw new YamlRegionConflict(`\`${key}:\` in the YAML file is not a block mapping`);
+  const own = new RegExp(`^\\s+${entryName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`);
+  if (entries.some((line) => own.test(line))) throw new YamlRegionConflict(`\`${key}:\` already has an \`${entryName}\` entry that ACC did not write`);
+  const indent = /^[ ]+/.exec(entries[0] ?? '')?.[0] ?? '  ';
+  lines.splice(top + 1, 0, ...render(indent));
+  return `${lines.join(eol)}${eol}`;
+}
+
 export function materialize(existing: string, file: OutputFile): string {
   if (file.format === 'hooks-merge' && file.hooksFormat) {
     return mergeHooksFile(existing, file.hooksFormat, JSON.parse(file.content) as Record<string, unknown>);
@@ -72,6 +132,7 @@ export function materialize(existing: string, file: OutputFile): string {
   if (file.format === 'json-merge' && file.mergeKey) {
     return mergeJsonRecords(existing, file.mergeKey, JSON.parse(file.content) as Record<string, unknown>);
   }
+  if (file.format === 'yaml-region' && file.mergeKey) return mergeYamlRegion(existing, file.mergeKey, file.content);
   if (file.format === 'toml-region') {
     return mergeMarkedRegion(existing, '# >>> agent-control-center', '# <<< agent-control-center', file.content);
   }

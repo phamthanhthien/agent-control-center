@@ -2,6 +2,7 @@ import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } f
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hermesHome as hermesHomeOf } from '@acc/core';
 
 /*
  * Reading the chat history that agents keep for themselves (spec: acc sessions import). Everything here is read-only:
@@ -68,13 +69,7 @@ export function defaultSourcePaths(homeArg?: string): SourcePaths {
   const home = homeArg ?? homedir();
   const claudeDir = homeArg === undefined && process.env.CLAUDE_CONFIG_DIR ? process.env.CLAUDE_CONFIG_DIR : path.join(home, '.claude');
   const codexDir = homeArg === undefined && process.env.CODEX_HOME ? process.env.CODEX_HOME : path.join(home, '.codex');
-  // Hermes: `%LOCALAPPDATA%\hermes` on Windows, `~/.hermes` elsewhere (docs: developer-guide/session-storage).
-  const hermesHome =
-    homeArg === undefined && process.env.HERMES_HOME
-      ? process.env.HERMES_HOME
-      : homeArg === undefined && process.platform === 'win32'
-        ? path.join(process.env.LOCALAPPDATA ?? path.join(home, 'AppData', 'Local'), 'hermes')
-        : path.join(home, '.hermes');
+  const hermesHome = homeArg === undefined ? hermesHomeOf() : hermesHomeOf({ home: homeArg });
   const support =
     process.platform === 'darwin'
       ? path.join(home, 'Library', 'Application Support')

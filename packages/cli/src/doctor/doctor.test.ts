@@ -9,6 +9,7 @@ import { renderClaudeHooks } from '@acc/adapters-claude-code';
 import { renderCursorHooks } from '@acc/adapters-cursor';
 import { materialize } from '@acc/core';
 import { doctor, initAcc } from '../commands/engine.js';
+import { doctorChecks } from './doctorChecks.js';
 
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME, user: process.env.USERPROFILE };
 const telemetry = { node: 'node', shim: '/x/.acc/bin/acc-hook.mjs' };
@@ -111,5 +112,28 @@ describe('acc doctor hook checks', () => {
   it('every line starts with ok, warn or fail', () => {
     setup();
     for (const line of doctor(process.cwd())) expect(line).toMatch(/^(ok|warn|fail) /);
+  });
+});
+
+describe('acc doctor Hermes MCP check', () => {
+  const options = (home: string) => ({ workspaces: [], home, pathEnv: '', kiroVersion: null, accBin: '/x/bin/acc.js' });
+
+  it('says nothing about Hermes when its config.yaml has no ACC region, and checks the command when it has one', async () => {
+    const env = setup();
+    put(env.home, '.hermes/config.yaml', 'model: x\nmcp_servers:\n  other:\n    command: /nonexistent/other\n');
+    expect((await doctorChecks(options(env.home))).some((line) => line.includes('hermes config.yaml'))).toBe(false);
+    const region = [
+      'mcp_servers:',
+      '  # >>> agent-control-center',
+      '  agent-control-center:',
+      '    command: "/nonexistent/node"',
+      '    args: ["/nonexistent/acc.js", "mcp", "serve"]',
+      '  # <<< agent-control-center',
+      '',
+    ].join('\n');
+    put(env.home, '.hermes/config.yaml', region);
+    expect(await doctorChecks(options(env.home))).toContain(
+      'warn mcp hermes config.yaml command /nonexistent/node is not executable (node moved or removed?): acc init rewrites it'
+    );
   });
 });

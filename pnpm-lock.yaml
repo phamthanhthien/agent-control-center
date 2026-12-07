@@ -349,6 +349,28 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
+  packages/adapters/hermes:
+    dependencies:
+      '@acc/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@acc/config':
+        specifier: workspace:*
+        version: link:../../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.21
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      yaml:
+        specifier: ^2.8.2
+        version: 2.9.1
+
   packages/adapters/kiro:
     dependencies:
       '@acc/core':
@@ -388,6 +410,9 @@ importers:
       '@acc/adapters-cursor':
         specifier: workspace:*
         version: link:../adapters/cursor
+      '@acc/adapters-hermes':
+        specifier: workspace:*
+        version: link:../adapters/hermes
       '@acc/adapters-kiro':
         specifier: workspace:*
         version: link:../adapters/kiro
