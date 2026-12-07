@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -79,6 +80,63 @@ describe('backfillSessionFiles', () => {
     expect(files('new')).toEqual([{ path: 'n.ts', edits: 1, added: null, removed: null }]);
     db.$sqlite.exec("UPDATE workspaces SET path = '/nonexistent/acc-backfill'");
     expect(backfillSessionFiles(db, { gitFiles: () => [{ path: 'z', added: 1, removed: 1, at: 0 }] })).toMatchObject({ noRepo: 2, fromGit: 0 });
+    closeDatabase(db);
+  });
+});
+
+describe('backfillSessionFiles while the database is busy', () => {
+  it('finishes when another process holds the write lock for about a second', async () => {
+    const { home, repo, db, session, files } = setup();
+    session('s1', '2026-01-01T10:00:00.000Z');
+    session('s2', '2026-01-02T10:00:00.000Z');
+    const file = path.join(home, 'acc.db');
+    const holder = spawn(
+      process.execPath,
+      [
+        '-e',
+        `const { DatabaseSync } = require('node:sqlite');
+         const db = new DatabaseSync(process.argv[1]);
+         db.exec('BEGIN IMMEDIATE');
+         process.stdout.write('locked\\n');
+         setTimeout(() => { db.exec('COMMIT'); db.close(); }, 1000);`,
+        file,
+      ],
+      { stdio: ['ignore', 'pipe', 'inherit'] }
+    );
+    await new Promise<void>((resolve) => holder.stdout.once('data', () => resolve()));
+    const done: Array<[number, number]> = [];
+    const gitFiles = () => [{ path: 'sh.txt', added: 1, removed: 0, at: Date.parse('2026-01-01T10:00:03.000Z') }];
+    const started = Date.now();
+    const result = backfillSessionFiles(db, { gitFiles, busyTimeoutMs: 5000, onProgress: (n, t) => done.push([n, t]) });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(500);
+    expect(result).toMatchObject({ sessions: 2, changedSessions: 2, fromGit: 2 });
+    expect(files('s1')).toHaveLength(1);
+    expect(files('s2')).toHaveLength(1);
+    expect(repo).toBeTruthy();
+    await new Promise((resolve) => holder.once('exit', resolve));
+    closeDatabase(db);
+  });
+
+  it('retries a locked session write and then throws the real error', () => {
+    const { db, session } = setup();
+    session('s1', '2026-01-01T10:00:00.000Z');
+    const waits: number[] = [];
+    const gitFiles = () => [{ path: 'a.txt', added: 1, removed: 0, at: Date.parse('2026-01-01T10:00:03.000Z') }];
+    const other = openDatabase(db.$sqlite.location()!);
+    other.$sqlite.exec('BEGIN IMMEDIATE');
+    expect(() => backfillSessionFiles(db, { gitFiles, busyTimeoutMs: 0, sleep: (ms) => waits.push(ms) })).toThrow(/locked/);
+    expect(waits).toEqual([250, 500, 1000]);
+    other.$sqlite.exec('ROLLBACK');
+    closeDatabase(other);
+    closeDatabase(db);
+  });
+
+  it('reports progress every 50 sessions', () => {
+    const { db, session } = setup();
+    for (let i = 0; i < 120; i += 1) session(`s${i}`, `2026-01-01T10:${String(i % 60).padStart(2, '0')}:00.000Z`);
+    const seen: number[] = [];
+    backfillSessionFiles(db, { gitFiles: () => [], onProgress: (n) => seen.push(n) });
+    expect(seen).toEqual([50, 100]);
     closeDatabase(db);
   });
 });

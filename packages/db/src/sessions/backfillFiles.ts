@@ -20,6 +20,22 @@ export interface FilesBackfillOptions {
   dryRun?: boolean;
   /** Tests inject a fake; defaults to the real git reader. */
   gitFiles?: GitFilesProbe;
+  /** Wait for a locked database this long (ms) before a write fails. Default 15000. */
+  busyTimeoutMs?: number;
+  /** Extra attempts for a session write that hits a lock. Default 3. */
+  retries?: number;
+  /** Called every 50 sessions with (done, total). */
+  onProgress?: (done: number, total: number) => void;
+  /** Tests inject a no-wait sleep. */
+  sleep?: (ms: number) => void;
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function isLocked(error: unknown): boolean {
+  return /database is locked|SQLITE_BUSY|database table is locked/i.test(error instanceof Error ? error.message : String(error));
 }
 
 export interface FilesBackfillResult {
@@ -95,47 +111,75 @@ export function backfillSessionFiles(db: AccDatabase, options: FilesBackfillOpti
 
   const result: FilesBackfillResult = { sessions: sessions.length, changedSessions: 0, fromEvents: 0, fromGit: 0, noRepo: 0, dryRun: options.dryRun === true };
   const write = !result.dryRun;
-  const run = (): void => {
-    for (const session of sessions) {
-      let changed = false;
-      for (const file of eventFiles.all(session.id) as unknown as EventFile[]) {
-        const prev = existing.get(session.id, file.path) as { edits: number } | undefined;
-        if (prev && prev.edits > 0) continue;
-        if (write) upsertEvents.run(session.id, file.path, file.edits, file.added, file.removed, file.firstAt, file.lastAt);
-        result.fromEvents += 1;
-        changed = true;
+  if (write) sqlite.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.floor(options.busyTimeoutMs ?? 15000))};`);
+  const sleep = options.sleep ?? sleepSync;
+  const maxRetries = options.retries ?? 3;
+
+  // One short write transaction per session, retried when another connection holds the lock.
+  const writeSession = (ops: Array<() => void>): void => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        sqlite.exec('BEGIN IMMEDIATE');
+      } catch (error) {
+        if (attempt < maxRetries && isLocked(error)) {
+          sleep(250 * 2 ** attempt);
+          continue;
+        }
+        throw error;
       }
-      if (session.path && existsSync(session.path)) {
-        const startMs = Date.parse(session.startedAt);
-        const endMs = Date.parse(session.endedAt ?? session.lastEventAt);
-        let list: ReturnType<GitFilesProbe> = [];
+      try {
+        for (const op of ops) op();
+        sqlite.exec('COMMIT');
+        return;
+      } catch (error) {
         try {
-          list = probe({ repo: session.path, startMs, endMs: Math.max(endMs, startMs), committed: Boolean(ranGit.get(session.id)) });
+          sqlite.exec('ROLLBACK');
         } catch {
-          list = [];
+          // The transaction is already gone.
         }
-        for (const file of list) {
-          const prev = existing.get(session.id, file.path) as { edits: number; added: number | null; removed: number | null } | undefined;
-          if (prev && (prev.edits > 0 || (prev.added === file.added && prev.removed === file.removed))) continue;
-          const at = new Date(Math.min(Math.max(file.at, startMs), Math.max(endMs, startMs))).toISOString();
-          if (write) upsertGit.run(session.id, file.path, file.added, file.removed, at, at);
-          result.fromGit += 1;
-          changed = true;
+        if (attempt < maxRetries && isLocked(error)) {
+          sleep(250 * 2 ** attempt);
+          continue;
         }
-      } else result.noRepo += 1;
-      if (changed) result.changedSessions += 1;
+        throw error;
+      }
     }
   };
-  if (write) {
-    sqlite.exec('BEGIN');
-    try {
-      run();
-      sqlite.exec('COMMIT');
-    } catch (error) {
-      sqlite.exec('ROLLBACK');
-      throw error;
+
+  sessions.forEach((session, index) => {
+    // Slow work first (reads and git), outside any write transaction.
+    const ops: Array<() => void> = [];
+    let fromEvents = 0;
+    let fromGit = 0;
+    for (const file of eventFiles.all(session.id) as unknown as EventFile[]) {
+      const prev = existing.get(session.id, file.path) as { edits: number } | undefined;
+      if (prev && prev.edits > 0) continue;
+      ops.push(() => upsertEvents.run(session.id, file.path, file.edits, file.added, file.removed, file.firstAt, file.lastAt));
+      fromEvents += 1;
     }
-  } else run();
+    if (session.path && existsSync(session.path)) {
+      const startMs = Date.parse(session.startedAt);
+      const endMs = Date.parse(session.endedAt ?? session.lastEventAt);
+      let list: ReturnType<GitFilesProbe> = [];
+      try {
+        list = probe({ repo: session.path, startMs, endMs: Math.max(endMs, startMs), committed: Boolean(ranGit.get(session.id)) });
+      } catch {
+        list = [];
+      }
+      for (const file of list) {
+        const prev = existing.get(session.id, file.path) as { edits: number; added: number | null; removed: number | null } | undefined;
+        if (prev && (prev.edits > 0 || (prev.added === file.added && prev.removed === file.removed))) continue;
+        const at = new Date(Math.min(Math.max(file.at, startMs), Math.max(endMs, startMs))).toISOString();
+        ops.push(() => upsertGit.run(session.id, file.path, file.added, file.removed, at, at));
+        fromGit += 1;
+      }
+    } else result.noRepo += 1;
+    if (write && ops.length) writeSession(ops);
+    result.fromEvents += fromEvents;
+    result.fromGit += fromGit;
+    if (fromEvents + fromGit > 0) result.changedSessions += 1;
+    if ((index + 1) % 50 === 0) options.onProgress?.(index + 1, sessions.length);
+  });
   return result;
 }
 
