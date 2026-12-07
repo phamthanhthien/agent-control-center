@@ -23,7 +23,7 @@ Mô tả: Trang đầu của dashboard. Có mục **Needs you** (file bị sửa
 Mô tả: Bảng các phiên, mỗi dòng có công cụ AI, repo, thời điểm bắt đầu, thời lượng, chế độ và model, số lượt, số tool call, số file sửa, nguồn rule (`MCP`, `In repo`, `None`), số file bị khoá và trạng thái (`Running`, `Idle`, `Ended`, `Error`). Phiên suy ra (`Inferred`) và phiên nhập từ lịch sử (`Imported`) có nhãn riêng. Phía trên có bốn thẻ số của hôm nay (số phiên, tỉ lệ phiên lấy rule, phiên sửa file khoá, tool call lỗi) và bảng **Hook health** có thể thu gọn. Khi chưa cài hook hoặc chưa có event, trang hiện hướng dẫn thay cho bảng.
 
 - **Mở ở đâu:** [Sessions](/sessions), menu **Sessions**.
-- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]`.
+- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--subagents] [--limit n] [--json]`.
 - **Cài đặt:** Bộ lọc nằm trong query string và áp dụng cho toàn bộ danh sách trong database.
 - **Giới hạn:** 50 phiên mỗi trang. Phiên đang chạy (`Running`, `Idle`) luôn nằm đầu và có trong mọi khoảng thời gian.
 
@@ -118,7 +118,7 @@ Mô tả: Trang Sessions và chi tiết phiên tự cập nhật, có nhãn **Li
 Mô tả: Các lệnh CLI để xem, nhập, nạp và dọn phiên. `acc sessions` liệt kê, `acc sessions show <id>` in một phiên. `acc sessions ingest` nạp ngay các event còn trong spool. `acc sessions import` đọc lịch sử chat mà agent tự giữ (chỉ đọc, file SQLite được copy trước) và tạo phiên đánh dấu `imported`; chạy lần hai không thêm gì. `acc sessions prune` xoá dữ liệu cũ. Nguồn nhập gồm Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code và Codex. Thứ tự setup lần đầu: [Lần đầu setup](./first-setup.md).
 
 - **Mở ở đâu:** Không có.
-- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]`, `acc sessions show <id> [--json]`, `acc sessions ingest`, `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`, `acc sessions prune [--all --yes]`, `acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]`.
+- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]`, `acc sessions show <id> [--json]`, `acc sessions ingest`, `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`, `acc sessions prune [--all --yes]`, `acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]`.
 - **Cài đặt:** `--since` nhận `30m`, `12h`, `7d`, `2w` hoặc ngày ISO.
 - **Giới hạn:** `acc sessions prune` xoá phiên, event, file, lệnh MCP và drift của agent cũ hơn 180 ngày, cùng nội dung quá hạn. `--all` xoá toàn bộ và bắt buộc `--yes`. Với phiên nhập, hạn 180 ngày tính từ lúc nhập.
 

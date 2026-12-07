@@ -53,7 +53,7 @@ pnpm check:cycles
 
 The publishable CLI is `packages/acc` (`@phamthanhthien/acc`): `pnpm build`, then `pnpm --filter @phamthanhthien/acc pack`. `--registry <dir>`, `ACC_REGISTRY` and `ACC_ROOT` point any command at another registry folder. `acc dashboard [--port 3456]` serves the dashboard from the packaged copy on `127.0.0.1`; in a clone use `pnpm --filter @acc/web dev`.
 
-More commands: `acc db path|migrate|backup|reset`, `acc rule new`, `acc skill new`, `acc agent new`, `acc target list|enable|disable`, `acc speckit status|install`, and `acc release patch|minor|major`. `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since 30d] [--dry-run] [--extract]` reads the chat history the agents keep for themselves (read-only, SQLite files are copied first) into ACC sessions marked `imported`, and a second run adds nothing. `acc db reset` asks for confirmation (`--yes` skips the prompt). Drift detection and restore are stored in `drift_events` and shown on Activity and the repo page.
+More commands: `acc db path|migrate|backup|reset`, `acc rule new`, `acc skill new`, `acc agent new`, `acc target list|enable|disable`, `acc speckit status|install`, and `acc release patch|minor|major`. `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since 30d] [--dry-run] [--with-thinking] [--extract]` reads the chat history the agents keep for themselves (read-only, SQLite files are copied first) into ACC sessions marked `imported`, and a second run adds nothing. `acc db reset` asks for confirmation (`--yes` skips the prompt). Drift detection and restore are stored in `drift_events` and shown on Activity and the repo page.
 
 ## Install from GitHub Packages
 

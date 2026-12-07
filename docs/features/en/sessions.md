@@ -23,7 +23,7 @@ Description: The first page of the dashboard. It has a **Needs you** section (ha
 Description: A table of sessions. Each row has the AI tool, repo, start time, duration, mode and model, number of turns, number of tool calls, number of edited files, rule source (`MCP`, `In repo`, `None`), number of locked files and status (`Running`, `Idle`, `Ended`, `Error`). Inferred sessions (`Inferred`) and sessions imported from history (`Imported`) have their own labels. Above the table are four number cards for today (number of sessions, share of sessions that got rules, sessions that edited locked files, failed tool calls) and a collapsible **Hook health** table. When no hook is installed or no event has arrived, the page shows instructions instead of the table.
 
 - **Where to open:** [Sessions](/sessions), the **Sessions** menu item.
-- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]`.
+- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--subagents] [--limit n] [--json]`.
 - **Settings:** Filters live in the query string and apply to the whole list in the database.
 - **Limits:** 50 sessions per page. Running sessions (`Running`, `Idle`) always come first and appear in every time range.
 
@@ -118,7 +118,7 @@ Description: The Sessions page and the session details update themselves and sho
 Description: The CLI commands to view, import, ingest and clean up sessions. `acc sessions` lists, `acc sessions show <id>` prints one session. `acc sessions ingest` ingests the events still in the spool right away. `acc sessions import` reads the chat history that agents keep themselves (read-only, SQLite files are copied first) and creates sessions marked `imported`. A second run adds nothing. `acc sessions prune` deletes old data. The sources are Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code and Codex. For the order to run them on a new machine, see [First-time setup](./first-setup.md).
 
 - **Where to open:** None.
-- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]`, `acc sessions show <id> [--json]`, `acc sessions ingest`, `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`, `acc sessions prune [--all --yes]`, `acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]`.
+- **CLI / MCP:** `acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--limit n] [--json]`, `acc sessions show <id> [--json]`, `acc sessions ingest`, `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`, `acc sessions prune [--all --yes]`, `acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]`.
 - **Settings:** `--since` accepts `30m`, `12h`, `7d`, `2w` or an ISO date.
 - **Limits:** `acc sessions prune` deletes agent sessions, events, files, MCP calls and drift older than 180 days, plus expired content. `--all` deletes everything and requires `--yes`. For imported sessions, the 180 days are counted from the time of import.
 

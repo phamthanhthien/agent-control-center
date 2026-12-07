@@ -378,9 +378,10 @@ Description: Views, imports and cleans up agent sessions. See [Sessions](./sessi
 | `acc sessions --status <s>` | Filters by status |
 | `acc sessions --no-rules` | Only sessions that never called ACC rules |
 | `acc sessions --locked` | Only sessions with locked files |
+| `acc sessions --subagents` | Also list imported sub-agent runs (hidden by default). The TOKENS column is input, output and cache tokens; `-` when the source holds none |
 | `acc sessions --limit <n>` | Limits the number of rows |
 | `acc sessions --json` | Outputs JSON |
-| `acc sessions show <id> [--json]` | Details of one session, including MCP calls |
+| `acc sessions show <id> [--json]` | Details of one session, including MCP calls, tokens and its sub-agent runs (or its parent when it is one) |
 | `acc sessions ingest` | Loads the spooled hook data into the DB, prints the result |
 | `acc sessions prune` | Cleans up old sessions according to the retention policy |
 | `acc sessions prune --all --yes` | Deletes every session, event, MCP call and stored content |
@@ -403,6 +404,7 @@ Flags of `acc sessions import`:
 | --- | --- |
 | `acc sessions import --from cursor\|cursor-cli\|kiro\|kiro-ide\|claude\|codex\|all` | Chooses the source |
 | `acc sessions import --since <date\|30d>` | Imports only from this point on |
+| `acc sessions import --with-thinking` | Also imports thinking (Claude `thinking`, Codex reasoning summaries) as collapsed `thought` content. Off by default; grows the data; never used for memory extraction |
 | `acc sessions import --dry-run` | Only reports, writes nothing |
 | `acc sessions import --json` | Outputs JSON |
 | `acc sessions import --extract` | After importing, extracts memory from the sessions |

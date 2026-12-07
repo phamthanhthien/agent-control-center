@@ -378,9 +378,10 @@ Mô tả: Xem, nhập và dọn session của agent. Xem [Session](./sessions.md
 | `acc sessions --status <s>` | Lọc theo trạng thái |
 | `acc sessions --no-rules` | Chỉ session chưa gọi rule của ACC |
 | `acc sessions --locked` | Chỉ session có file khóa |
+| `acc sessions --subagents` | Liệt kê cả các lượt chạy sub-agent đã nhập (mặc định ẩn). Có cột TOKENS: tổng vào, ra, cache; `-` khi nguồn không ghi |
 | `acc sessions --limit <n>` | Giới hạn số dòng |
 | `acc sessions --json` | Xuất JSON |
-| `acc sessions show <id> [--json]` | Chi tiết một session, kể cả lời gọi MCP |
+| `acc sessions show <id> [--json]` | Chi tiết một session, kể cả lời gọi MCP, token và các lượt sub-agent (hoặc phiên cha nếu là sub-agent) |
 | `acc sessions ingest` | Đưa dữ liệu hook đã spool vào DB, in kết quả |
 | `acc sessions prune` | Dọn session cũ theo chính sách giữ dữ liệu |
 | `acc sessions prune --all --yes` | Xóa mọi session, sự kiện, lời gọi MCP và nội dung đã lưu |
@@ -404,6 +405,7 @@ Cờ của `acc sessions import`:
 | `acc sessions import --from cursor\|cursor-cli\|kiro\|kiro-ide\|claude\|codex\|all` | Chọn nguồn |
 | `acc sessions import --since <date\|30d>` | Chỉ nhập từ mốc này |
 | `acc sessions import --dry-run` | Chỉ báo cáo, không ghi |
+| `acc sessions import --with-thinking` | Nhập cả suy nghĩ (Claude `thinking`, tóm tắt reasoning của Codex) thành nội dung `thought` thu gọn. Mặc định tắt; tăng dung lượng; không dùng để rút memory |
 | `acc sessions import --json` | Xuất JSON |
 | `acc sessions import --extract` | Sau khi nhập, rút memory từ session |
 | `acc sessions import --extract --no-llm` | Rút memory không dùng LLM |
