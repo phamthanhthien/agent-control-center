@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -73,12 +73,11 @@ describe('acc handoff write --summarize', () => {
     expect(skipped).toContain('kept the automatic summary');
     expect(await handoffCommand(['write', '--summarize', '--tool', 'bogus'], env.repo)).toContain('unknown --tool bogus');
 
-    const fake = path.join(env.home, 'fake-kiro.sh');
+    const fake = path.join(env.home, 'fake-kiro.js');
     writeFileSync(
       fake,
-      '#!/bin/sh\nif [ "$1" = "whoami" ]; then echo "Logged in"; exit 0; fi\necho \'{"goal":"Ship the export button","done":"Button added","decisions":"","next":"Write tests"}\'\n'
+      "const a = process.argv.slice(2);\nif (a[0] === 'whoami') { console.log('Logged in'); process.exit(0); }\nconsole.log(JSON.stringify({ goal: 'Ship the export button', done: 'Button added', decisions: '', next: 'Write tests' }));\n"
     );
-    chmodSync(fake, 0o755);
     process.env.ACC_KIRO_CLI = fake;
     expect(await handoffCommand(['write', '--summarize'], env.repo)).toContain('narrative written by kiro');
     expect(await handoffCommand(['show'], env.repo)).toContain('Ship the export button');

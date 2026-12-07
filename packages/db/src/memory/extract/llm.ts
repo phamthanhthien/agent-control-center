@@ -232,8 +232,17 @@ export interface RunnerResult {
 
 export type Runner = (command: string, args: string[], options: { cwd: string; timeoutMs: number }) => RunnerResult;
 
+/**
+ * A `.js`, `.mjs` or `.cjs` file named by `ACC_KIRO_CLI` or `ACC_CURSOR_AGENT` runs under this Node binary. Windows cannot
+ * start a script by its shebang (EFTYPE), and a `.cmd` shim would need a shell, which cannot carry a multi-line prompt safely.
+ */
+function launcher(command: string, args: string[]): [string, string[]] {
+  return /\.[cm]?js$/i.test(command) ? [process.execPath, [command, ...args]] : [command, args];
+}
+
 export const defaultRunner: Runner = (command, args, options) => {
-  const result = spawnSync(command, args, {
+  const [file, fileArgs] = launcher(command, args);
+  const result = spawnSync(file, fileArgs, {
     cwd: options.cwd,
     encoding: 'utf8',
     timeout: options.timeoutMs,
