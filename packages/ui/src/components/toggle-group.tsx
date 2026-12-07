@@ -7,6 +7,7 @@ import { type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 
 import { toggleVariants } from '@acc/ui/components/toggle';
+import { useThemeEpoch } from '@acc/ui/lib/theme-epoch';
 
 const ToggleGroupContext = React.createContext<
   VariantProps<typeof toggleVariants> & {
@@ -33,8 +34,12 @@ function ToggleGroup({
     spacing?: number;
     orientation?: 'horizontal' | 'vertical';
   }) {
+  // The selection pill is a layer that copies the selected item's computed colours once. Remount on a theme change
+  // so it copies them again instead of keeping the old theme's colour under the new theme's label.
+  const epoch = useThemeEpoch();
   return (
     <ToggleGroupPrimitive
+      key={epoch}
       data-slot="toggle-group"
       data-variant={variant}
       data-size={size}
