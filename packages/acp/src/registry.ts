@@ -79,26 +79,41 @@ export function agentForTarget(target: string): string | undefined {
   return Object.values(AGENTS).find((spec) => spec.target === target)?.id;
 }
 
-function onPath(command: string, env: NodeJS.ProcessEnv): string | null {
-  if (command.includes('/') || command.includes('\\')) {
-    try {
-      accessSync(command, constants.X_OK);
-      return command;
-    } catch {
-      return null;
-    }
+export interface PlatformOptions {
+  /** Defaults to `process.platform`. Tests pass `win32` to cover the Windows lookup on any machine. */
+  platform?: NodeJS.Platform;
+  /** Whether a path can be run. Defaults to a real `X_OK` check; tests inject a fake file system. */
+  canRun?: (file: string) => boolean;
+}
+
+/**
+ * True for a command Windows cannot start without a shell: `npm` resolves to `npm.cmd`, and Node refuses to spawn a
+ * `.cmd` or `.bat` file directly (EINVAL since 22.12). The host starts those with `shell: true`.
+ */
+export function needsShell(command: string, platform: NodeJS.Platform = process.platform): boolean {
+  return platform === 'win32' && /\.(cmd|bat)$/i.test(command);
+}
+
+function canRunFile(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return true;
+  } catch {
+    return false;
   }
-  const exts = process.platform === 'win32' ? (env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';') : [''];
-  for (const dir of (env.PATH ?? '').split(path.delimiter)) {
+}
+
+function onPath(command: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, canRun: (file: string) => boolean): string | null {
+  const pathImpl = platform === 'win32' ? path.win32 : path.posix;
+  if (command.includes('/') || command.includes('\\')) {
+    return canRun(command) ? command : null;
+  }
+  const exts = platform === 'win32' ? (env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';') : [''];
+  for (const dir of (env.PATH ?? env.Path ?? '').split(pathImpl.delimiter)) {
     if (!dir) continue;
     for (const ext of exts) {
-      const full = path.join(dir, command + ext);
-      try {
-        accessSync(full, constants.X_OK);
-        return full;
-      } catch {
-        // Not here: try the next folder.
-      }
+      const full = pathImpl.join(dir, command + ext);
+      if (canRun(full)) return full;
     }
   }
   return null;
@@ -111,7 +126,8 @@ export interface ResolvedAgent {
 }
 
 /** The command line to start an agent, or an error that names what was tried. */
-export function resolveAgent(id: string, env: NodeJS.ProcessEnv = process.env): ResolvedAgent {
+export function resolveAgent(id: string, env: NodeJS.ProcessEnv = process.env, options: PlatformOptions = {}): ResolvedAgent {
+  const platform = options.platform ?? process.platform;
   const spec = AGENTS[id];
   if (!spec) throw new Error(`Unknown agent "${id}". Known agents: ${AGENT_IDS.join(', ')}`);
   const override = env[`ACC_ACP_${id.toUpperCase()}`]?.trim();
@@ -120,7 +136,7 @@ export function resolveAgent(id: string, env: NodeJS.ProcessEnv = process.env): 
     return { spec, command: command!, args };
   }
   for (const candidate of spec.commands) {
-    const found = onPath(candidate.command, env);
+    const found = onPath(candidate.command, env, platform, options.canRun ?? canRunFile);
     if (found) return { spec, command: found, args: candidate.args };
   }
   if (spec.npmPackage) throw new Error(`${spec.label} needs npm on the PATH: it starts ${spec.npmPackage} through \`npm exec\``);

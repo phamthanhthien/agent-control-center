@@ -17,7 +17,7 @@ import {
 import { UpdateMapper, type UpdateLike } from './mapper.js';
 import { PathOutsideError, resolveInside } from './pathGuard.js';
 import { SessionPolicy, pickOption, type Decision, type PermissionOption, type ToolInfo } from './policy.js';
-import { resolveAgent } from './registry.js';
+import { needsShell, resolveAgent } from './registry.js';
 
 /** `starting` until the agent answered `session/new`; `running` while a prompt is in flight; `waiting_permission` while a card is open. */
 export type HostState = 'starting' | 'running' | 'waiting_permission' | 'idle' | 'stopped' | 'error';
@@ -156,7 +156,7 @@ export class AcpHost {
   private async open(): Promise<void> {
     const env = { ...process.env, ...this.options.env };
     const resolved = resolveAgent(this.options.agent, env);
-    const child = spawn(resolved.command, resolved.args, { cwd: this.options.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(resolved.command, resolved.args, { cwd: this.options.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], shell: needsShell(resolved.command) });
     this.child = child;
     child.stderr?.on('data', (chunk: Buffer) => {
       this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-2000);

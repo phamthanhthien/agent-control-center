@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENTS, CLAUDE_ACP, CODEX_ACP, agentForTarget, resolveAgent } from './registry.js';
+import { AGENTS, CLAUDE_ACP, CODEX_ACP, agentForTarget, needsShell, resolveAgent } from './registry.js';
 
 describe('agent registry', () => {
   it('lists Kiro, Cursor, Claude Code and Codex', () => {
@@ -14,10 +14,19 @@ describe('agent registry', () => {
     ] as const) {
       const resolved = resolveAgent(id, { PATH: process.env.PATH });
       expect(pin.version).toMatch(/^\d+\.\d+\.\d+$/);
-      expect(resolved.command).toMatch(/npm$/);
+      expect(resolved.command).toMatch(/npm(\.cmd)?$/i);
       expect(resolved.args).toEqual(['exec', '--yes', '--loglevel=error', `--package=${pin.name}@${pin.version}`, '--', pin.bin]);
       expect(resolved.args.join(' ')).not.toMatch(/latest|@\^|@~/);
     }
+  });
+
+  it('finds npm.cmd through PATHEXT on Windows and starts it through a shell', () => {
+    const npm = 'C:\\node\\npm.CMD';
+    const resolved = resolveAgent('claude', { Path: 'C:\\other;C:\\node', PATHEXT: '.EXE;.CMD' }, { platform: 'win32', canRun: (f) => f === npm });
+    expect(resolved.command).toBe(npm);
+    expect(needsShell(resolved.command, 'win32')).toBe(true);
+    expect(needsShell(resolved.command, 'darwin')).toBe(false);
+    expect(needsShell('C:\\node\\node.exe', 'win32')).toBe(false);
   });
 
   it('says what is missing when npm is not on the PATH', () => {
