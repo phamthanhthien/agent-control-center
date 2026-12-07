@@ -1,6 +1,6 @@
 ---
 title: Long-term memory
-order: 7
+order: 8
 icon: db
 summary: ACC long-term memory: extraction from sessions, review, search, injection into new sessions, the graph, project profiles and every `acc memory` command.
 ---
@@ -133,7 +133,7 @@ Description: a `convention`, `decision` or `lesson` entry that appears in at lea
 
 ## Import and export
 
-Description: import entries from a file or from a repo's rules, and export everything to JSON or Markdown. Import always previews and writes nothing until you confirm; duplicate entries are merged, not added twice.
+Description: import entries from a file or from a repo's rules, and export everything to JSON or Markdown. Import always previews and writes nothing until you confirm; duplicate entries are merged, not added twice. For the order to run imports on a new machine, see [First-time setup](./first-setup.md).
 
 - **Where to open:** [Memory](/memory), the **Import and export** button: the **Import** panel (pick a file or paste text, **Preview**, then **Import**) and the **Export** panel.
 - **CLI / MCP:** `acc memory import <file> [--format markdown|acc-json|agentmemory] [--scope s] [--type t] [--repo <id>] [--yes]`, `acc memory import --from-repo [<id>] [--yes]` (reads the repo's `AGENTS.md`, rules and steering), `acc memory export [--repo <id>] [--format json|md] [--all] [--output <file>]`.

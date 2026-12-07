@@ -1,6 +1,6 @@
 ---
 title: Spec Kit
-order: 9
+order: 10
 icon: layers
 summary: Cài và theo dõi Spec Kit trong từng repo, xem flow của một spec với công tắc từng bước, gán agent và chat ngay tại spec.
 ---

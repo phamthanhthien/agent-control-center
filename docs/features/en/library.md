@@ -1,6 +1,6 @@
 ---
 title: Library
-order: 8
+order: 9
 icon: book
 summary: What ACC hands out to every agent (rules, skills, prompts, agents, tools, MCP, hooks), the on/off switches, architecture diagrams and the version of the rule set.
 ---

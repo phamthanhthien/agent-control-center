@@ -1,6 +1,6 @@
 ---
 title: Spec Kit
-order: 9
+order: 10
 icon: layers
 summary: Install and track Spec Kit in each repo, view the flow of a spec with a switch for each step, assign agents and chat right on the spec.
 ---

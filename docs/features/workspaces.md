@@ -1,6 +1,6 @@
 ---
 title: Workspace và mục lục repo
-order: 2
+order: 3
 icon: folder
 summary: Đăng ký repo, xem trạng thái sync và drift, đặt rule, skill, công cụ riêng cho từng repo, tắt hoặc xoá repo.
 ---

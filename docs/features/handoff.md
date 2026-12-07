@@ -1,6 +1,6 @@
 ---
 title: Bàn giao phiên
-order: 6
+order: 7
 icon: history
 summary: ACC giữ một bản tóm tắt ngắn cho từng repo và nhánh để phiên mới, ở tài khoản hay công cụ khác, làm tiếp được việc đang dở.
 ---

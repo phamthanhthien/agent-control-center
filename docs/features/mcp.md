@@ -1,6 +1,6 @@
 ---
 title: MCP
-order: 12
+order: 13
 icon: plug
 summary: Tham chiếu máy chủ MCP của ACC (acc mcp serve): từng tool, resource, prompt, gateway, cách chọn repo, nhật ký mcp_calls và cách ghi entry cho từng agent.
 ---

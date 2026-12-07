@@ -1,6 +1,6 @@
 ---
 title: Cài đặt
-order: 10
+order: 11
 icon: settings
 summary: Mọi trang trong Settings của dashboard: Health, AI tools, Machines, Onboarding, Display, Privacy, Memory, Spec Kit flow, Paths & database và About.
 ---

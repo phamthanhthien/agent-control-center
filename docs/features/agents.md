@@ -1,6 +1,6 @@
 ---
 title: Agent và chat ACP
-order: 5
+order: 6
 icon: bot
 summary: Chạy Kiro, Cursor, Claude Code hoặc Codex từ dashboard hoặc `acc run` qua Agent Client Protocol, xem từng bước và duyệt hành động rủi ro.
 ---

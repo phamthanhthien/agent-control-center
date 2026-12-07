@@ -7,7 +7,7 @@ summary: Cài ACC, chạy acc init và acc sync, chọn cách giao file (local h
 
 # Cài đặt và thiết lập
 
-ACC là CLI, MCP server và dashboard chạy trên máy của bạn. Trang này đi từ yêu cầu phần mềm đến lần sync đầu tiên và việc mở dashboard.
+ACC là CLI, MCP server và dashboard chạy trên máy của bạn. Trang này đi từ yêu cầu phần mềm đến lần sync đầu tiên và việc mở dashboard. Máy đã có lịch sử chat của agent thì làm tiếp theo [Lần đầu setup](./first-setup.md): đăng ký repo, nhập phiên cũ, nhập memory và cài hook.
 
 ## Yêu cầu phần mềm
 Cần Node.js 22.16 trở lên và pnpm 10 (khi chạy từ clone). `node:sqlite` có từ 22.13, nhưng chỉ bản 22.16 trở lên mới có FTS5 mà chỉ mục memory cần. `bin/acc.js` kiểm tra Node trước khi nạp bundle và in hướng dẫn nâng cấp nếu quá cũ.

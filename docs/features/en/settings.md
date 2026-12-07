@@ -1,6 +1,6 @@
 ---
 title: Settings
-order: 10
+order: 11
 icon: settings
 summary: Every page under Settings in the dashboard: Health, AI tools, Machines, Onboarding, Display, Privacy, Memory, Spec Kit flow, Paths & database and About.
 ---

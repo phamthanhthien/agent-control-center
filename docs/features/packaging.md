@@ -1,6 +1,6 @@
 ---
 title: Đóng gói và cài trên máy khác
-order: 13
+order: 14
 icon: tag
 summary: Gói @phamthanhthien/acc trên GitHub Packages, cách cài, nâng cấp, phát hành và các kiểm tra trước khi publish.
 ---

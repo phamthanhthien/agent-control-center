@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-order: 15
+order: 16
 icon: wrench
 summary: Read the acc doctor output, handle drift, stale MCP commands, hooks that do not run and common errors.
 ---

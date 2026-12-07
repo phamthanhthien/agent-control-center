@@ -1,6 +1,6 @@
 ---
 title: Trí nhớ dài hạn
-order: 7
+order: 8
 icon: db
 summary: Trí nhớ dài hạn của ACC: rút trích từ phiên, duyệt, tìm kiếm, nạp vào phiên mới, đồ thị, hồ sơ project và mọi lệnh `acc memory`.
 ---
@@ -133,7 +133,7 @@ Mô tả: mục `convention`, `decision` hoặc `lesson` xuất hiện ở ít n
 
 ## Nhập và xuất
 
-Mô tả: nhập mục từ file hoặc từ rule của repo, xuất toàn bộ ra JSON hoặc Markdown. Nhập luôn xem trước và không ghi gì cho đến khi bạn xác nhận; mục trùng được gộp, không thêm hai lần.
+Mô tả: nhập mục từ file hoặc từ rule của repo, xuất toàn bộ ra JSON hoặc Markdown. Nhập luôn xem trước và không ghi gì cho đến khi bạn xác nhận; mục trùng được gộp, không thêm hai lần. Thứ tự nhập khi setup lần đầu: [Lần đầu setup](./first-setup.md).
 
 - **Mở ở đâu:** [Memory](/memory), nút **Import and export**: panel **Import** (chọn file hoặc dán văn bản, **Preview**, rồi **Import**) và panel **Export**.
 - **CLI / MCP:** `acc memory import <file> [--format markdown|acc-json|agentmemory] [--scope s] [--type t] [--repo <id>] [--yes]`, `acc memory import --from-repo [<id>] [--yes]` (đọc `AGENTS.md`, rule và steering của repo), `acc memory export [--repo <id>] [--format json|md] [--all] [--output <file>]`.

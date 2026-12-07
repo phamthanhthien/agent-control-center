@@ -7,7 +7,7 @@ summary: Install ACC, run acc init and acc sync, choose how files are delivered 
 
 # Install and setup
 
-ACC is a CLI, an MCP server and a dashboard that run on your machine. This page goes from software requirements to the first sync and opening the dashboard.
+ACC is a CLI, an MCP server and a dashboard that run on your machine. This page goes from software requirements to the first sync and opening the dashboard. If the machine already has agent chat history, continue with [First-time setup](./first-setup.md): register repos, import old sessions, import memories and install hooks.
 
 ## Software requirements
 You need Node.js 22.16 or newer and pnpm 10 (when running from a clone). `node:sqlite` exists from 22.13, but only 22.16 and newer have the FTS5 that the memory index needs. `bin/acc.js` checks Node before loading the bundle and prints upgrade instructions if it is too old.

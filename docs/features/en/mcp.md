@@ -1,6 +1,6 @@
 ---
 title: MCP
-order: 12
+order: 13
 icon: plug
 summary: Reference for the ACC MCP server (acc mcp serve): each tool, resource, prompt, the gateway, how a repo is chosen, the mcp_calls log and how the entry is written for each agent.
 ---

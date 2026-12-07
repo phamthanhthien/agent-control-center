@@ -16,6 +16,7 @@ Các file nằm trong `docs/features/` của repo. Trang này (`/docs`) đọc c
 | Trang | Nội dung |
 | --- | --- |
 | [Cài đặt và thiết lập](./install.md) | Yêu cầu, `acc init`, `acc sync`, cài ở mức người dùng, thư mục `.acc/`, mở dashboard |
+| [Lần đầu setup](./first-setup.md) | Thứ tự setup trên máy đã có lịch sử chat: đăng ký repo, nhập phiên cũ, nhập memory, cài hook |
 | [Workspace và mục lục repo](./workspaces.md) | Đăng ký repo, các tab của trang repo, drift, tắt hoặc xoá workspace |
 | [Phiên làm việc](./sessions.md) | Overview, danh sách phiên, timeline, mạch việc, tìm kiếm, bảng lệnh |
 | [Hook và ingest](./hooks.md) | Hook của từng công cụ AI (Cursor, Kiro, Claude Code, Codex), nạp và dọn dữ liệu |

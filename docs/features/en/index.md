@@ -16,6 +16,7 @@ The files live in `docs/features/` of the repo. This page (`/docs`) reads those 
 | Page | Contents |
 | --- | --- |
 | [Install and setup](./install.md) | Requirements, `acc init`, `acc sync`, user-level install, the `.acc/` folder, opening the dashboard |
+| [First-time setup](./first-setup.md) | The setup order on a machine with chat history: register repos, import old sessions, import memories, install hooks |
 | [Workspaces and the repo index](./workspaces.md) | Registering repos, the tabs of the repo page, drift, disabling or deleting a workspace |
 | [Sessions](./sessions.md) | Overview, session list, timeline, threads, search, command palette |
 | [Hooks and ingest](./hooks.md) | Hooks for each AI tool (Cursor, Kiro, Claude Code, Codex), ingesting and pruning data |

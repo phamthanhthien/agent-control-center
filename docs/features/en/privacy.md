@@ -1,6 +1,6 @@
 ---
 title: Privacy and data on disk
-order: 14
+order: 15
 icon: shield
 summary: What ACC stores in ~/.acc, the content switch, masking of secrets and names, backups, the workspace trash and what leaves the machine.
 ---
