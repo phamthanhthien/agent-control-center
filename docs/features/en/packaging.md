@@ -1,6 +1,7 @@
 ---
 title: Packaging and installing on another machine
 order: 13
+icon: tag
 summary: The @phamthanhthien/acc package on GitHub Packages: how to install, upgrade, release and the checks before publishing.
 ---
 

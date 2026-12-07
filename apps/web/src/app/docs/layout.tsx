@@ -7,7 +7,7 @@ import { readDocPages } from '@/features/docs/server/docs';
 import { docsNav } from '@/features/docs/server/nav';
 import { readLocale } from '@/lib/server/locale';
 
-const CONTENT = 'min-w-0 flex-1 px-9 py-6';
+const CONTENT = 'min-w-0 flex-1 px-9 pt-6 pb-10';
 
 /** The sub-navigation in the language of the dashboard, which the server only knows from the request's cookie. */
 async function DocsSubnav({ children }: { children: React.ReactNode }) {

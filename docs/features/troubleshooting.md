@@ -1,6 +1,7 @@
 ---
 title: Khắc phục sự cố
 order: 15
+icon: wrench
 summary: Đọc kết quả acc doctor, xử lý drift, lệnh MCP cũ, hook không chạy và các lỗi thường gặp.
 ---
 

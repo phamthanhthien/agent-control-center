@@ -1,6 +1,7 @@
 ---
 title: Tổng quan tài liệu
 order: 0
+icon: home
 summary: Mục lục tài liệu tính năng của ACC và cách đọc.
 ---
 

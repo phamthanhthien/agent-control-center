@@ -1,6 +1,7 @@
 ---
 title: Session handoff
 order: 6
+icon: history
 summary: ACC keeps a short summary for each repo and branch so a new session, in another account or tool, can continue unfinished work.
 ---
 

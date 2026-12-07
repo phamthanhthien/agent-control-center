@@ -398,4 +398,23 @@ describe('a hook and ACP on the same native id', () => {
     expect(rows).toEqual([{ source: 'acp' }]);
     closeDatabase(db);
   });
+
+  it('shows a prompt once when kiro-cli also fires its userPromptSubmit hook for the same chat', async () => {
+    const { home, db, hook, send } = hookSetup();
+    const rec = start(db, home);
+    rec.prompt('check status', NOW + 1000);
+    rec.toolStart({ id: 't1', name: 'shell', kind: 'execute' }, NOW + 1500);
+    send(
+      [hook('turn.start', NOW + 1060), { ...hook('tool.call', NOW + 1600), tool: { name: 'shell', category: 'shell', ok: true } } as AgentEvent],
+      '20261201-kiro.ndjson'
+    );
+    rec.prompt('second', NOW + 5000);
+    const events = await listSessionEvents(db, rec.id);
+    expect(events.filter((e) => e.type === 'turn.start')).toHaveLength(2);
+    expect(events.filter((e) => e.type === 'tool.call')).toHaveLength(1);
+    const seqs = events.map((e) => e.seq);
+    expect(new Set(seqs).size).toBe(seqs.length);
+    expect((await getSession(db, rec.id))?.turns).toBe(2);
+    closeDatabase(db);
+  });
 });

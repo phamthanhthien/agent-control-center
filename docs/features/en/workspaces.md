@@ -1,6 +1,7 @@
 ---
 title: Workspaces and repo catalog
 order: 2
+icon: folder
 summary: Register repos, see sync and drift status, set per-repo rules, skills and tools, and disable or delete repos.
 ---
 

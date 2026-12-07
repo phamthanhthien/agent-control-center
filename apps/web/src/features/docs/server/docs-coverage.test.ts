@@ -1,3 +1,4 @@
+import { ICONS } from '@/components/common/icon-paths';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -171,7 +172,9 @@ describe.each(LANGS)('docs/features coverage ($name)', (lang) => {
     const problems: string[] = [];
     for (const file of docFiles(lang)) {
       const parsed = parseDoc(doc(lang, file));
-      const { title, order, summary } = parsed.meta;
+      const { title, order, summary, icon } = parsed.meta;
+      if (icon !== undefined && !(icon in ICONS)) problems.push(`${file}: icon "${icon}" is not a dashboard icon`);
+      if (lang !== vi && icon !== parseDoc(doc(vi, file)).meta.icon) problems.push(`${file}: icon differs from the Vietnamese file`);
       if (!title || order === undefined || Number.isNaN(order) || !summary) problems.push(`${file}: front matter needs title, order and summary`);
       if (order !== undefined) {
         if (orders.has(order)) problems.push(`${file}: order ${order} is used twice`);

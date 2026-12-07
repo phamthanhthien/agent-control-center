@@ -1,6 +1,7 @@
 ---
 title: Install and setup
 order: 1
+icon: download
 summary: Install ACC, run acc init and acc sync, choose how files are delivered (local or commit) and open the dashboard.
 ---
 
@@ -88,6 +89,14 @@ Agents run the MCP server with their own PATH, which often has no `acc`. So ACC 
 - **CLI / MCP:** `acc dashboard [--port 3456] [--no-open]`; from a clone use `pnpm --filter @acc/web dev`
 - **Settings:** `--port` takes an integer from 1 to 65535. The default is 3456, the same port as `next dev`
 - **Limits:** It does not change the port when the port is taken. The dashboard binds only `127.0.0.1`. It needs an install that has a `dashboard/` folder; in a clone the command prints instructions to run `pnpm --filter @acc/web dev` instead of opening the dashboard
+
+## Install the dashboard as an app
+The dashboard has a web app manifest, so the browser can install it as its own window without an address bar. There is no service worker: the app still needs the dashboard to be running.
+
+- **Where to open:** Chrome or Edge: the install button at the end of the address bar (or menu ⋮ > Cast, save and share > Install page as app). Safari: File > Add to Dock
+- **CLI / MCP:** None
+- **Settings:** None
+- **Limits:** The app is tied to the origin, including the port (for example `127.0.0.1:3456`). A different `--port` is a different app and has to be installed again
 
 ## Not yet available
 - `acc sync --adopt` to bring committed files under ACC management (spec-phase0). `acc sync` has no such flag; a committed file is always `tracked-skipped`.

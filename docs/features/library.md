@@ -1,6 +1,7 @@
 ---
 title: Thư viện
 order: 8
+icon: book
 summary: Nội dung ACC phát cho mọi agent (rule, skill, prompt, agent, công cụ, MCP, hook), công tắc bật tắt, sơ đồ kiến trúc và phiên bản của bộ rule.
 ---
 

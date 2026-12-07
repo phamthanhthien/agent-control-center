@@ -1,6 +1,7 @@
 ---
 title: Documentation overview
 order: 0
+icon: home
 summary: Index of the ACC feature documentation and how to read it.
 ---
 

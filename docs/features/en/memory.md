@@ -1,6 +1,7 @@
 ---
 title: Long-term memory
 order: 7
+icon: db
 summary: ACC long-term memory: extraction from sessions, review, search, injection into new sessions, the graph, project profiles and every `acc memory` command.
 ---
 

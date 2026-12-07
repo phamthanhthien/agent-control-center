@@ -95,7 +95,10 @@ export function Shell({
           <SidebarProvider defaultOpen={sidebarOpen} className="h-screen min-h-0 overflow-hidden">
             <AppSidebar driftCount={driftCount} acp={acp} />
             <SidebarInset className="h-screen min-w-0 flex-1 overflow-hidden">
-              <header id="top" className="flex h-13 shrink-0 items-center gap-3 border-b px-4">
+              <header
+                id="top"
+                className="flex h-[calc(3.25rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b px-4 pt-[env(safe-area-inset-top)]"
+              >
                 <SidebarTrigger data-nav-trigger="main" className="-ml-1 shrink-0" aria-label={t('side_toggle')} />
                 <Suspense fallback={<nav aria-label="Breadcrumb" className="min-w-0 shrink-0" />}>
                   <Crumbs />

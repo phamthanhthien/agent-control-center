@@ -1,6 +1,7 @@
 ---
 title: CLI reference
 order: 11
+icon: term
 summary: Every `acc` command, subcommand, flag, environment variable and exit code of the CLI.
 ---
 

@@ -1,6 +1,7 @@
 ---
 title: Cài đặt và thiết lập
 order: 1
+icon: download
 summary: Cài ACC, chạy acc init và acc sync, chọn cách giao file (local hoặc commit) và mở dashboard.
 ---
 
@@ -88,6 +89,14 @@ Agent chạy MCP server với PATH riêng, thường không có `acc`. Vì vậy
 - **CLI / MCP:** `acc dashboard [--port 3456] [--no-open]`; từ clone dùng `pnpm --filter @acc/web dev`
 - **Cài đặt:** `--port` nhận số nguyên từ 1 đến 65535. Mặc định 3456, cùng cổng với `next dev`
 - **Giới hạn:** Không tự đổi cổng khi cổng bị chiếm. Dashboard chỉ bind `127.0.0.1`. Cần bản cài có thư mục `dashboard/`; trong clone lệnh in hướng dẫn chạy `pnpm --filter @acc/web dev` thay vì mở dashboard
+
+## Cài dashboard như một ứng dụng
+Dashboard có web app manifest nên trình duyệt cho cài nó thành cửa sổ riêng, không có thanh địa chỉ. Không có service worker: ứng dụng vẫn cần dashboard đang chạy.
+
+- **Mở ở đâu:** Chrome hoặc Edge: nút cài đặt ở cuối thanh địa chỉ (hoặc menu ⋮ > Cast, save and share > Install page as app). Safari: File > Add to Dock
+- **CLI / MCP:** Không có
+- **Cài đặt:** Không có
+- **Giới hạn:** Ứng dụng gắn với origin gồm cả cổng (ví dụ `127.0.0.1:3456`). Đổi `--port` thì trình duyệt coi là ứng dụng khác và bạn phải cài lại
 
 ## Chưa có
 - `acc sync --adopt` để đưa file đã commit vào quản lý của ACC (spec-phase0). `acc sync` không có cờ này; file đã commit luôn là `tracked-skipped`.
