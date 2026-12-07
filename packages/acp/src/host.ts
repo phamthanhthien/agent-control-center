@@ -17,6 +17,7 @@ import {
 import { UpdateMapper, type UpdateLike } from './mapper.js';
 import { PathOutsideError, resolveInside } from './pathGuard.js';
 import { SessionPolicy, pickOption, type Decision, type PermissionOption, type ToolInfo } from './policy.js';
+import { checkAgent } from './check.js';
 import { needsShell, resolveAgent } from './registry.js';
 
 /** `starting` until the agent answered `session/new`; `running` while a prompt is in flight; `waiting_permission` while a card is open. */
@@ -158,6 +159,12 @@ export class AcpHost {
   private async open(): Promise<void> {
     const env = { ...process.env, ...this.options.env };
     const resolved = resolveAgent(this.options.agent, env);
+    // An agent with its own dependency check (`hermes acp --check`) is checked first, so a missing extra gives a clear message.
+    const check = await checkAgent(resolved, { env });
+    if (check && !check.ok) {
+      const hint = resolved.spec.setupHint ? `\n${resolved.spec.setupHint}` : '';
+      throw new Error(`${resolved.spec.label} is not ready: \`${[resolved.command, ...(resolved.check ?? [])].join(' ')}\` failed.\n${check.output}${hint}`);
+    }
     const child = spawn(resolved.command, resolved.args, { cwd: this.options.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], shell: needsShell(resolved.command) });
     this.child = child;
     child.stderr?.on('data', (chunk: Buffer) => {
@@ -195,14 +202,24 @@ export class AcpHost {
     const sessionRequest = { cwd: this.options.cwd, mcpServers: (this.options.mcpServers ?? []) as acp.McpServer[] };
     // A failed first call is retried once after signing in, for both `session/new` and `session/load`.
     const withLogin = async <T>(call: () => Promise<T>): Promise<T> => {
+      const hint = resolved.spec.setupHint ? ` ${resolved.spec.setupHint}` : '';
       try {
         return await call();
       } catch (error) {
         const method = init.authMethods?.[0];
-        if (!method) throw this.describe(error);
+        if (!method) throw this.describe(error, hint);
         this.log(`${resolved.spec.label}: signing in with ${method.name}`);
-        await connection.agent.request(acp.methods.agent.authenticate, { methodId: method.id });
-        return call();
+        try {
+          await connection.agent.request(acp.methods.agent.authenticate, { methodId: method.id });
+        } catch (authError) {
+          // A terminal sign-in (Hermes' `--setup`) is something the person runs, not a call ACC can make.
+          throw this.describe(authError, hint);
+        }
+        try {
+          return await call();
+        } catch (retryError) {
+          throw this.describe(retryError, hint);
+        }
       }
     };
     let created: { sessionId: string; modes?: acp.NewSessionResponse['modes']; models?: unknown };
@@ -282,7 +299,7 @@ export class AcpHost {
     this.log(`session ${this.recorder.id} ready in ${this.options.cwd}`);
   }
 
-  private describe(error: unknown): Error {
+  private describe(error: unknown, hint = ''): Error {
     const message =
       error instanceof Error
         ? error.message
@@ -290,7 +307,7 @@ export class AcpHost {
           ? String((error as { message: unknown }).message)
           : String(error);
     const tail = this.stderrTail.trim();
-    return new Error(tail && !message.includes(tail) ? `${message}\n${tail}` : message);
+    return new Error(`${tail && !message.includes(tail) ? `${message}\n${tail}` : message}${hint ? `\n${hint.trim()}` : ''}`);
   }
 
   /* ------------------------------------------------------------------------------------------- agent to client */

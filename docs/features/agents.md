@@ -32,7 +32,7 @@ Mô tả: Công tắc bật toàn bộ phần chạy agent: trang Agents, mục 
 Mô tả: Trong cột trái của trang Agents, **New session** cho chọn **Workspace**, **Agent** và **First prompt** (không bắt buộc, `⌘ Enter` để gửi). Bấm **Start session**: ACC mở agent trong thư mục workspace, nối MCP server `agent-control-center` của ACC vào phiên và chạy nền prompt đầu (nếu có). Agent không khởi động được (thiếu lệnh, thiếu npm) bị khoá trong ô chọn, kèm lý do. Agent chưa kiểm thử hiện nhãn `untested`.
 
 - **Mở ở đâu:** [Agents](/console) → **New session**.
-- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]`.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]`.
 - **Cài đặt:** Biến `ACC_ACP_<ID>` (ví dụ `ACC_ACP_KIRO`) thay lệnh khởi động agent bằng một dòng lệnh tách theo dấu cách.
 - **Giới hạn:** Prompt tối đa 20 000 ký tự. Workspace phải là repo đã đăng ký. Cột trái chỉ liệt kê 30 phiên ACP gần nhất.
 
@@ -78,7 +78,7 @@ Mô tả: Agent hỏi quyền trước khi làm việc rủi ro. ACC trả lời
 Mô tả: `acc run` chạy một prompt qua cùng engine với dashboard, trong tiến trình hiện tại. Thư mục là `--workspace <path>` hoặc thư mục hiện tại, phải nằm trong một git repo (chưa đăng ký thì ACC đăng ký). Lệnh in từng bước, câu trả lời của agent và đường dẫn tới phiên (`/console?session=<id>`). Kết thúc `end_turn` trả mã 0, trường hợp khác 1, thiếu tham số hoặc `experimental.acp` tắt trả 2. Khi có thẻ duyệt: ở terminal thì hỏi ngay; không có terminal mà dashboard đang chạy thì in link để duyệt trên web; không có cả hai thì từ chối.
 
 - **Mở ở đâu:** Không có (phiên hiện ở [Agents](/console) và [Sessions](/sessions)).
-- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]`.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]`.
 - **Cài đặt:** `ACC_WEB_URL` đổi địa chỉ dashboard dùng để phát hiện và tạo link (mặc định `http://127.0.0.1:3456`). `experimental.acp` phải bật.
 - **Giới hạn:** Một prompt mỗi lần chạy, rồi phiên dừng. Ctrl-C dừng phiên và thoát mã 130.
 
@@ -87,7 +87,7 @@ Mô tả: `acc run` chạy một prompt qua cùng engine với dashboard, trong 
 Mô tả: Bốn agent, mỗi agent chạy qua một lệnh ACP. Kiro: `kiro-cli-chat acp`, nếu không có thì `kiro-cli acp`. Cursor: `cursor-agent acp`. Claude Code và Codex chạy qua adapter npm ghim phiên bản (`@agentclientprotocol/claude-agent-acp@0.114.0`, `@agentclientprotocol/codex-acp@2.12.1`) bằng `npm exec`, nên cần `npm` trên PATH. Lệnh đầu tiên có trên PATH được dùng.
 
 - **Mở ở đâu:** Ô **Agent** của **New session** trong [Agents](/console).
-- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> ...`.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> ...`.
 - **Cài đặt:** `ACC_ACP_KIRO`, `ACC_ACP_CURSOR`, `ACC_ACP_CLAUDE`, `ACC_ACP_CODEX` thay lệnh mặc định.
 - **Giới hạn:** Claude Code và Codex có nhãn `untested`: ACC chưa chạy thử thật với chúng trên máy này, có thể không khởi động được hoặc cần đăng nhập. Adapter npm không nằm trong gói ACC vì kéo theo binary lớn: lần chạy đầu `npm exec` tải về.
 

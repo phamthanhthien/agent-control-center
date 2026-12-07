@@ -114,6 +114,23 @@ describe('permission options', () => {
     { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },
   ];
 
+  // acp_adapter/permissions.py: the session scope has no ACP kind, so Hermes sends it as `allow_always` with the id `allow_session`.
+  const hermes: PermissionOption[] = [
+    { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
+    { optionId: 'allow_session', name: 'Allow for session', kind: 'allow_always' },
+    { optionId: 'allow_always', name: 'Allow always', kind: 'allow_always' },
+    { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+    { optionId: 'deny_always', name: 'Deny always', kind: 'reject_always' },
+  ];
+
+  it('never answers a Hermes prompt with an option that persists beyond one call', () => {
+    expect(pickOption(hermes, 'allow_once')?.optionId).toBe('allow_once');
+    expect(pickOption(hermes, 'allow_session')?.optionId).toBe('allow_once');
+    expect(pickOption(hermes, 'reject')?.optionId).toBe('deny');
+    // A once-only prompt (a protected write, or a smart denial) has the same two options.
+    expect(pickOption([hermes[0]!, hermes[3]!], 'allow_session')?.optionId).toBe('allow_once');
+  });
+
   it('maps the three answers to the option ids each agent sent', () => {
     expect(pickOption(kiro, 'allow_once')?.optionId).toBe('allow_once');
     expect(pickOption(cursor, 'allow_once')?.optionId).toBe('allow-once');

@@ -64,10 +64,26 @@ function diffsOf(content: unknown): { path: string; oldText?: string | null; new
   return out;
 }
 
-/** The text of a tool's raw output. Kiro wraps it as `{items: [{Text}]}`, Cursor as `{exitCode, stdout, stderr}`. */
+/**
+ * The text of a tool's raw output. Kiro wraps it as `{items: [{Text}]}`, Cursor as `{exitCode, stdout, stderr}`, Hermes as a
+ * JSON string such as `{"output": "...", "exit_code": 0}`.
+ */
 export function outputText(raw: unknown): { text?: string; exitCode?: number } {
   if (raw === undefined || raw === null) return {};
-  if (typeof raw === 'string') return { text: raw };
+  if (typeof raw === 'string') {
+    if (raw.trimStart().startsWith('{')) {
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          const record = parsed as Record<string, unknown>;
+          if (typeof record.output === 'string' && ('exit_code' in record || 'exitCode' in record)) return outputText(record);
+        }
+      } catch {
+        // Not JSON: it is plain text.
+      }
+    }
+    return { text: raw };
+  }
   if (typeof raw !== 'object') return { text: String(raw) };
   const record = raw as Record<string, unknown>;
   if (Array.isArray(record.items)) {
@@ -79,7 +95,7 @@ export function outputText(raw: unknown): { text?: string; exitCode?: number } {
     return { text: parts.map(String).join('\n') };
   }
   const code = typeof record.exitCode === 'number' ? record.exitCode : typeof record.exit_code === 'number' ? record.exit_code : undefined;
-  const stdout = typeof record.stdout === 'string' ? record.stdout : undefined;
+  const stdout = typeof record.stdout === 'string' ? record.stdout : typeof record.output === 'string' ? record.output : undefined;
   const stderr = typeof record.stderr === 'string' ? record.stderr : undefined;
   if (code !== undefined || stdout !== undefined || stderr !== undefined) {
     const body = [stdout, stderr].filter((part) => part && part.length > 0).join('\n');

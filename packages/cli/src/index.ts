@@ -151,7 +151,7 @@ Usage:
   acc lint
   acc dashboard [--port 3456] [--no-open]
   acc mcp serve [--workspace <id>]
-  acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
+  acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
   acc experimental acp on|off|status
   acc mcp list
   acc db path|migrate|backup [--with-content]|reset [--yes]
@@ -559,7 +559,8 @@ export async function run(args: string[]): Promise<void> {
     // New installs are user-level: one MCP entry, hooks and the handoff rule in the home folder (opt out with --no-user).
     if (!rest.includes('--no-user')) {
       try {
-        for (const action of syncUser({ dryRun })) if (action.status !== 'unchanged') process.stdout.write(`${action.status} ${action.path}\n`);
+        for (const action of syncUser({ dryRun }))
+          if (action.status !== 'unchanged') process.stdout.write(`${action.status} ${action.path}${action.note ? ` (${action.note})` : ''}\n`);
       } catch (error) {
         process.stderr.write(`user install skipped: ${error instanceof Error ? error.message : String(error)}\n`);
       }
@@ -568,7 +569,9 @@ export async function run(args: string[]): Promise<void> {
   }
   if (command === 'sync' && rest.includes('--user')) {
     const actions = syncUser({ dryRun });
-    if (!quiet) for (const action of actions) process.stdout.write(`${dryRun ? 'dry-run ' : ''}${action.status} ${action.path}\n`);
+    if (!quiet)
+      for (const action of actions)
+        process.stdout.write(`${dryRun ? 'dry-run ' : ''}${action.status} ${action.path}${action.note ? ` (${action.note})` : ''}\n`);
     return;
   }
   if (command === 'workspace') {

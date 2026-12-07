@@ -32,7 +32,7 @@ Description: The switch that turns on everything that runs agents: the Agents pa
 Description: In the left column of the Agents page, **New session** lets you pick a **Workspace**, an **Agent** and a **First prompt** (optional, `⌘ Enter` to send). Click **Start session**: ACC opens the agent in the workspace folder, attaches ACC's `agent-control-center` MCP server to the session and runs the first prompt in the background (if any). An agent that cannot start (missing command, missing npm) is disabled in the picker, with the reason. An agent that has not been tested shows the label `untested`.
 
 - **Where to open:** [Agents](/console) → **New session**.
-- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]`.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]`.
 - **Settings:** The `ACC_ACP_<ID>` variable (for example `ACC_ACP_KIRO`) replaces the agent start command with a command line split on spaces.
 - **Limits:** A prompt is at most 20 000 characters. The workspace must be a registered repo. The left column lists only the 30 most recent ACP sessions.
 
@@ -78,7 +78,7 @@ Description: The agent asks for permission before it does anything risky. ACC an
 Description: `acc run` runs one prompt through the same engine as the dashboard, in the current process. The folder is `--workspace <path>` or the current folder, and must be inside a git repo (ACC registers it if it is not registered yet). The command prints each step, the agent's answer and the path to the session (`/console?session=<id>`). Finishing with `end_turn` exits with code 0, anything else 1, a missing argument or `experimental.acp` off exits with 2. When an approval card appears: in a terminal it asks right away. With no terminal but a running dashboard, it prints a link to approve on the web. With neither, it rejects.
 
 - **Where to open:** None (the session shows in [Agents](/console) and [Sessions](/sessions)).
-- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]`.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]`.
 - **Settings:** `ACC_WEB_URL` changes the dashboard address used for detection and for building links (default `http://127.0.0.1:3456`). `experimental.acp` must be on.
 - **Limits:** One prompt per run, then the session stops. Ctrl-C stops the session and exits with code 130.
 
@@ -87,7 +87,7 @@ Description: `acc run` runs one prompt through the same engine as the dashboard,
 Description: Four agents, each started through an ACP command. Kiro: `kiro-cli-chat acp`, or `kiro-cli acp` if that is missing. Cursor: `cursor-agent acp`. Claude Code and Codex run through npm adapters pinned to a version (`@agentclientprotocol/claude-agent-acp@0.114.0`, `@agentclientprotocol/codex-acp@2.12.1`) with `npm exec`, so they need `npm` on the PATH. The first command found on the PATH is used.
 
 - **Where to open:** The **Agent** field of **New session** in [Agents](/console).
-- **CLI / MCP:** `acc run <kiro|cursor|claude|codex> ...`.
+- **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> ...`.
 - **Settings:** `ACC_ACP_KIRO`, `ACC_ACP_CURSOR`, `ACC_ACP_CLAUDE`, `ACC_ACP_CODEX` replace the default command.
 - **Limits:** Claude Code and Codex carry the `untested` label: ACC has not run them for real on this machine, so they may fail to start or need a login. The npm adapters are not part of the ACC package because they pull in a large binary: the first run downloads them with `npm exec`.
 

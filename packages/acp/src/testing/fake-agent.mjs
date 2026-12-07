@@ -29,6 +29,7 @@ const app = acp
   }))
   .onRequest(acp.methods.agent.session.new, ({ params }) => {
     cwd = params.cwd;
+    if (process.env.FAKE_NO_NEW === '1') throw new acp.RequestError(-32000, 'No provider is configured');
     if (process.env.FAKE_MCP_DUMP) writeFileSync(process.env.FAKE_MCP_DUMP, JSON.stringify(params));
     return { sessionId: `fake-${randomUUID()}` };
   })

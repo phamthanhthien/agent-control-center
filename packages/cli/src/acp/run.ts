@@ -7,7 +7,7 @@ import { closeDatabase, ensureWorkspace, isGitRepo, openDatabase, repoRootOf, ty
 import { flagValues, parseArgs } from '../args.js';
 import { acpEnabled, accHome, detectMachine, mcpServersFor, readMachine, resolveAccRoot, resolveMcpServers, setAcpEnabled } from '../commands/engine.js';
 
-export const RUN_USAGE = 'Usage: acc run <kiro|cursor|claude|codex> "<prompt>" [--workspace <path>]\n       acc experimental acp on|off|status';
+export const RUN_USAGE = 'Usage: acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]\n       acc experimental acp on|off|status';
 export const OFF_MESSAGE = 'ACP sessions are off. Turn on experimental.acp in the dashboard (Settings > Display) or run: acc experimental acp on';
 
 /** Where the dashboard listens, for the "approve it here" line. `ACC_WEB_URL` overrides it. */

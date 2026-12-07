@@ -101,6 +101,6 @@ Masks the names and paths of workspaces, repos and machines in the UI. Use it be
 No ACC data is sent to an ACC server, because no such server exists. The dashboard listens only on `127.0.0.1`, and write actions reject requests to other hosts. Anything that uses the network is something you start yourself.
 
 - **Where to open:** [Privacy](/settings/privacy)
-- **CLI / MCP:** `acc memory review` runs through an agent CLI you already use; `acc run <kiro|cursor|claude|codex> "<prompt>"` runs an agent (needs `experimental.acp`); `acc tools install <id>` downloads a tool at its pinned version, with the tool's telemetry turned off
+- **CLI / MCP:** `acc memory review` runs through an agent CLI you already use; `acc run <kiro|cursor|claude|codex|hermes> "<prompt>"` runs an agent (needs `experimental.acp`); `acc tools install <id>` downloads a tool at its pinned version, with the tool's telemetry turned off
 - **Settings:** `acc experimental acp on|off|status`
 - **Limits:** The agents you use (Cursor, Kiro, Claude Code, Codex) send data on their own, under their own policies. ACC does not control that. The embedding model is downloaded to `~/.acc/models` the first time it is used
