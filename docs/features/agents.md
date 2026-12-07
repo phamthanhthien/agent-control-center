@@ -35,6 +35,25 @@ Mô tả: Trong cột trái của trang Agents, **New session** cho chọn **Wor
 - **Cài đặt:** Biến `ACC_ACP_<ID>` (ví dụ `ACC_ACP_KIRO`) thay lệnh khởi động agent bằng một dòng lệnh tách theo dấu cách.
 - **Giới hạn:** Prompt tối đa 20 000 ký tự. Workspace phải là repo đã đăng ký. Cột trái chỉ liệt kê 30 phiên ACP gần nhất.
 
+## Một worktree cho mỗi phiên
+
+Mô tả: Để nhiều phiên cùng chạy trên một repo mà không ghi đè lên nhau, **New session** có mục **Workspace** với hai lựa chọn. **Current checkout** là cách cũ: agent sửa thẳng thư mục repo. **New worktree** tạo một thư mục git riêng bằng `git worktree add -b <nhánh> <đường dẫn> <gốc>`; agent chạy với thư mục đó làm `cwd`, nên mọi thao tác ghi bị giới hạn trong worktree. Mặc định là **New worktree** khi dashboard này đang chạy một phiên khác trong cùng repo. Hai ô kèm theo: **Branch name** (điền sẵn `acc/<slug-của-prompt>-<4 ký tự>`) và **Base ref** (để trống là HEAD hiện tại). Worktree nằm ở `<repo>/.worktrees/acc-<mã ngắn>` và thư mục `.worktrees/` được thêm vào `.git/info/exclude`, không đụng `.gitignore`. ACC ghi `base_sha` (commit lúc bắt đầu) và nhánh vào phiên.
+
+Header của phiên có huy hiệu nhánh, trạng thái worktree (`Open`, `Kept`, `Merged`, `Discarded`) và đường dẫn kèm nút sao chép. Khi phiên đã kết thúc, menu **Worktree** có ba việc:
+
+- **Keep**: giữ nguyên thư mục và nhánh, chỉ ghi lại quyết định.
+- **Merge into base**: gộp nhánh vào nhánh gốc trong checkout chính (fast-forward nếu được, không thì tạo merge commit). Cần checkout chính đang ở nhánh gốc và sạch, và worktree không còn thay đổi chưa commit. Gặp xung đột thì dừng, huỷ merge để checkout như cũ và liệt kê các file xung đột; ACC không bao giờ tự giải quyết.
+- **Discard…**: hộp xác nhận. Nếu worktree còn thay đổi chưa commit, ACC từ chối trừ khi bạn tick **Discard uncommitted changes**. Nhánh được giữ trừ khi bạn tick thêm ô xoá nhánh.
+
+Nút **Worktrees** ở cột trái mở bảng dọn dẹp: các phiên còn worktree chưa gộp hay bỏ, kèm trạng thái sạch/bẩn và số commit trước/sau nhánh gốc. ACC không bao giờ tự xoá worktree hay nhánh.
+
+Tệp tuỳ chọn `.acc/worktree.json` của repo: `{ "copy": [".env.local"], "setup": "npm ci" }`. Các file trong `copy` được chép từ repo vào worktree sau khi tạo (đường dẫn ra ngoài repo bị bỏ qua), rồi `setup` chạy trong worktree trước khi agent khởi động. Kết quả hiện trong dòng thời gian của phiên như một lệnh shell tên `worktree setup`.
+
+- **Mở ở đâu:** [Agents](/console) → **New session** → **Workspace**. Menu **Worktree** ở header phiên đã kết thúc. Nút **Worktrees** ở cột trái.
+- **CLI / MCP:** Không có. `acc run` luôn chạy trong thư mục hiện tại.
+- **Cài đặt:** `.acc/worktree.json` trong repo (`copy`, `setup`). Cột `worktree_path`, `base_ref`, `base_sha`, `worktree_state` của `agent_sessions` lưu trạng thái.
+- **Giới hạn:** Repo phải là một repo git thật có ít nhất một commit. Không tự xoá worktree hay nhánh. Không push, không tạo PR, không cấp cổng mạng riêng cho từng worktree. Lệnh `setup` chạy bằng shell với quyền của bạn và chạy xong mới tới agent, nên đầu ra được ghi vào phiên sau khi phiên mở chứ không hiện từng dòng lúc chạy. Merge và Discard chỉ dùng được khi dashboard này không còn chạy phiên đó.
+
 ## Chat và điều khiển phiên
 
 Mô tả: Chọn một phiên ở cột trái để chat. Phần chính hiện dòng thời gian của phiên (cùng timeline của trang chi tiết phiên, cập nhật trực tiếp), các thẻ duyệt và ô nhắn tin. Nút **Cancel turn** huỷ lượt đang chạy, **Stop** dừng phiên. Phiên kết thúc vì dashboard dừng có nút **Resume**: ACC chạy lại agent và nạp lại cuộc trò chuyện, phiên cũ đi tiếp trên cùng dòng thời gian. Trạng thái: `Starting`, `Ready`, `Working`, `Waiting for approval`, `Ended`, `Error`.

@@ -35,6 +35,25 @@ Description: In the left column of the Agents page, **New session** lets you pic
 - **Settings:** The `ACC_ACP_<ID>` variable (for example `ACC_ACP_KIRO`) replaces the agent start command with a command line split on spaces.
 - **Limits:** A prompt is at most 20 000 characters. The workspace must be a registered repo. The left column lists only the 30 most recent ACP sessions.
 
+## One worktree per session
+
+Description: So several sessions can run on one repo without overwriting each other, **New session** has a **Workspace** choice. **Current checkout** is the old behaviour: the agent edits the repo folder itself. **New worktree** creates a separate git folder with `git worktree add -b <branch> <path> <base>`; the agent runs with that folder as `cwd`, so every write is confined to the worktree. The default is **New worktree** when this dashboard already runs another session in the same repo. Two fields come with it: **Branch name** (prefilled `acc/<slug-of-the-prompt>-<4 chars>`) and **Base ref** (empty means the current HEAD). The worktree lives in `<repo>/.worktrees/acc-<shortid>`, and `.worktrees/` is added to `.git/info/exclude`, never to `.gitignore`. ACC records `base_sha` (the commit at the start) and the branch on the session.
+
+The session header shows a branch badge, the worktree state (`Open`, `Kept`, `Merged`, `Discarded`) and the path with a copy button. Once the session has ended, the **Worktree** menu has three actions:
+
+- **Keep**: leave the folder and the branch as they are and record the decision.
+- **Merge into base**: merge the branch into the base branch in the main checkout (a fast-forward when possible, otherwise a merge commit). The main checkout must be on the base branch and clean, and the worktree must have no uncommitted changes. On a conflict the merge is aborted so the checkout is as it was, and the conflicting files are listed; ACC never resolves one itself.
+- **Discard…**: a confirm dialog. If the worktree has uncommitted changes, ACC refuses unless you tick **Discard uncommitted changes**. The branch is kept unless you also tick the box that deletes it.
+
+The **Worktrees** button in the left column opens the cleanup list: sessions whose worktree is not yet merged or discarded, with clean/dirty state and the commits ahead of and behind the base. ACC never removes a worktree or a branch on its own.
+
+Optional `.acc/worktree.json` in the repo: `{ "copy": [".env.local"], "setup": "npm ci" }`. The files in `copy` are copied from the repo into the worktree after it is created (a path outside the repo is skipped), then `setup` runs in the worktree before the agent starts. The result shows in the session timeline as a shell command named `worktree setup`.
+
+- **Where to open:** [Agents](/console) → **New session** → **Workspace**. The **Worktree** menu in the header of an ended session. The **Worktrees** button in the left column.
+- **CLI / MCP:** None. `acc run` always runs in the current folder.
+- **Settings:** `.acc/worktree.json` in the repo (`copy`, `setup`). The `worktree_path`, `base_ref`, `base_sha` and `worktree_state` columns of `agent_sessions` hold the state.
+- **Limits:** The repo must be a real git repository with at least one commit. ACC never removes a worktree or a branch by itself. No push, no pull request, no separate network port per worktree. The `setup` command runs through the shell with your permissions and finishes before the agent starts, so its output is recorded in the session after it opens, not line by line while it runs. Merge and Discard only work once this dashboard no longer runs that session.
+
 ## Chat and session controls
 
 Description: Pick a session in the left column to chat. The main area shows the session timeline (the same timeline as the session detail page, updated live), the approval cards and the message box. **Cancel turn** cancels the running turn and **Stop** stops the session. A session that ended because the dashboard stopped has a **Resume** button: ACC starts the agent again and loads the conversation back, and the old session continues on the same timeline. States: `Starting`, `Ready`, `Working`, `Waiting for approval`, `Ended`, `Error`.

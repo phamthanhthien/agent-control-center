@@ -37,6 +37,8 @@ export interface HostOptions {
   workspaceId: string;
   machineId: string;
   accHome: string;
+  /** The git worktree this session runs in (`cwd` is its path). Recorded on the session row; `setup` is what the repo setup step printed. */
+  worktree?: { path: string; branch: string; baseRef: string; baseSha: string; setup?: { command: string; output: string; ok: boolean } };
   /** Path of acc.db. The host opens its own handle and closes it when the session ends. */
   dbFile: string;
   /** ACC's own MCP server, passed in `session/new`, so the session has ACC memory and tools without per-tool config files. */
@@ -239,6 +241,16 @@ export class AcpHost {
         target: resolved.spec.target,
         nativeId: created.sessionId,
         cwd: this.options.cwd,
+        ...(this.options.worktree
+          ? {
+              worktree: {
+                path: this.options.worktree.path,
+                branch: this.options.worktree.branch,
+                baseRef: this.options.worktree.baseRef,
+                baseSha: this.options.worktree.baseSha,
+              },
+            }
+          : {}),
         mode: created.modes?.currentModeId ?? null,
         model: (created as { models?: { currentModelId?: string } }).models?.currentModelId ?? null,
         now: this.now(),
@@ -249,6 +261,8 @@ export class AcpHost {
       closeDatabase(db);
       throw new Error('The session could not be reopened: another process may have resumed it');
     }
+    const setup = this.options.worktree?.setup;
+    if (setup && !resumeId) this.recorder.setup(setup.command, setup.output, setup.ok);
     this.mapper = new UpdateMapper(
       {
         reply: (text, now) => {

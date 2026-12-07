@@ -91,6 +91,14 @@ export const agentSessions = sqliteTable(
     title: text('title'),
     /** When the import wrote the session. Retention for imported sessions counts from here, not from the old last event. */
     importedAt: text('imported_at'),
+    /** Folder of the git worktree an ACP session runs in; null when it runs in the checkout itself. */
+    worktreePath: text('worktree_path'),
+    /** The branch or commit the worktree started from, as the person gave it. */
+    baseRef: text('base_ref'),
+    /** The commit the worktree started from. */
+    baseSha: text('base_sha'),
+    /** `active`, then `merged`, `discarded` or `kept` once the person decided. Null without a worktree. */
+    worktreeState: text('worktree_state'),
   },
   (t) => [uniqueIndex('agent_sessions_native').on(t.targetId, t.machineId, t.nativeId), index('agent_sessions_ws_started').on(t.workspaceId, t.startedAt)]
 );

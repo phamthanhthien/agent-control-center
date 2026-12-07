@@ -4,3 +4,21 @@ export { SessionPolicy, commandOf, pathsOf, pickOption, programOf, type Decision
 export { UpdateMapper, outputText, type Sink, type UpdateLike } from './mapper.js';
 export { AcpHost, type HostOptions, type HostState, type McpStdio } from './host.js';
 export { AcpManager, sharedAcpManager, type HostSummary } from './manager.js';
+export {
+  WorktreeError,
+  copyIntoWorktree,
+  createWorktree,
+  currentRef,
+  isValidBranchName,
+  mergeWorktree,
+  readWorktreeConfig,
+  removeWorktree,
+  repoRoot,
+  runSetup,
+  worktreePath,
+  worktreeStatus,
+  type CreatedWorktree,
+  type MergeResult,
+  type WorktreeConfig,
+  type WorktreeStatus,
+} from './worktree.js';

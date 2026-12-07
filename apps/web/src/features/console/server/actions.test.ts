@@ -1,17 +1,29 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sharedAcpManager } from '@acc/acp';
 import { initAcc, setAcpEnabled } from '@acc/cli';
-import { closeDatabase, createAcpPermission, ensureWorkspace, openDatabase } from '@acc/db';
+import { closeDatabase, createAcpPermission, ensureWorkspace, getSessionWorktree, openDatabase } from '@acc/db';
 
 const hostHeader = vi.hoisted(() => ({ value: '127.0.0.1:3456' as string | null }));
 vi.mock('next/headers', () => ({ headers: async () => ({ get: (name: string) => (name === 'host' ? hostHeader.value : null) }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt, startAgentSession, stopAgentSession } from './actions';
+import {
+  answerPermission,
+  cancelAgentTurn,
+  discardSessionWorktree,
+  keepSessionWorktree,
+  mergeSessionWorktree,
+  readWorktreeInfo,
+  resumeAgentSession,
+  sendAgentPrompt,
+  startAgentSession,
+  stopAgentSession,
+} from './actions';
 import { readAgentsPage, readApprovals, readSessionState } from './agents';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../../../../packages/acp/src/testing/fake-agent.mjs');
@@ -203,5 +215,143 @@ describe('agent actions', () => {
     });
     closeDatabase(db);
     expect(await answerPermission(id, 'allow_once')).toEqual({ ok: true, message: 'Allowed once' });
+  });
+});
+
+describe('sessions in a worktree', () => {
+  const git = (cwd: string, ...args: string[]): string =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+    }).trim();
+  const row = (id: string) => {
+    const db = openDatabase(path.join(process.env.ACC_HOME!, 'acc.db'));
+    try {
+      return getSessionWorktree(db, id);
+    } finally {
+      closeDatabase(db);
+    }
+  };
+
+  beforeEach(() => {
+    // A real repository: the fake .git of the other tests cannot hold a worktree.
+    repo = path.join(realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-web-wt-'))), 'real');
+    mkdirSync(repo, { recursive: true });
+    git(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(path.join(repo, 'seed.txt'), 'seed\n');
+    git(repo, 'add', 'seed.txt');
+    git(repo, 'commit', '-q', '-m', 'seed');
+    const db = openDatabase(path.join(process.env.ACC_HOME!, 'acc.db'));
+    ensureWorkspace(db, repo);
+    closeDatabase(db);
+    setAcpEnabled(true);
+  });
+
+  it('starts in a new worktree: the agent works there, the base sha is recorded, the checkout is untouched', async () => {
+    const head = git(repo, 'rev-parse', 'HEAD');
+    const started = await startAgentSession({
+      agent: 'kiro',
+      workspaceId: path.basename(repo),
+      prompt: 'write hello.txt',
+      workspaceMode: 'worktree',
+      branch: 'acc/hello-1234',
+    });
+    expect(started).toMatchObject({ ok: true, message: expect.stringContaining('acc/hello-1234') });
+    const id = started.sessionId!;
+    const host = sharedAcpManager().get(id)!;
+    const saved = row(id)!;
+    expect(host.cwd).toBe(saved.path);
+    expect(saved).toMatchObject({ baseRef: 'main', baseSha: head, branch: 'acc/hello-1234', state: 'active' });
+    expect(saved.path).toMatch(/\.worktrees\/acc-[a-z0-9]{8}$/);
+    expect(git(saved.path, 'branch', '--show-current')).toBe('acc/hello-1234');
+
+    const card = await until(() => readApprovals().items[0], 'a waiting card');
+    await answerPermission(card.id, 'allow_once');
+    await until(() => existsSync(path.join(saved.path, 'hello.txt')), 'hello.txt in the worktree');
+    expect(existsSync(path.join(repo, 'hello.txt'))).toBe(false);
+    expect(readSessionState(id)?.worktree).toMatchObject({ path: saved.path, branch: 'acc/hello-1234', baseSha: head });
+    expect((await readAgentsPage(id)).sessions[0]?.worktree?.path).toBe(saved.path);
+    expect((await readAgentsPage()).cleanup.map((item) => item.sessionId)).toEqual([id]);
+
+    // The agent still runs there, so the worktree cannot be merged or removed yet.
+    expect(await mergeSessionWorktree(id)).toMatchObject({ ok: false, message: expect.stringContaining('Stop the session') });
+    await until(() => readSessionState(id)?.hostState === 'idle', 'idle');
+    await stopAgentSession(id);
+
+    // The agent left the file uncommitted: merge refuses until it is committed, and Discard refuses without the tick.
+    expect(await readWorktreeInfo(id)).toMatchObject({ exists: true, dirty: true, changed: ['hello.txt'], ahead: 0 });
+    expect(await mergeSessionWorktree(id)).toMatchObject({ ok: false, message: expect.stringContaining('uncommitted') });
+    expect(await discardSessionWorktree({ sessionId: id })).toMatchObject({ ok: false, message: expect.stringContaining('uncommitted') });
+    expect(existsSync(saved.path)).toBe(true);
+
+    git(saved.path, 'add', 'hello.txt');
+    git(saved.path, 'commit', '-q', '-m', 'hello');
+    expect(await mergeSessionWorktree(id)).toEqual({ ok: true, message: 'Fast-forwarded acc/hello-1234 into main' });
+    expect(readFileSync(path.join(repo, 'hello.txt'), 'utf8')).toBe('hi');
+    expect(row(id)?.state).toBe('merged');
+    expect(existsSync(saved.path)).toBe(true);
+    expect((await readAgentsPage()).cleanup).toEqual([]);
+  });
+
+  it('keeps two sessions that write the same file apart, and discards one after the tick', async () => {
+    const one = await startAgentSession({
+      agent: 'kiro',
+      workspaceId: path.basename(repo),
+      prompt: 'write same.txt',
+      workspaceMode: 'worktree',
+      branch: 'acc/one-1111',
+    });
+    const two = await startAgentSession({
+      agent: 'kiro',
+      workspaceId: path.basename(repo),
+      prompt: 'write same.txt',
+      workspaceMode: 'worktree',
+      branch: 'acc/two-2222',
+    });
+    expect(one.ok && two.ok).toBe(true);
+    expect((await readAgentsPage()).liveByWorkspace).toEqual({ [path.basename(repo)]: 2 });
+    for (const sessionId of [one.sessionId!, two.sessionId!]) {
+      const card = await until(() => readApprovals().items.find((item) => item.sessionId === sessionId), `a card of ${sessionId}`);
+      await answerPermission(card.id, 'allow_once');
+    }
+    const a = row(one.sessionId!)!;
+    const b = row(two.sessionId!)!;
+    expect(a.path).not.toBe(b.path);
+    await until(() => existsSync(path.join(a.path, 'same.txt')) && existsSync(path.join(b.path, 'same.txt')), 'the file in both worktrees');
+    expect(existsSync(path.join(repo, 'same.txt'))).toBe(false);
+
+    await until(() => readSessionState(one.sessionId!)?.hostState === 'idle', 'idle');
+    await stopAgentSession(one.sessionId!);
+    expect(await keepSessionWorktree(one.sessionId!)).toMatchObject({ ok: true });
+    expect(row(one.sessionId!)?.state).toBe('kept');
+    expect(await discardSessionWorktree({ sessionId: one.sessionId!, discardChanges: true })).toMatchObject({ ok: true });
+    expect(existsSync(a.path)).toBe(false);
+    expect(git(repo, 'branch', '--list', 'acc/one-1111')).toContain('acc/one-1111');
+    expect(row(one.sessionId!)?.state).toBe('discarded');
+  });
+
+  it('reports a merge conflict with its files and changes nothing', async () => {
+    const started = await startAgentSession({ agent: 'kiro', workspaceId: path.basename(repo), workspaceMode: 'worktree', branch: 'acc/conflict-1111' });
+    const id = started.sessionId!;
+    const saved = row(id)!;
+    await stopAgentSession(id);
+    writeFileSync(path.join(saved.path, 'seed.txt'), 'worktree\n');
+    git(saved.path, 'commit', '-q', '-am', 'worktree edit');
+    writeFileSync(path.join(repo, 'seed.txt'), 'main\n');
+    git(repo, 'commit', '-q', '-am', 'main edit');
+    const result = await mergeSessionWorktree(id);
+    expect(result).toMatchObject({ ok: false, conflicts: ['seed.txt'] });
+    expect(git(repo, 'status', '--porcelain')).toBe('');
+    expect(row(id)?.state).toBe('active');
+  });
+
+  it('refuses a worktree without a branch name or on a taken one, and a session without a worktree', async () => {
+    const ws = path.basename(repo);
+    expect((await startAgentSession({ agent: 'kiro', workspaceId: ws, workspaceMode: 'worktree' })).message).toMatch(/branch name/);
+    expect((await startAgentSession({ agent: 'kiro', workspaceId: ws, workspaceMode: 'worktree', branch: 'main' })).message).toMatch(/already exists/);
+    const plain = await startAgentSession({ agent: 'kiro', workspaceId: ws });
+    await stopAgentSession(plain.sessionId!);
+    expect(await mergeSessionWorktree(plain.sessionId!)).toMatchObject({ ok: false, message: 'This session has no worktree' });
   });
 });

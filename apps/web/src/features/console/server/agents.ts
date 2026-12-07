@@ -4,7 +4,17 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { sharedAcpManager, AGENTS, resolveAgent, type HostState } from '@acc/acp';
 import { acpEnabled, listWorkspaces } from '@acc/cli';
-import { closeDatabase, listAcpPermissions, openDatabase, pendingAcpPermissionCount, type AccDatabase, type AcpPermissionRow } from '@acc/db';
+import {
+  closeDatabase,
+  getSessionWorktree,
+  listAcpPermissions,
+  listSessionWorktrees,
+  openDatabase,
+  pendingAcpPermissionCount,
+  type AccDatabase,
+  type AcpPermissionRow,
+  type SessionWorktree,
+} from '@acc/db';
 
 /* Reads for the Agents page, the approval badge and /api/acp. Everything the page shows about an ACP session comes from acc.db,
  * so a session that `acc run` started in another process looks the same as one this server hosts. */
@@ -45,7 +55,20 @@ export interface AcpSessionItem {
   hosted: boolean;
   /** True when it ended because a server stopped, so `Resume` can load it again. */
   resumable: boolean;
+  /** Set when the session runs in its own git worktree. */
+  worktree: WorktreeSummary | null;
 }
+
+export interface WorktreeSummary {
+  path: string;
+  branch: string | null;
+  baseRef: string;
+  baseSha: string;
+  state: SessionWorktree['state'];
+}
+
+const summary = (row: SessionWorktree | null): WorktreeSummary | null =>
+  row ? { path: row.path, branch: row.branch, baseRef: row.baseRef, baseSha: row.baseSha, state: row.state } : null;
 
 export interface PendingItem {
   id: string;
@@ -70,6 +93,18 @@ export interface SessionState {
   permissions: AcpPermissionRow[];
   /** Ended because the server stopped and no host runs it: `Resume` can load it again. */
   resumable: boolean;
+  worktree: WorktreeSummary | null;
+}
+
+/** A session with a worktree, for the Cleanup view. Dirty and ahead/behind are read on demand (`readWorktreeInfo`). */
+export interface CleanupItem extends WorktreeSummary {
+  sessionId: string;
+  workspace: string;
+  agent: string;
+  title: string | null;
+  status: string;
+  endedAt: string | null;
+  hosted: boolean;
 }
 
 export interface AgentsPageData {
@@ -79,6 +114,10 @@ export interface AgentsPageData {
   sessions: AcpSessionItem[];
   state: SessionState | null;
   dashboardPort: string | null;
+  /** Sessions still open per workspace id: the new-session dialog defaults to a worktree when another one runs there. */
+  liveByWorkspace: Record<string, number>;
+  /** Sessions whose worktree has not been merged or discarded yet. */
+  cleanup: CleanupItem[];
 }
 
 /** Pending cards over every ACP session, for the badge. Cheap enough to poll. */
@@ -115,6 +154,7 @@ export function readSessionState(id: string): SessionState | null {
       hostState: host?.status ?? null,
       hosted: Boolean(host),
       resumable: !host && row.endReason === 'server-stop' && row.nativeId !== null,
+      worktree: summary(getSessionWorktree(db, id)),
       turnOpen: open?.type === 'turn.start',
       permissions: [...shown.filter((c) => c.status === 'pending'), ...shown.filter((c) => c.status !== 'pending').slice(-8)],
     } satisfies SessionState;
@@ -123,7 +163,7 @@ export function readSessionState(id: string): SessionState | null {
 
 export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData> {
   const enabled = acpEnabled();
-  const empty: AgentsPageData = { enabled, agents: [], workspaces: [], sessions: [], state: null, dashboardPort: null };
+  const empty: AgentsPageData = { enabled, agents: [], workspaces: [], sessions: [], state: null, dashboardPort: null, liveByWorkspace: {}, cleanup: [] };
   if (!enabled) return empty;
   const agents: AgentOption[] = Object.values(AGENTS).map((spec) => {
     try {
@@ -142,9 +182,32 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
           .prepare(
             "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt, end_reason = 'server-stop' AND native_id IS NOT NULL AS resumable FROM agent_sessions WHERE source = 'acp' ORDER BY last_event_at DESC LIMIT 30"
           )
-          .all() as (Omit<AcpSessionItem, 'hosted' | 'resumable'> & { resumable: number | null })[]
-      ).map((row) => ({ ...row, hosted: Boolean(manager.get(row.id)), resumable: row.resumable === 1 && !manager.get(row.id) })),
+          .all() as (Omit<AcpSessionItem, 'hosted' | 'resumable' | 'worktree'> & { resumable: number | null })[]
+      ).map((row) => ({
+        ...row,
+        hosted: Boolean(manager.get(row.id)),
+        resumable: row.resumable === 1 && !manager.get(row.id),
+        worktree: summary(getSessionWorktree(db, row.id)),
+      })),
     [] as AcpSessionItem[]
   );
-  return { ...empty, agents, workspaces, sessions, state: sessionId ? readSessionState(sessionId) : null };
+  const liveByWorkspace: Record<string, number> = {};
+  for (const host of manager.list()) liveByWorkspace[host.workspaceId] = (liveByWorkspace[host.workspaceId] ?? 0) + 1;
+  const cleanup = withDb(
+    (db) =>
+      listSessionWorktrees(db)
+        .filter((row) => row.state === 'active' || row.state === 'kept')
+        .map((row) => ({
+          ...summary(row)!,
+          sessionId: row.sessionId,
+          workspace: row.workspaceId,
+          agent: row.agent,
+          title: row.title,
+          status: row.status,
+          endedAt: row.endedAt,
+          hosted: Boolean(manager.get(row.sessionId)),
+        })),
+    [] as CleanupItem[]
+  );
+  return { ...empty, agents, workspaces, sessions, liveByWorkspace, cleanup, state: sessionId ? readSessionState(sessionId) : null };
 }

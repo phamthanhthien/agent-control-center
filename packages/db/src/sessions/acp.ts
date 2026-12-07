@@ -163,6 +163,8 @@ export interface AcpSessionInit {
   /** The ACP `sessionId` the agent returned. */
   nativeId: string;
   cwd: string;
+  /** Set when the session runs in its own git worktree: recorded on the row, with the commit it started from. */
+  worktree?: { path: string; branch: string; baseRef: string; baseSha: string };
   mode?: string | null;
   model?: string | null;
   /** Epoch ms, for tests. */
@@ -239,6 +241,10 @@ export class AcpRecorder {
           );
         recorder = new AcpRecorder(db, accHome, id, init.cwd, init.target, init.nativeId, iso);
       }
+      if (init.worktree)
+        sqlite
+          .prepare("UPDATE agent_sessions SET worktree_path = ?, git_branch = ?, base_ref = ?, base_sha = ?, worktree_state = 'active' WHERE id = ?")
+          .run(init.worktree.path, init.worktree.branch, init.worktree.baseRef, init.worktree.baseSha, recorder.id);
       sqlite.exec('COMMIT');
       // `write` opens its own transaction, so the first event goes in after the row work is committed.
       if (needsStart) recorder.write([{ type: 'session.start' }], now);
@@ -326,6 +332,24 @@ export class AcpRecorder {
     if (!this.openTurn) return;
     this.openTurn = false;
     this.write([{ type: 'turn.stop', meta: { turn: this.turnKey, reason } }], now, { status: 'idle' });
+  }
+
+  /** The setup step of a new worktree (`.acc/worktree.json`), shown in the timeline as a shell command with its output. */
+  setup(command: string, output: string, ok: boolean, now = Date.now()): void {
+    const useId = `setup-${this.id}`;
+    this.write(
+      [
+        {
+          type: 'shell.exec',
+          tool: 'worktree setup',
+          category: 'shell',
+          ok,
+          meta: { turn: this.turnKey, useId, program: firstShell(command, 'program+sub')?.program ?? 'setup' },
+          content: { kind: 'shell', tool: 'worktree setup', useId, output: clean(output, OUTPUT_CAP), ok, command: clean(command) },
+        },
+      ],
+      now
+    );
   }
 
   /** The turn failed. Marks the session `error` until the next prompt. */
@@ -621,4 +645,45 @@ export function listOpenAcpSessions(db: AccDatabase): { id: string; targetId: st
       'SELECT id, target_id AS targetId, workspace_id AS workspaceId, native_id AS nativeId, status FROM agent_sessions WHERE source = ? AND ended_at IS NULL ORDER BY started_at DESC'
     )
     .all(ACP_SOURCE) as { id: string; targetId: string; workspaceId: string; nativeId: string | null; status: string }[];
+}
+
+export type WorktreeState = 'active' | 'merged' | 'discarded' | 'kept';
+
+export interface SessionWorktree {
+  sessionId: string;
+  workspaceId: string;
+  agent: string;
+  title: string | null;
+  status: string;
+  endedAt: string | null;
+  path: string;
+  branch: string | null;
+  baseRef: string;
+  baseSha: string;
+  state: WorktreeState;
+}
+
+const WORKTREE_SELECT = `SELECT id AS sessionId, workspace_id AS workspaceId, target_id AS agent, title, status, ended_at AS endedAt,
+  worktree_path AS path, git_branch AS branch, COALESCE(base_ref, '') AS baseRef, COALESCE(base_sha, '') AS baseSha, COALESCE(worktree_state, 'active') AS state
+  FROM agent_sessions WHERE source = 'acp' AND worktree_path IS NOT NULL`;
+
+/** The worktree of one ACP session, or null when it runs in the checkout itself. */
+export function getSessionWorktree(db: AccDatabase, sessionId: string): SessionWorktree | null {
+  return (db.$sqlite.prepare(`${WORKTREE_SELECT} AND id = ?`).get(sessionId) as SessionWorktree | undefined) ?? null;
+}
+
+/** ACP sessions that have a worktree, newest first. `state` narrows to one state. */
+export function listSessionWorktrees(db: AccDatabase, options: { workspaceId?: string; state?: WorktreeState } = {}): SessionWorktree[] {
+  const where = [options.workspaceId ? 'AND workspace_id = @workspaceId' : '', options.state ? "AND COALESCE(worktree_state, 'active') = @state" : ''].join(
+    ' '
+  );
+  return db.$sqlite.prepare(`${WORKTREE_SELECT} ${where} ORDER BY last_event_at DESC`).all({
+    ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
+    ...(options.state ? { state: options.state } : {}),
+  }) as unknown as SessionWorktree[];
+}
+
+/** Record what the person decided about a worktree. False when the session has none. */
+export function setWorktreeState(db: AccDatabase, sessionId: string, state: WorktreeState): boolean {
+  return db.$sqlite.prepare('UPDATE agent_sessions SET worktree_state = ? WHERE id = ? AND worktree_path IS NOT NULL').run(state, sessionId).changes > 0;
 }
