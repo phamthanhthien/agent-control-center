@@ -5,32 +5,9 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { findProblems } from './check-pack-rules.mjs';
 
 const pkgDir = path.join(import.meta.dirname, '..');
-
-/** Only these top-level entries may ship (`package.json` and the README/licence npm always adds). */
-const ALLOWED = [/^bin\//, /^dist\//, /^pack\//, /^dashboard\//, /^package\.json$/, /^README(\.md)?$/i, /^LICENSE(\.[a-z]+)?$/i, /^CHANGELOG(\.md)?$/i];
-
-/** Paths that must never ship, wherever they appear. */
-const DENIED = [
-  [/(^|\/)\.agents\//, '.agents/'],
-  [/(^|\/)\.git(\/|$)/, '.git'],
-  [/(^|\/)\.env(\.|$)/, '.env file'],
-  [/\.(db|sqlite|sqlite3)(-wal|-shm)?$/, 'database file'],
-  [/(^|\/)machine\.yaml$/, 'machine.yaml'],
-  [/(^|\/)apps\/web\/src(\/|$)/, 'apps/web/src'],
-  [/(^|\/)registry\/project(\/|$)/, 'project rules folder'],
-  [/(^|\/)project\/[^/]+\/facts\.json$/, 'project facts'],
-  // The vendored Archify skill reads its own docs/ at run time (code-analysis workflow), so those stay.
-  [/^(?!pack\/registry\/tools\/vendor\/archify\/)(.*\/)?docs\//, 'docs/'],
-  [/\.(test|spec)\.[cm]?[jt]sx?$/, 'test file'],
-  [/(^|\/)node_modules\//, 'node_modules'],
-  [/\.(node|dylib|so|dll)$/, 'native binary'],
-  [/(^|\/)(sharp|@img)([-/.]|$)/, 'sharp'],
-  [/(^|\/)(sharp|libvips)[-_a-z0-9]*(darwin|linux|win32)/i, 'platform binary package'],
-  [/(^|\/)\.next\/(cache|dev|standalone)(\/|$)/, 'Next build cache'],
-  [/\.(log|map)$/, 'log or source map'],
-];
 
 function listFiles() {
   const at = process.argv.indexOf('--json');
@@ -55,16 +32,7 @@ function listFiles() {
 }
 
 const { files, size, unpackedSize } = listFiles();
-const problems = [];
-for (const file of files) {
-  const denied = DENIED.find(([pattern]) => pattern.test(file));
-  if (denied) problems.push(`${file}: ${denied[1]}`);
-  else if (!ALLOWED.some((pattern) => pattern.test(file))) problems.push(`${file}: not in the allow-list`);
-}
-// The only acc.config.yaml allowed is the packaged one.
-for (const file of files) if (file.endsWith('acc.config.yaml') && file !== 'pack/acc.config.yaml') problems.push(`${file}: acc.config.yaml outside pack/`);
-if (!files.includes('pack/acc.config.yaml') || !files.includes('dist/bin.js') || !files.includes('bin/acc.js'))
-  problems.push('pack/acc.config.yaml, dist/bin.js or bin/acc.js is missing');
+const problems = findProblems(files);
 // Profiles are personal setup data: they live in <ACC_HOME>/machine.yaml, never in the packaged config.
 try {
   const packagedConfig = readFileSync(path.join(pkgDir, 'pack', 'acc.config.yaml'), 'utf8');
