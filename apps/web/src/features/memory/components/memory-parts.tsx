@@ -3,12 +3,13 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@acc/ui/components/dropdown-menu';
 import { Label } from '@acc/ui/components/label';
 import { Tag } from '@acc/ui/components/tag';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon, type IconName } from '@/components/common/icon';
-import { StatusBadge } from '@/components/common/status-badge';
-import { R } from '@/components/common/redact';
+import { StatusBadge, type StatusKind } from '@/components/common/status-badge';
+import { R, useRedact } from '@/components/common/redact';
 import type { ActionResult } from '@/lib/server/actions';
 import { memoryBulkAction, type BulkOp } from '@/features/memory/server/actions';
 import { useLocale } from '@/lib/prefs';
@@ -56,6 +57,7 @@ export const MT = {
   restore: { en: 'Restore', vi: 'Khôi phục' },
   forget: { en: 'Forget', vi: 'Quên' },
   deleteNow: { en: 'Delete for good', vi: 'Xoá vĩnh viễn' },
+  more: { en: 'More actions', vi: 'Thêm thao tác' },
   keep: { en: 'Keep it', vi: 'Giữ lại' },
   stillTrue: { en: 'Still true', vi: 'Vẫn đúng' },
   confirmForget: {
@@ -86,8 +88,20 @@ export function TypeTag({ type }: { type: MemoryRow['type'] }) {
   return <Tag>{m(`type.${type}` as MKey)}</Tag>;
 }
 
-export function ScopeCell({ memory }: { memory: MemoryRow }) {
+export function ScopeCell({ memory, compact = false }: { memory: MemoryRow; compact?: boolean }) {
   const m = useMT();
+  const mask = useRedact();
+  if (compact) {
+    // One mono badge on one line; the full name is in the tooltip.
+    const global = memory.scope === 'global';
+    const full = global ? [m('scope.global'), memory.originWorkspace].filter(Boolean).join(' · ') : (memory.originWorkspace ?? '—');
+    return (
+      <span title={mask(full)} className="mono inline-flex max-w-full items-center gap-1 rounded-md border bg-muted/40 px-1.5 py-0.5 text-xs leading-none">
+        {global ? <Icon n="globe" /> : null}
+        <span className="truncate">{global ? m('scope.global') : <R kind="repo">{memory.originWorkspace ?? '—'}</R>}</span>
+      </span>
+    );
+  }
   if (memory.scope === 'global') {
     return (
       <span className="inline-flex items-center gap-1">
@@ -110,46 +124,39 @@ export function ScopeCell({ memory }: { memory: MemoryRow }) {
 }
 
 /** Chips for everything that needs a person to look. Icon plus words, never color alone. */
-export function StateChips({ memory }: { memory: MemoryRow }) {
+export function StateChips({
+  memory,
+  max,
+  iconOnly = false,
+}: {
+  memory: MemoryRow;
+  /** Show this many chips, then one `+N` tag that lists the rest in its title. */
+  max?: number;
+  /** Icon only, the words in the tooltip (narrow tables). */
+  iconOnly?: boolean;
+}) {
   const m = useMT();
+  type Chip = { key: string; kind: StatusKind; icon: IconName; label: string };
+  const chips: Chip[] = [];
+  if (memory.pinned) chips.push({ key: 'pinned', kind: 'primary', icon: 'flag', label: m('pinned') });
+  if (memory.status === 'pending') chips.push({ key: 'pending', kind: 'drift', icon: 'alert', label: m('st.pending') });
+  if (memory.conflict) chips.push({ key: 'conflict', kind: 'error', icon: 'alert', label: m('st.conflict') });
+  if (memory.stale) chips.push({ key: 'stale', kind: 'drift', icon: 'clock', label: m('st.stale') });
+  if (memory.deleteProposedAt) chips.push({ key: 'proposed', kind: 'error', icon: 'trash', label: m('st.proposed') });
+  if (memory.status === 'archived' || memory.status === 'superseded' || memory.status === 'forgotten') {
+    chips.push({ key: memory.status, kind: 'disabled', icon: 'minus', label: m(`st.${memory.status}` as MKey) });
+  }
+  const shown = max === undefined ? chips : chips.slice(0, max);
+  const hidden = chips.slice(shown.length);
   return (
     <>
-      {memory.pinned ? (
-        <StatusBadge kind="primary">
-          <Icon n="flag" />
-          {m('pinned')}
+      {shown.map((chip) => (
+        <StatusBadge key={chip.key} kind={chip.kind} title={chip.label}>
+          <Icon n={chip.icon} />
+          {iconOnly ? <span className="sr-only">{chip.label}</span> : chip.label}
         </StatusBadge>
-      ) : null}
-      {memory.status === 'pending' ? (
-        <StatusBadge kind="drift">
-          <Icon n="alert" />
-          {m('st.pending')}
-        </StatusBadge>
-      ) : null}
-      {memory.conflict ? (
-        <StatusBadge kind="error">
-          <Icon n="alert" />
-          {m('st.conflict')}
-        </StatusBadge>
-      ) : null}
-      {memory.stale ? (
-        <StatusBadge kind="drift">
-          <Icon n="clock" />
-          {m('st.stale')}
-        </StatusBadge>
-      ) : null}
-      {memory.deleteProposedAt ? (
-        <StatusBadge kind="error">
-          <Icon n="trash" />
-          {m('st.proposed')}
-        </StatusBadge>
-      ) : null}
-      {memory.status === 'archived' || memory.status === 'superseded' || memory.status === 'forgotten' ? (
-        <StatusBadge kind="disabled">
-          <Icon n="minus" />
-          {m(`st.${memory.status}` as MKey)}
-        </StatusBadge>
-      ) : null}
+      ))}
+      {hidden.length > 0 ? <Tag title={hidden.map((chip) => chip.label).join(', ')}>+{hidden.length}</Tag> : null}
     </>
   );
 }
@@ -190,7 +197,18 @@ export function RunnerMessage({ runner }: { runner: Runner }) {
 }
 
 /** Buttons that fit the state of one memory. `compact` is the row version. */
-export function MemoryActions({ memory, runner, compact = false }: { memory: MemoryRow; runner: Runner; compact?: boolean }) {
+export function MemoryActions({
+  memory,
+  runner,
+  compact = false,
+  reveal = false,
+}: {
+  memory: MemoryRow;
+  runner: Runner;
+  compact?: boolean;
+  /** Compact only: show the buttons on row hover or focus (the row needs the `group/row` class). The box keeps its size. */
+  reveal?: boolean;
+}) {
   const m = useMT();
   const act = (op: BulkOp, confirmText?: string) => () => {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -216,11 +234,58 @@ export function MemoryActions({ memory, runner, compact = false }: { memory: Mem
       pressed: memory.pinned,
     });
   }
-  if (live && !compact) rows.push({ key: 'archive', label: m('archive'), icon: 'minus', onClick: act('archive') });
+  if (live) rows.push({ key: 'archive', label: m('archive'), icon: 'minus', onClick: act('archive') });
   if (!live) rows.push({ key: 'restore', label: m('restore'), icon: 'history', onClick: act('restore') });
   if (memory.status !== 'forgotten') rows.push({ key: 'forget', label: m('forget'), icon: 'trash', onClick: act('forget', m('confirmForget')) });
   if (memory.status === 'forgotten' && !compact) {
     rows.push({ key: 'delete', label: m('deleteNow'), icon: 'trash', onClick: act('delete', m('confirmDelete')), danger: true });
+  }
+  if (compact) {
+    // One primary button for the main action of the state, everything else in the menu. The slot is always
+    // there, so rows with different action sets line up.
+    const primary = rows.find((row) => row.key === 'approve' || row.key === 'still-true') ?? null;
+    const rest = rows.filter((row) => row !== primary);
+    const destructive = rest.findIndex((row) => row.key === 'forget' || row.key === 'delete');
+    return (
+      <span
+        data-slot="memory-row-actions"
+        className={`inline-flex w-[3.75rem] items-center justify-end gap-1 ${
+          reveal ? 'group-hover/row:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 [@media(hover:hover)]:opacity-0' : ''
+        }`}
+      >
+        {primary ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={runner.pending}
+            onClick={primary.onClick}
+            aria-label={primary.label}
+            title={primary.label}
+          >
+            {primary.icon ? <Icon n={primary.icon} /> : null}
+          </Button>
+        ) : null}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button type="button" variant="ghost" size="icon-sm" disabled={runner.pending} aria-label={m('more')} title={m('more')} />}
+          >
+            <Icon n="dots" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {rest.map((row, index) => (
+              <div key={row.key}>
+                {index === destructive && index > 0 ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem variant={row.key === 'forget' || row.key === 'delete' ? 'destructive' : 'default'} onClick={row.onClick}>
+                  {row.icon ? <Icon n={row.icon} /> : null}
+                  {row.label}
+                </DropdownMenuItem>
+              </div>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </span>
+    );
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-1">

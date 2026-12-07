@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Badge } from '@acc/ui/components/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@acc/ui/components/card';
-import { Ago } from '@/components/common/repo-common';
+import { Ago, useAgoText } from '@/components/common/repo-common';
 import { MemoryLink, MemoryText } from '@/components/common/memory-text';
 import { useLocale } from '@/lib/prefs';
 
@@ -24,6 +24,10 @@ const PATHS: Record<string, Pair> = {
 
 const T = {
   never: { en: 'never recalled', vi: 'chưa được nạp' },
+  neverShort: { en: 'never', vi: 'chưa' },
+  seenTip: { en: 'Seen', vi: 'Gặp' },
+  recalledTip: { en: 'recalled', vi: 'được nạp' },
+  lastTip: { en: 'last', vi: 'gần nhất' },
   recalls: { en: 'Recalls', vi: 'Lượt nạp' },
   last: { en: 'Last recalled', vi: 'Nạp gần nhất' },
   sessions: { en: 'Sessions', vi: 'Số phiên' },
@@ -90,6 +94,21 @@ export function UsageCell({ usage, nowMs }: { usage?: UsageView; nowMs: number }
         {t('times')} · {usage.sessions} {t('sessionsShort')}
       </span>
       {usage.lastAt ? <Ago iso={usage.lastAt} nowMs={nowMs} className="text-muted-foreground" /> : null}
+    </span>
+  );
+}
+
+/** One compact line for tables: `8× · 4 sess.` or `1× · never`. The tooltip has the totals and the last recall. */
+export function SeenRecalledCell({ seen, usage, nowMs }: { seen: number; usage?: UsageView; nowMs: number }) {
+  const { t } = useT();
+  const ago = useAgoText();
+  const used = usage && usage.total > 0;
+  const tip = used
+    ? `${t('seenTip')} ${seen}× · ${t('recalledTip')} ${usage.total}× / ${usage.sessions} ${t('sessionsShort')}${usage.lastAt ? ` · ${t('lastTip')} ${ago(usage.lastAt, nowMs)}` : ''}`
+    : `${t('seenTip')} ${seen}× · ${t('never')}`;
+  return (
+    <span className="mono text-xs whitespace-nowrap tabular-nums" title={tip}>
+      {seen}× · {used ? `${usage.sessions} ${t('sessionsShort')}` : <span className="text-muted-foreground">{t('neverShort')}</span>}
     </span>
   );
 }
