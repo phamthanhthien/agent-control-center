@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import { LOCALE_COOKIE, type Locale } from '@/lib/i18n/locale';
 
 /** Preferences from shell.js (the theme is next-themes' `acc-theme`, see ThemeProvider): acc-lang (en|vi), acc-density (default|compact), acc-redact (0|1), acc-telemetry (0|1), plus acc-tl-follow and acc-tl-auto (0|1) for the session timeline. */
@@ -72,9 +72,11 @@ function getSnapshot(): Prefs {
   return snapshot;
 }
 
-function getServerSnapshot(): Prefs {
-  return PREF_DEFAULTS;
-}
+/**
+ * The language the server rendered in (from the `acc-lang` cookie). The first client render (hydration) must use it,
+ * not a hard default, or a Vietnamese page would paint English first and switch after localStorage is read.
+ */
+export const SeedContext = createContext<Locale>('en');
 
 function applyToDocument(prefs: Prefs) {
   const root = document.documentElement;
@@ -84,7 +86,9 @@ function applyToDocument(prefs: Prefs) {
 }
 
 export function usePrefs() {
-  const prefs = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const seed = useContext(SeedContext);
+  const serverSnapshot = useMemo<Prefs>(() => (seed === PREF_DEFAULTS.locale ? PREF_DEFAULTS : { ...PREF_DEFAULTS, locale: seed }), [seed]);
+  const prefs = useSyncExternalStore(subscribe, getSnapshot, () => serverSnapshot);
 
   function setPrefs(patch: Partial<Prefs>) {
     const next = { ...readPrefs(), ...patch };

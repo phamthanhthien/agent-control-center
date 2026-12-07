@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import { SearchIcon } from 'lucide-react';
-import { Input } from '@acc/ui/components/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@acc/ui/components/input-group';
 import { pick } from '@/lib/i18n/use-i18n';
 import { useLocale } from '@/lib/prefs';
 import { DOCS_DICT } from '@/features/docs/dict';
@@ -28,16 +28,19 @@ export function DocSearch({ hits }: { hits: DocHit[] }) {
   }, [hits, query]);
   return (
     <div className="relative mb-5 max-w-xl">
-      <SearchIcon className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" aria-hidden />
-      <Input
-        type="search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={pick(DOCS_DICT.search_ph, locale)}
-        aria-label={pick(DOCS_DICT.search_label, locale)}
-        aria-controls={listId}
-        className="pl-8"
-      />
+      <InputGroup>
+        <InputGroupAddon>
+          <SearchIcon aria-hidden />
+        </InputGroupAddon>
+        <InputGroupInput
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={pick(DOCS_DICT.search_ph, locale)}
+          aria-label={pick(DOCS_DICT.search_label, locale)}
+          aria-controls={listId}
+        />
+      </InputGroup>
       {query.trim() ? (
         <ul id={listId} className="absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md">
           {results.length === 0 ? (

@@ -10,7 +10,7 @@ import { PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react';
 import { Button } from './button';
 import { Separator } from './separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './sheet';
-import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
+import { NavTooltipContent, Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
 /**
  * shadcn's sidebar rebuilt on `@animate-ui/react/primitives/sidebar` (https://animate-ui.com/docs/primitives/base-ui/sidebar).
@@ -356,7 +356,7 @@ function SidebarMenuButton({
   return (
     <Tooltip>
       {comp}
-      <TooltipContent side="right" align="center" hidden={state !== 'collapsed' || isMobile} {...content} />
+      <NavTooltipContent hidden={state !== 'collapsed' || isMobile} {...content} />
     </Tooltip>
   );
 }

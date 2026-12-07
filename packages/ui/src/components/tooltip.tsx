@@ -1,5 +1,6 @@
 'use client';
 
+import type * as React from 'react';
 import { Tooltip as TooltipPrimitive } from '@animate-ui/react/primitives/base-ui/tooltip';
 import { cn } from 'cn';
 
@@ -42,4 +43,12 @@ function TooltipContent({
   );
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+/**
+ * The tooltip of a collapsed navigation item (the sidebar and the sub-navigation share it): opens to the right,
+ * centred on the item, with the provider's delay. `hidden` turns it off while the navigation shows its labels.
+ */
+function NavTooltipContent({ side = 'right', align = 'center', ...props }: React.ComponentProps<typeof TooltipContent>) {
+  return <TooltipContent side={side} align={align} {...props} />;
+}
+
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, NavTooltipContent };

@@ -20,7 +20,7 @@ function report(locale: Locale) {
 }
 
 /** Resolves when the server tree has rendered in `locale`, or after `timeoutMs` so a slow refresh never hangs the UI. */
-function serverRendered(locale: Locale, timeoutMs = 4000): Promise<void> {
+function serverRendered(locale: Locale, timeoutMs = 1500): Promise<void> {
   if (rendered === locale) return Promise.resolve();
   return new Promise((resolve) => {
     const done = () => {

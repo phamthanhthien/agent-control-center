@@ -136,10 +136,17 @@ export function Shell({
   );
 }
 
+/** Sections with a sub-navigation: inside one the navigation stays mounted and only its content column transitions. */
+const SECTIONS = ['/docs', '/library', '/settings'];
+
+export function sectionOf(pathname: string): string {
+  return SECTIONS.find((base) => pathname === base || pathname.startsWith(`${base}/`)) ?? pathname;
+}
+
 function Frame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   return (
-    <PageTransition effect="fade" pageKey={pathname}>
+    <PageTransition effect="fade" pageKey={sectionOf(pathname)}>
       {children}
     </PageTransition>
   );
