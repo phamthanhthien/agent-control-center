@@ -81,6 +81,15 @@ Description: ACC writes `.codex/hooks.json` with the same three-level structure 
 - **Settings:** Off by default: you must pass `--target codex`.
 - **Limits:** Codex needs you to trust the hook once: run `/hooks` in Codex and trust the project (trust is based on a hash, so if the script changes you must trust it again). `PostModelRequest` (tokens) and permission events are not registered. There is no command to import chat history, and the hook does not print the handoff.
 
+## Hermes Agent
+
+Description: Hermes has lifecycle hooks (shell hooks in the `hooks:` block of `config.yaml`, Python plugin hooks, gateway hooks), so a hook that calls ACC is possible. ACC does not write them: each hook needs your approval the first time, and a second `hooks:` key or event in `config.yaml` would break the file. There is no `acc hooks install --target hermes` and no hook health row for Hermes. Sessions that ran outside ACC come in with `acc sessions import --from hermes`.
+
+- **Where to open:** None.
+- **CLI / MCP:** `acc sessions import --from hermes`.
+- **Settings:** Source: https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks
+- **Limits:** The sessions of Hermes started from ACC (ACP) are recorded by ACC itself. Hook events of ACP sessions are not used: one prompt is one turn.
+
 ## Hook script and spool
 
 Description: Every hook runs the same script, `<ACC_HOME>/bin/acc-hook.mjs`, with the arguments `<target> <native>`. The script reads the payload from stdin (up to 1 MiB), normalizes it into an event, masks secrets and appends one line to `<ACC_HOME>/spool/<yyyymmdd>-<target>.ndjson`. Session content (prompts, replies, diffs) goes into a separate `content-spool` and only when the repo's content switch is on. The script does not open SQLite, does not run git and never breaks the tool that calls it.
@@ -124,7 +133,7 @@ Description: `acc sessions import` reads the chat history that agents keep for t
 - **Where to open:** Imported sessions show the **Imported** label in [Sessions](/sessions).
 - **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`.
 - **Settings:** `--since` accepts `30m`, `12h`, `7d`, `2w` or an ISO date.
-- **Limits:** There is no source for Claude Code and Codex. For imported sessions, the 180-day period counts from the time of import.
+- **Limits:** The sources include Claude Code, Codex and Hermes Agent (`state.db`, read-only, a compression chain is one session). For imported sessions, the 180-day period counts from the time of import.
 
 ## Ingest agent on macOS
 

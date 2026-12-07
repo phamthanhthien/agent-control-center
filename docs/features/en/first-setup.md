@@ -21,7 +21,7 @@ acc sync ~/work/repo-b
 ```
 
 - **Where to open:** [Workspaces](/workspaces), the **Add workspace** button registers a repo from the dashboard
-- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` and `acc target enable codex` when you use those two tools (only Cursor and Kiro are on by default). See [Install](./install.md)
+- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` and `acc target enable codex` when you use those tools, and `acc target enable hermes` for Hermes Agent (only Cursor and Kiro are on by default; a tool that is off is not shown anywhere in the dashboard). See [Install](./install.md)
 - **Settings:** `ACC_HOME` changes the data folder (default `~/.acc`). A worktree of a registered repo maps to that repo
 - **Limits:** A repo you skip here is not lost: its sessions are imported as `unassigned` and step 6 registers them later. Do not set ACC up with `npx`: the paths it writes point into the npx cache
 
@@ -40,7 +40,7 @@ acc db backup
 
 ## 3. Import the chat history
 
-ACC reads the history that each agent keeps for itself, read-only (SQLite files are copied first). Sources: Cursor IDE (`cursor`), Cursor CLI (`cursor-cli`), Kiro IDE (`kiro-ide`), Kiro CLI (`kiro`), Claude Code (`claude`) and Codex (`codex`). Look first with `--dry-run`, which writes nothing and prints the counts per source. Then run it for real, and add `--extract` to turn the sessions into memories in the same run.
+ACC reads the history that each agent keeps for itself, read-only (SQLite files are copied first). Sources: Cursor IDE (`cursor`), Cursor CLI (`cursor-cli`), Kiro IDE (`kiro-ide`), Kiro CLI (`kiro`), Claude Code (`claude`), Codex (`codex`) and Hermes Agent (`hermes`, `state.db` of `HERMES_HOME`, default `~/.hermes`, and its named profiles). A Hermes compression chain is one session. Look first with `--dry-run`, which writes nothing and prints the counts per source. Then run it for real, and add `--extract` to turn the sessions into memories in the same run.
 
 ```sh
 acc sessions import --from all --since 90d --dry-run

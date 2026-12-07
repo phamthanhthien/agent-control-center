@@ -81,6 +81,15 @@ Mô tả: ACC ghi `.codex/hooks.json` cùng cấu trúc ba cấp như Claude, `c
 - **Cài đặt:** Mặc định tắt: phải truyền `--target codex`.
 - **Giới hạn:** Codex cần bạn tin cậy hook một lần: chạy `/hooks` trong Codex và tin cậy project (tin cậy tính theo hash, đổi script thì phải tin cậy lại). Không đăng ký `PostModelRequest` (token) và các event quyền. Không có lệnh nhập lịch sử chat, và hook không in bản bàn giao.
 
+## Hermes Agent
+
+Mô tả: Hermes có hook vòng đời (shell hook trong khối `hooks:` của `config.yaml`, hook của plugin Python, hook gateway), nên có thể có hook gọi ACC. ACC không ghi chúng: mỗi hook cần bạn duyệt lần đầu, và thêm một khóa `hooks:` hay sự kiện thứ hai vào `config.yaml` sẽ làm hỏng file. Không có `acc hooks install --target hermes` và không có dòng hook health cho Hermes. Phiên chạy ngoài ACC vào bằng `acc sessions import --from hermes`.
+
+- **Mở ở đâu:** Không có.
+- **CLI / MCP:** `acc sessions import --from hermes`.
+- **Cài đặt:** Nguồn: https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks
+- **Giới hạn:** Phiên Hermes khởi động từ ACC (ACP) do chính ACC ghi. Sự kiện hook của phiên ACP không được dùng: một prompt là một lượt.
+
 ## Script hook và spool
 
 Mô tả: Mọi hook chạy cùng một script `<ACC_HOME>/bin/acc-hook.mjs` với tham số `<target> <native>`. Script đọc payload từ stdin (tối đa 1 MiB), chuẩn hoá thành event, che secret và nối một dòng vào `<ACC_HOME>/spool/<yyyymmdd>-<target>.ndjson`. Nội dung phiên (prompt, câu trả lời, diff) đi vào `content-spool` riêng và chỉ khi công tắc content của repo bật. Script không mở SQLite, không chạy git và không bao giờ làm hỏng công cụ gọi nó.
@@ -124,7 +133,7 @@ Mô tả: `acc sessions import` đọc lịch sử chat mà agent tự giữ và
 - **Mở ở đâu:** Phiên nhập hiện nhãn **Imported** ở [Sessions](/sessions).
 - **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`.
 - **Cài đặt:** `--since` nhận `30m`, `12h`, `7d`, `2w` hoặc ngày ISO.
-- **Giới hạn:** Không có nguồn cho Claude Code và Codex. Với phiên nhập, hạn 180 ngày tính từ lúc nhập.
+- **Giới hạn:** Nguồn gồm Claude Code, Codex và Hermes Agent (`state.db`, chỉ đọc, một chuỗi nén là một phiên). Với phiên nhập, hạn 180 ngày tính từ lúc nhập.
 
 ## Ingest agent trên macOS
 

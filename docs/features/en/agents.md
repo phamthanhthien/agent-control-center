@@ -2,7 +2,7 @@
 title: Agents and ACP chat
 order: 6
 icon: bot
-summary: Run Kiro, Cursor, Claude Code or Codex from the dashboard or `acc run` through the Agent Client Protocol, watch each step and approve risky actions.
+summary: Run Kiro, Cursor, Claude Code, Codex or Hermes Agent from the dashboard or `acc run` through the Agent Client Protocol, watch each step and approve risky actions.
 ---
 
 # Agents and ACP chat
@@ -84,12 +84,21 @@ Description: `acc run` runs one prompt through the same engine as the dashboard,
 
 ## Supported agents
 
-Description: Four agents, each started through an ACP command. Kiro: `kiro-cli-chat acp`, or `kiro-cli acp` if that is missing. Cursor: `cursor-agent acp`. Claude Code and Codex run through npm adapters pinned to a version (`@agentclientprotocol/claude-agent-acp@0.114.0`, `@agentclientprotocol/codex-acp@2.12.1`) with `npm exec`, so they need `npm` on the PATH. The first command found on the PATH is used.
+Description: Five agents, each started through an ACP command. Kiro: `kiro-cli-chat acp`, or `kiro-cli acp` if that is missing. Cursor: `cursor-agent acp`. Claude Code and Codex run through npm adapters pinned to a version (`@agentclientprotocol/claude-agent-acp@0.114.0`, `@agentclientprotocol/codex-acp@2.12.1`) with `npm exec`, so they need `npm` on the PATH. The first command found on the PATH is used. Hermes Agent: `hermes acp`, or the `hermes-acp` launcher it installs next to it; ACC runs `hermes acp --check` first and shows its output when the ACP extra is missing. Only the agents whose adapter is switched on in [Settings › AI tools](/settings/ai-tools) are offered in **New session**.
 
 - **Where to open:** The **Agent** field of **New session** in [Agents](/console).
 - **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> ...`.
-- **Settings:** `ACC_ACP_KIRO`, `ACC_ACP_CURSOR`, `ACC_ACP_CLAUDE`, `ACC_ACP_CODEX` replace the default command.
-- **Limits:** Claude Code and Codex carry the `untested` label: ACC has not run them for real on this machine, so they may fail to start or need a login. The npm adapters are not part of the ACC package because they pull in a large binary: the first run downloads them with `npm exec`.
+- **Settings:** `ACC_ACP_KIRO`, `ACC_ACP_CURSOR`, `ACC_ACP_CLAUDE`, `ACC_ACP_CODEX`, `ACC_ACP_HERMES` replace the default command.
+- **Limits:** Claude Code, Codex and Hermes Agent carry the `untested` label: ACC has not run them for real on this machine, so they may fail to start or need a login. The npm adapters are not part of the ACC package because they pull in a large binary: the first run downloads them with `npm exec`.
+
+## Hermes Agent
+
+Description: Hermes Agent (Nous Research) serves ACP itself. Install it from its [installation guide](https://hermes-agent.nousresearch.com/docs/getting-started/installation), then run `hermes acp --check` (verifies the ACP dependency) and `hermes acp --setup` (picks the provider and model; ACC never configures a provider and never installs Hermes). Switch on the `hermes` adapter in [Settings › AI tools](/settings/ai-tools) and Hermes Agent appears in **New session** and in `acc run hermes "<prompt>"`. A session saved by Hermes can be resumed from ACC with `session/load`. ACC maps its permission answers to Hermes' `allow_once` and `deny`: it never picks `allow_always` or `allow_session`, so Hermes keeps no permanent approval. The ACC MCP server is passed to Hermes in `session/new`, and `acc init` can also write it into `~/.hermes/config.yaml` (see [MCP](./mcp.md)).
+
+- **Where to open:** [Agents](/console), field **Agent**.
+- **CLI / MCP:** `acc run hermes "<prompt>"`, `hermes acp --check`, `hermes acp --setup`.
+- **Settings:** `ACC_ACP_HERMES` replaces the command. `HERMES_HOME` moves the Hermes home.
+- **Limits:** Untested: ACC has not run it against a real Hermes yet. Hermes has no hook that reports to ACC (below), so only sessions run from ACC and imported ones appear. Hermes runs shell commands without asking when another host answers its prompts; inside ACC every prompt goes through ACC's policy.
 
 ## Agent file scope
 

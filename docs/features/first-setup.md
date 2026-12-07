@@ -21,7 +21,7 @@ acc sync ~/work/repo-b
 ```
 
 - **Mở ở đâu:** [Workspaces](/workspaces), nút **Add workspace** đăng ký repo ngay trên dashboard
-- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` và `acc target enable codex` nếu bạn dùng hai công cụ đó (mặc định chỉ bật Cursor và Kiro). Xem [Cài đặt](./install.md)
+- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` và `acc target enable codex` nếu bạn dùng các công cụ đó, và `acc target enable hermes` cho Hermes Agent (mặc định chỉ bật Cursor và Kiro; công cụ đang tắt không hiện ở đâu trong dashboard). Xem [Cài đặt](./install.md)
 - **Cài đặt:** `ACC_HOME` đổi thư mục dữ liệu (mặc định `~/.acc`). Worktree của một repo đã đăng ký được gán về repo đó
 - **Giới hạn:** Repo bỏ sót ở bước này không mất: phiên của nó được nhập vào `unassigned` và bước 6 đăng ký sau. Đừng setup ACC bằng `npx`: đường dẫn nó ghi trỏ vào cache của npx
 
@@ -40,7 +40,7 @@ acc db backup
 
 ## 3. Nhập lịch sử chat
 
-ACC đọc lịch sử mà mỗi agent tự giữ, chỉ đọc (file SQLite được chép ra trước). Nguồn: Cursor IDE (`cursor`), Cursor CLI (`cursor-cli`), Kiro IDE (`kiro-ide`), Kiro CLI (`kiro`), Claude Code (`claude`) và Codex (`codex`). Xem trước bằng `--dry-run`: không ghi gì, chỉ in số lượng theo từng nguồn. Sau đó chạy thật, và thêm `--extract` để biến phiên thành memory ngay trong lượt chạy đó.
+ACC đọc lịch sử mà mỗi agent tự giữ, chỉ đọc (file SQLite được chép ra trước). Nguồn: Cursor IDE (`cursor`), Cursor CLI (`cursor-cli`), Kiro IDE (`kiro-ide`), Kiro CLI (`kiro`), Claude Code (`claude`), Codex (`codex`) và Hermes Agent (`hermes`, `state.db` trong `HERMES_HOME`, mặc định `~/.hermes`, cùng các profile đặt tên). Một chuỗi nén của Hermes là một phiên. Xem trước bằng `--dry-run`: không ghi gì, chỉ in số lượng theo từng nguồn. Sau đó chạy thật, và thêm `--extract` để biến phiên thành memory ngay trong lượt chạy đó.
 
 ```sh
 acc sessions import --from all --since 90d --dry-run
