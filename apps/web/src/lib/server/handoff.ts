@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { ingestNow } from '@acc/cli';
+import { configInjectDefault } from '@acc/core';
 import {
   closeDatabase,
   handoffOfSession,
@@ -146,7 +147,7 @@ export function readThreads(): ThreadsData {
 }
 
 export interface HandoffSwitches {
-  /** Global switches. `inject` is false only when it was switched off for every repo. */
+  /** Global switches. `inject` follows the global row, then `defaults.inject` (off). */
   enabled: boolean;
   inject: boolean;
   /** Tool that writes the narrative for `acc handoff write --summarize`. */
@@ -161,11 +162,12 @@ export function readHandoffSwitches(): HandoffSwitches {
       const global = rows[0]?.global;
       return {
         enabled: global?.enabled !== false,
-        inject: global?.inject !== false,
+        // No global row: show the real default (`defaults.inject`, off unless the owner turned it on).
+        inject: global?.inject ?? configInjectDefault(),
         summarizeTool: global?.summarizeTool ?? 'kiro',
         repos: rows.map((row) => ({ workspace: row.workspaceId, enabled: row.enabled, inject: row.inject })),
       };
     },
-    { enabled: true, inject: true, summarizeTool: 'kiro', repos: [] }
+    { enabled: true, inject: false, summarizeTool: 'kiro', repos: [] }
   );
 }

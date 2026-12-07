@@ -64,7 +64,7 @@ describe('handoff data for the dashboard', () => {
     const { home } = setup();
     expect(readHandoffSwitches()).toEqual({
       enabled: true,
-      inject: true,
+      inject: false,
       summarizeTool: 'kiro',
       repos: [{ workspace: 'admin-portal', enabled: true, inject: false }],
     });

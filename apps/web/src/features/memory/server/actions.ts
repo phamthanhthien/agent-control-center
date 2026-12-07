@@ -443,7 +443,7 @@ export async function promoteMemoryAction(id: string, kind: 'rule' | 'skill'): P
     return {
       ok: true,
       path: result.path,
-      message: `Wrote ${result.path}. It is switched off: review it, then turn it on in the Library. The memory is archived and linked to it.`,
+      message: `Wrote ${result.path}. It is switched off: review it, then turn it on in the Library. The memory stays active until you turn it on, then it is archived and linked to it.`,
     };
   }, 'Could not write the draft');
 }

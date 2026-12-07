@@ -437,7 +437,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
               </h2>
               <p className="text-xs text-muted-foreground">
                 Record agent sessions, MCP calls and drift events in the local database. Prompts and code are recorded separately, see Session content below.
-                Nothing leaves this machine. Off means the Sessions page stays empty.
+                Nothing leaves this machine. This switch is a browser preference only; recording is controlled by `acc telemetry on|off`.
               </p>
             </div>
             <StatusSwitch checked={prefs.telemetry} data-pref="telemetry" aria-label="Telemetry" onCheckedChange={(next) => setPrefs({ telemetry: next })} />

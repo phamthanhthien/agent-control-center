@@ -46,7 +46,7 @@ Each repo has a switch for recording content. It is on by default (a repo with n
 - **Where to open:** [Privacy](/settings/privacy), the **Session content** section
 - **CLI / MCP:** `acc content on|off [--workspace <id>]`, `acc content status [--json]`
 - **Settings:** The state is stored in the `workspace_content` table of `acc.db`
-- **Limits:** Without `--workspace`, the command uses the workspace found from the current folder. If none is found, it reports `Pass --workspace <id>`. An id that does not exist reports `Unknown workspace`. `status` prints the number of sessions, the number of records, the size and the oldest date for each repo
+- **Limits:** Without `--workspace`, the command uses the workspace found from the current folder. If none is found, it reports `Pass --workspace <id>`. An id that does not exist reports `Unknown workspace`. `status` prints the number of sessions, the number of records, the size and the oldest date for each repo. The switch does not apply to chats you run through ACC itself (`acc run`, the Agents page): their content is always stored, because the chat page would be empty after a reload without it
 
 ## Delete session content (`acc content purge`)
 Deletes stored content (prompts, replies, tool output, diffs). The session metadata stays. Content is also deleted automatically after 30 days (`CONTENT_RETENTION_DAYS`). The cleanup runs during ingest, once a day.
@@ -100,6 +100,6 @@ Masks the names and paths of workspaces, repos and machines in the UI. Use it be
 No ACC data is sent to an ACC server, because no such server exists. The dashboard listens only on `127.0.0.1`, and write actions reject requests to other hosts. Anything that uses the network is something you start yourself.
 
 - **Where to open:** [Privacy](/settings/privacy)
-- **CLI / MCP:** `acc memory review` runs through an agent CLI you already use; `acc run <kiro|cursor> "<prompt>"` runs an agent (needs `experimental.acp`); `acc tools install <id>` downloads a tool at its pinned version, with the tool's telemetry turned off
+- **CLI / MCP:** `acc memory review` runs through an agent CLI you already use; `acc run <kiro|cursor|claude|codex> "<prompt>"` runs an agent (needs `experimental.acp`); `acc tools install <id>` downloads a tool at its pinned version, with the tool's telemetry turned off
 - **Settings:** `acc experimental acp on|off|status`
 - **Limits:** The agents you use (Cursor, Kiro, Claude Code, Codex) send data on their own, under their own policies. ACC does not control that. The embedding model is downloaded to `~/.acc/models` the first time it is used

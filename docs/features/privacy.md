@@ -46,7 +46,7 @@ Mỗi repo có một công tắc ghi nội dung. Mặc định bật (repo khôn
 - **Mở ở đâu:** [Privacy](/settings/privacy), mục **Session content**
 - **CLI / MCP:** `acc content on|off [--workspace <id>]`, `acc content status [--json]`
 - **Cài đặt:** Trạng thái lưu trong bảng `workspace_content` của `acc.db`
-- **Giới hạn:** Không truyền `--workspace` thì lệnh lấy workspace tìm được từ thư mục hiện tại, nếu không tìm ra thì báo `Pass --workspace <id>`. Id không tồn tại báo `Unknown workspace`. `status` in số phiên, số bản ghi, dung lượng và ngày cũ nhất mỗi repo
+- **Giới hạn:** Không truyền `--workspace` thì lệnh lấy workspace tìm được từ thư mục hiện tại, nếu không tìm ra thì báo `Pass --workspace <id>`. Id không tồn tại báo `Unknown workspace`. `status` in số phiên, số bản ghi, dung lượng và ngày cũ nhất mỗi repo. Công tắc không áp dụng cho chat chạy qua chính ACC (`acc run`, trang Agents): nội dung của chúng luôn được lưu, vì không có thì trang chat trống sau khi tải lại
 
 ## Xoá nội dung phiên (`acc content purge`)
 Xoá nội dung đã lưu (prompt, câu trả lời, đầu ra tool, diff). Metadata của phiên còn lại. Nội dung cũng tự bị xoá sau 30 ngày (`CONTENT_RETENTION_DAYS`), việc dọn chạy khi ingest, mỗi ngày một lần.
@@ -100,6 +100,6 @@ Che tên và đường dẫn của workspace, repo và máy trên giao diện, d
 Không có dữ liệu ACC nào được gửi lên server của ACC; không có server như vậy. Dashboard chỉ nghe `127.0.0.1` và các hành động ghi từ chối request tới host khác. Những việc có kết nối mạng đều do bạn chủ động.
 
 - **Mở ở đâu:** [Privacy](/settings/privacy)
-- **CLI / MCP:** `acc memory review` chạy qua một agent CLI bạn đã dùng; `acc run <kiro|cursor> "<prompt>"` chạy agent (cần `experimental.acp`); `acc tools install <id>` tải công cụ theo phiên bản ghim, với telemetry của công cụ bị tắt
+- **CLI / MCP:** `acc memory review` chạy qua một agent CLI bạn đã dùng; `acc run <kiro|cursor|claude|codex> "<prompt>"` chạy agent (cần `experimental.acp`); `acc tools install <id>` tải công cụ theo phiên bản ghim, với telemetry của công cụ bị tắt
 - **Cài đặt:** `acc experimental acp on|off|status`
 - **Giới hạn:** Các agent bạn dùng (Cursor, Kiro, Claude Code, Codex) tự gửi dữ liệu theo chính sách của chúng; ACC không kiểm soát việc đó. Mô hình embedding tải về `~/.acc/models` lần đầu dùng

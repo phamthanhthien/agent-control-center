@@ -273,8 +273,9 @@ export function getPrompt(root: string, id: string, scope: Scope = {}) {
 /** `generate_repo_rules`: facts, constitution headings, existing project rules, template and instructions for one workspace. */
 export function generateRepoRules(root: string, workspaceId: string) {
   const repo = repoPathOf(workspaceId);
+  // Same rule as `acc rules brief`: a workspace registered in acc.db (by `acc sync`) is enough; the yaml list is optional.
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
-  if (!config.workspaces.some((item) => item.id === workspaceId)) return { error: `unknown workspace ${workspaceId}` };
+  if (!repo && !config.workspaces.some((item) => item.id === workspaceId)) return { error: `unknown workspace ${workspaceId}` };
   if (!repo || !existsSync(/* turbopackIgnore: true */ repo))
     return { error: `${workspaceId} has not been synced on this machine. Run acc sync in that repo first.` };
   return buildRuleBrief(root, workspaceId, repo);

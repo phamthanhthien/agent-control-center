@@ -605,7 +605,7 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
     const kind = parsed.flags.skill === true ? 'skill' : parsed.flags.rule === true ? 'rule' : null;
     if (!kind) throw new Error('Choose --rule or --skill (or --dismiss).');
     const result = run((db) => promoteMemory(db, id, kind, { start: cwd, id: one(parsed, 'id') }));
-    return `wrote ${result.path} (switched off, review it, then turn it on). The memory is archived and linked to it.`;
+    return `wrote ${result.path} (switched off, review it, then turn it on). The memory stays active and is linked to it until the draft is turned on.`;
   }
 
   if (sub === 'unassigned') {

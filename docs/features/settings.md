@@ -83,7 +83,7 @@ Mô tả: ba khối kiểm soát ACC ghi gì trên máy này. Không gì rời k
 - **Mở ở đâu:** [Settings → Privacy](/settings/privacy).
 - **CLI / MCP:** `acc telemetry on|off`, `acc content on|off [--workspace <id>]`, `acc content status [--json]`, `acc content purge [--workspace <id>] [--before <date>] [--yes]`, `acc handoff on|off|inject on|inject off [--workspace <id> | --all]`.
 - **Cài đặt:** công tắc **Session content** ghi trạng thái nội dung của repo vào `acc.db` và làm mới danh sách thư mục ghi nội dung. Công tắc **Session handoff** ghi vào `acc.db`; bật công tắc toàn cục nghĩa là "về mặc định" (`inherit`), không phải "bật cho mọi repo". Dưới khối **Session content** có đường dẫn thư mục nội dung và lệnh `acc content purge --workspace <id> --yes` để sao chép. Công tắc **Telemetry** lưu `acc-telemetry` trong `localStorage`.
-- **Giới hạn:** công tắc **Telemetry** trên trang này chỉ đổi giá trị trong trình duyệt; không có code nào khác đọc nó. Việc ghi telemetry thật do `acc telemetry on|off` và `acc hooks install` quyết định. Tắt nội dung chỉ dừng ghi từ bây giờ, nội dung đã lưu ở lại đến khi hết 30 ngày hoặc bạn chạy `acc content purge`. Bàn giao mặc định bật cho bốn repo chính và cần hook của ACC.
+- **Giới hạn:** công tắc **Telemetry** trên trang này chỉ đổi giá trị trong trình duyệt; không có code nào khác đọc nó. Việc ghi telemetry thật do `acc telemetry on|off` và `acc hooks install` quyết định. Tắt nội dung chỉ dừng ghi từ bây giờ, nội dung đã lưu ở lại đến khi hết 30 ngày hoặc bạn chạy `acc content purge`. Ghi bàn giao mặc định bật và cần hook của ACC. Việc đưa bản bàn giao vào phiên mới (`inject`) mặc định tắt (`defaults.inject: off`); công tắc của repo hoặc công tắc toàn cục bật nó.
 
 ## Memory
 
