@@ -2,11 +2,17 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { sameLinkTarget } from '@acc/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { contentHash, type CanonicalRule, type OutputFile } from '@acc/core';
 import { applyLink, inspectLink } from './links.js';
 import { initAcc, statusRepo, syncRepo } from './engine.js';
 import { linkifyRules, unionRuleContent } from '@acc/core';
+
+/** Windows reports backslashes and absolute junction targets, so a link is compared by where it points. */
+function linkPointsTo(file: string, target: string): boolean {
+  return sameLinkTarget(file, readlinkSync(file), target);
+}
 
 const previous = process.env.ACC_HOME;
 afterEach(() => {
@@ -86,7 +92,7 @@ describe('applyLink', () => {
   it('creates a relative link and then does nothing', () => {
     const repo = repoWithSource();
     expect(applyLink(repo, file, inspectLink(repo, file), { mode: 'auto', replaceable: true })).toBe('linked');
-    expect(readlinkSync(path.join(repo, file.path))).toBe('../../../.acc/rules/a.md');
+    expect(linkPointsTo(path.join(repo, file.path), '../../../.acc/rules/a.md')).toBe(true);
     expect(readFileSync(path.join(repo, file.path), 'utf8')).toBe('src\n');
     expect(applyLink(repo, file, inspectLink(repo, file), { mode: 'auto', replaceable: true })).toBe('unchanged');
   });

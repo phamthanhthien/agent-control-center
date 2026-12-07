@@ -18,7 +18,7 @@ import { R } from '@/components/common/redact';
 import { addMemoryAction, memoryBulkAction, purgeMemoryAction, type BulkOp } from '@/features/memory/server/actions';
 import type { GraphTabData, MemoryListData } from '@/features/memory/server/memory';
 import { MEMORY_TABS, type MemoryTab } from '@/features/memory/lib/memory-shared';
-import { useLocale } from '@/lib/prefs';
+import { useLocale, usePrefs } from '@/lib/prefs';
 import { Ago } from '@/components/common/repo-common';
 import { ExportPanel, ImportPanel } from './memory-import';
 import { GraphPanel } from './memory-graph';
@@ -39,7 +39,7 @@ import {
 } from './memory-parts';
 import { MemoryLink, MemoryText } from '@/components/common/memory-text';
 import type { RecallLogRow } from '@acc/db';
-import { UsageCell, UsedByAgents } from './memory-usage';
+import { SeenRecalledCell, UsageCell, UsedByAgents } from './memory-usage';
 
 type Pair = { en: string; vi: string };
 
@@ -73,6 +73,7 @@ const T = {
   emptyFilter: { en: 'No memory matches these filters.', vi: 'Không có mục nào khớp bộ lọc.' },
   selected: { en: 'selected', vi: 'đã chọn' },
   selectAll: { en: 'Select all on this page', vi: 'Chọn hết trang này' },
+  actions: { en: 'Actions', vi: 'Thao tác' },
   select: { en: 'Select', vi: 'Chọn' },
   prev: { en: 'Previous', vi: 'Trước' },
   next: { en: 'Next', vi: 'Sau' },
@@ -292,6 +293,21 @@ function AddForm({ data, onDone }: { data: MemoryListData; onDone: () => void })
   );
 }
 
+/** Sticky header cell: stays under the toolbar while the table body scrolls inside its card. */
+const STICKY = 'sticky top-0 z-10';
+
+/** Memory text clamped to two lines; the full text is the tooltip and the link opens the detail page. */
+function MemoryTextCell({ id, text }: { id: string; text: string }) {
+  const [{ redact }] = usePrefs();
+  return (
+    <div className="min-w-0 flex-1 text-[13px] leading-snug" title={redact ? undefined : text}>
+      <MemoryLink id={id} className="line-clamp-2 break-words">
+        <MemoryText>{text}</MemoryText>
+      </MemoryLink>
+    </div>
+  );
+}
+
 function MemoryTable({ data }: { data: MemoryListData }) {
   const t = useT();
   const m = useMT();
@@ -357,54 +373,67 @@ function MemoryTable({ data }: { data: MemoryListData }) {
           <RunnerMessage runner={runner} />
         </div>
       ) : null}
-      <Table>
+      <Table className="table-fixed" containerClassName="max-h-[min(72vh,56rem)] overflow-y-auto">
+        <colgroup>
+          <col className="w-9" />
+          <col className="w-[6.5rem]" />
+          <col />
+          <col className="w-[6.5rem] max-xl:hidden" />
+          <col className="w-[5.25rem]" />
+          <col className="w-32" />
+          <col className="w-[5.75rem]" />
+          <col className="w-[4.5rem]" />
+        </colgroup>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-8">
+            <TableHead className={`${STICKY} w-9`}>
               <Checkbox aria-label={t('selectAll')} checked={all} onCheckedChange={() => setPicked(all ? new Set() : new Set(ids))} />
             </TableHead>
-            <TableHead>{m('type')}</TableHead>
-            <TableHead>{m('text')}</TableHead>
-            <TableHead>{m('where')}</TableHead>
-            <TableHead className="text-right">{m('confidence')}</TableHead>
-            <TableHead className="text-right">{m('seen')}</TableHead>
-            <TableHead className="text-right">{t('recalled')}</TableHead>
-            <TableHead>{m('updated')}</TableHead>
-            <TableHead />
+            <TableHead className={STICKY}>{m('type')}</TableHead>
+            <TableHead className={STICKY}>{m('text')}</TableHead>
+            <TableHead className={`${STICKY} max-xl:hidden`}>{m('where')}</TableHead>
+            <TableHead className={`${STICKY} text-right`}>{m('confidence')}</TableHead>
+            <TableHead className={`${STICKY} text-right`}>
+              {m('seen')} / {t('recalled')}
+            </TableHead>
+            <TableHead className={`${STICKY} text-right`}>{m('updated')}</TableHead>
+            <TableHead className={STICKY}>
+              <span className="sr-only">{t('actions')}</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {data.rows.map((row) => (
-            <TableRow key={row.id} className={picked.has(row.id) ? 'bg-accent/40' : undefined}>
-              <TableCell className="w-8">
+            <TableRow key={row.id} className={`group/row h-12 ${picked.has(row.id) ? 'bg-accent/40' : ''}`}>
+              <TableCell className="h-12 w-9">
                 <Checkbox aria-label={`${t('select')} ${row.id.slice(0, 8)}`} checked={picked.has(row.id)} onCheckedChange={() => toggle(row.id)} />
               </TableCell>
-              <TableCell>
+              <TableCell className="h-12">
                 <TypeTag type={row.type} />
               </TableCell>
-              <TableCell className="h-auto max-w-[36rem] py-2">
-                <div className="text-[13px] leading-snug">
-                  <MemoryLink id={row.id}>
-                    <MemoryText>{row.text}</MemoryText>
-                  </MemoryLink>
+              <TableCell className="h-12 py-1">
+                <div className="flex items-center gap-2">
+                  <MemoryTextCell id={row.id} text={row.text} />
+                  <span className="flex shrink-0 items-center gap-1 max-xl:hidden">
+                    <StateChips memory={row} max={1} />
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1 xl:hidden">
+                    <StateChips memory={row} max={1} iconOnly />
+                  </span>
                 </div>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  <StateChips memory={row} />
-                </div>
               </TableCell>
-              <TableCell className="whitespace-nowrap">
-                <ScopeCell memory={row} />
+              <TableCell className="h-12 max-xl:hidden">
+                <ScopeCell memory={row} compact />
               </TableCell>
-              <TableCell className="mono text-right text-xs">{row.confidence.toFixed(2)}</TableCell>
-              <TableCell className="mono text-right text-xs">{row.count}×</TableCell>
-              <TableCell className="text-right">
-                <UsageCell usage={data.usage[row.id]} nowMs={data.nowMs} />
+              <TableCell className="mono h-12 text-right text-xs tabular-nums">{row.confidence.toFixed(2)}</TableCell>
+              <TableCell className="h-12 text-right">
+                <SeenRecalledCell seen={row.count} usage={data.usage[row.id]} nowMs={data.nowMs} />
               </TableCell>
-              <TableCell className="whitespace-nowrap text-muted-foreground">
+              <TableCell className="h-12 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                 <Ago iso={row.updatedAt} nowMs={data.nowMs} />
               </TableCell>
-              <TableCell className="text-right whitespace-nowrap">
-                <MemoryActions memory={row} runner={runner} compact />
+              <TableCell className="h-12 px-2 text-right">
+                <MemoryActions memory={row} runner={runner} compact reveal />
               </TableCell>
             </TableRow>
           ))}
@@ -531,27 +560,37 @@ export function RecallTable({ rows, nowMs }: { rows: RecallLogRow[]; nowMs: numb
     );
   return (
     <Card size="flat">
-      <Table>
+      <Table className="table-fixed" containerClassName="max-h-[min(72vh,56rem)] overflow-y-auto">
+        <colgroup>
+          <col className="w-[5.5rem]" />
+          <col className="w-[8.5rem] max-lg:w-[7rem]" />
+          <col className="w-12" />
+          <col className="w-[5.25rem]" />
+          <col className="w-[5.5rem]" />
+          <col />
+        </colgroup>
         <TableHeader>
           <TableRow>
-            <TableHead>{t('when')}</TableHead>
-            <TableHead>{t('path')}</TableHead>
-            <TableHead>{t('rank')}</TableHead>
-            <TableHead>{t('score')}</TableHead>
-            <TableHead>{t('session')}</TableHead>
-            <TableHead>Memory</TableHead>
+            <TableHead className={STICKY}>{t('when')}</TableHead>
+            <TableHead className={STICKY}>{t('path')}</TableHead>
+            <TableHead className={`${STICKY} text-right`}>{t('rank')}</TableHead>
+            <TableHead className={`${STICKY} text-right`}>{t('score')}</TableHead>
+            <TableHead className={STICKY}>{t('session')}</TableHead>
+            <TableHead className={STICKY}>Memory</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
-            <TableRow key={row.id}>
-              <TableCell className="whitespace-nowrap text-muted-foreground">
+            <TableRow key={row.id} className="h-12">
+              <TableCell className="h-12 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                 <Ago iso={row.createdAt} nowMs={nowMs} />
               </TableCell>
-              <TableCell className="mono text-xs">{row.path}</TableCell>
-              <TableCell className="mono text-xs">{row.rank ?? '—'}</TableCell>
-              <TableCell className="mono text-xs">{row.score === null ? '—' : row.score.toFixed(2)}</TableCell>
-              <TableCell className="mono text-xs">
+              <TableCell className="mono h-12 truncate text-xs" title={row.path}>
+                {row.path}
+              </TableCell>
+              <TableCell className="mono h-12 text-right text-xs tabular-nums">{row.rank ?? '—'}</TableCell>
+              <TableCell className="mono h-12 text-right text-xs tabular-nums">{row.score === null ? '—' : row.score.toFixed(2)}</TableCell>
+              <TableCell className="mono h-12 text-xs">
                 {row.sessionId ? (
                   <Link className="hover:underline" href={`/sessions/${encodeURIComponent(row.sessionId)}`}>
                     {row.sessionId.slice(0, 8)}
@@ -560,10 +599,8 @@ export function RecallTable({ rows, nowMs }: { rows: RecallLogRow[]; nowMs: numb
                   '—'
                 )}
               </TableCell>
-              <TableCell className="max-w-[32rem] truncate">
-                <MemoryLink id={row.memoryId}>
-                  <MemoryText>{row.text}</MemoryText>
-                </MemoryLink>
+              <TableCell className="h-12 py-1">
+                <MemoryTextCell id={row.memoryId} text={row.text} />
               </TableCell>
             </TableRow>
           ))}

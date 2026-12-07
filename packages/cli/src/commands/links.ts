@@ -1,6 +1,6 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { contentHash, linkTargetFor, type OutputFile } from '@acc/core';
+import { contentHash, linkTargetFor, sameLinkTarget, type OutputFile } from '@acc/core';
 
 export type LinkOutcome = 'linked' | 'unchanged' | 'copied' | 'kept-modified';
 export type SymlinkFn = (target: string, file: string, type?: 'file' | 'dir' | 'junction') => void;
@@ -53,7 +53,7 @@ export function inspectLink(repo: string, file: OutputFile): LinkState {
   }
   if (stat.isSymbolicLink()) {
     const target = readlinkSync(destination);
-    return { kind: 'link', target, intact: target === linkTargetText(file) };
+    return { kind: 'link', target, intact: sameLinkTarget(destination, target, linkTargetText(file)) };
   }
   if (stat.isDirectory()) return { kind: 'dir' };
   return { kind: 'file', content: readFileSync(destination, 'utf8') };
@@ -102,6 +102,8 @@ export function applyLink(
   if (state.kind !== 'absent') rmSync(destination, { recursive: true, force: true });
   try {
     const link = options.symlink ?? ((target, at, type) => symlinkSync(target, at, type));
+    // On Windows a folder link is a junction (no developer mode needed). Node stores it as an absolute path, so
+    // readlink gives that back instead of the relative text: sameLinkTarget compares both by where they point.
     link(linkTargetText(file), destination, file.linkKind === 'dir' ? (process.platform === 'win32' ? 'junction' : 'dir') : 'file');
     return 'linked';
   } catch (error) {
@@ -121,7 +123,7 @@ export function pointerStatus(repo: string, file: { path: string; hash: string }
   } catch {
     return 'missing';
   }
-  if (entry?.kind === 'link') return stat.isSymbolicLink() && readlinkSync(destination) === entry.target ? 'managed' : 'drift';
+  if (entry?.kind === 'link') return stat.isSymbolicLink() && sameLinkTarget(destination, readlinkSync(destination), entry.target) ? 'managed' : 'drift';
   if (stat.isSymbolicLink() || stat.isDirectory()) return stat.isDirectory() && existsSync(destination) ? 'managed' : 'drift';
   return contentHash(readFileSync(destination, 'utf8')) === file.hash ? 'managed' : 'drift';
 }

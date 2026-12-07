@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
@@ -9,6 +9,7 @@ import { SearchTriggerFallback } from '@/components/common/page-fallback';
 import { Shell } from '@/components/layout/shell';
 import { ThemeProvider } from '@/components/layout/theme-provider';
 import { ServerLocale } from '@/lib/i18n/locale-sync';
+import { LocaleSeed } from '@/lib/locale-seed';
 import { readLocale } from '@/lib/server/locale';
 import { readShellData, searchEntries } from '@/lib/server/dashboard';
 import './globals.css';
@@ -24,11 +25,22 @@ const geistMono = Geist_Mono({
 });
 
 // Density, language and redaction before first paint. The theme class is next-themes' job (ThemeProvider).
-const boot = `(function(){try{var r=document.documentElement;r.dataset.density=localStorage.getItem('acc-density')||'default';var l=localStorage.getItem('acc-lang');r.lang=l||'en';if(l&&document.cookie.indexOf('acc-lang=')<0)document.cookie='acc-lang='+l+'; path=/; max-age=31536000; samesite=lax';if(localStorage.getItem('acc-redact')==='1')r.classList.add('redact');}catch(e){}})();`;
+const boot = `(function(){try{var r=document.documentElement;r.dataset.density=localStorage.getItem('acc-density')||'default';var l=localStorage.getItem('acc-lang');var m=document.cookie.match(/(?:^|; )acc-lang=(vi|en)/);l=l==='vi'||l==='en'?l:m?m[1]:null;r.lang=l||'en';r.dataset.lang=l||'en';if(l&&!m)document.cookie='acc-lang='+l+'; path=/; max-age=31536000; samesite=lax';if(localStorage.getItem('acc-redact')==='1')r.classList.add('redact');}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: 'Agent Control Center',
   description: 'Local dashboard for rules sync, drift and machines.',
+  applicationName: 'Agent Control Center',
+  appleWebApp: { capable: true, title: 'ACC', statusBarStyle: 'black-translucent' },
+};
+
+// Light: the primary navy. Dark: the dark --background (#020617), so the title bar matches the page.
+export const viewport: Viewport = {
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#1e3a8a' },
+    { media: '(prefers-color-scheme: dark)', color: '#020617' },
+  ],
 };
 
 async function CommandPaletteLoader() {
@@ -44,7 +56,7 @@ async function ShellLoader({ children }: { children: React.ReactNode }) {
   const sidebarOpen = (await cookies()).get('sidebar_state')?.value !== 'false';
   const locale = await readLocale();
   return (
-    <>
+    <LocaleSeed locale={locale}>
       <ServerLocale locale={locale} />
       <Shell
         {...shell}
@@ -57,7 +69,7 @@ async function ShellLoader({ children }: { children: React.ReactNode }) {
       >
         {children}
       </Shell>
-    </>
+    </LocaleSeed>
   );
 }
 
@@ -72,9 +84,13 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           <AnimateUIProvider tempo={1}>
             <Suspense
               fallback={
-                <Shell driftCount={0} machines={[]} rulesVersion={null} palette={<SearchTriggerFallback />}>
-                  {children}
-                </Shell>
+                // The server does not know the language here (it needs the request's cookie). The boot script sets
+                // data-lang, and globals.css hides this copy for any language but English, so no wrong text flashes.
+                <div data-locale-fallback className="contents">
+                  <Shell driftCount={0} machines={[]} rulesVersion={null} palette={<SearchTriggerFallback />}>
+                    {children}
+                  </Shell>
+                </div>
               }
             >
               <ShellLoader>{children}</ShellLoader>

@@ -118,7 +118,9 @@ describe('project rules in sync, MCP and the CLI', () => {
     expect(again).toContainEqual(expect.objectContaining({ path: '.kiro/steering/acc-alpha-draft.md', status: 'managed' }));
     expect(again).toContainEqual(expect.objectContaining({ path: '.kiro/steering/acc-alpha-rule.md', status: 'remove' }));
     expect(existsSync(path.join(alpha, '.kiro/steering/acc-alpha-rule.md'))).toBe(false);
-  });
+    // Two git repos and three full syncs (about 1.5 s on macOS). It is the first test of the file, so it also pays the
+    // cold module load, and it took 63 s on the Windows runner against the 60 s default there.
+  }, 180_000);
 
   it('rejects a global switch on a project rule and lists only the repo’s own rules', async () => {
     await expect(applySwitchChanges([{ kind: 'rule', id: 'alpha-rule', workspaceId: null, state: 'off' }], { source: 'cli', sync: false })).rejects.toThrow(

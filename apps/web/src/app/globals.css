@@ -590,3 +590,8 @@ html,
 .acc-diff .diff-gutter {
   color: var(--muted-foreground);
 }
+
+/* The prerendered shell is English; hide it while the request-time shell (in the cookie's language) streams in. */
+html[data-lang='vi'] [data-locale-fallback] {
+  visibility: hidden;
+}

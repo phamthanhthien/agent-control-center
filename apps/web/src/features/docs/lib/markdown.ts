@@ -24,7 +24,7 @@ export type Block =
 
 export type DocHeading = { level: number; id: string; text: string };
 
-export type DocMeta = { title?: string; order?: number; summary?: string };
+export type DocMeta = { title?: string; order?: number; summary?: string; icon?: string };
 
 export type ParsedDoc = { meta: DocMeta; blocks: Block[]; headings: DocHeading[] };
 
@@ -52,6 +52,7 @@ export function splitFrontMatter(source: string): { meta: DocMeta; body: string 
     const [, key, value = ''] = pair;
     if (key === 'title') meta.title = value.trim();
     else if (key === 'summary') meta.summary = value.trim();
+    else if (key === 'icon') meta.icon = value.trim();
     else if (key === 'order') meta.order = Number(value);
   }
   return { meta, body: text.slice(match[0].length) };

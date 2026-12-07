@@ -1,6 +1,7 @@
 ---
 title: Riêng tư và dữ liệu trên đĩa
 order: 14
+icon: shield
 summary: ACC lưu gì trong ~/.acc, công tắc nội dung, che secret và tên, sao lưu, thùng rác workspace và những gì rời khỏi máy.
 ---
 

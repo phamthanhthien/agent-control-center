@@ -109,6 +109,8 @@ interface SessionState {
   endedMs: number | null;
   seq: number;
   inferred: boolean;
+  /** An ACP session: `AcpRecorder` writes its events, so hook events for the same chat are dropped. */
+  acp: boolean;
 }
 
 function fold(value: string): string {
@@ -369,6 +371,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
         endedMs: row.ended_at ? Date.parse(String(row.ended_at)) : null,
         seq: max.seq,
         inferred: Boolean(row.inferred),
+        acp: row.source === 'acp',
       };
     } else {
       const branch = branchOf(event.root ?? workspace.path) ?? branchOf(workspace.path);
@@ -407,6 +410,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
         endedMs: null,
         seq: 0,
         inferred: !event.sessionKey,
+        acp: false,
       };
       result.sessions += 1;
     }
@@ -485,6 +489,12 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
         continue;
       }
       const state = resolveSession(event, workspace);
+      // kiro-cli runs its own hooks inside an ACP session. The recorder already stores the same prompt, tools and stop with its
+      // own `seq`, so a hook copy would show the prompt as a second turn and collide on `seq`.
+      if (state.acp) {
+        result.duplicates += 1;
+        continue;
+      }
       const eventPath = event.file?.path && !event.file.path.startsWith('<outside>/') && offset ? `${offset}/${event.file.path}` : event.file?.path;
       const rulesPath = event.rules?.file && !event.rules.file.startsWith('<outside>/') && offset ? `${offset}/${event.rules.file}` : event.rules?.file;
       const useId = event.tool?.useId;

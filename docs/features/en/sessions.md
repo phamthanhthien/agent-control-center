@@ -1,6 +1,7 @@
 ---
 title: Sessions
 order: 3
+icon: messages
 summary: Overview, the list of agent sessions, session details, threads, search and the command palette.
 ---
 

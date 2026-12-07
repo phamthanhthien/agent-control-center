@@ -19,9 +19,9 @@ export function MemoryText({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function MemoryLink({ id, children }: { id: string; children: React.ReactNode }) {
+export function MemoryLink({ id, children, className = '' }: { id: string; children: React.ReactNode; className?: string }) {
   return (
-    <Link className="hover:underline" href={`/memory/${encodeURIComponent(id)}`}>
+    <Link className={`hover:underline ${className}`.trim()} href={`/memory/${encodeURIComponent(id)}`}>
       {children}
     </Link>
   );

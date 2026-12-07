@@ -5,7 +5,9 @@ import { usePathname } from 'next/navigation';
 import { Suspense, useCallback, useState } from 'react';
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react';
 import { Button } from '@acc/ui/components/button';
+import { NavTooltipContent, Tooltip, TooltipTrigger } from '@acc/ui/components/tooltip';
 import { cn } from '@acc/ui/lib/utils';
+import { PageTransition } from './page-transition';
 import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
 import { SUBNAV_COOKIE } from './subnav-cookie';
@@ -35,8 +37,29 @@ export function Subnav(props: SubnavProps) {
       <Suspense fallback={<SubnavRail {...props} rest="" />}>
         <SubnavRoute {...props} />
       </Suspense>
-      <div className={props.contentClassName ?? 'min-w-0 flex-1 px-9 py-6'}>{props.children}</div>
+      <ContentFrame className={props.contentClassName ?? 'min-w-0 flex-1 px-9 py-6'}>{props.children}</ContentFrame>
     </div>
+  );
+}
+
+/**
+ * The shell keeps the navigation mounted inside a section (see `sectionOf`), so only this column runs the page
+ * transition when the path changes.
+ */
+function ContentFrame({ className, children }: { className: string; children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<div className={className}>{children}</div>}>
+      <ContentRoute className={className}>{children}</ContentRoute>
+    </Suspense>
+  );
+}
+
+function ContentRoute({ className, children }: { className: string; children: React.ReactNode }) {
+  const pathname = usePathname();
+  return (
+    <PageTransition effect="fade" pageKey={pathname} className={className}>
+      {children}
+    </PageTransition>
   );
 }
 
@@ -59,6 +82,8 @@ const MOTION = 'duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:tran
 // Same rules as `.subi` in globals.css, written as utilities so the row layout lives next to the markup.
 const ITEM =
   'flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-foreground/80 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground';
+// Collapsed, a row is only as wide as the rail, so its tooltip opens next to the icon like the sidebar's.
+const ROW_WIDTH = cn('transition-[width] group-data-[open=false]/subnav:w-9', MOTION);
 const FADE = cn('transition-opacity group-data-[open=false]/subnav:opacity-0', MOTION);
 
 function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Omit<SubnavProps, 'children'> & { rest: string }) {
@@ -92,18 +117,18 @@ function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Om
               {group.items.map((item) => {
                 const count = counts[item.slug];
                 return (
-                  <Link
-                    key={item.slug}
-                    className={ITEM}
-                    href={item.href}
-                    title={open ? undefined : count != null ? `${label(item)} · ${count}` : label(item)}
-                    aria-label={label(item)}
-                    aria-current={active(item.slug) ? 'page' : undefined}
-                  >
-                    <Icon n={item.icon} className="shrink-0 opacity-70" />
-                    <span className={cn('min-w-0 flex-1 truncate', FADE)}>{label(item)}</span>
-                    {count != null ? <span className={cn('text-xs text-muted-foreground', FADE)}>{count}</span> : null}
-                  </Link>
+                  <Tooltip key={item.slug}>
+                    <TooltipTrigger
+                      render={
+                        <Link className={cn(ITEM, ROW_WIDTH)} href={item.href} aria-label={label(item)} aria-current={active(item.slug) ? 'page' : undefined} />
+                      }
+                    >
+                      <Icon n={item.icon} className="shrink-0 opacity-70" />
+                      <span className={cn('min-w-0 flex-1 truncate', FADE)}>{label(item)}</span>
+                      {count != null ? <span className={cn('text-xs text-muted-foreground', FADE)}>{count}</span> : null}
+                    </TooltipTrigger>
+                    <NavTooltipContent hidden={open}>{count != null ? `${label(item)} · ${count}` : label(item)}</NavTooltipContent>
+                  </Tooltip>
                 );
               })}
             </div>

@@ -1,6 +1,7 @@
 ---
 title: Phiên làm việc
 order: 3
+icon: messages
 summary: Xem tổng quan, danh sách phiên agent, chi tiết từng phiên, mạch việc, tìm kiếm và bảng lệnh.
 ---
 

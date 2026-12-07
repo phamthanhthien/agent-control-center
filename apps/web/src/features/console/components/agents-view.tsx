@@ -16,6 +16,8 @@ import { Clock } from '@/components/common/sessions-common';
 import { askNotificationPermissionOnce } from '@/components/layout/agent-approvals';
 import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt, startAgentSession, stopAgentSession } from '@/features/console/server/actions';
 import type { AgentsPageData, AcpSessionItem, SessionState } from '@/features/console/server/agents';
+import { CleanupDialog, WorkspaceChoice, WorktreeActions, WorktreeBadges, useWorktreeInfo, type WorkspaceMode } from './worktree-parts';
+import { branchSuffix, defaultBranchName } from '@/features/console/lib/branch-name';
 import { subscribeAcp } from '@/lib/acp-live-client';
 import { useV } from '@/lib/i18n/use-i18n';
 import type { V4Key } from '@/lib/i18n/v4';
@@ -125,12 +127,25 @@ function StartPanel({ data }: { data: AgentsPageData }) {
   const [prompt, setPrompt] = useState('');
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
+  const busyRepo = (data.liveByWorkspace[workspace] ?? 0) > 0;
+  // A worktree is the default when another session already runs in this repo, until the person picks one.
+  const [picked, setPicked] = useState<WorkspaceMode | null>(null);
+  const mode: WorkspaceMode = picked ?? (busyRepo ? 'worktree' : 'current');
+  const [suffix] = useState(branchSuffix);
+  const [branchEdit, setBranchEdit] = useState<string | null>(null);
+  const branch = branchEdit ?? defaultBranchName(prompt, suffix);
+  const [base, setBase] = useState('');
   const chosen = data.agents.find((a) => a.id === agent);
   const begin = () => {
     setError('');
     askNotificationPermissionOnce();
     start(async () => {
-      const result = await startAgentSession({ agent, workspaceId: workspace, ...(prompt.trim() ? { prompt: prompt.trim() } : {}) });
+      const result = await startAgentSession({
+        agent,
+        workspaceId: workspace,
+        ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
+        ...(mode === 'worktree' ? { workspaceMode: 'worktree' as const, branch: branch.trim(), ...(base.trim() ? { base: base.trim() } : {}) } : {}),
+      });
       if (result.ok && result.sessionId) router.push(`/console?session=${encodeURIComponent(result.sessionId)}`);
       else setError(result.message);
     });
@@ -162,6 +177,7 @@ function StartPanel({ data }: { data: AgentsPageData }) {
             options={data.workspaces.map((w) => ({ value: w.id, label: <R kind="repo">{w.id}</R> }))}
           />
         </div>
+        <WorkspaceChoice mode={mode} onMode={setPicked} branch={branch} onBranch={setBranchEdit} base={base} onBase={setBase} busyRepo={busyRepo} />
         <div>
           <p className="lbl mb-1.5" id="acp-agent-l">
             {v('acp_agent')}
@@ -210,7 +226,7 @@ function StartPanel({ data }: { data: AgentsPageData }) {
             {error}
           </p>
         ) : null}
-        <Button disabled={pending || !workspace || !agent || Boolean(chosen?.problem)} onClick={begin}>
+        <Button disabled={pending || !workspace || !agent || Boolean(chosen?.problem) || (mode === 'worktree' && !branch.trim())} onClick={begin}>
           <Icon n="play" />
           {pending ? v('acp_starting') : v('acp_start')}
         </Button>
@@ -240,6 +256,7 @@ function SessionList({ sessions, selected }: { sessions: AcpSessionItem[]; selec
             </span>
             <span className="mt-0.5 flex items-center gap-1.5 pl-4 text-muted-foreground">
               <span className="shrink-0">{s.agent}</span>
+              {s.worktree ? <Icon n="gitbranch" className="shrink-0" /> : null}
               <span aria-hidden>·</span>
               <span className="mono min-w-0 flex-1 truncate">
                 <R kind="repo">{s.workspace}</R>
@@ -294,6 +311,8 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
     );
   };
 
+  const [infoTick, setInfoTick] = useState(0);
+  const worktreeInfo = useWorktreeInfo(state?.worktree && !live ? selected : null, `${infoTick}:${state?.worktree?.state ?? ''}`);
   const waiting = state?.permissions.filter((card) => card.status === 'pending') ?? [];
   const item = data.sessions.find((s) => s.id === selected) ?? null;
 
@@ -330,6 +349,19 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
           <Icon n="plus" />
           {v('acp_new')}
         </Button>
+        <CleanupDialog
+          items={data.cleanup}
+          orphans={data.orphans}
+          trigger={(open) => (
+            <Button variant="outline" size="compact" className="w-full justify-center" onClick={open} data-acp-cleanup>
+              <Icon n="gitbranch" />
+              {v('acp_wt_cleanup')}
+              {data.cleanup.length + data.orphans.length > 0 ? (
+                <span className="text-muted-foreground">({data.cleanup.length + data.orphans.length})</span>
+              ) : null}
+            </Button>
+          )}
+        />
         <section aria-labelledby="h-list" className="flex min-h-0 flex-1 flex-col gap-1.5">
           <h2 id="h-list" className="lbl">
             {v('acp_sessions')}
@@ -362,6 +394,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                     <R>{item.title}</R>
                   </p>
                 ) : null}
+                {state.worktree ? <WorktreeBadges worktree={state.worktree} /> : null}
               </div>
               <StatusBadge kind={statusKind(state.hostState ?? state.status)}>{v(statusKey(state))}</StatusBadge>
               {!state.hosted && live ? <span className="text-xs text-muted-foreground">{v('acp_other_process')}</span> : null}
@@ -376,6 +409,9 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                     <Icon n="play" />
                     {v('acp_resume')}
                   </Button>
+                ) : null}
+                {state.worktree && !live ? (
+                  <WorktreeActions sessionId={selected} worktree={state.worktree} info={worktreeInfo} onDone={() => setInfoTick((n) => n + 1)} />
                 ) : null}
                 {state.hosted && live ? (
                   <Button size="compact" variant="destructive" disabled={pending} onClick={() => run(() => stopAgentSession(selected))}>

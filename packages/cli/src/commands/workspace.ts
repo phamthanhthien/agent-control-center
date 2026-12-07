@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { EXCLUDE_BEGIN, EXCLUDE_END } from '@acc/core';
+import { EXCLUDE_BEGIN, EXCLUDE_END, sameLinkTarget } from '@acc/core';
 import {
   archiveWorkspace,
   closeDatabase,
@@ -115,7 +115,7 @@ export function removeAccFiles(id: string, repo: string): RemovedFile[] {
       const file = path.join(repo, ...row.path.split('/'));
       const stat = lstatSync(file, { throwIfNoEntry: false });
       if (!stat) out.push({ path: row.path, result: 'missing' });
-      else if (stat.isSymbolicLink() && readlinkSync(file) === pointer.target) {
+      else if (stat.isSymbolicLink() && sameLinkTarget(file, readlinkSync(file), pointer.target)) {
         rmSync(file, { force: true });
         out.push({ path: row.path, result: 'deleted' });
         dropEmptyDirs(repo, row.path);

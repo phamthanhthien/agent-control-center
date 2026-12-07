@@ -4,7 +4,7 @@ import { Separator } from '@acc/ui/components/separator';
 import { resolveDocHref, type Block, type Inline } from '@/features/docs/lib/markdown';
 import { DocCode } from '@/features/docs/components/doc-code';
 
-const INLINE_CODE = 'mono rounded bg-muted px-1.5 py-0.5 text-[0.85em] break-words';
+const INLINE_CODE = 'mono rounded bg-muted px-1.5 py-0.5 align-baseline text-[0.85em] leading-[inherit] break-words';
 
 export function Inlines({ nodes }: { nodes: Inline[] }) {
   return (
@@ -120,7 +120,7 @@ function BlockView({ block }: { block: Block }) {
             <TableHeader>
               <TableRow>
                 {block.head.map((cell, index) => (
-                  <TableHead key={index}>
+                  <TableHead key={index} className="h-auto px-3 py-2.5 align-top leading-6">
                     <Inlines nodes={cell} />
                   </TableHead>
                 ))}
@@ -130,7 +130,7 @@ function BlockView({ block }: { block: Block }) {
               {block.rows.map((row, rowIndex) => (
                 <TableRow key={rowIndex}>
                   {row.map((cell, index) => (
-                    <TableCell key={index} className="align-top whitespace-normal">
+                    <TableCell key={index} className="h-auto px-3 py-2.5 align-top leading-6 whitespace-normal">
                       <Inlines nodes={cell} />
                     </TableCell>
                   ))}

@@ -37,6 +37,7 @@ import {
   type CanonicalSkill,
   type McpServer,
   type OutputFile,
+  sameLinkTarget,
 } from '@acc/core';
 import {
   closeDatabase,
@@ -239,7 +240,7 @@ export { findAccRoot, resolveAccRoot };
 
 export function isTracked(repo: string, relativePath: string): boolean {
   try {
-    const output = execFileSync('git', ['ls-files', '--', relativePath], { cwd: repo, encoding: 'utf8' });
+    const output = execFileSync('git', ['--literal-pathspecs', 'ls-files', '--', relativePath], { cwd: repo, encoding: 'utf8' });
     return output.trim().length > 0;
   } catch {
     return false;
@@ -417,7 +418,7 @@ async function planRemovals(candidates: OutputFile[], workspaceId: string, repo:
         // A link ACC made: judged by where it points, never by following it (the target may be a folder or gone).
         const stat = lstatSync(destination, { throwIfNoEntry: false });
         if (!stat || stat.isSymbolicLink()) {
-          const intact = !stat || readlinkSync(destination) === pointer.target;
+          const intact = !stat || sameLinkTarget(destination, readlinkSync(destination), pointer.target);
           planned.push({ file: candidate, destination, hash: row.hash, status: intact ? 'remove' : 'kept-modified' });
           continue;
         }

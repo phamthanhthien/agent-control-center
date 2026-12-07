@@ -17,7 +17,7 @@ import {
 import { UpdateMapper, type UpdateLike } from './mapper.js';
 import { PathOutsideError, resolveInside } from './pathGuard.js';
 import { SessionPolicy, pickOption, type Decision, type PermissionOption, type ToolInfo } from './policy.js';
-import { resolveAgent } from './registry.js';
+import { needsShell, resolveAgent } from './registry.js';
 
 /** `starting` until the agent answered `session/new`; `running` while a prompt is in flight; `waiting_permission` while a card is open. */
 export type HostState = 'starting' | 'running' | 'waiting_permission' | 'idle' | 'stopped' | 'error';
@@ -37,6 +37,8 @@ export interface HostOptions {
   workspaceId: string;
   machineId: string;
   accHome: string;
+  /** The git worktree this session runs in (`cwd` is its path). Recorded on the session row; `setup` is what the repo setup step printed. */
+  worktree?: { path: string; branch: string; baseRef: string; baseSha: string; setup?: { command: string; output: string; ok: boolean } };
   /** Path of acc.db. The host opens its own handle and closes it when the session ends. */
   dbFile: string;
   /** ACC's own MCP server, passed in `session/new`, so the session has ACC memory and tools without per-tool config files. */
@@ -156,7 +158,7 @@ export class AcpHost {
   private async open(): Promise<void> {
     const env = { ...process.env, ...this.options.env };
     const resolved = resolveAgent(this.options.agent, env);
-    const child = spawn(resolved.command, resolved.args, { cwd: this.options.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(resolved.command, resolved.args, { cwd: this.options.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], shell: needsShell(resolved.command) });
     this.child = child;
     child.stderr?.on('data', (chunk: Buffer) => {
       this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-2000);
@@ -239,6 +241,16 @@ export class AcpHost {
         target: resolved.spec.target,
         nativeId: created.sessionId,
         cwd: this.options.cwd,
+        ...(this.options.worktree
+          ? {
+              worktree: {
+                path: this.options.worktree.path,
+                branch: this.options.worktree.branch,
+                baseRef: this.options.worktree.baseRef,
+                baseSha: this.options.worktree.baseSha,
+              },
+            }
+          : {}),
         mode: created.modes?.currentModeId ?? null,
         model: (created as { models?: { currentModelId?: string } }).models?.currentModelId ?? null,
         now: this.now(),
@@ -249,6 +261,8 @@ export class AcpHost {
       closeDatabase(db);
       throw new Error('The session could not be reopened: another process may have resumed it');
     }
+    const setup = this.options.worktree?.setup;
+    if (setup && !resumeId) this.recorder.setup(setup.command, setup.output, setup.ok);
     this.mapper = new UpdateMapper(
       {
         reply: (text, now) => {

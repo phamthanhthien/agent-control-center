@@ -1,6 +1,7 @@
 ---
 title: Trí nhớ dài hạn
 order: 7
+icon: db
 summary: Trí nhớ dài hạn của ACC: rút trích từ phiên, duyệt, tìm kiếm, nạp vào phiên mới, đồ thị, hồ sơ project và mọi lệnh `acc memory`.
 ---
 

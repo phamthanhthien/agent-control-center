@@ -9,9 +9,13 @@ export const WIPE_DURATION = 700;
 export const WIPE_EASING = 'ease-in-out';
 export const WIPE_TYPE = 'acc-wipe';
 
-/** Keeps the root snapshot a single flat image, so the clip-path of the new one reveals it like a curtain. */
-/** The new snapshot gets the page background: without it the page shows through and old and new text overlap. */
-export const WIPE_STYLE = `::view-transition-old(root), ::view-transition-new(root){animation:none;mix-blend-mode:normal;}:root:active-view-transition-type(${WIPE_TYPE})::view-transition-new(root){background:var(--background);}:root:active-view-transition-type(${WIPE_TYPE}) body, :root:active-view-transition-type(${WIPE_TYPE}) body *{view-transition-name:none !important;}`;
+/**
+ * Every rule is scoped to this wipe's own transition type, so page transitions and other view transitions on the same
+ * document keep their default animations. The root snapshot is a single flat image whose clip-path the wipe animates,
+ * and the new snapshot gets the page background: without it the page shows through and old and new text overlap.
+ */
+const ACTIVE = `:root:active-view-transition-type(${WIPE_TYPE})`;
+export const WIPE_STYLE = `${ACTIVE}::view-transition-old(root), ${ACTIVE}::view-transition-new(root){animation:none;mix-blend-mode:normal;}${ACTIVE}::view-transition-new(root){background:var(--background);}${ACTIVE} body, ${ACTIVE} body *{view-transition-name:none !important;}`;
 
 export function wipeKeyframes(direction: WipeDirection): [string, string] {
   switch (direction) {
