@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sharedAcpManager } from '@acc/acp';
+import { createWorktree, sharedAcpManager } from '@acc/acp';
 import { initAcc, setAcpEnabled } from '@acc/cli';
 import { closeDatabase, createAcpPermission, ensureWorkspace, getSessionWorktree, openDatabase } from '@acc/db';
 
@@ -13,6 +13,7 @@ vi.mock('next/headers', () => ({ headers: async () => ({ get: (name: string) => 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 import {
+  discardOrphanWorktree,
   answerPermission,
   cancelAgentTurn,
   discardSessionWorktree,
@@ -353,5 +354,19 @@ describe('sessions in a worktree', () => {
     const plain = await startAgentSession({ agent: 'kiro', workspaceId: ws });
     await stopAgentSession(plain.sessionId!);
     expect(await mergeSessionWorktree(plain.sessionId!)).toMatchObject({ ok: false, message: 'This session has no worktree' });
+  });
+
+  it('lists a worktree with no session and removes it, and refuses a folder that is not one of ACC', async () => {
+    const ws = path.basename(repo);
+    const made = await createWorktree({ repo, sessionKey: 'orph1234', branch: 'acc/orphan' });
+    expect((await readAgentsPage()).orphans).toEqual([{ workspace: ws, path: made.path, branch: 'acc/orphan' }]);
+    expect(await discardOrphanWorktree({ workspace: ws, path: repo })).toMatchObject({ ok: false });
+    expect(existsSync(repo)).toBe(true);
+    writeFileSync(path.join(made.path, 'dirty.txt'), 'x');
+    expect((await discardOrphanWorktree({ workspace: ws, path: made.path })).message).toMatch(/uncommitted/);
+    expect(await discardOrphanWorktree({ workspace: ws, path: made.path, discardChanges: true })).toMatchObject({ ok: true });
+    expect(existsSync(made.path)).toBe(false);
+    expect((await readAgentsPage()).orphans).toEqual([]);
+    expect(git(repo, 'branch', '--list', 'acc/orphan')).toContain('acc/orphan');
   });
 });

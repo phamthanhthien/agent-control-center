@@ -351,11 +351,14 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
         </Button>
         <CleanupDialog
           items={data.cleanup}
+          orphans={data.orphans}
           trigger={(open) => (
             <Button variant="outline" size="compact" className="w-full justify-center" onClick={open} data-acp-cleanup>
               <Icon n="gitbranch" />
               {v('acp_wt_cleanup')}
-              {data.cleanup.length > 0 ? <span className="text-muted-foreground">({data.cleanup.length})</span> : null}
+              {data.cleanup.length + data.orphans.length > 0 ? (
+                <span className="text-muted-foreground">({data.cleanup.length + data.orphans.length})</span>
+              ) : null}
             </Button>
           )}
         />

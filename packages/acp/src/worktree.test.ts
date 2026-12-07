@@ -5,6 +5,10 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   WorktreeError,
+  isInsideDir,
+  listAccWorktrees,
+  pathKey,
+  lines,
   copyIntoWorktree,
   createWorktree,
   mergeWorktree,
@@ -180,5 +184,44 @@ describe('.acc/worktree.json', () => {
     expect(out.join('')).toContain(made.path);
     expect(out.join('')).toContain('done');
     expect(await runSetup('exit 3', made.path, () => undefined)).toBe(3);
+  });
+});
+
+describe('Windows path handling', () => {
+  it('builds the worktree folder with the platform separator', () => {
+    expect(worktreePath('C:\\work\\repo', 'ab-CD_12345678', path.win32)).toBe('C:\\work\\repo\\.worktrees\\acc-abcd1234');
+  });
+
+  it('isInsideDir accepts children and refuses siblings and other drives (win32)', () => {
+    const root = 'C:\\work\\repo';
+    expect(isInsideDir(root, 'C:\\work\\repo', path.win32)).toBe(true);
+    expect(isInsideDir(root, 'C:\\work\\repo\\.env.local', path.win32)).toBe(true);
+    expect(isInsideDir(root, 'C:\\work\\repo-other\\x', path.win32)).toBe(false);
+    expect(isInsideDir(root, 'C:\\work\\repo\\..\\x', path.win32)).toBe(false);
+    expect(isInsideDir(root, 'D:\\work\\repo\\x', path.win32)).toBe(false);
+  });
+
+  it('isInsideDir works with posix paths', () => {
+    expect(isInsideDir('/a/b', '/a/b/c', path.posix)).toBe(true);
+    expect(isInsideDir('/a/b', '/a/bc', path.posix)).toBe(false);
+  });
+
+  it('lines splits on CRLF and LF', () => {
+    expect(lines('a\r\nb\nc\r\n')).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('listAccWorktrees', () => {
+  it('lists the acc-* worktrees of the repo and not the main checkout or foreign ones', async () => {
+    const made = await createWorktree({ repo, sessionKey: 'orph1234', branch: 'acc/orphan' });
+    git(repo, 'worktree', 'add', '-q', '-b', 'other', path.join(repo, '.worktrees', 'manual'));
+    const listed = await listAccWorktrees(repo);
+    expect(listed).toEqual([{ path: made.path, branch: 'acc/orphan' }]);
+  });
+
+  it('compares paths without case or trailing separators on Windows', () => {
+    expect(pathKey('C:\\Work\\Repo\\', 'win32')).toBe(pathKey('c:\\work\\repo', 'win32'));
+    expect(pathKey('/a/b/', 'linux')).toBe('/a/b');
+    expect(pathKey('/a/B', 'linux')).not.toBe(pathKey('/a/b', 'linux'));
   });
 });

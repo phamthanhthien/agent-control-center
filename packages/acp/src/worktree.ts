@@ -32,11 +32,12 @@ async function git(cwd: string, args: string[]): Promise<string> {
   }
 }
 
-const lines = (text: string): string[] => text.split('\n').filter(Boolean);
+/** Git prints `\n`, but a Windows git with `core.autocrlf` or a wrapped output can end lines with `\r\n`. */
+export const lines = (text: string): string[] => text.split(/\r?\n/).filter(Boolean);
 
 /** Worktree folder of a session: `<repo>/.worktrees/acc-<shortid>`. */
-export function worktreePath(repo: string, sessionKey: string): string {
-  return path.join(
+export function worktreePath(repo: string, sessionKey: string, p: Pick<typeof path, 'join'> = path): string {
+  return p.join(
     repo,
     '.worktrees',
     `acc-${sessionKey
@@ -146,7 +147,7 @@ export async function worktreeStatus(input: { path: string; base: string }): Pro
     // The base is gone (a deleted branch): ahead and behind are unknown, reported as zero.
   }
   const branch = (await git(input.path, ['branch', '--show-current'])).trim() || null;
-  return { exists: true, branch, dirty: status.length > 0, changed: status.map((line) => line.slice(3)), ahead, behind };
+  return { exists: true, branch, dirty: status.length > 0, changed: status.map((line) => line.slice(3).replace(/\\/g, '/')), ahead, behind };
 }
 
 export interface MergeResult {
@@ -208,6 +209,38 @@ export async function removeWorktree(input: { repo: string; path: string; branch
   if (input.deleteBranch && input.branch && (await branchExists(repo, input.branch))) await git(repo, ['branch', '-D', input.branch]);
 }
 
+export interface ListedWorktree {
+  path: string;
+  branch: string | null;
+}
+
+/** Key to compare two folder paths: resolved, and lower-cased on Windows where the file system ignores case. */
+export function pathKey(value: string, platform: NodeJS.Platform = process.platform): string {
+  const resolved = (platform === 'win32' ? path.win32 : path.posix).resolve(value).replace(/[\\/]+$/, '');
+  return platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/** Worktrees git lists for the repo that live in `<repo>/.worktrees/acc-*`, the folders ACC creates. */
+export async function listAccWorktrees(repoPath: string): Promise<ListedWorktree[]> {
+  const repo = await repoRoot(repoPath);
+  const root = pathKey(path.join(repo, '.worktrees'));
+  const found: ListedWorktree[] = [];
+  for (const block of (await git(repo, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/)) {
+    const entry = lines(block);
+    const dir = entry.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
+    if (!dir) continue;
+    const key = pathKey(dir);
+    if (path.dirname(key) !== root || !path.basename(key).startsWith('acc-')) continue;
+    const branch =
+      entry
+        .find((line) => line.startsWith('branch '))
+        ?.slice('branch '.length)
+        .replace(/^refs\/heads\//, '') ?? null;
+    found.push({ path: dir, branch });
+  }
+  return found;
+}
+
 export interface WorktreeConfig {
   copy: string[];
   setup: string | null;
@@ -226,14 +259,19 @@ export function readWorktreeConfig(repo: string): WorktreeConfig {
   }
 }
 
+/** True when `target` is `root` or lies below it. `p` is `path.win32` in tests. */
+export function isInsideDir(root: string, target: string, p: Pick<typeof path, 'relative' | 'isAbsolute'> = path): boolean {
+  const rel = p.relative(root, target);
+  return rel === '' || (!rel.startsWith('..') && !p.isAbsolute(rel));
+}
+
 /** Copy the listed files from the repo into the worktree. A path outside the repo or a missing file is skipped. Returns what was copied. */
 export function copyIntoWorktree(repo: string, worktree: string, files: string[]): string[] {
   const done: string[] = [];
   for (const file of files) {
     const from = path.resolve(repo, file);
     const to = path.resolve(worktree, file);
-    const inside = (root: string, target: string) => target === root || target.startsWith(root + path.sep);
-    if (!inside(repo, from) || !inside(worktree, to) || !existsSync(from)) continue;
+    if (!isInsideDir(repo, from) || !isInsideDir(worktree, to) || !existsSync(from)) continue;
     mkdirSync(path.dirname(to), { recursive: true });
     copyFileSync(from, to);
     done.push(file);

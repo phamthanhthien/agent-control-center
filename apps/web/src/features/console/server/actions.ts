@@ -7,6 +7,8 @@ import {
   agentForTarget,
   copyIntoWorktree,
   createWorktree,
+  listAccWorktrees,
+  pathKey,
   mergeWorktree,
   readWorktreeConfig,
   removeWorktree,
@@ -23,6 +25,7 @@ import {
   getAcpPermission,
   getResumableAcpSession,
   getSessionWorktree,
+  listSessionWorktrees,
   openDatabase,
   setWorktreeState,
   ulid,
@@ -331,6 +334,25 @@ export async function discardSessionWorktree(input: { sessionId: string; discard
     withDb((db) => setWorktreeState(db, row.sessionId, 'discarded'));
     revalidatePath('/console');
     return { ok: true, message: input.deleteBranch ? 'Removed the worktree and its branch' : 'Removed the worktree. The branch is still there.' };
+  } catch (error) {
+    if (error instanceof WorktreeError) return { ok: false, message: error.message };
+    return fail(error, 'Could not remove the worktree');
+  }
+}
+
+/** Remove a worktree folder that has no session (the session failed to start). It must be one git lists under `.worktrees/acc-*`. */
+export async function discardOrphanWorktree(input: { workspace: string; path: string; discardChanges?: boolean }): Promise<AgentActionResult> {
+  try {
+    await assertLocalRequest();
+    const workspace = (await listWorkspaces()).find((item) => item.id === input.workspace);
+    if (!workspace) return { ok: false, message: 'The workspace is not registered' };
+    const listed = (await listAccWorktrees(workspace.path)).find((item) => pathKey(item.path) === pathKey(input.path));
+    if (!listed) return { ok: false, message: 'That folder is not a worktree ACC created in this repo' };
+    if (withDb((db) => listSessionWorktrees(db).some((row) => pathKey(row.path) === pathKey(listed.path))))
+      return { ok: false, message: 'A session owns this worktree. Use its Discard action' };
+    await removeWorktree({ repo: workspace.path, path: listed.path, force: input.discardChanges === true });
+    revalidatePath('/console');
+    return { ok: true, message: 'Removed the worktree. Its branch is still there.' };
   } catch (error) {
     if (error instanceof WorktreeError) return { ok: false, message: error.message };
     return fail(error, 'Could not remove the worktree');

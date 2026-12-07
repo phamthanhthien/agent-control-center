@@ -433,6 +433,9 @@ export const V = {
     vi: 'Các phiên có worktree mà bạn chưa gộp hay bỏ. ACC không bao giờ tự xóa.',
   },
   acp_wt_cleanup_none: { en: 'No worktrees to clean up.', vi: 'Không có worktree nào cần dọn.' },
+  acp_wt_orphans: { en: 'No session (the start failed)', vi: 'Không có phiên (khởi động lỗi)' },
+  acp_wt_orphan_remove: { en: 'Remove folder', vi: 'Xóa thư mục' },
+  acp_wt_orphan_force: { en: 'Discard uncommitted changes', vi: 'Bỏ cả các thay đổi chưa commit' },
   acp_wt_open: { en: 'Open session', vi: 'Mở phiên' },
   acp_wt_running: { en: 'Still running', vi: 'Đang chạy' },
   acp_untested_hint: {
@@ -466,7 +469,7 @@ export const V = {
   },
   acp_reject: { en: 'Reject', vi: 'Từ chối' },
   acp_new: { en: 'New session', vi: 'Phiên mới' },
-  acp_workspace: { en: 'Workspace', vi: 'Workspace' },
+  acp_workspace: { en: 'Repository', vi: 'Repo' },
   acp_agent: { en: 'Agent', vi: 'Agent' },
   acp_first_prompt: { en: 'First prompt (optional)', vi: 'Prompt đầu tiên (không bắt buộc)' },
   acp_start: { en: 'Start session', vi: 'Bắt đầu phiên' },

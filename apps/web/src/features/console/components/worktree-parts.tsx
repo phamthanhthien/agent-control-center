@@ -22,8 +22,15 @@ import { RadioGroup, RadioGroupItem } from '@acc/ui/components/radio-group';
 import { CopyButton } from '@/components/common/copy-button';
 import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
-import { discardSessionWorktree, keepSessionWorktree, mergeSessionWorktree, readWorktreeInfo, type WorktreeInfo } from '@/features/console/server/actions';
-import type { CleanupItem, WorktreeSummary } from '@/features/console/server/agents';
+import {
+  discardOrphanWorktree,
+  discardSessionWorktree,
+  keepSessionWorktree,
+  mergeSessionWorktree,
+  readWorktreeInfo,
+  type WorktreeInfo,
+} from '@/features/console/server/actions';
+import type { CleanupItem, OrphanWorktree, WorktreeSummary } from '@/features/console/server/agents';
 import { useV } from '@/lib/i18n/use-i18n';
 import type { V4Key } from '@/lib/i18n/v4';
 
@@ -301,8 +308,65 @@ function CleanupRow({ item, open }: { item: CleanupItem; open: boolean }) {
   );
 }
 
+function OrphanRow({ item }: { item: OrphanWorktree }) {
+  const v = useV();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [force, setForce] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-xs" data-orphan={item.path}>
+      <div className="min-w-0 flex-1">
+        <p className="mono truncate text-[13px]">
+          <R>{item.path}</R>
+        </p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-muted-foreground">
+          {item.branch ? (
+            <Badge variant="tagOn" className="mono">
+              <Icon n="gitbranch" />
+              <R>{item.branch}</R>
+            </Badge>
+          ) : null}
+          <span>{v('acp_wt_orphans')}</span>
+        </p>
+        <Label htmlFor={`orphan-force-${item.path}`} className="mt-1 flex items-center gap-2 text-xs font-normal">
+          <Checkbox id={`orphan-force-${item.path}`} checked={force} onCheckedChange={(on) => setForce(on === true)} />
+          {v('acp_wt_orphan_force')}
+        </Label>
+        {note ? (
+          <p className="mt-1 text-destructive" role="alert">
+            {note}
+          </p>
+        ) : null}
+      </div>
+      <Button
+        variant="outline"
+        size="compact"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const result = await discardOrphanWorktree({ workspace: item.workspace, path: item.path, discardChanges: force });
+            setNote(result.ok ? null : result.message);
+            if (result.ok) router.refresh();
+          })
+        }
+      >
+        {v('acp_wt_orphan_remove')}
+      </Button>
+    </li>
+  );
+}
+
 /** Ended sessions that still own a worktree, with their dirty and ahead/behind state. Nothing is removed from here by itself. */
-export function CleanupDialog({ items, trigger }: { items: CleanupItem[]; trigger: (open: () => void) => ReactNode }) {
+export function CleanupDialog({
+  items,
+  orphans = [],
+  trigger,
+}: {
+  items: CleanupItem[];
+  orphans?: OrphanWorktree[];
+  trigger: (open: () => void) => ReactNode;
+}) {
   const v = useV();
   const [open, setOpen] = useState(false);
   return (
@@ -314,12 +378,15 @@ export function CleanupDialog({ items, trigger }: { items: CleanupItem[]; trigge
             <DialogTitle>{v('acp_wt_cleanup_title')}</DialogTitle>
             <DialogDescription>{v('acp_wt_cleanup_hint')}</DialogDescription>
           </DialogHeader>
-          {items.length === 0 ? (
+          {items.length === 0 && orphans.length === 0 ? (
             <p className="text-[13px] text-muted-foreground">{v('acp_wt_cleanup_none')}</p>
           ) : (
             <ul className="max-h-[50vh] space-y-2 overflow-y-auto">
               {items.map((item) => (
                 <CleanupRow key={item.sessionId} item={item} open={open} />
+              ))}
+              {orphans.map((item) => (
+                <OrphanRow key={item.path} item={item} />
               ))}
             </ul>
           )}

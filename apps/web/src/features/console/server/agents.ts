@@ -2,7 +2,7 @@ import 'server-only';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { sharedAcpManager, AGENTS, resolveAgent, type HostState } from '@acc/acp';
+import { sharedAcpManager, AGENTS, resolveAgent, listAccWorktrees, pathKey, type HostState } from '@acc/acp';
 import { acpEnabled, listWorkspaces } from '@acc/cli';
 import {
   closeDatabase,
@@ -107,6 +107,13 @@ export interface CleanupItem extends WorktreeSummary {
   hosted: boolean;
 }
 
+/** A worktree folder ACC created that no session row owns: the session failed to start after the folder was made. */
+export interface OrphanWorktree {
+  workspace: string;
+  path: string;
+  branch: string | null;
+}
+
 export interface AgentsPageData {
   enabled: boolean;
   agents: AgentOption[];
@@ -118,6 +125,8 @@ export interface AgentsPageData {
   liveByWorkspace: Record<string, number>;
   /** Sessions whose worktree has not been merged or discarded yet. */
   cleanup: CleanupItem[];
+  /** Worktrees on disk with no session. */
+  orphans: OrphanWorktree[];
 }
 
 /** Pending cards over every ACP session, for the badge. Cheap enough to poll. */
@@ -163,7 +172,17 @@ export function readSessionState(id: string): SessionState | null {
 
 export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData> {
   const enabled = acpEnabled();
-  const empty: AgentsPageData = { enabled, agents: [], workspaces: [], sessions: [], state: null, dashboardPort: null, liveByWorkspace: {}, cleanup: [] };
+  const empty: AgentsPageData = {
+    enabled,
+    agents: [],
+    workspaces: [],
+    sessions: [],
+    state: null,
+    dashboardPort: null,
+    liveByWorkspace: {},
+    cleanup: [],
+    orphans: [],
+  };
   if (!enabled) return empty;
   const agents: AgentOption[] = Object.values(AGENTS).map((spec) => {
     try {
@@ -209,5 +228,14 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
         })),
     [] as CleanupItem[]
   );
-  return { ...empty, agents, workspaces, sessions, liveByWorkspace, cleanup, state: sessionId ? readSessionState(sessionId) : null };
+  const owned = new Set(withDb((db) => listSessionWorktrees(db).map((row) => pathKey(row.path)), [] as string[]));
+  const orphans: OrphanWorktree[] = [];
+  for (const w of workspaces) {
+    try {
+      for (const item of await listAccWorktrees(w.path)) if (!owned.has(pathKey(item.path))) orphans.push({ workspace: w.id, ...item });
+    } catch {
+      // Not a git repository, or git is missing: nothing to list for this workspace.
+    }
+  }
+  return { ...empty, agents, workspaces, sessions, liveByWorkspace, cleanup, orphans, state: sessionId ? readSessionState(sessionId) : null };
 }
