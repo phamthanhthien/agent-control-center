@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
@@ -30,6 +30,17 @@ const boot = `(function(){try{var r=document.documentElement;r.dataset.density=l
 export const metadata: Metadata = {
   title: 'Agent Control Center',
   description: 'Local dashboard for rules sync, drift and machines.',
+  applicationName: 'Agent Control Center',
+  appleWebApp: { capable: true, title: 'ACC', statusBarStyle: 'black-translucent' },
+};
+
+// Light: the primary navy. Dark: the dark --background (#020617), so the title bar matches the page.
+export const viewport: Viewport = {
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#1e3a8a' },
+    { media: '(prefers-color-scheme: dark)', color: '#020617' },
+  ],
 };
 
 async function CommandPaletteLoader() {
