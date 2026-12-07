@@ -1,6 +1,7 @@
 ---
 title: Cài đặt và thiết lập
 order: 1
+icon: download
 summary: Cài ACC, chạy acc init và acc sync, chọn cách giao file (local hoặc commit) và mở dashboard.
 ---
 

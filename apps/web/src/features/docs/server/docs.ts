@@ -5,7 +5,7 @@ import type { Locale } from '@/lib/i18n/locale';
 import { parseDoc, type DocHeading, type ParsedDoc } from '@/features/docs/lib/markdown';
 
 /** `locale` is the language of the text; it differs from the language asked for when a page has no English file. */
-export type DocPage = { slug: string; locale: Locale; title: string; order: number; summary: string; parsed: ParsedDoc };
+export type DocPage = { slug: string; locale: Locale; title: string; order: number; summary: string; icon: string | null; parsed: ParsedDoc };
 
 export type DocHit = { slug: string; page: string; heading: string; id: string | null; level: number };
 
@@ -45,6 +45,7 @@ export function readDocPages(locale: Locale = 'vi', dir: string | null = docsDir
       title: parsed.meta.title ?? parsed.headings[0]?.text ?? slug,
       order: parsed.meta.order ?? 99,
       summary: parsed.meta.summary ?? '',
+      icon: parsed.meta.icon ?? null,
       parsed,
     });
   }

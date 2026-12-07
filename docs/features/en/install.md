@@ -1,6 +1,7 @@
 ---
 title: Install and setup
 order: 1
+icon: download
 summary: Install ACC, run acc init and acc sync, choose how files are delivered (local or commit) and open the dashboard.
 ---
 

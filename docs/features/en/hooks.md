@@ -1,6 +1,7 @@
 ---
 title: Hooks and ingest
 order: 4
+icon: zap
 summary: How ACC installs hooks into each AI tool, receives events, loads them into the database and cleans up old data.
 ---
 

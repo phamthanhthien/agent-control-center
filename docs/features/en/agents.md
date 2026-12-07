@@ -1,6 +1,7 @@
 ---
 title: Agents and ACP chat
 order: 5
+icon: bot
 summary: Run Kiro, Cursor, Claude Code or Codex from the dashboard or `acc run` through the Agent Client Protocol, watch each step and approve risky actions.
 ---
 

@@ -1,6 +1,7 @@
 ---
 title: Hook và ingest
 order: 4
+icon: zap
 summary: Cách ACC cài hook vào từng công cụ AI, nhận event, nạp vào database và dọn dữ liệu cũ.
 ---
 

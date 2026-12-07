@@ -1,6 +1,7 @@
 ---
 title: Tham chiếu CLI
 order: 11
+icon: term
 summary: Mọi lệnh `acc`, lệnh con, cờ, biến môi trường và mã thoát của CLI.
 ---
 
