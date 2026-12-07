@@ -17,3 +17,4 @@ export { stepsFromKiroIde, stepsFromKiroLegacy } from './kiroIde.js';
 export { fillNativeSessionMeta, readKiroNativeMeta, type FillNativeMetaOptions, type FillNativeMetaResult, type NativeMeta } from './nativeMeta.js';
 export { parseClaudeLines } from './claudeCode.js';
 export { parseCodexLines, splitPatch } from './codex.js';
+export { parseHermesMessages } from './hermes.js';

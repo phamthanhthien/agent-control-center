@@ -51,7 +51,7 @@ acc sessions import --from all --since 90d --extract
 The last command skips what the second one already imported and extracts memories from all of it. `--extract` always runs the rule tier. The LLM tier runs only while the daily limit of the workspace allows. `--no-llm` turns the LLM tier off for this run, and `--llm-cap kiro=10,cursor=5` limits how many LLM calls each provider gets in this run. Sessions that a cap or the daily limit leave over stay queued for the normal extraction tick or `acc memory extract`.
 
 - **Where to open:** [Sessions](/sessions). Imported sessions are marked as imported
-- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`
+- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`
 - **Settings:** `--since` takes a date (`2026-09-01`) or a span (`12h`, `90d`, `2w`). `ACC_HOME` must be the same as in step 1
 - **Limits:** A second run adds nothing: a conversation is found again by the id its tool gave it. A conversation the hooks already recorded is left to the hooks. A session still running (touched in the last 10 minutes), one in a temporary folder and one with no prompt are skipped, and the report counts each reason. Claude Code files `agent-*.jsonl` (sub-agents) are not read. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` move the folders ACC reads for Claude Code and Codex
 

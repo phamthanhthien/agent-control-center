@@ -62,8 +62,8 @@ const SHELL = new Set([
   'executepowershell',
   'powershell',
 ]);
-const CREATE = new Set(['fswrite', 'write', 'createfile', 'newfile']);
-const EDIT = new Set(['strreplace', 'searchreplace', 'editfile', 'editfilev2', 'applypatch', 'fsappend', 'edit', 'multiedit', 'notebookedit']);
+const CREATE = new Set(['fswrite', 'write', 'writefile', 'createfile', 'newfile']);
+const EDIT = new Set(['strreplace', 'searchreplace', 'editfile', 'editfilev2', 'applypatch', 'fsappend', 'edit', 'multiedit', 'notebookedit', 'patch']);
 const DELETE = new Set(['deletefile', 'delete']);
 const READ = new Set(['read', 'readfile', 'readfilev2', 'readfiles', 'readcode', 'readlints', 'getdiagnostics', 'listdirectory', 'listdir']);
 const SEARCH = new Set([
@@ -77,9 +77,23 @@ const SEARCH = new Set([
   'globfilesearch',
   'semanticsearchfull',
   'codegraphexplore',
+  'searchfiles',
+  'sessionsearch',
 ]);
-const WEB = new Set(['websearch', 'webfetch', 'remotewebsearch']);
-const TASK = new Set(['todowrite', 'todolist', 'tasklist', 'taskupdate', 'taskstatus', 'subagent', 'invokesubagent', 'updatecurrentstep', 'createplan']);
+const WEB = new Set(['websearch', 'webfetch', 'remotewebsearch', 'webextract']);
+const TASK = new Set([
+  'todowrite',
+  'todolist',
+  'tasklist',
+  'taskupdate',
+  'taskstatus',
+  'subagent',
+  'invokesubagent',
+  'updatecurrentstep',
+  'createplan',
+  'todo',
+  'delegatetask',
+]);
 
 type Kind = 'shell' | 'create' | 'edit' | 'delete' | 'mcp' | 'tool';
 

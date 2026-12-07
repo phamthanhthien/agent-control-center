@@ -43,6 +43,7 @@ function fixture(): Fixture {
     cursorWorkspaceStorage: path.join(home, 'cursor-ws'),
     claudeProjects: path.join(home, 'claude-projects'),
     codexSessions: path.join(home, 'codex-sessions'),
+    hermesHome: path.join(home, 'hermes-home'),
   };
   return { home, repo, db, paths };
 }

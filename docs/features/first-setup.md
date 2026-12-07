@@ -51,7 +51,7 @@ acc sessions import --from all --since 90d --extract
 Lệnh cuối bỏ qua những gì lệnh thứ hai đã nhập và rút trích memory từ tất cả. `--extract` luôn chạy tầng luật. Tầng LLM chỉ chạy khi hạn mức ngày của workspace còn. `--no-llm` tắt tầng LLM cho lượt này, còn `--llm-cap kiro=10,cursor=5` giới hạn số lần gọi LLM của từng provider trong lượt này. Phiên mà cap hoặc hạn mức ngày để lại sẽ chờ ở hàng đợi cho lượt rút trích định kỳ hoặc `acc memory extract`.
 
 - **Mở ở đâu:** [Sessions](/sessions). Phiên nhập về được đánh dấu là imported
-- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`
+- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`
 - **Cài đặt:** `--since` nhận ngày (`2026-09-01`) hoặc khoảng (`12h`, `90d`, `2w`). `ACC_HOME` phải giống bước 1
 - **Giới hạn:** Chạy lần hai không thêm gì: một cuộc chat được nhận lại bằng id mà công cụ của nó đặt. Cuộc chat hook đã ghi thì để cho hook. Phiên đang chạy (vừa được chạm trong 10 phút), phiên ở thư mục tạm và phiên không có prompt bị bỏ qua, báo cáo đếm từng lý do. File `agent-*.jsonl` của Claude Code (sub-agent) không được đọc. `CLAUDE_CONFIG_DIR` và `CODEX_HOME` đổi thư mục ACC đọc cho Claude Code và Codex
 

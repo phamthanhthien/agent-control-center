@@ -15,7 +15,7 @@ import { flagValues, parseArgs } from '../args.js';
 import { accHome, detectMachine, resolveAccRoot, readMachine } from '../commands/engine.js';
 
 export const IMPORT_USAGE =
-  'Usage: acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]';
+  'Usage: acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]';
 
 function machine() {
   const known = readMachine();

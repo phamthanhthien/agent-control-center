@@ -122,7 +122,7 @@ Mô tả: `acc sessions prune` xoá phiên, event, file, lệnh MCP và drift c�
 Mô tả: `acc sessions import` đọc lịch sử chat mà agent tự giữ và tạo phiên đánh dấu `imported`, để phiên cũ (trước khi cài hook) cũng có trong ACC. Chỉ đọc: file SQLite được copy trước. Chạy lần hai không thêm gì. Nguồn: Cursor IDE, Cursor CLI, Kiro CLI, Kiro IDE.
 
 - **Mở ở đâu:** Phiên nhập hiện nhãn **Imported** ở [Sessions](/sessions).
-- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`.
+- **CLI / MCP:** `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]`.
 - **Cài đặt:** `--since` nhận `30m`, `12h`, `7d`, `2w` hoặc ngày ISO.
 - **Giới hạn:** Không có nguồn cho Claude Code và Codex. Với phiên nhập, hạn 180 ngày tính từ lúc nhập.
 
