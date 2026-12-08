@@ -64,6 +64,19 @@ Description: Pick a session in the left column to chat. The main area shows the 
 - **Settings:** None.
 - **Limits:** You can send messages, cancel turns and stop only sessions run by this dashboard. A session run by `acc run` in another process can be approved but not chatted with or stopped. A message is at most 20 000 characters. Session state arrives over the SSE stream `/api/acp/stream?session=<id>` (one shared stream for the whole tab), with no periodic polling. Only when the stream drops does the page poll `/api/acp` every 30 seconds until the stream opens again. Sessions stop when the dashboard is shut down.
 
+## Several agents in one session
+
+Description: One session can have several agents. Next to **Send** are an agent picker, a model picker (when the agent offers a choice) and a **Read-only** box. Starting a message with `@kiro`, `@cursor`, `@claude`... sends it to that agent and removes the mention. A name that is not an agent (`@types/node`) stays text. An agent starts the first time you send it a message, in the same folder as the others. The session header lists the agents that took part and shows which ones run and which one holds the write turn. Every turn in the thread has its agent and model badge, and an approval card says which agent asked. The choice of the last used agent sticks for the session.
+
+When a message goes to an agent that missed turns, ACC puts a handoff block in front of it: the goal, one line per missed turn, the last two turns in full (up to 4 KB), the files changed so far and open approval notes (8 KB in all). An agent that already took part gets only the turns since its last turn. The thread shows what you wrote, not the block. **Hand off** in the header sends the block with an optional instruction to the agent you pick.
+
+Only one message that may change files runs at a time, whichever agent it goes to. A second one waits and the composer says `Waiting for Kiro to finish`. A **Read-only** message runs next to it: ACC refuses its changes and commands without asking. **Cancel turn** stops every agent and drops waiting messages. **Stop** stops all agents.
+
+- **Where to open:** [Agents](/console), pick a session, then use the picker under the message box or **Hand off** in the header.
+- **CLI / MCP:** None. `acc run` runs one agent.
+- **Settings:** Only agents switched on in [AI tools](/settings/ai-tools) can join. The data is in `session_participants` of `acc.db`, and `agent_events` and `acp_permissions` have an `agent_id` column.
+- **Limits:** A model can be picked once the agent has joined and only when the agent lists its models. An agent that is busy or has a message waiting does not take a second one. Agents do not talk to each other, and ACC does not choose an agent for you. Only the dashboard that started the session can send to it.
+
 ## Changes panel
 
 Description: A panel on the right of an open session that lists every file the session changed in its folder, read from git, with a diff of the picked file. **Changes (n)** in the session header opens it; `Alt+Shift+C` flips it, and the choice is remembered. The divider between chat and panel is draggable.

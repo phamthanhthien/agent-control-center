@@ -64,6 +64,19 @@ Mô tả: Chọn một phiên ở cột trái để chat. Phần chính hiện d
 - **Cài đặt:** Không có.
 - **Giới hạn:** Chỉ gửi tin, huỷ lượt và dừng được phiên do chính dashboard này chạy. Phiên do `acc run` chạy ở tiến trình khác chỉ duyệt được, không chat hay dừng được. Tin nhắn tối đa 20 000 ký tự. Trạng thái phiên đến qua luồng SSE `/api/acp/stream?session=<id>` (một luồng chung cho cả tab), không còn hỏi định kỳ; chỉ khi luồng mất, trang hỏi `/api/acp` mỗi 30 giây cho tới khi luồng mở lại. Phiên dừng khi tắt dashboard.
 
+## Nhiều agent trong một phiên
+
+Mô tả: Một phiên có thể có nhiều agent. Cạnh nút **Send** có ô chọn agent, ô chọn model (khi agent cho chọn) và ô **Chỉ đọc**. Tin nhắn bắt đầu bằng `@kiro`, `@cursor`, `@claude`... được gửi cho agent đó và ACC bỏ phần nhắc tên. Tên không phải agent (`@types/node`) vẫn là chữ thường. Agent được khởi động lần đầu bạn nhắn cho nó, trong cùng thư mục với các agent khác. Đầu phiên liệt kê các agent đã tham gia, cho biết agent nào đang chạy và agent nào giữ lượt ghi. Mỗi lượt trong luồng có huy hiệu agent và model, thẻ duyệt ghi rõ agent nào hỏi. Agent dùng gần nhất được nhớ cho phiên.
+
+Khi tin nhắn đến một agent đã bỏ lỡ vài lượt, ACC đặt một khối bàn giao trước tin nhắn: mục tiêu, một dòng cho mỗi lượt bỏ lỡ, hai lượt cuối đầy đủ (tối đa 4 KB), các file đã đổi và ghi chú duyệt còn mở (tổng tối đa 8 KB). Agent đã tham gia chỉ nhận các lượt sau lượt cuối của nó. Luồng hiện đúng chữ bạn viết, không hiện khối này. Nút **Bàn giao** ở đầu phiên gửi khối này kèm chỉ dẫn tùy chọn cho agent bạn chọn.
+
+Mỗi lúc chỉ một tin nhắn có thể sửa file được chạy, dù gửi cho agent nào. Tin thứ hai phải chờ và ô nhập ghi `Đang chờ Kiro xong`. Tin **Chỉ đọc** chạy song song: ACC từ chối thay đổi và lệnh của nó mà không hỏi. **Hủy lượt** dừng mọi agent và bỏ các tin đang chờ. **Dừng** dừng tất cả agent.
+
+- **Mở ở đâu:** [Agents](/console), chọn một phiên, rồi dùng ô chọn dưới khung nhắn hoặc nút **Bàn giao** ở đầu phiên.
+- **CLI / MCP:** Không có. `acc run` chỉ chạy một agent.
+- **Cài đặt:** Chỉ agent đang bật ở [AI tools](/settings/ai-tools) mới tham gia được. Dữ liệu nằm ở bảng `session_participants` của `acc.db`, và `agent_events`, `acp_permissions` có thêm cột `agent_id`.
+- **Giới hạn:** Chọn model được sau khi agent đã tham gia và chỉ khi agent liệt kê model. Agent đang bận hoặc đã có tin chờ không nhận tin thứ hai. Agent không tự nói chuyện với nhau và ACC không tự chọn agent. Chỉ dashboard đã mở phiên mới gửi được cho phiên.
+
 ## Bảng Thay đổi
 
 Mô tả: Bảng bên phải của một phiên đang mở, liệt kê mọi file phiên đã thay đổi trong thư mục của nó (đọc từ git) kèm diff của file đang chọn. Nút **Thay đổi (n)** trên đầu phiên mở bảng; phím `Alt+Shift+C` bật tắt, lựa chọn được nhớ. Thanh chia giữa chat và bảng kéo được.
