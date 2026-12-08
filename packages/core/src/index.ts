@@ -150,3 +150,4 @@ export {
   type ProjectProfileAuto,
   type RepoGraph,
 } from './memory/graph/index.js';
+export * from './budget/index.js';
