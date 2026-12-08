@@ -9,6 +9,7 @@ import {
   type BudgetItem,
   type BudgetPart,
   type BudgetThresholds,
+  type ProjectOnlySetting,
   type TokenEstimator,
   withEstimator,
 } from '@acc/core';
@@ -24,6 +25,7 @@ import {
   readBudgetCache,
   readBudgetThresholds,
   readLoadOverrides,
+  readProjectOnly,
   readSwitches,
   saveBudgetSnapshot,
   setLoadOverride,
@@ -61,6 +63,8 @@ export interface BudgetReport {
   agents: AgentReport[];
   /** Rules and skills this workspace loads on demand. */
   onDemand: { kind: 'rule' | 'skill'; id: string }[];
+  /** Project-only mode as the numbers were measured. */
+  projectOnly: ProjectOnlySetting;
   inject: { memory: boolean; handoff: boolean };
   /** At least one MCP call was recorded for this workspace: without it "never used" proves nothing. */
   hasCalls: boolean;
@@ -127,6 +131,7 @@ export function fingerprintOf(db: AccDatabase, workspaceId: string, accRoot: str
     sync: one('SELECT COUNT(*) AS n, MAX(started_at) AS at FROM sync_runs WHERE workspace_id = ?', workspaceId),
     switches: readSwitches(db),
     overrides: readLoadOverrides(db, workspaceId),
+    projectOnly: readProjectOnly(db, workspaceId),
     thresholds: readBudgetThresholds(db),
     memories: one('SELECT COUNT(*) AS n, MAX(updated_at) AS at FROM memories'),
     handoffs: one('SELECT COUNT(*) AS n, MAX(updated_at) AS at FROM handoffs WHERE workspace_id = ?', workspaceId),
@@ -148,7 +153,12 @@ function readSkillDir(dir: string): string | null {
 /** Plan and measure. Hypothetical sets (`loadOverrides`, `assumeOff`) give a preview: nothing is cached or stored. */
 export async function measureBudget(
   workspaceId: string,
-  options: BudgetOptions & { loadOverrides?: { kind: 'rule' | 'skill'; id: string }[]; assumeOff?: { kind: 'rule' | 'skill'; id: string }[] } = {}
+  options: BudgetOptions & {
+    loadOverrides?: { kind: 'rule' | 'skill'; id: string }[];
+    assumeOff?: { kind: 'rule' | 'skill'; id: string }[];
+    /** Plan with this project-only setting instead of the stored one. */
+    projectOnly?: ProjectOnlySetting;
+  } = {}
 ): Promise<Measured> {
   const estimator = withEstimator(options.estimator ?? heuristicEstimator);
   const now = options.now ?? Date.now();
@@ -166,12 +176,13 @@ export async function measureBudget(
     installTools: false,
     ...(options.loadOverrides ? { loadOverrides: options.loadOverrides } : {}),
     ...(options.assumeOff ? { assumeOff: options.assumeOff } : {}),
+    ...(options.projectOnly ? { projectOnly: options.projectOnly } : {}),
   });
   const facts = plan.facts;
   if (!facts) throw new Error('The sync plan carried no facts');
   const tools = await accToolDescriptors(accRoot);
   const accTools = { count: tools.length, tokens: tools.reduce((sum, tool) => sum + estimator.estimate(JSON.stringify(tool)), 0) };
-  const block = withDb((db) => previewInject(db, workspaceId, { now }));
+  const block = withDb((db) => previewInject(db, workspaceId, { now, ...(options.projectOnly ? { projectOnly: options.projectOnly } : {}) }));
   const inject = {
     profile: stored.injectMemory ? block.profile : '',
     memory: stored.injectMemory ? block.memory : '',
@@ -214,6 +225,7 @@ export async function measureBudget(
     thresholds: stored.thresholds,
     agents,
     onDemand: facts.onDemand,
+    projectOnly: facts.projectOnly,
     inject: { memory: stored.injectMemory, handoff: stored.injectHandoff },
     hasCalls: calls,
     neverUsedDays: NEVER_USED_DAYS,

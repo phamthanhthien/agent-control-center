@@ -82,6 +82,17 @@ export {
 } from './archify/build.js';
 export { archifyCommand, formatArchifyBuild, runArchifyBuild } from './archify/command.js';
 export { deleteWorkspace, readWorkspace, setDisabled, type DeleteResult } from './commands/workspace.js';
+export {
+  applyProjectOnly,
+  keepOptions,
+  parseKeepTokens,
+  previewProjectOnly,
+  readWorkspaceProjectOnly,
+  type KeepOption,
+  type ProjectOnlyApplied,
+  type ProjectOnlyFile,
+  type ProjectOnlyPreview,
+} from './project-only/service.js';
 export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
 export {
   SwitchValidationError,
@@ -155,6 +166,7 @@ Usage:
   acc workspace disable|enable <id>
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
+  acc workspace set <id> --project-only on|off [--keep <item,...>] [--yes]
   acc tools list|install|enable|disable   (acc tools help)
   acc budget [workspace] | on-demand|restore|disable <rule|skill> <id> | thresholds   (acc budget help)
   acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
@@ -611,7 +623,12 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'workspace') {
-    process.stdout.write(await workspaceCommand(positional, { yes }));
+    try {
+      process.stdout.write(await workspaceCommand(positional, { yes, raw: rest }));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
     return;
   }
   if (command === 'archify') {

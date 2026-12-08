@@ -1,4 +1,4 @@
-import { keptMemoryIds, matchEntities, type GraphEntity } from '@acc/core';
+import { keptMemoryIds, matchEntities, type GraphEntity, type ProjectOnlySetting } from '@acc/core';
 import type { AccDatabase } from '../client.js';
 import { ftsQuery } from './text.js';
 import { readProjectOnly } from '../registry/project-only.js';
@@ -66,6 +66,8 @@ export interface RankOptions {
   queryVector?: Float32Array | null;
   /** Leave out code facts the project profile already prints (stack, commands, layout). */
   skipProfileFacts?: boolean;
+  /** Project-only mode to rank with instead of the stored one (a preview). */
+  projectOnly?: ProjectOnlySetting;
   now?: number;
 }
 
@@ -150,7 +152,7 @@ export function rankMemories(db: AccDatabase, options: RankOptions): MemoryHit[]
   const params: (string | number)[] = [...statuses];
   if (options.workspace) {
     // Project-only mode: this repo's own memories, plus the global ones the owner kept.
-    const setting = readProjectOnly(db, options.workspace);
+    const setting = options.projectOnly ?? readProjectOnly(db, options.workspace);
     const kept = setting.on ? keptMemoryIds(setting) : [];
     if (setting.on) {
       clauses.push(`(m.origin_workspace = ?${kept.length ? ` OR (m.scope = 'global' AND m.id IN (${kept.map(() => '?').join(', ')}))` : ''})`);
