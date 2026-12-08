@@ -195,6 +195,10 @@ describe('handoff tools', () => {
     const tools = JSON.stringify(await client.listTools());
     expect(tools).toContain('resume_context');
     expect(tools).toContain('save_handoff');
+    expect(tools).toContain('run_command');
+    expect(tools).toContain('read_run_output');
+    // Outside a session of the Agents page there is nothing to run for.
+    expect(await call('run_command', { id: 'test' })).toMatchObject({ error: expect.stringContaining('Agents page') });
     expect(await call('resume_context')).toMatchObject({ found: false });
     const secret = `ghp_${'x'.repeat(36)}`;
     expect(

@@ -121,7 +121,21 @@ export {
   type SessionWorktree,
   type WorktreeState,
   type NewAcpPermission,
+  findOpenAcpSessionByCwd,
+  cancelAcpPermission,
 } from './sessions/acp.js';
+export {
+  finishSmartRun,
+  getSmartRun,
+  insertSmartRun,
+  listSmartRuns,
+  newRunId,
+  updateSmartRun,
+  type NewSmartRun,
+  type RunRequester,
+  type RunStatus,
+  type SmartRun,
+} from './sessions/runs.js';
 export { backfillMemorySources, type SourcesBackfillResult } from './memory/sourcesBackfill.js';
 export { MATCH_WINDOW_MS, attributeMcpRecalls, logMcpCall, matchMcpCalls, type McpCallInput } from './sessions/mcp.js';
 export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './sessions/prune.js';

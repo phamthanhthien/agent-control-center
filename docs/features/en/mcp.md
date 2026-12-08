@@ -177,6 +177,34 @@ Description: forgets a memory. A memory saved by this same connection is forgott
 - **Settings:** none.
 - **Limits:** without an id, `reason: Pass the memory id.`, and when not found `No memory <id>.` Forgetting is a soft delete, and the record is purged after 30 days. The list of "memories saved by this connection" is lost when the server stops.
 
+## `run_command`
+
+Description: runs one of the repo's commands (`dev`, `test`, `lint`, `typecheck`, `build`, a workspace command like `web:test`, or one from `.acc/run.json`) in the folder of the session, and returns how it ended. The person approves it first on the same approval card as a shell command (**Allow once**, **Always allow in this session**, **Reject**); nothing runs before that. Result when it ran: `{ runId, command, status, exitCode, output, port?, url? }`, where `status` is `passed`, `failed`, `stopped`, `timeout` or `running`, and `output` holds the last 80 lines (secrets masked, at most 6000 characters). A dev server (a command with `port: true`) answers at once with `status: running`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), `{ error, available? }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | Command id. An unknown id returns the list of ids in `available`. |
+| `wait` | boolean, optional | Wait for the command to end (up to 2 minutes). Default `true`, and `false` for a dev server. |
+
+- **Where to open:** The approval card and the run show on the [Agents](/console) page, see [Run commands](./agents.md).
+- **CLI / MCP:** MCP `run_command`. No CLI command.
+- **Settings:** `experimental.acp` on. The session passes its folder in `ACC_SESSION_CWD` when it hands the ACC MCP server to the agent. `.acc/run.json` adds commands.
+- **Limits:** Works only in a session started from the Agents page (or `acc run`) and still open; anywhere else it returns an `error`. The session is found from the folder, so two open sessions in one folder share the newest. "Always allow" is remembered by this MCP connection only. The command ends when the agent closes the connection.
+
+## `read_run_output`
+
+Description: the last lines of a run that `run_command` started in this session, with its status and exit code. Result: `{ runId, command, status, exitCode, url?, lines }`, secrets masked. A run of another session returns `{ error }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `runId` | string, required | The `runId` that `run_command` returned. |
+| `tail` | integer, optional | Number of lines, 1 to 1000, default 100. |
+
+- **Where to open:** The same output shows in the Run dock of the session on the [Agents](/console) page.
+- **CLI / MCP:** MCP `read_run_output`. No CLI command.
+- **Settings:** none.
+- **Limits:** Only runs of the session this MCP server belongs to. The output comes from the run's log file, so a dev server that is still running can be read while it runs.
+
 ## `find_repo`
 
 Description: lists the repos registered in ACC and where each repo keeps its CodeGraph index. The tool returns only the repo catalog, not functions or symbols. To find a function, call a CodeGraph tool with the `projectPath` taken from here. Result: `{ repos: [{ id, path, disabled, codegraph: { status, indexPath, projectPath } }] }`, sorted by `id`. `status` is `present`, `missing` or `repo-missing`.

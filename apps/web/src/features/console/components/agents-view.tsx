@@ -18,6 +18,9 @@ import { askNotificationPermissionOnce } from '@/components/layout/agent-approva
 import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt, startAgentSession, stopAgentSession } from '@/features/console/server/actions';
 import type { AgentsPageData, AcpSessionItem, SessionState } from '@/features/console/server/agents';
 import { ChangesPanel } from './changes-panel';
+import { RunButtons } from './run-buttons';
+import { RunDock } from './run-dock';
+import { useRuns } from './use-runs';
 import { useChanges } from './use-changes';
 import { CleanupDialog, WorkspaceChoice, WorktreeActions, WorktreeBadges, useWorktreeInfo, type WorkspaceMode } from './worktree-parts';
 import { branchSuffix, defaultBranchName } from '@/features/console/lib/branch-name';
@@ -223,7 +226,7 @@ function StartPanel({ data }: { data: AgentsPageData }) {
                 begin();
               }
             }}
-            className="p-2.5 text-[13px]"
+            className="max-h-48 overflow-y-auto p-2.5 text-[13px]"
           />
         </div>
         {error ? (
@@ -325,6 +328,31 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
       () => setText('')
     );
   };
+
+  // Smart Run: the commands of the session folder and the runs. The dock sits under the timeline, the buttons in the header.
+  const runs = useRuns(selected && state ? selected : null);
+  const [runFocus, setRunFocus] = useState<{ commandId: string; n: number } | null>(null);
+  const [dockSaved, saveDock] = useLocalSetting('acc.runs.dock', '1');
+  const openRun = useCallback(
+    (commandId: string) => {
+      setRunFocus((old) => ({ commandId, n: (old?.n ?? 0) + 1 }));
+      saveDock('1');
+    },
+    [saveDock]
+  );
+  const fillComposer = useCallback((block: string) => {
+    setText((old) => (old.trim() ? `${old.trimEnd()}\n\n${block}` : block));
+    composer.current?.focus();
+  }, []);
+  const sendNow = useCallback(
+    async (block: string) => {
+      if (!selected) return false;
+      const result = await sendAgentPrompt({ sessionId: selected, text: block });
+      router.refresh();
+      return result.ok;
+    },
+    [selected, router]
+  );
 
   const [infoTick, setInfoTick] = useState(0);
   const worktreeInfo = useWorktreeInfo(state?.worktree && !live ? selected : null, `${infoTick}:${state?.worktree?.state ?? ''}`);
@@ -431,7 +459,8 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
               </div>
               <StatusBadge kind={statusKind(state.hostState ?? state.status)}>{v(statusKey(state))}</StatusBadge>
               {!state.hosted && live ? <span className="text-xs text-muted-foreground">{v('acp_other_process')}</span> : null}
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <RunButtons sessionId={selected} runs={runs} onOpen={openRun} />
                 <Button
                   size="compact"
                   variant={changesOpen ? 'secondary' : 'outline'}
@@ -487,6 +516,16 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                       {children}
                     </div>
                   </div>
+                  <RunDock
+                    sessionId={selected}
+                    runs={runs}
+                    focus={runFocus}
+                    open={dockSaved === '1'}
+                    onOpenChange={(next) => saveDock(next ? '1' : '0')}
+                    onFill={fillComposer}
+                    canSend={canChat}
+                    sendNow={sendNow}
+                  />
                   <div className="shrink-0 border-t bg-background px-4 py-3">
                     {note ? (
                       <p className="mb-2 text-xs text-destructive" role="alert">
@@ -511,7 +550,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                             send();
                           }
                         }}
-                        className="p-2.5 text-[13px]"
+                        className="max-h-48 overflow-y-auto p-2.5 text-[13px]"
                       />
                       <Button disabled={!canChat || pending || !text.trim()} onClick={send}>
                         {v('acp_send')}

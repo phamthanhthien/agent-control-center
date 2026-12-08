@@ -1,0 +1,83 @@
+import { execFileSync } from 'node:child_process';
+import { describe, expect, it } from 'vitest';
+import { isAlive, killCommand, spawnGroup, waitExit } from './group.js';
+
+const posix = process.platform === 'win32' ? describe.skip : describe;
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Pids of every process whose command line holds the marker, from `ps`. */
+const find = (marker: string): number[] =>
+  execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' })
+    .split('\n')
+    .filter((line) => line.includes(marker) && !line.includes('ps -axo'))
+    .map((line) => Number(line.trim().split(/\s+/)[0]));
+
+posix('process groups', () => {
+  it('runs a command and reports its exit code and output', async () => {
+    const run = spawnGroup({ cmd: 'echo hello; echo oops 1>&2; exit 3', cwd: process.cwd() });
+    const chunks: string[] = [];
+    run.onOutput((text) => chunks.push(text));
+    const done = await waitExit(run);
+    expect(done.code).toBe(3);
+    expect(chunks.join('')).toContain('hello');
+    expect(chunks.join('')).toContain('oops');
+  });
+
+  it('stop kills the whole group: no orphan is left (checked with ps)', async () => {
+    const marker = `acc-orphan-${process.pid}-${Date.now()}`;
+    // A shell that starts a nested shell with a node child, plus a second node child: three levels deep.
+    const idle = 'node -e "setInterval(() => {}, 1000)"';
+    const run = spawnGroup({ cmd: `sh -c '${idle} ${marker}a' & ${idle} ${marker}b & wait`, cwd: process.cwd() });
+    await new Promise((r) => setTimeout(r, 600));
+    const before = find(marker);
+    expect(before.length).toBeGreaterThanOrEqual(2);
+    killCommand(run.pid!, { graceMs: 200 });
+    const done = await waitExit(run);
+    expect(done.signal ?? done.code).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(find(marker)).toEqual([]);
+    for (const pid of before) expect(alive(pid)).toBe(false);
+  });
+
+  it('stop leaves a process outside the group alone', async () => {
+    const bystander = spawnGroup({ cmd: 'sleep 30', cwd: process.cwd() });
+    const target = spawnGroup({ cmd: 'sleep 30', cwd: process.cwd() });
+    await new Promise((r) => setTimeout(r, 200));
+    killCommand(target.pid!, { graceMs: 100 });
+    await waitExit(target);
+    expect(isAlive(bystander.pid!)).toBe(true);
+    killCommand(bystander.pid!, { graceMs: 100 });
+    await waitExit(bystander);
+  });
+
+  it('escalates to SIGKILL when the process ignores SIGTERM', async () => {
+    const run = spawnGroup({ cmd: "trap '' TERM; while true; do sleep 1; done", cwd: process.cwd() });
+    await new Promise((r) => setTimeout(r, 300));
+    killCommand(run.pid!, { graceMs: 300 });
+    const done = await waitExit(run);
+    expect(done.signal).toBe('SIGKILL');
+  });
+
+  it('passes the environment, including PORT', async () => {
+    const run = spawnGroup({ cmd: 'echo "port=$PORT"', cwd: process.cwd(), env: { PORT: '3461' } });
+    const chunks: string[] = [];
+    run.onOutput((text) => chunks.push(text));
+    await waitExit(run);
+    expect(chunks.join('')).toContain('port=3461');
+  });
+});
+
+describe('killCommand on Windows', () => {
+  it('builds the taskkill call for the whole tree', async () => {
+    const { taskkillArgs } = await import('./group.js');
+    expect(taskkillArgs(123)).toEqual(['/pid', '123', '/T', '/F']);
+  });
+});

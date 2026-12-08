@@ -35,6 +35,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { assertLocalRequest } from '@/lib/server/local';
 import { readableStartError } from './errors';
+import { runManager } from './runs';
 
 export interface AgentActionResult {
   ok: boolean;
@@ -192,6 +193,8 @@ export async function stopAgentSession(sessionId: string): Promise<AgentActionRe
     const id = idSchema.safeParse(sessionId);
     if (!id.success) return { ok: false, message: 'The request is not valid' };
     const stopped = await sharedAcpManager().stop(id.data, 'user');
+    // A dev server or a test run of the session must not outlive it and keep its port.
+    runManager().stopSession(id.data);
     revalidatePath('/sessions');
     return stopped ? { ok: true, message: 'Session stopped' } : { ok: false, message: 'This server does not run that session' };
   } catch (error) {
