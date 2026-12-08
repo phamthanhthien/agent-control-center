@@ -115,6 +115,51 @@ Description: Shows how many tokens ACC puts into each agent's context for a work
 - **Settings:** the limits in `acc.db` (`context_budget_settings`); `defaults.contentMode` decides which rules and skills are files at all
 - **Limits:** The workspace is the id, a path, or the current folder. Without a terminal and without `--yes` a change only prints its preview. Locked rules cannot be moved. Token counts are a heuristic (about ±25%).
 
+## `acc install`
+
+Description: Installs a skill, rule, prompt or MCP server from a GitHub URL, a `SKILL.md` link, an `npx` command, MCP JSON, a local path or an archive, after a preview. Removed and replaced items go to a 30-day trash. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc install <input> [--workspace <id,...>] [--on-demand] [--select <kind:id,...>] [--rename <kind:id=new-id>] [--replace <kind:id>] [--dry-run] [--yes] [--json] [--sync]` | Reads the source, prints the preview (files, tokens, agents, safety, clashes), asks, then installs. `--dry-run` only previews. `--json` needs `--yes` or `--dry-run`. Quote an `npx` command or MCP JSON |
+| `acc install list [--json]` | What was installed, from where, and which items have an update |
+| `acc install check [--force] [--json]` | Asks the sources for newer versions (an item at most once a day, `--force` skips that) |
+| `acc install update <kind:id> [--yes]` | Shows the diff, asks, then replaces the item. The old copy goes to the trash |
+| `acc install help` | Prints the usage |
+
+- **Where to open:** [Library › Installed](/library/installed) and the box at the top of the Library
+- **CLI / MCP:** `acc install`, `acc install list`, `acc install check`, `acc install update`, `acc install help`. No MCP tool.
+- **Settings:** `<ACC_HOME>/library/` (content and `installed.json`); `ACC_INSTALL_CODELOAD_URL`, `ACC_INSTALL_RAW_URL`, `ACC_INSTALL_API_URL` replace the GitHub hosts
+- **Limits:** Nothing downloaded is run: an `npx` command and MCP JSON are only parsed and saved. Without a terminal and without `--yes` the command prints the preview and installs nothing. A clash with the registry cannot be replaced, only renamed. Replacing needs `--replace <kind:id>` and `--yes`. `--sync` runs `acc sync` for the chosen workspaces (all workspaces for a global install).
+
+## `acc uninstall`
+
+Description: Moves an item that quick install added to the trash. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc uninstall <kind:id> [--yes]` | Asks, then moves the item to the trash and removes its workspace switches. `kind` is `skill`, `rule`, `prompt` or `mcp` |
+
+- **Where to open:** [Library › Installed](/library/installed)
+- **CLI / MCP:** `acc uninstall`. No MCP tool.
+- **Settings:** None
+- **Limits:** only items listed by `acc install list`. Run `acc sync` afterwards to take the item out of repos. Restore it with `acc trash restore`.
+
+## `acc trash`
+
+Description: Lists, restores and purges the library trash of installed items. It is separate from the workspace trash of `acc workspace delete`. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc trash list [--json]` | Items in the trash, why, and the day they stop being restorable |
+| `acc trash restore <trash-id>` | Puts the item back with its switches |
+| `acc trash purge [--all] [--yes]` | Deletes entries older than 30 days; `--all` deletes everything (asks first) |
+
+- **Where to open:** [Library › Trash](/library/trash)
+- **CLI / MCP:** `acc trash list`, `acc trash restore`, `acc trash purge`. No MCP tool.
+- **Settings:** the 30 days are fixed
+- **Limits:** restore fails when the same item exists again or after 30 days. Run `acc sync` after a restore.
+
 ## `acc tools`
 
 Description: Manages tools (CodeGraph, Archify, Spec Kit, Figma MCP...) installed in `<ACC_HOME>/tools/<id>/` at a pinned version. See [Library](./library.md).

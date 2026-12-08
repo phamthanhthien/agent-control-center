@@ -130,6 +130,33 @@ Mô tả: trang theo dõi bản phát hành của bộ rule (`rules@x.y.z`): b�
 - **Cài đặt:** `rulesVersion` trong `acc.config.yaml`.
 - **Giới hạn:** `acc release` tăng `rulesVersion`, thêm mục vào `CHANGELOG.md`, rồi commit `chore: Release rules@<bản>` và gắn tag `rules@<bản>` nếu có `.git`. Lệnh từ chối chạy trong registry của gói đã cài (`node_modules` hoặc registry đóng gói), phải chạy trong bản clone hoặc dùng `--registry <clone>`. Nút **New release** chưa dùng được. Danh sách thay đổi mỗi bản lấy từ tiêu đề commit chạm `registry/`, phân loại `added`, `changed`, `removed` theo từ đầu tiêu đề.
 
+## Quick install
+
+Mô tả: ô ở đầu mọi trang Library cài skill, rule, prompt hoặc MCP server chỉ bằng một lần dán hoặc kéo thả. Bạn dán URL GitHub (repo, thư mục `/tree/` hoặc file `/blob/`), link `SKILL.md`, lệnh `npx ...` hoặc MCP JSON (`mcpServers`, `servers` hoặc một server). Hoặc thả thư mục, file `.zip`, `.tar.gz` hay `SKILL.md` vào vùng thả, hoặc bấm **Pick file** / **Pick folder**. ACC đọc nguồn rồi mở bản xem trước. Chưa có gì được cài hay chạy cho đến khi bạn xác nhận. Bản xem trước hiện các loại tìm thấy (một repo có thể chứa nhiều mục), tên và mô tả, các file sẽ thêm, số token ước tính (cùng bộ ước tính với [context budget](./workspaces.md): file chính tính khi được nạp, file khác của skill chỉ tính khi đọc), các agent đang bật nhận được từng loại, và nguồn kèm commit đã ghim. Bảng an toàn liệt kê lệnh mà MCP server sẽ khởi chạy (ACC không bao giờ tự chạy), biến môi trường nó yêu cầu, script trong thư mục skill và mọi liên kết mạng trong nội dung. Tên đã tồn tại (trong registry, rule project hoặc thư viện của bạn) là xung đột: đổi tên, thay thế (chỉ với mục mà quick install đã cài, sau khi xác nhận; bản cũ vào thùng rác) hoặc bỏ qua. Chọn **Global** hoặc chỉ vài workspace (chỉ rule và skill; prompt và MCP server luôn global), và **Always** (ghi vào file repo) hoặc **On demand** (agent hỏi ACC MCP server). Cùng thao tác dán đó chạy được từ terminal.
+
+- **Mở ở đâu:** đầu [Library › Rules](/library/rules) và mọi trang Library khác.
+- **CLI / MCP:** `acc install <input> [--workspace <id,...>] [--on-demand] [--select <kind:id,...>] [--rename <kind:id=new-id>] [--replace <kind:id>] [--dry-run] [--yes] [--json] [--sync]`. Không có tool MCP.
+- **Cài đặt:** nội dung vào `<ACC_HOME>/library/{rules,skills,prompts,mcp}` (mặc định `~/.acc/library`). `loadRegistry` và `loadMcpServers` đọc nó sau `registry/`; id có trong `registry/` thắng. Nguồn gốc (nguồn, commit, hash, phạm vi, cách nạp) nằm trong `<ACC_HOME>/library/installed.json`. Phạm vi workspace dùng công tắc thường: tắt toàn cục, bật ở các workspace đã chọn. On demand cho workspace dùng load override của [context budget](./workspaces.md); với cài global thì ghi `invocation: manual` (skill) hoặc activation khác `always` (rule). `ACC_INSTALL_CODELOAD_URL`, `ACC_INSTALL_RAW_URL`, `ACC_INSTALL_API_URL` thay host GitHub (test và fixture; HTTP thường chỉ cho localhost).
+- **Giới hạn:** chỉ tải qua HTTPS, không gửi thông tin đăng nhập, nên chỉ repo công khai dùng được. Một lần tải tối đa 25 MB. Một skill, rule hay prompt tối đa 5 MB, 500 file, mỗi file 1 MB. Đường dẫn có `..`, đường dẫn tuyệt đối hoặc có ổ đĩa, dấu `\` và byte NUL bị từ chối; symlink và hard link bị bỏ; skill và rule chỉ giữ file văn bản (file nhị phân được liệt kê và bỏ). Frontmatter được viết lại theo khoá của ACC (skill giữ `name`, `description`, `tags`); bản xem trước liệt kê khoá bị bỏ. Dashboard không chạy `acc sync` giúp bạn: hãy chạy nó (hoặc dùng `--sync`) để mục mới đến repo. Đường dẫn cục bộ chỉ nhận trên dòng lệnh. Việc kiểm tra trùng tên không bao gồm mục trong thư mục `.cursor` hay `.kiro` riêng của repo.
+
+## Installed
+
+Mô tả: danh sách những gì quick install đã thêm, gồm loại, tên, nguồn (`owner/repo@commit`, host của link hoặc `npx ...`), phạm vi và cách nạp. Một dòng được đánh dấu **Update available** khi nguồn đã có bản mới, **Edited by hand** khi nội dung đã cài khác với bản ACC ghi, và **Files missing** khi thư mục hay file không còn. Mỗi lần mở trang, ACC hỏi nguồn một lần cho các mục chưa kiểm tra trong 24 giờ qua; **Check for updates** hỏi ngay. **Update** hiện diff của từng file đổi (và cảnh báo trước nếu bạn đã sửa tay bản đã cài), rồi thay mục; bản cũ vào thùng rác. **Remove** hỏi trước rồi chuyển mục vào thùng rác.
+
+- **Mở ở đâu:** [Library › Installed](/library/installed) (nhóm Quick install).
+- **CLI / MCP:** `acc install list [--json]`, `acc install check [--force] [--json]`, `acc install update <kind:id> [--yes]`, `acc uninstall <kind:id> [--yes]`. Không có tool MCP.
+- **Cài đặt:** lần kiểm tra gần nhất của mỗi mục lưu trong `installed.json`. Mục GitHub so theo commit (pax header của tarball hoặc câu trả lời `application/vnd.github.sha` của API); link raw so theo hash nội dung.
+- **Giới hạn:** lệnh `npx`, MCP JSON, file được thả và đường dẫn cục bộ không có upstream nên không bao giờ được đánh dấu có bản mới. Lần kiểm tra lỗi (mất mạng, bị giới hạn) hiện ngay trên dòng và không chặn các mục khác. API GitHub cho 60 yêu cầu mỗi giờ mỗi địa chỉ khi không đăng nhập. Mục bạn tự đặt vào thư viện không được liệt kê và không gỡ được ở đây.
+
+## Trash
+
+Mô tả: mục đã cài mà bạn gỡ, thay thế hoặc cập nhật được chuyển vào `<ACC_HOME>/library-trash/` thay vì bị xoá. Trang liệt kê chúng cùng lý do, ngày chuyển và ngày hết hạn khôi phục (30 ngày). **Restore** đặt lại file, mục trong sổ và công tắc workspace, và từ chối khi tên đó đã tồn tại lại. **Delete everything** hỏi trước rồi xoá hẳn. Mục quá 30 ngày bị xoá ở lần kế tiếp thùng rác hoặc một mục được chạm đến.
+
+- **Mở ở đâu:** [Library › Trash](/library/trash) (nhóm Quick install).
+- **CLI / MCP:** `acc trash list [--json]`, `acc trash restore <trash-id>`, `acc trash purge [--all] [--yes]`. Không có tool MCP.
+- **Cài đặt:** 30 ngày là cố định (`LIBRARY_TRASH_DAYS`). Thùng rác này tách biệt với thùng rác workspace của `acc workspace delete`.
+- **Giới hạn:** mục khôi phục không được sync giúp: hãy chạy `acc sync`. Mục của registry không bao giờ nằm trong thùng rác này. Sau 30 ngày không khôi phục được nữa.
+
 ## Tạo rule, skill, agent mới
 
 Mô tả: ba lệnh tạo khung file và chạy lint ngay.
@@ -146,5 +173,6 @@ Mô tả: ba lệnh tạo khung file và chạy lint ngay.
 - Ghi hồ sơ agent ra file của từng adapter (`.kiro/agents/<tên>.json`, `.claude/agents/<tên>.md`, mục vai trò trong `AGENTS.md`): bảng hỗ trợ trên trang Agents mô tả kế hoạch, chưa adapter nào làm.
 - Tạo bản phát hành từ giao diện: nút **New release** chưa dùng được, dùng `acc release`.
 - Công tắc bật tắt MCP server và hook có lưu: hiện chỉ đổi trên màn hình.
+- Cài prompt hoặc MCP server chỉ cho một workspace: chúng không có công tắc theo workspace nên quick install luôn cài global.
 - Đếm số lần chạy prompt: cột `0 runs` là chữ cố định.
 - `acc tools install <id> --yes` và `acc workspace add` (trong thiết kế ban đầu): CLI hiện không có `--yes` cho `install` và không có lệnh `workspace add` (dùng `acc sync` với `--tools`, `--skip-tools`).

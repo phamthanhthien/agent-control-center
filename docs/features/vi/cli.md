@@ -115,6 +115,51 @@ Mô tả: Cho biết ACC đưa bao nhiêu token vào context của từng agent 
 - **Cài đặt:** giới hạn trong `acc.db` (`context_budget_settings`); `defaults.contentMode` quyết định rule và skill nào là file
 - **Giới hạn:** Workspace là id, đường dẫn hoặc thư mục hiện tại. Không có terminal và không có `--yes` thì thay đổi chỉ in bản xem trước. Rule bị khoá không chuyển được. Số token là heuristic (sai lệch khoảng ±25%).
 
+## `acc install`
+
+Mô tả: Cài skill, rule, prompt hoặc MCP server từ URL GitHub, link `SKILL.md`, lệnh `npx`, MCP JSON, đường dẫn cục bộ hoặc file nén, sau một bản xem trước. Mục bị gỡ hoặc thay thế vào thùng rác 30 ngày. Xem [Library](./library.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc install <input> [--workspace <id,...>] [--on-demand] [--select <kind:id,...>] [--rename <kind:id=new-id>] [--replace <kind:id>] [--dry-run] [--yes] [--json] [--sync]` | Đọc nguồn, in bản xem trước (file, token, agent, an toàn, xung đột), hỏi rồi cài. `--dry-run` chỉ xem trước. `--json` cần `--yes` hoặc `--dry-run`. Hãy đặt lệnh `npx` hoặc MCP JSON trong dấu nháy |
+| `acc install list [--json]` | Những gì đã cài, từ đâu, và mục nào có bản cập nhật |
+| `acc install check [--force] [--json]` | Hỏi nguồn xem có bản mới không (mỗi mục tối đa một lần mỗi ngày, `--force` bỏ qua giới hạn đó) |
+| `acc install update <kind:id> [--yes]` | Hiện diff, hỏi rồi thay mục. Bản cũ vào thùng rác |
+| `acc install help` | In cách dùng |
+
+- **Mở ở đâu:** [Library › Installed](/library/installed) và ô ở đầu Library
+- **CLI / MCP:** `acc install`, `acc install list`, `acc install check`, `acc install update`, `acc install help`. Không có tool MCP.
+- **Cài đặt:** `<ACC_HOME>/library/` (nội dung và `installed.json`); `ACC_INSTALL_CODELOAD_URL`, `ACC_INSTALL_RAW_URL`, `ACC_INSTALL_API_URL` thay host GitHub
+- **Giới hạn:** Không có gì tải về bị chạy: lệnh `npx` và MCP JSON chỉ được phân tích và lưu. Không có terminal và không có `--yes` thì lệnh chỉ in bản xem trước và không cài gì. Xung đột với registry không thay thế được, chỉ đổi tên. Thay thế cần `--replace <kind:id>` và `--yes`. `--sync` chạy `acc sync` cho các workspace đã chọn (mọi workspace nếu cài global).
+
+## `acc uninstall`
+
+Mô tả: Chuyển mục mà quick install đã thêm vào thùng rác. Xem [Library](./library.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc uninstall <kind:id> [--yes]` | Hỏi, rồi chuyển mục vào thùng rác và gỡ công tắc workspace của nó. `kind` là `skill`, `rule`, `prompt` hoặc `mcp` |
+
+- **Mở ở đâu:** [Library › Installed](/library/installed)
+- **CLI / MCP:** `acc uninstall`. Không có tool MCP.
+- **Cài đặt:** Không có
+- **Giới hạn:** chỉ các mục do `acc install list` liệt kê. Sau đó chạy `acc sync` để gỡ mục khỏi repo. Khôi phục bằng `acc trash restore`.
+
+## `acc trash`
+
+Mô tả: Liệt kê, khôi phục và dọn thùng rác thư viện của các mục đã cài. Nó tách biệt với thùng rác workspace của `acc workspace delete`. Xem [Library](./library.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc trash list [--json]` | Các mục trong thùng rác, lý do và ngày hết hạn khôi phục |
+| `acc trash restore <trash-id>` | Đặt mục lại cùng công tắc của nó |
+| `acc trash purge [--all] [--yes]` | Xoá mục quá 30 ngày; `--all` xoá tất cả (hỏi trước) |
+
+- **Mở ở đâu:** [Library › Trash](/library/trash)
+- **CLI / MCP:** `acc trash list`, `acc trash restore`, `acc trash purge`. Không có tool MCP.
+- **Cài đặt:** 30 ngày là cố định
+- **Giới hạn:** khôi phục thất bại khi mục cùng tên đã tồn tại lại hoặc sau 30 ngày. Chạy `acc sync` sau khi khôi phục.
+
 ## `acc tools`
 
 Mô tả: Quản lý tool (CodeGraph, Archify, Spec Kit, Figma MCP...) cài ở `<ACC_HOME>/tools/<id>/` theo phiên bản ghim. Xem [Thư viện](./library.md).
