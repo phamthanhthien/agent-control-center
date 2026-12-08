@@ -1,6 +1,6 @@
 # ACC Design System
 
-Version 0.3 (v3: owner decisions applied, 11 new screens, theme/i18n/redact), 2026-11-25. Scope: `@acc/web` (Next.js App Router, Tailwind v4, shadcn/ui, Animate UI). The repo folder formerly named `content/` is now `registry/`.
+Version 0.3 (2026-11-25). Scope: `@acc/web` (Next.js App Router, Tailwind v4, shadcn/ui, Animate UI). The repo folder formerly named `content/` is now `registry/`.
 
 Tokens live in `docs/design/tokens.css`. `apps/web/src/app/globals.css` consumes them. The shell icon set and the shell and glossary strings come from `docs/design/source/shell.js` (see `docs/design/README.md`).
 
@@ -64,14 +64,13 @@ All neutrals sit at hue 248 to 266 (cool blue-gray). Primary is the *only* non-s
 - Values above are estimates from the Tailwind slate/blue/cyan/emerald/fuchsia/red anchors. Verify with a contrast tool when changing any token; failing tokens block merge.
 - **Drift (magenta) check, v3.** Computed with the WCAG relative-luminance formula: light `#a21caf` on its 12% tint over white is about 5.2:1; dark `#e879f9` on its 12% tint over `#0f172a` is about 6.0:1. Both pass AA for text, so the magenta stays.
 
-### 2.5 Palette rationale (Thủy / Kim)
+### 2.5 Palette rationale
 
-The palette follows the Five Elements:
+A cool palette: navy and cyan with white, silver and cool blue-gray neutrals. No yellow, brown, ochre, beige, tan, khaki or warm gold anywhere, including charts and the drift status.
 
-- **Thủy (Water) = primary.** Deep navy / deep blue (`#1e3a8a` light, `#60a5fa` on dark surfaces). Brand, rings, `sidebar-primary` and `chart-1` all use it. The dark theme uses a near-black navy canvas.
-- **Kim (Metal) = neutrals.** White, silver and cool blue-gray (`slate` family) for surfaces, borders and text. Metal generates Water (Kim sinh Thủy), so neutrals support the primary instead of competing with it.
-- **Earth tones are avoided.** Earth overcomes Water (Thổ khắc Thủy). No yellow, brown, ochre, beige, tan or khaki anywhere, including charts and the drift status.
-- **Cyan/teal = light Water accent.** Used sparingly: the `running` status, focus highlights, and `chart-2`. Never as a second brand color.
+- **Primary = deep navy / deep blue** (`#1e3a8a` light, `#60a5fa` on dark surfaces). Brand, rings, `sidebar-primary` and `chart-1` all use it. The dark theme uses a near-black navy canvas.
+- **Neutrals = white, silver and cool blue-gray** (`slate` family) for surfaces, borders and text. They support the primary instead of competing with it.
+- **Cyan/teal = light accent.** Used sparingly: the `running` status, focus highlights, and `chart-2`. Never as a second brand color.
 - **Status colors stay functional.** Each status keeps its own hue plus an icon and a text label (§5): synced = cool green, running = cyan, error = red, disabled = cool gray. The classic amber "warning" would read as ochre, so `drift` uses a magenta (fuchsia) tone that is clearly separate from red and green. Diff add/del stay green/red.
 
 | Role | Dark | Light |
@@ -466,7 +465,7 @@ The Animate UI tooltip is not used. If the animation is wanted later, add only `
 | Last sync | When ACC last wrote or verified the repo’s generated files, and on which machine. | Lần gần nhất ACC ghi hoặc xác minh file sinh của repo, và trên máy nào. |
 | Machine | The computer that ran the action. Detected automatically at `acc init`. | Máy tính đã chạy thao tác. Tự phát hiện khi chạy `acc init`. |
 
-The glossary text lives in `docs/design/source/shell.js` (`GL`). Keep this table and `GL` in sync.
+The glossary text lives in `docs/design/source/shell.js` (`GL`). Keep this table and `GL` in sync. The VI column is the app's Vietnamese UI copy and stays in Vietnamese.
 
 ## Navigation model (Task 4)
 
@@ -481,7 +480,7 @@ The glossary text lives in `docs/design/source/shell.js` (`GL`). Keep this table
 
 ## Scrollbars (Task 4 addendum)
 
-Mirrors the owner's shop-web `.scrollbar-thin`, mapped to ACC tokens so it follows light and dark themes.
+A thin scrollbar (the `.scrollbar-thin` pattern) mapped to ACC tokens so it follows light and dark themes.
 
 | Part | Value |
 |---|---|

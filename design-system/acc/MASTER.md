@@ -23,7 +23,7 @@ Query: `"developer dashboard monitoring ops dense data" --design-system --densit
 
 | Area | Decision | Where it lives |
 |---|---|---|
-| Palette | Thủy (Water) palette supported by Kim (Metal). Navy primary, white/silver/cool-slate neutrals, cyan accent. **No yellow, brown, beige, ochre, khaki or warm gold (Thổ / Earth) anywhere**, including charts and status colors | `docs/design/tokens.css`, `design-system.md` §2 |
+| Palette | Navy and cyan cool palette. Navy primary, white/silver/cool-slate neutrals, cyan accent. **No yellow, brown, beige, ochre, khaki or warm gold anywhere**, including charts and status colors | `docs/design/tokens.css`, `design-system.md` §2 |
 | Theme | Follows the OS (`prefers-color-scheme`) with a Light / Dark / System toggle in the top bar and in Settings. Applied before first paint by the boot script in `app/layout.tsx` | `lib/prefs.ts`, `layout.tsx` |
 | Language | EN and VI. Shell strings from `source/shell.js` `T`, glossary from `GL`, page strings from page dictionaries | `lib/i18n/shell-dict.ts`, `lib/i18n/*`, `features/<name>/dict.ts` |
 | Privacy | "Redact names" eye toggle masks workspace, repo and machine names (`repo-•••`, `machine-•••`) | `components/common/redact.tsx` |
@@ -31,7 +31,7 @@ Query: `"developer dashboard monitoring ops dense data" --design-system --densit
 | Top bar | Breadcrumb, centered ⌘K search, machine chip (read-only menu), `rules@x.y.z` chip, EN/VI, redact eye, theme toggle | `components/layout/shell.tsx` |
 | Help | Tooltips (ⓘ or a badge as trigger) on metrics and jargon, one-line muted hints under card titles | `components/common/tip.tsx`, `lib/i18n/use-i18n.tsx` |
 | Writes | Every write action opens a confirm dialog with the exact `acc …` CLI equivalent. Authoring in the UI is "Coming later" | `components/common/confirm.tsx`, `design-system.md` §15 |
-| Scrollbars | 4 px thin scrollbars everywhere (page, sidebar, tables, code panes, dialogs, ⌘K list), mirroring shop-web `.scrollbar-thin` | `globals.css` |
+| Scrollbars | 4 px thin scrollbars everywhere (page, sidebar, tables, code panes, dialogs, ⌘K list), the `.scrollbar-thin` pattern | `globals.css` |
 | Fidelity | Pages follow the component specs in §3 and `design-system.md` (classes in `globals.css`, section order, copy from the page dictionaries) | every route |
 
 ### Rejected skill suggestions
@@ -41,8 +41,8 @@ decisions:
 
 | Skill suggestion | Why rejected | Kept instead |
 |---|---|---|
-| Primary `#16A34A` green, background `#F0FDF4`, border `#BBF7D0` | Not Thủy/Kim; green is reserved for the `synced` status | Navy `#1e3a8a` / `#60a5fa`, slate neutrals |
-| "Maintenance amber" status color | Earth hue (Thổ) | Drift = magenta, Running = cyan |
+| Primary `#16A34A` green, background `#F0FDF4`, border `#BBF7D0` | Not the navy/cyan palette; green is reserved for the `synced` status | Navy `#1e3a8a` / `#60a5fa`, slate neutrals |
+| "Maintenance amber" status color | Warm hue (amber) | Drift = magenta, Running = cyan |
 | Fira Code / Fira Sans from Google Fonts CDN | Approved fonts are Geist via `next/font` (no third-party font request) | Geist Sans, Geist Mono |
 | Pattern "Real-Time / Operations Landing" (hero, How it works, Start trial CTA) | ACC is an app, not a landing page | App page layouts per `design-system.md` §11 |
 | GSAP ScrollTrigger reveal | No GSAP in the stack; motion only explains change (§6) | Animate UI per `design-system.md` §6 |
@@ -163,7 +163,7 @@ running label only). Not used: particles, backgrounds, GSAP, decorative effects.
 
 ## 6. Anti-patterns (do not use)
 
-- Earth hues (yellow, amber, brown, beige, ochre, khaki, warm gold) anywhere, including charts and badges.
+- Warm hues (yellow, amber, brown, beige, ochre, khaki, warm gold) anywhere, including charts and badges.
 - Emoji as icons; mixed icon sets.
 - Color as the only status signal.
 - Fake or sample data presented as real (outside `/states`, which is a reference page).
