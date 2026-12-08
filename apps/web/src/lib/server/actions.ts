@@ -14,6 +14,7 @@ import {
   initAcc,
   restoreRepo,
   setAcpEnabled,
+  setAcpMaxHosts,
   setTelemetry,
   setTargetEnabled,
   setWorkspaceContent,
@@ -202,6 +203,18 @@ export async function setExperimentalAcp(on: boolean): Promise<ActionResult> {
     return { ok: true, message: `Agent sessions over ACP are ${on ? 'on' : 'off'}.` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the setting' };
+  }
+}
+
+/** The most agent processes ACC runs at once, child sessions counted. A whole number from 1 to 20. */
+export async function setAgentLimit(value: number): Promise<ActionResult> {
+  try {
+    await assertLocalRequest();
+    setAcpMaxHosts(value);
+    revalidatePath('/settings', 'layout');
+    return { ok: true, message: `ACC runs at most ${value} agents at once.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not change the limit' };
   }
 }
 

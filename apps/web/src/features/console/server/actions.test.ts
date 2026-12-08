@@ -17,6 +17,7 @@ import {
   answerPermission,
   cancelAgentTurn,
   discardSessionWorktree,
+  handoffAgentSession,
   keepSessionWorktree,
   mergeSessionWorktree,
   readWorktreeInfo,
@@ -30,7 +31,7 @@ import { readRunList } from './runs';
 import { startRun } from './runs-actions';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../../../../packages/acp/src/testing/fake-agent.mjs');
-const saved = { home: process.env.ACC_HOME, kiro: process.env.ACC_ACP_KIRO };
+const saved = { home: process.env.ACC_HOME, kiro: process.env.ACC_ACP_KIRO, cursor: process.env.ACC_ACP_CURSOR, log: process.env.FAKE_PROMPT_LOG };
 let repo = '';
 
 async function until<T>(read: () => T | undefined | false, what: string, ms = 8000): Promise<T> {
@@ -47,6 +48,7 @@ beforeEach(() => {
   hostHeader.value = '127.0.0.1:3456';
   process.env.ACC_HOME = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-web-acp-')));
   process.env.ACC_ACP_KIRO = `${process.execPath} ${FAKE}`;
+  process.env.ACC_ACP_CURSOR = `${process.execPath} ${FAKE}`;
   initAcc(process.cwd());
   repo = path.join(realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-web-acp-repo-'))), 'app');
   mkdirSync(path.join(repo, '.git'), { recursive: true });
@@ -62,6 +64,10 @@ afterEach(async () => {
   else process.env.ACC_HOME = saved.home;
   if (saved.kiro === undefined) delete process.env.ACC_ACP_KIRO;
   else process.env.ACC_ACP_KIRO = saved.kiro;
+  if (saved.cursor === undefined) delete process.env.ACC_ACP_CURSOR;
+  else process.env.ACC_ACP_CURSOR = saved.cursor;
+  if (saved.log === undefined) delete process.env.FAKE_PROMPT_LOG;
+  else process.env.FAKE_PROMPT_LOG = saved.log;
 });
 
 describe('Agents page data', () => {
@@ -389,5 +395,99 @@ describe('commands of a session', () => {
     expect(readRunList(id)[0]).toMatchObject({ status: 'running' });
     await stopAgentSession(id);
     await until(() => readRunList(id)[0]?.status === 'stopped', 'the command to stop');
+  });
+});
+
+describe('a session with more than one agent', () => {
+  const promptsOf = (file: string): string[] =>
+    existsSync(file)
+      ? readFileSync(file, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => (JSON.parse(line) as { text: string }).text)
+      : [];
+
+  it('sends `@cursor ...` to Cursor with the handoff block, and shows both agents in the state', async () => {
+    setAcpEnabled(true);
+    process.env.FAKE_PROMPT_LOG = path.join(process.env.ACC_HOME!, 'prompts.jsonl');
+    const { sessionId } = await startAgentSession({ agent: 'kiro', workspaceId: 'app', prompt: 'hello there' });
+    const id = sessionId!;
+    await until(() => readSessionState(id)?.hostState === 'idle', 'kiro idle');
+
+    const sent = await sendAgentPrompt({ sessionId: id, text: '@cursor review what Kiro changed' });
+    expect(sent).toMatchObject({ ok: true, agent: 'cursor', queued: false });
+    await until(() => readSessionState(id)?.participants.length === 2 && readSessionState(id)?.hostState === 'idle', 'cursor idle');
+
+    const state = readSessionState(id)!;
+    expect(state.participants.map((p) => [p.agent, p.live, p.joined])).toEqual([
+      ['kiro', true, false],
+      ['cursor', true, true],
+    ]);
+    expect(state.lastAgent).toBe('cursor');
+    const [first, second] = promptsOf(process.env.FAKE_PROMPT_LOG);
+    expect(first).toBe('hello there');
+    expect(second).toContain('[ACC handoff]');
+    expect(second).toContain('hello there');
+    expect(second).toMatch(/review what Kiro changed$/);
+    expect(second).not.toContain('@cursor');
+
+    // The next message without a mention goes to the agent that answered last.
+    expect(await sendAgentPrompt({ sessionId: id, text: 'and the tests?' })).toMatchObject({ ok: true, agent: 'cursor' });
+    const page = await readAgentsPage(id);
+    expect(page.sessions[0]?.participants.map((p) => p.agent)).toEqual(['kiro', 'cursor']);
+    expect(await stopAgentSession(id)).toMatchObject({ ok: true });
+    expect(readSessionState(id)).toMatchObject({ status: 'ended', hosted: false });
+  });
+
+  it('queues a second write turn and says whom it waits for, and sends nothing twice', async () => {
+    setAcpEnabled(true);
+    process.env.FAKE_PROMPT_LOG = path.join(process.env.ACC_HOME!, 'prompts.jsonl');
+    const { sessionId } = await startAgentSession({ agent: 'kiro', workspaceId: 'app', prompt: 'slow 1500' });
+    const id = sessionId!;
+    await until(() => readSessionState(id)?.hostState === 'running', 'kiro running');
+    const queued = await sendAgentPrompt({ sessionId: id, text: 'slow 20', agent: 'cursor' });
+    expect(queued).toMatchObject({ ok: true, queued: true, waitingFor: 'kiro', message: expect.stringContaining('Waiting for Kiro') });
+    expect(readSessionState(id)?.queue).toEqual([{ agent: 'cursor', label: 'Cursor', waitingFor: 'kiro', waitingLabel: 'Kiro' }]);
+    // Kiro is busy, so a message for Kiro is refused instead of being sent twice.
+    expect(await sendAgentPrompt({ sessionId: id, text: 'again', agent: 'kiro' })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('still working'),
+    });
+    await until(
+      () =>
+        readSessionState(id)?.hostState === 'idle' && (readSessionState(id)?.queue.length ?? 1) === 0 && promptsOf(process.env.FAKE_PROMPT_LOG!).length === 2,
+      'both turns'
+    );
+    expect(promptsOf(process.env.FAKE_PROMPT_LOG!).filter((text) => text === 'slow 1500')).toHaveLength(1);
+  });
+
+  it('hands the session to another agent with the default instruction or the one given', async () => {
+    setAcpEnabled(true);
+    process.env.FAKE_PROMPT_LOG = path.join(process.env.ACC_HOME!, 'prompts.jsonl');
+    const { sessionId } = await startAgentSession({ agent: 'kiro', workspaceId: 'app', prompt: 'hello there' });
+    const id = sessionId!;
+    await until(() => readSessionState(id)?.hostState === 'idle', 'kiro idle');
+    expect(await handoffAgentSession({ sessionId: id, agent: 'cursor', instruction: '@kiro is wrong, review it' })).toMatchObject({
+      ok: true,
+      agent: 'cursor',
+    });
+    await until(() => promptsOf(process.env.FAKE_PROMPT_LOG!).length === 2, 'the handoff prompt');
+    const sent = promptsOf(process.env.FAKE_PROMPT_LOG!)[1]!;
+    expect(sent).toContain('[ACC handoff]');
+    expect(sent).toMatch(/@kiro is wrong, review it$/);
+    expect(await handoffAgentSession({ sessionId: 'x', agent: 'cursor' })).toMatchObject({ ok: false });
+    expect(await handoffAgentSession({ sessionId: id, agent: '' })).toMatchObject({ ok: false, message: 'The request is not valid' });
+  });
+
+  it('does not start an agent that is switched off, and says a mention needs a message', async () => {
+    setAcpEnabled(true);
+    const { sessionId } = await startAgentSession({ agent: 'kiro', workspaceId: 'app', prompt: 'hello there' });
+    const id = sessionId!;
+    await until(() => readSessionState(id)?.hostState === 'idle', 'kiro idle');
+    // Codex is not switched on in the default config.
+    expect(await sendAgentPrompt({ sessionId: id, text: 'hi', agent: 'codex' })).toMatchObject({ ok: false, message: expect.stringContaining('switched off') });
+    expect(await sendAgentPrompt({ sessionId: id, text: '@cursor' })).toMatchObject({ ok: false, message: 'Write a message after @cursor' });
+    // `@types/node` is text, so it goes to Kiro as it is.
+    expect(await sendAgentPrompt({ sessionId: id, text: '@types/node is old' })).toMatchObject({ ok: true, agent: 'kiro' });
   });
 });

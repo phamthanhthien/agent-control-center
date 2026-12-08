@@ -550,6 +550,9 @@ export interface TimelineTurn {
   prompt: string | null;
   reply: string | null;
   thoughts: string[];
+  /** The agent that ran the turn in a multi-agent session (`kiro`, `cursor`, `claude`...), and its model. Absent for other sessions. */
+  agent?: string | null;
+  model?: string | null;
 }
 
 /** `off`: the repo records metadata only. `expired`: the session is older than the 30 days content is kept. */
@@ -792,6 +795,10 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
           turns.push(turn);
         }
         turnById.set(e.id, turn);
+        const who = e.agentId ?? str(meta.agent);
+        if (who) turn.agent = who;
+        const model = str(meta.model);
+        if (model) turn.model = model;
       } else if (e.type === 'agent.reply' || e.type === 'agent.thought') {
         const turn = (str(meta.turn) ? byKey.get(str(meta.turn)!) : undefined) ?? turns[turns.length - 1];
         if (turn) turnById.set(e.id, turn);
@@ -1015,6 +1022,9 @@ export interface StreamTurn {
   key: string | null;
   /** Prompt, reply or thought text from the stored content (already redacted). Null when content is off. */
   text: string | null;
+  /** The agent and model of a `turn.start`, for a session with several agents. */
+  agent?: string | null;
+  model?: string | null;
 }
 
 /** One new event for the live stream: a timeline row, or a turn event in `turn`. */
@@ -1104,6 +1114,10 @@ async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<Retu
         if (STRUCTURAL.has(e.type)) {
           const meta = parseMeta(e.metaJson);
           const turn: StreamTurn = { type: e.type as StreamTurn['type'], at: e.ts, key: str(meta.turn), text: null };
+          if (e.type === 'turn.start') {
+            turn.agent = e.agentId ?? str(meta.agent);
+            turn.model = str(meta.model);
+          }
           rows.push({ seq: e.seq, row: null, turn });
           structural.set(e.id, turn);
         } else if (KIND[e.type]) {

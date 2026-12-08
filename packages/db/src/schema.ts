@@ -118,8 +118,10 @@ export const agentSessions = sqliteTable(
     worktreeState: text('worktree_state'),
     /** The ACC session a side chat (or, later, a child session) belongs to. Null for a main session. */
     parentSessionId: text('parent_session_id'),
-    /** `main` (default), `side` (a read-only helper chat next to a session) or `child`. */
+    /** `main` (default), `side` (a read-only helper chat next to a session) or `child` (a session an agent started for another). */
     kind: text('kind').notNull().default('main'),
+    /** Nested sessions: how many parents the session has. A main session is 0, a child of a main session 1. */
+    depth: integer('depth').notNull().default(0),
   },
   (t) => [uniqueIndex('agent_sessions_native').on(t.targetId, t.machineId, t.nativeId), index('agent_sessions_ws_started').on(t.workspaceId, t.startedAt)]
 );
@@ -139,6 +141,8 @@ export const agentEvents = sqliteTable(
     ok: integer('ok', { mode: 'boolean' }),
     durationMs: integer('duration_ms'),
     metaJson: text('meta_json'),
+    /** The agent that produced the event in a multi-agent session. Null: the session's own agent (`target_id`). */
+    agentId: text('agent_id'),
   },
   (t) => [index('agent_events_session').on(t.sessionId, t.seq)]
 );
@@ -376,8 +380,30 @@ export const acpPermissions = sqliteTable(
     decidedBy: text('decided_by'),
     requestedAt: text('requested_at').notNull(),
     decidedAt: text('decided_at'),
+    /** The agent that asked, when the session has more than one. Null: the session's own agent. */
+    agentId: text('agent_id'),
   },
   (t) => [index('acp_permissions_session').on(t.sessionId, t.requestedAt), index('acp_permissions_status').on(t.status, t.requestedAt)]
+);
+
+/**
+ * The agents that take part in one ACP session (`agent_sessions` stays the user-facing session). Each has its own agent process and
+ * ACP session (`native_id`), all in the same folder. `last_turn_seq` is the event seq at the end of the agent's latest turn: the
+ * turns after it are the ones the agent has not seen.
+ */
+export const sessionParticipants = sqliteTable(
+  'session_participants',
+  {
+    sessionId: text('session_id').notNull(),
+    agentId: text('agent_id').notNull(),
+    model: text('model'),
+    /** The ACC session id while an agent process serves this participant; null when it is not running. */
+    hostSessionId: text('host_session_id'),
+    nativeId: text('native_id'),
+    joinedAt: text('joined_at').notNull(),
+    lastTurnSeq: integer('last_turn_seq').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.agentId] }), index('session_participants_native').on(t.nativeId)]
 );
 
 /** Commands a session runs from the Agents page (Smart Run). The pid and the log path let any process show or stop a run. */
@@ -407,7 +433,41 @@ export const sessionRuns = sqliteTable(
   (t) => [index('session_runs_session').on(t.sessionId, t.startedAt)]
 );
 
-/* ---------------------------------------------------------------- memory layer */
+/**
+ * What an agent asks of ACC for a child session through the MCP server: start one, or send it a message. The MCP server runs in
+ * another process than the dashboard that owns the agents, so the request is a row the dashboard picks up and answers.
+ */
+export const sessionRequests = sqliteTable(
+  'session_requests',
+  {
+    id: text('id').primaryKey(),
+    /** `start` or `send` */
+    kind: text('kind').notNull(),
+    parentSessionId: text('parent_session_id').notNull(),
+    /** The child a `send` goes to; for a `start` it is filled in when the child exists. */
+    targetSessionId: text('target_session_id'),
+    payloadJson: text('payload_json').notNull(),
+    /** The approval card the person allowed for this request (`acp_permissions.id`). */
+    permissionId: text('permission_id'),
+    /** queued | handling | done | error | cancelled */
+    status: text('status').notNull(),
+    resultJson: text('result_json'),
+    requestedAt: text('requested_at').notNull(),
+    handledAt: text('handled_at'),
+  },
+  (t) => [index('session_requests_status').on(t.status, t.requestedAt), index('session_requests_parent').on(t.parentSessionId, t.requestedAt)]
+);
+
+/** One row: the dashboard process that answers session requests, so the MCP server knows someone is there and the limits in force. */
+export const childBroker = sqliteTable('child_broker', {
+  id: integer('id').primaryKey(),
+  beatAt: integer('beat_at').notNull(),
+  maxHosts: integer('max_hosts').notNull(),
+  liveHosts: integer('live_hosts').notNull(),
+  pid: integer('pid').notNull(),
+});
+
+/* ---------------------------------------------------------------- memory layer (docs/spec-memory.md §9) */
 
 export const memories = sqliteTable(
   'memories',

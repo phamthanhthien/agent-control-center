@@ -197,8 +197,11 @@ describe('handoff tools', () => {
     expect(tools).toContain('save_handoff');
     expect(tools).toContain('run_command');
     expect(tools).toContain('read_run_output');
+    for (const name of ['start_session', 'send_to_session', 'get_session_result', 'list_child_sessions']) expect(tools).toContain(name);
     // Outside a session of the Agents page there is nothing to run for.
     expect(await call('run_command', { id: 'test' })).toMatchObject({ error: expect.stringContaining('Agents page') });
+    expect(await call('start_session', { agent: 'kiro', prompt: 'x' })).toMatchObject({ error: expect.stringContaining('Agents page') });
+    expect(await call('list_child_sessions', {})).toMatchObject({ error: expect.stringContaining('Agents page') });
     expect(await call('resume_context')).toMatchObject({ found: false });
     const secret = `ghp_${'x'.repeat(36)}`;
     expect(
