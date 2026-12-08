@@ -226,7 +226,7 @@ function StartPanel({ data }: { data: AgentsPageData }) {
                 begin();
               }
             }}
-            className="p-2.5 text-[13px]"
+            className="max-h-48 overflow-y-auto p-2.5 text-[13px]"
           />
         </div>
         {error ? (
@@ -550,7 +550,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                             send();
                           }
                         }}
-                        className="p-2.5 text-[13px]"
+                        className="max-h-48 overflow-y-auto p-2.5 text-[13px]"
                       />
                       <Button disabled={!canChat || pending || !text.trim()} onClick={send}>
                         {v('acp_send')}

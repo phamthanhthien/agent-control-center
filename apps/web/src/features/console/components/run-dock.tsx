@@ -107,7 +107,7 @@ function RunPanel({
         </span>
         {run.requestedBy === 'agent' ? <span className="text-xs text-muted-foreground">{v('run_by_agent')}</span> : null}
         {run.port ? <span className="mono text-xs text-muted-foreground">{v('run_port', { port: run.port })}</span> : null}
-        {run.url ? (
+        {run.url && running ? (
           <a
             className="mono truncate text-xs text-primary hover:underline"
             href={run.url}
