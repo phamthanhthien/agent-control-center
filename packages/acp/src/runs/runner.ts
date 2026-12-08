@@ -117,7 +117,7 @@ export class RunManager {
       } catch {
         // Windows has no file modes.
       }
-      const run = spawnGroup({ cmd: input.command.cmd, cwd: folder, env: port === null ? {} : { PORT: String(port) } });
+      const run = spawnGroup({ cmd: input.command.cmd, cwd: folder, env: port === null ? undefined : { PORT: String(port) } });
       if (run.pid === undefined) {
         closeSync(fd);
         throw new Error(`Could not start "${input.command.cmd}"`);

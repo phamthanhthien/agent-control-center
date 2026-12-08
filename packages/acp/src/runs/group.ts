@@ -23,7 +23,7 @@ export interface GroupRun {
 export interface SpawnOptions {
   cmd: string;
   cwd: string;
-  env?: NodeJS.ProcessEnv;
+  env?: Record<string, string>;
 }
 
 /** Start a command through the shell, as its own process group. */
