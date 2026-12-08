@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "acc": "./bin/acc.js"
+    "acc": "bin/acc.js"
   },
   "files": [
     "bin",
@@ -49,5 +49,14 @@
     "@types/node": "catalog:",
     "esbuild": "^0.28.2",
     "eslint": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/phamthanhthien/agent-control-center.git",
+    "directory": "packages/acc"
+  },
+  "homepage": "https://github.com/phamthanhthien/agent-control-center#readme",
+  "bugs": {
+    "url": "https://github.com/phamthanhthien/agent-control-center/issues"
   }
 }
