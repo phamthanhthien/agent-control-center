@@ -38,6 +38,8 @@ function withDb<T>(fn: (db: AccDatabase) => T, fallback: T): T {
 export interface AgentOption {
   id: string;
   label: string;
+  /** The adapter target the agent writes into session rows (`claude-code` for the `claude` agent). */
+  target: string;
   /** Null when the agent can start; otherwise why it cannot. */
   problem: string | null;
   /** True when ACC has never run this agent through ACP on this machine. The page says so. */
@@ -197,9 +199,9 @@ async function agentOption(spec: (typeof AGENTS)[string]): Promise<AgentOption> 
   try {
     resolveAgent(spec.id);
   } catch (error) {
-    return { id: spec.id, label: spec.label, problem: error instanceof Error ? error.message : 'Cannot start', untested };
+    return { id: spec.id, label: spec.label, target: spec.target, problem: error instanceof Error ? error.message : 'Cannot start', untested };
   }
-  return { id: spec.id, label: spec.label, problem: await checkProblem(spec.id), untested };
+  return { id: spec.id, label: spec.label, target: spec.target, problem: await checkProblem(spec.id), untested };
 }
 
 export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData> {
