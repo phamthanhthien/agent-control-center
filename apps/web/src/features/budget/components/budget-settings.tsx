@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { DEFAULT_THRESHOLDS, THRESHOLD_KEYS, type BudgetThresholds } from '@acc/core';
+import type { BudgetThresholds } from '@acc/core';
 import { Button } from '@acc/ui/components/button';
 import { Card } from '@acc/ui/components/card';
 import { Input } from '@acc/ui/components/input';
@@ -12,9 +12,11 @@ import { useBt } from './budget-parts';
 
 const LABEL = { rules: 'b.st.rules', skills: 'b.st.skills', total: 'b.st.total', bundleSkills: 'b.st.bundleSkills' } as const;
 const MAX = 10_000_000;
+/** Same keys as `THRESHOLD_KEYS` in @acc/core, which a client component cannot import (it reads files). */
+const THRESHOLD_KEYS = ['rules', 'skills', 'total', 'bundleSkills'] as const;
 
 /** Settings › Context budget: the limits that colour the bars and raise warnings in every workspace. */
-export function BudgetSettingsView({ limits }: { limits: BudgetThresholds }) {
+export function BudgetSettingsView({ limits, defaults }: { limits: BudgetThresholds; defaults: BudgetThresholds }) {
   const t = useBt();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -50,7 +52,7 @@ export function BudgetSettingsView({ limits }: { limits: BudgetThresholds }) {
     start(async () => {
       const res = await resetBudgetLimitsAction();
       if (res.ok) {
-        setText(Object.fromEntries(THRESHOLD_KEYS.map((key) => [key, String(DEFAULT_THRESHOLDS[key])])) as Record<keyof BudgetThresholds, string>);
+        setText(Object.fromEntries(THRESHOLD_KEYS.map((key) => [key, String(defaults[key])])) as Record<keyof BudgetThresholds, string>);
         setNote({ kind: 'ok', text: t('b.st.saved') });
       } else setNote({ kind: 'error', text: res.message });
       router.refresh();
@@ -68,7 +70,7 @@ export function BudgetSettingsView({ limits }: { limits: BudgetThresholds }) {
                 {t(LABEL[key])}
               </Label>
               <p className="text-xs text-muted-foreground">
-                {key === 'bundleSkills' ? t('b.st.bundle.h') : t('b.st.default', { n: DEFAULT_THRESHOLDS[key].toLocaleString('en-US') })}
+                {key === 'bundleSkills' ? t('b.st.bundle.h') : t('b.st.default', { n: defaults[key].toLocaleString('en-US') })}
               </p>
             </div>
             <Input
