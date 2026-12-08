@@ -105,6 +105,19 @@ Lệnh có `"port": true` (dev server được đánh dấu như vậy) nhận m
 - **CLI / MCP:** MCP `run_command` và `read_run_output`. Không có lệnh CLI.
 - **Giới hạn:** Dừng là kết thúc process group của lệnh (`SIGTERM`, sau 3 giây `SIGKILL`; Windows dùng `taskkill /T /F`). Nếu tiến trình đã khởi động lệnh không còn (dashboard bị kill), lần chạy hiện là `Đã dừng` và ACC không gửi tín hiệu tới một pid nó không còn chắc chắn. Log không che bí mật, chỉ phần gửi cho agent mới che. Agent tìm phiên của mình qua thư mục nó chạy, nên hai phiên đang mở cùng một thư mục sẽ dùng phiên mới nhất. Không có runner từ xa và không có CI.
 
+## Chat phụ
+
+Mô tả: Ngăn kéo để hỏi nhanh bên cạnh một phiên mà không làm gián đoạn lượt đang chạy. Nút **Chat phụ** trên đầu phiên mở nó; phím `Alt+Shift+S` bật tắt. Nó chạy một agent riêng trong cùng thư mục (worktree của phiên nếu có). Agent này chỉ đọc: được đọc và tìm kiếm trong thư mục, mọi thứ khác bị ACC từ chối ngay, không có thẻ duyệt (sửa, xóa, di chuyển file, lệnh shell, mạng, loại hành động khác, mọi đường dẫn ngoài thư mục, và ghi file gửi thẳng qua ACC). Phiên chính vẫn chạy tiếp, không chờ agent phụ và không thấy cuộc chat phụ. Bạn chọn được bất kỳ agent nào đang bật và sẵn sàng (mặc định là agent của phiên). **Chèn vào phiên chính** dưới một câu trả lời sẽ chép nó vào ô nhắn của phiên chính, không gửi đi.
+
+- **Mở ở đâu:** Trang Agents, mở một phiên, rồi **Chat phụ** trên đầu phiên (hoặc `Alt+Shift+S`).
+- **CLI / MCP:** Không có.
+- **Cài đặt:** Cần bật `experimental.acp`. Không có cài đặt riêng. Agent phụ không nhận MCP server của ACC nên không có công cụ trí nhớ.
+- **Ngữ cảnh:** Câu hỏi đầu của mỗi agent phụ kèm một khối do ACC dựng, không phải agent: tiêu đề phiên, tóm tắt ngắn 3 lượt gần nhất (câu hỏi và trả lời) và danh sách file đã thay đổi. Tối đa 3 KB (tính theo byte UTF-8). Khối này gửi cho agent và không lưu vào cuộc chat phụ; cuộc chat chỉ ghi điều bạn gõ và câu trả lời của agent.
+- **Dừng khi rảnh và mở lại:** Agent phụ tự dừng sau 10 phút không có câu hỏi nào đang chạy. Mở lại cuộc chat đó và hỏi tiếp sẽ khởi động agent mới trên cùng cuộc chat, kèm lại khối ngữ cảnh và các tin nhắn trước đó (6 tin cuối, tối đa 2 KB).
+- **Các chat phụ trước:** Danh sách thu gọn dưới cuộc chat. **Mở** hiện một cuộc chat, **Xóa** gỡ nó (cả nội dung đã lưu) sau hộp xác nhận. Không đổi được agent của một cuộc chat sau câu hỏi đầu; dùng **Chat phụ mới** để chọn agent khác.
+- **Dữ liệu:** Chat phụ là một dòng của `agent_sessions` với `kind = 'side'` và `parent_session_id` trỏ tới phiên chính (các phiên khác có `kind = 'main'`). Nó không hiện trong danh sách phiên của trang Agents và không tính là phiên đang chạy thêm trong repo. Nó có hiện ở trang Phiên như mọi phiên ACP.
+- **Giới hạn:** Quy tắc chỉ-đọc áp cho những gì agent xin ACC (yêu cầu duyệt và ghi file). Agent tự sửa file mà không hỏi thì ACC không chặn được; Kiro và Cursor hỏi trước. Câu hỏi phụ cần thư mục của phiên còn tồn tại. Câu hỏi tối đa 8 000 ký tự. Agent phụ dừng khi tắt dashboard và không được resume.
+
 ## Duyệt hành động (approvals)
 
 Mô tả: Agent hỏi quyền trước khi làm việc rủi ro. ACC trả lời ngay cho thao tác đọc, tìm kiếm và suy nghĩ trong thư mục của phiên. Mọi thứ khác thành một thẻ chờ bạn: sửa, xoá, di chuyển file, chạy lệnh, truy cập mạng, loại hành động không rõ, và mọi thao tác ngoài thư mục phiên. Thẻ có ba nút: **Allow once**, **Always allow in this session** và **Reject**. "Luôn cho phép" chỉ nhớ trong phiên đó, theo loại hành động (với lệnh thì theo từng chương trình, nên cho phép `git` không mở khoá `rm`), không ghi ra đĩa và không chuyển cho agent làm quyền vĩnh viễn. Thẻ đã trả lời hiện gọn kèm người quyết định.

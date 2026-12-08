@@ -52,7 +52,9 @@ const app = acp
       .map((block) => (block.type === 'text' ? block.text : ''))
       .join(' ')
       .trim();
-    const [verb, ...rest] = text.split(' ');
+    // A side chat puts ACC's context block in front of the question: the script is the question.
+    const script = text.includes('\n\nQuestion: ') ? text.slice(text.lastIndexOf('\n\nQuestion: ') + 12) : text;
+    const [verb, ...rest] = script.split(' ');
     const arg = rest.join(' ');
     const update = (u) => client.notify(acp.methods.client.session.update, { sessionId: params.sessionId, update: u });
     const next = () => `call-${(counter += 1)}`;
