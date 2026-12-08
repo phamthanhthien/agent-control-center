@@ -44,6 +44,7 @@ describe('every server action checks the local origin first', () => {
       'features/console/server/actions.ts',
       'features/console/server/changes-actions.ts',
       'features/library/server/actions.ts',
+      'features/library/server/install-actions.ts',
       'features/memory/server/actions.ts',
       'features/workspaces/server/actions.ts',
       'lib/server/actions.ts',
