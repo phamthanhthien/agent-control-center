@@ -88,7 +88,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
   tool(
     'get_rules',
     {
-      description: 'Rules that apply to a file. Bodies are omitted for always-on rules.',
+      description: 'Rules that apply to a file. Bodies are omitted for always-on rules, except rules this workspace loads on demand.',
       inputSchema: { path: z.string().optional(), tags: z.array(z.string()).optional(), target: z.string().optional() },
     },
     async (args, ctx) => text(getRules(root, args, ctx.scope))

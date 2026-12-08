@@ -40,6 +40,7 @@ import {
   trashedAt,
   handoffSettings,
   openDatabase,
+  readLoadOverrides,
   readSwitches,
   repoRootOf,
   readWorkspaceSpeckitSkills,
@@ -103,6 +104,22 @@ function storedSwitches(): ArtifactSwitch[] {
   const db = openDatabase(file);
   try {
     return readSwitches(db);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/** Rule ids this workspace loads on demand: no file is written for them, so the server hands out their full text. */
+function onDemandRules(workspaceId: string | undefined): Set<string> {
+  const file = accDbFile();
+  if (!workspaceId || !existsSync(file)) return new Set();
+  const db = openDatabase(file);
+  try {
+    return new Set(
+      readLoadOverrides(db, workspaceId)
+        .filter((item) => item.kind === 'rule')
+        .map((item) => item.artifactId)
+    );
   } finally {
     closeDatabase(db);
   }
@@ -218,6 +235,7 @@ export function findRoot(start: string): string {
 export function getRules(root: string, query: RuleQuery = {}, scope: Scope = {}) {
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
   const registry = scopedRegistry(root, scope);
+  const onDemand = onDemandRules(scope.workspaceId);
   const rules = registry.rules
     .filter((rule) => !query.target || ruleAppliesTo(rule, query.target))
     .filter((rule) => !query.tags?.length || query.tags.some((tag) => rule.tags.includes(tag)))
@@ -227,7 +245,12 @@ export function getRules(root: string, query: RuleQuery = {}, scope: Scope = {})
       title: rule.title,
       activation: rule.activation,
       ...(rule.workspaceId ? { project: rule.workspaceId } : {}),
-      ...(rule.activation === 'always' || !query.path ? {} : { body: clip(rule.body) }),
+      // A rule moved to on-demand loading has no file in the repo, so this is the only place its text reaches the agent.
+      ...(onDemand.has(rule.id)
+        ? { loading: 'on-demand' as const, body: rule.body.trim() }
+        : rule.activation === 'always' || !query.path
+          ? {}
+          : { body: clip(rule.body) }),
     }));
   return { rulesVersion: config.rulesVersion, rules };
 }
