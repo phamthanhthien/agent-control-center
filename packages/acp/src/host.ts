@@ -16,7 +16,7 @@ import {
 } from '@acc/db';
 import { UpdateMapper, type UpdateLike } from './mapper.js';
 import { PathOutsideError, resolveInside } from './pathGuard.js';
-import { SessionPolicy, pickOption, type Decision, type PermissionOption, type ToolInfo } from './policy.js';
+import { SessionPolicy, pickOption, type Decision, type PermissionOption, type PolicyMode, type ToolInfo } from './policy.js';
 import { checkAgent } from './check.js';
 import { captureStart } from './changes.js';
 import { needsShell, resolveAgent } from './registry.js';
@@ -64,6 +64,16 @@ export interface HostOptions {
   onText?: (kind: 'reply' | 'thought', text: string) => void;
   /** Continue this ACC session (one that ended with `server-stop`) with `session/load` instead of starting a new one. */
   resume?: { sessionId: string };
+  /** `side` for a side chat: a helper session next to another one, recorded as its own row with `parentSessionId`. Default `main`. */
+  kind?: 'main' | 'side';
+  /** The session a side chat belongs to. */
+  parentSessionId?: string;
+  /** `readonly` denies everything but reads inside the folder, with no card (side chats). Default `normal`. */
+  policy?: PolicyMode;
+  /** Stop the session by itself after this many ms with no turn running and no card open. Default: never. */
+  idleMs?: number;
+  /** Open a side chat row that ended before (idle stop) with a new agent session. The thread stays on the same row. */
+  reuse?: { sessionId: string };
   now?: () => number;
 }
 
@@ -104,9 +114,10 @@ export class AcpHost {
   private readonly waiters = new Map<string, { wake: () => void; cancel: () => void }>();
   private readonly now: () => number;
   private currentPrompt: Promise<unknown> | null = null;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(private readonly options: HostOptions) {
-    this.policy = new SessionPolicy(options.cwd);
+    this.policy = new SessionPolicy(options.cwd, options.policy ?? 'normal');
     this.now = options.now ?? Date.now;
   }
 
@@ -146,11 +157,29 @@ export class AcpHost {
     return this.options.workspaceId;
   }
 
+  get kind(): 'main' | 'side' {
+    return this.options.kind ?? 'main';
+  }
+
   private setState(next: HostState): void {
     if (this.state === next) return;
     if (this.state === 'stopped' || this.state === 'error') return;
     this.state = next;
+    this.armIdle();
     this.options.onState?.(next);
+  }
+
+  /** A host that waits with nothing to do for `idleMs` stops itself. Any other state cancels the wait. */
+  private armIdle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    const ms = this.options.idleMs;
+    if (!ms || this.state !== 'idle') return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.state === 'idle' && !this.busy) void this.stop('idle');
+    }, ms);
+    this.idleTimer.unref();
   }
 
   private log(line: string): void {
@@ -226,7 +255,21 @@ export class AcpHost {
     let created: { sessionId: string; modes?: acp.NewSessionResponse['modes']; models?: unknown };
     const db = openDatabase(this.options.dbFile);
     const resumeId = this.options.resume?.sessionId;
-    if (resumeId) {
+    const reuseId = this.options.reuse?.sessionId;
+    if (reuseId) {
+      // A side chat that ended: a new agent session, the same row and thread.
+      try {
+        created = await withLogin(() => connection.agent.request(acp.methods.agent.session.new, sessionRequest));
+      } catch (error) {
+        closeDatabase(db);
+        throw error;
+      }
+      this.recorder = AcpRecorder.reuse(db, this.options.accHome, reuseId, created.sessionId, this.now());
+      if (!this.recorder) {
+        closeDatabase(db);
+        throw new Error('This side chat cannot be reopened');
+      }
+    } else if (resumeId) {
       const old = getResumableAcpSession(db, resumeId);
       if (!old) {
         closeDatabase(db);
@@ -255,9 +298,11 @@ export class AcpHost {
       }
       // HEAD and the files already changed, so the Changes panel can tell the agent's edits from the person's. A folder that
       // is not a git repository, or a git that fails, just leaves the record empty.
-      const start = await captureStart(this.options.cwd);
+      const side = this.kind === 'side';
+      const start = side ? null : await captureStart(this.options.cwd);
       this.recorder = AcpRecorder.start(db, this.options.accHome, {
         ...(start ? { start } : {}),
+        ...(side ? { kind: 'side' as const, ...(this.options.parentSessionId ? { parentSessionId: this.options.parentSessionId } : {}) } : {}),
         workspaceId: this.options.workspaceId,
         machineId: this.options.machineId,
         target: resolved.spec.target,
@@ -284,7 +329,7 @@ export class AcpHost {
       throw new Error('The session could not be reopened: another process may have resumed it');
     }
     const setup = this.options.worktree?.setup;
-    if (setup && !resumeId) this.recorder.setup(setup.command, setup.output, setup.ok);
+    if (setup && !resumeId && !reuseId) this.recorder.setup(setup.command, setup.output, setup.ok);
     this.mapper = new UpdateMapper(
       {
         reply: (text, now) => {
@@ -338,6 +383,22 @@ export class AcpHost {
       const option = pickOption(options, decision);
       return option ? { outcome: { outcome: 'selected' as const, optionId: option.optionId } } : { outcome: { outcome: 'cancelled' as const } };
     };
+
+    if (verdict.action === 'deny') {
+      // A read-only session never shows a card: the call is refused and kept as an answered row for the record, which the cards list hides.
+      createAcpPermission(recorder.db, {
+        sessionId: recorder.id,
+        toolCallId: call.toolCallId,
+        title,
+        kind: info.kind ?? null,
+        detail,
+        options,
+        decided: { decision: 'reject', by: 'policy' },
+        now: this.now(),
+      });
+      this.log(`denied: ${title} (${verdict.reason})`);
+      return choose('reject');
+    }
 
     if (verdict.action === 'allow') {
       createAcpPermission(recorder.db, {
@@ -460,6 +521,7 @@ export class AcpHost {
   }
 
   private writeFile(params: acp.WriteTextFileRequest): acp.WriteTextFileResponse {
+    if (this.policy.readonly) throw new acp.RequestError(-32000, 'This side chat is read-only: it cannot write files');
     writeFileSync(this.guard(params.path), params.content);
     return {};
   }
@@ -476,7 +538,7 @@ export class AcpHost {
   /* ------------------------------------------------------------------------------------------- client to agent */
 
   /** Send one prompt and wait for the end of the turn. Resolves with the ACP stop reason. One prompt at a time. */
-  async prompt(text: string): Promise<string> {
+  async prompt(text: string, options: { context?: string } = {}): Promise<string> {
     const recorder = this.recorder;
     const connection = this.connection;
     const mapper = this.mapper;
@@ -486,7 +548,9 @@ export class AcpHost {
     this.busy = true;
     recorder.prompt(text, this.now());
     this.refreshState();
-    const run = connection.agent.request(acp.methods.agent.session.prompt, { sessionId: this.nativeId, prompt: [{ type: 'text', text }] });
+    // The context (the seed of a side chat) goes to the agent in front of the question. The row records only the question.
+    const sent = options.context?.trim() ? `${options.context.trim()}\n\nQuestion: ${text}` : text;
+    const run = connection.agent.request(acp.methods.agent.session.prompt, { sessionId: this.nativeId, prompt: [{ type: 'text', text: sent }] });
     this.currentPrompt = run;
     try {
       const response = await run;
@@ -549,6 +613,8 @@ export class AcpHost {
   }
 
   private closeResources(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
     try {
       this.connection?.close();
     } catch {
