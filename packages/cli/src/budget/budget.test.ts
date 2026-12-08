@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, listBudgetSnapshots, logMcpCall, openDatabase, setBudgetThreshold } from '@acc/db';
 import { getRules } from '@acc/mcp';
 import { initAcc, syncRepo } from '../commands/engine.js';
+import { budgetCommand } from './command.js';
 import { applyBudgetChange, budgetReport, measureBudget, previewBudgetChange, type BudgetReport } from './service.js';
 import { planAgentBudgets, type PlannedFile } from './plan.js';
 import { heuristicEstimator } from '@acc/core';
@@ -312,4 +313,32 @@ describe('planAgentBudgets (pure)', () => {
     expect(fixed.find((entry) => entry.agentId === 'cursor')?.parts.memory).toBe(0);
     expect(heuristicEstimator.id).not.toBe('x');
   });
+});
+
+describe('acc budget', () => {
+  it('prints the budget, edits the limits, and applies a change only with --yes', async () => {
+    setup('hybrid');
+    const alpha = repo('alpha');
+    await syncRepo(alpha, { accRoot: root });
+    process.chdir(alpha);
+    const text = await budgetCommand(['alpha'], { yes: false });
+    expect(text).toContain('Context budget of alpha');
+    expect(text).toMatch(/cursor {2}total [\d,]+/);
+    expect(text).toContain('big-rule');
+    const json = JSON.parse(await budgetCommand(['alpha', '--json'], { yes: false })) as BudgetReport;
+    expect(json.agents.map((entry) => entry.agentId)).toContain('kiro');
+
+    expect(await budgetCommand(['thresholds', '--set', 'rules=777'], { yes: false })).toContain('rules 777 (default 5000)');
+    expect(await budgetCommand(['thresholds', '--reset'], { yes: false })).toContain('rules 5000');
+    await expect(budgetCommand(['thresholds', '--set', 'nope=1'], { yes: false })).rejects.toThrow(/Unknown limit/);
+
+    // No terminal and no --yes: shows the preview and changes nothing.
+    const dry = await budgetCommand(['on-demand', 'rule', 'big-rule', '--workspace', 'alpha'], { yes: false });
+    expect(dry).toContain('Not applied');
+    expect(existsSync(path.join(alpha, '.cursor/rules/acc/big-rule.mdc'))).toBe(true);
+    const done = await budgetCommand(['on-demand', 'rule', 'big-rule', '--workspace', 'alpha'], { yes: true });
+    expect(done).toContain('now loads on demand');
+    expect(existsSync(path.join(alpha, '.cursor/rules/acc/big-rule.mdc'))).toBe(false);
+    expect(await budgetCommand(['alpha'], { yes: false })).toContain('On demand here: rule big-rule');
+  }, 180_000);
 });

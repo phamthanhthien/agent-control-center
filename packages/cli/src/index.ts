@@ -35,6 +35,7 @@ import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, sync
 import { doctorChecks } from './doctor/doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
+import { budgetCommand } from './budget/command.js';
 import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './commands/rulesScan.js';
 import { speckitRepoStatus } from './commands/speckit.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks/hooks.js';
@@ -155,6 +156,7 @@ Usage:
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
   acc tools list|install|enable|disable   (acc tools help)
+  acc budget [workspace] | on-demand|restore|disable <rule|skill> <id> | thresholds   (acc budget help)
   acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
   acc doctor
   acc lint
@@ -625,6 +627,15 @@ export async function run(args: string[]): Promise<void> {
     process.stdout.write(await toolsCommand(rest, { yes }));
     return;
   }
+  if (command === 'budget') {
+    try {
+      process.stdout.write(await budgetCommand(rest, { yes }));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (command === 'sync') {
     if (rest.includes('--if-registered') && !(await isRegisteredRepo(repo))) {
       if (!quiet) process.stdout.write(`skipped ${repo}: not a registered workspace\n`);
@@ -735,3 +746,4 @@ export {
   type BudgetReport,
 } from './budget/service.js';
 export { UNKNOWN_SERVER_TOKENS, planAgentBudgets } from './budget/plan.js';
+export { BUDGET_USAGE, budgetCommand, formatBudget } from './budget/command.js';
