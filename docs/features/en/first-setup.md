@@ -14,7 +14,7 @@ Do these steps once, in this order, on a machine that already has chat history f
 Install ACC globally, write the machine info, then run `acc sync` in every repo you worked in. The first sync registers the repo in `acc.db`, which is what lets an imported session find its workspace. `acc sync --user` installs the MCP entry once in your home folder for every repo, but it does not register repos, so it does not replace the per-repo sync.
 
 ```sh
-npm i -g @phamthanhthien/acc
+npm i -g @ptthien/acc
 acc init
 acc sync ~/work/repo-a
 acc sync ~/work/repo-b

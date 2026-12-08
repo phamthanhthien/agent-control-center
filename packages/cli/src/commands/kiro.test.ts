@@ -189,7 +189,7 @@ describe('acc doctor checks', () => {
 
   it('warns when acc runs from the npx cache', async () => {
     const env = setup();
-    const accBin = path.join(env.home, '.npm', '_npx', 'abc123', 'node_modules', '@phamthanhthien', 'acc', 'bin', 'acc.js');
+    const accBin = path.join(env.home, '.npm', '_npx', 'abc123', 'node_modules', '@ptthien', 'acc', 'bin', 'acc.js');
     const lines = await doctorChecks({ workspaces: [env.workspace], home: env.home, pathEnv: '/nonexistent', kiroVersion: null, accBin });
     expect(lines.some((line) => line.startsWith('warn acc runs from the npx cache') && line.includes(accBin))).toBe(true);
   });

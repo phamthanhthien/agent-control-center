@@ -64,7 +64,7 @@ Ghi rule, skill, cấu hình MCP và hook vào repo theo định dạng của t�
 - **Mở ở đâu:** Hộp thoại **Add workspace** ở [Workspaces](/workspaces), mục **Delivery**
 - **CLI / MCP:** `acc sync <repo>` dùng giá trị đã lưu của repo
 - **Cài đặt:** `defaults.delivery` trong `acc.config.yaml`. Thứ tự ưu tiên: tuỳ chọn truyền vào, giá trị đã lưu cho repo trong `acc.db`, rồi `defaults.delivery`
-- **Giới hạn:** Với `commit` hoặc file MCP đã nằm trong git mà ghi `acc`, agent cần `acc` trong PATH của nó (`npm i -g @phamthanhthien/acc`, hoặc `npm link` trong `packages/acc` khi chạy từ clone). Với `commit` không có symlink
+- **Giới hạn:** Với `commit` hoặc file MCP đã nằm trong git mà ghi `acc`, agent cần `acc` trong PATH của nó (`npm i -g @ptthien/acc`, hoặc `npm link` trong `packages/acc` khi chạy từ clone). Với `commit` không có symlink
 
 ## Thư mục `.acc/` và symlink
 Với `delivery: local`, ACC đặt nội dung nó sở hữu vào `.acc/` và trỏ từng công cụ tới đó bằng symlink. `.acc/rules/<id>.md` là một file rule; `.cursor/rules/acc/<id>.mdc`, `.kiro/steering/acc-<id>.md` và `.claude/rules/acc/<id>.md` là link tới nó. `.acc/skills/` được `.kiro/skills`, `.claude/skills` và `.agents/skills` link tới. `.acc/manifest.json` ghi đường dẫn nào là link, đường dẫn nào là bản sao.

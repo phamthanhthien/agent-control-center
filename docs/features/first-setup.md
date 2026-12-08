@@ -14,7 +14,7 @@ Làm các bước này một lần, theo đúng thứ tự, trên máy đã có 
 Cài ACC toàn cục, ghi thông tin máy, rồi chạy `acc sync` trong từng repo bạn đã làm việc. Lần sync đầu đăng ký repo vào `acc.db`, nhờ đó phiên nhập về tìm được workspace của nó. `acc sync --user` cài một entry MCP trong thư mục home cho mọi repo, nhưng không đăng ký repo, nên không thay được sync từng repo.
 
 ```sh
-npm i -g @phamthanhthien/acc
+npm i -g @ptthien/acc
 acc init
 acc sync ~/work/repo-a
 acc sync ~/work/repo-b

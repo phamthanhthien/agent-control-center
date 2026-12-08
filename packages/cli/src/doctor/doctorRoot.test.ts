@@ -15,9 +15,9 @@ function makeRoot(dir: string): string {
   return dir;
 }
 
-/** `<base>/node_modules/@phamthanhthien/acc/{dist,pack}` like an npm install. */
+/** `<base>/node_modules/@ptthien/acc/{dist,pack}` like an npm install. */
 function installed(): { from: string; pack: string } {
-  const pkg = path.join(temp(), 'node_modules', '@phamthanhthien', 'acc');
+  const pkg = path.join(temp(), 'node_modules', '@ptthien', 'acc');
   mkdirSync(path.join(pkg, 'dist'), { recursive: true });
   return { from: pathToFileURL(path.join(pkg, 'dist', 'index.js')).href, pack: makeRoot(path.join(pkg, 'pack')) };
 }

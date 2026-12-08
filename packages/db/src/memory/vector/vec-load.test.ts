@@ -33,12 +33,12 @@ describe('sqlite-vec loader', () => {
     expect(nativeRequire.toString()).toContain('getBuiltinModule');
   });
 
-  it('finds sqlite-vec from an installed @phamthanhthien/acc package and ignores other packages', () => {
+  it('finds sqlite-vec from an installed @ptthien/acc package and ignores other packages', () => {
     dir = mkdtempSync(path.join(tmpdir(), 'acc-vec-pkg-'));
-    const pkg = path.join(dir, 'node_modules', '@phamthanhthien', 'acc');
+    const pkg = path.join(dir, 'node_modules', '@ptthien', 'acc');
     mkdirSync(path.join(pkg, 'dist'), { recursive: true });
     mkdirSync(path.join(dir, 'node_modules', 'sqlite-vec'), { recursive: true });
-    writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@phamthanhthien/acc' }));
+    writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@ptthien/acc' }));
     writeFileSync(path.join(dir, 'node_modules', 'sqlite-vec', 'package.json'), JSON.stringify({ name: 'sqlite-vec', main: 'index.js' }));
     writeFileSync(path.join(dir, 'node_modules', 'sqlite-vec', 'index.js'), "module.exports = { marker: 'fake-vec' };\n");
     const bundle = path.join(pkg, 'dist', 'index.js');

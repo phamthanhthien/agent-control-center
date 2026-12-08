@@ -106,7 +106,7 @@ describe('acc commands', () => {
 
   it('refuses to release a registry that sits inside node_modules', () => {
     const base = mkdtempSync(path.join(tmpdir(), 'acc-release-pkg-'));
-    const pack = path.join(base, 'node_modules', '@phamthanhthien', 'acc', 'pack');
+    const pack = path.join(base, 'node_modules', '@ptthien', 'acc', 'pack');
     mkdirSync(path.join(pack, 'registry'), { recursive: true });
     writeFileSync(path.join(pack, 'acc.config.yaml'), 'rulesVersion: 1.0.0\n');
     expect(() => releaseRegistry(pack, 'patch')).toThrow(/only works in a clone/);

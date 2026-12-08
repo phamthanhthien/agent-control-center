@@ -76,7 +76,7 @@ export function nativeRequire(from: string = import.meta.url): NodeRequire {
 }
 
 /** Name of the published CLI package. Its `package.json` marks the folder sqlite-vec is installed for. */
-export const PUBLISHED_PACKAGE = '@phamthanhthien/acc';
+export const PUBLISHED_PACKAGE = '@ptthien/acc';
 
 /** Walk up from a file inside the published package to that package's `package.json`, or null outside of it. */
 export function publishedPackageJson(file: string): string | null {

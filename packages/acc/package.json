@@ -1,5 +1,5 @@
 {
-  "name": "@phamthanhthien/acc",
+  "name": "@ptthien/acc",
   "version": "0.1.0",
   "description": "Agent Control Center: one registry of rules, skills and MCP config rendered into Cursor, Kiro, Claude Code and Codex",
   "license": "MIT",
@@ -17,7 +17,9 @@
     "node": ">=22.16.0"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "node scripts/build.mjs",

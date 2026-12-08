@@ -82,7 +82,7 @@ function mcpLine(label: string, entry: McpEntryShape, pathEnv: string, fix: stri
   if (!path.isAbsolute(entry.command)) {
     return onPath(entry.command, pathEnv)
       ? `warn mcp ${label} runs bare "${entry.command}": this shell finds it, agents started from an app may not (${fix} writes an absolute command, except in committed or tracked files)`
-      : `warn mcp ${label} runs bare "${entry.command}" and it is not on PATH, so the agent has no ACC tools: put acc on PATH (npm i -g @phamthanhthien/acc) or ${fix}`;
+      : `warn mcp ${label} runs bare "${entry.command}" and it is not on PATH, so the agent has no ACC tools: put acc on PATH (npm i -g @ptthien/acc) or ${fix}`;
   }
   if (!executable(entry.command)) return `warn mcp ${label} command ${entry.command} is not executable (node moved or removed?): ${fix} rewrites it`;
   if (entry.args?.[0] && path.isAbsolute(entry.args[0]) && !existsSync(entry.args[0]))
@@ -200,7 +200,7 @@ export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<st
   const bin = options.accBin ?? accBinPath();
   if (bin.split(/[\\/]/).includes('_npx'))
     lines.push(
-      `warn acc runs from the npx cache (${bin}): acc sync and acc hooks install write that path, and npm can clear or replace it. Install with npm i -g @phamthanhthien/acc`
+      `warn acc runs from the npx cache (${bin}): acc sync and acc hooks install write that path, and npm can clear or replace it. Install with npm i -g @ptthien/acc`
     );
   lines.push(...profileChecks(process.cwd()));
   lines.push(...(await silenceChecks(workspaces, home, options.now ?? Date.now())));

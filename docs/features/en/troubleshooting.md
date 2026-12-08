@@ -28,8 +28,8 @@ The command prints its checks in this order: Node version, the registry in use a
 | `warn root ..., not the registry packaged with this install` | `accPath` in `machine.yaml` points to another folder; delete it or set it back to the package's `pack/` |
 | `warn mcp ... command ... is not executable` | Node was moved or deleted; run `acc init` (user-level files) or `acc sync` (repo files) |
 | `warn mcp ... script ... does not exist` | `acc.js` is no longer at the recorded path; fix it as in the line above |
-| `warn mcp ... runs bare "acc" and it is not on PATH` | Put `acc` on the PATH (`npm i -g @phamthanhthien/acc`) or run `acc init` / `acc sync` to write absolute paths |
-| `warn acc runs from the npx cache` | Install with `npm i -g @phamthanhthien/acc` |
+| `warn mcp ... runs bare "acc" and it is not on PATH` | Put `acc` on the PATH (`npm i -g @ptthien/acc`) or run `acc init` / `acc sync` to write absolute paths |
+| `warn acc runs from the npx cache` | Install with `npm i -g @ptthien/acc` |
 | `warn ... ACC hooks are installed for Cursor and Claude Code` | Cursor also reads Claude's hook file, so events run twice; remove one side with `acc hooks uninstall <ws> --target claude-code` |
 | `warn ... Cursor hooks are only in ~/.cursor/hooks.json` | Sessions are still recorded, but the re-sync hook needs the project's file: `acc hooks install <ws> --target cursor` |
 | `warn hooks ... installed, no event ever arrived` | The hook is installed but no event has arrived; see the section Hooks do not run |
@@ -101,5 +101,5 @@ Error messages and their causes, taken from the code.
 | `Port <n> is already in use` | Use `acc dashboard --port <other>` |
 | `ACC only accepts requests from 127.0.0.1` | A sync, restore or doctor action was refused because the host is not localhost; open the dashboard with `127.0.0.1` |
 | `acc needs Node.js 22.16.0 or newer` | Upgrade Node (for example `nvm install 22`) |
-| `acc is not built` | In a clone, run `pnpm --filter @phamthanhthien/acc build` |
+| `acc is not built` | In a clone, run `pnpm --filter @ptthien/acc build` |
 | `This deletes stored session content ... Re-run with --yes to confirm.` | Add `--yes` if you are sure |

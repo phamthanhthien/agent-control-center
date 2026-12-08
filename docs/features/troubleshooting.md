@@ -28,8 +28,8 @@ Lệnh in các kiểm tra theo thứ tự: phiên bản Node, registry đang dù
 | `warn root ..., not the registry packaged with this install` | `accPath` trong `machine.yaml` trỏ vào thư mục khác; xoá nó hoặc đặt về `pack/` của gói |
 | `warn mcp ... command ... is not executable` | Node đã dời hoặc bị xoá; chạy `acc init` (file cấp người dùng) hoặc `acc sync` (file repo) |
 | `warn mcp ... script ... does not exist` | `acc.js` không còn ở đường dẫn đã ghi; sửa như dòng trên |
-| `warn mcp ... runs bare "acc" and it is not on PATH` | Đưa `acc` vào PATH (`npm i -g @phamthanhthien/acc`) hoặc chạy `acc init` / `acc sync` để ghi đường dẫn tuyệt đối |
-| `warn acc runs from the npx cache` | Cài bằng `npm i -g @phamthanhthien/acc` |
+| `warn mcp ... runs bare "acc" and it is not on PATH` | Đưa `acc` vào PATH (`npm i -g @ptthien/acc`) hoặc chạy `acc init` / `acc sync` để ghi đường dẫn tuyệt đối |
+| `warn acc runs from the npx cache` | Cài bằng `npm i -g @ptthien/acc` |
 | `warn ... ACC hooks are installed for Cursor and Claude Code` | Cursor cũng đọc file hook của Claude nên sự kiện chạy hai lần; gỡ một bên bằng `acc hooks uninstall <ws> --target claude-code` |
 | `warn ... Cursor hooks are only in ~/.cursor/hooks.json` | Phiên vẫn được ghi, nhưng hook re-sync cần file của dự án: `acc hooks install <ws> --target cursor` |
 | `warn hooks ... installed, no event ever arrived` | Hook đã cài nhưng chưa có sự kiện; xem mục hook không chạy |
@@ -101,5 +101,5 @@ Các thông báo lỗi và nguyên nhân từ code.
 | `Port <n> is already in use` | Dùng `acc dashboard --port <khác>` |
 | `ACC only accepts requests from 127.0.0.1` | Hành động sync, restore hay doctor bị từ chối vì host không phải localhost; mở dashboard bằng `127.0.0.1` |
 | `acc needs Node.js 22.16.0 or newer` | Nâng Node (ví dụ `nvm install 22`) |
-| `acc is not built` | Trong clone, chạy `pnpm --filter @phamthanhthien/acc build` |
+| `acc is not built` | Trong clone, chạy `pnpm --filter @ptthien/acc build` |
 | `This deletes stored session content ... Re-run with --yes to confirm.` | Thêm `--yes` nếu chắc chắn |

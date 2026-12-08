@@ -28,7 +28,7 @@ Các file nằm trong `docs/features/` của repo. Trang này (`/docs`) đọc c
 | [Cài đặt](./settings.md) | Mọi trang trong `/settings` |
 | [Tham chiếu CLI](./cli.md) | Mọi lệnh `acc`, cờ, biến môi trường |
 | [MCP](./mcp.md) | Mọi tool, resource và prompt của MCP server |
-| [Đóng gói và cài trên máy khác](./packaging.md) | Gói `@phamthanhthien/acc`, cài, nâng cấp, phát hành |
+| [Đóng gói và cài trên máy khác](./packaging.md) | Gói `@ptthien/acc`, cài, nâng cấp, phát hành |
 | [Riêng tư và dữ liệu trên đĩa](./privacy.md) | Thư mục `~/.acc`, công tắc nội dung, che secret, sao lưu |
 | [Khắc phục sự cố](./troubleshooting.md) | `acc doctor`, drift, hook không chạy, lỗi thường gặp |
 

@@ -28,7 +28,7 @@ The files live in `docs/features/` of the repo. This page (`/docs`) reads those 
 | [Settings](./settings.md) | Every page under `/settings` |
 | [CLI reference](./cli.md) | Every `acc` command, flag and environment variable |
 | [MCP](./mcp.md) | Every tool, resource and prompt of the MCP server |
-| [Packaging and installing on another machine](./packaging.md) | The `@phamthanhthien/acc` package, install, upgrade, release |
+| [Packaging and installing on another machine](./packaging.md) | The `@ptthien/acc` package, install, upgrade, release |
 | [Privacy and data on disk](./privacy.md) | The `~/.acc` folder, the content switch, secret masking, backup |
 | [Troubleshooting](./troubleshooting.md) | `acc doctor`, drift, hooks that do not run, common errors |
 

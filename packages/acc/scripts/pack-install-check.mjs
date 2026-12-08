@@ -1,4 +1,4 @@
-// Installs a packed @phamthanhthien/acc into a temp prefix and runs the CLI from there.
+// Installs a packed @ptthien/acc into a temp prefix and runs the CLI from there.
 // Everything lives under one temp folder: the npm prefix, ACC_HOME, HOME and a fake git repo. Nothing touches the real home.
 // Usage: node scripts/pack-install-check.mjs [--tarball <file> | --tarball-dir <dir with one .tgz>] [--space] [--dashboard [--port 3999]] [--keep]
 //   --space      put the temp folder under a directory whose name contains a space
@@ -111,7 +111,7 @@ record('npm install --global --prefix <tmp>', install.status === 0, `exit ${inst
 if (install.status !== 0) process.exit(1);
 
 const acc = (...args) => ['acc', args];
-const installed = path.join(win ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules'), '@phamthanhthien', 'acc');
+const installed = path.join(win ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules'), '@ptthien', 'acc');
 record(
   'installed package has pack/ and dist/',
   existsSync(path.join(installed, 'pack', 'acc.config.yaml')) && existsSync(path.join(installed, 'dist', 'bin.js'))

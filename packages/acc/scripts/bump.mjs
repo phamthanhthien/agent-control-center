@@ -1,4 +1,4 @@
-// Bumps the version of @phamthanhthien/acc in this package.json and nothing else: no commit, no tag, no publish.
+// Bumps the version of @ptthien/acc in this package.json and nothing else: no commit, no tag, no publish.
 // Usage (from the clone): pnpm release:package patch|minor|major
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,6 +20,6 @@ const [, indent, major, minor, patch] = current.map((part, i) => (i === 0 || i =
 const next = level === 'major' ? `${major + 1}.0.0` : level === 'minor' ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
 writeFileSync(file, text.replace(current[0], `${indent}"version": "${next}"`));
 process.stdout.write(
-  `@phamthanhthien/acc ${major}.${minor}.${patch} -> ${next}\n` +
+  `@ptthien/acc ${major}.${minor}.${patch} -> ${next}\n` +
     `Next: commit packages/acc/package.json, then publish by pushing the tag acc-v${next} (the Publish workflow checks that it matches).\n`
 );

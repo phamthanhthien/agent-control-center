@@ -72,6 +72,9 @@ if (!existsSync(shim)) {
 }
 copyFileSync(shim, path.join(dist, 'acc-hook.mjs'));
 
+// The MIT licence of the repository ships with the package (copied here, not committed a second time).
+copyFileSync(path.join(repo, 'LICENSE'), path.join(import.meta.dirname, '..', 'LICENSE'));
+
 // The registry that ships with the package. It is copied here, not committed a second time.
 mkdirSync(pack, { recursive: true });
 copyFileSync(path.join(repo, 'acc.config.yaml'), path.join(pack, 'acc.config.yaml'));
@@ -117,7 +120,7 @@ if (existsSync(path.join(standalone, 'server.js'))) {
   process.stderr.write(`${standalone}/server.js is missing after the web build\n`);
   process.exit(1);
 } else {
-  process.stdout.write('dashboard skipped: no apps/web/.next/standalone (run `pnpm --filter @phamthanhthien/acc pack` to build it)\n');
+  process.stdout.write('dashboard skipped: no apps/web/.next/standalone (run `pnpm --filter @ptthien/acc pack` to build it)\n');
 }
 
 process.stdout.write(`built ${path.relative(repo, dist)} and ${path.relative(repo, pack)}\n`);

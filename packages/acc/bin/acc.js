@@ -18,7 +18,7 @@ if (tooOld) {
 
 const built = path.join(import.meta.dirname, '..', 'dist', 'bin.js');
 if (!existsSync(built)) {
-  process.stderr.write('acc is not built. In the repository, run: pnpm --filter @phamthanhthien/acc build\n');
+  process.stderr.write('acc is not built. In the repository, run: pnpm --filter @ptthien/acc build\n');
   process.exit(1);
 }
 await import(pathToFileURL(built).href);

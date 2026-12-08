@@ -64,7 +64,7 @@ Puts one MCP entry in the MCP file in the home folder of each enabled adapter (C
 - **Where to open:** the **Add workspace** dialog in [Workspaces](/workspaces), section **Delivery**
 - **CLI / MCP:** `acc sync <repo>` uses the value stored for the repo
 - **Settings:** `defaults.delivery` in `acc.config.yaml`. Order of precedence: the option passed in, the value stored for the repo in `acc.db`, then `defaults.delivery`
-- **Limits:** With `commit`, or an MCP file already in git that says `acc`, the agent needs `acc` on its PATH (`npm i -g @phamthanhthien/acc`, or `npm link` in `packages/acc` when running from a clone). With `commit` there are no symlinks
+- **Limits:** With `commit`, or an MCP file already in git that says `acc`, the agent needs `acc` on its PATH (`npm i -g @ptthien/acc`, or `npm link` in `packages/acc` when running from a clone). With `commit` there are no symlinks
 
 ## The `.acc/` folder and symlinks
 With `delivery: local`, ACC puts the content it owns in `.acc/` and points each tool at it with symlinks. `.acc/rules/<id>.md` is one rule file; `.cursor/rules/acc/<id>.mdc`, `.kiro/steering/acc-<id>.md` and `.claude/rules/acc/<id>.md` are links to it. `.acc/skills/` is linked from `.kiro/skills`, `.claude/skills` and `.agents/skills`. `.acc/manifest.json` records which paths are links and which are copies.

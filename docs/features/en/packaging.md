@@ -2,31 +2,26 @@
 title: Packaging and installing on another machine
 order: 14
 icon: tag
-summary: The @phamthanhthien/acc package on GitHub Packages: how to install, upgrade, release and the checks before publishing.
+summary: The @ptthien/acc package on npmjs.com: how to install, upgrade, release and the checks before publishing.
 ---
 
 # Packaging and installing on another machine
 
-ACC is a personal tool. The machine owner installs the private package `@phamthanhthien/acc` on their own machine. There is no ACC server, no account, and no team mode or multi-machine sync.
+ACC is a personal tool. You install the public package `@ptthien/acc` from npmjs.com on your own machine. There is no ACC server, no account, and no team mode or multi-machine sync.
 
-## The `@phamthanhthien/acc` package
-One package holds the CLI, the MCP server, the hook shim, the registry (`pack/`) and the dashboard (`dashboard/`). The package is private, is not on npmjs.com and needs a GitHub token with the `read:packages` scope. The current version in `packages/acc/package.json` is `0.1.0`.
+## The `@ptthien/acc` package
+One package holds the CLI, the MCP server, the hook shim, the registry (`pack/`) and the dashboard (`dashboard/`). The package is public on npmjs.com and needs no token. The current version in `packages/acc/package.json` is `0.1.0`.
 
 - **Where to open:** [About](/settings/about) for the running build
-- **CLI / MCP:** `pnpm build` then `pnpm --filter @phamthanhthien/acc pack` to create the tarball
-- **Settings:** `engines.node >= 22.16.0`. `files` contains `bin`, `dist`, `pack`, `dashboard`. `publishConfig.registry` is `https://npm.pkg.github.com`
+- **CLI / MCP:** `pnpm build` then `pnpm --filter @ptthien/acc pack` to create the tarball
+- **Settings:** `engines.node >= 22.16.0`. `files` contains `bin`, `dist`, `pack`, `dashboard`. `publishConfig` is `registry: https://registry.npmjs.org`, `access: public`, `provenance: true`
 - **Limits:** `registry/` is inside the package, so every rule edit needs a new package release. The memory model `multilingual-e5-small` is not in the package; it is downloaded to `~/.acc/models`
 
-## Install with npm from GitHub Packages
-Put your token in `~/.npmrc` (or the project's `.npmrc`), then install globally so `acc` is on the PATH and has a stable install folder.
-
-```text
-@phamthanhthien:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=YOUR_GITHUB_TOKEN
-```
+## Install with npm
+Install globally so `acc` is on the PATH and has a stable install folder.
 
 ```sh
-npm i -g @phamthanhthien/acc
+npm i -g @ptthien/acc
 acc init
 acc sync .
 acc hooks install
@@ -34,7 +29,7 @@ acc dashboard
 ```
 
 - **Where to open:** none
-- **CLI / MCP:** `npm i -g @phamthanhthien/acc`, then `acc init`, `acc sync .`, `acc hooks install`, `acc dashboard`
+- **CLI / MCP:** `npm i -g @ptthien/acc`, then `acc init`, `acc sync .`, `acc hooks install`, `acc dashboard`
 - **Settings:** `--registry <dir>`, `ACC_REGISTRY`, `ACC_ROOT` point commands at another registry folder (for example a clone)
 - **Limits:** Do not install with `npx`. `npx` does not put `acc` on the PATH, and the paths it writes are in the npx cache, which npm can delete or replace; then MCP and hooks stop working. `acc doctor` warns when `acc` runs from an `_npx` folder
 
@@ -55,12 +50,12 @@ An install uses the registry packaged in `pack/` (`acc.config.yaml`, `registry/`
 - **Limits:** `acc doctor` warns when an install reads a registry other than its own `pack/`, for example an old `accPath` pointing into a clone. `acc release` refuses to run on a registry inside an install
 
 ## Releasing the package
-`pnpm release:package patch|minor|major` only changes `version` in `packages/acc/package.json`; it does not commit and does not tag. You commit, then push the tag `acc-v<version>`. The `Publish` workflow checks that the tag matches the version, builds, runs `check:pack`, test-installs the tarball and then publishes that exact tarball with `secrets.GITHUB_TOKEN`.
+`pnpm release:package patch|minor|major` only changes `version` in `packages/acc/package.json`; it does not commit and does not tag. You commit, then push the tag `acc-v<version>`. The `Publish` workflow checks that the tag matches the version, runs the full verify (lint, format, typecheck, build, tests, hook benchmark), runs `check:pack`, test-installs the tarball and then publishes that exact tarball to npmjs.com with npm trusted publishing and provenance. No token secret is stored.
 
 - **Where to open:** none
 - **CLI / MCP:** `pnpm release:package patch|minor|major`
-- **Settings:** The workflow `.github/workflows/publish.yml`, which runs when the tag `acc-v<version>` is pushed, with permission `packages: write`
-- **Limits:** No tag means no publish. According to `docs/plan-packaging.md`, the workflow is written but has never run; the machine owner needs to confirm that `GITHUB_TOKEN` has enough permission to write packages for the repo and push the first tag themselves
+- **Settings:** The workflow `.github/workflows/publish.yml`, which runs when the tag `acc-v<version>` is pushed, with permission `id-token: write` on the publish job only
+- **Limits:** No tag means no publish. Before the first release, add the workflow `publish.yml` of this repository as a trusted publisher of `@ptthien/acc` on npmjs.com
 
 ## Releasing rules (`acc release`)
 `acc release` is separate from releasing the package. The command only raises `rulesVersion` and applies the tag `rules@x.y.z` in a clone.
@@ -74,7 +69,7 @@ An install uses the registry packaged in `pack/` (`acc.config.yaml`, `registry/`
 Two scripts check the tarball. `check:pack` reads `npm pack --dry-run --json` and stops when the tarball contains personal files (`.agents/`, `.env*`, `*.db`, `machine.yaml`, `apps/web/src`, the project-rules folder, `docs/`, test files), native files (`.node`, `.dylib`, `.so`, `.dll`) or `sharp`. `check:install` installs the tarball into a temporary prefix with temporary `ACC_HOME`, `HOME` and `USERPROFILE`, then runs the CLI.
 
 - **Where to open:** none
-- **CLI / MCP:** `pnpm --filter @phamthanhthien/acc check:pack`, `pnpm --filter @phamthanhthien/acc check:install -- --tarball <file>`
+- **CLI / MCP:** `pnpm --filter @ptthien/acc check:pack`, `pnpm --filter @ptthien/acc check:install -- --tarball <file>`
 - **Settings:** `check:install` also accepts `--dashboard` (port 3999) and `--space` (rerun in a folder with a space in its name)
 - **Limits:** The CI job `Pack and install` (macOS, Windows) runs both checks, with permission `contents: read`, and does not publish. `check:pack` also blocks a `profiles:` block in the packaged `acc.config.yaml`
 
