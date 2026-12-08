@@ -1,0 +1,54 @@
+'use client';
+
+import Link from 'next/link';
+import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from '@acc/ui/components/sidebar';
+import { UsageMeter } from '@acc/ui/components/usage-meter';
+import { toolInfo } from '@/components/common/sessions-common';
+import { useEnabledAgents } from '@/components/layout/enabled-agents';
+import { useLocalSetting } from '@/lib/local-setting';
+import { useV } from '@/lib/i18n/use-i18n';
+import type { SidebarUsage } from '@/lib/server/usage';
+import { USAGE_BUDGET_KEY, formatTokens } from '@/lib/usage-range';
+
+/**
+ * Today's turns and tokens per AI tool, under the navigation. A tool that sent no token counts says so (never 0). When the
+ * user set a daily token budget on the Insights page, a bar shows today's reported tokens against it. Hidden when the
+ * sidebar is collapsed to icons.
+ */
+export function UsageWidget({ usage }: { usage: SidebarUsage | undefined }) {
+  const v = useV();
+  const agents = useEnabledAgents();
+  const [stored] = useLocalSetting(USAGE_BUDGET_KEY, '');
+  if (!usage) return null;
+  const rows = agents.only(usage.agents, (row) => row.id).filter((row) => row.turns > 0 || row.sessions > 0 || row.tokens !== null);
+  const budget = Math.floor(Number(stored));
+  const reported = rows.reduce<number | null>((sum, row) => (row.tokens === null ? sum : (sum ?? 0) + row.tokens), null);
+  return (
+    <SidebarGroup className="group-data-[collapsible=icon]:hidden" data-slot="usage-widget">
+      <SidebarGroupLabel>{v('usage_today')}</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <Link
+          href="/insights"
+          aria-label={v('usage_open')}
+          className="grid gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
+        >
+          {rows.length === 0 ? <span className="text-muted-foreground">{v('usage_none')}</span> : null}
+          {rows.map((row) => {
+            const tokens = formatTokens(row.tokens);
+            return (
+              <span key={row.id} className="grid gap-0.5" data-agent={row.id}>
+                <span className="font-medium">{toolInfo(row.id)[0]}</span>
+                <span className="mono text-muted-foreground">
+                  {v('usage_turns', { n: row.turns })} · {tokens === null ? <em>{v('usage_nr')}</em> : v('usage_tokens', { n: tokens })}
+                </span>
+              </span>
+            );
+          })}
+          {budget > 0 && reported !== null ? (
+            <UsageMeter label={v('usage_budget')} used={reported} max={budget} format={(value) => formatTokens(value) ?? '0'} className="pt-1" />
+          ) : null}
+        </Link>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}

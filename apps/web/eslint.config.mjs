@@ -17,7 +17,7 @@ import { fileNamesConfig } from '@acc/config/eslint-file-names';
  */
 
 /** Every folder under src/features. The test in src/structure-rules.test.ts fails if a folder is missing here. */
-export const FEATURES = ['console', 'docs', 'library', 'memory', 'overview', 'search', 'sessions', 'settings', 'states', 'workspaces'];
+export const FEATURES = ['console', 'docs', 'insights', 'library', 'memory', 'overview', 'search', 'sessions', 'settings', 'states', 'workspaces'];
 
 const PARENT_IMPORT = {
   group: ['../*', './../*', '..'],

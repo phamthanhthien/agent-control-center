@@ -685,3 +685,27 @@ export const speckitFlowAssignments = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.featureId, t.nodeKey] })]
 );
+
+/**
+ * Token counts an agent reported, one row per turn (or one per session when only a total is known). A row exists only
+ * when the source holds numbers: an adapter that reports nothing has no rows, and the dashboard reads that as "not reported".
+ */
+export const sessionUsage = sqliteTable(
+  'session_usage',
+  {
+    sessionId: text('session_id').notNull(),
+    /** The adapter (`target_id`) of the session. */
+    agentId: text('agent_id').notNull(),
+    model: text('model'),
+    /** Turn number inside the session; null for a session-level row. */
+    turnSeq: integer('turn_seq'),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    /** Cache read + cache write. */
+    cachedTokens: integer('cached_tokens'),
+    ts: text('ts').notNull(),
+    /** Which event produced the row: import:turn, import:remainder, import:session, backfill:session. */
+    source: text('source').notNull(),
+  },
+  (t) => [index('session_usage_session').on(t.sessionId), index('session_usage_ts').on(t.ts)]
+);

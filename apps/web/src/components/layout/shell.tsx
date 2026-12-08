@@ -40,6 +40,8 @@ import { R, RedactNamesProvider } from '@/components/common/redact';
 import { StagingProvider } from '@/components/common/staging';
 import { ApprovalBadge } from './agent-approvals';
 import { EnabledAgentsProvider } from './enabled-agents';
+import { UsageWidget } from './usage-widget';
+import type { SidebarUsage } from '@/lib/server/usage';
 
 export type ShellMachine = { id: string; platform: string; current: boolean };
 
@@ -68,6 +70,7 @@ export function Shell({
   acp = false,
   enabledTargets,
   sidebarOpen = true,
+  usage,
 }: {
   children: React.ReactNode;
   palette: React.ReactNode;
@@ -82,6 +85,8 @@ export function Shell({
   enabledTargets?: string[];
   /** The `sidebar_state` cookie, read on the server so the first render is already collapsed or expanded. */
   sidebarOpen?: boolean;
+  /** Today's usage per tool for the sidebar widget. Undefined (the loading fallback): no widget. */
+  usage?: SidebarUsage;
 }) {
   const t = useT();
   const machineIds = useMemo(() => machineNames ?? machines.map((m) => m.id), [machineNames, machines]);
@@ -98,7 +103,7 @@ export function Shell({
               {t('skip')}
             </a>
             <SidebarProvider defaultOpen={sidebarOpen} className="h-screen min-h-0 overflow-hidden">
-              <AppSidebar driftCount={driftCount} acp={acp} />
+              <AppSidebar driftCount={driftCount} acp={acp} usage={usage} />
               <SidebarInset className="h-screen min-w-0 flex-1 overflow-hidden">
                 <header
                   id="top"
@@ -161,19 +166,19 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
-function AppSidebar({ driftCount, acp }: { driftCount: number; acp: boolean }) {
+function AppSidebar({ driftCount, acp, usage }: { driftCount: number; acp: boolean; usage?: SidebarUsage }) {
   return (
-    <Suspense fallback={<SidebarBody driftCount={driftCount} parent="" acp={acp} />}>
-      <SidebarRoute driftCount={driftCount} acp={acp} />
+    <Suspense fallback={<SidebarBody driftCount={driftCount} parent="" acp={acp} usage={usage} />}>
+      <SidebarRoute driftCount={driftCount} acp={acp} usage={usage} />
     </Suspense>
   );
 }
 
-function SidebarRoute({ driftCount, acp }: { driftCount: number; acp: boolean }) {
-  return <SidebarBody driftCount={driftCount} parent={routeMeta(usePathname()).parent} acp={acp} />;
+function SidebarRoute({ driftCount, acp, usage }: { driftCount: number; acp: boolean; usage?: SidebarUsage }) {
+  return <SidebarBody driftCount={driftCount} parent={routeMeta(usePathname()).parent} acp={acp} usage={usage} />;
 }
 
-function SidebarBody({ driftCount, parent, acp }: { driftCount: number; parent: string; acp: boolean }) {
+function SidebarBody({ driftCount, parent, acp, usage }: { driftCount: number; parent: string; acp: boolean; usage?: SidebarUsage }) {
   const t = useT();
   const { theme, resolvedTheme, setTheme } = useTheme();
   const locale = useLocale();
@@ -250,6 +255,7 @@ function SidebarBody({ driftCount, parent, acp }: { driftCount: number; parent: 
             </nav>
           </SidebarGroupContent>
         </SidebarGroup>
+        <UsageWidget usage={usage} />
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
