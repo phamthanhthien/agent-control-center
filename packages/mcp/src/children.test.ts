@@ -183,7 +183,7 @@ describe('start_session: the approval card', () => {
     stop();
     expect(result).toMatchObject({ id: 'CHILD1', agent: 'cursor' });
     const [card] = cards(parent);
-    expect(card).toMatchObject({ title: 'Start a child session', kind: 'execute', status: 'allowed', decision: 'allow_once' });
+    expect(card).toMatchObject({ title: 'Start a child session', kind: 'delegate', status: 'allowed', decision: 'allow_once' });
     expect(card?.detail).toBe('cursor · own worktree · read-only: review the diff');
     const [row] = peek((db) =>
       db.$sqlite.prepare('SELECT kind, parent_session_id AS parent, payload_json AS payload, permission_id AS card FROM session_requests').all()

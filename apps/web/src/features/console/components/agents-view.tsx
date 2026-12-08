@@ -50,6 +50,7 @@ const KIND_LABEL: Record<string, V4Key> = {
   delete: 'acp_kind_delete',
   move: 'acp_kind_move',
   execute: 'acp_kind_execute',
+  delegate: 'acp_kind_delegate',
   fetch: 'acp_kind_fetch',
   read: 'acp_kind_read',
   other: 'acp_kind_other',

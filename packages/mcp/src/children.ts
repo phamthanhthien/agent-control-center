@@ -68,12 +68,25 @@ export function childToolEnv(): ChildToolEnv {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+const BUSY = /database is locked|SQLITE_BUSY/i;
+
+/**
+ * Open acc.db for one read or write. The dashboard and other agents write to it at the same time, and opening it can briefly
+ * fail with "database is locked" even after the busy timeout, so a few more tries are made before the error reaches the agent.
+ */
 function withDb<T>(env: ChildToolEnv, fn: (db: AccDatabase) => T): T {
-  const db = openDatabase(path.join(env.accHome, 'acc.db'));
-  try {
-    return fn(db);
-  } finally {
-    closeDatabase(db);
+  for (let attempt = 0; ; attempt += 1) {
+    let db: AccDatabase | null = null;
+    try {
+      db = openDatabase(path.join(env.accHome, 'acc.db'));
+      return fn(db);
+    } catch (error) {
+      if (attempt >= 5 || !BUSY.test(error instanceof Error ? error.message : String(error))) throw error;
+    } finally {
+      if (db) closeDatabase(db);
+    }
+    // Synchronous on purpose: callers are not async here. Atomics.wait parks the thread without spinning.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * (attempt + 1));
   }
 }
 
@@ -122,7 +135,7 @@ async function approve(env: ChildToolEnv, sessionId: string, title: string, deta
       sessionId,
       toolCallId: `child:${Date.now()}`,
       title,
-      kind: 'execute',
+      kind: 'delegate',
       detail,
       options: [
         { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
@@ -171,7 +184,7 @@ async function awaitAnswer(env: ChildToolEnv, requestId: string): Promise<Sessio
 
 const MAX_PROMPT = 8000;
 
-export async function startSessionTool(
+async function startSessionToolUnsafe(
   args: { agent?: unknown; prompt?: unknown; workspace?: unknown; readonly?: unknown },
   env: ChildToolEnv
 ): Promise<unknown> {
@@ -225,7 +238,7 @@ function ownChild(env: ChildToolEnv, caller: Caller, id: unknown): ChildItem | {
   return child;
 }
 
-export async function sendToSessionTool(args: { id?: unknown; text?: unknown }, env: ChildToolEnv): Promise<unknown> {
+async function sendToSessionToolUnsafe(args: { id?: unknown; text?: unknown }, env: ChildToolEnv): Promise<unknown> {
   const caller = callerOf(env);
   if ('error' in caller) return caller;
   const child = ownChild(env, caller, args.id);
@@ -281,7 +294,7 @@ function describeChild(env: ChildToolEnv, child: ChildItem, withResult: boolean)
   };
 }
 
-export async function getSessionResultTool(args: { id?: unknown; wait_seconds?: unknown }, env: ChildToolEnv): Promise<unknown> {
+async function getSessionResultToolUnsafe(args: { id?: unknown; wait_seconds?: unknown }, env: ChildToolEnv): Promise<unknown> {
   const caller = callerOf(env);
   if ('error' in caller) return caller;
   let child = ownChild(env, caller, args.id);
@@ -297,9 +310,26 @@ export async function getSessionResultTool(args: { id?: unknown; wait_seconds?: 
   return describeChild(env, child, true);
 }
 
-export async function listChildSessionsTool(env: ChildToolEnv): Promise<unknown> {
+async function listChildSessionsToolUnsafe(env: ChildToolEnv): Promise<unknown> {
   const caller = callerOf(env);
   if ('error' in caller) return caller;
   const children = withDb(env, (db) => listChildSessions(db, caller.id));
   return { children: children.map((child) => describeChild(env, child, false)), limits: { depth: MAX_CHILD_DEPTH, liveChildren: MAX_LIVE_CHILDREN } };
 }
+
+/** A busy database is a reason to try again, not a crash: the agent gets a plain error it can act on. */
+async function guarded<T>(run: () => Promise<T>): Promise<T | { error: string }> {
+  try {
+    return await run();
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    if (BUSY.test(text)) return { error: 'The ACC database is busy right now. Wait a moment and call again.' };
+    throw error;
+  }
+}
+
+export const startSessionTool = (args: Parameters<typeof startSessionToolUnsafe>[0], env: ChildToolEnv) => guarded(() => startSessionToolUnsafe(args, env));
+export const sendToSessionTool = (args: Parameters<typeof sendToSessionToolUnsafe>[0], env: ChildToolEnv) => guarded(() => sendToSessionToolUnsafe(args, env));
+export const getSessionResultTool = (args: Parameters<typeof getSessionResultToolUnsafe>[0], env: ChildToolEnv) =>
+  guarded(() => getSessionResultToolUnsafe(args, env));
+export const listChildSessionsTool = (env: ChildToolEnv) => guarded(() => listChildSessionsToolUnsafe(env));

@@ -716,6 +716,7 @@ export const V = {
   run_output_aria: { en: 'Output of {label}', vi: 'Output của {label}' },
   run_action_failed: { en: '{why}', vi: '{why}' },
   /* Child sessions: an agent hands a sub-task to another agent */
+  acp_kind_delegate: { en: 'Start an agent', vi: 'Khởi động một agent' },
   ch_title: { en: 'Child sessions', vi: 'Phiên con' },
   ch_strip_aria: { en: 'Child sessions of this session', vi: 'Các phiên con của phiên này' },
   ch_cards_aria: { en: 'Child session cards', vi: 'Thẻ các phiên con' },
