@@ -24,7 +24,7 @@ Workspace đã đăng ký:
 
 | id | path |
 | --- | --- |
-| agent-control-center | /Users/me/Personal/agent-control-center |
+| agent-control-center | ~/Personal/agent-control-center |
 | shop-web | /Users/dev/work/shop-web |
 | shop-global | /Users/dev/work/shop-global |
 | shop-seller | /Users/dev/work/shop-seller |

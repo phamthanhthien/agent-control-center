@@ -6,7 +6,7 @@ ACC is a personal tool at version 0.x. There is no support promise, but security
 
 Use GitHub private vulnerability reporting: open the **Security** tab of the repository and choose **Report a vulnerability**. Please do not open a public issue for a security problem. If the tab is not available, open an issue that says only that you have a security report, without details, and I will reply with a way to send it.
 
-Include the ACC version (`acc --version`), your operating system, and the steps to reproduce.
+Include the ACC version (`npm ls -g @ptthien/acc`), your operating system, and the steps to reproduce.
 
 ## What ACC does on your machine
 
