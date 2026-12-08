@@ -121,6 +121,8 @@ export {
   type SessionWorktree,
   type WorktreeState,
   type NewAcpPermission,
+  findOpenAcpSessionByCwd,
+  cancelAcpPermission,
 } from './sessions/acp.js';
 export {
   finishSmartRun,

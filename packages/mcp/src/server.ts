@@ -26,6 +26,7 @@ import {
 import { callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
 import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
 import { findRepos } from './repoCatalog.js';
+import { mcpRunManager, readRunOutputTool, runCommandTool, runToolEnv } from './runs.js';
 import { recordCall } from './telemetry.js';
 
 function text(value: unknown) {
@@ -218,6 +219,27 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
           args.args as Record<string, unknown> | undefined
         )
       )
+  );
+  // Created on the first call: a connection that never runs a command does not touch the process signals.
+  let runEnv: ReturnType<typeof runToolEnv> | null = null;
+  const runs = () => (runEnv ??= runToolEnv(mcpRunManager()));
+  tool(
+    'run_command',
+    {
+      description:
+        'Run one of the repo commands (test, lint, typecheck, build, dev, or a custom one from .acc/run.json) in this session folder. The person approves it on a card first. Waits for the result and returns the exit code and the end of the output; a dev server answers at once with its run id. Pass an unknown id to get the list of ids.',
+      inputSchema: { id: z.string(), wait: z.boolean().optional() },
+    },
+    async (args) => text(await runCommandTool(args, runs()))
+  );
+  tool(
+    'read_run_output',
+    {
+      description:
+        'The last lines of a run that run_command started in this session, with its status and exit code. tail is the number of lines (default 100).',
+      inputSchema: { runId: z.string(), tail: z.number().int().optional() },
+    },
+    async (args) => text(await readRunOutputTool(args, runs()))
   );
   tool('get_constitution', { description: 'Spec Kit constitution template.', inputSchema: {} }, async () => text(getConstitution(root)));
   // Resources and prompts are listed once, at start. Without a pinned workspace only content that is not tied to a repo is listed.

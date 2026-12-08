@@ -75,6 +75,8 @@ describe('prepareAcpSession', () => {
     expect(mcp?.args.slice(-3)).toEqual(['serve', '--workspace', 'app']);
     expect(path.isAbsolute(mcp?.command ?? '')).toBe(true);
     expect(path.isAbsolute(mcp?.args[0] ?? '')).toBe(true);
+    // The MCP server finds its session from the folder, for run_command.
+    expect(mcp?.env).toEqual([{ name: 'ACC_SESSION_CWD', value: repo }]);
   });
 
   it('refuses an unknown agent, a missing folder and a folder outside git', () => {

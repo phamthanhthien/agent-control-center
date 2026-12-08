@@ -30,7 +30,10 @@ export function sessionLink(sessionId: string, url = dashboardUrl()): string {
   return `${url.replace(/\/+$/, '')}/console?session=${encodeURIComponent(sessionId)}`;
 }
 
-/** ACC's own MCP server as an ACP `mcpServers` entry: the same command `acc init` writes to the user-level files, plus the repo it serves. */
+/**
+ * ACC's own MCP server as an ACP `mcpServers` entry: the same command `acc init` writes to the user-level files, plus the repo it
+ * serves. `ACC_SESSION_CWD` tells the server which session it belongs to, so `run_command` can find it.
+ */
 export function acpMcpServers(workspaceId: string, start: string = process.cwd()): McpStdio[] {
   let servers;
   try {
@@ -41,7 +44,12 @@ export function acpMcpServers(workspaceId: string, start: string = process.cwd()
   }
   return servers
     .filter((server) => server.command && (server.id === 'agent-control-center' || server.id === 'acc'))
-    .map((server) => ({ name: 'agent-control-center', command: server.command!, args: server.args ?? [], env: [] }));
+    .map((server) => ({
+      name: 'agent-control-center',
+      command: server.command!,
+      args: server.args ?? [],
+      env: [{ name: 'ACC_SESSION_CWD', value: path.resolve(start) }],
+    }));
 }
 
 export interface PreparedSession {

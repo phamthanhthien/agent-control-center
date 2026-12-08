@@ -626,6 +626,14 @@ export function decideAcpPermission(db: AccDatabase, id: string, decision: AcpDe
   return true;
 }
 
+/** Close one open request (nobody answered in time). False when it was already answered. */
+export function cancelAcpPermission(db: AccDatabase, id: string, by: string, now = Date.now()): boolean {
+  const result = db.$sqlite
+    .prepare("UPDATE acp_permissions SET status = 'cancelled', decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
+    .run(by, new Date(now).toISOString(), id);
+  return Number(result.changes) > 0;
+}
+
 /** Close every open request of a session (it was stopped, or its agent process died). Returns how many. */
 export function cancelAcpPermissions(db: AccDatabase, sessionId: string, by: string, now = Date.now()): number {
   const result = db.$sqlite
@@ -651,6 +659,19 @@ export function listOpenAcpSessions(db: AccDatabase): { id: string; targetId: st
       'SELECT id, target_id AS targetId, workspace_id AS workspaceId, native_id AS nativeId, status FROM agent_sessions WHERE source = ? AND ended_at IS NULL ORDER BY started_at DESC'
     )
     .all(ACP_SOURCE) as { id: string; targetId: string; workspaceId: string; nativeId: string | null; status: string }[];
+}
+
+/**
+ * The session an MCP server of an agent belongs to. The MCP entry gets the session folder in `ACC_SESSION_CWD`, and the newest
+ * session that is still open in that folder is the one that started it.
+ */
+export function findOpenAcpSessionByCwd(db: AccDatabase, cwd: string): { id: string; workspaceId: string; cwd: string } | null {
+  const row = db.$sqlite
+    .prepare(
+      'SELECT id, workspace_id AS workspaceId, origin_path AS cwd FROM agent_sessions WHERE source = ? AND ended_at IS NULL AND origin_path = ? ORDER BY last_event_at DESC LIMIT 1'
+    )
+    .get(ACP_SOURCE, cwd) as { id: string; workspaceId: string; cwd: string } | undefined;
+  return row ?? null;
 }
 
 export type WorktreeState = 'active' | 'merged' | 'discarded' | 'kept';
