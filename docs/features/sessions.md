@@ -122,6 +122,15 @@ Mô tả: Các lệnh CLI để xem, nhập, nạp và dọn phiên. `acc sessio
 - **Cài đặt:** `--since` nhận `30m`, `12h`, `7d`, `2w` hoặc ngày ISO.
 - **Giới hạn:** `acc sessions prune` xoá phiên, event, file, lệnh MCP và drift của agent cũ hơn 180 ngày, cùng nội dung quá hạn. `--all` xoá toàn bộ và bắt buộc `--yes`. Với phiên nhập, hạn 180 ngày tính từ lúc nhập.
 
+## Mức dùng và thống kê
+
+Description: Thời gian và token của agent đi đâu, tính từ các phiên ACC đã ghi. Có các thẻ số cho phiên, lượt, lần gọi tool (kèm tỉ lệ lỗi), lần sửa file và token. Bên dưới là biểu đồ cột theo ngày, rồi các bảng theo agent, theo repo và theo ngày (phiên, lượt, lần gọi tool, tỉ lệ lỗi, lần sửa, token, context cao nhất), tool dùng nhiều, tool chậm nhất (trung bình và lớn nhất của `duration_ms` ở các lần gọi có báo), file sửa nhiều nhất và tỉ lệ lượt của từng agent trong các phiên có nhiều hơn một agent. Mỗi bảng có nút **CSV**. Ô **Ngân sách token mỗi ngày** đặt một con số tuỳ chọn; thanh bên sẽ hiện token hôm nay so với số đó. Thanh bên còn có khung nhỏ **Hôm nay**: số lượt và token của từng công cụ đang bật. Token chỉ hiện khi công cụ có báo. Công cụ không gửi gì thì hiện **không báo**, không bao giờ là `0`. ACC không thấy gói hay hạn mức của nhà cung cấp, nên không có giới hạn gói ở đâu cả.
+
+- **Mở ở đâu:** [Insights](/insights), mục **Thống kê** trong menu, hoặc khung **Hôm nay** ở thanh bên.
+- **CLI / MCP:** Không có. Tải CSV là `/api/insights/csv?by=agent|repo|day|tool|slow|file` với cùng `range` (`today`, `7`, `30`, `90`) hoặc `from` và `to` (`YYYY-MM-DD`) như trang, chỉ nhận request cục bộ. `acc sessions show <id>` in token của một phiên.
+- **Cài đặt:** Khoảng ngày nằm trong query string: `range=today|7|30|90` (mặc định 30 ngày) hoặc `from` và `to` (tối đa một năm, không quá hôm nay). Ngày là ngày lịch theo giờ máy. Ngân sách token mỗi ngày chỉ lưu trong trình duyệt này (khoá `localStorage` là `acc-usage-budget`). Công cụ đang tắt không có trong bảng theo agent; tổng vẫn tính phiên của chúng.
+- **Giới hạn:** Phiên tính vào ngày hoạt động cuối, phiên rỗng (ghost) bị ẩn; phiên của subagent cộng lượt, lần gọi, lần sửa và token vào nhóm nhưng không đếm là một phiên. Token tính theo thời điểm của dòng usage, lưu trong bảng `session_usage` (mỗi lượt một dòng, hoặc một dòng cho cả phiên khi chỉ biết tổng). Bảng và một lần bù dữ liệu cho các phiên đã nhập được tạo khi mở database, nên không cần chạy lệnh nào. Hiện chỉ công cụ nào ghi token vào lịch sử chat mới có báo: Claude Code (theo từng API message) và Codex (tổng phiên), do `acc sessions import` đọc. Kiro, Cursor và Hermes không gửi, còn phiên ACP do ACC chạy báo cửa sổ context chứ không báo số token. Tỉ lệ theo agent cần lượt ghi rõ agent nào đã làm: khi chưa có, mỗi phiên tính là một agent và thẻ nói rõ điều đó. Xoá phiên (prune) cũng xoá các dòng usage của nó.
+
 ## Chưa có
 
 - Bộ lọc **Refine** (Mode, Scope, Adapter) ở trang Search: ô chọn có nhưng chưa lọc.
