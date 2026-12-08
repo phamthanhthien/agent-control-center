@@ -36,7 +36,7 @@ ACC chỉ lưu lớp config của mình trong database ACC. Không ghi `.specify
 - Phiên gắn `spec_feature`: 8 / 946. Phiên có file dưới `specs/`: 47. Đường dẫn file là tín hiệu tốt hơn cột `spec_feature`.
 - Trang Library → Spec Kit → Extensions chỉ liệt kê `registry/speckit/extensions/` (security-review). ACC đọc danh sách extension đã cài trong `.specify/extensions.yml`, không đọc hook.
 - Chat ACP đã có ở trang Agents (`/console`) khi `experimental.acp` bật. Máy này đang bật. Chưa gắn vào một spec.
-- Agent ACP: kiro, cursor, claude, codex.
+- Agent ACP: kiro, cursor, claude, codex, hermes.
 
 ## 3. Node của flow
 
@@ -129,7 +129,7 @@ Hai khái niệm tách nhau.
 **Được gán (anh chọn):**
 
 - Gán một agent cho cả flow, hoặc cho từng bước (lõi, bước phụ, extension).
-- Agent chọn được: kiro, cursor, claude, codex. Thêm "chưa gán".
+- Agent chọn được: kiro, cursor, claude, codex, hermes (chỉ khi target bật, nhãn untested). Thêm "chưa gán".
 - Bước có gán riêng thì hiện gán riêng. Không có thì kế thừa gán của cả flow. Không có cả hai thì "chưa gán".
 - Gán không tự chạy agent.
 

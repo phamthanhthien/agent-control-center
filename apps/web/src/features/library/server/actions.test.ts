@@ -109,6 +109,16 @@ describe('spec switches and assignments', () => {
     expect(snapshot()).toEqual(before);
   });
 
+  it('offers hermes as a flow agent and marks the untested adapters', async () => {
+    const data = await readSpecFlowPage('app', '001-login');
+    expect(data?.agents).toEqual(['kiro', 'cursor', 'claude', 'codex', 'hermes']);
+    expect(data?.untestedAgents).toEqual(expect.arrayContaining(['hermes', 'claude', 'codex']));
+    expect(data?.untestedAgents).not.toContain('kiro');
+    expect((await assignSpecAgent({ workspaceId: 'app', featureId: '001-login', nodeKey: 'plan', agent: 'hermes' })).ok).toBe(true);
+    expect((await readSpecFlowPage('app', '001-login'))?.flow.rows.find((row) => row.key === 'plan')?.assigned).toEqual({ agent: 'hermes', source: 'step' });
+    await assignSpecAgent({ workspaceId: 'app', featureId: '001-login', nodeKey: 'plan', agent: null });
+  });
+
   it('refuses unknown workspaces, steps, agents and non-local requests', async () => {
     const base = { workspaceId: 'app', featureId: '001-login' };
     expect((await setSpecNodeSwitch({ ...base, workspaceId: 'nope', nodeKey: 'plan', enabled: false })).message).toBe('Unknown workspace');

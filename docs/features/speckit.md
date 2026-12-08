@@ -42,7 +42,7 @@ Mô tả: màn hình của một spec, bên trái là flow, bên phải là khun
 
 - **Mở ở đâu:** `/library/speckit/specs/<workspace>/<feature>`, mở từ tên spec ở [Library › Preset](/library/speckit/preset) hoặc nút **Flow** ở tab Spec Kit của workspace.
 - **CLI / MCP:** `acc workflow status [workspace] [--json]` cho giai đoạn và task. MCP: `workflow_status`. Không có lệnh cho công tắc và agent được gán.
-- **Cài đặt:** dữ liệu lưu trong `acc.db` (bảng `speckit_flow_defaults`, `speckit_flow_overrides`, `speckit_flow_assignments`). Danh sách agent chọn được: `kiro`, `cursor`, `claude`, `codex`.
+- **Cài đặt:** dữ liệu lưu trong `acc.db` (bảng `speckit_flow_defaults`, `speckit_flow_overrides`, `speckit_flow_assignments`). Danh sách agent chọn được: `kiro`, `cursor`, `claude`, `codex`, `hermes` (Hermes Agent, chỉ hiện khi target hermes bật, kèm nhãn "untested").
 - **Giới hạn:** trang trả 404 nếu workspace chưa đăng ký hoặc không có thư mục `specs/<feature>`. Tên feature chỉ gồm chữ, số, `.`, `_`, `-` và tối đa 120 ký tự. Thay đổi chỉ ghi vào `acc.db`, chỉ nhận yêu cầu từ máy cục bộ. ACC không tự chạy bước Spec Kit.
 
 ## Công tắc bước của một spec

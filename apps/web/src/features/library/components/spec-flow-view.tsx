@@ -31,7 +31,12 @@ import {
 type Row = FlowRowData;
 type Run = (action: () => Promise<FlowActionResult>) => void;
 
-const AGENT_LABEL: Record<string, string> = { kiro: 'Kiro', cursor: 'Cursor', claude: 'Claude Code', codex: 'Codex' };
+const AGENT_LABEL: Record<string, string> = { kiro: 'Kiro', cursor: 'Cursor', claude: 'Claude Code', codex: 'Codex', hermes: 'Hermes Agent' };
+
+/** An option label: the agent's name, with "(untested)" when its ACP adapter has not run against the real tool yet. */
+function agentOptionLabel(id: string, untested: readonly string[]): string {
+  return `${AGENT_LABEL[id] ?? id}${untested.includes(id) ? ' (untested)' : ''}`;
+}
 
 /** The agents a step or the flow can be given: the ones that are switched on, plus the one already assigned. */
 function useFlowAgents(all: readonly string[], assigned?: string | null): string[] {
@@ -117,7 +122,7 @@ function AgentCell({
       disabled={busy}
       value={row.assigned.source === 'step' ? (row.assigned.agent ?? '') : ''}
       onValueChange={(value) => run(() => assignSpecAgent({ ...base, agent: value === '' ? null : value }))}
-      options={agents.map((id) => ({ value: id, label: AGENT_LABEL[id] ?? id }))}
+      options={agents.map((id) => ({ value: id, label: agentOptionLabel(id, data.untestedAgents) }))}
     />
   );
 }
@@ -388,7 +393,7 @@ export function SpecFlowView({ data, chat }: { data: SpecFlowPageData; chat: Rea
                 onValueChange={(value) =>
                   run(() => assignSpecAgent({ workspaceId: data.workspaceId, featureId: data.featureId, nodeKey: '', agent: value === '' ? null : value }))
                 }
-                options={flowAgents.map((id) => ({ value: id, label: AGENT_LABEL[id] ?? id }))}
+                options={flowAgents.map((id) => ({ value: id, label: agentOptionLabel(id, data.untestedAgents) }))}
               />
             </span>
           </div>

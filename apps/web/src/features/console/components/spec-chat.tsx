@@ -113,7 +113,11 @@ export function SpecChat({
             onValueChange={setAgent}
             aria-labelledby="spec-agent-l"
             className="flex w-full flex-wrap"
-            options={data.agents.map((item) => ({ value: item.id, label: item.label, disabled: Boolean(item.problem) }))}
+            options={data.agents.map((item) => ({
+              value: item.id,
+              label: item.untested ? `${item.label} (${v('acp_untested')})` : item.label,
+              disabled: Boolean(item.problem),
+            }))}
           />
           {chosen?.problem ? <p className="mt-1.5 text-xs text-destructive">{chosen.problem}</p> : null}
         </div>

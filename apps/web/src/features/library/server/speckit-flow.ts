@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { listWorkspaces } from '@acc/cli';
+import { AGENTS } from '@acc/acp';
 import { readSpecFlow, specChatContext, FLOW_AGENTS, type SpecFlow } from '@acc/core';
 import { closeDatabase, listSpecSessionFacts, openDatabase, readFlowAssignments, readFlowDefaults, readFlowOverrides, type AccDatabase } from '@acc/db';
 
@@ -29,6 +30,8 @@ export interface SpecFlowPageData {
   /** The first message the chat sends with the reader's own text. */
   context: string;
   agents: readonly string[];
+  /** Flow agents whose ACP adapter is marked untested in the registry; the picker badges them. */
+  untestedAgents: readonly string[];
 }
 
 /** Null when the workspace is not registered or has no such folder under `specs/`. */
@@ -51,7 +54,14 @@ export async function readSpecFlowPage(workspaceId: string, featureId: string): 
     { defaults: {}, overrides: {}, assignments: {}, sessions: [] }
   );
   const flow = readSpecFlow({ repoPath: workspace.path, featureId, ...stored });
-  return { workspaceId, featureId, flow, context: specChatContext({ workspaceId, featureId, flow }), agents: FLOW_AGENTS };
+  return {
+    workspaceId,
+    featureId,
+    flow,
+    context: specChatContext({ workspaceId, featureId, flow }),
+    agents: FLOW_AGENTS,
+    untestedAgents: FLOW_AGENTS.filter((id) => Boolean(AGENTS[id]?.untested)),
+  };
 }
 
 /** The ACC defaults of the six core steps for Settings. A step with no stored default is on. */

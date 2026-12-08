@@ -28,7 +28,8 @@ const data: SpecFlowPageData = {
   workspaceId: 'demo',
   featureId: '001-login',
   context: '',
-  agents: ['kiro', 'cursor'],
+  agents: ['kiro', 'cursor', 'hermes'],
+  untestedAgents: ['hermes'],
   flow: {
     feature: { id: '001-login', name: 'Login', stage: 'plan', tasksDone: 2, tasksTotal: 8 },
     workflow: null,

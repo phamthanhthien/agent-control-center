@@ -13,7 +13,7 @@ export const FLOW_CORE_STEPS = ['specify', 'clarify', 'plan', 'tasks', 'implemen
 export type FlowCoreStep = (typeof FLOW_CORE_STEPS)[number];
 
 /** Agents a flow or a step can be assigned to (the ACP agent ids). */
-export const FLOW_AGENTS = ['kiro', 'cursor', 'claude', 'codex'] as const;
+export const FLOW_AGENTS = ['kiro', 'cursor', 'claude', 'codex', 'hermes'] as const;
 export type FlowAgent = (typeof FLOW_AGENTS)[number];
 
 export type FlowSwitch = 'on' | 'off';

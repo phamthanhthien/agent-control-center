@@ -42,7 +42,7 @@ Description: the screen for one spec, with the flow on the left and the chat pan
 
 - **Where to open:** `/library/speckit/specs/<workspace>/<feature>`, opened from the spec name in [Library › Preset](/library/speckit/preset) or from the **Flow** button in the workspace's Spec Kit tab.
 - **CLI / MCP:** `acc workflow status [workspace] [--json]` for phase and tasks. MCP: `workflow_status`. There is no command for the switches or assigned agents.
-- **Settings:** data is stored in `acc.db` (tables `speckit_flow_defaults`, `speckit_flow_overrides`, `speckit_flow_assignments`). Selectable agents: `kiro`, `cursor`, `claude`, `codex`.
+- **Settings:** data is stored in `acc.db` (tables `speckit_flow_defaults`, `speckit_flow_overrides`, `speckit_flow_assignments`). Selectable agents: `kiro`, `cursor`, `claude`, `codex`, `hermes` (Hermes Agent, listed only when the hermes target is enabled, with an "untested" badge).
 - **Limits:** the page returns 404 if the workspace is not registered or the `specs/<feature>` folder does not exist. The feature name may contain only letters, digits, `.`, `_`, `-` and is at most 120 characters. Changes are written only to `acc.db` and are accepted only from the local machine. ACC does not run Spec Kit steps by itself.
 
 ## Step switches for a spec
