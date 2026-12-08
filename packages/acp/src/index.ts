@@ -14,7 +14,9 @@ export { checkAgent, type AgentCheck } from './check.js';
 export { PathOutsideError, isInside, resolveInside } from './pathGuard.js';
 export { SessionPolicy, commandOf, pathsOf, pickOption, programOf, type Decision, type PermissionOption, type ToolInfo, type Verdict } from './policy.js';
 export { UpdateMapper, outputText, type Sink, type UpdateLike } from './mapper.js';
-export { AcpHost, type HostOptions, type HostState, type McpStdio } from './host.js';
+export { AcpHost, type HostOptions, type HostState, type McpStdio, type ModelOption } from './host.js';
+export { Conversation, type ConversationSnapshot, type HostFactory, type MemberState, type SendInput, type SendResult } from './conversation.js';
+export { routeMention, type Routed } from './router.js';
 export { AcpManager, sharedAcpManager, type HostSummary } from './manager.js';
 export {
   WorktreeError,

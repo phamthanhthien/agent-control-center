@@ -1,8 +1,10 @@
 // A small ACP agent for the tests of @acc/acp. It speaks the same protocol as kiro-cli and cursor-agent, so the host can be
 // tested without either installed. The prompt text is the script: `write <file>`, `read <file>`, `run <command>`,
-// `fswrite <file>`, `sleep`, `crash`.
+// `fswrite <file>`, `slow <ms>`, `sleep`, `crash`. A prompt that starts with an ACC handoff block carries the script after
+// `Your task:`. `FAKE_PROMPT_LOG=<file>` appends every prompt it receives as one JSON line. `FAKE_MODELS=a,b` offers those models.
 import process from 'node:process';
-import { writeFileSync, readFileSync } from 'node:fs';
+import { setTimeout } from 'node:timers';
+import { appendFileSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Readable, Writable } from 'node:stream';
@@ -11,6 +13,7 @@ import * as acp from '@agentclientprotocol/sdk';
 let cwd = process.cwd();
 let counter = 0;
 let cancel = null;
+let model = null;
 
 const options = [
   { optionId: 'allow_once', name: 'Yes', kind: 'allow_once' },
@@ -31,7 +34,29 @@ const app = acp
     cwd = params.cwd;
     if (process.env.FAKE_NO_NEW === '1') throw new acp.RequestError(-32000, 'No provider is configured');
     if (process.env.FAKE_MCP_DUMP) writeFileSync(process.env.FAKE_MCP_DUMP, JSON.stringify(params));
-    return { sessionId: `fake-${randomUUID()}` };
+    const sessionId = `fake-${randomUUID()}`;
+    const models = (process.env.FAKE_MODELS ?? '').split(',').filter(Boolean);
+    if (models.length > 0) {
+      model = models[0];
+      return {
+        sessionId,
+        configOptions: [
+          {
+            id: 'model',
+            name: 'Model',
+            category: 'model',
+            type: 'select',
+            currentValue: model,
+            options: models.map((value) => ({ value, name: value.toUpperCase() })),
+          },
+        ],
+      };
+    }
+    return { sessionId };
+  })
+  .onRequest(acp.methods.agent.session.setConfigOption, ({ params }) => {
+    if (params.configId === 'model') model = params.value;
+    return { configOptions: [] };
   })
   .onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
     cwd = params.cwd;
@@ -52,12 +77,20 @@ const app = acp
       .map((block) => (block.type === 'text' ? block.text : ''))
       .join(' ')
       .trim();
-    const [verb, ...rest] = text.split(' ');
+    if (process.env.FAKE_PROMPT_LOG) appendFileSync(process.env.FAKE_PROMPT_LOG, `${JSON.stringify({ text, model })}\n`);
+    const marker = text.lastIndexOf('\nYour task:\n');
+    const script = marker >= 0 ? text.slice(marker + '\nYour task:\n'.length).trim() : text;
+    const [verb, ...rest] = script.split(' ');
     const arg = rest.join(' ');
     const update = (u) => client.notify(acp.methods.client.session.update, { sessionId: params.sessionId, update: u });
     const next = () => `call-${(counter += 1)}`;
 
     if (verb === 'crash') process.exit(3);
+    if (verb === 'slow') {
+      await new Promise((resolve) => setTimeout(resolve, Number(arg) || 300));
+      await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'slow done' } });
+      return { stopReason: 'end_turn' };
+    }
     if (verb === 'sleep') {
       await new Promise((resolve) => {
         cancel = resolve;
@@ -154,7 +187,7 @@ const app = acp
       }
       return { stopReason: 'end_turn' };
     }
-    await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `echo ${text}` } });
+    await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `echo ${script}` } });
     return { stopReason: 'end_turn' };
   });
 
