@@ -718,3 +718,20 @@ export async function run(args: string[]): Promise<void> {
   process.stderr.write(`Unknown command: ${command}\n\n${CLI_HELP}`);
   process.exitCode = 1;
 }
+export {
+  applyBudgetChange,
+  budgetReport,
+  changeProblem,
+  fingerprintOf,
+  measureBudget,
+  previewBudgetChange,
+  type AgentReport,
+  type BudgetAction,
+  type BudgetApplied,
+  type BudgetChange,
+  type BudgetItemReport,
+  type BudgetOptions,
+  type BudgetPreview,
+  type BudgetReport,
+} from './budget/service.js';
+export { UNKNOWN_SERVER_TOKENS, planAgentBudgets } from './budget/plan.js';
