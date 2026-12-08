@@ -118,8 +118,10 @@ export const agentSessions = sqliteTable(
     worktreeState: text('worktree_state'),
     /** The ACC session a side chat (or, later, a child session) belongs to. Null for a main session. */
     parentSessionId: text('parent_session_id'),
-    /** `main` (default), `side` (a read-only helper chat next to a session) or `child`. */
+    /** `main` (default), `side` (a read-only helper chat next to a session) or `child` (a session an agent started for another). */
     kind: text('kind').notNull().default('main'),
+    /** Nested sessions: how many parents the session has. A main session is 0, a child of a main session 1. */
+    depth: integer('depth').notNull().default(0),
   },
   (t) => [uniqueIndex('agent_sessions_native').on(t.targetId, t.machineId, t.nativeId), index('agent_sessions_ws_started').on(t.workspaceId, t.startedAt)]
 );
@@ -430,6 +432,40 @@ export const sessionRuns = sqliteTable(
   },
   (t) => [index('session_runs_session').on(t.sessionId, t.startedAt)]
 );
+
+/**
+ * What an agent asks of ACC for a child session through the MCP server: start one, or send it a message. The MCP server runs in
+ * another process than the dashboard that owns the agents, so the request is a row the dashboard picks up and answers.
+ */
+export const sessionRequests = sqliteTable(
+  'session_requests',
+  {
+    id: text('id').primaryKey(),
+    /** `start` or `send` */
+    kind: text('kind').notNull(),
+    parentSessionId: text('parent_session_id').notNull(),
+    /** The child a `send` goes to; for a `start` it is filled in when the child exists. */
+    targetSessionId: text('target_session_id'),
+    payloadJson: text('payload_json').notNull(),
+    /** The approval card the person allowed for this request (`acp_permissions.id`). */
+    permissionId: text('permission_id'),
+    /** queued | handling | done | error | cancelled */
+    status: text('status').notNull(),
+    resultJson: text('result_json'),
+    requestedAt: text('requested_at').notNull(),
+    handledAt: text('handled_at'),
+  },
+  (t) => [index('session_requests_status').on(t.status, t.requestedAt), index('session_requests_parent').on(t.parentSessionId, t.requestedAt)]
+);
+
+/** One row: the dashboard process that answers session requests, so the MCP server knows someone is there and the limits in force. */
+export const childBroker = sqliteTable('child_broker', {
+  id: integer('id').primaryKey(),
+  beatAt: integer('beat_at').notNull(),
+  maxHosts: integer('max_hosts').notNull(),
+  liveHosts: integer('live_hosts').notNull(),
+  pid: integer('pid').notNull(),
+});
 
 /* ---------------------------------------------------------------- memory layer (docs/spec-memory.md §9) */
 

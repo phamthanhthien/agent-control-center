@@ -290,6 +290,27 @@ CREATE TABLE IF NOT EXISTS session_participants (
   PRIMARY KEY (session_id, agent_id)
 );
 CREATE INDEX IF NOT EXISTS session_participants_native ON session_participants (native_id);
+CREATE TABLE IF NOT EXISTS session_requests (
+  id text PRIMARY KEY NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('start', 'send')),
+  parent_session_id text NOT NULL,
+  target_session_id text,
+  payload_json text NOT NULL,
+  permission_id text,
+  status text NOT NULL CHECK (status IN ('queued', 'handling', 'done', 'error', 'cancelled')),
+  result_json text,
+  requested_at text NOT NULL,
+  handled_at text
+);
+CREATE INDEX IF NOT EXISTS session_requests_status ON session_requests (status, requested_at);
+CREATE INDEX IF NOT EXISTS session_requests_parent ON session_requests (parent_session_id, requested_at);
+CREATE TABLE IF NOT EXISTS child_broker (
+  id integer PRIMARY KEY NOT NULL CHECK (id = 1),
+  beat_at integer NOT NULL,
+  max_hosts integer NOT NULL,
+  live_hosts integer NOT NULL,
+  pid integer NOT NULL
+);
 CREATE TABLE IF NOT EXISTS workspace_tools (
   workspace_id text NOT NULL,
   tool_id text NOT NULL,
@@ -348,6 +369,8 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   // Multi-agent sessions: who wrote an event, and which agent asked for a permission card.
   { table: 'agent_events', column: 'agent_id', ddl: 'ALTER TABLE agent_events ADD COLUMN agent_id text' },
   { table: 'acp_permissions', column: 'agent_id', ddl: 'ALTER TABLE acp_permissions ADD COLUMN agent_id text' },
+  // Nested sessions: how many parents a child session has (a main session is 0).
+  { table: 'agent_sessions', column: 'depth', ddl: 'ALTER TABLE agent_sessions ADD COLUMN depth integer NOT NULL DEFAULT 0' },
   { table: 'agent_sessions', column: 'parent_session_id', ddl: 'ALTER TABLE agent_sessions ADD COLUMN parent_session_id text' },
   {
     table: 'agent_sessions',

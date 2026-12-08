@@ -182,10 +182,14 @@ export interface AcpSessionInit {
   model?: string | null;
   /** The agent the person picked (`claude`), when it differs from the target the session is recorded under (`claude-code`). */
   agentId?: string;
-  /** `side` for a read-only helper chat next to another session; `main` (default) otherwise. */
-  kind?: 'main' | 'side';
-  /** The session a side chat belongs to. Required with `kind: 'side'`. */
+  /** `side` for a read-only helper chat, `child` for a session an agent started for another; `main` (default) otherwise. */
+  kind?: 'main' | 'side' | 'child';
+  /** The session a side chat or a child belongs to. Required with `kind: 'side'` or `'child'`. */
   parentSessionId?: string;
+  /** Parents above a child session (1 for a child of a main session). Ignored for the other kinds. */
+  depth?: number;
+  /** Use this id for the new session row. The agent's MCP server is told the id before the agent starts, so it can find its session. */
+  id?: string;
   /** Epoch ms, for tests. */
   now?: number;
 }
@@ -267,12 +271,13 @@ export class AcpRecorder {
         ).n;
         needsStart = !sqlite.prepare("SELECT 1 AS hit FROM agent_events WHERE session_id = ? AND type = 'session.start' LIMIT 1").get(existing.id);
       } else {
-        const id = ulid(now);
+        const id = init.id ?? ulid(now);
         if (init.kind === 'side' && !init.parentSessionId) throw new Error('A side chat needs the session it belongs to');
+        if (init.kind === 'child' && !init.parentSessionId) throw new Error('A child session needs the session it belongs to');
         sqlite
           .prepare(
-            `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path, kind, parent_session_id)
-             VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)`
+            `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path, kind, parent_session_id, depth)
+             VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)`
           )
           .run(
             id,
@@ -288,7 +293,8 @@ export class AcpRecorder {
             ACP_SOURCE,
             init.cwd,
             init.kind ?? 'main',
-            init.kind === 'side' ? (init.parentSessionId ?? null) : null
+            init.kind === 'side' || init.kind === 'child' ? (init.parentSessionId ?? null) : null,
+            init.kind === 'child' ? Math.max(1, Math.floor(init.depth ?? 1)) : 0
           );
         recorder = new AcpRecorder(db, accHome, id, init.cwd, init.target, init.nativeId, iso, init.agentId ?? init.target, false, init.model ?? null);
       }
