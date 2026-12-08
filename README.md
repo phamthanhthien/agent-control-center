@@ -2,98 +2,83 @@
 
 ACC is a local CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on.
 
-**What it does**
+## Status
+
+ACC is a personal tool and it is early (version 0.x). I publish it because it may be useful to others, not as a supported product: there is no support promise, no roadmap commitment and no guarantee that a release keeps every behavior of the last one. Issues and pull requests are welcome, but I may be slow or decline them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+- Supported systems: macOS and Windows (both run in CI). Linux is not tested.
+- Everything stays on your machine (`~/.acc`). There is no ACC server, no account, and no telemetry. It is not a team or multi-machine product.
+- ACC writes configuration files of other tools (rules, MCP entries, hooks). Read what it does in the docs before you run it on a repo you care about, and see [SECURITY.md](SECURITY.md).
+
+## What it does
 
 - **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the local `acc` MCP server (hybrid mode).
 - **No silent drift.** ACC records a hash of every file it writes. Hand edits show up as drift, and `acc sync` restores them only when you ask. Files already tracked by git in the repo are left alone.
 - **Handoff between sessions and tools.** Hooks record what each agent session did. The next session, in the same or another tool, starts with the goal, the decisions and the next step (`resume_context`).
-- **Chat content.** Hooks and the importer record prompts and replies only while the workspace content switch (`acc content on|off`) is on. Chats you run through ACC itself (`acc run`, the dashboard Agents page) are always stored, even with the switch off. This is the owner's decision (02/12/2026): you typed that chat into ACC, and the chat page would be empty after a reload without it.
+- **Chat content.** Hooks and the importer record prompts and replies only while the workspace content switch (`acc content on|off`) is on. Chats you run through ACC itself (`acc run`, the dashboard Agents page) are always stored, even with the switch off, because the chat page would be empty after a reload without them.
 - **Memory per repo.** Decisions, fixes and conventions are saved as short memories and searched by words and by meaning. Only confirmed memories are injected by default.
 - **Dashboard.** `acc dashboard` shows repos, sessions, drift, memory and settings on `127.0.0.1`.
 
-**Who it is for**
+ACC is not an agent and does not replace the settings of your agents. It writes their config files and answers their MCP calls. The only optional LLM step, `acc memory review`, runs through an agent CLI you already use.
 
-A developer who uses more than one AI coding agent across several repos and wants them to follow the same rules and remember the same things. It is a personal tool: data stays on your machine (`~/.acc`), with no ACC server and no account. It is not a team or multi-machine product.
+It is meant for a developer who uses more than one AI coding agent across several repos and wants them to follow the same rules and remember the same things.
 
-**What it is not**
+## Install
 
-It is not an agent and does not replace the agents' own settings. It writes their config files and answers their MCP calls. The only optional LLM step, `acc memory review`, runs through an agent CLI you already use.
-
-## Requirements
-
-- Node.js 22.16 or newer (`.nvmrc`; `node:sqlite` needs 22.13+, and the memory index needs its FTS5 build, which starts at 22.16)
-- pnpm 10 (`packageManager` is `pnpm@10.33.4`)
-
-## Quickstart
+Requirements: Node.js 22.16 or newer (`node:sqlite` needs 22.13+, and the memory index needs its FTS5 build, which starts at 22.16).
 
 ```sh
-pnpm install
-pnpm build
-pnpm exec acc init
-pnpm exec acc sync .
-pnpm exec acc mcp serve
-pnpm --filter @acc/web dev
-```
-
-`acc init` writes `~/.acc/machine.yaml` and `~/.acc/acc.db`, and adds the ACC MCP entry to the user-level MCP file of every enabled target (see [The MCP command](#the-mcp-command)). `acc sync` writes managed files for the enabled adapters and records hashes. `acc mcp serve` speaks MCP over stdio. The dashboard is the Next.js app; its sync and restore actions only accept requests to `127.0.0.1`.
-
-`pnpm exec acc` does not put `acc` on the PATH, and none of this needs it to: the MCP entries that `acc init` and `acc sync` write start the server with the absolute node binary and the absolute `bin/acc.js` of the CLI that wrote them.
-
-Other checks:
-
-```sh
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm format:check
-pnpm exec acc doctor
-pnpm exec acc lint
-pnpm check:cycles
-```
-
-The publishable CLI is `packages/acc` (`@phamthanhthien/acc`): `pnpm build`, then `pnpm --filter @phamthanhthien/acc pack`. `--registry <dir>`, `ACC_REGISTRY` and `ACC_ROOT` point any command at another registry folder. `acc dashboard [--port 3456]` serves the dashboard from the packaged copy on `127.0.0.1`; in a clone use `pnpm --filter @acc/web dev`.
-
-More commands: `acc db path|migrate|backup|reset`, `acc rule new`, `acc skill new`, `acc agent new`, `acc target list|enable|disable`, `acc speckit status|install`, and `acc release patch|minor|major`. `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since 30d] [--dry-run] [--with-thinking] [--extract]` reads the chat history the agents keep for themselves (read-only, SQLite files are copied first) into ACC sessions marked `imported`, and a second run adds nothing. `acc db reset` asks for confirmation (`--yes` skips the prompt). Drift detection and restore are stored in `drift_events` and shown on Activity and the repo page.
-
-## Install from GitHub Packages
-
-ACC is a personal tool. The owner installs the private package `@phamthanhthien/acc` (scope `@phamthanhthien`) on his own machine. It needs Node.js 22.16 or newer. The package is private: it is not on npmjs.com and needs a GitHub token with `read:packages`.
-
-Put this in `~/.npmrc` (or a project `.npmrc`), with your own token:
-
-```
-@phamthanhthien:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=YOUR_GITHUB_TOKEN
-```
-
-Install it globally, so `acc` is on the PATH and has a stable install folder. `registry/mcp/servers.yaml` starts the MCP server with `acc`; `acc init` and `acc sync` write that as the node binary plus the absolute path of the installed `bin/acc.js`, and `acc hooks install` copies the hook script from the same install:
-
-```sh
-npm i -g @phamthanhthien/acc
+npm i -g @ptthien/acc
 acc init
 acc sync .
 acc hooks install
 acc dashboard
 ```
 
-`npx @phamthanhthien/acc <command>` is fine to try one command. It does not put `acc` on the PATH, and the paths it writes point into the npx cache, which npm can clear or replace, so the MCP server and the hooks stop working. Do not set ACC up with `npx`.
+Install it globally, so `acc` is on the PATH and has a stable install folder. `acc init` and `acc sync` write the MCP server entry as the absolute node binary plus the absolute path of the installed `bin/acc.js`, and `acc hooks install` copies the hook script from the same install. `npx @ptthien/acc <command>` is fine to try one command, but the paths it writes point into the npx cache, which npm can clear, so the MCP server and the hooks would stop working. Do not set ACC up with `npx`.
 
-After upgrading the package, run `acc hooks install` again. `acc doctor` warns when the installed hook script is older than the one in the package, when `acc` is not on the PATH or runs from the npx cache, and when the registry in use is not the one packaged with the install (for example an old `accPath` in `~/.acc/machine.yaml`).
+After upgrading the package, run `acc hooks install` again. `acc doctor` warns when the installed hook script is older than the one in the package, when `acc` is not on the PATH or runs from the npx cache, and when the registry in use is not the one packaged with the install.
 
-To edit the registry from a clone and still use the installed CLI, pass `--registry <clone>` or set `ACC_REGISTRY`.
+`acc init` writes `~/.acc/machine.yaml` and `~/.acc/acc.db`, and adds the ACC MCP entry to the user-level MCP file of every enabled target (see [The MCP command](#the-mcp-command)). `acc sync` writes managed files for the enabled adapters and records their hashes. `acc dashboard [--port 3456]` serves the dashboard on `127.0.0.1`.
 
-Maintainer notes:
+## Develop from source
 
-- `pnpm release:package patch|minor|major` only bumps `packages/acc/package.json`. Commit it and push the tag `acc-v<version>`; the `Publish` workflow checks that the tag matches, builds, checks the tarball, and publishes with `secrets.GITHUB_TOKEN`. Nothing publishes without that tag.
-- `pnpm --filter @phamthanhthien/acc check:pack` lists what `npm pack` would ship and fails on personal files, native binaries or `sharp`. `pnpm --filter @phamthanhthien/acc check:install -- --tarball <file>` installs a tarball into a temp prefix with a temp `ACC_HOME` and runs the CLI.
-- `acc release` is for the rules version (`rules@x.y.z`) and refuses to run on the registry inside an installed package.
+Requirements: Node.js 22.16 (`.nvmrc`) and pnpm 10 (`packageManager` is `pnpm@10.33.4`).
+
+```sh
+pnpm install
+pnpm build
+pnpm exec acc init            # writes to ~/.acc; set ACC_HOME=<temp dir> to try it without touching your home
+pnpm exec acc sync .
+pnpm --filter @ptthien/acc exec acc dashboard   # or: pnpm --filter @acc/web dev
+```
+
+`pnpm exec acc` does not put `acc` on the PATH, and none of this needs it to: the MCP entries that `acc init` and `acc sync` write start the server with the absolute node binary and the absolute `bin/acc.js` of the CLI that wrote them. The dashboard is a Next.js app; its sync and restore actions only accept requests to `127.0.0.1`.
+
+Checks:
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm format:check
+pnpm check:cycles
+pnpm exec acc doctor
+pnpm exec acc lint
+```
+
+The publishable CLI is `packages/acc` (`@ptthien/acc`): `pnpm build`, then `pnpm --filter @ptthien/acc pack`. `--registry <dir>`, `ACC_REGISTRY` and `ACC_ROOT` point any command at another registry folder.
+
+More commands: `acc db path|migrate|backup|reset`, `acc rule new`, `acc skill new`, `acc agent new`, `acc target list|enable|disable`, `acc speckit status|install`, and `acc release patch|minor|major`. `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since 30d] [--dry-run] [--with-thinking] [--extract]` reads the chat history the agents keep for themselves (read-only, SQLite files are copied first) into ACC sessions marked `imported`, and a second run adds nothing. `acc db reset` asks for confirmation (`--yes` skips the prompt). Drift detection and restore are stored in `drift_events` and shown on Activity and the repo page. Full documentation is in [`docs/features/en/`](docs/features/en/index.md) (Vietnamese in [`docs/features/`](docs/features/index.md)).
+
+For maintainers: `pnpm release:package patch|minor|major` only bumps `packages/acc/package.json`. Commit it and push the tag `acc-v<version>`; the `Publish` workflow verifies the tag, runs the full checks and publishes to npmjs.com with npm trusted publishing (no token secret). Nothing publishes without that tag. `pnpm --filter @ptthien/acc check:pack` lists what `npm pack` would ship and fails on personal files, native binaries or `sharp`; `pnpm --filter @ptthien/acc check:install -- --tarball <file>` installs a tarball into a temp prefix with a temp `ACC_HOME` and runs the CLI. `acc release` is for the rules version (`rules@x.y.z`) and refuses to run on the registry inside an installed package.
 
 ## Use the MCP server in Cursor or Kiro
 
-From the repo you want the agent to work in (this repo is a valid target):
+From the repo you want the agent to work in:
 
 ```sh
-pnpm exec acc sync .
+acc sync .
 ```
 
 That merges an `agent-control-center` server into `.cursor/mcp.json`, `.kiro/settings/mcp.json`, `.mcp.json` (Claude Code) and `.codex/config.toml` without removing servers you added. In Cursor, open Settings → MCP and enable **agent-control-center**. A new chat should see `get_rules`, `get_skill`, `search`, `list_prompts`, `get_prompt`, `sync_status`, `get_workflow`, and `get_constitution`, plus resources `acc://rules/…`, `acc://skills/…`, and `acc://constitution`. The bootstrap rule tells the agent to call `get_rules` before editing. Session start hooks run `acc sync --quiet` and restore locked files such as the bootstrap rule.
@@ -113,8 +98,8 @@ Agents start an MCP server with their own PATH, which often has no `acc` (a clon
 
 Which entry wins when a repo file and a user file both define `agent-control-center`: the repo file, in every agent, and the whole entry is used (fields are not merged). Kiro: workspace over user ([MCP configuration](https://kiro.dev/docs/mcp/configuration/)). Cursor: project over global ([MCP integrations](https://cursor.com/help/customization/mcp)). Claude Code: local, then project, then user ([MCP scopes](https://code.claude.com/docs/en/mcp)). Codex: a trusted project's `.codex/config.toml` over `~/.codex/config.toml` ([config basics](https://developers.openai.com/codex/local-config)). So with `delivery: local` both entries start the server. With `delivery: commit` or a tracked file that says `acc`, the repo entry wins and needs `acc` on the PATH the agent uses:
 
-- global install: `npm i -g @phamthanhthien/acc`
-- from a clone, after `pnpm build`: `cd packages/acc && npm link` (puts `acc` in the npm global bin folder, which is on the PATH when `npm` is). `pnpm link --global` printed only its usage text with pnpm 10 here, so it is not recommended.
+- global install: `npm i -g @ptthien/acc`
+- from a clone, after `pnpm build`: `cd packages/acc && npm link` (puts `acc` in the npm global bin folder, which is on the PATH when `npm` is). `pnpm link --global` is not recommended: it only printed its usage text with pnpm 10.
 
 #### When the written command goes stale
 
@@ -166,8 +151,8 @@ profiles:
 
 ## Layout
 
-`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules (see `registry/project/agent-control-center/web-conventions.md`). The spec is [`docs/spec-phase0.md`](docs/spec-phase0.md). The approved design is in `docs/design/`.
+`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The spec is [`docs/spec-phase0.md`](docs/spec-phase0.md). The design is in `docs/design/`.
 
-## Commits
+## Contributing, security, license
 
-Commits use [Conventional Commits](https://www.conventionalcommits.org/) with a Sentence-case subject, for example `feat: Add workspace sync`. Husky runs lint-staged before each commit and commitlint on the message.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). ACC is released under the [MIT license](LICENSE). Third-party material is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
