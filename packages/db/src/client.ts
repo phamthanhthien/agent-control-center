@@ -267,6 +267,34 @@ CREATE TABLE IF NOT EXISTS workspace_tools (
   updated_at text NOT NULL,
   PRIMARY KEY (workspace_id, tool_id)
 );
+CREATE TABLE IF NOT EXISTS workspace_load_overrides (
+  workspace_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('rule', 'skill')),
+  artifact_id text NOT NULL,
+  mode text NOT NULL CHECK (mode IN ('on-demand')),
+  updated_at text NOT NULL,
+  PRIMARY KEY (workspace_id, kind, artifact_id)
+);
+CREATE TABLE IF NOT EXISTS context_budget_settings (
+  key text PRIMARY KEY,
+  value text NOT NULL,
+  updated_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS context_budget_snapshots (
+  day text NOT NULL,
+  workspace_id text NOT NULL,
+  agent_id text NOT NULL,
+  part text NOT NULL,
+  tokens integer NOT NULL,
+  PRIMARY KEY (day, workspace_id, agent_id, part)
+);
+CREATE INDEX IF NOT EXISTS context_budget_snapshots_workspace ON context_budget_snapshots (workspace_id, day);
+CREATE TABLE IF NOT EXISTS context_budget_cache (
+  workspace_id text PRIMARY KEY,
+  fingerprint text NOT NULL,
+  computed_at text NOT NULL,
+  payload_json text NOT NULL
+);
 CREATE TABLE IF NOT EXISTS speckit_flow_defaults (
   node_key text PRIMARY KEY,
   enabled text NOT NULL CHECK (enabled IN ('on', 'off')),
