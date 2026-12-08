@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 // Guard: ACC is a personal tool and its tracked files (code, copy, tests, registry, docs) must not name the owner's
 // employer, work repos or machines. The words are split so this file does not match its own pattern.
-const FORBIDDEN = new RegExp(['vn' + 'm-', 'vina' + 'milk', 'thien-' + 'mac', '/Users/' + 'me'].join('|'), 'i');
+const FORBIDDEN = new RegExp(['vn' + 'm-', 'vina' + 'milk', 'thien-' + 'mac', '/Users/ptthien' + '1'].join('|'), 'i');
 const root = path.resolve(import.meta.dirname, '..', '..', '..');
 
 function trackedFiles(): string[] | null {
