@@ -81,7 +81,15 @@ export {
 } from './archify/build.js';
 export { archifyCommand, formatArchifyBuild, runArchifyBuild } from './archify/command.js';
 export { deleteWorkspace, readWorkspace, setDisabled, type DeleteResult } from './commands/workspace.js';
-export { applyMerge, readMergePlan, type MergeOutcome, type MergeRequest } from './commands/workspace-merge.js';
+export {
+  applyMerge,
+  listMergeTargets,
+  mergeBackupFolder,
+  readMergePlan,
+  type MergeOutcome,
+  type MergeRequest,
+  type MergeTarget,
+} from './commands/workspace-merge.js';
 export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
 export {
   SwitchValidationError,

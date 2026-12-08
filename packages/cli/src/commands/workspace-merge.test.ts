@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { workspaceCommand } from './workspaceCommand.js';
+import { listMergeTargets } from './workspace-merge.js';
 
 let root: string;
 const saved = process.env.ACC_HOME;
@@ -85,5 +86,31 @@ describe('acc workspace merge', () => {
 
   it('prints the usage with only one workspace', async () => {
     expect(await workspaceCommand(['merge', 'shop-old'], { yes: false })).toContain('acc workspace merge <from> <to>');
+  });
+});
+
+describe('merge targets', () => {
+  it('puts the workspace with the same folder name first and marks a missing path', () => {
+    sql(
+      "INSERT INTO workspaces (id, path, delivery, content_mode, updated_at) VALUES ('other', ?, 'local', 'hybrid', '2026-11-27T00:00:00Z')",
+      path.join(root, 'new', 'other')
+    );
+    const targets = listMergeTargets('shop-old');
+    expect(targets.map((target) => target.id)).toEqual(['shop', 'other']);
+    expect(targets[0]).toMatchObject({ id: 'shop', suggestion: 'name', pathMissing: true });
+    expect(() => listMergeTargets('nope')).toThrow(/Unknown workspace/);
+  });
+
+  it('prefers the same git remote over the same name', () => {
+    const old = path.join(root, 'old-clone');
+    const fresh = path.join(root, 'fresh-clone');
+    for (const folder of [old, fresh]) {
+      mkdirSync(path.join(folder, '.git'), { recursive: true });
+      writeFileSync(path.join(folder, '.git', 'config'), '[remote "origin"]\n\turl = git@github.com:me/Shop.git\n');
+    }
+    sql("INSERT INTO workspaces (id, path, delivery, content_mode, updated_at) VALUES ('a-old', ?, 'local', 'hybrid', '2026-11-27T00:00:00Z')", old);
+    sql("INSERT INTO workspaces (id, path, delivery, content_mode, updated_at) VALUES ('z-fresh', ?, 'local', 'hybrid', '2026-11-27T00:00:00Z')", fresh);
+    const targets = listMergeTargets('a-old');
+    expect(targets[0]).toMatchObject({ id: 'z-fresh', suggestion: 'remote' });
   });
 });
