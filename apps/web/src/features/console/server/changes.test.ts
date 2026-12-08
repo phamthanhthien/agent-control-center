@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -118,6 +118,26 @@ describe('Changes panel data', () => {
       ['made-by-shell.txt', [], true, false],
       ['notes.md', [1], false, true],
     ]);
+  });
+
+  it('finds the turns of a file when the session folder is reached through a symlink', async () => {
+    const link = path.join(realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-changes-link-'))), 'repo-link');
+    try {
+      symlinkSync(repo, link, 'dir');
+    } catch {
+      return; // no symlink privilege (Windows without developer mode)
+    }
+    const start = (await captureStart(repo))!;
+    const db = openDatabase(path.join(home, 'acc.db'));
+    const recorder = AcpRecorder.start(db, home, { workspaceId: 'app', machineId: 'm1', target: 'kiro', nativeId: 'linked', cwd: link, start, now: NOW });
+    recorder.prompt('go', NOW + 1);
+    put('a.txt', 'one\nchanged\n');
+    recorder.tool({ id: 'c1', name: 'write', kind: 'edit', ok: true, diffs: [{ path: path.join(link, 'a.txt'), oldText: null, newText: 'x' }] }, NOW + 2);
+    recorder.stop('end_turn', NOW + 3);
+    closeDatabase(db);
+    const result = await readChanges(recorder.id);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.data.files.map((f) => [f.path, f.turns])).toEqual([['a.txt', [1]]]);
   });
 
   it('diffs a worktree session against its base commit and a session with no record against HEAD, with a note', async () => {

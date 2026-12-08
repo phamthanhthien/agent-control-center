@@ -1,5 +1,5 @@
 import 'server-only';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { AGENTS, commitsSince, fileDiff, listChanges, sharedAcpManager, type ChangedFile, type FileDiff, type HistoryCommit } from '@acc/acp';
@@ -82,7 +82,14 @@ export function resolveTarget(sessionId: string): { target: ChangeTarget; edits:
 
 /** Edit events carry paths from the session folder; git paths start at the repository root. */
 function turnsByPath(edits: SessionFileEdit[], cwd: string, root: string): Map<string, Set<number>> {
-  const prefix = slash(path.relative(root, cwd));
+  // git reports the real path of the root, so a session folder reached through a symlink (/tmp on macOS) is resolved too.
+  let real = cwd;
+  try {
+    real = realpathSync(cwd);
+  } catch {
+    // keep the recorded path
+  }
+  const prefix = slash(path.relative(root, real));
   const map = new Map<string, Set<number>>();
   for (const edit of edits) {
     if (edit.turn === null) continue;
