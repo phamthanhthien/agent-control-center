@@ -336,12 +336,27 @@ export async function syncStatus(start: string) {
   return { rulesVersion: config.rulesVersion, workspaces: workspacesStatus };
 }
 
+function firstLine(text: string): string {
+  return (
+    text
+      .split('\n')
+      .map((line) => line.replace(/^[#>*\-\s]+/, '').trim())
+      .find(Boolean) ?? ''
+  );
+}
+
 export function searchContent(root: string, query: string, kind?: string, scope: Scope = {}) {
   const registry = scopedRegistry(root, scope);
   const docs = [
-    ...registry.rules.map((rule) => ({ id: rule.id, kind: 'rule', title: rule.title, body: rule.body })),
-    ...registry.skills.map((skill) => ({ id: skill.name, kind: 'skill', title: skill.name, body: `${skill.description}\n${skill.read()}` })),
-    ...registry.prompts.map((prompt) => ({ id: prompt.id, kind: 'prompt', title: prompt.title, body: prompt.body })),
+    ...registry.rules.map((rule) => ({ id: rule.id, kind: 'rule', title: rule.title, description: rule.description ?? firstLine(rule.body), body: rule.body })),
+    ...registry.skills.map((skill) => ({
+      id: skill.name,
+      kind: 'skill',
+      title: skill.name,
+      description: skill.description,
+      body: skill.read(),
+    })),
+    ...registry.prompts.map((prompt) => ({ id: prompt.id, kind: 'prompt', title: prompt.title, description: prompt.description ?? '', body: prompt.body })),
   ].filter((doc) => !kind || doc.kind === kind);
   const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
   replaceRegistryIndex(file, docs);

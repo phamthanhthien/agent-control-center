@@ -97,8 +97,14 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
   tool('get_skill', { description: 'One skill by id.', inputSchema: { id: z.string() } }, async (args, ctx) =>
     text(getSkill(root, String(args.id), ctx.scope))
   );
-  tool('search', { description: 'Search the registry.', inputSchema: { query: z.string(), kind: z.string().optional() } }, async (args, ctx) =>
-    text(searchContent(root, String(args.query), typeof args.kind === 'string' ? args.kind : undefined, ctx.scope))
+  tool(
+    'search',
+    {
+      description:
+        'Search rules, skills and prompts by keyword. Returns up to 20 hits { id, kind, title, description, snippet }, best first, so you can pick one without opening each. Accents are ignored ("thiết kế" = "thiet ke"); optional kind: rule, skill or prompt.',
+      inputSchema: { query: z.string(), kind: z.string().optional() },
+    },
+    async (args, ctx) => text(searchContent(root, String(args.query), typeof args.kind === 'string' ? args.kind : undefined, ctx.scope))
   );
   tool('list_prompts', { description: 'Prompt and skill ids.', inputSchema: {} }, async (_args, ctx) => text(listPrompts(root, ctx.scope)));
   tool('get_prompt', { description: 'One prompt or skill body.', inputSchema: { id: z.string() } }, async (args, ctx) =>
