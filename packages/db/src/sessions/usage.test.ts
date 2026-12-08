@@ -272,9 +272,9 @@ describe('readUsageInsights', () => {
 
   it('shares the turns of a session between the agents that took them', () => {
     const db = fixture();
-    event(db, 's1', 20, '2026-12-01', 'turn.start', null, { meta: { agentId: 'claude-code' } });
-    event(db, 's1', 21, '2026-12-01', 'turn.start', null, { meta: { agentId: 'kiro' } });
-    event(db, 's1', 22, '2026-12-01', 'turn.start', null, { meta: { agentId: 'kiro' } });
+    event(db, 's1', 20, '2026-12-01', 'turn.start', null, { meta: { agent: 'claude-code' } });
+    event(db, 's1', 21, '2026-12-01', 'turn.start', null, { meta: { agent: 'kiro' } });
+    event(db, 's1', 22, '2026-12-01', 'turn.start', null, { meta: { agent: 'kiro' } });
     event(db, 's3', 20, '2026-12-02', 'turn.start', null);
     const result = readUsageInsights(db, RANGE);
     expect(result.multiAgent).toMatchObject({ attributed: true, sessions: 1 });

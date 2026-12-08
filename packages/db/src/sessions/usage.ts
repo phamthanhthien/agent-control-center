@@ -397,14 +397,14 @@ export function readUsageInsights(db: AccDatabase, range: UsageRange): UsageInsi
 
 /**
  * The share of turns per agent in sessions where more than one agent took turns. A turn names its agent in
- * `meta_json.agentId`; a turn without it belongs to the adapter of its session. Until turns carry `agentId`
- * (spec 05) `attributed` is false and no session has two agents.
+ * `meta_json.agent`; a turn without it (an older or imported session) belongs to the adapter of its session. `attributed` is
+ * false while no turn names its agent.
  */
 function readMultiAgent(db: AccDatabase, start: string, end: string): MultiAgentUsage {
   const rows = db.$sqlite
     .prepare(
-      `SELECT e.session_id AS sid, COALESCE(json_extract(e.meta_json, '$.agentId'), agent_sessions.target_id) AS agent,
-         SUM(json_extract(e.meta_json, '$.agentId') IS NOT NULL) AS named, COUNT(*) AS turns
+      `SELECT e.session_id AS sid, COALESCE(json_extract(e.meta_json, '$.agent'), agent_sessions.target_id) AS agent,
+         SUM(json_extract(e.meta_json, '$.agent') IS NOT NULL) AS named, COUNT(*) AS turns
        FROM agent_events e JOIN agent_sessions ON agent_sessions.id = e.session_id
        WHERE e.type = 'turn.start' AND e.ts >= ? AND e.ts < ? GROUP BY e.session_id, agent`
     )
