@@ -11,6 +11,12 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./agents": {
+      "types": "./src/registry.ts",
+      "source": "./src/registry.ts",
+      "import": "./dist/registry.js",
+      "default": "./dist/registry.js"
+    },
     "./runs": {
       "types": "./src/runs/index.ts",
       "source": "./src/runs/index.ts",

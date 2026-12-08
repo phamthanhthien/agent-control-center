@@ -77,10 +77,17 @@ export interface HostOptions {
   model?: string;
   /** Names used in the handoff block (`claude` is shown as Claude Code). */
   labels?: Record<string, string>;
-  /** `side` for a side chat: a helper session next to another one, recorded as its own row with `parentSessionId`. Default `main`. */
-  kind?: 'main' | 'side';
-  /** The session a side chat belongs to. */
+  /**
+   * `side` for a side chat (a helper next to another session) or `child` (a session an agent started for another), each recorded as
+   * its own row with `parentSessionId`. Default `main`.
+   */
+  kind?: 'main' | 'side' | 'child';
+  /** The session a side chat or a child belongs to. */
   parentSessionId?: string;
+  /** Parents above a child session (1 for a child of a main session). */
+  depth?: number;
+  /** The id the new session row gets. ACC's MCP server is told it before the agent starts, so the agent's tools find the session. */
+  sessionId?: string;
   /** `readonly` denies everything but reads inside the folder, with no card (side chats). Default `normal`. */
   policy?: PolicyMode;
   /** Stop the session by itself after this many ms with no turn running and no card open. Default: never. */
@@ -197,8 +204,22 @@ export class AcpHost {
     return this.modelOption;
   }
 
-  get kind(): 'main' | 'side' {
+  get kind(): 'main' | 'side' | 'child' {
     return this.options.kind ?? 'main';
+  }
+
+  /** The session this one belongs to (a side chat or a child). */
+  get parentId(): string | null {
+    return this.options.parentSessionId ?? null;
+  }
+
+  get depth(): number {
+    return this.kind === 'child' ? (this.options.depth ?? 1) : 0;
+  }
+
+  /** True when ACC refuses everything but reads for this session (a read-only child or a side chat). */
+  get readonlySession(): boolean {
+    return this.policy.readonly;
   }
 
   private setState(next: HostState): void {
@@ -365,7 +386,11 @@ export class AcpHost {
       const start = side ? null : await captureStart(this.options.cwd);
       this.recorder = AcpRecorder.start(db, this.options.accHome, {
         ...(start ? { start } : {}),
-        ...(side ? { kind: 'side' as const, ...(this.options.parentSessionId ? { parentSessionId: this.options.parentSessionId } : {}) } : {}),
+        ...(side || this.kind === 'child'
+          ? { kind: this.kind, ...(this.options.parentSessionId ? { parentSessionId: this.options.parentSessionId } : {}) }
+          : {}),
+        ...(this.kind === 'child' ? { depth: this.depth } : {}),
+        ...(this.options.sessionId ? { id: this.options.sessionId } : {}),
         workspaceId: this.options.workspaceId,
         machineId: this.options.machineId,
         target: resolved.spec.target,

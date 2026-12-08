@@ -78,3 +78,14 @@ export {
 } from './changes.js';
 export * from './runs/index.js';
 export { SEED_MAX_BYTES, buildReplay, buildSideSeed, type ReplayMessage, type SeedFile, type SeedInput, type SeedTurn } from './side.js';
+export {
+  CHILD_IDLE_MS,
+  ChildBroker,
+  CwdLock,
+  DEFAULT_LIMITS,
+  sharedChildBroker,
+  type ChildBrokerOptions,
+  type ChildLimits,
+  type ChildOpenInput,
+  type ChildOpener,
+} from './children.js';

@@ -72,6 +72,16 @@ const DEAD: HostState[] = ['stopped', 'error'];
 
 export type HostFactory = (agent: string) => HostOptions;
 
+/**
+ * Called before a message that may change files reaches its agent. It resolves, possibly later, with a function that ends the hold
+ * (or null when nothing is held). Sessions that share one folder use it to take turns writing: see `WriteGate`.
+ */
+export type WriteGate = (cwd: string) => Promise<(() => void) | null>;
+
+export interface ConversationOptions {
+  gate?: WriteGate;
+}
+
 export class Conversation {
   private readonly hosts = new Map<string, AcpHost>();
   private readonly starting = new Map<string, Promise<AcpHost>>();
@@ -80,7 +90,10 @@ export class Conversation {
   private lastAgent: string;
   private stopped = false;
 
-  constructor(readonly primary: AcpHost) {
+  constructor(
+    readonly primary: AcpHost,
+    private readonly options: ConversationOptions = {}
+  ) {
     this.lastAgent = primary.agent;
     this.hosts.set(primary.agent, primary);
   }
@@ -196,8 +209,12 @@ export class Conversation {
 
   private async run(entry: Entry): Promise<void> {
     const host = this.hosts.get(entry.agent);
+    let release: (() => void) | null = null;
     try {
       if (!host || DEAD.includes(host.status)) throw new Error(`${labelOf(entry.agent)} is not running`);
+      // The message waits here for the other sessions that write in the same folder; the agent has not been told anything yet.
+      if (!entry.readOnly && this.options.gate) release = await this.options.gate(host.cwd);
+      if (DEAD.includes(host.status)) throw new Error(`${labelOf(entry.agent)} is not running`);
       if (entry.model) await host.setModel(entry.model).catch(() => undefined);
       const block = await host.handoffBlock();
       // Only this line sends the message: a message leaves the queue exactly once, here.
@@ -210,6 +227,7 @@ export class Conversation {
     } catch (error) {
       entry.reject(error instanceof Error ? error : new Error(String(error)));
     } finally {
+      release?.();
       this.entries = this.entries.filter((item) => item !== entry);
       if (this.writer === entry) this.writer = null;
       this.pump();
