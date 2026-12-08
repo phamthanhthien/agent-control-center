@@ -68,6 +68,8 @@ Mô tả: Chọn một phiên ở cột trái để chat. Phần chính hiện d
 
 Mô tả: Bảng bên phải của một phiên đang mở, liệt kê mọi file phiên đã thay đổi trong thư mục của nó (đọc từ git) kèm diff của file đang chọn. Nút **Thay đổi (n)** trên đầu phiên mở bảng; phím `Alt+Shift+C` bật tắt, lựa chọn được nhớ. Thanh chia giữa chat và bảng kéo được.
 
+- **Mở ở đâu:** Trang Agents, mở một phiên, rồi **Thay đổi (n)** trên đầu phiên (hoặc `Alt+Shift+C`).
+- **Cài đặt:** Cần bật `experimental.acp`. Bảng không có cài đặt riêng; nó nhớ đóng hay mở và kiểu gộp hay chia đôi trên trình duyệt này.
 - **Mốc so sánh:** Với phiên worktree là commit worktree bắt đầu (`base_sha`). Với phiên chạy trong checkout là HEAD ghi lại lúc phiên bắt đầu. Phiên cũ chưa có ghi nhận này được so với HEAD và bảng có ghi chú (commit đã làm trước đó không hiện).
 - **Danh sách file:** Đường dẫn, trạng thái (A thêm, M sửa, D xóa, R đổi tên), số dòng thêm và bớt (khớp `git diff --numstat`), và một chip cho mỗi lượt đã sửa file. File git thấy đổi mà không có sự kiện sửa nào nhắc đến (lệnh shell, chương trình khác, bạn) hiện **Không rõ lượt**. File đã có thay đổi chưa commit trước khi phiên bắt đầu hiện **Đã bị sửa từ trước** để không đổ cho agent. **Cả phiên** và **Lượt cuối** lọc danh sách.
 - **Diff:** Gộp hoặc chia đôi, tô màu cú pháp, đoạn không đổi giữa hai hunk gấp thành một dòng. File nhị phân hoặc trên 2000 dòng thay đổi chỉ hiện tóm tắt kèm **Vẫn tải**. File trông như chứa bí mật (`.env`, khóa) bị ẩn cho đến khi bấm **Vẫn hiện**.

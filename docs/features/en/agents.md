@@ -68,6 +68,8 @@ Description: Pick a session in the left column to chat. The main area shows the 
 
 Description: A panel on the right of an open session that lists every file the session changed in its folder, read from git, with a diff of the picked file. **Changes (n)** in the session header opens it; `Alt+Shift+C` flips it, and the choice is remembered. The divider between chat and panel is draggable.
 
+- **Where to open:** Agents page, open a session, then **Changes (n)** in its header (or `Alt+Shift+C`).
+- **Settings:** `experimental.acp` must be on. The panel itself has no settings; it remembers open or closed and the unified or split layout in this browser.
 - **Base of the diff:** For a worktree session, the commit the worktree started from (`base_sha`). For a session in the checkout itself, the HEAD recorded when the session started. A session from before that record existed is compared with HEAD and the panel says so (commits already made are not shown).
 - **File list:** Path, status (A added, M modified, D deleted, R renamed), added and removed lines (the numbers of `git diff --numstat`), and a chip per turn that edited the file. A file git sees as changed but no recorded edit names (a shell command, another program, you) shows **Unknown turn**. A file that already had uncommitted changes when the session started shows **Was already changed**, so the agent is not blamed for it. **Whole session** and **Last turn** filter the list.
 - **Diff:** Unified or split, syntax highlighted, with the unchanged stretch between two hunks folded into one row. A binary file, or one with more than 2000 changed lines, shows a summary with **Load anyway**. A file that looks like a secrets file (`.env`, keys) stays hidden until **Show anyway**.

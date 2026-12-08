@@ -81,8 +81,9 @@ export async function commitChanges(input: { sessionId: string; paths: string[];
 
 /** A Conventional Commit subject in Sentence case for the selected files. Empty when nothing is selected. */
 export async function suggestCommit(input: { sessionId: string; paths: string[] }): Promise<{ subject: string }> {
+  // A request from another host throws here, like `readWorktreeInfo`; any other failure reads as "no suggestion".
+  await assertLocalRequest();
   try {
-    await assertLocalRequest();
     const parsed = suggestSchema.safeParse(input);
     if (!parsed.success) return { subject: '' };
     const found = resolveTarget(parsed.data.sessionId);
