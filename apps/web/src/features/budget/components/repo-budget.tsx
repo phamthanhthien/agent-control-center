@@ -48,6 +48,12 @@ export function RepoBudgetTab({ data, nowMs }: { data: RepoBudgetData; nowMs: nu
         <div className="max-w-3xl min-w-0">
           <h2 className="text-[15px] font-semibold">{t('b.title')}</h2>
           <p className="mt-1 text-xs text-muted-foreground">{t('b.hint')}</p>
+          {report?.projectOnly.on ? (
+            <p className="mt-1 flex items-center gap-1.5 text-xs" data-testid="budget-project-only">
+              <Tag>project-only</Tag>
+              {t('b.projectonly')}
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center gap-3">
           {report ? (

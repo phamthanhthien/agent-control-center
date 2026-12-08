@@ -10,6 +10,10 @@ export const BUDGET_DICT = {
     en: 'Estimated tokens ACC puts into each agent’s context in this workspace, from what a sync would write. Counts are a heuristic (about ±25%), good for comparing items, not a bill.',
     vi: 'Số token ước tính mà ACC đưa vào context của từng agent ở workspace này, tính từ những gì một lần sync sẽ ghi. Số liệu là heuristic (sai lệch khoảng ±25%), dùng để so sánh các mục, không phải hoá đơn.',
   },
+  'b.projectonly': {
+    en: 'Project-only mode is on: global rules, skills and memories are not counted.',
+    vi: 'Đang bật chế độ chỉ dùng project: rule, skill và memory global không được tính.',
+  },
   'b.computed': { en: 'Computed {ago}', vi: 'Tính {ago}' },
   'b.recompute': { en: 'Recompute', vi: 'Tính lại' },
   'b.recomputing': { en: 'Computing…', vi: 'Đang tính…' },
