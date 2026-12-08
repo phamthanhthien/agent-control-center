@@ -10,7 +10,7 @@ summary: The @ptthien/acc package on npmjs.com: how to install, upgrade, release
 ACC is a personal tool. You install the public package `@ptthien/acc` from npmjs.com on your own machine. There is no ACC server, no account, and no team mode or multi-machine sync.
 
 ## The `@ptthien/acc` package
-One package holds the CLI, the MCP server, the hook shim, the registry (`pack/`) and the dashboard (`dashboard/`). The package is public on npmjs.com and needs no token. The current version in `packages/acc/package.json` is `0.1.0`.
+One package holds the CLI, the MCP server, the hook shim, the registry (`pack/`) and the dashboard (`dashboard/`). The package is public on npmjs.com and needs no token. The current version in `packages/acc/package.json` is `0.1.1`.
 
 - **Where to open:** [About](/settings/about) for the running build
 - **CLI / MCP:** `pnpm build` then `pnpm --filter @ptthien/acc pack` to create the tarball

@@ -10,7 +10,7 @@ summary: Gói @ptthien/acc trên npmjs.com, cách cài, nâng cấp, phát hành
 ACC là công cụ cá nhân. Bạn tự cài gói public `@ptthien/acc` từ npmjs.com trên máy của mình. Không có server ACC, không có tài khoản, và không có chế độ nhóm hay đồng bộ nhiều máy.
 
 ## Gói `@ptthien/acc`
-Một gói duy nhất chứa CLI, MCP server, shim hook, registry (`pack/`) và dashboard (`dashboard/`). Gói public trên npmjs.com, không cần token. Phiên bản hiện tại trong `packages/acc/package.json` là `0.1.0`.
+Một gói duy nhất chứa CLI, MCP server, shim hook, registry (`pack/`) và dashboard (`dashboard/`). Gói public trên npmjs.com, không cần token. Phiên bản hiện tại trong `packages/acc/package.json` là `0.1.1`.
 
 - **Mở ở đâu:** [About](/settings/about) cho bản build đang chạy
 - **CLI / MCP:** `pnpm build` rồi `pnpm --filter @ptthien/acc pack` để tạo tarball
