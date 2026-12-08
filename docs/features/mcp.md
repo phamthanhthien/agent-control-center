@@ -177,6 +177,34 @@ Mô tả: quên một memory. Memory do chính kết nối này lưu thì bị q
 - **Cài đặt:** không có.
 - **Giới hạn:** không có id thì `reason: Pass the memory id.`, không tìm thấy thì `No memory <id>.` Quên là xóa mềm, bản ghi bị dọn sau 30 ngày. Danh sách "memory do kết nối này lưu" mất khi server dừng.
 
+## `run_command`
+
+Mô tả: chạy một lệnh của repo (`dev`, `test`, `lint`, `typecheck`, `build`, lệnh của workspace như `web:test`, hoặc lệnh trong `.acc/run.json`) trong thư mục của phiên rồi trả về kết quả. Người dùng duyệt trước trên đúng thẻ duyệt của lệnh shell (**Allow once**, **Always allow in this session**, **Reject**); chưa duyệt thì chưa chạy. Kết quả khi đã chạy: `{ runId, command, status, exitCode, output, port?, url? }`, trong đó `status` là `passed`, `failed`, `stopped`, `timeout` hoặc `running`, còn `output` là 80 dòng cuối (đã che bí mật, tối đa 6000 ký tự). Dev server (lệnh có `port: true`) trả lời ngay với `status: running`. Kết quả khác: `{ status: "rejected" }`, `{ status: "not-answered" }` (không ai trả lời trong 5 phút, thẻ bị đóng), `{ error, available? }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `id` | string, bắt buộc | Id của lệnh. Id lạ trả về danh sách id trong `available`. |
+| `wait` | boolean, tùy chọn | Đợi lệnh kết thúc (tối đa 2 phút). Mặc định `true`, với dev server là `false`. |
+
+- **Mở ở đâu:** Thẻ duyệt và lần chạy hiện ở trang [Agents](/console), xem [Chạy lệnh](./agents.md).
+- **CLI / MCP:** MCP `run_command`. Không có lệnh CLI.
+- **Cài đặt:** Bật `experimental.acp`. Phiên truyền thư mục của nó qua `ACC_SESSION_CWD` khi đưa MCP server của ACC cho agent. `.acc/run.json` thêm lệnh.
+- **Giới hạn:** Chỉ dùng được trong phiên bắt đầu từ trang Agents (hoặc `acc run`) và còn mở; nơi khác trả về `error`. Phiên được tìm qua thư mục, nên hai phiên đang mở cùng một thư mục dùng phiên mới nhất. "Always allow" chỉ nhớ trong kết nối MCP này. Lệnh kết thúc khi agent đóng kết nối.
+
+## `read_run_output`
+
+Mô tả: các dòng cuối của một lần chạy mà `run_command` đã bắt đầu trong phiên này, kèm trạng thái và mã thoát. Kết quả: `{ runId, command, status, exitCode, url?, lines }`, đã che bí mật. Lần chạy của phiên khác trả về `{ error }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `runId` | string, bắt buộc | `runId` mà `run_command` đã trả về. |
+| `tail` | integer, tùy chọn | Số dòng, từ 1 đến 1000, mặc định 100. |
+
+- **Mở ở đâu:** Cùng output đó hiện trong khối Run của phiên ở trang [Agents](/console).
+- **CLI / MCP:** MCP `read_run_output`. Không có lệnh CLI.
+- **Cài đặt:** không có.
+- **Giới hạn:** Chỉ các lần chạy của phiên mà MCP server này thuộc về. Output lấy từ file log của lần chạy, nên dev server đang chạy vẫn đọc được.
+
 ## `find_repo`
 
 Mô tả: liệt kê các repo đã đăng ký trong ACC và nơi mỗi repo giữ chỉ mục CodeGraph. Tool chỉ trả danh mục repo, không trả hàm hay ký hiệu. Muốn tìm hàm, gọi tool CodeGraph với `projectPath` lấy từ đây. Kết quả: `{ repos: [{ id, path, disabled, codegraph: { status, indexPath, projectPath } }] }`, sắp theo `id`. `status` là `present`, `missing` hoặc `repo-missing`.

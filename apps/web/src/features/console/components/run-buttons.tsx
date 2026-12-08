@@ -20,7 +20,12 @@ export function RunButtons({ sessionId, runs, onOpen }: { sessionId: string; run
   const [pending, start] = useTransition();
   const { commands } = runs;
   if (!commands) return null;
-  if (commands.length === 0) return <span className="text-xs text-muted-foreground">{v('run_none')}</span>;
+  if (commands.length === 0)
+    return (
+      <span className="text-xs text-muted-foreground" data-run-none>
+        {v('run_none')}
+      </span>
+    );
   const split = mainCommands(commands);
   const live = (id: string): RunItem | undefined => runs.runs.find((run) => run.commandId === id && run.status === 'running');
 
@@ -75,6 +80,11 @@ export function RunButtons({ sessionId, runs, onOpen }: { sessionId: string; run
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
+      {runs.warnings.map((why) => (
+        <span key={why} className="basis-full text-right text-xs text-muted-foreground" role="note" data-run-warning>
+          <R>{v('run_warning', { why })}</R>
+        </span>
+      ))}
       {note ? (
         <span className="basis-full text-xs text-destructive" role="alert">
           <R>{note}</R>

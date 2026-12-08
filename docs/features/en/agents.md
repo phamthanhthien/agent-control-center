@@ -81,6 +81,30 @@ Description: A panel on the right of an open session that lists every file the s
 - **CLI / MCP:** None.
 - **Limits:** The panel shows ACP sessions (started from this page or `acc run`). The **Last turn** filter lists files with an edit event in the last turn; the diff itself is always against the base, not per turn. Staging single hunks, inline comments and pull requests are not available.
 
+## Run commands (Smart Run)
+
+Description: Start the repo's test, lint, typecheck, build and dev server from the session, and let the agent read the output. Commands run in the session folder (the worktree when the session has one), each as its own process group started by this dashboard. **Run** buttons in the session header (**Dev server**, **Test**, **Lint**, **Typecheck**, **Build**, and a **More** menu for the rest) start them. A **Run** dock opens under the timeline with one tab per command: live output (the last 5000 lines are kept in memory, the whole output goes to a log file), status (`Running`, `Passed`, `Failed`, `Stopped`, `Timed out`), exit code, duration, **Stop** and **Restart**. A command that is already running shows as pressed, and clicking it opens its tab. Stopping a session also stops the commands it started.
+
+Which commands exist: the `dev` (or `start`, `serve`), `test`, `lint`, `typecheck` (or `check-types`, `types`, `tsc`) and `build` scripts of the root `package.json`, run with the package manager the lock file names (`pnpm run`, `yarn`, `bun run`, `npm`). When the repo has a `turbo.json`, the same scripts of the workspace packages are added as `<package>:<name>` (for example `web:dev`). A `.acc/run.json` in the session folder, or else in the repo the worktree came from, adds commands and replaces a detected command with the same id:
+
+```json
+{ "commands": [{ "id": "test", "cmd": "npm test", "cwd": ".", "port": false, "label": "Unit tests", "timeoutMs": 900000 }] }
+```
+
+`id` is 1 to 40 letters, digits, `-`, `_`, `:` or `.`. `cwd` must stay inside the session folder. `timeoutMs: 0` means no limit. A broken file or entry is ignored and the reason is shown under the Run buttons.
+
+A command with `"port": true` (the dev server is marked this way) gets a free port in the `PORT` environment variable, chosen from 3460 upward. Ports 3456 to 3459 are never given out, and neither is a port something already listens on. The dock shows the URL the command printed (`http://localhost:<port>`), or `http://127.0.0.1:<PORT>` when it printed none. Every command stops after 15 minutes, except a dev server, which has no limit; `timeoutMs` changes either.
+
+**Send to agent:** on a failed or timed-out command, this button puts a block in the message box: the command, the exit code and the last 200 lines of output (at most 8 KB, secrets masked). You edit it, then send it. **Auto-send failures** (a switch in the dock, off by default, remembered per session in this browser) sends the block by itself when a command you started here fails and the agent is free; when the agent is busy, the block goes to the message box instead.
+
+**The agent can ask for a run.** The ACC MCP server of the session has `run_command` and `read_run_output` (see [MCP](./mcp.md)). A request opens the same approval card as a shell command; nothing runs until you allow it. The run shows in the dock with a **Started by the agent** note, and you can stop it from there.
+
+- **Where to open:** Agents page, open a session: **Run** buttons in the header, **Run** dock under the timeline (it hides with its chevron; the choice is remembered).
+- **Settings:** `experimental.acp` must be on. `.acc/run.json` in the repo. Per run: the `session_runs` table of `acc.db` and the log `<ACC_HOME>/runs/<session>/<run>.log` (mode 600).
+- **API:** `GET /api/sessions/<id>/runs[?commands=1][&run=<id>&after=<line>]`. Local requests only. The dock reads the run list once a second while a command runs, every 4 seconds otherwise, and not while the tab is hidden.
+- **CLI / MCP:** MCP `run_command` and `read_run_output`. No CLI command.
+- **Limits:** Stop ends the process group of the command (`SIGTERM`, then `SIGKILL` after 3 seconds; `taskkill /T /F` on Windows). If the process that started a run is gone (the dashboard was killed), the run is shown as `Stopped` and ACC does not signal a pid it can no longer vouch for. The log is not masked for secrets, only the text sent to the agent is. The agent finds its session from the folder it runs in, so two open sessions in the same folder share the newest one. No remote runners and no CI.
+
 ## Approve actions (approvals)
 
 Description: The agent asks for permission before it does anything risky. ACC answers at once for reading, searching and thinking inside the session folder. Everything else becomes a card waiting for you: editing, deleting or moving files, running commands, network access, unknown action types, and any action outside the session folder. A card has three buttons: **Allow once**, **Always allow in this session** and **Reject**. "Always allow" is remembered only for that session, per action type (for commands, per program, so allowing `git` does not unlock `rm`). It is not written to disk and is not passed to the agent as a permanent permission. A card that has been answered is shown collapsed with who decided.

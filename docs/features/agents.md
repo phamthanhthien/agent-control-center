@@ -81,6 +81,30 @@ Mô tả: Bảng bên phải của một phiên đang mở, liệt kê mọi fil
 - **CLI / MCP:** Không có.
 - **Giới hạn:** Bảng hiện cho phiên ACP (bắt đầu từ trang này hoặc `acc run`). Bộ lọc **Lượt cuối** liệt kê file có sự kiện sửa trong lượt cuối; diff luôn so với mốc, không theo từng lượt. Chưa có stage từng hunk, bình luận inline hay pull request.
 
+## Chạy lệnh (Smart Run)
+
+Mô tả: Chạy test, lint, typecheck, build và dev server của repo ngay từ phiên, rồi để agent đọc kết quả. Lệnh chạy trong thư mục của phiên (worktree nếu phiên có), mỗi lệnh là một process group riêng do dashboard này khởi động. Các nút **Run** trên đầu phiên (**Dev server**, **Test**, **Lint**, **Typecheck**, **Build**, và menu **Thêm** cho phần còn lại) bắt đầu lệnh. Khối **Run** mở ngay dưới dòng thời gian, mỗi lệnh một tab: output trực tiếp (giữ 5000 dòng cuối trong bộ nhớ, toàn bộ output ghi vào file log), trạng thái (`Đang chạy`, `Đạt`, `Lỗi`, `Đã dừng`, `Quá thời gian`), mã thoát, thời lượng, **Dừng** và **Chạy lại**. Lệnh đang chạy hiện ở trạng thái được nhấn, bấm vào sẽ mở tab của nó. Dừng một phiên cũng dừng các lệnh phiên đó đã chạy.
+
+Lệnh nào có sẵn: các script `dev` (hoặc `start`, `serve`), `test`, `lint`, `typecheck` (hoặc `check-types`, `types`, `tsc`) và `build` của `package.json` gốc, chạy bằng trình quản lý gói mà file lock chỉ ra (`pnpm run`, `yarn`, `bun run`, `npm`). Repo có `turbo.json` thì các script đó của workspace package cũng được thêm với tên `<package>:<tên>` (ví dụ `web:dev`). File `.acc/run.json` trong thư mục phiên, hoặc nếu không có thì trong repo mà worktree được tạo từ đó, thêm lệnh và thay lệnh đã dò được có cùng `id`:
+
+```json
+{ "commands": [{ "id": "test", "cmd": "npm test", "cwd": ".", "port": false, "label": "Unit tests", "timeoutMs": 900000 }] }
+```
+
+`id` dài 1 đến 40 ký tự gồm chữ, số, `-`, `_`, `:` hoặc `.`. `cwd` phải nằm trong thư mục phiên. `timeoutMs: 0` là không giới hạn. File hoặc mục hỏng bị bỏ qua và lý do hiện dưới các nút Run.
+
+Lệnh có `"port": true` (dev server được đánh dấu như vậy) nhận một cổng trống qua biến môi trường `PORT`, chọn từ 3460 trở lên. Cổng 3456 đến 3459 không bao giờ được cấp, cổng đang có tiến trình lắng nghe cũng không. Khối Run hiện URL mà lệnh in ra (`http://localhost:<cổng>`), hoặc `http://127.0.0.1:<PORT>` nếu lệnh không in gì. Mọi lệnh dừng sau 15 phút, trừ dev server không giới hạn; `timeoutMs` đổi được cả hai.
+
+**Send to agent (Gửi cho agent):** với lệnh lỗi hoặc quá thời gian, nút này đưa một khối vào ô tin nhắn: lệnh, mã thoát và 200 dòng output cuối (tối đa 8 KB, đã che bí mật). Bạn sửa rồi mới gửi. **Tự gửi khi lỗi** (công tắc trong khối Run, mặc định tắt, nhớ theo từng phiên trên trình duyệt này) tự gửi khối đó khi một lệnh bạn chạy ở đây bị lỗi và agent đang rảnh; agent đang bận thì khối được đưa vào ô tin nhắn.
+
+**Agent có thể xin chạy lệnh.** MCP server của ACC trong phiên có `run_command` và `read_run_output` (xem [MCP](./mcp.md)). Yêu cầu mở đúng thẻ duyệt như lệnh shell; bạn cho phép thì mới chạy. Lần chạy hiện trong khối Run kèm ghi chú **Do agent chạy** và bạn dừng được ngay tại đó.
+
+- **Mở ở đâu:** Trang Agents, mở một phiên: nút **Run** trên đầu phiên, khối **Run** dưới dòng thời gian (thu gọn bằng mũi tên, lựa chọn được nhớ).
+- **Cài đặt:** Cần bật `experimental.acp`. `.acc/run.json` trong repo. Mỗi lần chạy: bảng `session_runs` của `acc.db` và file log `<ACC_HOME>/runs/<phiên>/<lần chạy>.log` (quyền 600).
+- **API:** `GET /api/sessions/<id>/runs[?commands=1][&run=<id>&after=<dòng>]`. Chỉ nhận yêu cầu từ máy local. Khối Run đọc danh sách mỗi giây khi có lệnh đang chạy, mỗi 4 giây khi không, và không đọc khi tab bị ẩn.
+- **CLI / MCP:** MCP `run_command` và `read_run_output`. Không có lệnh CLI.
+- **Giới hạn:** Dừng là kết thúc process group của lệnh (`SIGTERM`, sau 3 giây `SIGKILL`; Windows dùng `taskkill /T /F`). Nếu tiến trình đã khởi động lệnh không còn (dashboard bị kill), lần chạy hiện là `Đã dừng` và ACC không gửi tín hiệu tới một pid nó không còn chắc chắn. Log không che bí mật, chỉ phần gửi cho agent mới che. Agent tìm phiên của mình qua thư mục nó chạy, nên hai phiên đang mở cùng một thư mục sẽ dùng phiên mới nhất. Không có runner từ xa và không có CI.
+
 ## Duyệt hành động (approvals)
 
 Mô tả: Agent hỏi quyền trước khi làm việc rủi ro. ACC trả lời ngay cho thao tác đọc, tìm kiếm và suy nghĩ trong thư mục của phiên. Mọi thứ khác thành một thẻ chờ bạn: sửa, xoá, di chuyển file, chạy lệnh, truy cập mạng, loại hành động không rõ, và mọi thao tác ngoài thư mục phiên. Thẻ có ba nút: **Allow once**, **Always allow in this session** và **Reject**. "Luôn cho phép" chỉ nhớ trong phiên đó, theo loại hành động (với lệnh thì theo từng chương trình, nên cho phép `git` không mở khoá `rm`), không ghi ra đĩa và không chuyển cho agent làm quyền vĩnh viễn. Thẻ đã trả lời hiện gọn kèm người quyết định.
