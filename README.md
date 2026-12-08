@@ -1,4 +1,4 @@
-# ACC: local agent control center and MCP server for AI coding agents
+# ACC: agent control center and MCP server for AI coding agents
 
 Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and context, in every repo.
 
@@ -6,7 +6,7 @@ Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and c
 [![CI](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Agent Control Center (ACC) is a local CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on.
+Agent Control Center (ACC) is a CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on. It runs on your machine today; team mode is on the roadmap.
 
 ## Status
 
