@@ -7,7 +7,7 @@ summary: Reference for the ACC MCP server (acc mcp serve): each tool, resource, 
 
 # MCP
 
-ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 18 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
+ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 22 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
 
 ## `get_rules`
 
@@ -188,8 +188,8 @@ Description: runs one of the repo's commands (`dev`, `test`, `lint`, `typecheck`
 
 - **Where to open:** The approval card and the run show on the [Agents](/console) page, see [Run commands](./agents.md).
 - **CLI / MCP:** MCP `run_command`. No CLI command.
-- **Settings:** `experimental.acp` on. The session passes its folder in `ACC_SESSION_CWD` when it hands the ACC MCP server to the agent. `.acc/run.json` adds commands.
-- **Limits:** Works only in a session started from the Agents page (or `acc run`) and still open; anywhere else it returns an `error`. The session is found from the folder, so two open sessions in one folder share the newest. "Always allow" is remembered by this MCP connection only. The command ends when the agent closes the connection.
+- **Settings:** `experimental.acp` on. The session passes its folder in `ACC_SESSION_CWD` and its id in `ACC_SESSION_ID` when it hands the ACC MCP server to the agent. `.acc/run.json` adds commands.
+- **Limits:** Works only in a session started from the Agents page (or `acc run`) and still open; anywhere else it returns an `error`. The session is found from `ACC_SESSION_ID` (a session that ACC started before that existed falls back to its folder, where two open sessions in one folder share the newest). "Always allow" is remembered by this MCP connection only. The command ends when the agent closes the connection.
 
 ## `read_run_output`
 
@@ -204,6 +204,59 @@ Description: the last lines of a run that `run_command` started in this session,
 - **CLI / MCP:** MCP `read_run_output`. No CLI command.
 - **Settings:** none.
 - **Limits:** Only runs of the session this MCP server belongs to. The output comes from the run's log file, so a dev server that is still running can be read while it runs.
+
+## `start_session`
+
+Description: hands a sub-task to another agent as a **child session** and returns its id at once. The person approves every start first, on a card in the parent session (**Allow once**, **Always allow in this session**, **Reject**); nothing starts before that. The child gets `prompt` as its first message and works on its own. Result when it started: `{ id, agent, depth, workspace, readonly, status, branch?, path?, note }`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), and `{ error }` for a request that cannot start: unknown agent, empty or too long prompt (over 8 000 characters), too deep, too many children, too many agents, an agent that is switched off, or no dashboard running.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `agent` | string, required | Id of the agent that does the task: `kiro`, `cursor`, `claude`, `codex` or `hermes`, when switched on in Settings. |
+| `prompt` | string, required | What the child should do and what to report back. |
+| `workspace` | `shared` or `worktree`, optional | `shared` (default) works in the folder of the calling session; children that may change files take turns. `worktree` gives the child its own git worktree on a new branch. |
+| `readonly` | boolean, optional | `true` lets the child read and search only; ACC refuses everything else with no card. Default `false`. |
+
+- **Where to open:** The card, the child in the session list and its card in the thread show on the [Agents](/console) page, see [Child sessions](./agents.md).
+- **CLI / MCP:** MCP `start_session`. No CLI command.
+- **Settings:** `experimental.acp` on. `experimental.acpMaxHosts` in `machine.yaml` (Settings → Display) caps the agents that run at once, default 6. The session passes its id in `ACC_SESSION_ID` when it hands the ACC MCP server to the agent.
+- **Limits:** Works only in a session started from the Agents page of a running dashboard, not in `acc run`. A depth over 2, a fourth live child of one session, and agents over the cap are refused before any card opens. The dashboard checks again when it starts the child and checks that the card was allowed for the same session. "Always allow" is remembered by this MCP connection only. A child stops with its parent, and by itself after 15 minutes idle.
+
+## `send_to_session`
+
+Description: sends a follow-up message to a live child session that the caller started. The child gets it as its next message, after any turn it is still working on is over; a child that is working returns an error, so read its result first. Result: `{ id, status: "sent", queued? }`, or `{ error }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | A child's id, from `start_session` or `list_child_sessions`. |
+| `text` | string, required | The message, at most 8 000 characters. |
+
+- **Where to open:** The message shows in the child's own timeline on the [Agents](/console) page.
+- **CLI / MCP:** MCP `send_to_session`. No CLI command.
+- **Settings:** none.
+- **Limits:** Only a direct child of the calling session, and only while the child is alive; an ended child returns an error and its result can still be read. No approval card, because the person already approved the child.
+
+## `get_session_result`
+
+Description: the result of a child session the caller started. Result: `{ id, agent, status, done, depth, workspace, readonly, live, title, result, files, truncated?, worktree? }`. `status` is `queued` (waiting for its turn to write), `working`, `waiting_permission`, `idle` (the turn is over), `ended` or `failed`; `done` is true for the last three. `result` is the child's last assistant message followed by a `Changes:` summary of the files it changed, at most 4 KB (4096 bytes, the message is cut first). `files` lists the paths. For a `worktree` child that is done and changed files, `worktree` holds `{ branch, path, baseRef, state, mergeSuggestion }`; the suggestion tells the agent to review the diff and not to merge without asking the person.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | A child's id. |
+| `wait_seconds` | number, optional | Wait up to this many seconds (0 to 600, default 0) for the child to finish its turn before answering. |
+
+- **Where to open:** The same result shows on the card of the child in the thread of the [Agents](/console) page.
+- **CLI / MCP:** MCP `get_session_result`. No CLI command.
+- **Settings:** none.
+- **Limits:** Only direct children of the calling session. A call that waits holds the agent's tool call open, so a long wait can reach the agent's own tool timeout.
+
+## `list_child_sessions`
+
+Description: the child sessions the caller started, oldest first. Result: `{ children: [{ id, agent, status, depth, workspace, readonly, live, title }], limits: { depth, liveChildren } }`. No parameters.
+
+- **Where to open:** The same list shows as the **Children** strip on the [Agents](/console) page.
+- **CLI / MCP:** MCP `list_child_sessions`. No CLI command.
+- **Settings:** none.
+- **Limits:** Only the children of the calling session, not those of its children.
 
 ## `find_repo`
 

@@ -47,7 +47,7 @@ Description: a six-step wizard for the first run: **Machine**, **Tools** (tools 
 
 ## Display
 
-Description: preferences for the interface in this browser, with five controls.
+Description: preferences for the interface in this browser, with five controls and one more that appears when the experimental switch is on.
 
 | Control | Values | Effect |
 | --- | --- | --- |
@@ -56,10 +56,11 @@ Description: preferences for the interface in this browser, with five controls.
 | **Density** | **Default**, **Compact** | Table rows of 40 px or 32 px, with a preview row. |
 | **Redact names** | on or off | Hides the names and paths of workspaces, repos and machines, and the content of memory entries. Turn it on before taking a screenshot. |
 | **Run agents from the dashboard** (label **experimental**) | on or off | Turns on the `experimental.acp` flag: the Agents page for chatting with Kiro or Cursor through the Agent Client Protocol, the badge for approving risky actions and the `acc run` command. |
+| **Agents running at once** (shown when the switch above is on) | whole number, 1 to 20 | The most agent processes ACC runs together, all sessions and child sessions counted. A child session that would go over it is refused. Default 6. |
 
 - **Where to open:** [Settings → Display](/settings/display).
 - **CLI / MCP:** `acc experimental acp on|off|status`, `acc run <kiro|cursor> "<prompt>" [--workspace <path>]`.
-- **Settings:** Theme, Language, Density and Redact are stored in the browser's `localStorage` (`acc-theme`, `acc-lang`, `acc-density`, `acc-redact`). They write nothing to the machine or the database, and each browser has its own values. The `experimental.acp` switch writes to `~/.acc/machine.yaml` (`experimental.acp`), off by default.
+- **Settings:** Theme, Language, Density and Redact are stored in the browser's `localStorage` (`acc-theme`, `acc-lang`, `acc-density`, `acc-redact`). They write nothing to the machine or the database, and each browser has its own values. The `experimental.acp` switch writes to `~/.acc/machine.yaml` (`experimental.acp`), off by default; the limit on agents writes `experimental.acpMaxHosts` next to it.
 - **Limits:** the `experimental.acp` switch needs `acc init` to have run. Turning it off only hides the Agents page and the badge. Running sessions are not stopped. Sessions run through ACC are recorded in [Sessions](/sessions).
 
 ## Motion

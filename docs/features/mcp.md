@@ -188,8 +188,8 @@ Mô tả: chạy một lệnh của repo (`dev`, `test`, `lint`, `typecheck`, `b
 
 - **Mở ở đâu:** Thẻ duyệt và lần chạy hiện ở trang [Agents](/console), xem [Chạy lệnh](./agents.md).
 - **CLI / MCP:** MCP `run_command`. Không có lệnh CLI.
-- **Cài đặt:** Bật `experimental.acp`. Phiên truyền thư mục của nó qua `ACC_SESSION_CWD` khi đưa MCP server của ACC cho agent. `.acc/run.json` thêm lệnh.
-- **Giới hạn:** Chỉ dùng được trong phiên bắt đầu từ trang Agents (hoặc `acc run`) và còn mở; nơi khác trả về `error`. Phiên được tìm qua thư mục, nên hai phiên đang mở cùng một thư mục dùng phiên mới nhất. "Always allow" chỉ nhớ trong kết nối MCP này. Lệnh kết thúc khi agent đóng kết nối.
+- **Cài đặt:** Bật `experimental.acp`. Phiên truyền thư mục của nó qua `ACC_SESSION_CWD` và id qua `ACC_SESSION_ID` khi đưa MCP server của ACC cho agent. `.acc/run.json` thêm lệnh.
+- **Giới hạn:** Chỉ dùng được trong phiên bắt đầu từ trang Agents (hoặc `acc run`) và còn mở; nơi khác trả về `error`. Phiên được tìm qua `ACC_SESSION_ID` (phiên ACC khởi động từ trước khi có biến này quay về tìm theo thư mục, nơi hai phiên đang mở cùng một thư mục dùng phiên mới nhất). "Always allow" chỉ nhớ trong kết nối MCP này. Lệnh kết thúc khi agent đóng kết nối.
 
 ## `read_run_output`
 
@@ -204,6 +204,59 @@ Mô tả: các dòng cuối của một lần chạy mà `run_command` đã bắ
 - **CLI / MCP:** MCP `read_run_output`. Không có lệnh CLI.
 - **Cài đặt:** không có.
 - **Giới hạn:** Chỉ các lần chạy của phiên mà MCP server này thuộc về. Output lấy từ file log của lần chạy, nên dev server đang chạy vẫn đọc được.
+
+## `start_session`
+
+Mô tả: giao một việc con cho agent khác dưới dạng **phiên con** và trả id của nó ngay. Mỗi lần bắt đầu đều cần người dùng duyệt trước, trên một thẻ trong phiên cha (**Allow once**, **Always allow in this session**, **Reject**); chưa duyệt thì chưa có gì chạy. Phiên con nhận `prompt` làm tin nhắn đầu và tự làm việc. Kết quả khi đã bắt đầu: `{ id, agent, depth, workspace, readonly, status, branch?, path?, note }`. Kết quả khác: `{ status: "rejected" }`, `{ status: "not-answered" }` (không ai trả lời trong 5 phút, thẻ bị đóng), và `{ error }` cho yêu cầu không thể bắt đầu: agent không biết, prompt rỗng hoặc quá dài (hơn 8 000 ký tự), quá sâu, quá nhiều phiên con, quá nhiều agent, agent đang tắt, hoặc không có dashboard nào đang chạy.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `agent` | string, bắt buộc | Id agent làm việc: `kiro`, `cursor`, `claude`, `codex` hoặc `hermes`, khi đã bật ở Settings. |
+| `prompt` | string, bắt buộc | Việc phiên con cần làm và cần báo lại điều gì. |
+| `workspace` | `shared` hoặc `worktree`, tùy chọn | `shared` (mặc định) làm trong thư mục của phiên gọi; các phiên con được sửa file thì lần lượt ghi. `worktree` cho phiên con một git worktree riêng trên nhánh mới. |
+| `readonly` | boolean, tùy chọn | `true` chỉ cho phiên con đọc và tìm kiếm; ACC từ chối mọi thứ khác mà không hiện thẻ. Mặc định `false`. |
+
+- **Mở ở đâu:** Thẻ duyệt, phiên con trong danh sách và thẻ của nó trong luồng hiện ở trang [Agents](/console), xem [Phiên con](./agents.md).
+- **CLI / MCP:** MCP `start_session`. Không có lệnh CLI.
+- **Cài đặt:** Bật `experimental.acp`. `experimental.acpMaxHosts` trong `machine.yaml` (Cài đặt → Hiển thị) giới hạn số agent chạy cùng lúc, mặc định 6. Phiên truyền id của nó qua `ACC_SESSION_ID` khi đưa MCP server của ACC cho agent.
+- **Giới hạn:** Chỉ dùng được trong phiên bắt đầu từ trang Agents của một dashboard đang chạy, không dùng trong `acc run`. Độ sâu quá 2, phiên con thứ tư đang chạy của một phiên, và số agent vượt mức đều bị từ chối trước khi mở thẻ. Dashboard kiểm tra lại khi bắt đầu phiên con và kiểm tra thẻ đã được cho phép đúng cho phiên đó. "Always allow" chỉ nhớ trong kết nối MCP này. Phiên con dừng cùng phiên cha, và tự dừng sau 15 phút rảnh.
+
+## `send_to_session`
+
+Mô tả: gửi tin nhắn tiếp theo cho một phiên con đang sống mà agent gọi đã khởi động. Phiên con nhận nó làm tin nhắn kế tiếp, sau khi lượt đang chạy xong; phiên con đang bận trả về lỗi, nên hãy đọc kết quả của nó trước. Kết quả: `{ id, status: "sent", queued? }`, hoặc `{ error }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `id` | string, bắt buộc | Id của một phiên con, lấy từ `start_session` hoặc `list_child_sessions`. |
+| `text` | string, bắt buộc | Tin nhắn, tối đa 8 000 ký tự. |
+
+- **Mở ở đâu:** Tin nhắn hiện trong timeline của chính phiên con ở trang [Agents](/console).
+- **CLI / MCP:** MCP `send_to_session`. Không có lệnh CLI.
+- **Cài đặt:** không có.
+- **Giới hạn:** Chỉ phiên con trực tiếp của phiên gọi, và chỉ khi phiên con còn sống; phiên con đã kết thúc trả về lỗi và kết quả của nó vẫn đọc được. Không có thẻ duyệt, vì người dùng đã duyệt phiên con rồi.
+
+## `get_session_result`
+
+Mô tả: kết quả của một phiên con mà agent gọi đã khởi động. Kết quả: `{ id, agent, status, done, depth, workspace, readonly, live, title, result, files, truncated?, worktree? }`. `status` là `queued` (chờ đến lượt ghi), `working`, `waiting_permission`, `idle` (lượt đã xong), `ended` hoặc `failed`; `done` đúng với ba trạng thái sau. `result` là tin nhắn cuối của agent trong phiên con, theo sau là phần tóm tắt `Changes:` các file nó đã sửa, tối đa 4 KB (4096 byte, tin nhắn bị cắt trước). `files` liệt kê các đường dẫn. Với phiên con `worktree` đã xong và có sửa file, `worktree` chứa `{ branch, path, baseRef, state, mergeSuggestion }`; gợi ý bảo agent xem diff và không tự gộp khi chưa hỏi người dùng.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `id` | string, bắt buộc | Id của một phiên con. |
+| `wait_seconds` | number, tùy chọn | Chờ tối đa số giây này (0 đến 600, mặc định 0) cho phiên con xong lượt rồi mới trả lời. |
+
+- **Mở ở đâu:** Kết quả đó cũng hiện trên thẻ của phiên con trong luồng ở trang [Agents](/console).
+- **CLI / MCP:** MCP `get_session_result`. Không có lệnh CLI.
+- **Cài đặt:** không có.
+- **Giới hạn:** Chỉ các phiên con trực tiếp của phiên gọi. Lời gọi có chờ giữ lời gọi công cụ của agent mở, nên chờ lâu có thể chạm giới hạn thời gian của chính agent.
+
+## `list_child_sessions`
+
+Mô tả: các phiên con mà agent gọi đã khởi động, cũ nhất trước. Kết quả: `{ children: [{ id, agent, status, depth, workspace, readonly, live, title }], limits: { depth, liveChildren } }`. Không có tham số.
+
+- **Mở ở đâu:** Danh sách này cũng hiện thành dải **Phiên con** ở trang [Agents](/console).
+- **CLI / MCP:** MCP `list_child_sessions`. Không có lệnh CLI.
+- **Cài đặt:** không có.
+- **Giới hạn:** Chỉ các phiên con của phiên gọi, không gồm con của chúng.
 
 ## `find_repo`
 
