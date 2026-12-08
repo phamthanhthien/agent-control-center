@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -7,6 +8,7 @@ import {
   closeDatabase,
   decideAcpPermission,
   getSession,
+  getSessionChangeContext,
   listAcpPermissions,
   listSessionEvents,
   openDatabase,
@@ -440,5 +442,28 @@ describe('AcpManager', () => {
     expect(a.status).toBe('stopped');
     expect(b.status).toBe('stopped');
     expect(manager.list()).toEqual([]);
+  });
+});
+
+describe('AcpHost start record for the Changes panel', () => {
+  it('remembers HEAD and the files that were already changed', async () => {
+    const { cwd, dbFile, options } = setup();
+    const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 't');
+    git('config', 'user.email', 't@t');
+    writeFileSync(path.join(cwd, 'old.txt'), 'one\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'chore: Init');
+    writeFileSync(path.join(cwd, 'old.txt'), 'two\n');
+    const host = await start(options);
+    const context = peek(dbFile, (db) => getSessionChangeContext(db, host.sessionId));
+    expect(context).toMatchObject({ cwd, startSha: git('rev-parse', 'HEAD'), startDirty: ['old.txt'], worktreePath: null });
+  });
+
+  it('starts fine in a folder that is not a git repository', async () => {
+    const { dbFile, options } = setup();
+    const host = await start(options);
+    expect(peek(dbFile, (db) => getSessionChangeContext(db, host.sessionId))).toMatchObject({ startSha: null, startDirty: null });
   });
 });

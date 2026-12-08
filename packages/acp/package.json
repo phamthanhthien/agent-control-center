@@ -24,6 +24,7 @@
   "dependencies": {
     "@acc/core": "workspace:*",
     "@acc/db": "workspace:*",
+    "@acc/hooks-runtime": "workspace:*",
     "@agentclientprotocol/sdk": "2.12.0"
   },
   "devDependencies": {

@@ -308,6 +308,8 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   { table: 'agent_sessions', column: 'worktree_path', ddl: 'ALTER TABLE agent_sessions ADD COLUMN worktree_path text' },
   { table: 'agent_sessions', column: 'base_ref', ddl: 'ALTER TABLE agent_sessions ADD COLUMN base_ref text' },
   { table: 'agent_sessions', column: 'base_sha', ddl: 'ALTER TABLE agent_sessions ADD COLUMN base_sha text' },
+  { table: 'agent_sessions', column: 'start_sha', ddl: 'ALTER TABLE agent_sessions ADD COLUMN start_sha text' },
+  { table: 'agent_sessions', column: 'start_dirty_json', ddl: 'ALTER TABLE agent_sessions ADD COLUMN start_dirty_json text' },
   {
     table: 'agent_sessions',
     column: 'worktree_state',

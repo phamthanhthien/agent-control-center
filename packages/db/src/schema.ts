@@ -110,6 +110,10 @@ export const agentSessions = sqliteTable(
     baseRef: text('base_ref'),
     /** The commit the worktree started from. */
     baseSha: text('base_sha'),
+    /** HEAD of the folder when an ACP session started, for the Changes panel of a session with no worktree. Null when unknown. */
+    startSha: text('start_sha'),
+    /** JSON array of the paths that already had uncommitted changes when an ACP session started. Null when unknown. */
+    startDirtyJson: text('start_dirty_json'),
     /** `active`, then `merged`, `discarded` or `kept` once the person decided. Null without a worktree. */
     worktreeState: text('worktree_state'),
   },

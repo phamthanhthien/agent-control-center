@@ -18,6 +18,7 @@ import { UpdateMapper, type UpdateLike } from './mapper.js';
 import { PathOutsideError, resolveInside } from './pathGuard.js';
 import { SessionPolicy, pickOption, type Decision, type PermissionOption, type ToolInfo } from './policy.js';
 import { checkAgent } from './check.js';
+import { captureStart } from './changes.js';
 import { needsShell, resolveAgent } from './registry.js';
 
 /** `starting` until the agent answered `session/new`; `running` while a prompt is in flight; `waiting_permission` while a card is open. */
@@ -252,7 +253,11 @@ export class AcpHost {
         closeDatabase(db);
         throw error;
       }
+      // HEAD and the files already changed, so the Changes panel can tell the agent's edits from the person's. A folder that
+      // is not a git repository, or a git that fails, just leaves the record empty.
+      const start = await captureStart(this.options.cwd);
       this.recorder = AcpRecorder.start(db, this.options.accHome, {
+        ...(start ? { start } : {}),
         workspaceId: this.options.workspaceId,
         machineId: this.options.machineId,
         target: resolved.spec.target,

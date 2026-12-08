@@ -165,6 +165,8 @@ export interface AcpSessionInit {
   cwd: string;
   /** Set when the session runs in its own git worktree: recorded on the row, with the commit it started from. */
   worktree?: { path: string; branch: string; baseRef: string; baseSha: string };
+  /** HEAD and the already-changed files of the folder at the start, for the Changes panel. A resumed session keeps the first record. */
+  start?: { sha: string | null; dirty: string[] };
   mode?: string | null;
   model?: string | null;
   /** Epoch ms, for tests. */
@@ -245,6 +247,10 @@ export class AcpRecorder {
         sqlite
           .prepare("UPDATE agent_sessions SET worktree_path = ?, git_branch = ?, base_ref = ?, base_sha = ?, worktree_state = 'active' WHERE id = ?")
           .run(init.worktree.path, init.worktree.branch, init.worktree.baseRef, init.worktree.baseSha, recorder.id);
+      if (init.start && needsStart)
+        sqlite
+          .prepare('UPDATE agent_sessions SET start_sha = ?, start_dirty_json = ? WHERE id = ?')
+          .run(init.start.sha, JSON.stringify(init.start.dirty.slice(0, 5000)), recorder.id);
       sqlite.exec('COMMIT');
       // `write` opens its own transaction, so the first event goes in after the row work is committed.
       if (needsStart) recorder.write([{ type: 'session.start' }], now);
@@ -686,4 +692,93 @@ export function listSessionWorktrees(db: AccDatabase, options: { workspaceId?: s
 /** Record what the person decided about a worktree. False when the session has none. */
 export function setWorktreeState(db: AccDatabase, sessionId: string, state: WorktreeState): boolean {
   return db.$sqlite.prepare('UPDATE agent_sessions SET worktree_state = ? WHERE id = ? AND worktree_path IS NOT NULL').run(state, sessionId).changes > 0;
+}
+
+/** What the Changes panel needs to know about a session's folder. Null when it is not an ACP session. */
+export interface SessionChangeContext {
+  sessionId: string;
+  workspaceId: string;
+  /** The folder the agent works in: the worktree, or the checkout. */
+  cwd: string;
+  worktreePath: string | null;
+  baseSha: string | null;
+  startSha: string | null;
+  /** Paths that already had uncommitted changes when the session started. Null when it was not recorded. */
+  startDirty: string[] | null;
+  status: string;
+}
+
+export function getSessionChangeContext(db: AccDatabase, sessionId: string): SessionChangeContext | null {
+  const row = db.$sqlite
+    .prepare(
+      `SELECT id, workspace_id AS workspaceId, origin_path AS originPath, worktree_path AS worktreePath, base_sha AS baseSha, start_sha AS startSha,
+         start_dirty_json AS startDirtyJson, status FROM agent_sessions WHERE id = ? AND source = 'acp'`
+    )
+    .get(sessionId) as
+    | {
+        id: string;
+        workspaceId: string;
+        originPath: string | null;
+        worktreePath: string | null;
+        baseSha: string | null;
+        startSha: string | null;
+        startDirtyJson: string | null;
+        status: string;
+      }
+    | undefined;
+  const cwd = row?.worktreePath ?? row?.originPath ?? null;
+  if (!row || !cwd) return null;
+  let startDirty: string[] | null = null;
+  try {
+    const parsed: unknown = row.startDirtyJson ? JSON.parse(row.startDirtyJson) : null;
+    if (Array.isArray(parsed)) startDirty = parsed.filter((item): item is string => typeof item === 'string');
+  } catch {
+    startDirty = null;
+  }
+  return {
+    sessionId: row.id,
+    workspaceId: row.workspaceId,
+    cwd,
+    worktreePath: row.worktreePath,
+    baseSha: row.baseSha || null,
+    startSha: row.startSha || null,
+    startDirty,
+    status: row.status,
+  };
+}
+
+/** One file edit the agent made, as recorded: where in the event log and in which turn (1-based; null before any prompt). */
+export interface SessionFileEdit {
+  path: string;
+  seq: number;
+  turn: number | null;
+}
+
+/**
+ * Give each edit the number of the turn it happened in: how many `turn.start` events came before it. Pure. An edit that comes
+ * before every prompt has no turn (null).
+ */
+export function attributeEdits(edits: { path: string; seq: number }[], turnStarts: number[]): SessionFileEdit[] {
+  const starts = [...turnStarts].sort((a, b) => a - b);
+  return edits.map((edit) => {
+    let turn = 0;
+    while (turn < starts.length && starts[turn]! < edit.seq) turn += 1;
+    return { path: edit.path, seq: edit.seq, turn: turn > 0 ? turn : null };
+  });
+}
+
+/** Every `file.edit` event of a session with its turn, oldest first. */
+export function listSessionFileEdits(db: AccDatabase, sessionId: string): SessionFileEdit[] {
+  const edits = db.$sqlite
+    .prepare("SELECT path, seq FROM agent_events WHERE session_id = ? AND type = 'file.edit' AND path IS NOT NULL ORDER BY seq")
+    .all(sessionId) as { path: string; seq: number }[];
+  const starts = (
+    db.$sqlite.prepare("SELECT seq FROM agent_events WHERE session_id = ? AND type = 'turn.start' ORDER BY seq").all(sessionId) as { seq: number }[]
+  ).map((row) => row.seq);
+  return attributeEdits(edits, starts);
+}
+
+/** Number of turns of a session (`turn.start` events), for the "last turn" filter. */
+export function countSessionTurns(db: AccDatabase, sessionId: string): number {
+  return (db.$sqlite.prepare("SELECT COUNT(*) AS n FROM agent_events WHERE session_id = ? AND type = 'turn.start'").get(sessionId) as { n: number }).n;
 }
