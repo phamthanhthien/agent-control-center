@@ -26,6 +26,7 @@ import {
 import { callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
 import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
 import { findRepos } from './repoCatalog.js';
+import { childToolEnv, getSessionResultTool, listChildSessionsTool, sendToSessionTool, startSessionTool } from './children.js';
 import { mcpRunManager, readRunOutputTool, runCommandTool, runToolEnv } from './runs.js';
 import { recordCall } from './telemetry.js';
 
@@ -240,6 +241,46 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
       inputSchema: { runId: z.string(), tail: z.number().int().optional() },
     },
     async (args) => text(await readRunOutputTool(args, runs()))
+  );
+  // The child-session tools read acc.db on every call and hold nothing else, so they need no setup on connect.
+  let childEnv: ReturnType<typeof childToolEnv> | null = null;
+  const children = () => (childEnv ??= childToolEnv());
+  tool(
+    'start_session',
+    {
+      description:
+        'Hand a sub-task to another agent as a child session and get its id back at once. The person approves each start on a card. The child gets your prompt and works on its own; read its answer with get_session_result. workspace is "shared" (this folder; children that may change files take turns) or "worktree" (its own git worktree, which you may suggest merging when it is done). readonly: true lets the child read and search only. Limits: a child may start children down to depth 2, at most 3 live children per session, and a cap on all agents together.',
+      inputSchema: {
+        agent: z.string(),
+        prompt: z.string(),
+        workspace: z.enum(['shared', 'worktree']).optional(),
+        readonly: z.boolean().optional(),
+      },
+    },
+    async (args) => text(await startSessionTool(args, children()))
+  );
+  tool(
+    'send_to_session',
+    {
+      description:
+        'Send a follow-up message to a live child session you started. It waits for the child to be free, so read its result first when it is still working.',
+      inputSchema: { id: z.string(), text: z.string() },
+    },
+    async (args) => text(await sendToSessionTool(args, children()))
+  );
+  tool(
+    'get_session_result',
+    {
+      description:
+        'The result of a child session you started: its status, its last message and a summary of the files it changed (at most 4 KB), and a merge suggestion for a worktree child that is done. wait_seconds (0 to 600) waits for the child to finish its turn.',
+      inputSchema: { id: z.string(), wait_seconds: z.number().optional() },
+    },
+    async (args) => text(await getSessionResultTool(args, children()))
+  );
+  tool(
+    'list_child_sessions',
+    { description: 'The child sessions you started: id, agent, status, whether it works in a worktree and whether it is read-only.', inputSchema: {} },
+    async () => text(await listChildSessionsTool(children()))
   );
   tool('get_constitution', { description: 'Spec Kit constitution template.', inputSchema: {} }, async () => text(getConstitution(root)));
   // Resources and prompts are listed once, at start. Without a pinned workspace only content that is not tied to a repo is listed.

@@ -24,6 +24,8 @@ export interface RunToolEnv {
   accHome: string;
   /** Folder of the session this MCP server belongs to (`ACC_SESSION_CWD`). */
   sessionCwd: string | undefined;
+  /** The session itself (`ACC_SESSION_ID`). Preferred: two sessions can share a folder, a child and its parent do. */
+  sessionId?: string | undefined;
   manager: RunManager;
   /** Command ids the person allowed for the rest of the session. Lives as long as this connection. */
   remembered: Set<string>;
@@ -50,10 +52,29 @@ function withDb<T>(env: RunToolEnv, fn: (db: AccDatabase) => T): T {
 
 export function runToolEnv(manager: RunManager): RunToolEnv {
   const accHome = process.env.ACC_HOME ?? path.join(homedir(), '.acc');
-  return { accHome, sessionCwd: process.env.ACC_SESSION_CWD, manager, remembered: new Set(), approvalMs: 5 * 60_000, pollMs: 400, waitMs: 120_000 };
+  return {
+    accHome,
+    sessionCwd: process.env.ACC_SESSION_CWD,
+    sessionId: process.env.ACC_SESSION_ID,
+    manager,
+    remembered: new Set(),
+    approvalMs: 5 * 60_000,
+    pollMs: 400,
+    waitMs: 120_000,
+  };
 }
 
 function sessionOf(env: RunToolEnv): { id: string; cwd: string } | { error: string } {
+  if (env.sessionId) {
+    const own = withDb(
+      env,
+      (db) =>
+        db.$sqlite
+          .prepare("SELECT id, origin_path AS cwd FROM agent_sessions WHERE id = ? AND source = 'acp' AND ended_at IS NULL")
+          .get(env.sessionId as string) as { id: string; cwd: string | null } | undefined
+    );
+    if (own?.cwd) return { id: own.id, cwd: own.cwd };
+  }
   if (!env.sessionCwd) return { error: 'run_command works in a session started from the ACC Agents page. This MCP server was not started by one.' };
   const found = withDb(env, (db) => findOpenAcpSessionByCwd(db, env.sessionCwd as string));
   if (!found) return { error: 'There is no open session of the ACC Agents page in this folder, so there is nothing to run for.' };
