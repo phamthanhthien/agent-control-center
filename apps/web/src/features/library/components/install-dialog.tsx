@@ -34,7 +34,7 @@ interface ItemState {
 }
 
 function initial(item: PreviewItem): ItemState {
-  return { selected: !item.clash, resolution: 'rename', name: item.clash?.suggestion ?? item.id };
+  return { selected: true, resolution: 'rename', name: item.clash?.suggestion ?? item.id };
 }
 
 function shell(value: string): string {
@@ -129,7 +129,7 @@ export function InstallDialog({
   return (
     <>
       <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="install-dialog">
+        <DialogContent className="max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-2xl" data-testid="install-dialog">
           <DialogHeader>
             <DialogTitle>{t('qi.dlg.title', { source: preview.source.label })}</DialogTitle>
             <DialogDescription>{t('qi.dlg.sub')}</DialogDescription>
@@ -242,7 +242,7 @@ export function InstallDialog({
                                       onChange={(event) => patch(item.key, { name: event.target.value })}
                                       aria-label={t('qi.clash.newname')}
                                       aria-invalid={!NAME.test(state.name)}
-                                      className="mono h-8"
+                                      className="mono h-8 w-full min-w-0"
                                     />
                                     {!NAME.test(state.name) ? <p className="mt-1 text-xs text-error">{t('qi.clash.bad')}</p> : null}
                                   </div>

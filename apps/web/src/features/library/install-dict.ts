@@ -37,7 +37,7 @@ export const INSTALL_DICT = {
     en: 'Estimated, not exact. A rule or SKILL.md counts when it is loaded; other files of a skill only when the agent reads them.',
     vi: 'Ước tính, không chính xác. Rule hoặc SKILL.md tính khi được nạp; file khác của skill chỉ tính khi agent đọc.',
   },
-  'qi.files': { en: '{n} files', vi: '{n} file' },
+  'qi.files': { en: 'Files ({n})', vi: 'File ({n})' },
   'qi.agents': { en: 'Works with', vi: 'Dùng được với' },
   'qi.agents.none': { en: 'None of your enabled agents can carry it', vi: 'Không agent nào đang bật nhận được mục này' },
   'qi.dropped': { en: 'Settings not kept: {keys}', vi: 'Thiết lập không giữ lại: {keys}' },

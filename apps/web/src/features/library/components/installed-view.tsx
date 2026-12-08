@@ -224,9 +224,9 @@ function UpdateDialog({ update, onClose, onDone }: { update: UpdateView; onClose
                     key={index}
                     className={
                       line.startsWith('+')
-                        ? 'bg-success/15 block'
+                        ? 'block bg-emerald-500/20'
                         : line.startsWith('-')
-                          ? 'block bg-error/15'
+                          ? 'block bg-red-500/20'
                           : line.startsWith('@@')
                             ? 'block text-muted-foreground'
                             : 'block'
