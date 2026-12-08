@@ -91,7 +91,7 @@ function mcpLine(label: string, entry: McpEntryShape, pathEnv: string, fix: stri
 }
 
 /** The ACC MCP entry of every managed config must start on the PATH the agent uses, not the one of this shell. */
-function mcpChecks(workspaces: WorkspaceRef[], pathEnv: string, home: string): string[] {
+function mcpChecks(workspaces: WorkspaceRef[], pathEnv: string, home: string, injectedHome: boolean): string[] {
   const lines: string[] = [];
   for (const workspace of workspaces) {
     for (const rel of MCP_FILES) {
@@ -109,7 +109,7 @@ function mcpChecks(workspaces: WorkspaceRef[], pathEnv: string, home: string): s
     if (entry) lines.push(mcpLine(`~/${rel}`, entry, pathEnv, 'acc init (or acc sync for a repo file)'));
   }
   // Hermes keeps its MCP servers in its own home (HERMES_HOME), only when the `hermes` target wrote a region there.
-  const hermes = path.join(hermesHome(home === homedir() ? {} : { home }), 'config.yaml');
+  const hermes = path.join(hermesHome(injectedHome ? { home } : {}), 'config.yaml');
   if (existsSync(hermes)) {
     const entry = mcpEntry(hermes);
     if (entry) lines.push(mcpLine('hermes config.yaml', entry, pathEnv, 'acc init'));
@@ -196,7 +196,7 @@ export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<st
   const home = options.home ?? homedir();
   const pathEnv = options.pathEnv ?? process.env.PATH ?? '';
   const version = options.kiroVersion === undefined ? detectKiroCliVersion() : options.kiroVersion;
-  const lines = [...mcpChecks(workspaces, pathEnv, home), ...kiroChecks(workspaces, home, version), ...speckitChecks(workspaces)];
+  const lines = [...mcpChecks(workspaces, pathEnv, home, options.home !== undefined), ...kiroChecks(workspaces, home, version), ...speckitChecks(workspaces)];
   const bin = options.accBin ?? accBinPath();
   if (bin.split(/[\\/]/).includes('_npx'))
     lines.push(

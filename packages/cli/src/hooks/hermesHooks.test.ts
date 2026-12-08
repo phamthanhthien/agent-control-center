@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { HERMES_HOOK_EVENTS, isHermesAccCommand } from '@acc/hooks-runtime';
+import { HERMES_HOOK_EVENTS, hermesToken, isHermesAccCommand } from '@acc/hooks-runtime';
 import { initAcc } from '../commands/engine.js';
 import { syncUser } from '../commands/userInstall.js';
 import { run } from '../index.js';
@@ -226,8 +226,9 @@ describe('acc hooks install --target hermes: config.yaml variants', () => {
     writeFileSync(env.config, FIXTURES.plain);
     installHermesHooks({ home: env.home, node: '/opt/node 22/bin/node', now: NOW });
     const hooks = (parse(read(env.config)) as { hooks: Record<string, { command: string }[]> }).hooks;
-    const shim = path.join(env.acc, 'bin', 'acc-hook.mjs').replace(/\\/g, '/');
-    expect(hooks.post_tool_call![0]!.command).toBe(`"/opt/node 22/bin/node" ${shim.includes(' ') ? `"${shim}"` : shim} hermes post_tool_call`);
+    // The temp folder decides whether the script path needs quotes (a space, or `~` in a Windows 8.3 name like RUNNER~1).
+    const shim = hermesToken(path.join(env.acc, 'bin', 'acc-hook.mjs'));
+    expect(hooks.post_tool_call![0]!.command).toBe(`"/opt/node 22/bin/node" ${shim} hermes post_tool_call`);
   });
 });
 

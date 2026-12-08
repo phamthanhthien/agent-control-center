@@ -15,6 +15,9 @@ describe('Hermes hook command', () => {
     expect(hermesToken('/Users/me/.acc/bin/acc-hook.mjs')).toBe('/Users/me/.acc/bin/acc-hook.mjs');
     expect(hermesToken('C:\\Users\\me\\.acc\\bin\\acc-hook.mjs')).toBe('C:/Users/me/.acc/bin/acc-hook.mjs');
     expect(hermesToken('C:\\Program Files\\nodejs\\node.exe')).toBe('"C:/Program Files/nodejs/node.exe"');
+    expect(hermesToken('C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\acc\\bin\\acc-hook.mjs')).toBe(
+      '"C:/Users/RUNNER~1/AppData/Local/Temp/acc/bin/acc-hook.mjs"'
+    );
     expect(hermesToken('/Users/my name/.acc/x.mjs')).toBe('"/Users/my name/.acc/x.mjs"');
   });
 
