@@ -48,6 +48,13 @@ export const LIBRARY_NAV: SubGroup[] = [
       { slug: 'speckit/extensions', key: 'lib_extensions', href: '/library/speckit/extensions', icon: 'layers' },
     ],
   },
+  {
+    key: 'lib_g_install',
+    items: [
+      { slug: 'installed', key: 'lib_installed', href: '/library/installed', icon: 'download' },
+      { slug: 'trash', key: 'lib_trash', href: '/library/trash', icon: 'trash' },
+    ],
+  },
   { key: 'lib_g_release', items: [{ slug: 'versions', key: 'lib_versions', href: '/library/versions', icon: 'tag' }] },
 ];
 

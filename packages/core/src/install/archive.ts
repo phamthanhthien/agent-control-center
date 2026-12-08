@@ -55,7 +55,7 @@ export function safeArchivePath(name: string): string {
 function octal(buffer: Buffer, start: number, length: number): number {
   const text = buffer
     .toString('latin1', start, start + length)
-    .replace(/\0.*$/s, '')
+    .replace(/\0[\s\S]*$/, '')
     .trim();
   if (!text) return 0;
   if (!/^[0-7]+$/.test(text)) throw new InstallError('bad-archive', 'The tar header has a bad number.');
