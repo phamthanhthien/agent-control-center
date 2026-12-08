@@ -138,6 +138,7 @@ export { MATCH_WINDOW_MS, attributeMcpRecalls, logMcpCall, matchMcpCalls, type M
 export {
   USAGE_CSV_KINDS,
   USAGE_MAX_DAYS,
+  emptyUsageInsights,
   insertSessionUsage,
   isUsageDay,
   readUsageInsights,

@@ -310,6 +310,22 @@ export function readUsageSummary(db: AccDatabase, range: UsageRange): UsageSumma
   return { range, totals: totalsOf(whole, allTokens), byAgent: merge(agents, agentTokens, byTurns) };
 }
 
+/** What a range holds when there is nothing to read (no database yet): every count zero, every token total not reported. */
+export function emptyUsageInsights(range: UsageRange): UsageInsights {
+  const empty = totalsOf(undefined, undefined);
+  return {
+    range,
+    totals: empty,
+    byAgent: [],
+    byRepo: [],
+    byDay: usageDays(range).map((key) => ({ key, ...empty })),
+    topTools: [],
+    slowTools: [],
+    topFiles: [],
+    multiAgent: { attributed: false, sessions: 0, shares: [] },
+  };
+}
+
 /** Everything the Insights page shows for a range of days. */
 export function readUsageInsights(db: AccDatabase, range: UsageRange): UsageInsights {
   const summary = readUsageSummary(db, range);
