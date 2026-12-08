@@ -1,4 +1,4 @@
-# acc: local control center and MCP server for AI coding agents
+# ACC: local agent control center and MCP server for AI coding agents
 
 Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and context, in every repo.
 
