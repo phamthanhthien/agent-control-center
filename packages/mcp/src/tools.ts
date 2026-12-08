@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import {
   classifyDisk,
+  hiddenByProjectOnly,
   loadConfig,
   loadRegistry,
   buildRuleBrief,
@@ -15,6 +16,7 @@ import {
   ruleSubject,
   type ArtifactSwitch,
   type CanonicalRule,
+  type ProjectOnlySetting,
   type SpecFeature,
 } from '@acc/core';
 import {
@@ -41,6 +43,7 @@ import {
   handoffSettings,
   openDatabase,
   readLoadOverrides,
+  readProjectOnly,
   readSwitches,
   repoRootOf,
   readWorkspaceSpeckitSkills,
@@ -104,6 +107,18 @@ function storedSwitches(): ArtifactSwitch[] {
   const db = openDatabase(file);
   try {
     return readSwitches(db);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/** Project-only mode of a workspace: off for an unknown workspace or a missing database. */
+export function storedProjectOnly(workspaceId: string | undefined): ProjectOnlySetting {
+  const file = accDbFile();
+  if (!workspaceId || !existsSync(file)) return { on: false, keep: [] };
+  const db = openDatabase(file);
+  try {
+    return readProjectOnly(db, workspaceId);
   } finally {
     closeDatabase(db);
   }
@@ -180,10 +195,18 @@ function scopedRegistry(root: string, scope: Scope) {
   if (scope.global && !workspaceId) return { ...registry, rules: registry.rules.filter((rule: CanonicalRule) => !rule.workspaceId), skills: own };
   if (!workspaceId) return { ...registry, skills: own };
   const switches = storedSwitches();
+  const projectOnly = storedProjectOnly(workspaceId);
   const known = new Set(own.map((skill) => skill.name));
+  // Project-only mode: the repo's own rules and Spec Kit skills stay; global rules, skills and prompts go unless kept.
+  const globalGone = (kind: 'rule' | 'skill' | 'prompt', id: string, locked?: boolean): boolean =>
+    hiddenByProjectOnly({ kind, id, ...(locked ? { locked } : {}) }, projectOnly);
   return {
     ...registry,
-    rules: registry.rules.filter((rule: CanonicalRule) => resolveArtifactState(ruleSubject(rule), workspaceId, switches).on),
+    rules: registry.rules.filter(
+      (rule: CanonicalRule) =>
+        resolveArtifactState(ruleSubject(rule), workspaceId, switches).on && (rule.workspaceId !== undefined || !globalGone('rule', rule.id, rule.locked))
+    ),
+    prompts: registry.prompts.filter((prompt) => !globalGone('prompt', prompt.id)),
     skills: [
       ...own.filter(
         (skill) =>
@@ -191,7 +214,7 @@ function scopedRegistry(root: string, scope: Scope) {
             { kind: 'skill', id: skill.name, enabled: registry.skills.find((item) => item.name === skill.name)?.enabled },
             workspaceId,
             switches
-          ).on
+          ).on && !globalGone('skill', skill.name)
       ),
       ...speckitSkills(workspaceId, switches).filter((skill) => !known.has(skill.name)),
     ],
