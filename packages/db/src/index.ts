@@ -11,6 +11,20 @@ export {
 } from './migrations.js';
 export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './registry/search.js';
 export { driftEvents, managedFiles, syncRuns, workspaces } from './schema.js';
+export { sessionParticipants } from './schema.js';
+export {
+  HANDOFF_BLOCK_CAP,
+  HANDOFF_FULL_CAP,
+  buildHandoffBlock,
+  collectHandoff,
+  composeHandoffPrompt,
+  listParticipants,
+  markParticipantSeen,
+  registerParticipant,
+  type HandoffInput,
+  type HandoffTurn,
+  type ParticipantRow,
+} from './sessions/participants.js';
 export { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls, specFeatures } from './schema.js';
 export { artifactSwitchChanges, artifactSwitches, speckitInstalls, speckitSkills } from './schema.js';
 export {
@@ -113,6 +127,7 @@ export {
   type AcpDecision,
   type AcpPermissionOption,
   type AcpPermissionRow,
+  type AcpJoinInit,
   type AcpSessionInit,
   type AcpTarget,
   type AcpToolStep,

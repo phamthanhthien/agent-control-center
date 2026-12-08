@@ -279,6 +279,17 @@ CREATE TABLE IF NOT EXISTS session_runs (
   requested_by text NOT NULL CHECK (requested_by IN ('user', 'agent'))
 );
 CREATE INDEX IF NOT EXISTS session_runs_session ON session_runs (session_id, started_at);
+CREATE TABLE IF NOT EXISTS session_participants (
+  session_id text NOT NULL,
+  agent_id text NOT NULL,
+  model text,
+  host_session_id text,
+  native_id text,
+  joined_at text NOT NULL,
+  last_turn_seq integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (session_id, agent_id)
+);
+CREATE INDEX IF NOT EXISTS session_participants_native ON session_participants (native_id);
 CREATE TABLE IF NOT EXISTS workspace_tools (
   workspace_id text NOT NULL,
   tool_id text NOT NULL,
@@ -334,6 +345,9 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
     column: 'worktree_state',
     ddl: "ALTER TABLE agent_sessions ADD COLUMN worktree_state text CHECK (worktree_state IS NULL OR worktree_state IN ('active', 'merged', 'discarded', 'kept'))",
   },
+  // Multi-agent sessions: who wrote an event, and which agent asked for a permission card.
+  { table: 'agent_events', column: 'agent_id', ddl: 'ALTER TABLE agent_events ADD COLUMN agent_id text' },
+  { table: 'acp_permissions', column: 'agent_id', ddl: 'ALTER TABLE acp_permissions ADD COLUMN agent_id text' },
   { table: 'drift_events', column: 'session_id', ddl: 'ALTER TABLE drift_events ADD COLUMN session_id text' },
   { table: 'memories', column: 'stale_ack_at', ddl: 'ALTER TABLE memories ADD COLUMN stale_ack_at text' },
   { table: 'memory_extract_runs', column: 'tool', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN tool text' },

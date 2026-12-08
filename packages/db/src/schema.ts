@@ -135,6 +135,8 @@ export const agentEvents = sqliteTable(
     ok: integer('ok', { mode: 'boolean' }),
     durationMs: integer('duration_ms'),
     metaJson: text('meta_json'),
+    /** The agent that produced the event in a multi-agent session. Null: the session's own agent (`target_id`). */
+    agentId: text('agent_id'),
   },
   (t) => [index('agent_events_session').on(t.sessionId, t.seq)]
 );
@@ -372,8 +374,30 @@ export const acpPermissions = sqliteTable(
     decidedBy: text('decided_by'),
     requestedAt: text('requested_at').notNull(),
     decidedAt: text('decided_at'),
+    /** The agent that asked, when the session has more than one. Null: the session's own agent. */
+    agentId: text('agent_id'),
   },
   (t) => [index('acp_permissions_session').on(t.sessionId, t.requestedAt), index('acp_permissions_status').on(t.status, t.requestedAt)]
+);
+
+/**
+ * The agents that take part in one ACP session (`agent_sessions` stays the user-facing session). Each has its own agent process and
+ * ACP session (`native_id`), all in the same folder. `last_turn_seq` is the event seq at the end of the agent's latest turn: the
+ * turns after it are the ones the agent has not seen.
+ */
+export const sessionParticipants = sqliteTable(
+  'session_participants',
+  {
+    sessionId: text('session_id').notNull(),
+    agentId: text('agent_id').notNull(),
+    model: text('model'),
+    /** The ACC session id while an agent process serves this participant; null when it is not running. */
+    hostSessionId: text('host_session_id'),
+    nativeId: text('native_id'),
+    joinedAt: text('joined_at').notNull(),
+    lastTurnSeq: integer('last_turn_seq').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.agentId] }), index('session_participants_native').on(t.nativeId)]
 );
 
 /** Commands a session runs from the Agents page (Smart Run). The pid and the log path let any process show or stop a run. */
