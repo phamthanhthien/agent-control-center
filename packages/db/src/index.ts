@@ -135,6 +135,31 @@ export {
 } from './sessions/side.js';
 export { backfillMemorySources, type SourcesBackfillResult } from './memory/sourcesBackfill.js';
 export { MATCH_WINDOW_MS, attributeMcpRecalls, logMcpCall, matchMcpCalls, type McpCallInput } from './sessions/mcp.js';
+export {
+  USAGE_CSV_KINDS,
+  USAGE_MAX_DAYS,
+  insertSessionUsage,
+  isUsageDay,
+  readUsageInsights,
+  readUsageSummary,
+  replaceSessionUsage,
+  usageCsv,
+  usageDays,
+  usageRowsFor,
+  type MultiAgentUsage,
+  type SessionUsageRow,
+  type UsageCsvKind,
+  type UsageFileRow,
+  type UsageGroup,
+  type UsageInsights,
+  type UsageRange,
+  type UsageShare,
+  type UsageSlowToolRow,
+  type UsageSummary,
+  type UsageToolRow,
+  type UsageTotals,
+} from './sessions/usage.js';
+export { sessionUsage } from './schema.js';
 export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './sessions/prune.js';
 export {
   countSessions,

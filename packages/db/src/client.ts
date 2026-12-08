@@ -288,6 +288,19 @@ CREATE TABLE IF NOT EXISTS speckit_flow_assignments (
   updated_at text NOT NULL,
   PRIMARY KEY (workspace_id, feature_id, node_key)
 );
+CREATE TABLE IF NOT EXISTS session_usage (
+  session_id text NOT NULL,
+  agent_id text NOT NULL,
+  model text,
+  turn_seq integer,
+  input_tokens integer,
+  output_tokens integer,
+  cached_tokens integer,
+  ts text NOT NULL,
+  source text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS session_usage_session ON session_usage (session_id);
+CREATE INDEX IF NOT EXISTS session_usage_ts ON session_usage (ts);
 `;
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */
