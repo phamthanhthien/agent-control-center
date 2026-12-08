@@ -64,6 +64,21 @@ Mô tả: Chọn một phiên ở cột trái để chat. Phần chính hiện d
 - **Cài đặt:** Không có.
 - **Giới hạn:** Chỉ gửi tin, huỷ lượt và dừng được phiên do chính dashboard này chạy. Phiên do `acc run` chạy ở tiến trình khác chỉ duyệt được, không chat hay dừng được. Tin nhắn tối đa 20 000 ký tự. Trạng thái phiên đến qua luồng SSE `/api/acp/stream?session=<id>` (một luồng chung cho cả tab), không còn hỏi định kỳ; chỉ khi luồng mất, trang hỏi `/api/acp` mỗi 30 giây cho tới khi luồng mở lại. Phiên dừng khi tắt dashboard.
 
+## Bảng Thay đổi
+
+Mô tả: Bảng bên phải của một phiên đang mở, liệt kê mọi file phiên đã thay đổi trong thư mục của nó (đọc từ git) kèm diff của file đang chọn. Nút **Thay đổi (n)** trên đầu phiên mở bảng; phím `Alt+Shift+C` bật tắt, lựa chọn được nhớ. Thanh chia giữa chat và bảng kéo được.
+
+- **Mốc so sánh:** Với phiên worktree là commit worktree bắt đầu (`base_sha`). Với phiên chạy trong checkout là HEAD ghi lại lúc phiên bắt đầu. Phiên cũ chưa có ghi nhận này được so với HEAD và bảng có ghi chú (commit đã làm trước đó không hiện).
+- **Danh sách file:** Đường dẫn, trạng thái (A thêm, M sửa, D xóa, R đổi tên), số dòng thêm và bớt (khớp `git diff --numstat`), và một chip cho mỗi lượt đã sửa file. File git thấy đổi mà không có sự kiện sửa nào nhắc đến (lệnh shell, chương trình khác, bạn) hiện **Không rõ lượt**. File đã có thay đổi chưa commit trước khi phiên bắt đầu hiện **Đã bị sửa từ trước** để không đổ cho agent. **Cả phiên** và **Lượt cuối** lọc danh sách.
+- **Diff:** Gộp hoặc chia đôi, tô màu cú pháp, đoạn không đổi giữa hai hunk gấp thành một dòng. File nhị phân hoặc trên 2000 dòng thay đổi chỉ hiện tóm tắt kèm **Vẫn tải**. File trông như chứa bí mật (`.env`, khóa) bị ẩn cho đến khi bấm **Vẫn hiện**.
+- **Theo file:** **Mở trong editor** (liên kết `cursor://` hoặc `kiro://` của agent trong phiên, hoặc của agent khác đang bật có editor; ẩn nếu không có), **Chép đường dẫn**, và **Hoàn tác…** có hộp xác nhận. Hoàn tác đưa file về bản gốc, hoặc xóa file nếu bản gốc không có. Bị từ chối với file đã bị sửa từ trước phiên (sẽ làm mất phần bạn sửa).
+- **Commit:** Tick file, viết nội dung rồi commit đúng các file đó. ACC gợi ý chủ đề Conventional Commit viết hoa chữ đầu (theo vị trí file và việc đã xảy ra với chúng). Nội dung được kiểm tra trước khi commit: bằng commitlint của repo nếu repo có cấu hình và đã cài `@commitlint/cli`, nếu không thì bằng kiểm tra Conventional Commits có sẵn của ACC. Lỗi được hiện ra và không có gì được commit. Git hook chạy như bình thường; hook lỗi thì hiện output của nó.
+- **Tab Lịch sử:** Các commit đã làm trong thư mục phiên kể từ mốc so sánh.
+- **Khi agent đang làm:** Hoàn tác và commit chờ đến khi hết lượt. Danh sách tự đọc lại (sau 500 ms) khi luồng live báo có sửa file mới hoặc hết lượt.
+- **API:** `GET /api/sessions/<id>/changes`, `GET /api/sessions/<id>/changes/diff?path=<file>[&force=1]` và `GET /api/sessions/<id>/changes/history`. Chỉ nhận request cục bộ. Mọi đường dẫn phải là file git liệt kê là có thay đổi, nằm trong thư mục phiên.
+- **CLI / MCP:** Không có.
+- **Giới hạn:** Bảng hiện cho phiên ACP (bắt đầu từ trang này hoặc `acc run`). Bộ lọc **Lượt cuối** liệt kê file có sự kiện sửa trong lượt cuối; diff luôn so với mốc, không theo từng lượt. Chưa có stage từng hunk, bình luận inline hay pull request.
+
 ## Duyệt hành động (approvals)
 
 Mô tả: Agent hỏi quyền trước khi làm việc rủi ro. ACC trả lời ngay cho thao tác đọc, tìm kiếm và suy nghĩ trong thư mục của phiên. Mọi thứ khác thành một thẻ chờ bạn: sửa, xoá, di chuyển file, chạy lệnh, truy cập mạng, loại hành động không rõ, và mọi thao tác ngoài thư mục phiên. Thẻ có ba nút: **Allow once**, **Always allow in this session** và **Reject**. "Luôn cho phép" chỉ nhớ trong phiên đó, theo loại hành động (với lệnh thì theo từng chương trình, nên cho phép `git` không mở khoá `rm`), không ghi ra đĩa và không chuyển cho agent làm quyền vĩnh viễn. Thẻ đã trả lời hiện gọn kèm người quyết định.
