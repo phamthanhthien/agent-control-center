@@ -53,6 +53,8 @@ export interface ConversationSnapshot {
   writer: string | null;
   members: MemberState[];
   queue: { agent: string; waitingFor: string | null }[];
+  /** True from the moment a message is accepted until its turn ends, including the short step before the agent gets it. */
+  busy: boolean;
 }
 
 interface Entry {
@@ -248,6 +250,7 @@ export class Conversation {
       writer: this.writer?.agent ?? null,
       members,
       queue: this.entries.filter((entry) => !entry.started).map((entry) => ({ agent: entry.agent, waitingFor: this.waitingFor(entry) })),
+      busy: this.entries.length > 0,
     };
   }
 }

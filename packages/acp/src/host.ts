@@ -414,20 +414,21 @@ export class AcpHost {
   async handoffBlock(): Promise<string> {
     const recorder = this.recorder;
     if (!recorder) return '';
-    let files: string[] = [];
+    const labels = this.options.labels ?? Object.fromEntries(Object.values(AGENTS).map((spec) => [spec.id, spec.label]));
+    const input = collectHandoff(recorder.db, this.options.accHome, recorder.id, recorder.agentId, { labels });
+    // The common case, an agent that missed nothing, costs one query and no git call.
+    if (!input) return '';
     try {
       const context = getSessionChangeContext(recorder.db, recorder.id);
       if (context) {
-        const base = context.baseSha ?? context.startSha ?? 'HEAD';
         const skip = new Set(context.startDirty ?? []);
-        files = (await listChanges({ cwd: context.cwd, base })).files.map((file) => file.path).filter((file) => !skip.has(file));
+        const listed = (await listChanges({ cwd: context.cwd, base: context.baseSha ?? context.startSha ?? 'HEAD' })).files.map((file) => file.path);
+        input.files = [...new Set([...input.files, ...listed.filter((file) => !skip.has(file))])];
       }
     } catch {
       // Not a git repository, or git failed: the recorded edits still name the files.
     }
-    const labels = this.options.labels ?? Object.fromEntries(Object.values(AGENTS).map((spec) => [spec.id, spec.label]));
-    const input = collectHandoff(recorder.db, this.options.accHome, recorder.id, recorder.agentId, { files, labels });
-    return input ? buildHandoffBlock(input) : '';
+    return buildHandoffBlock(input);
   }
 
   private describe(error: unknown, hint = ''): Error {

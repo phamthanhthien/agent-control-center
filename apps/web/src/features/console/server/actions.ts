@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
+  AGENTS,
   WorktreeError,
   agentForTarget,
   copyIntoWorktree,
@@ -12,11 +13,13 @@ import {
   mergeWorktree,
   readWorktreeConfig,
   removeWorktree,
+  routeMention,
   runSetup,
   sharedAcpManager,
   worktreeStatus,
   type Decision,
   type HostOptions,
+  type Routed,
 } from '@acc/acp';
 import { acpEnabled, ACP_OFF_MESSAGE, listWorkspaces, prepareAcpSession } from '@acc/cli';
 import {
@@ -33,6 +36,7 @@ import {
 } from '@acc/db';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { readEnabledAgents } from '@/lib/server/enabled-agents';
 import { assertLocalRequest } from '@/lib/server/local';
 import { readableStartError } from './errors';
 import { runManager } from './runs';
@@ -43,6 +47,11 @@ export interface AgentActionResult {
   sessionId?: string;
   /** Files in conflict when a merge stopped. */
   conflicts?: string[];
+  /** The agent that got the message (a mention or the picker can differ from the agent that started the session). */
+  agent?: string;
+  /** True when the message waits for another agent's write turn to end. */
+  queued?: boolean;
+  waitingFor?: string | null;
 }
 
 const startSchema = z.object({
@@ -54,20 +63,73 @@ const startSchema = z.object({
   branch: z.string().max(200).optional(),
   base: z.string().max(200).optional(),
 });
-const textSchema = z.object({ sessionId: z.string().min(1).max(64), text: z.string().min(1).max(20_000) });
+const textSchema = z.object({
+  sessionId: z.string().min(1).max(64),
+  text: z.string().min(1).max(20_000),
+  /** The agent that answers. A `@agent` at the start of the text wins over it. Default: the agent that answered last. */
+  agent: z.string().min(1).max(40).optional(),
+  model: z.string().min(1).max(200).optional(),
+  /** ACC refuses every change and command of the turn, so it can run next to another agent's write turn. */
+  readOnly: z.boolean().optional(),
+});
+const handoffSchema = z.object({
+  sessionId: z.string().min(1).max(64),
+  agent: z.string().min(1).max(40),
+  instruction: z.string().max(20_000).optional(),
+  model: z.string().min(1).max(200).optional(),
+  readOnly: z.boolean().optional(),
+});
 const idSchema = z.string().min(1).max(64);
 const decisionSchema = z.enum(['allow_once', 'allow_session', 'reject']);
 
 const fail = (error: unknown, fallback: string): AgentActionResult => ({ ok: false, message: error instanceof Error ? error.message : fallback });
 
+/** The agents the dashboard may start now: the tools switched on in acc.config.yaml. */
+function enabledAgentIds(): string[] {
+  const on = new Set(readEnabledAgents());
+  return Object.values(AGENTS)
+    .filter((spec) => on.has(spec.target))
+    .map((spec) => spec.id);
+}
+
+const DEFAULT_HANDOFF = 'Continue the work of the other agents in this session. Start by checking what they changed, then say what you will do next.';
+
 /**
- * Run a prompt without holding the request. The turn goes on in this server process; its result reaches the page through the
- * session rows (the live stream), so a failure here is already recorded by the host as a failed turn.
+ * Send a message to an agent of a session, without holding the request. The turn goes on in this server process; its result
+ * reaches the page through the session rows (the live stream), so a failure is already recorded as a failed turn. An agent that has
+ * not taken part yet is started here, and gets the handoff block with what it missed.
  */
-function runInBackground(sessionId: string, text: string): void {
-  const host = sharedAcpManager().get(sessionId);
-  if (!host) return;
-  void host.prompt(text).catch(() => undefined);
+async function deliver(input: z.infer<typeof textSchema>, options: { mentions: boolean } = { mentions: true }): Promise<AgentActionResult> {
+  const manager = sharedAcpManager();
+  const host = manager.get(input.sessionId);
+  const conversation = manager.conversation(input.sessionId);
+  if (!host || !conversation) return { ok: false, message: 'This server does not run that session. It may have ended, or it runs in `acc run`.' };
+  const on = enabledAgentIds();
+  // A mention names an agent only when it is one the person can start; any other `@name` is part of the message.
+  const aliases = Object.fromEntries(Object.values(AGENTS).map((spec) => [spec.target, spec.id]));
+  const routed: Routed = options.mentions ? routeMention(input.text, on, aliases) : { text: input.text };
+  const agent = routed.agent ?? input.agent;
+  const text = routed.text.trim();
+  if (routed.agent && !text) return { ok: false, message: `Write a message after @${routed.agent}` };
+  if (agent && !on.includes(agent) && !conversation.host(agent))
+    return { ok: false, message: `${AGENTS[agent]?.label ?? agent} is switched off in Settings > AI tools` };
+  const cwd = host.cwd;
+  const workspaceId = host.workspaceId;
+  const open = (id: string): HostOptions => ({ ...prepareAcpSession({ agent: id, cwd, workspaceId }).options, decidedBy: 'web' });
+  const sent = await conversation.send(
+    { text, ...(agent ? { agent } : {}), ...(input.model ? { model: input.model } : {}), ...(input.readOnly ? { readOnly: true } : {}) },
+    open
+  );
+  const label = AGENTS[sent.agent]?.label ?? sent.agent;
+  const waiting = sent.waitingFor ? (AGENTS[sent.waitingFor]?.label ?? sent.waitingFor) : null;
+  return {
+    ok: true,
+    message: sent.queued ? `Waiting for ${waiting ?? 'the other agent'} to finish, then ${label} gets it` : 'Sent',
+    sessionId: input.sessionId,
+    agent: sent.agent,
+    queued: sent.queued,
+    waitingFor: sent.waitingFor,
+  };
 }
 
 /** Start a session with an agent in a registered workspace, and send the first prompt when there is one. */
@@ -110,7 +172,12 @@ export async function startAgentSession(input: {
     }
     const prepared = prepareAcpSession({ agent: parsed.data.agent, cwd, workspaceId: workspace.id });
     const host = await sharedAcpManager().start({ ...prepared.options, decidedBy: 'web', ...(worktree ? { worktree } : {}) });
-    if (parsed.data.prompt?.trim()) runInBackground(host.sessionId, parsed.data.prompt.trim());
+    // The first prompt goes through the conversation like every later one, so it counts as the turn that may write.
+    if (parsed.data.prompt?.trim())
+      void sharedAcpManager()
+        .conversation(host.sessionId)
+        ?.send({ text: parsed.data.prompt.trim() })
+        .catch(() => undefined);
     revalidatePath('/sessions');
     return {
       ok: true,
@@ -155,19 +222,47 @@ export async function resumeAgentSession(sessionId: string): Promise<AgentAction
   }
 }
 
-/** Send a prompt to a session this server runs. */
-export async function sendAgentPrompt(input: { sessionId: string; text: string }): Promise<AgentActionResult> {
+/**
+ * Send a message to a session this server runs. `agent` picks who answers (a `@kiro` at the start of the text wins); the agent
+ * that answered last is the default. An agent that has not taken part yet joins the session here.
+ */
+export async function sendAgentPrompt(input: {
+  sessionId: string;
+  text: string;
+  agent?: string;
+  model?: string;
+  readOnly?: boolean;
+}): Promise<AgentActionResult> {
   try {
     await assertLocalRequest();
     const parsed = textSchema.safeParse(input);
     if (!parsed.success) return { ok: false, message: 'The request is not valid' };
-    const host = sharedAcpManager().get(parsed.data.sessionId);
-    if (!host) return { ok: false, message: 'This server does not run that session. It may have ended, or it runs in `acc run`.' };
-    if (host.status === 'running' || host.status === 'waiting_permission') return { ok: false, message: 'The agent is still working on the last prompt' };
-    runInBackground(parsed.data.sessionId, parsed.data.text);
-    return { ok: true, message: 'Sent', sessionId: parsed.data.sessionId };
+    return await deliver(parsed.data);
   } catch (error) {
     return fail(error, 'Could not send the prompt');
+  }
+}
+
+/**
+ * Hand the session to another agent: it gets the handoff block (what the others did, the files changed, open permission notes)
+ * and the instruction, as its next message. Without an instruction it is asked to check the others' work and carry on.
+ */
+export async function handoffAgentSession(input: {
+  sessionId: string;
+  agent: string;
+  instruction?: string;
+  model?: string;
+  readOnly?: boolean;
+}): Promise<AgentActionResult> {
+  try {
+    await assertLocalRequest();
+    const parsed = handoffSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, message: 'The request is not valid' };
+    const { instruction, ...rest } = parsed.data;
+    // The chosen agent is the target: an @mention in the instruction is text, not a second routing.
+    return await deliver({ ...rest, text: instruction?.trim() || DEFAULT_HANDOFF }, { mentions: false });
+  } catch (error) {
+    return fail(error, 'Could not hand off the session');
   }
 }
 
@@ -177,9 +272,10 @@ export async function cancelAgentTurn(sessionId: string): Promise<AgentActionRes
     await assertLocalRequest();
     const id = idSchema.safeParse(sessionId);
     if (!id.success) return { ok: false, message: 'The request is not valid' };
-    const host = sharedAcpManager().get(id.data);
-    if (!host) return { ok: false, message: 'This server does not run that session' };
-    await host.cancel();
+    const conversation = sharedAcpManager().conversation(id.data);
+    if (!conversation) return { ok: false, message: 'This server does not run that session' };
+    // Every agent's turn in progress stops, and the messages that wait are dropped.
+    await conversation.cancel();
     return { ok: true, message: 'Cancelled the turn' };
   } catch (error) {
     return fail(error, 'Could not cancel');

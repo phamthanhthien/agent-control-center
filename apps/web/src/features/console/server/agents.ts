@@ -2,13 +2,14 @@ import 'server-only';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { sharedAcpManager, AGENTS, checkAgent, resolveAgent, listAccWorktrees, pathKey, type HostState } from '@acc/acp';
+import { sharedAcpManager, AGENTS, agentForTarget, checkAgent, resolveAgent, listAccWorktrees, pathKey, type HostState } from '@acc/acp';
 import { acpEnabled, listWorkspaces } from '@acc/cli';
 import { readEnabledAgents } from '@/lib/server/enabled-agents';
 import {
   closeDatabase,
   getSessionWorktree,
   listAcpPermissions,
+  listParticipants,
   listSessionWorktrees,
   openDatabase,
   pendingAcpPermissionCount,
@@ -58,6 +59,8 @@ export interface AcpSessionItem {
   resumable: boolean;
   /** Set when the session runs in its own git worktree. */
   worktree: WorktreeSummary | null;
+  /** The agents that took part, the first one first. More than one means a multi-agent session. */
+  participants: { agent: string; label: string }[];
 }
 
 export interface WorktreeSummary {
@@ -83,11 +86,35 @@ export interface ApprovalsState {
   items: PendingItem[];
 }
 
+/** One agent of a session: who took part, what it answers with, and whether its process runs. */
+export interface ParticipantInfo {
+  agent: string;
+  label: string;
+  model: string | null;
+  /** The models the agent offers, when it has a choice. Null otherwise (the picker then shows the model, read-only). */
+  models: { value: string; name: string }[] | null;
+  /** True while this server runs an agent process for it. */
+  live: boolean;
+  state: HostState | null;
+  /** True while it works on a message. */
+  working: boolean;
+  /** False for the agent that started the session. */
+  joined: boolean;
+}
+
 export interface SessionState {
   id: string;
   status: string;
-  /** What the agent process is doing, when this server hosts it. */
+  /** What the agents are doing, when this server hosts them: waiting for a card, working, or ready. */
   hostState: HostState | null;
+  /** Every agent that took part, the live ones with their state. */
+  participants: ParticipantInfo[];
+  /** The agent that answered last: the composer starts on it. */
+  lastAgent: string | null;
+  /** The agent whose write turn runs now. */
+  writer: string | null;
+  /** Messages that wait for another agent's write turn to end. */
+  queue: { agent: string; label: string; waitingFor: string | null; waitingLabel: string | null }[];
   hosted: boolean;
   /** True when the last event is an open turn: the agent is working or waits for an answer. */
   turnOpen: boolean;
@@ -145,13 +172,34 @@ export function readApprovals(): ApprovalsState {
   );
 }
 
+const labelOf = (agent: string): string => AGENTS[agent]?.label ?? agent;
+
+/** The agents of one session for the list, the first one first. A session with no participant rows has its own agent only. */
+function sessionAgents(db: AccDatabase, id: string, target: string): { agent: string; label: string }[] {
+  const rows = listParticipants(db, id).map((person) => person.agentId);
+  const agents = rows.length > 0 ? rows : [agentForTarget(target) ?? target];
+  return agents.map((agent) => ({ agent, label: labelOf(agent) }));
+}
+
+/** The state of the whole session from the state of each agent: a card waiting beats working, and working beats ready. */
+function aggregateState(states: HostState[], busy: boolean, fallback: HostState | null): HostState | null {
+  if (states.length === 0) return fallback;
+  if (states.includes('waiting_permission')) return 'waiting_permission';
+  if (states.includes('running') || busy) return 'running';
+  if (states.includes('starting')) return 'starting';
+  return fallback ?? states[0] ?? null;
+}
+
 /** State of one session for the chat panel: cards (open first, then the latest answered ones) and whether this server hosts it. */
 export function readSessionState(id: string): SessionState | null {
   const host = sharedAcpManager().get(id);
+  const snapshot = sharedAcpManager().conversation(id)?.snapshot() ?? null;
   return withDb((db) => {
     const row = db.$sqlite
-      .prepare("SELECT status, end_reason AS endReason, native_id AS nativeId, file_edits AS edits FROM agent_sessions WHERE id = ? AND source = 'acp'")
-      .get(id) as { status: string; endReason: string | null; nativeId: string | null; edits: number } | undefined;
+      .prepare(
+        "SELECT status, end_reason AS endReason, native_id AS nativeId, file_edits AS edits, target_id AS target FROM agent_sessions WHERE id = ? AND source = 'acp'"
+      )
+      .get(id) as { status: string; endReason: string | null; nativeId: string | null; edits: number; target: string } | undefined;
     if (!row) return null;
     const open = db.$sqlite
       .prepare(
@@ -160,15 +208,42 @@ export function readSessionState(id: string): SessionState | null {
       .get(id) as { type: string } | undefined;
     const all = listAcpPermissions(db, { sessionId: id, limit: 500 });
     const shown = all.filter((card) => card.decidedBy !== 'policy' && card.decidedBy !== 'session');
+    const live = new Map((snapshot?.members ?? []).map((member) => [member.agent, member]));
+    // A session from before sessions had several agents has no participant rows: its own agent is the only one.
+    const recorded = listParticipants(db, id).map((person) => ({ agentId: person.agentId, model: person.model }));
+    if (recorded.length === 0) recorded.push({ agentId: agentForTarget(row.target) ?? row.target, model: null });
+    const participants: ParticipantInfo[] = recorded.map((person, index) => {
+      const member = live.get(person.agentId);
+      return {
+        agent: person.agentId,
+        label: labelOf(person.agentId),
+        model: member?.model ?? person.model,
+        models: member?.models ? member.models.options : null,
+        live: Boolean(member),
+        state: member?.state ?? null,
+        working: member?.working ?? false,
+        joined: index > 0,
+      };
+    });
+    const states = (snapshot?.members ?? []).map((member) => member.state);
     return {
       id,
       status: row.status,
-      hostState: host?.status ?? null,
+      hostState: host ? aggregateState(states, snapshot?.busy ?? false, host.status) : null,
+      participants,
+      lastAgent: snapshot?.last ?? recorded[0]?.agentId ?? null,
+      writer: snapshot?.writer ?? null,
+      queue: (snapshot?.queue ?? []).map((item) => ({
+        agent: item.agent,
+        label: labelOf(item.agent),
+        waitingFor: item.waitingFor,
+        waitingLabel: item.waitingFor ? labelOf(item.waitingFor) : null,
+      })),
       hosted: Boolean(host),
       resumable: !host && row.endReason === 'server-stop' && row.nativeId !== null,
       worktree: summary(getSessionWorktree(db, id)),
       edits: row.edits,
-      turnOpen: open?.type === 'turn.start',
+      turnOpen: open?.type === 'turn.start' || (snapshot?.busy ?? false),
       permissions: [...shown.filter((c) => c.status === 'pending'), ...shown.filter((c) => c.status !== 'pending').slice(-8)],
     } satisfies SessionState;
   }, null);
@@ -232,12 +307,13 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
           .prepare(
             "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt, end_reason = 'server-stop' AND native_id IS NOT NULL AS resumable FROM agent_sessions WHERE source = 'acp' ORDER BY last_event_at DESC LIMIT 30"
           )
-          .all() as (Omit<AcpSessionItem, 'hosted' | 'resumable' | 'worktree'> & { resumable: number | null })[]
+          .all() as (Omit<AcpSessionItem, 'hosted' | 'resumable' | 'worktree' | 'participants'> & { resumable: number | null })[]
       ).map((row) => ({
         ...row,
         hosted: Boolean(manager.get(row.id)),
         resumable: row.resumable === 1 && !manager.get(row.id),
         worktree: summary(getSessionWorktree(db, row.id)),
+        participants: sessionAgents(db, row.id, row.agent),
       })),
     [] as AcpSessionItem[]
   );
