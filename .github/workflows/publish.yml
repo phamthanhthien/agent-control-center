@@ -1,6 +1,8 @@
 name: Publish
 
-# Publishes @ptthien/acc to npmjs.com, only when a tag `acc-v<version>` is pushed.
+# Stages @ptthien/acc on npmjs.com (`npm stage publish`), only when a tag `acc-v<version>` is pushed.
+# The package is not public until the maintainer approves it on npmjs.com (Staged Packages tab) or with
+# `npm stage approve <id>` (asks for 2FA).
 # The tag must match packages/acc/package.json. Bump it with `pnpm release:package patch|minor|major`, commit, then tag.
 # Authentication is npm trusted publishing (OIDC): no token secret is stored. On npmjs.com, add this workflow
 # (repository, file name publish.yml) as a trusted publisher of @ptthien/acc.
@@ -92,7 +94,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish @ptthien/acc
+    name: Stage @ptthien/acc
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -111,6 +113,15 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
-      - name: Publish the verified tarball
+      - name: Use an npm CLI that has `npm stage` (11.15.0 or newer)
         shell: bash
-        run: npm publish tarball/*.tgz --provenance --access public
+        run: |
+          current="$(npm --version)"
+          if [ "$(printf '%s\n' 11.15.0 "$current" | sort -V | head -n1)" != "11.15.0" ]; then
+            npm install --global npm@^11.15.0
+          fi
+          npm --version
+
+      - name: Stage the verified tarball
+        shell: bash
+        run: npm stage publish tarball/*.tgz --provenance --access public
