@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discover } from './discover.js';
+import { discover, reshape } from './discover.js';
 import { InstallError } from './archive.js';
 import { analyzeSafety, freeName } from './safety.js';
 import { adaptersFor } from './capabilities.js';
@@ -149,5 +149,24 @@ describe('safety and capabilities', () => {
     ];
     expect(adaptersFor('skill', targets)).toEqual(['cursor']);
     expect(adaptersFor('rule', targets)).toEqual(['cursor', 'agents-md']);
+  });
+});
+
+describe('reshape', () => {
+  it('renames a skill and applies the load mode while keeping the other files', () => {
+    const { candidates } = discover([file('s/SKILL.md', '---\nname: s\ndescription: S\n---\nx'), file('s/extra.md', 'more')]);
+    const next = reshape(candidates[0]!, { id: 's-2', loadMode: 'on-demand' });
+    expect(next.id).toBe('s-2');
+    const skill = parseSkill(next.main, 'x');
+    expect(skill).toMatchObject({ name: 's-2', invocation: 'manual' });
+    expect(next.files.map((item) => item.path)).toEqual(['SKILL.md', 'extra.md']);
+  });
+
+  it('renames a rule and its file, and rejects a bad name', () => {
+    const { candidates } = discover([file('rules/a.md', '---\ndescription: d\nalwaysApply: true\n---\nbody')]);
+    const next = reshape(candidates[0]!, { id: 'b' });
+    expect(next.files[0]?.path).toBe('b.md');
+    expect(parseRule(next.main, 'x')).toMatchObject({ id: 'b', activation: 'always' });
+    expect(() => reshape(candidates[0]!, { id: 'Bad Name' })).toThrow(InstallError);
   });
 });

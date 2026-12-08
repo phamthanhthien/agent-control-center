@@ -190,6 +190,7 @@ export {
   buildRule,
   buildSkill,
   discover,
+  reshape,
   toKebab,
   type Candidate,
   type CandidateFile,
@@ -202,3 +203,4 @@ export {
 } from './install/discover.js';
 export { analyzeSafety, commandLine, emptySafety, freeName, type Clash, type SafetyReport } from './install/safety.js';
 export { INSTALL_CAPABILITIES, adaptersFor } from './install/capabilities.js';
+export { unifiedDiff, type DiffResult } from './install/diff.js';

@@ -330,3 +330,29 @@ export function discover(input: ArchiveFile[], options: DiscoverOptions = {}): D
   });
   return { candidates: unique.sort((a, b) => a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id)), notes };
 }
+
+/** Rewrites a candidate's main file with a new id and/or load mode. The other files are kept as they are. */
+export function reshape(candidate: Candidate, options: { id?: string; loadMode?: LoadMode }): Candidate {
+  const id = options.id ?? candidate.id;
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new InstallError('invalid', `"${id}" is not a valid name: use lowercase letters, digits and dashes.`);
+  const { data, body } = parseDoc(candidate.main, candidate.origin);
+  const keyed = { ...data, [candidate.kind === 'skill' ? 'name' : 'id']: id };
+  const text = canonicalDoc(keyed, body);
+  const loadMode = options.loadMode ?? 'always';
+  const built =
+    candidate.kind === 'skill'
+      ? buildSkill(text, id, candidate.origin, loadMode)
+      : candidate.kind === 'rule'
+        ? buildRule(text, id, candidate.origin, loadMode)
+        : buildPrompt(text, id, candidate.origin);
+  const mainName = candidate.kind === 'skill' ? 'SKILL.md' : `${id}.md`;
+  const others = candidate.kind === 'skill' ? candidate.files.filter((file) => file.path !== 'SKILL.md') : [];
+  return {
+    ...candidate,
+    ...built,
+    warnings: candidate.warnings,
+    dropped: candidate.dropped,
+    files: [{ path: mainName, data: Buffer.from(built.main) }, ...others],
+    bytes: candidate.bytes - (candidate.files[0]?.data.length ?? 0) + Buffer.byteLength(built.main),
+  };
+}
