@@ -96,6 +96,7 @@ export {
   loadConfig,
   loadHooks,
   loadMcpServers,
+  libraryDir,
   loadProjectRules,
   migrateProjectRules,
   projectRulesDir,
@@ -165,3 +166,39 @@ export {
   type RepoGraph,
 } from './memory/graph/index.js';
 export * from './budget/index.js';
+
+export { detectInput, type DetectedInput, type GithubRef } from './install/input.js';
+export { parseMcpInput, serverIdFromPackage, splitCommand, type McpParse } from './install/mcp.js';
+export {
+  DEFAULT_ARCHIVE_LIMITS,
+  InstallError,
+  readArchive,
+  readTar,
+  readTarGz,
+  readZip,
+  safeArchivePath,
+  stripCommonRoot,
+  type Archive,
+  type ArchiveFile,
+  type ArchiveLimits,
+  type InstallErrorCode,
+} from './install/archive.js';
+export { buildTar, buildTarGz, buildZip, type BuilderEntry } from './install/archive-builders.js';
+export {
+  DEFAULT_INSTALL_LIMITS,
+  buildPrompt,
+  buildRule,
+  buildSkill,
+  discover,
+  toKebab,
+  type Candidate,
+  type CandidateFile,
+  type InstallContentKind,
+  type Discovery,
+  type DiscoverOptions,
+  type InstallKind,
+  type InstallLimits,
+  type LoadMode,
+} from './install/discover.js';
+export { analyzeSafety, commandLine, emptySafety, freeName, type Clash, type SafetyReport } from './install/safety.js';
+export { INSTALL_CAPABILITIES, adaptersFor } from './install/capabilities.js';
