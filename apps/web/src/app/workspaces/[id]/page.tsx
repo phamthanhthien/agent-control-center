@@ -12,6 +12,7 @@ import { readRepoBudget } from '@/features/budget/server/budget';
 import { RepoMemoryTab } from '@/features/memory/components/repo-memory';
 import { readRepoMemory } from '@/features/memory/server/memory';
 import { readSessions, readWorkflowPage } from '@/lib/server/sessions';
+import { readProjectOnlyView } from '@/features/workspaces/server/project-only';
 
 export default function RepoRoute({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   return (
@@ -45,6 +46,7 @@ async function Repo({ params, searchParams }: { params: Promise<{ id: string }>;
         features: workflow?.features ?? [],
         handoff: readRepoHandoff(id),
         memory: memory ? { total: memory.counts.all, tab: <RepoMemoryTab data={memory} /> } : null,
+        projectOnly: readProjectOnlyView(id),
         budget: budget ? <RepoBudgetTab data={budget} nowMs={monitor.nowMs} /> : null,
       }}
     />

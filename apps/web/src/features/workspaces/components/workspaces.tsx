@@ -26,6 +26,7 @@ import { Segmented } from '@/components/common/segmented';
 import { AddWorkspaceDialog, useAdd } from '@/features/workspaces/components/add-workspace';
 import { deleteWorkspaceAction, setWorkspaceEnabledAction } from '@/features/workspaces/server/actions';
 import { useEnabledAgents } from '@/components/layout/enabled-agents';
+import { ProjectOnlyBadge } from './project-only';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, deliveryLabel, modeLabel, useM } from '@/components/common/repo-common';
 
 const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
@@ -288,6 +289,11 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
                     >
                       <R>{r.id}</R>
                     </Link>
+                    {r.projectOnly ? (
+                      <span className="ml-2 align-middle">
+                        <ProjectOnlyBadge />
+                      </span>
+                    ) : null}
                     <p className={`mono text-xs ${r.pathMissing ? 'text-error' : 'text-muted-foreground'}`}>
                       {r.pathMissing ? m('ws.nopath') : <R>{r.displayPath}</R>}
                     </p>
