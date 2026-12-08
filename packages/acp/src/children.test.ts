@@ -370,7 +370,7 @@ describe('writing in a shared folder', () => {
   it('does not make a read-only child or a child in its own worktree wait', async () => {
     const s = setup();
     const main = await parent(s);
-    const writer = await answer(s, ask(s, main.sessionId, { prompt: 'slow 800' }));
+    const writer = await answer(s, ask(s, main.sessionId, { prompt: 'slow 4000' }));
     const reader = await answer(s, ask(s, main.sessionId, { prompt: 'slow 50', readonly: true }));
     const own = await answer(s, ask(s, main.sessionId, { prompt: 'slow 50', workspace: 'worktree' }));
     const status = (id: string) => peek(s.dbFile, (db) => getChildSession(db, id))?.status;

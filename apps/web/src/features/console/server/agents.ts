@@ -216,10 +216,9 @@ export function readSessionState(id: string): SessionState | null {
   return withDb((db) => {
     const row = db.$sqlite
       .prepare(
-        "SELECT status, end_reason AS endReason, native_id AS nativeId, file_edits AS edits, target_id AS target, kind, depth FROM agent_sessions WHERE id = ? AND source = 'acp' AND kind IN ('main', 'child')"
+        "SELECT status, end_reason AS endReason, native_id AS nativeId, file_edits AS edits, target_id AS target, kind, depth FROM agent_sessions WHERE id = ? AND source = 'acp' "
       )
-      .get(id) as
-      { status: string; endReason: string | null; nativeId: string | null; edits: number; target: string; kind: 'main' | 'child'; depth: number } | undefined;
+      .get(id) as { status: string; endReason: string | null; nativeId: string | null; edits: number; target: string; kind: string; depth: number } | undefined;
     if (!row) return null;
     const open = db.$sqlite
       .prepare(
@@ -263,7 +262,7 @@ export function readSessionState(id: string): SessionState | null {
       resumable: !host && row.endReason === 'server-stop' && row.nativeId !== null,
       worktree: summary(getSessionWorktree(db, id)),
       edits: row.edits,
-      kind: row.kind,
+      kind: row.kind === 'child' ? 'child' : 'main',
       depth: row.depth,
       readonly: row.kind === 'child' ? (getChildSession(db, id)?.readonly ?? false) : false,
       parent: row.kind === 'child' ? readParent(db, id) : null,
