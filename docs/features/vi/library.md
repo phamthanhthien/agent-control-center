@@ -16,7 +16,7 @@ Mô tả: trang liệt kê mọi rule trong `registry/rules/` và các rule riê
 - **Mở ở đâu:** [Library › Rules](/library/rules) (menu Library, nhóm Content). Trang chi tiết là `/library/rules/<id>`.
 - **CLI / MCP:** `acc rule list [--workspace <id>]`, `acc lint`. MCP: `get_rules` và resource `acc://rules/<id>`.
 - **Cài đặt:** frontmatter của rule: `id`, `title`, `description`, `activation` (`always|glob|auto|manual`), `globs`, `tags`, `scope` (`workspace|user`), `critical`, `locked`, `enabled`, `targets.include/exclude`, `priority`, `owner`, `since`. Rule `auto` bắt buộc có `description`, rule `glob` bắt buộc có `globs`. `id` phải là kebab-case thường.
-- **Giới hạn:** nút **New rule** đang tắt (nhãn `later`), hãy dùng `acc rule new <id>`. Ngăn bên phải và bộ lọc (`All`, `On`, `Off`, `Overridden`) chỉ lọc trong trình duyệt. Trang đầy đủ chỉ xem, không sửa rule.
+- **Giới hạn:** nút **New rule** đang tắt (nhãn `later`), hãy dùng `acc rule new <id>`. Ngăn bên phải và bộ lọc (`All`, `On`, `Off`, `Overridden`) chỉ lọc trong trình duyệt, cũng như bộ lọc phạm vi (`Tất cả`, `Global`, `Project này` kèm chọn workspace; project là rule riêng của repo và skill Spec Kit). Rule hoặc skill global bị bỏ khỏi repo ở [chế độ chỉ dùng project](./workspaces.md#chế-độ-chỉ-dùng-project) trừ khi repo giữ lại. Trang đầy đủ chỉ xem, không sửa rule.
 
 ## Công tắc bật, tắt, kế thừa
 

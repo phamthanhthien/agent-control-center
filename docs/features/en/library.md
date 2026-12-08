@@ -16,7 +16,7 @@ Description: the page lists every rule in `registry/rules/` and the rules specif
 - **Where to open:** [Library › Rules](/library/rules) (Library menu, Content group). The detail page is `/library/rules/<id>`.
 - **CLI / MCP:** `acc rule list [--workspace <id>]`, `acc lint`. MCP: `get_rules` and the resource `acc://rules/<id>`.
 - **Settings:** rule frontmatter: `id`, `title`, `description`, `activation` (`always|glob|auto|manual`), `globs`, `tags`, `scope` (`workspace|user`), `critical`, `locked`, `enabled`, `targets.include/exclude`, `priority`, `owner`, `since`. An `auto` rule requires `description`, a `glob` rule requires `globs`. `id` must be lowercase kebab-case.
-- **Limits:** the **New rule** button is disabled (label `later`), use `acc rule new <id>`. The right panel and the filters (`All`, `On`, `Off`, `Overridden`) only filter in the browser. The full page is view-only and does not edit the rule.
+- **Limits:** the **New rule** button is disabled (label `later`), use `acc rule new <id>`. The right panel and the filters (`All`, `On`, `Off`, `Overridden`) only filter in the browser, and so does the scope filter (`All`, `Global`, `This project` with a workspace picker; project means a repo's own rules and Spec Kit skills). A rule or skill that is global is left out of a repo in [project-only mode](./workspaces.md#project-only-mode) unless the repo keeps it. The full page is view-only and does not edit the rule.
 
 ## On, off and inherit switches
 

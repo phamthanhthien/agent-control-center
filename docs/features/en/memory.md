@@ -91,7 +91,7 @@ The **Only inject confirmed memories** switch (on by default) makes the session-
 - **Where to open:** [Settings → Memory](/settings/memory): the **Session-start block** card shows the size of each part per repo and the **Only inject confirmed memories** switch. The per-repo injection switch is on the Memory tab of the repo page.
 - **CLI / MCP:** `acc memory inject on|off [--repo <id> | --all]`, `acc memory confirmed-only on|off [--repo <id> | --all]`, `acc memory inject show [--repo <id> | --all] [--branch <name>]`, MCP `resume_context` (also returns the profile and top entries).
 - **Settings:** `defaults.inject` in `acc.config.yaml` (`on` or `off`, default `off`) decides for repos that have not set their own. A repo's switch wins over the global switch (`--all`).
-- **Limits:** 4096 bytes in total: handoff 2048, profile 512, memory 1536 and at most 8 entries; anything over is cut from the end. The block is refreshed after every `acc memory` command that changes its content and after every write of the handoff file. Turning off memory for a repo (`acc memory off`) injects nothing for that repo.
+- **Limits:** 4096 bytes in total: handoff 2048, profile 512, memory 1536 and at most 8 entries; anything over is cut from the end. The block is refreshed after every `acc memory` command that changes its content and after every write of the handoff file. Turning off memory for a repo (`acc memory off`) injects nothing for that repo. A repo in project-only mode (see [Project-only mode](./workspaces.md#project-only-mode)) gets only its own memories plus the global ones it kept; `memory_search` and `resume_context` follow the same rule.
 
 ## Search: keyword, vector and hybrid
 

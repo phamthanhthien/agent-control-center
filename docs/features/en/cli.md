@@ -81,7 +81,7 @@ Description: Restores the files ACC manages to the content it wrote, discarding 
 
 ## `acc workspace`
 
-Description: Disables, enables, deletes and restores registered workspaces. See [Workspace](./workspaces.md).
+Description: Disables, enables, deletes and restores registered workspaces, and sets project-only mode. See [Workspace](./workspaces.md).
 
 | Syntax | What it does |
 | --- | --- |
@@ -90,9 +90,10 @@ Description: Disables, enables, deletes and restores registered workspaces. See 
 | `acc workspace delete <id> --yes` | Removes the ACC files written into the repo, removes it from the hooks, hides its sessions, memory and history for 30 days, then deletes them for good |
 | `acc workspace undelete <id>` | Brings a deleted workspace back within 30 days (then run `acc sync <repo>`) |
 | `acc workspace deleted` | Lists deleted workspaces, their deletion date and their permanent-deletion date |
+| `acc workspace set <id> [--project-only on\|off] [--keep <item,...>] [--yes]` | Project-only mode: agents get only the repo's own rules, skills and memory. Shows the setting, or previews the sync (tokens and files per agent), asks, stores and syncs. See [Project-only mode](./workspaces.md#project-only-mode) |
 
 - **Where to open:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`
+- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`, `acc workspace set`
 - **Settings:** None
 - **Limits:** The trash keeps items for 30 days (`TRASH_DAYS`). `acc workspace delete` needs `--yes` (see the exit codes section). An unknown id reports the error `Unknown workspace`. A missing id or a wrong subcommand prints the usage.
 

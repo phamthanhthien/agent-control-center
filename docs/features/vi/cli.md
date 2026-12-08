@@ -81,7 +81,7 @@ Mô tả: Khôi phục các file ACC quản lý về nội dung đã ghi, bỏ c
 
 ## `acc workspace`
 
-Mô tả: Tắt, bật, xóa và khôi phục workspace đã đăng ký. Xem [Workspace](./workspaces.md).
+Mô tả: Tắt, bật, xóa và khôi phục workspace đã đăng ký, và bật chế độ chỉ dùng project. Xem [Workspace](./workspaces.md).
 
 | Cú pháp | Chức năng |
 | --- | --- |
@@ -90,9 +90,10 @@ Mô tả: Tắt, bật, xóa và khôi phục workspace đã đăng ký. Xem [Wo
 | `acc workspace delete <id> --yes` | Gỡ file ACC đã ghi vào repo, bỏ khỏi hook, ẩn session, memory và lịch sử trong 30 ngày rồi xóa hẳn |
 | `acc workspace undelete <id>` | Đưa workspace đã xóa quay lại trong 30 ngày (sau đó chạy `acc sync <repo>`) |
 | `acc workspace deleted` | Liệt kê workspace đã xóa, ngày xóa và ngày xóa hẳn |
+| `acc workspace set <id> [--project-only on\|off] [--keep <mục,...>] [--yes]` | Chế độ chỉ dùng project: agent chỉ nhận rule, skill và memory của chính repo. Hiện cài đặt, hoặc xem trước bản sync (token và file theo agent), hỏi, lưu rồi sync. Xem [Chế độ chỉ dùng project](./workspaces.md#chế-độ-chỉ-dùng-project) |
 
 - **Mở ở đâu:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`
+- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`, `acc workspace set`
 - **Cài đặt:** Không có
 - **Giới hạn:** Thùng rác giữ 30 ngày (`TRASH_DAYS`). `acc workspace delete` cần `--yes` (xem mục mã thoát). Id không biết thì báo lỗi `Unknown workspace`. Thiếu id hoặc lệnh con sai thì in cách dùng.
 
