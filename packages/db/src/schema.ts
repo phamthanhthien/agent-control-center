@@ -376,6 +376,31 @@ export const acpPermissions = sqliteTable(
   (t) => [index('acp_permissions_session').on(t.sessionId, t.requestedAt), index('acp_permissions_status').on(t.status, t.requestedAt)]
 );
 
+/** Commands a session runs from the Agents page (Smart Run). The pid and the log path let any process show or stop a run. */
+export const sessionRuns = sqliteTable(
+  'session_runs',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id').notNull(),
+    commandId: text('command_id').notNull(),
+    cmd: text('cmd').notNull(),
+    cwd: text('cwd').notNull(),
+    startedAt: text('started_at').notNull(),
+    endedAt: text('ended_at'),
+    exitCode: integer('exit_code'),
+    logPath: text('log_path').notNull(),
+    /** running | passed | failed | stopped | timeout */
+    status: text('status').notNull(),
+    pid: integer('pid'),
+    port: integer('port'),
+    url: text('url'),
+    signal: text('signal'),
+    /** user | agent */
+    requestedBy: text('requested_by').notNull(),
+  },
+  (t) => [index('session_runs_session').on(t.sessionId, t.startedAt)]
+);
+
 /* ---------------------------------------------------------------- memory layer (docs/spec-memory.md §9) */
 
 export const memories = sqliteTable(

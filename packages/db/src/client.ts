@@ -260,6 +260,24 @@ CREATE TABLE IF NOT EXISTS acp_permissions (
 );
 CREATE INDEX IF NOT EXISTS acp_permissions_session ON acp_permissions (session_id, requested_at);
 CREATE INDEX IF NOT EXISTS acp_permissions_status ON acp_permissions (status, requested_at);
+CREATE TABLE IF NOT EXISTS session_runs (
+  id text PRIMARY KEY NOT NULL,
+  session_id text NOT NULL,
+  command_id text NOT NULL,
+  cmd text NOT NULL,
+  cwd text NOT NULL,
+  started_at text NOT NULL,
+  ended_at text,
+  exit_code integer,
+  log_path text NOT NULL,
+  status text NOT NULL CHECK (status IN ('running', 'passed', 'failed', 'stopped', 'timeout')),
+  pid integer,
+  port integer,
+  url text,
+  signal text,
+  requested_by text NOT NULL CHECK (requested_by IN ('user', 'agent'))
+);
+CREATE INDEX IF NOT EXISTS session_runs_session ON session_runs (session_id, started_at);
 CREATE TABLE IF NOT EXISTS workspace_tools (
   workspace_id text NOT NULL,
   tool_id text NOT NULL,
