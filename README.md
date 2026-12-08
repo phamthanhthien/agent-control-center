@@ -1,6 +1,12 @@
-# Agent Control Center
+# acc: local control center and MCP server for AI coding agents
 
-ACC is a local CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on.
+Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and context, in every repo.
+
+[![npm version](https://img.shields.io/npm/v/@ptthien/acc)](https://www.npmjs.com/package/@ptthien/acc)
+[![CI](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Agent Control Center (ACC) is a local CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on.
 
 ## Status
 
@@ -9,6 +15,17 @@ ACC is a personal tool and it is early (version 0.x). I publish it because it ma
 - Supported systems: macOS and Windows (both run in CI). Linux is not tested.
 - Everything stays on your machine (`~/.acc`). There is no ACC server, no account, and no telemetry. It is not a team or multi-machine product.
 - ACC writes configuration files of other tools (rules, MCP entries, hooks). Read what it does in the docs before you run it on a repo you care about, and see [SECURITY.md](SECURITY.md).
+
+## Why acc
+
+| Without acc (hand-kept files) | With acc |
+| --- | --- |
+| Rules copied by hand into `.cursor/rules/`, `CLAUDE.local.md` and `.claude/rules/`, `.kiro/steering/`, `AGENTS.md` and `AGENTS.override.md` | One source in `registry/`. `acc sync <repo>` writes each format |
+| Edits to a generated file go unnoticed | `acc sync` records a hash of every file it writes. Hand edits show up as drift, and are restored only when you ask |
+| MCP server entry added by hand to `.cursor/mcp.json`, `.kiro/settings/mcp.json`, `.mcp.json` and `.codex/config.toml` | Written for every enabled target, other servers in those files kept |
+| A new session, or another agent, starts without context | Hooks record the goal, decisions and next step. The next session in any tool starts from them (`resume_context`) |
+| Decisions and fixes live in one chat | Short per-repo memories, searched by words and by meaning. Only confirmed ones are injected by default |
+| No overview of repos, sessions or drift | `acc dashboard` on `127.0.0.1` |
 
 ## What it does
 
