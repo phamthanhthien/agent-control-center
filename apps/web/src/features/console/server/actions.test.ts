@@ -26,6 +26,8 @@ import {
   stopAgentSession,
 } from './actions';
 import { readAgentsPage, readApprovals, readSessionState } from './agents';
+import { readRunList } from './runs';
+import { startRun } from './runs-actions';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../../../../packages/acp/src/testing/fake-agent.mjs');
 const saved = { home: process.env.ACC_HOME, kiro: process.env.ACC_ACP_KIRO };
@@ -372,5 +374,20 @@ describe('sessions in a worktree', () => {
     expect(existsSync(made.path)).toBe(false);
     expect((await readAgentsPage()).orphans).toEqual([]);
     expect(git(repo, 'branch', '--list', 'acc/orphan')).toContain('acc/orphan');
+  });
+});
+
+describe('commands of a session', () => {
+  it('ends the commands a session started when the session is stopped', async () => {
+    setAcpEnabled(true);
+    mkdirSync(path.join(repo, '.acc'), { recursive: true });
+    writeFileSync(path.join(repo, '.acc/run.json'), JSON.stringify({ commands: [{ id: 'sleepy', cmd: 'sleep 30' }] }));
+    const started = await startAgentSession({ agent: 'kiro', workspaceId: 'app' });
+    const id = started.sessionId!;
+    const run = await startRun({ sessionId: id, commandId: 'sleepy' });
+    expect(run.ok).toBe(true);
+    expect(readRunList(id)[0]).toMatchObject({ status: 'running' });
+    await stopAgentSession(id);
+    await until(() => readRunList(id)[0]?.status === 'stopped', 'the command to stop');
   });
 });
