@@ -1,7 +1,7 @@
 import type { V4Key } from '@/lib/i18n/v4';
 import type { IconName } from '@/components/common/icon-paths';
 
-/** The v4 sidebar: five destinations plus Memory (docs/design/mockups/v4/index.html). */
+/** The v4 sidebar: five destinations plus Memory (design-system.md §4). */
 export const NAV: { key: V4Key; id: string; href: string; icon: IconName }[] = [
   { key: 'nav_overview', id: 'overview', href: '/', icon: 'home' },
   { key: 'nav_sessions', id: 'sessions', href: '/sessions', icon: 'messages' },

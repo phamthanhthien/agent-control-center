@@ -82,7 +82,7 @@ export function fillConfirm(text: string, values: Record<string, string | undefi
   });
 }
 
-/** Body of the confirm dialog (shell.js `confirmMarkup`). Also used statically on states.html. */
+/** Body of the confirm dialog (shell.js `confirmMarkup`). Also rendered statically on the UI states page. */
 export function ConfirmBody({
   k,
   repo,

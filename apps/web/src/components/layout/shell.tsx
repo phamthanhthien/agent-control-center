@@ -56,7 +56,7 @@ export function useHash() {
   );
 }
 
-/** v4 compact shell: collapsible animate-ui sidebar, slim top bar (trigger, crumbs, ⌘K, status chip), main area. docs/design/mockups/v4/shell.js. */
+/** v4 compact shell: collapsible animate-ui sidebar, slim top bar (trigger, crumbs, ⌘K, status chip), main area. See design-system.md §4. */
 export function Shell({
   children,
   palette,
