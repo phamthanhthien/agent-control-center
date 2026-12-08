@@ -82,7 +82,7 @@ ACC không có đồng bộ giữa các máy và không có tính năng nhóm. D
 - **Giới hạn:** Team Center (Phase 2) bị hoãn từ 30/11/2026. Không có `acc registry pull`; registry luôn đi cùng phiên bản gói. Muốn máy thứ hai dùng cùng rule, cài cùng phiên bản gói trên máy đó
 
 ## Chưa có
-- Team Center và đồng bộ dữ liệu giữa các máy (spec-phase1 §Phase 2, `docs/plan-packaging.md` mục "Không làm"). Hoãn, không có trong code.
-- Tự cập nhật CLI (`docs/plan-packaging.md`, "Không làm").
-- Phân phối dashboard bằng Docker (`docs/plan-packaging.md`, "Không làm").
-- MCP qua HTTP. Cổng 3738 trên [Paths & database](/settings/system) chỉ là chỗ dành sẵn và bị khoá (spec-phase1).
+- Team Center và đồng bộ dữ liệu giữa các máy. Hoãn, không có trong code.
+- Tự cập nhật CLI.
+- Phân phối dashboard bằng Docker.
+- MCP qua HTTP. Cổng 3738 trên [Paths & database](/settings/system) chỉ là chỗ dành sẵn và bị khoá.

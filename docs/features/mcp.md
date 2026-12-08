@@ -265,7 +265,7 @@ Mô tả: công cụ có `mcp.gateway: true` (hiện là Figma MCP) không bị 
 - **Mở ở đâu:** [Library › Tools](/library/tools) cho biết công cụ nào đi qua gateway (`through the ACC gateway`) và workspace nào đang bật.
 - **CLI / MCP:** MCP `acc_search_tool`, `acc_call_tool`. CLI: `acc tools enable|disable <id> --workspace <id>`.
 - **Cài đặt:** `mcp.gateway` trong `registry/tools/<id>.yaml`. Công cụ `gateway: false` (CodeGraph) vẫn khai báo thẳng trong file MCP của từng agent.
-- **Giới hạn:** chỉ công cụ đang bật cho workspace của phiên. Thời hạn 60 giây. Chi tiết thiết kế ở `docs/spec-tool-hub.md`.
+- **Giới hạn:** chỉ công cụ đang bật cho workspace của phiên. Thời hạn 60 giây.
 
 ## Chọn repo và workspace
 

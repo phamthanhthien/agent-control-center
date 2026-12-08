@@ -144,7 +144,7 @@ acc tools enable <id...> --workspace <id>
 acc tools disable <id...> --workspace <id> [--delete-data] [--yes]
 ```
 
-Tools install into `<ACC_HOME>/tools/<id>/` at the pinned version, with telemetry switched off. `acc doctor` reports a missing or different version. Switching a tool off removes its MCP entry (only the one ACC wrote), skills and links; `.acc/codegraph` is deleted only with `--delete-data` or the checkbox in the web app. Tools marked `gateway: true` are not written into each agent's MCP file; the ACC MCP server reaches them through `acc_search_tool` and `acc_call_tool`. Design and decisions: [`docs/spec-tool-hub.md`](docs/spec-tool-hub.md).
+Tools install into `<ACC_HOME>/tools/<id>/` at the pinned version, with telemetry switched off. `acc doctor` reports a missing or different version. Switching a tool off removes its MCP entry (only the one ACC wrote), skills and links; `.acc/codegraph` is deleted only with `--delete-data` or the checkbox in the web app. Tools marked `gateway: true` are not written into each agent's MCP file; the ACC MCP server reaches them through `acc_search_tool` and `acc_call_tool`. See [`docs/features/en/library.md`](docs/features/en/library.md).
 
 ## Project rules and the inject default
 
@@ -168,7 +168,7 @@ profiles:
 
 ## Layout
 
-`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The spec is [`docs/spec-phase0.md`](docs/spec-phase0.md). The design is in `docs/design/`.
+`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The design is in `docs/design/`.
 
 ## Contributing, security, license
 

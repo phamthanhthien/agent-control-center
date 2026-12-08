@@ -13,7 +13,7 @@ import { useLocale } from '@/lib/prefs';
 import { ScopeCell, TypeTag, type Runner } from './memory-parts';
 import { MemoryText } from '@/components/common/memory-text';
 
-/* To review > Promote (docs/spec-memory.md §8.6): memories seen in 3 or more sessions that read like a rule or a skill. Accepting writes a
+/* To review > Promote: memories seen in 3 or more sessions that read like a rule or a skill. Accepting writes a
  * switched-off draft in the registry and links it to the memory; nothing is turned on. */
 
 type Pair = { en: string; vi: string };

@@ -113,7 +113,7 @@ export interface SettingsData {
   /** Per-workspace session content switch and what is stored (PRIVACY: local only). */
   content: { workspace: string; on: boolean; sessions: number; records: number; bytes: number }[];
   contentDir: string;
-  /** Handoff switches (docs/spec-handoff.md §8): global and per repo. */
+  /** Handoff switches: global and per repo. */
   handoff: HandoffSwitches;
   /** `experimental.acp` of machine.yaml: run Kiro or Cursor from the dashboard over ACP. */
   experimentalAcp: boolean;

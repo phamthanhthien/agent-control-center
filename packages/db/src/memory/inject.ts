@@ -23,7 +23,7 @@ import { agentStatuses, listMemorySettings, memorySettings } from './settings.js
 import type { MemoryRow } from './types.js';
 
 /*
- * The memory block printed at session start (docs/spec-memory.md §6.1). It is computed here, in the background, and written to
+ * The memory block printed at session start. It is computed here, in the background, and written to
  * `~/.acc/memory-inject/<repo>/<branch>.txt`; the hook only reads that file (never SQLite, never a search, never an embedding),
  * so the hook stays near 50 ms. Triggers: every handoff file write (ingest, tick, handoff edits), and the callers that change a
  * memory (CLI, dashboard, MCP, extraction) through `refreshMemoryInject`.

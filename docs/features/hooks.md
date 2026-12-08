@@ -155,4 +155,4 @@ Mô tả: Trang **Hooks** của Library liệt kê hook trong `registry/hooks/` 
 
 ## Chưa có
 
-- Ingest agent chạy nền cho Windows và Linux: spec-handoff.md (mục 12, Q4) muốn ingest tự chạy không phụ thuộc dashboard, nhưng code chỉ có LaunchAgent cho macOS.
+- Ingest agent chạy nền cho Windows và Linux: thiết kế muốn ingest tự chạy không phụ thuộc dashboard, nhưng code chỉ có LaunchAgent cho macOS.

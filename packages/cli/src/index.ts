@@ -473,7 +473,7 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'content') {
-    // PRIVACY: session content stays on this machine (spec-phase1 §8.5).
+    // PRIVACY: session content stays on this machine.
     const parsed = parseArgs(rest, ['workspace', 'before']);
     const sub = parsed.positional[0] ?? 'status';
     const workspace = flagValues(parsed, 'workspace')[0];

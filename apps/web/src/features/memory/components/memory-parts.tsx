@@ -19,7 +19,7 @@ import type { MemoryRow } from '@acc/db';
 export const MEMORY_TYPES = ['decision', 'fix', 'convention', 'lesson', 'fact'] as const;
 export type MemoryType = (typeof MEMORY_TYPES)[number];
 
-/* Shared pieces of the Memory pages and the repo Memory tab (docs/spec-memory.md §8). Copy lives here as en/vi pairs. */
+/* Shared pieces of the Memory pages and the repo Memory tab. Copy lives here as en/vi pairs. */
 
 type Pair = { en: string; vi: string };
 

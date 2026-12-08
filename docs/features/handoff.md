@@ -7,7 +7,7 @@ summary: ACC giữ một bản tóm tắt ngắn cho từng repo và nhánh đ�
 
 # Bàn giao phiên
 
-Khi bạn đổi tài khoản hoặc đổi công cụ giữa chừng, agent mới không biết bạn đang làm gì. ACC đã ghi mọi phiên trên máy, nên nó giữ một bản bàn giao (handoff) cho từng mạch việc và đưa lại cho phiên mới. Bản bàn giao chỉ nằm trên máy này, secret được che trước khi ghi. Chi tiết thiết kế: `docs/spec-handoff.md` trong repo ACC.
+Khi bạn đổi tài khoản hoặc đổi công cụ giữa chừng, agent mới không biết bạn đang làm gì. ACC đã ghi mọi phiên trên máy, nên nó giữ một bản bàn giao (handoff) cho từng mạch việc và đưa lại cho phiên mới. Bản bàn giao chỉ nằm trên máy này, secret được che trước khi ghi.
 
 ## Mạch việc và bản bàn giao
 
@@ -101,5 +101,5 @@ Mô tả: Trang **Threads** gom mạch theo repo và nhánh, chia **Open threads
 
 ## Chưa có
 
-- Đồng bộ bản bàn giao giữa các máy hoặc cho người khác trong team: spec-handoff.md (mục 1.2) để dành cho Phase 2, Team Center.
-- Học rule hoặc skill tự động từ dữ liệu phiên: spec-handoff.md (mục 13) chỉ là hướng đi, chưa có spec riêng.
+- Đồng bộ bản bàn giao giữa các máy hoặc cho người khác trong team: để dành cho Phase 2, Team Center.
+- Học rule hoặc skill tự động từ dữ liệu phiên: chỉ là hướng đi, chưa có spec riêng.

@@ -119,4 +119,4 @@ Mô tả: ACC mang một mẫu constitution chung (`registry/speckit/preset/cons
 
 ## Chưa có
 
-- Các khóa `speckit.*` trong `acc.config.yaml` (`specsDelivery`, `constitution: shared`, `allowRepoOverride`, `constitutionSync`, `kiroSpecs`): không có đoạn code nào đọc, schema để `speckit` là `unknown`. Nguồn: `acc.config.yaml`, `docs/spec-phase0.md`.
+- Các khóa `speckit.*` trong `acc.config.yaml` (`specsDelivery`, `constitution: shared`, `allowRepoOverride`, `constitutionSync`, `kiroSpecs`): không có đoạn code nào đọc, schema để `speckit` là `unknown`. Nguồn: `acc.config.yaml`.

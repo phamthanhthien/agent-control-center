@@ -61,7 +61,7 @@ Mô tả: Thẻ **Workspace tools** nằm cuối tab **AI tools**. Nó liệt k�
 - **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **AI tools** → thẻ **Workspace tools**.
 - **CLI / MCP:** `acc tools list [--workspace <id>]`, `acc tools install <id>`, `acc tools enable <id...> --workspace <id>`, `acc tools disable <id...> --workspace <id> [--delete-data] [--yes]`, `acc sync [repo] --tools a,b`, `acc sync [repo] --skip-tools`. Công cụ đánh dấu `gateway: true` đi qua MCP tool `acc_search_tool` và `acc_call_tool`.
 - **Cài đặt:** `registry/tools/<id>.yaml` (phiên bản ghim, cách cài, telemetry). Công cụ cài vào `<ACC_HOME>/tools/<id>/` (mặc định `~/.acc/tools`).
-- **Giới hạn:** ACC không bao giờ chạy script cài đặt: Spec Kit cần `uv` do bạn tự cài. `acc doctor` báo công cụ thiếu hoặc khác phiên bản ghim. Thiết kế: `docs/spec-tool-hub.md` trong repo ACC.
+- **Giới hạn:** ACC không bao giờ chạy script cài đặt: Spec Kit cần `uv` do bạn tự cài. `acc doctor` báo công cụ thiếu hoặc khác phiên bản ghim.
 
 ## Drift
 
@@ -123,12 +123,12 @@ Mô tả: ACC dựng mục lục repo từ bảng `workspaces`, không lưu bả
 
 - **Mở ở đâu:** Không có trang web.
 - **CLI / MCP:** MCP tool `find_repo` với tham số `query` (tuỳ chọn, lọc theo `id`, không phân biệt hoa thường, khớp một phần). Không có lệnh CLI riêng.
-- **Cài đặt:** Dùng `ACC_HOME` để trỏ tới `acc.db` khác. Spec: `docs/spec-repo-catalog.md` trong repo ACC.
+- **Cài đặt:** Dùng `ACC_HOME` để trỏ tới `acc.db` khác.
 - **Giới hạn:** Tool không mở `codegraph.db`, không trả danh sách hàm hay symbol. Không có `acc.db` hoặc chưa có workspace thì trả `{ "repos": [] }`. Kết quả sắp theo `id`.
 
 ## Chưa có
 
-- Trang web cho mục lục repo (spec-repo-catalog.md, mục 5 "Không làm" chủ ý không có trang).
-- Tool `find_function`, `find_services` và skill cho mục lục repo (spec-repo-catalog.md, đã quyết định không làm).
+- Trang web cho mục lục repo (chủ ý không làm).
+- Tool `find_function`, `find_services` và skill cho mục lục repo (đã quyết định không làm).
 - Diff từng dòng cho file bị drift, nút **Copy diff**, **Open file** và **Contribute as PR** (đang là nút `soon` trong trang Workspaces).
 - Khôi phục workspace đã xoá trên web (chỉ có `acc workspace undelete`).

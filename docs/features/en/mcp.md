@@ -265,7 +265,7 @@ Description: tools with `mcp.gateway: true` (currently Figma MCP) are not writte
 - **Where to open:** [Library › Tools](/library/tools) shows which tools go through the gateway (`through the ACC gateway`) and which workspaces have them enabled.
 - **CLI / MCP:** MCP `acc_search_tool`, `acc_call_tool`. CLI: `acc tools enable|disable <id> --workspace <id>`.
 - **Settings:** `mcp.gateway` in `registry/tools/<id>.yaml`. Tools with `gateway: false` (CodeGraph) are still declared directly in each agent's MCP file.
-- **Limits:** only tools enabled for the session's workspace. 60 second timeout. Design details are in `docs/spec-tool-hub.md`.
+- **Limits:** only tools enabled for the session's workspace. 60 second timeout.
 
 ## Choosing the repo and workspace
 

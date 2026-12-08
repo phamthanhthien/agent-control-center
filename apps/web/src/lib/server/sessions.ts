@@ -35,7 +35,7 @@ import { onlyEnabled } from '@/lib/agents';
 import type { Stage } from '@/lib/stages';
 import { readEnabledAgents } from './enabled-agents';
 
-/* Read helpers for the Agent sessions, Session detail and Workflow pages (spec-phase1 §14). Server only. */
+/* Read helpers for the Agent sessions, Session detail and Workflow pages. Server only. */
 
 export type RulesSource = 'mcp' | 'mcp_est' | 'files' | 'none';
 export type SessionStatus = 'running' | 'idle' | 'ended' | 'error';

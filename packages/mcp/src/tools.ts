@@ -364,7 +364,7 @@ function git(cwd: string, args: string[]): string | null {
   }
 }
 
-/** Spec Kit stage per feature of the workspace around `cwd` (spec-phase1 §12-§13). Read-only. */
+/** Spec Kit stage per feature of the workspace around `cwd`. Read-only. */
 export function workflowStatus(cwd: string): WorkflowStatus {
   let id: string | null = null;
   let root = git(cwd, ['rev-parse', '--show-toplevel']) ?? cwd;
@@ -396,7 +396,7 @@ export function workflowStatus(cwd: string): WorkflowStatus {
   return { workspace: id, branch, current, features };
 }
 
-/* ------------------------------------------------------------------ handoff (docs/spec-handoff.md §5.2, §6) */
+/* ------------------------------------------------------------------ handoff */
 
 export function accHomeDir(): string {
   return process.env.ACC_HOME ?? path.join(homedir(), '.acc');

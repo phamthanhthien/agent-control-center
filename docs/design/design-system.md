@@ -1,6 +1,6 @@
 # ACC Design System
 
-Version 0.3 (v3: owner decisions applied, 11 new screens, theme/i18n/redact), 2026-11-25. Scope: `@acc/web` (Next.js App Router, Tailwind v4, shadcn/ui, Animate UI). Source spec: `docs/spec-phase0.md` v0.5 (§14, §13, §9.3). The repo folder formerly named `content/` is now `registry/`.
+Version 0.3 (v3: owner decisions applied, 11 new screens, theme/i18n/redact), 2026-11-25. Scope: `@acc/web` (Next.js App Router, Tailwind v4, shadcn/ui, Animate UI). The repo folder formerly named `content/` is now `registry/`.
 
 Tokens live in `design/tokens.css`. Mockups in `design/mockups/` consume them.
 

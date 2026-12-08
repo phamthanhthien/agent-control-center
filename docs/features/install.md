@@ -99,4 +99,4 @@ Dashboard có web app manifest nên trình duyệt cho cài nó thành cửa s�
 - **Giới hạn:** Ứng dụng gắn với origin gồm cả cổng (ví dụ `127.0.0.1:3456`). Đổi `--port` thì trình duyệt coi là ứng dụng khác và bạn phải cài lại
 
 ## Chưa có
-- `acc sync --adopt` để đưa file đã commit vào quản lý của ACC (spec-phase0). `acc sync` không có cờ này; file đã commit luôn là `tracked-skipped`.
+- `acc sync --adopt` để đưa file đã commit vào quản lý của ACC. `acc sync` không có cờ này; file đã commit luôn là `tracked-skipped`.

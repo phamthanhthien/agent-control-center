@@ -79,7 +79,7 @@ Mô tả: tool hub là lớp công cụ bên thứ ba mà ACC có thể cài và
 - **Mở ở đâu:** [Library › Tools](/library/tools) (nhóm Wiring). Công tắc theo workspace nằm ở hộp thoại **Add workspace** và tab Tools của một [Workspace](/workspaces).
 - **CLI / MCP:** `acc tools list [--workspace <id>]`, `acc tools install <id>`, `acc tools enable <id...> [--workspace <id>]`, `acc tools disable <id...> [--workspace <id>] [--delete-data] [--yes]`, `acc sync [repo] --tools codegraph,archify`, `acc sync [repo] --skip-tools`. MCP: `acc_search_tool`, `acc_call_tool` cho tool đánh dấu `gateway: true`.
 - **Cài đặt:** trường trong `registry/tools/<id>.yaml`: `version`, `default`, `kinds` (`cli|mcp|skill`), `prereqs` (`node|uv`), `install.method` (`npm|uv|vendored|none`), `privacy.env`, `mcp.command/args/url/gateway`, `data`, `setup`, `cleanup`. Công cụ cài vào `<ACC_HOME>/tools/<id>/` cùng `state.json`. Telemetry của từng công cụ tắt qua biến môi trường trong `privacy.env`.
-- **Giới hạn:** trang chỉ xem. Spec Kit cần `uv` do bạn tự cài, ACC không chạy script cài đặt. Với `acc tools disable --delete-data`, không có terminal thì câu hỏi xác nhận trả lời là không, trừ khi thêm `--yes`. `acc doctor` báo bản thiếu hoặc khác bản ghim. Thiết kế và các quyết định nằm ở `docs/spec-tool-hub.md`.
+- **Giới hạn:** trang chỉ xem. Spec Kit cần `uv` do bạn tự cài, ACC không chạy script cài đặt. Với `acc tools disable --delete-data`, không có terminal thì câu hỏi xác nhận trả lời là không, trừ khi thêm `--yes`. `acc doctor` báo bản thiếu hoặc khác bản ghim.
 
 ### Gateway
 
@@ -147,4 +147,4 @@ Mô tả: ba lệnh tạo khung file và chạy lint ngay.
 - Tạo bản phát hành từ giao diện: nút **New release** chưa dùng được, dùng `acc release`.
 - Công tắc bật tắt MCP server và hook có lưu: hiện chỉ đổi trên màn hình.
 - Đếm số lần chạy prompt: cột `0 runs` là chữ cố định.
-- `acc tools install <id> --yes` và `acc workspace add` trong `docs/spec-tool-hub.md`: CLI hiện không có `--yes` cho `install` và không có lệnh `workspace add` (dùng `acc sync` với `--tools`, `--skip-tools`).
+- `acc tools install <id> --yes` và `acc workspace add` (trong thiết kế ban đầu): CLI hiện không có `--yes` cho `install` và không có lệnh `workspace add` (dùng `acc sync` với `--tools`, `--skip-tools`).

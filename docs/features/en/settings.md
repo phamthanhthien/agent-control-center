@@ -115,7 +115,7 @@ Description: a read-only page with information from `acc init`. The **Paths** bl
 
 ## About
 
-Description: a read-only page about the build and the machine. The **This machine** block: hostname, operating system, machine id, Node version, date first seen (at `acc init`). The **About** block: the `acc` CLI and web versions, the rule set (`rules@x.y.z`, with a link to [Versions](/library/versions)), the spec (`docs/spec-phase0.md`) and shortcuts (`⌘K` opens the palette, `g` then `o` goes to Overview, `?` shows the shortcuts).
+Description: a read-only page about the build and the machine. The **This machine** block: hostname, operating system, machine id, Node version, date first seen (at `acc init`). The **About** block: the `acc` CLI and web versions, the rule set (`rules@x.y.z`, with a link to [Versions](/library/versions)) and shortcuts (`⌘K` opens the palette, `g` then `o` goes to Overview, `?` shows the shortcuts).
 
 - **Where to open:** [Settings → About](/settings/about).
 - **CLI / MCP:** `acc --help`, `acc release patch|minor|major` (changes the rule set version).
@@ -124,8 +124,8 @@ Description: a read-only page about the build and the machine. The **This machin
 
 ## Not yet available
 
-- Adding and removing adapters from the AI tools page (the **Add adapter** dialog, the **Remove** button, the **Configure** button) and the commands `acc target add` and `acc target remove`: the UI is only a mock-up and the CLI does not have them (spec-phase0, custom adapter section).
-- Adding a machine by hand in Machines: the **Add machine** button is locked, and machines only enter through `acc init` (spec-phase0).
+- Adding and removing adapters from the AI tools page (the **Add adapter** dialog, the **Remove** button, the **Configure** button) and the commands `acc target add` and `acc target remove`: the UI is only a mock-up and the CLI does not have them.
+- Adding a machine by hand in Machines: the **Add machine** button is locked, and machines only enter through `acc init`.
 - HTTP transport for MCP and the HTTP port field in Paths & database: the field is locked, and MCP has only stdio (Phase 1 note in the UI).
 - The **Telemetry** switch in Privacy changes the flag of the whole machine, not a preference of one browser. Switching from the CLI (`acc telemetry on|off`) gives the same result.
 - The Onboarding wizard does not yet apply the registry, repo and targets choices: the last button only runs `acc init`.

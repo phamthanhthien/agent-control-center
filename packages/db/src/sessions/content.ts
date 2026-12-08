@@ -24,7 +24,7 @@ import { mapWorkspace } from './ingest.js';
 import { plainRows } from '../plain.js';
 
 /*
- * Session content store (spec-phase1 §8.5).
+ * Session content store.
  *
  * Layout: `<ACC_HOME>/content/<yyyy-mm>/<session-id>/content.ndjson.gz`. Each ingest run appends one gzip member with
  * that session's new records, one JSON object per line. `agent_content` keeps the byte offset and length of the member

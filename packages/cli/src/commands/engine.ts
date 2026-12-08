@@ -87,7 +87,7 @@ export interface MachineInfo {
   platform: string;
   hostname: string;
   accPath: string;
-  /** Optional settings kept as the user wrote them (spec-phase1 §8.3). */
+  /** Optional settings kept as the user wrote them. */
   telemetry?: Record<string, unknown>;
   /** kiro-cli agent that receives ACC's hooks (`~/.kiro/agents/<name>.json`). Unset: no kiro-cli hooks are written. */
   kiroCliAgent?: string;
@@ -1081,7 +1081,7 @@ function accEntries(file: string, format: 'cursor-v1' | 'claude-settings'): numb
   }
 }
 
-/** Hook checks of spec-phase1 §11: shim version, Cursor and Claude both firing, Cursor user scope only. */
+/** Hook checks: shim version, Cursor and Claude both firing, Cursor user scope only. */
 function doctorHooks(): string[] {
   const lines: string[] = [];
   const installed = shimPath(accHome());

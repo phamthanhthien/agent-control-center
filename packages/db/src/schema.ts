@@ -33,7 +33,7 @@ export const driftEvents = sqliteTable('drift_events', {
   /** detected | restored | agent-session */
   detectedBy: text('detected_by').notNull(),
   resolvedAt: text('resolved_at'),
-  /** Set when detected_by is 'agent-session' (spec-phase1 §15). */
+  /** Set when detected_by is 'agent-session'. */
   sessionId: text('session_id'),
 });
 
@@ -51,7 +51,7 @@ export const managedFiles = sqliteTable(
   (table) => [primaryKey({ columns: [table.workspaceId, table.path] })]
 );
 
-// ---- Phase 1 telemetry (docs/spec-phase1.md §8.1). Everything here stays on the machine and is pruned after 180 days.
+// ---- Phase 1 telemetry. Everything here stays on the machine and is pruned after 180 days.
 
 export const agentSessions = sqliteTable(
   'agent_sessions',
@@ -267,7 +267,7 @@ export const speckitSkills = sqliteTable(
 );
 
 /**
- * Index of session content (spec-phase1 §8.5). The content itself lives in `~/.acc/content/<yyyy-mm>/<session>/`
+ * Index of session content. The content itself lives in `~/.acc/content/<yyyy-mm>/<session>/`
  * as gzip members of NDJSON; this table only says where each record is. PRIVACY: content never leaves the machine.
  */
 export const agentContent = sqliteTable(
@@ -298,7 +298,7 @@ export const workspaceContent = sqliteTable('workspace_content', {
   updatedAt: text('updated_at').notNull(),
 });
 
-// ---- Session handoff (docs/spec-handoff.md §7). A thread is one repo plus one branch (plus the active spec on main/develop).
+// ---- Session handoff. A thread is one repo plus one branch (plus the active spec on main/develop).
 
 export const handoffs = sqliteTable(
   'handoffs',
@@ -376,7 +376,7 @@ export const acpPermissions = sqliteTable(
   (t) => [index('acp_permissions_session').on(t.sessionId, t.requestedAt), index('acp_permissions_status').on(t.status, t.requestedAt)]
 );
 
-/* ---------------------------------------------------------------- memory layer (docs/spec-memory.md §9) */
+/* ---------------------------------------------------------------- memory layer */
 
 export const memories = sqliteTable(
   'memories',
@@ -562,7 +562,7 @@ export const workspaceTools = sqliteTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.toolId] })]
 );
 
-/** ACC's default for a Spec Kit flow node (`on` or `off`). No row means on. Spec docs/spec-speckit-flow.md §8. */
+/** ACC's default for a Spec Kit flow node (`on` or `off`). No row means on. */
 export const speckitFlowDefaults = sqliteTable('speckit_flow_defaults', {
   nodeKey: text('node_key').primaryKey(),
   enabled: text('enabled').notNull(),

@@ -8,7 +8,7 @@ import { contentIndex, contentStateOf, readSessionContent } from './content.js';
 import { ulid } from '../ids.js';
 
 /*
- * Session handoff (docs/spec-handoff.md). A thread is one repo plus one branch. ACC keeps a short brief per thread so a new
+ * Session handoff. A thread is one repo plus one branch. ACC keeps a short brief per thread so a new
  * session, on another account or in another tool, can pick up where the last one stopped.
  * PRIVACY: handoffs stay on this machine (`~/.acc/handoff/` and acc.db). Everything written passes through redactText.
  */

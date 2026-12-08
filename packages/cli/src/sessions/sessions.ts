@@ -36,7 +36,7 @@ function accRootOrNull(): string | null {
   }
 }
 
-/** Which managed files hold a locked or critical rule (spec-phase1 §9.4). */
+/** Which managed files hold a locked or critical rule. */
 export function lockedPredicate(root: string | null): (workspaceId: string, relPath: string) => boolean {
   if (!root) return () => false;
   const ids = new Set<string>(['acc-bootstrap']);
@@ -106,7 +106,7 @@ export function ingestNow(
     } catch {
       // Tried again on the next ingest.
     }
-    // What the hooks printed from memory at session start becomes recall log rows (docs/spec-memory.md §6.4).
+    // What the hooks printed from memory at session start becomes recall log rows.
     try {
       ingestRecallSpool(db, home, { machineId: machine.machineId });
     } catch {
@@ -129,7 +129,7 @@ export function ingestNow(
         // A handoff problem must not stop ingest.
       }
     }
-    // Memory extraction follows the data too: a session that ended, went quiet or ran an hour is read in the background (docs/spec-memory.md §4.2).
+    // Memory extraction follows the data too: a session that ended, went quiet or ran an hour is read in the background.
     const memoryMode = options.memory ?? 'auto';
     if (memoryMode === 'always' || (memoryMode === 'auto' && (meta.events > 0 || content.records > 0))) kickMemoryExtraction(db);
     return { ...meta, content, contentPruned, handoffs };

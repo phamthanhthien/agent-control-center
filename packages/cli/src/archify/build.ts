@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSyn
 import path from 'node:path';
 
 /**
- * Architecture diagrams of the registered workspaces, made with the vendored Archify (docs/spec-speckit-flow.md §9).
+ * Architecture diagrams of the registered workspaces, made with the vendored Archify.
  *
  * Layout under `<ACC_HOME>/archify/repos/`:
  * - `repo-<id>.html`: the diagram of one workspace. Its nodes are the modules `archify code-analysis` found in the code.

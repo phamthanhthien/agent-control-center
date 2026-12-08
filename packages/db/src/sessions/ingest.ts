@@ -233,7 +233,7 @@ interface Batch {
 }
 
 /**
- * Move the spool into the database (spec-phase1 §8.2, §9.4). Synchronous and safe to call concurrently with hooks:
+ * Move the spool into the database. Synchronous and safe to call concurrently with hooks:
  * a spool file is renamed to `.done` before it is read and deleted only after the transaction commits.
  */
 export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0): IngestResult {

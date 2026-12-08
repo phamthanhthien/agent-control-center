@@ -1,6 +1,6 @@
 # ACC design: README
 
-Phiên bản 0.3 (v3) · 2026-11-25. Phạm vi: chỉ thiết kế, chưa có code app. Nguồn: `docs/spec-phase0.md` v0.5.
+Phiên bản 0.3 (v3) · 2026-11-25. Phạm vi: chỉ thiết kế, chưa có code app.
 
 ## Quyết định đã chốt (Resolved decisions)
 
@@ -123,7 +123,7 @@ Mockup dùng Tailwind CDN nên cần mạng khi mở, và nạp `../tokens.css` 
 
 ## Phase 1 mockups (25/11/2026)
 
-Nguồn: `docs/spec-phase1.md` §14.2–§14.5. Dữ liệu vẫn là ví dụ.
+Dữ liệu vẫn là ví dụ.
 
 - `mockups/sessions.html` (`/sessions`, nhóm Monitor, ngay dưới Overview): dải KPI, bộ lọc lưu trong URL hash, badge Rules (`Got rules (MCP)` / `Rules in repo only` / `No rules`), cờ file bị khoá, trạng thái `Running` màu cyan, khối Hook health. Có bốn trạng thái xem thử (nút "Preview state" chỉ có trong mockup): có dữ liệu, chưa cài hooks, đã cài chưa có event, hooks chưa báo.
 - `mockups/session-detail.html` (`/sessions/[id]`, chỉ mở bằng drill-down): header, thẻ Compliance, timeline theo lượt (không có lời agent, không có diff, chỉ `+N −M`), file đã đụng, bảng event thu gọn, badge "Inferred session". Ba phiên mẫu chọn bằng hash (`#ses_01J9X2M8RC`, `#ses_01J9X4KQ7A`, `#ses_01J9W7P3ZD`).

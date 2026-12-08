@@ -4,7 +4,7 @@ import path from 'node:path';
 import { closeDatabase, openDatabase } from '@acc/db';
 
 /*
- * Repo catalog (docs/spec-repo-catalog.md). One row per registered workspace, computed on read from `workspaces` in acc.db.
+ * Repo catalog. One row per registered workspace, computed on read from `workspaces` in acc.db.
  * It never opens a CodeGraph database: it only checks that the file exists.
  */
 

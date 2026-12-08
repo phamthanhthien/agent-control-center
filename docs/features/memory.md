@@ -7,7 +7,7 @@ summary: Trí nhớ dài hạn của ACC: rút trích từ phiên, duyệt, tìm
 
 # Trí nhớ dài hạn
 
-Trí nhớ lưu quyết định, cách sửa lỗi, quy ước, bài học và hiểu biết về hệ thống mà ACC rút ra từ các phiên agent. Mọi thứ nằm trong `~/.acc/acc.db`, chỉ trên máy này. Bàn giao ([Handoff](./handoff.md)) trả lời "đang làm đến đâu", trí nhớ trả lời "đã biết gì". Thiết kế gốc nằm ở `docs/spec-memory.md`; trang này mô tả đúng những gì code đang làm.
+Trí nhớ lưu quyết định, cách sửa lỗi, quy ước, bài học và hiểu biết về hệ thống mà ACC rút ra từ các phiên agent. Mọi thứ nằm trong `~/.acc/acc.db`, chỉ trên máy này. Bàn giao ([Handoff](./handoff.md)) trả lời "đang làm đến đâu", trí nhớ trả lời "đã biết gì". Trang này mô tả đúng những gì code đang làm.
 
 ## Mục trí nhớ, loại và trạng thái
 
@@ -258,8 +258,8 @@ Mô tả: mọi công tắc trí nhớ đều có hai tầng: giá trị riêng 
 
 ## Chưa có
 
-- Quét lại đồ thị tự động khi lockfile hoặc `package.json` đổi, hoặc mỗi ngày: code chỉ quét khi gọi `acc memory graph scan` hoặc nút **Scan repos** (spec-memory §7.1).
-- LLM viết lại hồ sơ project khi có từ 5 mục mới hoặc mỗi tuần: hồ sơ chỉ tự sinh từ code hoặc viết tay (spec-memory §7.2).
-- Mục "Memory sinh ra từ phiên này" trên trang chi tiết phiên: trang chỉ có khối **Memory loaded** (spec-memory §8.1). Nguồn của mục vẫn dẫn về phiên ở `/memory/[id]`.
-- Model embedding nhẹ tuỳ chọn `all-MiniLM-L6-v2`: code chỉ dùng `multilingual-e5-small` (spec-memory §6.5).
-- Lệnh CLI đặt hạn mức LLM rút trích theo ngày (`daily_llm_limit`): chỉ chỉnh được ở Settings → Memory (spec-memory §13).
+- Quét lại đồ thị tự động khi lockfile hoặc `package.json` đổi, hoặc mỗi ngày: code chỉ quét khi gọi `acc memory graph scan` hoặc nút **Scan repos**.
+- LLM viết lại hồ sơ project khi có từ 5 mục mới hoặc mỗi tuần: hồ sơ chỉ tự sinh từ code hoặc viết tay.
+- Mục "Memory sinh ra từ phiên này" trên trang chi tiết phiên: trang chỉ có khối **Memory loaded**. Nguồn của mục vẫn dẫn về phiên ở `/memory/[id]`.
+- Model embedding nhẹ tuỳ chọn `all-MiniLM-L6-v2`: code chỉ dùng `multilingual-e5-small`.
+- Lệnh CLI đặt hạn mức LLM rút trích theo ngày (`daily_llm_limit`): chỉ chỉnh được ở Settings → Memory.

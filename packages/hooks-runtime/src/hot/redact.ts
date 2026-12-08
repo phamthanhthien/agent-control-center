@@ -1,10 +1,10 @@
 /**
- * Secret redaction for session content (spec-phase1 §8.4, owner decision 3 of 26/11/2026).
+ * Secret redaction for session content.
  *
  * Everything that may be written to the content spool or to `~/.acc/content/` passes through here first. This module
  * has no imports on purpose: it is bundled into the hot path (`acc-hook.mjs`) and reused by ingest.
  *
- * PRIVACY: content stays on this machine. No code path may send it anywhere (spec-phase1 §8.5). Team Center sync
+ * PRIVACY: content stays on this machine. No code path may send it anywhere. Team Center sync
  * (Phase 2) must exclude it.
  */
 

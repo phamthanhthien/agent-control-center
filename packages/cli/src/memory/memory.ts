@@ -61,7 +61,7 @@ import { promoteMemory } from './memoryPromote.js';
 import { kickMemoryEmbedding, vectorsCommand } from './memoryVectors.js';
 
 /*
- * `acc memory` (docs/spec-memory.md §8.7). Everything is local: the memories live in ~/.acc/acc.db.
+ * `acc memory`. Everything is local: the memories live in ~/.acc/acc.db.
  * Mutating commands print one line; list and search print one memory per line.
  */
 

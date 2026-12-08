@@ -4,7 +4,7 @@ import type { AccDatabase } from '../../client.js';
 import { inTransaction, purgeForgotten, reindexMemory, type PurgeResult } from '../store.js';
 
 /*
- * What happens to memories with time (docs/spec-memory.md §5.3): a fix or lesson fades with a one-year half-life, a decision,
+ * What happens to memories with time: a fix or lesson fades with a one-year half-life, a decision,
  * convention or fact does not, a pinned one never does. A memory under 0.1 is archived, never deleted. A pending memory
  * nobody touched for 14 days is archived too. Memories that name a file or package that is gone are marked stale.
  */

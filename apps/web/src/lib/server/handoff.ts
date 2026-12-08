@@ -17,7 +17,7 @@ import {
   type HandoffStatus,
 } from '@acc/db';
 
-/* Read helpers for the Handoff card, the Threads page and the Privacy switches (docs/spec-handoff.md §8). Server only. PRIVACY: nothing here leaves the machine. */
+/* Read helpers for the Handoff card, the Threads page and the Privacy switches. Server only. PRIVACY: nothing here leaves the machine. */
 
 export type { HandoffStatus };
 

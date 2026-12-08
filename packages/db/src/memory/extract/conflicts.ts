@@ -6,7 +6,7 @@ import type { AddMemoryInput } from '../store.js';
 import { nearestMemories, vectorOf } from '../vector/vec.js';
 
 /*
- * Duplicates and contradictions (docs/spec-memory.md §4.4). ACC settles the clear cases itself; the unclear ones go to an
+ * Duplicates and contradictions. ACC settles the clear cases itself; the unclear ones go to an
  * LLM judge, or to the review queue when no LLM is available. Nothing is ever overwritten: a memory that clashes with an
  * active one waits as `pending` with a conflict mark, and only a person's approval supersedes the old one.
  */

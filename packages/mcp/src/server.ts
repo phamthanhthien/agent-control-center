@@ -60,7 +60,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     handler: (args: Record<string, unknown>) => Promise<unknown>
   ) => unknown;
   type Handler = (args: Record<string, unknown>, ctx: RepoContext) => Promise<unknown>;
-  // Every ACC tool is logged to mcp_calls with the client from `initialize` (spec-phase1 §12).
+  // Every ACC tool is logged to mcp_calls with the client from `initialize`.
   const tool = (name: string, config: unknown, handler: Handler): unknown =>
     baseRegister(name, config, async (args: Record<string, unknown>) => {
       const started = Date.now();

@@ -61,7 +61,7 @@ Description: The **Workspace tools** card is at the bottom of the **AI tools** t
 - **Where to open:** [Workspaces](/workspaces) → choose a repo → **AI tools** tab → **Workspace tools** card.
 - **CLI / MCP:** `acc tools list [--workspace <id>]`, `acc tools install <id>`, `acc tools enable <id...> --workspace <id>`, `acc tools disable <id...> --workspace <id> [--delete-data] [--yes]`, `acc sync [repo] --tools a,b`, `acc sync [repo] --skip-tools`. Tools marked `gateway: true` go through the MCP tools `acc_search_tool` and `acc_call_tool`.
 - **Settings:** `registry/tools/<id>.yaml` (pinned version, install method, telemetry). Tools are installed into `<ACC_HOME>/tools/<id>/` (default `~/.acc/tools`).
-- **Limits:** ACC never runs an install script: Spec Kit needs `uv`, which you install yourself. `acc doctor` reports a tool that is missing or differs from the pinned version. Design: `docs/spec-tool-hub.md` in the ACC repo.
+- **Limits:** ACC never runs an install script: Spec Kit needs `uv`, which you install yourself. `acc doctor` reports a tool that is missing or differs from the pinned version.
 
 ## Drift
 
@@ -123,12 +123,12 @@ Description: ACC builds the repo catalog from the `workspaces` table. It stores 
 
 - **Where to open:** There is no web page.
 - **CLI / MCP:** The MCP tool `find_repo` with the parameter `query` (optional, filters by `id`, case-insensitive, partial match). There is no separate CLI command.
-- **Settings:** Use `ACC_HOME` to point to a different `acc.db`. Spec: `docs/spec-repo-catalog.md` in the ACC repo.
+- **Settings:** Use `ACC_HOME` to point to a different `acc.db`.
 - **Limits:** The tool does not open `codegraph.db` and does not return lists of functions or symbols. If there is no `acc.db` or no workspace yet, it returns `{ "repos": [] }`. Results are sorted by `id`.
 
 ## Not yet available
 
-- A web page for the repo catalog (spec-repo-catalog.md, section 5 "Not doing" deliberately has no page).
-- The `find_function` and `find_services` tools and a skill for the repo catalog (spec-repo-catalog.md, decided not to build).
+- A web page for the repo catalog (deliberately not built).
+- The `find_function` and `find_services` tools and a skill for the repo catalog (decided not to build).
 - Line-by-line diff for drifted files, and the **Copy diff**, **Open file** and **Contribute as PR** buttons (currently `soon` buttons on the Workspaces page).
 - Restoring a deleted workspace on the web (only `acc workspace undelete` exists).

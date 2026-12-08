@@ -67,7 +67,7 @@ function withDb<T>(fn: (db: AccDatabase) => T): T {
 }
 
 function refresh(id?: string): void {
-  // The block a session start prints follows every change of a memory or a switch (docs/spec-memory.md §6.1).
+  // The block a session start prints follows every change of a memory or a switch.
   try {
     withDb((db) => refreshMemoryInject(db, process.env.ACC_HOME ?? path.join(homedir(), '.acc')));
   } catch {

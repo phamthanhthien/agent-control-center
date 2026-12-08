@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 /**
- * Memory layer tables (docs/spec-memory.md §9). Created with the rest of the schema when the database opens.
+ * Memory layer tables. Created with the rest of the schema when the database opens.
  *
  * `memory_vec` (sqlite-vec) is created by `loadVectorExtension` when the extension loads; `memory_embeddings` below records what
  * was embedded and works without it.

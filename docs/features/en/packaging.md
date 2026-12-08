@@ -82,7 +82,7 @@ ACC has no sync between machines and no team features. Data is in each machine's
 - **Limits:** Team Center (Phase 2) has been postponed since 30/11/2026. There is no `acc registry pull`; the registry always travels with the package version. To make a second machine use the same rules, install the same package version on that machine
 
 ## Not yet available
-- Team Center and data sync between machines (spec-phase1 §Phase 2, `docs/plan-packaging.md` section "Không làm"). Postponed, not in the code.
-- CLI self-update (`docs/plan-packaging.md`, "Không làm").
-- Dashboard distribution through Docker (`docs/plan-packaging.md`, "Không làm").
-- MCP over HTTP. Port 3738 on [Paths & database](/settings/system) is only a reserved placeholder and is locked (spec-phase1).
+- Team Center and data sync between machines. Postponed, not in the code.
+- CLI self-update.
+- Dashboard distribution through Docker.
+- MCP over HTTP. Port 3738 on [Paths & database](/settings/system) is only a reserved placeholder and is locked.

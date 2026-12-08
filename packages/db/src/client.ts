@@ -364,7 +364,7 @@ export type AccDatabase = SqliteRemoteDatabase<typeof schema> & { $sqlite: Datab
 export function openDatabase(file: string): AccDatabase {
   if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const sqlite = new DatabaseSync(file, { allowExtension: true });
-  // Only takes effect on a new file; lets prune hand space back with incremental_vacuum (spec-phase1 §8.3).
+  // Only takes effect on a new file; lets prune hand space back with incremental_vacuum.
   sqlite.exec('PRAGMA auto_vacuum = INCREMENTAL;');
   sqlite.exec('PRAGMA journal_mode = WAL;');
   sqlite.exec('PRAGMA busy_timeout = 3000;');

@@ -115,7 +115,7 @@ Mô tả: trang chỉ đọc với thông tin từ `acc init`. Khối **Paths** 
 
 ## About
 
-Mô tả: trang chỉ đọc về bản build và máy. Khối **This machine**: hostname, hệ điều hành, machine id, phiên bản Node, ngày phát hiện (lúc `acc init`). Khối **About**: phiên bản `acc` CLI và web, bộ rule (`rules@x.y.z`, kèm liên kết tới [Versions](/library/versions)), spec (`docs/spec-phase0.md`) và phím tắt (`⌘K` mở palette, `g` rồi `o` về Overview, `?` xem phím tắt).
+Mô tả: trang chỉ đọc về bản build và máy. Khối **This machine**: hostname, hệ điều hành, machine id, phiên bản Node, ngày phát hiện (lúc `acc init`). Khối **About**: phiên bản `acc` CLI và web, bộ rule (`rules@x.y.z`, kèm liên kết tới [Versions](/library/versions)) và phím tắt (`⌘K` mở palette, `g` rồi `o` về Overview, `?` xem phím tắt).
 
 - **Mở ở đâu:** [Settings → About](/settings/about).
 - **CLI / MCP:** `acc --help`, `acc release patch|minor|major` (đổi phiên bản bộ rule).
@@ -124,8 +124,8 @@ Mô tả: trang chỉ đọc về bản build và máy. Khối **This machine**:
 
 ## Chưa có
 
-- Thêm và gỡ adapter từ trang AI tools (hộp thoại **Add adapter**, nút **Remove**, nút **Configure**) và các lệnh `acc target add` và `acc target remove`: UI chỉ là bản mẫu và CLI chưa có (spec-phase0, phần adapter tuỳ chỉnh).
-- Thêm máy bằng tay ở Machines: nút **Add machine** bị khoá, máy chỉ vào qua `acc init` (spec-phase0).
+- Thêm và gỡ adapter từ trang AI tools (hộp thoại **Add adapter**, nút **Remove**, nút **Configure**) và các lệnh `acc target add` và `acc target remove`: UI chỉ là bản mẫu và CLI chưa có.
+- Thêm máy bằng tay ở Machines: nút **Add machine** bị khoá, máy chỉ vào qua `acc init`.
 - HTTP transport cho MCP và ô cổng HTTP ở Paths & database: ô bị khoá, MCP chỉ có stdio (ghi chú Phase 1 trong giao diện).
 - Công tắc **Telemetry** ở Privacy đổi cờ của cả máy, không phải tuỳ chọn của một trình duyệt. Bật hoặc tắt từ CLI (`acc telemetry on|off`) cho cùng kết quả.
 - Trình hướng dẫn Onboarding chưa áp dụng các lựa chọn registry, repo và targets: nút cuối chỉ chạy `acc init`.

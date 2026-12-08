@@ -31,7 +31,7 @@ import { hookNode } from './telemetry.js';
 import { accBinPath } from '../accBin.js';
 
 /*
- * `acc handoff` (docs/spec-handoff.md §8). Everything automatic happens in ingest and in the hook; these commands are for
+ * `acc handoff`. Everything automatic happens in ingest and in the hook; these commands are for
  * looking at a handoff, copying the resume prompt and switching it on or off.
  * PRIVACY: handoffs stay on this machine.
  */
@@ -116,7 +116,7 @@ function xml(value: string): string {
 
 /**
  * macOS LaunchAgent that runs `acc handoff tick` every minute and when a new spool file appears. It is why handoffs stay
- * current with the dashboard closed (docs/spec-handoff.md §12 Q4).
+ * current with the dashboard closed.
  */
 export function renderAgentPlist(options: { node: string; acc: string; home: string }): string {
   const spool = path.join(options.home, 'spool');

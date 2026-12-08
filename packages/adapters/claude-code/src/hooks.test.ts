@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { materialize, removeAccHooks, type HookPolicy } from '@acc/core';
 import { renderClaudeHooks } from './index.js';
 
-// Documented format: docs/spec-phase1.md §7.2 and §10.4 (matcher groups with exec-form commands).
+// Documented format: matcher groups with exec-form commands.
 const SHIM = '/Users/thien/.acc/bin/acc-hook.mjs';
 const telemetry = { node: 'node', shim: SHIM };
 const resync: HookPolicy[] = [{ event: 'sessionStart', command: 'node "/opt/acc/resync.js" claude-code "/opt/acc/acc.js"' }];
