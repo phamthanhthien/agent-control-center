@@ -23,6 +23,7 @@ import { ChangesPanel } from './changes-panel';
 import { RunButtons } from './run-buttons';
 import { RunDock } from './run-dock';
 import { useRuns } from './use-runs';
+import { SideChat } from './side-chat';
 import { useChanges } from './use-changes';
 import { CleanupDialog, WorkspaceChoice, WorktreeActions, WorktreeBadges, useWorktreeInfo, type WorkspaceMode } from './worktree-parts';
 import { chooseAgent, composerState, leadingMention } from '@/features/console/lib/agent-pick';
@@ -418,6 +419,25 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
   }, [setChangesOpen]);
   const item = data.sessions.find((s) => s.id === selected) ?? null;
 
+  // The side chat drawer: Alt+Shift+S flips it. Answers can be copied into the composer of this session.
+  const [sideOpen, setSideOpen] = useState(false);
+  useEffect(() => {
+    if (!selected || !state) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyS') {
+        e.preventDefault();
+        setSideOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected, state]);
+  const insertIntoMain = (answer: string) => {
+    setText((old) => (old.trim() ? `${old.replace(/\s+$/, '')}\n\n${answer}` : answer));
+    setSideOpen(false);
+    window.setTimeout(() => composer.current?.focus(), 0);
+  };
+
   // Keep the timeline pinned to the newest row while the reader is at the bottom; scrolling up stops it.
   const scroller = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
@@ -520,6 +540,17 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                     {v('acp_handoff')}
                   </Button>
                 ) : null}
+                <Button
+                  size="compact"
+                  variant={sideOpen ? 'secondary' : 'outline'}
+                  aria-pressed={sideOpen}
+                  title={v('sc_open_hint', { key: 'Alt+Shift+S' })}
+                  onClick={() => setSideOpen((open) => !open)}
+                  data-side-toggle
+                >
+                  <Icon n="messages" />
+                  {v('sc_open')}
+                </Button>
                 {state.hosted && working ? (
                   <Button size="compact" variant="secondary" disabled={pending} onClick={() => run(() => cancelAgentTurn(selected))}>
                     {v('acp_cancel_turn')}
@@ -671,6 +702,15 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
               open={handoffOpen}
               onOpenChange={setHandoffOpen}
               onDone={() => router.refresh()}
+            />
+            <SideChat
+              key={selected}
+              parentId={selected}
+              parentTarget={item?.agent ?? ''}
+              agents={data.agents}
+              open={sideOpen}
+              onOpenChange={setSideOpen}
+              onInsert={insertIntoMain}
             />
           </>
         )}

@@ -7,6 +7,7 @@ export interface HostSummary {
   cwd: string;
   workspaceId: string;
   state: HostState;
+  kind: 'main' | 'side';
 }
 
 /**
@@ -52,6 +53,7 @@ export class AcpManager {
       cwd: host.cwd,
       workspaceId: host.workspaceId,
       state: host.status,
+      kind: host.kind,
     }));
   }
 

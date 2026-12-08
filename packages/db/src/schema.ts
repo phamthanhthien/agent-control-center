@@ -116,6 +116,10 @@ export const agentSessions = sqliteTable(
     startDirtyJson: text('start_dirty_json'),
     /** `active`, then `merged`, `discarded` or `kept` once the person decided. Null without a worktree. */
     worktreeState: text('worktree_state'),
+    /** The ACC session a side chat (or, later, a child session) belongs to. Null for a main session. */
+    parentSessionId: text('parent_session_id'),
+    /** `main` (default), `side` (a read-only helper chat next to a session) or `child`. */
+    kind: text('kind').notNull().default('main'),
   },
   (t) => [uniqueIndex('agent_sessions_native').on(t.targetId, t.machineId, t.nativeId), index('agent_sessions_ws_started').on(t.workspaceId, t.startedAt)]
 );

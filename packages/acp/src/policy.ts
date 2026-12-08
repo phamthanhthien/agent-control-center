@@ -20,7 +20,11 @@ export interface ToolInfo {
   command?: string | null;
 }
 
-export type Verdict = { action: 'allow'; reason: string } | { action: 'ask'; reason: string };
+/** `deny` is only given by a read-only policy: the call is refused at once and no card is shown. */
+export type Verdict = { action: 'allow'; reason: string } | { action: 'ask'; reason: string } | { action: 'deny'; reason: string };
+
+/** `readonly` is the policy of a side chat: reads inside the folder are answered, everything else is denied. */
+export type PolicyMode = 'normal' | 'readonly';
 
 const READ_ONLY = new Set(['read', 'search', 'think']);
 
@@ -68,7 +72,14 @@ export function programOf(command: string | null | undefined): string {
 export class SessionPolicy {
   private readonly remembered = new Set<string>();
 
-  constructor(readonly cwd: string) {}
+  constructor(
+    readonly cwd: string,
+    readonly mode: PolicyMode = 'normal'
+  ) {}
+
+  get readonly(): boolean {
+    return this.mode === 'readonly';
+  }
 
   /** Key an "always" answer is remembered under: the kind, and for a command also its program, so `git` does not unlock `rm`. */
   keyOf(info: ToolInfo): string {
@@ -84,6 +95,7 @@ export class SessionPolicy {
 
   evaluate(info: ToolInfo): Verdict {
     const kind = info.kind ?? 'other';
+    if (this.readonly) return this.evaluateReadonly(info, kind);
     if (!this.allInside(info)) return { action: 'ask', reason: 'outside the session folder' };
     if (this.remembered.has(this.keyOf(info))) return { action: 'allow', reason: 'always allowed in this session' };
     if (READ_ONLY.has(kind)) {
@@ -97,9 +109,21 @@ export class SessionPolicy {
     return { action: 'ask', reason: 'unknown kind of action' };
   }
 
-  /** Remember an "Always allow in this session" answer. Refused for a call outside the folder, which is always asked. */
+  /**
+   * A read-only session never asks. A read, search or think step inside the folder is allowed; a file read whose path is
+   * unknown is denied, like everything else. A shell command is denied whatever it says, because a command line cannot be
+   * proven free of writes.
+   */
+  private evaluateReadonly(info: ToolInfo, kind: string): Verdict {
+    if (!this.allInside(info)) return { action: 'deny', reason: 'read-only: outside the session folder' };
+    if (!READ_ONLY.has(kind)) return { action: 'deny', reason: `read-only: ${kind} is not allowed` };
+    if (kind === 'read' && info.paths.length === 0) return { action: 'deny', reason: 'read-only: read of an unknown path' };
+    return { action: 'allow', reason: `${kind} inside the session folder` };
+  }
+
+  /** Remember an "Always allow in this session" answer. Refused for a call outside the folder, which is always asked, and in a read-only session. */
   remember(info: ToolInfo): boolean {
-    if (!this.allInside(info)) return false;
+    if (this.readonly || !this.allInside(info)) return false;
     this.remembered.add(this.keyOf(info));
     return true;
   }

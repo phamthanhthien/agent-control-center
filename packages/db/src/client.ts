@@ -348,6 +348,12 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   // Multi-agent sessions: who wrote an event, and which agent asked for a permission card.
   { table: 'agent_events', column: 'agent_id', ddl: 'ALTER TABLE agent_events ADD COLUMN agent_id text' },
   { table: 'acp_permissions', column: 'agent_id', ddl: 'ALTER TABLE acp_permissions ADD COLUMN agent_id text' },
+  { table: 'agent_sessions', column: 'parent_session_id', ddl: 'ALTER TABLE agent_sessions ADD COLUMN parent_session_id text' },
+  {
+    table: 'agent_sessions',
+    column: 'kind',
+    ddl: "ALTER TABLE agent_sessions ADD COLUMN kind text NOT NULL DEFAULT 'main' CHECK (kind IN ('main', 'side', 'child'))",
+  },
   { table: 'drift_events', column: 'session_id', ddl: 'ALTER TABLE drift_events ADD COLUMN session_id text' },
   { table: 'memories', column: 'stale_ack_at', ddl: 'ALTER TABLE memories ADD COLUMN stale_ack_at text' },
   { table: 'memory_extract_runs', column: 'tool', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN tool text' },

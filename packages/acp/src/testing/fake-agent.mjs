@@ -78,8 +78,19 @@ const app = acp
       .join(' ')
       .trim();
     if (process.env.FAKE_PROMPT_LOG) appendFileSync(process.env.FAKE_PROMPT_LOG, `${JSON.stringify({ text, model })}\n`);
-    const marker = text.lastIndexOf('\nYour task:\n');
-    const script = marker >= 0 ? text.slice(marker + '\nYour task:\n'.length).trim() : text;
+    // A handoff or a side chat puts ACC's block in front of the real text: the script is what follows the marker.
+    const markers = ['\nYour task:\n', '\n\nQuestion: '];
+    let script = text;
+    let echoed = text;
+    for (const m of markers) {
+      const at = text.lastIndexOf(m);
+      if (at >= 0) {
+        script = text.slice(at + m.length).trim();
+        // A handoff echoes only its task; a side chat echoes the whole prompt so tests can see its context block arrive.
+        echoed = m === '\nYour task:\n' ? script : text;
+        break;
+      }
+    }
     const [verb, ...rest] = script.split(' ');
     const arg = rest.join(' ');
     const update = (u) => client.notify(acp.methods.client.session.update, { sessionId: params.sessionId, update: u });
@@ -187,7 +198,7 @@ const app = acp
       }
       return { stopReason: 'end_turn' };
     }
-    await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `echo ${script}` } });
+    await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `echo ${echoed}` } });
     return { stopReason: 'end_turn' };
   });
 
