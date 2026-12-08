@@ -116,7 +116,7 @@ export async function createWorktree(input: { repo: string; sessionKey: string; 
     throw new WorktreeError(`The base "${baseRef}" does not exist in this repository`);
   }
   const target = worktreePath(repo, input.sessionKey);
-  if (existsSync(target)) throw new WorktreeError(`${target} already exists`);
+  if (existsSync(/*turbopackIgnore: true*/ target)) throw new WorktreeError(`${target} already exists`);
   await excludeWorktreeFolder(repo);
   await git(repo, ['worktree', 'add', '-b', input.branch, target, baseSha]);
   return { path: realpathSync.native(target), branch: input.branch, baseRef, baseSha };

@@ -653,7 +653,7 @@ export async function run(args: string[]): Promise<void> {
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
       for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
       for (const line of formatToolOutcomes(result)) process.stdout.write(`${line}\n`);
-      const followUp = dryRun ? null : speckitFollowUp(result, path.resolve(target), process.cwd());
+      const followUp = dryRun ? null : speckitFollowUp(result, path.resolve(/*turbopackIgnore: true*/ target), process.cwd());
       if (followUp) process.stdout.write(`${followUp}\n`);
     } catch (error) {
       if (quiet) return;

@@ -39,7 +39,7 @@ const INDEX_LOCATIONS = [path.join('.codegraph', 'codegraph.db'), path.join('.ac
 function codegraphOf(repoPath: string): CatalogRepo['codegraph'] {
   if (!isDirectory(repoPath)) return { status: 'repo-missing', indexPath: null, projectPath: null };
   for (const location of INDEX_LOCATIONS) {
-    const indexPath = path.join(repoPath, location);
+    const indexPath = path.join(/*turbopackIgnore: true*/ repoPath, location);
     if (isFile(indexPath)) return { status: 'present', indexPath, projectPath: repoPath };
   }
   return { status: 'missing', indexPath: null, projectPath: repoPath };
