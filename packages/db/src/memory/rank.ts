@@ -1,6 +1,7 @@
-import { matchEntities, type GraphEntity } from '@acc/core';
+import { keptMemoryIds, matchEntities, type GraphEntity } from '@acc/core';
 import type { AccDatabase } from '../client.js';
 import { ftsQuery } from './text.js';
+import { readProjectOnly } from '../registry/project-only.js';
 import { toMemory } from './store.js';
 import { nearestMemories, vecReady } from './vector/vec.js';
 import type { MemoryRow, MemoryStatus, MemoryType } from './types.js';
@@ -148,8 +149,16 @@ export function rankMemories(db: AccDatabase, options: RankOptions): MemoryHit[]
   const clauses = [`m.status IN (${statuses.map(() => '?').join(', ')})`];
   const params: (string | number)[] = [...statuses];
   if (options.workspace) {
-    clauses.push("(m.scope = 'global' OR m.origin_workspace = ?)");
-    params.push(options.workspace);
+    // Project-only mode: this repo's own memories, plus the global ones the owner kept.
+    const setting = readProjectOnly(db, options.workspace);
+    const kept = setting.on ? keptMemoryIds(setting) : [];
+    if (setting.on) {
+      clauses.push(`(m.origin_workspace = ?${kept.length ? ` OR (m.scope = 'global' AND m.id IN (${kept.map(() => '?').join(', ')}))` : ''})`);
+      params.push(options.workspace, ...kept);
+    } else {
+      clauses.push("(m.scope = 'global' OR m.origin_workspace = ?)");
+      params.push(options.workspace);
+    }
   }
   if (options.type) {
     clauses.push('m.type = ?');

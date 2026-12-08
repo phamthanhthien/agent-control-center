@@ -10,6 +10,10 @@ export const workspaces = sqliteTable('workspaces', {
   updatedAt: text('updated_at').notNull(),
   /** Set while the owner has turned the workspace off: sync skips it, files on disk stay. */
   disabledAt: text('disabled_at'),
+  /** 1 while project-only mode is on: agents get this repo's rules, skills and memory without the global ones. */
+  projectOnly: integer('project_only').notNull().default(0),
+  /** JSON array of `kind:id` strings: the global items kept in project-only mode. */
+  projectKeep: text('project_keep'),
 });
 
 export const syncRuns = sqliteTable('sync_runs', {

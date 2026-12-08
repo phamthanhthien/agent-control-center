@@ -329,6 +329,8 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   { table: 'agent_sessions', column: 'tokens_reasoning', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_reasoning integer' },
   { table: 'agent_sessions', column: 'usage_checked_at', ddl: 'ALTER TABLE agent_sessions ADD COLUMN usage_checked_at text' },
   { table: 'workspaces', column: 'disabled_at', ddl: 'ALTER TABLE workspaces ADD COLUMN disabled_at text' },
+  { table: 'workspaces', column: 'project_only', ddl: 'ALTER TABLE workspaces ADD COLUMN project_only integer NOT NULL DEFAULT 0' },
+  { table: 'workspaces', column: 'project_keep', ddl: 'ALTER TABLE workspaces ADD COLUMN project_keep text' },
   { table: 'agent_sessions', column: 'source', ddl: 'ALTER TABLE agent_sessions ADD COLUMN source text' },
   { table: 'agent_sessions', column: 'origin_path', ddl: 'ALTER TABLE agent_sessions ADD COLUMN origin_path text' },
   { table: 'agent_sessions', column: 'title', ddl: 'ALTER TABLE agent_sessions ADD COLUMN title text' },
