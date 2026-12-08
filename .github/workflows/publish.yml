@@ -1,9 +1,9 @@
 name: Publish
 
-# Publishes @phamthanhthien/acc to GitHub Packages, only when a tag `acc-v<version>` is pushed.
+# Publishes @ptthien/acc to npmjs.com, only when a tag `acc-v<version>` is pushed.
 # The tag must match packages/acc/package.json. Bump it with `pnpm release:package patch|minor|major`, commit, then tag.
-# The job uses the built-in GITHUB_TOKEN. If the package needs another credential, the owner adds a secret and
-# replaces `secrets.GITHUB_TOKEN` below; no token is stored in the repository.
+# Authentication is npm trusted publishing (OIDC): no token secret is stored. On npmjs.com, add this workflow
+# (repository, file name publish.yml) as a trusted publisher of @ptthien/acc.
 on:
   push:
     tags:
@@ -13,26 +13,23 @@ permissions:
   contents: read
 
 jobs:
-  publish:
-    name: Publish @phamthanhthien/acc
+  verify:
+    name: Verify
     runs-on: macos-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          registry-url: https://npm.pkg.github.com
-          scope: '@phamthanhthien'
 
       - name: Tag matches package version
         shell: bash
@@ -43,20 +40,41 @@ jobs:
             exit 1
           fi
 
+      - name: Dependency cycles
+        run: node scripts/check-workspace-cycles.mjs
+
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
       - name: Build
         run: pnpm build
+
+      - name: CLI
+        run: pnpm exec acc --help
+
+      - name: Test
+        run: pnpm test
+
+      - name: Hook hot path benchmark
+        run: pnpm --filter @acc/hooks-runtime exec node scripts/bench.mjs 100 --enforce
 
       - name: Pack
         shell: bash
         run: |
           mkdir -p tarball
-          pnpm --filter @phamthanhthien/acc exec npm pack --pack-destination ../../tarball
+          pnpm --filter @ptthien/acc exec npm pack --pack-destination ../../tarball
 
       - name: Check the tarball
-        run: pnpm --filter @phamthanhthien/acc check:pack
+        run: pnpm --filter @ptthien/acc check:pack
 
       - name: Install the tarball and run it
         shell: bash
@@ -66,8 +84,33 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
 
+      - name: Upload the verified tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarball
+          path: tarball/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish @ptthien/acc
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download the verified tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tarball
+          path: tarball
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
       - name: Publish the verified tarball
         shell: bash
-        run: npm publish tarball/*.tgz
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm publish tarball/*.tgz --provenance --access public
