@@ -10,6 +10,7 @@ import {
   ACC_EXCLUDE_ENTRY,
   contentHash,
   findAccRoot,
+  hiddenByProjectOnly,
   hooksFileEntryCount,
   loadConfig,
   loadHooks,
@@ -38,6 +39,7 @@ import {
   type CanonicalSkill,
   type McpServer,
   type OutputFile,
+  type ProjectOnlySetting,
   sameLinkTarget,
 } from '@acc/core';
 import {
@@ -46,6 +48,7 @@ import {
   managedFiles,
   openDatabase,
   readLoadOverrides,
+  readProjectOnly,
   readSwitches,
   readWorkspaceTools,
   setWorkspaceTools,
@@ -335,6 +338,8 @@ export interface PlanFacts {
   externalSkills: { target: string; name: string; description: string; bundle: string }[];
   /** Rules and skills this workspace loads on demand (their files are not written). */
   onDemand: { kind: 'rule' | 'skill'; id: string }[];
+  /** Project-only mode as this plan used it. */
+  projectOnly: ProjectOnlySetting;
 }
 
 export interface SyncResult {
@@ -579,6 +584,18 @@ function storedLoadOverrides(workspaceId: string): { kind: 'rule' | 'skill'; id:
   }
 }
 
+/** Project-only mode stored for a workspace. A missing database or workspace means off; this never creates the file. */
+export function storedProjectOnly(workspaceId: string): ProjectOnlySetting {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return { on: false, keep: [] };
+  const db = openDatabase(file);
+  try {
+    return readProjectOnly(db, workspaceId);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
 export interface SyncOptions {
   dryRun?: boolean;
   accRoot?: string;
@@ -603,6 +620,8 @@ export interface SyncOptions {
   loadOverrides?: { kind: 'rule' | 'skill'; id: string }[];
   /** Rules and skills to leave out as if switched off for this workspace (a preview of "Disable"). Nothing is stored. */
   assumeOff?: { kind: 'rule' | 'skill'; id: string }[];
+  /** Project-only mode to plan with instead of the stored one (a preview of turning it on or off). Nothing is stored. */
+  projectOnly?: ProjectOnlySetting;
 }
 
 export interface ToolOutcome {
@@ -669,10 +688,26 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const demandSkills = new Set(onDemand.filter((item) => item.kind === 'skill').map((item) => item.id));
   const assumedRules = new Set((options.assumeOff ?? []).filter((item) => item.kind === 'rule').map((item) => item.id));
   const assumedSkills = new Set((options.assumeOff ?? []).filter((item) => item.kind === 'skill').map((item) => item.id));
+  // Project-only mode: the global rules and skills (and the global memories, in the MCP server) stay out of this workspace.
+  // The same removal path as a switched-off rule takes the files ACC wrote for them away; an edited file stays.
+  const projectOnly = options.projectOnly ?? storedProjectOnly(workspaceId);
   const selected = allRules.filter(
-    (rule) => ruleSwitchedOn(rule, workspaceId, switches) && !(demandRules.has(rule.id) && !rule.locked) && !(assumedRules.has(rule.id) && !rule.locked)
+    (rule) =>
+      ruleSwitchedOn(rule, workspaceId, switches) &&
+      !(demandRules.has(rule.id) && !rule.locked) &&
+      !(assumedRules.has(rule.id) && !rule.locked) &&
+      !hiddenByProjectOnly(
+        { kind: 'rule', id: rule.id, locked: rule.locked, ...(rule.workspaceId !== undefined ? { projectWorkspace: rule.workspaceId } : {}) },
+        projectOnly
+      )
   );
-  const skills = allSkills.filter((skill) => skillSwitchedOn(skill, workspaceId, switches) && !demandSkills.has(skill.name) && !assumedSkills.has(skill.name));
+  const skills = allSkills.filter(
+    (skill) =>
+      skillSwitchedOn(skill, workspaceId, switches) &&
+      !demandSkills.has(skill.name) &&
+      !assumedSkills.has(skill.name) &&
+      !hiddenByProjectOnly({ kind: 'skill', id: skill.name }, projectOnly)
+  );
   // An explicit option wins, then what the dashboard or an earlier sync stored for this repo, then the config default.
   const delivery = options.delivery ?? storedDelivery(workspaceId) ?? config.defaults.delivery;
   // Tool layer (registry/tools): which tools are on here, installed on demand. A workspace registered before the hub, with
@@ -1024,6 +1059,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
           speckit.managedBySpeckit.map((target) => ({ target, name: skill.name, description: skill.description, bundle: `speckit:${skill.source}` }))
         ),
         onDemand: onDemand.map((item) => ({ kind: item.kind, id: item.id })),
+        projectOnly,
       }
     : undefined;
   return {
