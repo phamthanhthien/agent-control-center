@@ -1,10 +1,7 @@
 {
   "name": "fixture-turbo",
   "private": true,
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
+  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "build": "turbo run build",
     "test": "turbo run test",

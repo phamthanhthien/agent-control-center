@@ -1,9 +1,7 @@
 {
   "name": "fixture-windows",
   "private": true,
-  "workspaces": [
-    "packages/*"
-  ],
+  "workspaces": ["packages/*"],
   "scripts": {
     "build": "pnpm -r build",
     "test": "pnpm -r test",
