@@ -1,7 +1,27 @@
 {
   "name": "@ptthien/acc",
   "version": "0.1.0",
-  "description": "Agent Control Center: one registry of rules, skills and MCP config rendered into Cursor, Kiro, Claude Code and Codex",
+  "description": "Agent Control Center: one registry of rules, skills and MCP config rendered into Cursor, Kiro, Claude Code, Codex and Hermes",
+  "keywords": [
+    "ai-agents",
+    "coding-agents",
+    "agent-dashboard",
+    "mcp",
+    "model-context-protocol",
+    "acp",
+    "agent-client-protocol",
+    "cli",
+    "developer-tools",
+    "spec-kit",
+    "hooks",
+    "worktree",
+    "cursor",
+    "kiro",
+    "claude-code",
+    "codex",
+    "hermes",
+    "agents-md"
+  ],
   "license": "MIT",
   "type": "module",
   "bin": {
