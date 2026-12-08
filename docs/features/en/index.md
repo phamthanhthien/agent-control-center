@@ -9,7 +9,7 @@ summary: Index of the ACC feature documentation and how to read it.
 
 ACC is a CLI, MCP server and dashboard that run on your machine. It gives every AI coding agent (Cursor, Kiro, Claude Code, Codex) the same rules, memory and context in every repo. This documentation lists each feature that exists in the source code, for the project owner and the frontend team.
 
-The files live in `docs/features/` of the repo. This page (`/docs`) reads those same files, so editing the markdown edits the documentation.
+The files live in `docs/features/en/` (English) and `docs/features/vi/` (Vietnamese) of the repo. This page (`/docs`) reads those same files, so editing the markdown edits the documentation.
 
 ## Contents
 

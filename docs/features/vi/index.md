@@ -9,7 +9,7 @@ summary: Mục lục tài liệu tính năng của ACC và cách đọc.
 
 ACC là CLI, MCP server và dashboard chạy trên máy của bạn. Nó cho mọi AI coding agent (Cursor, Kiro, Claude Code, Codex) cùng một bộ rule, trí nhớ và ngữ cảnh trong mọi repo. Bộ tài liệu này liệt kê từng tính năng đang có trong mã nguồn, cho chủ dự án và nhóm frontend.
 
-Các file nằm trong `docs/features/` của repo. Trang này (`/docs`) đọc chính các file đó, nên sửa file markdown là sửa tài liệu.
+Các file nằm trong `docs/features/vi/` (tiếng Việt) và `docs/features/en/` (tiếng Anh) của repo. Trang này (`/docs`) đọc chính các file đó, nên sửa file markdown là sửa tài liệu.
 
 ## Mục lục
 

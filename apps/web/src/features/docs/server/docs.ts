@@ -9,7 +9,7 @@ export type DocPage = { slug: string; locale: Locale; title: string; order: numb
 
 export type DocHit = { slug: string; page: string; heading: string; id: string | null; level: number };
 
-/** The folder that holds the markdown: `docs/features` of the repo, found from the working directory upwards. */
+/** The folder that holds the markdown: `docs/features` of the repo, found from the working directory upwards. Each language has its own subfolder. */
 export function docsDir(start: string = process.cwd()): string | null {
   let dir = path.resolve(/* turbopackIgnore: true */ start);
   for (let depth = 0; depth < 6; depth += 1) {
@@ -22,23 +22,25 @@ export function docsDir(start: string = process.cwd()): string | null {
   return null;
 }
 
-/** The folder of the English versions, next to the Vietnamese files. */
-export const EN_DIR = 'en';
+/** The subfolder of `docs/features` that holds the pages of each language. */
+export const DOC_LANG_DIRS: Record<Locale, string> = { vi: 'vi', en: 'en' };
 
 /**
- * Every page in the language asked for, sorted by the `order` of its front matter. The Vietnamese files are the
+ * Every page in the language asked for, sorted by the `order` of its front matter. The files in `vi/` are the
  * canonical list; an English request reads `en/<slug>.md` and falls back to the Vietnamese file when it is missing
  * (the page then carries `locale: 'vi'`). A packaged install without the folder gets an empty list.
  */
 export function readDocPages(locale: Locale = 'vi', dir: string | null = docsDir()): DocPage[] {
   if (!dir) return [];
   const pages: DocPage[] = [];
-  for (const file of fs.readdirSync(/* turbopackIgnore: true */ dir)) {
+  const viDir = path.join(/* turbopackIgnore: true */ dir, DOC_LANG_DIRS.vi);
+  if (!fs.existsSync(viDir)) return [];
+  for (const file of fs.readdirSync(/* turbopackIgnore: true */ viDir)) {
     if (!file.endsWith('.md')) continue;
     const slug = file.slice(0, -3);
-    const english = path.join(/* turbopackIgnore: true */ dir, EN_DIR, file);
+    const english = path.join(/* turbopackIgnore: true */ dir, DOC_LANG_DIRS.en, file);
     const useEnglish = locale === 'en' && fs.existsSync(english);
-    const parsed = parseDoc(fs.readFileSync(useEnglish ? english : path.join(/* turbopackIgnore: true */ dir, file), 'utf8'));
+    const parsed = parseDoc(fs.readFileSync(useEnglish ? english : path.join(/* turbopackIgnore: true */ viDir, file), 'utf8'));
     pages.push({
       slug,
       locale: useEnglish ? 'en' : 'vi',
