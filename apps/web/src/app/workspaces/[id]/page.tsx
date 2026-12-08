@@ -7,6 +7,8 @@ import { REPO_TABS, type RepoTab } from '@/features/workspaces/components/repo-t
 import { readMonitor } from '@/lib/server/monitor';
 import { readSwitchData } from '@/lib/server/switches';
 import { readRepoHandoff } from '@/lib/server/handoff';
+import { RepoBudgetTab } from '@/features/budget/components/repo-budget';
+import { readRepoBudget } from '@/features/budget/server/budget';
 import { RepoMemoryTab } from '@/features/memory/components/repo-memory';
 import { readRepoMemory } from '@/features/memory/server/memory';
 import { readSessions, readWorkflowPage } from '@/lib/server/sessions';
@@ -28,6 +30,7 @@ async function Repo({ params, searchParams }: { params: Promise<{ id: string }>;
   const repo = monitor.repos.find((item) => item.id === id);
   if (!repo) notFound();
   const memory = tab === 'memory' ? readRepoMemory(id) : null;
+  const budget = tab === 'budget' ? await readRepoBudget(id) : null;
   const [switches, sessions, workflow] = await Promise.all([readSwitchData(), readSessions(), tab === 'speckit' ? readWorkflowPage(id) : null]);
   return (
     <RepoPage
@@ -42,6 +45,7 @@ async function Repo({ params, searchParams }: { params: Promise<{ id: string }>;
         features: workflow?.features ?? [],
         handoff: readRepoHandoff(id),
         memory: memory ? { total: memory.counts.all, tab: <RepoMemoryTab data={memory} /> } : null,
+        budget: budget ? <RepoBudgetTab data={budget} nowMs={monitor.nowMs} /> : null,
       }}
     />
   );

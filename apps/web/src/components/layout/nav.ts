@@ -68,6 +68,7 @@ export const SETTINGS_NAV: SubGroup[] = [
       { slug: 'privacy', key: 'set_privacy', href: '/settings/privacy', icon: 'shield' },
       { slug: 'memory', key: 'set_memory', href: '/settings/memory', icon: 'db' },
       { slug: 'speckit', key: 'set_speckit_flow', href: '/settings/speckit', icon: 'layers' },
+      { slug: 'budget', key: 'set_budget', href: '/settings/budget', icon: 'zap' },
     ],
   },
   {

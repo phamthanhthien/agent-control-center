@@ -43,6 +43,8 @@ export interface RepoPageData {
   handoff: HandoffCard;
   /** Loaded only for the Memory tab. A feature never imports another, so the page builds the tab (features/memory) and passes it in. */
   memory: { total: number; tab: ReactNode } | null;
+  /** Loaded only for the Context budget tab, built by features/budget for the same reason. */
+  budget: ReactNode | null;
 }
 
 export function RepoPage({ data }: { data: RepoPageData }) {
@@ -127,6 +129,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
         {tab === 'drift' ? <DriftTab data={data} /> : null}
         {tab === 'sessions' ? <SessionsTab data={data} /> : null}
         {tab === 'memory' && data.memory ? data.memory.tab : null}
+        {tab === 'budget' ? data.budget : null}
         {tab === 'speckit' ? <SpeckitTab data={data} /> : null}
       </section>
     </div>

@@ -57,6 +57,7 @@ export const V = {
   set_system: { en: 'Paths & database', vi: 'Đường dẫn và cơ sở dữ liệu' },
   set_about: { en: 'About', vi: 'Giới thiệu' },
   set_speckit_flow: { en: 'Spec Kit flow', vi: 'Flow Spec Kit' },
+  set_budget: { en: 'Context budget', vi: 'Ngân sách context' },
 
   /* shell pages that are not in a sub-nav */
   page_search: { en: 'Search', vi: 'Tìm kiếm' },
@@ -212,6 +213,7 @@ export const V = {
   ws_tab_drift: { en: 'Drift', vi: 'Drift' },
   ws_tab_sessions: { en: 'Sessions', vi: 'Phiên' },
   ws_tab_speckit: { en: 'Spec Kit', vi: 'Spec Kit' },
+  ws_tab_budget: { en: 'Context budget', vi: 'Ngân sách context' },
   ws_tab_memory: { en: 'Memory', vi: 'Trí nhớ' },
   ws_edited: { en: 'Edited by hand', vi: 'Bị sửa tay' },
   ws_sum_on: { en: '{n} on', vi: '{n} bật' },
@@ -304,6 +306,11 @@ export const V = {
   ov_ws_col_status: { en: 'Status', vi: 'Trạng thái' },
   ov_ws_col_rules: { en: 'Rules on', vi: 'Rule bật' },
   ov_ws_col_last: { en: 'Last sync', vi: 'Sync gần nhất' },
+  ov_ws_col_ctx: { en: 'Context', vi: 'Context' },
+  ov_ws_ctx_tip: {
+    en: 'Estimated tokens in the heaviest agent. Open the workspace for the full budget.',
+    vi: 'Token ước tính của agent nặng nhất. Mở workspace để xem ngân sách đầy đủ.',
+  },
   ov_ws_none: { en: 'No workspaces yet', vi: 'Chưa có workspace' },
   ov_ws_none_h: { en: 'Run acc sync in a repo to add it here.', vi: 'Chạy acc sync trong một repo để thêm vào đây.' },
   ov_act_title: { en: 'Recent activity', vi: 'Hoạt động gần đây' },
