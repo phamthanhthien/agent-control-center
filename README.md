@@ -29,7 +29,7 @@ ACC is a personal tool and it is early (version 0.x). I publish it because it ma
 
 ## What it does
 
-- **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the local `acc` MCP server (hybrid mode).
+- **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the `acc` MCP server (hybrid mode).
 - **No silent drift.** ACC records a hash of every file it writes. Hand edits show up as drift, and `acc sync` restores them only when you ask. Files already tracked by git in the repo are left alone.
 - **Handoff between sessions and tools.** Hooks record what each agent session did. The next session, in the same or another tool, starts with the goal, the decisions and the next step (`resume_context`).
 - **Chat content.** Hooks and the importer record prompts and replies only while the workspace content switch (`acc content on|off`) is on. Chats you run through ACC itself (`acc run`, the dashboard Agents page) are always stored, even with the switch off, because the chat page would be empty after a reload without them.
