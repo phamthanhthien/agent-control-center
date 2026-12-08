@@ -23,7 +23,7 @@ import { usePrefs } from '@/lib/prefs';
 import { renderMarkdown } from '@/lib/markdown';
 import type { ContentFile, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
 import { useS } from '@/components/common/sessions-common';
-import { langForPath, looksLikeJson, tokenize, type CodeLang } from '@/features/sessions/lib/highlight';
+import { langForPath, looksLikeJson, tokenize, type CodeLang } from '@/lib/highlight';
 import { hasAnsi, parseAnsi, stripAnsi } from '@/features/sessions/lib/ansi';
 
 /* PRIVACY: everything rendered here was recorded on this machine, redacted before it was written, and is never sent anywhere. */

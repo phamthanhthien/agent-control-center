@@ -7,6 +7,7 @@ import { Button } from '@acc/ui/components/button';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Card } from '@acc/ui/components/card';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@acc/ui/components/resizable';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
@@ -16,9 +17,12 @@ import { Clock } from '@/components/common/sessions-common';
 import { askNotificationPermissionOnce } from '@/components/layout/agent-approvals';
 import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt, startAgentSession, stopAgentSession } from '@/features/console/server/actions';
 import type { AgentsPageData, AcpSessionItem, SessionState } from '@/features/console/server/agents';
+import { ChangesPanel } from './changes-panel';
+import { useChanges } from './use-changes';
 import { CleanupDialog, WorkspaceChoice, WorktreeActions, WorktreeBadges, useWorktreeInfo, type WorkspaceMode } from './worktree-parts';
 import { branchSuffix, defaultBranchName } from '@/features/console/lib/branch-name';
 import { subscribeAcp } from '@/lib/acp-live-client';
+import { useLocalSetting, useMediaQuery } from '@/lib/local-setting';
 import { useV } from '@/lib/i18n/use-i18n';
 import type { V4Key } from '@/lib/i18n/v4';
 
@@ -273,6 +277,16 @@ function SessionList({ sessions, selected }: { sessions: AcpSessionItem[]; selec
   );
 }
 
+const CHANGES_OPEN_KEY = 'acc.changes.open';
+
+/** Whether the Changes panel is open, remembered per browser. It starts closed on the server and takes the saved choice after hydration. */
+function useChangesOpen(): [boolean, (next: boolean | ((old: boolean) => boolean)) => void] {
+  const [saved, save] = useLocalSetting(CHANGES_OPEN_KEY, '0');
+  const open = saved === '1';
+  const update = useCallback((next: boolean | ((old: boolean) => boolean)) => save((typeof next === 'function' ? next(open) : next) ? '1' : '0'), [open, save]);
+  return [open, update];
+}
+
 /**
  * The Agents page: start a session with an agent, chat, answer approval cards, stop. The step list under the header is the
  * Sessions timeline of the same session (passed in as `children`, streamed live by its own component).
@@ -315,6 +329,24 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
   const [infoTick, setInfoTick] = useState(0);
   const worktreeInfo = useWorktreeInfo(state?.worktree && !live ? selected : null, `${infoTick}:${state?.worktree?.state ?? ''}`);
   const waiting = state?.permissions.filter((card) => card.status === 'pending') ?? [];
+
+  // The Changes panel: open or closed is remembered, and Alt+Shift+C flips it. Its list is read again when the session state that the
+  // live stream pushes moves (an edit landed, a turn ended), after a short debounce.
+  const [changesOpen, setChangesOpen] = useChangesOpen();
+  // Below the `lg` breakpoint the page stacks, so the panel goes under the chat instead of beside it.
+  const narrow = useMediaQuery('(max-width: 1023px)');
+  const changesSignal = state ? `${state.edits}:${state.hostState ?? ''}:${state.turnOpen ? 1 : 0}:${state.status}` : '';
+  const changes = useChanges(selected && state ? selected : null, changesSignal);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyC') {
+        e.preventDefault();
+        setChangesOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [setChangesOpen]);
   const item = data.sessions.find((s) => s.id === selected) ?? null;
 
   // Keep the timeline pinned to the newest row while the reader is at the bottom; scrolling up stops it.
@@ -400,6 +432,17 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
               <StatusBadge kind={statusKind(state.hostState ?? state.status)}>{v(statusKey(state))}</StatusBadge>
               {!state.hosted && live ? <span className="text-xs text-muted-foreground">{v('acp_other_process')}</span> : null}
               <div className="ml-auto flex items-center gap-2">
+                <Button
+                  size="compact"
+                  variant={changesOpen ? 'secondary' : 'outline'}
+                  aria-pressed={changesOpen}
+                  title={v('chg_toggle_hint', { key: 'Alt+Shift+C' })}
+                  onClick={() => setChangesOpen((open) => !open)}
+                  data-changes-toggle
+                >
+                  <Icon n="gitcompare" />
+                  {v('chg_toggle', { n: changes.data?.files.length ?? 0 })}
+                </Button>
                 {state.hosted && working ? (
                   <Button size="compact" variant="secondary" disabled={pending} onClick={() => run(() => cancelAgentTurn(selected))}>
                     {v('acp_cancel_turn')}
@@ -422,56 +465,70 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                 ) : null}
               </div>
             </div>
-            <div
-              ref={scroller}
-              className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
-              onScroll={(e) => {
-                const box = e.currentTarget;
-                pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-              }}
-            >
-              <div ref={inner} className="space-y-3">
-                {state.permissions.length > 0 ? (
-                  <ul className="space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
-                    {state.permissions.map((card) => (
-                      <PermissionCard key={card.id} card={card} busy={pending} onAnswer={(id, decision) => run(() => answerPermission(id, decision))} />
-                    ))}
-                  </ul>
-                ) : null}
-                {children}
-              </div>
-            </div>
-            <div className="shrink-0 border-t bg-background px-4 py-3">
-              {note ? (
-                <p className="mb-2 text-xs text-destructive" role="alert">
-                  {note}
-                </p>
+            <ResizablePanelGroup orientation={narrow ? 'vertical' : 'horizontal'} className="min-h-0 flex-1">
+              <ResizablePanel id="agent-chat" minSize="30%">
+                <div className="flex h-full min-h-0 flex-col">
+                  <div
+                    ref={scroller}
+                    className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                    onScroll={(e) => {
+                      const box = e.currentTarget;
+                      pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+                    }}
+                  >
+                    <div ref={inner} className="space-y-3">
+                      {state.permissions.length > 0 ? (
+                        <ul className="space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
+                          {state.permissions.map((card) => (
+                            <PermissionCard key={card.id} card={card} busy={pending} onAnswer={(id, decision) => run(() => answerPermission(id, decision))} />
+                          ))}
+                        </ul>
+                      ) : null}
+                      {children}
+                    </div>
+                  </div>
+                  <div className="shrink-0 border-t bg-background px-4 py-3">
+                    {note ? (
+                      <p className="mb-2 text-xs text-destructive" role="alert">
+                        {note}
+                      </p>
+                    ) : null}
+                    <Label htmlFor="acp-chat" className="sr-only">
+                      {v('acp_message_aria')}
+                    </Label>
+                    <div className="flex items-end gap-2">
+                      <Textarea
+                        id="acp-chat"
+                        ref={composer}
+                        rows={2}
+                        value={text}
+                        disabled={!canChat}
+                        placeholder={v(canChat ? 'acp_ph_ready' : waiting.length > 0 ? 'acp_ph_waiting' : working ? 'acp_ph_working' : 'acp_ph_off')}
+                        onChange={(e) => setText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                            e.preventDefault();
+                            send();
+                          }
+                        }}
+                        className="p-2.5 text-[13px]"
+                      />
+                      <Button disabled={!canChat || pending || !text.trim()} onClick={send}>
+                        {v('acp_send')}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </ResizablePanel>
+              {changesOpen && selected ? (
+                <>
+                  <ResizableHandle withHandle />
+                  <ResizablePanel id="agent-changes" defaultSize={narrow ? '55%' : '44%'} minSize={narrow ? '25%' : '28%'} maxSize="75%">
+                    <ChangesPanel sessionId={selected} changes={changes} signal={changesSignal} onClose={() => setChangesOpen(false)} />
+                  </ResizablePanel>
+                </>
               ) : null}
-              <Label htmlFor="acp-chat" className="sr-only">
-                {v('acp_message_aria')}
-              </Label>
-              <div className="flex items-end gap-2">
-                <Textarea
-                  id="acp-chat"
-                  ref={composer}
-                  rows={2}
-                  value={text}
-                  disabled={!canChat}
-                  placeholder={v(canChat ? 'acp_ph_ready' : waiting.length > 0 ? 'acp_ph_waiting' : working ? 'acp_ph_working' : 'acp_ph_off')}
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                      e.preventDefault();
-                      send();
-                    }
-                  }}
-                  className="p-2.5 text-[13px]"
-                />
-                <Button disabled={!canChat || pending || !text.trim()} onClick={send}>
-                  {v('acp_send')}
-                </Button>
-              </div>
-            </div>
+            </ResizablePanelGroup>
           </>
         )}
       </Card>

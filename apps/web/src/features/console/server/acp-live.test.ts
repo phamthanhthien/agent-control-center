@@ -16,6 +16,7 @@ const session = (status: string): SessionState => ({
   permissions: [],
   resumable: false,
   worktree: null,
+  edits: 0,
 });
 
 describe('acp hub', () => {

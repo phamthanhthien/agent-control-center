@@ -95,6 +95,8 @@ export interface SessionState {
   /** Ended because the server stopped and no host runs it: `Resume` can load it again. */
   resumable: boolean;
   worktree: WorktreeSummary | null;
+  /** File edits the session recorded so far. A change in it tells the Changes panel to read git again. */
+  edits: number;
 }
 
 /** A session with a worktree, for the Cleanup view. Dirty and ahead/behind are read on demand (`readWorktreeInfo`). */
@@ -148,8 +150,8 @@ export function readSessionState(id: string): SessionState | null {
   const host = sharedAcpManager().get(id);
   return withDb((db) => {
     const row = db.$sqlite
-      .prepare("SELECT status, end_reason AS endReason, native_id AS nativeId FROM agent_sessions WHERE id = ? AND source = 'acp'")
-      .get(id) as { status: string; endReason: string | null; nativeId: string | null } | undefined;
+      .prepare("SELECT status, end_reason AS endReason, native_id AS nativeId, file_edits AS edits FROM agent_sessions WHERE id = ? AND source = 'acp'")
+      .get(id) as { status: string; endReason: string | null; nativeId: string | null; edits: number } | undefined;
     if (!row) return null;
     const open = db.$sqlite
       .prepare(
@@ -165,6 +167,7 @@ export function readSessionState(id: string): SessionState | null {
       hosted: Boolean(host),
       resumable: !host && row.endReason === 'server-stop' && row.nativeId !== null,
       worktree: summary(getSessionWorktree(db, id)),
+      edits: row.edits,
       turnOpen: open?.type === 'turn.start',
       permissions: [...shown.filter((c) => c.status === 'pending'), ...shown.filter((c) => c.status !== 'pending').slice(-8)],
     } satisfies SessionState;

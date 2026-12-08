@@ -590,6 +590,23 @@ html,
 .acc-diff .diff-gutter {
   color: var(--muted-foreground);
 }
+/* Colour tokens of the Changes panel diff: the colour of the current theme, from the two Shiki variables of each piece. */
+.acc-shiki-tok {
+  color: var(--shiki-light);
+}
+.dark .acc-shiki-tok {
+  color: var(--shiki-dark);
+}
+/* The folded stretch between two hunks of the Changes panel. */
+.acc-diff-changes .acc-diff-gap {
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
+  color: var(--muted-foreground);
+}
+.acc-diff-changes .acc-diff-gap .diff-decoration-content {
+  padding: 2px 10px;
+  font-family: var(--font-sans, inherit);
+  font-size: 11px;
+}
 
 /* The prerendered shell is English; hide it while the request-time shell (in the cookie's language) streams in. */
 html[data-lang='vi'] [data-locale-fallback] {
