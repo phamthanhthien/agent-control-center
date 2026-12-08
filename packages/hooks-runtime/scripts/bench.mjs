@@ -1,19 +1,32 @@
 // Hot path benchmark (spec-phase1 §9.1, §18). Runs the bundled hook N times against a temp ACC_HOME.
-// Usage: node scripts/bench.mjs [runs] [--enforce]
+// Usage: node scripts/bench.mjs [runs] [--enforce] [--slow-ms <n>]
+// Every target run is interleaved with a bare `node -e ""` run, so the verdict is on what the hook adds over a Node start
+// (see src/bench-verdict.ts and the README). `--slow-ms` delays the hook by <n> ms: it exists to prove the bench fails on a slow hook.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, loadavg, tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import process from 'node:process';
 import { bundleHook } from '../dist/bundle.js';
+import { budgetFor, judge, shouldRetry } from '../dist/bench-verdict.js';
 
 const runs = Number(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 200);
 const enforce = process.argv.includes('--enforce');
+const slowIndex = process.argv.indexOf('--slow-ms');
+const slowMs = slowIndex >= 0 ? Number(process.argv[slowIndex + 1]) : 0;
+const WARMUP = 5;
 const home = mkdtempSync(path.join(tmpdir(), 'acc-bench-'));
 mkdirSync(path.join(home, 'bin'), { recursive: true });
-const shim = path.join(home, 'bin', 'acc-hook.mjs');
-writeFileSync(shim, bundleHook());
-writeFileSync(path.join(home, 'telemetry.on'), '{"shell":"program+sub"}');
+const hookFile = path.join(home, 'bin', 'acc-hook.mjs');
+writeFileSync(hookFile, bundleHook());
+// With --slow-ms the process runs a wrapper that waits, then loads the real hook in the same process.
+const slowShim = path.join(home, 'bin', 'acc-hook-slow.mjs');
+writeFileSync(
+  slowShim,
+  `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${slowMs});\nawait import(${JSON.stringify(pathToFileURL(hookFile).href)});\n`
+);
+const shim = slowMs > 0 ? slowShim : hookFile;
 const payload = JSON.stringify({
   conversation_id: 'bench',
   generation_id: 'g1',
@@ -30,40 +43,65 @@ const hermesPayload = JSON.stringify({
   profile: 'default',
   extra: { result: '{"output":"ok","exit_code":0}', duration_ms: 1200, tool_call_id: 'c1' },
 });
-function measure(args, input) {
-  const list = [];
-  for (let i = 0; i < runs; i += 1) {
-    const start = process.hrtime.bigint();
-    const result = spawnSync(process.execPath, [shim, ...args], { input, env: { ...process.env, ACC_HOME: home } });
-    list.push(Number(process.hrtime.bigint() - start) / 1e6);
-    if (result.status !== 0) throw new Error(`hook exited ${result.status}`);
-  }
-  return list;
-}
-const times = measure(['cursor', 'afterFileEdit'], payload);
-const hermesTimes = measure(['hermes', 'post_tool_call'], hermesPayload);
-const baseline = [];
-for (let i = 0; i < 40; i += 1) {
+const env = { ...process.env, ACC_HOME: home };
+const targets = [
+  { name: 'cursor', args: ['cursor', 'afterFileEdit'], input: payload },
+  { name: 'hermes', args: ['hermes', 'post_tool_call'], input: hermesPayload },
+];
+function once(command, input) {
   const start = process.hrtime.bigint();
-  spawnSync(process.execPath, ['-e', '0']);
-  baseline.push(Number(process.hrtime.bigint() - start) / 1e6);
+  const result = spawnSync(process.execPath, command, { input, env });
+  const ms = Number(process.hrtime.bigint() - start) / 1e6;
+  if (result.status !== 0) throw new Error(`${command.join(' ')} exited ${result.status}`);
+  return ms;
 }
-const pct = (list, q) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.ceil(list.length * q) - 1)];
-const p50 = pct(times, 0.5);
-const p95 = pct(times, 0.95);
-const hermesP50 = pct(hermesTimes, 0.5);
-const hermesP95 = pct(hermesTimes, 0.95);
-const limit = process.platform === 'win32' ? 80 : 50;
-process.stdout.write(
-  `hook runs=${runs} p50=${p50.toFixed(1)}ms p95=${p95.toFixed(1)}ms (bare node -e 0: p50=${pct(baseline, 0.5).toFixed(1)}ms p95=${pct(baseline, 0.95).toFixed(1)}ms; hook overhead p50=${(p50 - pct(baseline, 0.5)).toFixed(1)}ms) limit=${limit}ms\n`
-);
-process.stdout.write(`hermes hook runs=${runs} p50=${hermesP50.toFixed(1)}ms p95=${hermesP95.toFixed(1)}ms limit=${limit}ms\n`);
-for (const [name, value] of [
-  ['cursor', p95],
-  ['hermes', hermesP95],
-]) {
-  if (enforce && value > limit * 1.2) {
-    process.stderr.write(`${name} p95 ${value.toFixed(1)}ms is more than 20% over the ${limit}ms target\n`);
-    process.exit(1);
+const BARE = ['-e', ''];
+
+// One pass: warm-up runs are discarded, then each loop times every target and a bare node start back to back.
+function pass() {
+  for (let i = 0; i < WARMUP; i += 1) {
+    for (const target of targets) once([shim, ...target.args], target.input);
+    once(BARE, '');
   }
+  const times = Object.fromEntries(targets.map((target) => [target.name, []]));
+  const baseline = Object.fromEntries(targets.map((target) => [target.name, []]));
+  for (let i = 0; i < runs; i += 1) {
+    for (const target of targets) {
+      baseline[target.name].push(once(BARE, ''));
+      times[target.name].push(once([shim, ...target.args], target.input));
+    }
+  }
+  const budget = budgetFor(process.platform);
+  const load = loadavg()[0];
+  const verdicts = targets.map((target) => judge(target.name, times[target.name], baseline[target.name], budget));
+  return { budget, load, verdicts };
+}
+
+function report(result, label) {
+  const { budget, load, verdicts } = result;
+  process.stdout.write(
+    `${label}hook bench runs=${runs} warmup=${WARMUP} load1=${load.toFixed(1)} cpus=${cpus().length}` +
+      ` budget: overhead p50<=${budget.overheadP50Ms}ms p95<=${budget.overheadP95Ms}ms, p95<=${budget.absoluteP95Ms}ms${slowMs > 0 ? ` (hook slowed by ${slowMs}ms)` : ''}\n`
+  );
+  for (const v of verdicts) {
+    process.stdout.write(
+      `  ${v.name}: p50=${v.p50.toFixed(1)}ms p95=${v.p95.toFixed(1)}ms | bare node p50=${v.baselineP50.toFixed(1)}ms p95=${v.baselineP95.toFixed(1)}ms` +
+        ` | overhead p50=${v.overheadP50.toFixed(1)}ms p95=${v.overheadP95.toFixed(1)}ms | ${v.ok ? 'ok' : 'FAIL'}\n`
+    );
+  }
+}
+
+let result = pass();
+report(result, '');
+let failed = result.verdicts.some((v) => !v.ok);
+if (shouldRetry(failed && enforce, result.load / cpus().length, false)) {
+  process.stdout.write(`the machine is busy (load1 ${result.load.toFixed(1)} on ${cpus().length} cpus): running the bench once more\n`);
+  result = pass();
+  report(result, 'retry: ');
+  failed = result.verdicts.some((v) => !v.ok);
+}
+process.stdout.write(`verdict: ${failed ? 'FAIL' : 'ok'}\n`);
+if (enforce && failed) {
+  for (const v of result.verdicts) for (const reason of v.reasons) process.stderr.write(`${reason}\n`);
+  process.exit(1);
 }
