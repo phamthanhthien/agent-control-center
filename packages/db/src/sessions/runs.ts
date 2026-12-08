@@ -22,6 +22,8 @@ export interface SmartRun {
   logPath: string;
   status: RunStatus;
   pid: number | null;
+  /** The process that started the run and watches it. When it is gone, nobody records the end of the run. */
+  ownerPid: number | null;
   port: number | null;
   url: string | null;
   signal: string | null;
@@ -35,6 +37,7 @@ export interface NewSmartRun {
   cwd: string;
   logPath: string;
   pid: number | null;
+  ownerPid?: number | null;
   port: number | null;
   requestedBy: RunRequester;
   /** Fixed id, so the log file name and the row agree. */
@@ -54,6 +57,7 @@ interface RunRow {
   log_path: string;
   status: string;
   pid: number | null;
+  owner_pid: number | null;
   port: number | null;
   url: string | null;
   signal: string | null;
@@ -72,6 +76,7 @@ const toRun = (row: RunRow): SmartRun => ({
   logPath: row.log_path,
   status: row.status as RunStatus,
   pid: row.pid,
+  ownerPid: row.owner_pid,
   port: row.port,
   url: row.url,
   signal: row.signal,
@@ -87,10 +92,22 @@ export function insertSmartRun(db: AccDatabase, input: NewSmartRun): SmartRun {
   const id = input.id ?? newRunId(now);
   db.$sqlite
     .prepare(
-      `INSERT INTO session_runs (id, session_id, command_id, cmd, cwd, started_at, log_path, status, pid, port, requested_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`
+      `INSERT INTO session_runs (id, session_id, command_id, cmd, cwd, started_at, log_path, status, pid, owner_pid, port, requested_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)`
     )
-    .run(id, input.sessionId, input.commandId, input.cmd, input.cwd, new Date(now).toISOString(), input.logPath, input.pid, input.port, input.requestedBy);
+    .run(
+      id,
+      input.sessionId,
+      input.commandId,
+      input.cmd,
+      input.cwd,
+      new Date(now).toISOString(),
+      input.logPath,
+      input.pid,
+      input.ownerPid ?? process.pid,
+      input.port,
+      input.requestedBy
+    );
   return getSmartRun(db, id)!;
 }
 

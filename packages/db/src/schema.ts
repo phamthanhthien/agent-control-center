@@ -392,6 +392,8 @@ export const sessionRuns = sqliteTable(
     /** running | passed | failed | stopped | timeout */
     status: text('status').notNull(),
     pid: integer('pid'),
+    /** The process that started the run and watches it: the web server or an MCP server. */
+    ownerPid: integer('owner_pid'),
     port: integer('port'),
     url: text('url'),
     signal: text('signal'),

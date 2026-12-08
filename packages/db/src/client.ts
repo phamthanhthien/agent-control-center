@@ -272,6 +272,7 @@ CREATE TABLE IF NOT EXISTS session_runs (
   log_path text NOT NULL,
   status text NOT NULL CHECK (status IN ('running', 'passed', 'failed', 'stopped', 'timeout')),
   pid integer,
+  owner_pid integer,
   port integer,
   url text,
   signal text,
