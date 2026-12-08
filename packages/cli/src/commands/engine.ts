@@ -94,7 +94,7 @@ export interface MachineInfo {
   /** Personal profiles (display-only), kept as the user wrote them. Merged over `profiles:` of acc.config.yaml by `loadProfiles`. */
   profiles?: Record<string, unknown>;
   /** Features that are still being tried, off unless switched on. `acp`: run Kiro or Cursor over ACP (Agents page, `acc run`). */
-  experimental?: { acp?: boolean };
+  experimental?: { acp?: boolean; /** Most agent processes ACC runs at once, all sessions together (child sessions count). Default 6. */ acpMaxHosts?: number };
 }
 
 const BUILTIN: Record<string, (rules: ReturnType<typeof rulesForMode>, version: string) => OutputFile[]> = {
@@ -133,7 +133,13 @@ export function readMachine(): MachineInfo | null {
     ...(raw.profiles && typeof raw.profiles === 'object' ? { profiles: raw.profiles as Record<string, unknown> } : {}),
     ...(raw.experimental && typeof raw.experimental === 'object' && !Array.isArray(raw.experimental)
       ? {
-          experimental: { ...((raw.experimental as { acp?: unknown }).acp === undefined ? {} : { acp: (raw.experimental as { acp?: unknown }).acp === true }) },
+          experimental: {
+            ...((raw.experimental as { acp?: unknown }).acp === undefined ? {} : { acp: (raw.experimental as { acp?: unknown }).acp === true }),
+            // The range is checked where the value is read, so a number written by hand is kept and then ignored.
+            ...(typeof (raw.experimental as { acpMaxHosts?: unknown }).acpMaxHosts === 'number'
+              ? { acpMaxHosts: (raw.experimental as { acpMaxHosts: number }).acpMaxHosts }
+              : {}),
+          },
         }
       : {}),
   };
@@ -159,6 +165,29 @@ export function setAcpEnabled(on: boolean): void {
   const current = readMachine();
   if (!current) throw new Error('Run `acc init` first.');
   writeMachine({ ...current, experimental: { ...current.experimental, acp: on } });
+}
+
+/** Fewest and most agent processes the dashboard may run at once, and the default. */
+export const ACP_HOSTS_MIN = 1;
+export const ACP_HOSTS_MAX = 20;
+export const ACP_HOSTS_DEFAULT = 6;
+
+/** The limit on agent processes running at once, all sessions together. Falls back to the default when the key is missing or odd. */
+export function acpMaxHosts(): number {
+  try {
+    const value = readMachine()?.experimental?.acpMaxHosts;
+    return typeof value === 'number' && Number.isInteger(value) && value >= ACP_HOSTS_MIN && value <= ACP_HOSTS_MAX ? value : ACP_HOSTS_DEFAULT;
+  } catch {
+    return ACP_HOSTS_DEFAULT;
+  }
+}
+
+export function setAcpMaxHosts(value: number): void {
+  if (!Number.isInteger(value) || value < ACP_HOSTS_MIN || value > ACP_HOSTS_MAX)
+    throw new Error(`Use a whole number from ${ACP_HOSTS_MIN} to ${ACP_HOSTS_MAX}.`);
+  const current = readMachine();
+  if (!current) throw new Error('Run `acc init` first.');
+  writeMachine({ ...current, experimental: { ...current.experimental, acpMaxHosts: value } });
 }
 
 export function kiroCliAgent(): string | undefined {

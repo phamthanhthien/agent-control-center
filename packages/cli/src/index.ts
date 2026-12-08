@@ -54,7 +54,21 @@ import { workspaceCommand } from './commands/workspaceCommand.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
-export { acpEnabled, findAccRoot, initAcc, readMachine, resolveAccRoot, restoreRepo, setAcpEnabled, syncRepo } from './commands/engine.js';
+export {
+  ACP_HOSTS_DEFAULT,
+  ACP_HOSTS_MAX,
+  ACP_HOSTS_MIN,
+  acpEnabled,
+  acpMaxHosts,
+  setAcpMaxHosts,
+  findAccRoot,
+  initAcc,
+  readMachine,
+  resolveAccRoot,
+  restoreRepo,
+  setAcpEnabled,
+  syncRepo,
+} from './commands/engine.js';
 export {
   OFF_MESSAGE as ACP_OFF_MESSAGE,
   acpMcpServers,
