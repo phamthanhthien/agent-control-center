@@ -130,7 +130,7 @@ export function Shell({
                   </Link>
                 </header>
                 {/* relative: contain absolute .sr-only children so they cannot stretch document height and let the window scroll the whole shell */}
-                <main id="main" className="relative min-h-0 flex-1 overflow-auto p-6">
+                <main id="main" className="relative min-h-0 flex-1 [scrollbar-gutter:stable] overflow-auto p-6">
                   <Suspense fallback={<>{children}</>}>
                     <Frame>{children}</Frame>
                   </Suspense>
