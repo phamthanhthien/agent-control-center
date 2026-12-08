@@ -34,6 +34,20 @@ export {
   type TsconfigFacts,
   type ToolConfigFacts,
 } from './registry/scan.js';
+export {
+  PROJECT_ONLY_OFF,
+  hiddenByProjectOnly,
+  keepKey,
+  keptMemoryIds,
+  parseStoredKeep,
+  resolveKeep,
+  serializeKeep,
+  type KeepCatalog,
+  type KeepItem,
+  type KeepKind,
+  type ProjectOnlySetting,
+  type ScopedArtifact,
+} from './registry/project-only.js';
 export { buildRuleBrief, RULE_TEMPLATE, RULE_WRITING_INSTRUCTIONS, type RuleBrief } from './registry/rulegen.js';
 export {
   lintSwitches,
