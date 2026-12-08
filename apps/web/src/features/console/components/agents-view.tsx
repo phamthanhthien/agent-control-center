@@ -1,12 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Card } from '@acc/ui/components/card';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@acc/ui/components/alert-dialog';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@acc/ui/components/resizable';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
@@ -20,6 +28,7 @@ import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt,
 import type { AgentsPageData, AcpSessionItem, SessionState } from '@/features/console/server/agents';
 import { AgentPicker, HandoffDialog, Participants } from './agent-parts';
 import { ChangesPanel } from './changes-panel';
+import { ChildCards, ChildrenStrip, ParentLink } from './children-panel';
 import { RunButtons } from './run-buttons';
 import { RunDock } from './run-dock';
 import { useRuns } from './use-runs';
@@ -260,7 +269,7 @@ function SessionList({ sessions, selected }: { sessions: AcpSessionItem[]; selec
   return (
     <ul className="space-y-1" aria-label={v('acp_sessions_aria')}>
       {sessions.map((s) => (
-        <li key={s.id}>
+        <li key={s.id} className={s.depth > 0 ? (s.depth > 1 ? 'ml-8 border-l pl-1.5' : 'ml-4 border-l pl-1.5') : undefined} data-session-depth={s.depth}>
           <Link
             href={`/console?session=${encodeURIComponent(s.id)}`}
             aria-current={s.id === selected ? 'page' : undefined}
@@ -278,6 +287,7 @@ function SessionList({ sessions, selected }: { sessions: AcpSessionItem[]; selec
                 {s.participants.length > 1 ? s.participants.map((p) => p.label).join(' + ') : (s.participants[0]?.label ?? s.agent)}
               </span>
               {s.worktree ? <Icon n="gitbranch" className="shrink-0" /> : null}
+              {s.kind === 'child' ? <Icon n="arrow" className="shrink-0" /> : null}
               <span aria-hidden>·</span>
               <span className="mono min-w-0 flex-1 truncate">
                 <R kind="repo">{s.workspace}</R>
@@ -329,6 +339,18 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
   const [savedModel, saveModel] = useLocalSetting(`acc.agent.model.${selected ?? ''}.${agent}`, '');
   const [readOnly, setReadOnly] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
+  const [stopAllOpen, setStopAllOpen] = useState(false);
+  const liveKids = state?.children.filter((kid) => kid.live && kid.hosted).length ?? 0;
+  // The list on the left is rendered by the server: a child that appears (or a parent that is stopped) needs a new read of it.
+  const kidsKey = state ? state.children.map((kid) => `${kid.id}:${kid.live ? 1 : 0}`).join(',') : '';
+  const lastKids = useRef(kidsKey);
+  useEffect(() => {
+    if (lastKids.current === kidsKey) return;
+    lastKids.current = kidsKey;
+    router.refresh();
+  }, [kidsKey, router]);
+  // "Reply" on a child card opens the child with the message box focused.
+  const wantsReply = useSearchParams().get('reply') === '1';
   const queued = state?.queue.find((item) => item.agent === agent) ?? null;
   const waiting = state?.permissions.filter((card) => card.status === 'pending') ?? [];
   const composer_state = composerState({
@@ -353,6 +375,10 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
     },
     [router]
   );
+
+  useEffect(() => {
+    if (wantsReply && canChat) composer.current?.focus();
+  }, [wantsReply, canChat, selected]);
 
   const send = () => {
     const value = text.trim();
@@ -512,6 +538,8 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                   ) : null}
                 </p>
                 <Participants state={state} />
+                {state.kind === 'child' ? <ParentLink parent={state.parent} readonly={state.readonly} /> : null}
+                <ChildrenStrip kids={state.children} />
                 {item?.title ? (
                   <p className="truncate text-xs text-muted-foreground">
                     <R>{item.title}</R>
@@ -566,7 +594,13 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                   <WorktreeActions sessionId={selected} worktree={state.worktree} info={worktreeInfo} onDone={() => setInfoTick((n) => n + 1)} />
                 ) : null}
                 {state.hosted && live ? (
-                  <Button size="compact" variant="destructive" disabled={pending} onClick={() => run(() => stopAgentSession(selected))}>
+                  <Button
+                    size="compact"
+                    variant="destructive"
+                    disabled={pending}
+                    onClick={() => (liveKids > 0 ? setStopAllOpen(true) : run(() => stopAgentSession(selected)))}
+                    data-acp-stop
+                  >
                     <Icon n="stop" />
                     {v('acp_stop')}
                   </Button>
@@ -593,6 +627,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                         </ul>
                       ) : null}
                       {children}
+                      <ChildCards kids={state.children} onChanged={() => router.refresh()} />
                     </div>
                   </div>
                   <RunDock
@@ -703,6 +738,30 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
               onOpenChange={setHandoffOpen}
               onDone={() => router.refresh()}
             />
+            <AlertDialog open={stopAllOpen} onOpenChange={setStopAllOpen}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{v('ch_parent_stop_title', { n: liveKids })}</AlertDialogTitle>
+                  <AlertDialogDescription>{v('ch_parent_stop_body')}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <Button variant="outline" onClick={() => setStopAllOpen(false)}>
+                    {v('ch_stop_cancel')}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    disabled={pending}
+                    data-acp-stop-all
+                    onClick={() => {
+                      setStopAllOpen(false);
+                      run(() => stopAgentSession(selected));
+                    }}
+                  >
+                    {v('ch_parent_stop_ok')}
+                  </Button>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
             <SideChat
               key={selected}
               parentId={selected}

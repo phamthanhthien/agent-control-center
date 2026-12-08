@@ -38,6 +38,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { readEnabledAgents } from '@/lib/server/enabled-agents';
 import { assertLocalRequest } from '@/lib/server/local';
+import { ensureChildBroker } from './children';
 import { readableStartError } from './errors';
 import { runManager } from './runs';
 
@@ -115,7 +116,7 @@ async function deliver(input: z.infer<typeof textSchema>, options: { mentions: b
     return { ok: false, message: `${AGENTS[agent]?.label ?? agent} is switched off in Settings > AI tools` };
   const cwd = host.cwd;
   const workspaceId = host.workspaceId;
-  const open = (id: string): HostOptions => ({ ...prepareAcpSession({ agent: id, cwd, workspaceId }).options, decidedBy: 'web' });
+  const open = (id: string): HostOptions => ({ ...prepareAcpSession({ agent: id, cwd, workspaceId, sessionId: input.sessionId }).options, decidedBy: 'web' });
   const sent = await conversation.send(
     { text, ...(agent ? { agent } : {}), ...(input.model ? { model: input.model } : {}), ...(input.readOnly ? { readOnly: true } : {}) },
     open
@@ -170,7 +171,9 @@ export async function startAgentSession(input: {
         worktree.setup = { command: config.setup, output, ok: code === 0 };
       }
     }
-    const prepared = prepareAcpSession({ agent: parsed.data.agent, cwd, workspaceId: workspace.id });
+    // The id is chosen now so the session's MCP server knows it: a child and its parent share a folder, and the folder alone cannot tell them apart.
+    const prepared = prepareAcpSession({ agent: parsed.data.agent, cwd, workspaceId: workspace.id, sessionId: ulid() });
+    ensureChildBroker();
     const host = await sharedAcpManager().start({ ...prepared.options, decidedBy: 'web', ...(worktree ? { worktree } : {}) });
     // The first prompt goes through the conversation like every later one, so it counts as the turn that may write.
     if (parsed.data.prompt?.trim())
@@ -213,7 +216,8 @@ export async function resumeAgentSession(sessionId: string): Promise<AgentAction
     if (!agent) return { ok: false, message: `ACC cannot run ${old.agent} sessions` };
     const workspace = (await listWorkspaces()).find((item) => item.id === old.workspaceId);
     if (!workspace) return { ok: false, message: 'The workspace of this session is no longer registered' };
-    const prepared = prepareAcpSession({ agent, cwd: old.cwd, workspaceId: workspace.id });
+    const prepared = prepareAcpSession({ agent, cwd: old.cwd, workspaceId: workspace.id, sessionId: id.data });
+    ensureChildBroker();
     await sharedAcpManager().start({ ...prepared.options, decidedBy: 'web', resume: { sessionId: id.data } });
     revalidatePath('/sessions');
     return { ok: true, message: 'Session resumed', sessionId: id.data };

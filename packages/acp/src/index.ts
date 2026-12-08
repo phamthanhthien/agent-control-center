@@ -84,6 +84,7 @@ export {
   CwdLock,
   DEFAULT_LIMITS,
   sharedChildBroker,
+  stopSharedChildBroker,
   type ChildBrokerOptions,
   type ChildLimits,
   type ChildOpenInput,

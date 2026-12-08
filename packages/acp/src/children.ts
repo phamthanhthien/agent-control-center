@@ -291,10 +291,25 @@ export class ChildBroker {
 }
 
 const KEY = Symbol.for('acc.acp.childBroker');
-type Holder = { [KEY]?: ChildBroker };
+type Holder = { [KEY]?: { broker: ChildBroker; key: string } };
 
-/** The broker of this server process, kept across dev hot reloads. The first call builds it; later calls return it as it is. */
-export function sharedChildBroker(make: () => ChildBroker): ChildBroker {
+/**
+ * The broker of this server process, kept across dev hot reloads. The first call builds it; later calls return it as it is. A call
+ * with another `key` (a different database file: only tests do that) stops the old broker and builds a new one.
+ */
+export function sharedChildBroker(make: () => ChildBroker, key = ''): ChildBroker {
   const holder = globalThis as unknown as Holder;
-  return (holder[KEY] ??= make());
+  const held = holder[KEY];
+  if (held && held.key === key) return held.broker;
+  held?.broker.stop();
+  const broker = make();
+  holder[KEY] = { broker, key };
+  return broker;
+}
+
+/** Stop the broker of this process and forget it. For tests, and for a server that shuts down. */
+export function stopSharedChildBroker(): void {
+  const holder = globalThis as unknown as Holder;
+  holder[KEY]?.broker.stop();
+  delete holder[KEY];
 }

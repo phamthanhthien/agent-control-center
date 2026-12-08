@@ -5,8 +5,10 @@ import path from 'node:path';
 import { sharedAcpManager, AGENTS, agentForTarget, checkAgent, resolveAgent, listAccWorktrees, pathKey, type HostState } from '@acc/acp';
 import { acpEnabled, listWorkspaces } from '@acc/cli';
 import { readEnabledAgents } from '@/lib/server/enabled-agents';
+import { readChildren, readParent, type ChildInfo, type ParentInfo } from './children';
 import {
   closeDatabase,
+  getChildSession,
   getSessionWorktree,
   listAcpPermissions,
   listParticipants,
@@ -63,6 +65,12 @@ export interface AcpSessionItem {
   worktree: WorktreeSummary | null;
   /** The agents that took part, the first one first. More than one means a multi-agent session. */
   participants: { agent: string; label: string }[];
+  /** `child` for a session an agent started for another. */
+  kind: 'main' | 'child';
+  /** The session it belongs to (a child), or null. */
+  parentId: string | null;
+  /** Parents above it: 0 for a main session. The list indents by it. */
+  depth: number;
 }
 
 export interface WorktreeSummary {
@@ -126,6 +134,15 @@ export interface SessionState {
   worktree: WorktreeSummary | null;
   /** File edits the session recorded so far. A change in it tells the Changes panel to read git again. */
   edits: number;
+  /** `child` when an agent started this session for another. */
+  kind: 'main' | 'child';
+  depth: number;
+  /** A child that was started read-only: ACC refuses everything but reads. */
+  readonly: boolean;
+  /** The session this one is a child of. */
+  parent: ParentInfo | null;
+  /** The sessions this one started, oldest first. */
+  children: ChildInfo[];
 }
 
 /** A session with a worktree, for the Cleanup view. Dirty and ahead/behind are read on demand (`readWorktreeInfo`). */
@@ -199,9 +216,10 @@ export function readSessionState(id: string): SessionState | null {
   return withDb((db) => {
     const row = db.$sqlite
       .prepare(
-        "SELECT status, end_reason AS endReason, native_id AS nativeId, file_edits AS edits, target_id AS target FROM agent_sessions WHERE id = ? AND source = 'acp'"
+        "SELECT status, end_reason AS endReason, native_id AS nativeId, file_edits AS edits, target_id AS target, kind, depth FROM agent_sessions WHERE id = ? AND source = 'acp' AND kind IN ('main', 'child')"
       )
-      .get(id) as { status: string; endReason: string | null; nativeId: string | null; edits: number; target: string } | undefined;
+      .get(id) as
+      { status: string; endReason: string | null; nativeId: string | null; edits: number; target: string; kind: 'main' | 'child'; depth: number } | undefined;
     if (!row) return null;
     const open = db.$sqlite
       .prepare(
@@ -245,6 +263,11 @@ export function readSessionState(id: string): SessionState | null {
       resumable: !host && row.endReason === 'server-stop' && row.nativeId !== null,
       worktree: summary(getSessionWorktree(db, id)),
       edits: row.edits,
+      kind: row.kind,
+      depth: row.depth,
+      readonly: row.kind === 'child' ? (getChildSession(db, id)?.readonly ?? false) : false,
+      parent: row.kind === 'child' ? readParent(db, id) : null,
+      children: readChildren(db, id),
       turnOpen: open?.type === 'turn.start' || (snapshot?.busy ?? false),
       permissions: [...shown.filter((c) => c.status === 'pending'), ...shown.filter((c) => c.status !== 'pending').slice(-8)],
     } satisfies SessionState;
@@ -279,6 +302,29 @@ async function agentOption(spec: (typeof AGENTS)[string]): Promise<AgentOption> 
   return { id: spec.id, label: spec.label, target: spec.target, problem: await checkProblem(spec.id), untested };
 }
 
+/**
+ * The list order: main sessions newest first, and each one followed by the children it started (oldest first), their own children
+ * after them. A child whose parent is not in the list (it is older than the rest) stands on its own, so it is never lost.
+ */
+export function nestSessions(rows: AcpSessionItem[]): AcpSessionItem[] {
+  const ids = new Set(rows.map((row) => row.id));
+  const byParent = new Map<string, AcpSessionItem[]>();
+  for (const row of rows) {
+    if (row.parentId && ids.has(row.parentId)) byParent.set(row.parentId, [...(byParent.get(row.parentId) ?? []), row]);
+  }
+  const out: AcpSessionItem[] = [];
+  const seen = new Set<string>();
+  const place = (row: AcpSessionItem) => {
+    if (seen.has(row.id)) return;
+    seen.add(row.id);
+    out.push(row);
+    const kids = [...(byParent.get(row.id) ?? [])].sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
+    for (const kid of kids) place(kid);
+  };
+  for (const row of rows) if (!row.parentId || !ids.has(row.parentId)) place(row);
+  return out;
+}
+
 export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData> {
   const enabled = acpEnabled();
   const empty: AgentsPageData = {
@@ -302,22 +348,24 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
   );
   const workspaces = (await listWorkspaces()).map((w) => ({ id: w.id, path: w.path })).sort((a, b) => a.id.localeCompare(b.id));
   const manager = sharedAcpManager();
-  const sessions = withDb(
-    (db) =>
-      (
-        db.$sqlite
-          .prepare(
-            "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt, end_reason = 'server-stop' AND native_id IS NOT NULL AS resumable FROM agent_sessions WHERE source = 'acp' AND kind = 'main' ORDER BY last_event_at DESC LIMIT 30"
-          )
-          .all() as (Omit<AcpSessionItem, 'hosted' | 'resumable' | 'worktree' | 'participants'> & { resumable: number | null })[]
-      ).map((row) => ({
-        ...row,
-        hosted: Boolean(manager.get(row.id)),
-        resumable: row.resumable === 1 && !manager.get(row.id),
-        worktree: summary(getSessionWorktree(db, row.id)),
-        participants: sessionAgents(db, row.id, row.agent),
-      })),
-    [] as AcpSessionItem[]
+  const sessions = nestSessions(
+    withDb(
+      (db) =>
+        (
+          db.$sqlite
+            .prepare(
+              "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt, end_reason = 'server-stop' AND native_id IS NOT NULL AS resumable, kind, parent_session_id AS parentId, depth FROM agent_sessions WHERE source = 'acp' AND kind IN ('main', 'child') ORDER BY last_event_at DESC LIMIT 60"
+            )
+            .all() as (Omit<AcpSessionItem, 'hosted' | 'resumable' | 'worktree' | 'participants'> & { resumable: number | null })[]
+        ).map((row) => ({
+          ...row,
+          hosted: Boolean(manager.get(row.id)),
+          resumable: row.resumable === 1 && !manager.get(row.id),
+          worktree: summary(getSessionWorktree(db, row.id)),
+          participants: sessionAgents(db, row.id, row.agent),
+        })),
+      [] as AcpSessionItem[]
+    )
   );
   const liveByWorkspace: Record<string, number> = {};
   // A side chat shares the folder of its session and does not count as another session in the repo.
