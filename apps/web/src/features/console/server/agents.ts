@@ -230,7 +230,7 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
       (
         db.$sqlite
           .prepare(
-            "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt, end_reason = 'server-stop' AND native_id IS NOT NULL AS resumable FROM agent_sessions WHERE source = 'acp' ORDER BY last_event_at DESC LIMIT 30"
+            "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt, end_reason = 'server-stop' AND native_id IS NOT NULL AS resumable FROM agent_sessions WHERE source = 'acp' AND kind = 'main' ORDER BY last_event_at DESC LIMIT 30"
           )
           .all() as (Omit<AcpSessionItem, 'hosted' | 'resumable' | 'worktree'> & { resumable: number | null })[]
       ).map((row) => ({
@@ -242,7 +242,8 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
     [] as AcpSessionItem[]
   );
   const liveByWorkspace: Record<string, number> = {};
-  for (const host of manager.list()) liveByWorkspace[host.workspaceId] = (liveByWorkspace[host.workspaceId] ?? 0) + 1;
+  // A side chat shares the folder of its session and does not count as another session in the repo.
+  for (const host of manager.list().filter((item) => item.kind === 'main')) liveByWorkspace[host.workspaceId] = (liveByWorkspace[host.workspaceId] ?? 0) + 1;
   const cleanup = withDb(
     (db) =>
       listSessionWorktrees(db)
