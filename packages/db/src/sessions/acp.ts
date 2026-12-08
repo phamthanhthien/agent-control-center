@@ -169,6 +169,10 @@ export interface AcpSessionInit {
   start?: { sha: string | null; dirty: string[] };
   mode?: string | null;
   model?: string | null;
+  /** `side` for a read-only helper chat next to another session; `main` (default) otherwise. */
+  kind?: 'main' | 'side';
+  /** The session a side chat belongs to. Required with `kind: 'side'`. */
+  parentSessionId?: string;
   /** Epoch ms, for tests. */
   now?: number;
 }
@@ -222,10 +226,11 @@ export class AcpRecorder {
         needsStart = !sqlite.prepare("SELECT 1 AS hit FROM agent_events WHERE session_id = ? AND type = 'session.start' LIMIT 1").get(existing.id);
       } else {
         const id = ulid(now);
+        if (init.kind === 'side' && !init.parentSessionId) throw new Error('A side chat needs the session it belongs to');
         sqlite
           .prepare(
-            `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path)
-             VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)`
+            `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path, kind, parent_session_id)
+             VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)`
           )
           .run(
             id,
@@ -239,7 +244,9 @@ export class AcpRecorder {
             iso,
             iso,
             ACP_SOURCE,
-            init.cwd
+            init.cwd,
+            init.kind ?? 'main',
+            init.kind === 'side' ? (init.parentSessionId ?? null) : null
           );
         recorder = new AcpRecorder(db, accHome, id, init.cwd, init.target, init.nativeId, iso);
       }
@@ -268,7 +275,7 @@ export class AcpRecorder {
   static resume(db: AccDatabase, accHome: string, id: string, now = Date.now()): AcpRecorder | null {
     const row = db.$sqlite
       .prepare(
-        'SELECT id, target_id AS target, native_id AS nativeId, origin_path AS cwd, started_at AS startedAt, end_reason AS endReason FROM agent_sessions WHERE id = ? AND source = ?'
+        "SELECT id, target_id AS target, native_id AS nativeId, origin_path AS cwd, started_at AS startedAt, end_reason AS endReason FROM agent_sessions WHERE id = ? AND source = ? AND kind = 'main'"
       )
       .get(id, ACP_SOURCE) as
       { id: string; target: string; nativeId: string | null; cwd: string | null; startedAt: string; endReason: string | null } | undefined;
@@ -279,6 +286,28 @@ export class AcpRecorder {
       .prepare("UPDATE agent_sessions SET status = 'idle', ended_at = NULL, end_reason = NULL, last_event_at = MAX(last_event_at, ?) WHERE id = ?")
       .run(new Date(now).toISOString(), id);
     const recorder = new AcpRecorder(db, accHome, row.id, row.cwd, row.target, row.nativeId, row.startedAt);
+    recorder.seq = seq;
+    recorder.turn = turns;
+    return recorder;
+  }
+
+  /**
+   * Open a side chat that ended (its host stopped, often for being idle) again with a new agent session. The row keeps its
+   * thread; it points at the new agent session id and is `idle` again. Null when the row is not a side chat.
+   */
+  static reuse(db: AccDatabase, accHome: string, id: string, nativeId: string, now = Date.now()): AcpRecorder | null {
+    const row = db.$sqlite
+      .prepare("SELECT id, target_id AS target, origin_path AS cwd, started_at AS startedAt FROM agent_sessions WHERE id = ? AND source = ? AND kind = 'side'")
+      .get(id, ACP_SOURCE) as { id: string; target: string; cwd: string | null; startedAt: string } | undefined;
+    if (!row || !row.cwd) return null;
+    const seq = (db.$sqlite.prepare('SELECT COALESCE(MAX(seq), 0) AS m FROM agent_events WHERE session_id = ?').get(id) as { m: number }).m;
+    const turns = (db.$sqlite.prepare("SELECT COUNT(*) AS n FROM agent_events WHERE session_id = ? AND type = 'turn.start'").get(id) as { n: number }).n;
+    db.$sqlite
+      .prepare(
+        "UPDATE agent_sessions SET native_id = ?, status = 'idle', ended_at = NULL, end_reason = NULL, last_event_at = MAX(last_event_at, ?) WHERE id = ?"
+      )
+      .run(nativeId, new Date(now).toISOString(), id);
+    const recorder = new AcpRecorder(db, accHome, row.id, row.cwd, row.target, nativeId, row.startedAt);
     recorder.seq = seq;
     recorder.turn = turns;
     return recorder;
@@ -638,7 +667,7 @@ export function cancelAcpPermissions(db: AccDatabase, sessionId: string, by: str
 export function getResumableAcpSession(db: AccDatabase, id: string): { id: string; agent: string; workspaceId: string; cwd: string; nativeId: string } | null {
   const row = db.$sqlite
     .prepare(
-      'SELECT id, target_id AS agent, workspace_id AS workspaceId, origin_path AS cwd, native_id AS nativeId FROM agent_sessions WHERE id = ? AND source = ? AND end_reason = ? AND native_id IS NOT NULL AND origin_path IS NOT NULL'
+      "SELECT id, target_id AS agent, workspace_id AS workspaceId, origin_path AS cwd, native_id AS nativeId FROM agent_sessions WHERE id = ? AND source = ? AND kind = 'main' AND end_reason = ? AND native_id IS NOT NULL AND origin_path IS NOT NULL"
     )
     .get(id, ACP_SOURCE, RESUMABLE_END) as { id: string; agent: string; workspaceId: string; cwd: string; nativeId: string } | undefined;
   return row ?? null;
