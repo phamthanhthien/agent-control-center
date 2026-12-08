@@ -46,3 +46,14 @@ packages/acc/dashboard/
 .agents/tasks/*.sh
 .agents/tasks/*/run*.sh
 .agents/tasks/*/cdp*.mjs
+
+# agent scratch work and local tool state (never part of the public repo)
+.agents/
+.acc/
+.codegraph/
+.claude/
+*.db
+*.sqlite*
+.env*.local
+**/cdp*.mjs
+**/screenshots/
