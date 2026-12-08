@@ -2,6 +2,7 @@
   "name": "@phamthanhthien/acc",
   "version": "0.1.0",
   "description": "Agent Control Center: one registry of rules, skills and MCP config rendered into Cursor, Kiro, Claude Code and Codex",
+  "license": "MIT",
   "type": "module",
   "bin": {
     "acc": "./bin/acc.js"
