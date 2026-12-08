@@ -50,7 +50,7 @@ Bản cài dùng registry đóng gói trong `pack/` (`acc.config.yaml`, `registr
 - **Giới hạn:** `acc doctor` cảnh báo khi bản cài đọc registry không phải `pack/` của chính nó, ví dụ `accPath` cũ trỏ vào một clone. `acc release` từ chối chạy trên registry nằm trong bản cài
 
 ## Phát hành gói
-`pnpm release:package patch|minor|major` chỉ đổi `version` trong `packages/acc/package.json`, không commit và không tag. Bạn commit, rồi đẩy tag `acc-v<version>`. Workflow `Publish` kiểm tag khớp version, chạy đủ bước verify (lint, format, typecheck, build, test, benchmark hook), chạy `check:pack`, cài thử tarball rồi đưa đúng tarball đó lên npmjs.com ở trạng thái staged (`npm stage publish`, npm trusted publishing, kèm provenance). Gói chưa công khai cho đến khi bạn duyệt: mở npmjs.com (tab Staged Packages) hoặc chạy `npm stage approve <id>` (hỏi 2FA). Không lưu token nào.
+`pnpm release:package patch|minor|major` chỉ đổi `version` trong `packages/acc/package.json`, không commit và không tag. Bạn commit, rồi đẩy tag `acc-v<version>`. Workflow `Publish` kiểm tag khớp version, chạy đủ bước verify (lint, format, typecheck, build, test, benchmark hook), chạy `check:pack`, cài thử tarball rồi đưa đúng tarball đó lên npmjs.com ở trạng thái staged (`npm stage publish`, npm trusted publishing, kèm provenance). Gói chưa công khai cho đến khi bạn duyệt: mở npmjs.com (tab Staged Packages) hoặc chạy `npm stage approve <id>` (hỏi 2FA). Không lưu token nào. Sau bước staged, workflow tạo một GitHub Release tên `acc <version>` cho tag, với mục `CHANGELOG.md` tương ứng làm ghi chú (`scripts/changelog-section.sh`). Job thất bại nếu mục đó thiếu hoặc rỗng.
 
 - **Mở ở đâu:** Không có
 - **CLI / MCP:** `pnpm release:package patch|minor|major`
