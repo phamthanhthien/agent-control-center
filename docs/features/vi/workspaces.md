@@ -29,7 +29,7 @@ Mô tả: Hộp thoại **Add workspace** duyệt thư mục trên máy, chọn 
 
 ## Trang workspace
 
-Mô tả: Trang của một repo. Đầu trang có ô chọn nhanh sang repo khác (giữ nguyên tab), trạng thái, đường dẫn, nhánh, delivery, content mode, thời điểm sync gần nhất, nút **Sync repo** và thẻ handoff gần nhất của repo (xem [Handoff](./handoff.md)). Dưới đó là sáu tab: **Rules**, **AI tools**, **Drift**, **Sessions**, **Memory**, **Spec Kit**. Tab đang mở nằm trong `?tab=`, mặc định là `rules`.
+Mô tả: Trang của một repo. Đầu trang có ô chọn nhanh sang repo khác (giữ nguyên tab), trạng thái, đường dẫn, nhánh, delivery, content mode, thời điểm sync gần nhất, nút **Sync repo** và thẻ handoff gần nhất của repo (xem [Handoff](./handoff.md)). Dưới đó là bảy tab: **Rules**, **AI tools**, **Drift**, **Sessions**, **Memory**, **Context budget**, **Spec Kit**. Tab đang mở nằm trong `?tab=`, mặc định là `rules`.
 
 - **Mở ở đâu:** Đường dẫn `/workspaces/<id>`. Bấm một dòng ở [Workspaces](/workspaces).
 - **CLI / MCP:** `acc sync [repo]`, `acc status [repo]`, `acc restore [repo]`.
@@ -53,6 +53,15 @@ Mô tả: Bảng năm adapter (Cursor, Kiro, AGENTS.md, Claude Code, Codex): ada
 - **CLI / MCP:** `acc target list|enable <id>|disable <id>`, `acc hooks status [--json]` (xem [Hook và ingest](./hooks.md)).
 - **Cài đặt:** [AI tools](/settings/ai-tools).
 - **Giới hạn:** Trang này chỉ xem. Muốn đổi adapter phải sang Settings, và thay đổi áp dụng cho cả máy.
+
+## Ngân sách context
+
+Mô tả: Tab **Context budget** cho biết ACC đưa bao nhiêu token vào context của từng agent đang bật ở repo này. Nó đo những gì một lần sync sẽ ghi (chạy thử cùng bộ lập kế hoạch), theo từng adapter. Mỗi agent có một thanh chia thành năm phần: rule luôn bật, mô tả skill và rule (agent chỉ nạp tên và mô tả cho đến khi dùng mục đó), mô tả tool MCP (danh sách tool thật của server ACC cộng một con số ước lượng cố định cho mỗi server khác trong file MCP), khối trí nhớ đầu phiên và khối handoff. Thanh chạm 80% giới hạn thì chuyển sang cảnh báo, vượt thì chuyển sang đỏ; trạng thái cũng được ghi bằng chữ. Có một dòng cảnh báo khi một phần hay tổng vượt giới hạn, hoặc khi một bundle (registry, một nguồn Spec Kit hay một công cụ) đưa cho agent hơn 10 skill. **Heaviest items** liệt kê 10 mục nặng nhất của agent bạn chọn: tên, loại, token và lần dùng cuối. Bộ lọc **Never used** giữ rule và skill đã nạp từ 14 ngày trở lên mà không ghi nhận lần dùng nào. **Load on demand** làm ACC không ghi file của rule hoặc skill đó ở repo này nữa; agent lấy nội dung qua `get_rules` hoặc `get_skill` trên MCP. **Disable for this workspace** tắt mục đó cho repo. Cả hai thao tác mở hộp thoại xem trước: token từng agent trước và sau, và các file mà lần sync sẽ gỡ. Chưa có gì được ghi cho đến khi bạn bấm **Apply and sync**. Mục nạp theo yêu cầu được liệt kê dưới bảng, kèm nút ghi lại file. Kết quả được lưu theo workspace và tính lại sau khi sync, đổi công tắc, đổi giới hạn, đổi trí nhớ hoặc registry (hay bấm **Recompute**). Mỗi ngày lưu một tổng cho mỗi workspace và agent để vẽ xu hướng.
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **Context budget** (`?tab=budget`). Bảng ở [Overview](/) có cột **Context** là tổng của agent nặng nhất, đọc từ bộ nhớ đệm.
+- **CLI / MCP:** `acc budget [workspace]`, `acc budget on-demand|restore|disable <rule|skill> <id>`, `acc budget thresholds` (xem [CLI](./cli.md)). MCP `get_rules` trả đủ nội dung của rule nạp theo yêu cầu.
+- **Cài đặt:** Giới hạn nằm ở [Context budget](/settings/budget). Bộ ước lượng là heuristic sai lệch khoảng 25%, không phải tokenizer thật.
+- **Giới hạn:** Con số dùng để so sánh các mục, không phải hoá đơn. Rule bị khoá (rule bootstrap) không chuyển hay tắt được. Skill chỉ được tính ở content mode `files` (ở `hybrid` skill được phục vụ qua MCP). **Never used** cần bật telemetry: một lần gọi `get_rules` tính là dùng mọi rule nó liệt kê, nên chỉ chính xác với skill. Tổng ở Overview chỉ hiện sau khi ngân sách đã được tính một lần (dashboard tính ngầm, từng workspace một).
 
 ## Công cụ của workspace
 

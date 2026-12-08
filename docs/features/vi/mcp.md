@@ -11,7 +11,7 @@ ACC chạy một máy chủ MCP qua stdio (`acc mcp serve`, tên server `agent-c
 
 ## `get_rules`
 
-Mô tả: trả các rule áp dụng cho một file. Rule `always` không kèm nội dung (đã nằm trong file của repo). Kết quả: `{ rulesVersion, rules: [{ id, title, activation, project?, body? }] }`. `project` là id workspace của rule riêng repo. `body` chỉ có khi truyền `path` và rule không phải `always`.
+Mô tả: trả các rule áp dụng cho một file. Rule `always` không kèm nội dung (đã nằm trong file của repo). Kết quả: `{ rulesVersion, rules: [{ id, title, activation, project?, body? }] }`. `project` là id workspace của rule riêng repo. `body` chỉ có khi truyền `path` và rule không phải `always`. Rule mà workspace này nạp theo yêu cầu (xem [Workspaces](./workspaces.md)) luôn kèm đủ `body` và `loading: "on-demand"`, vì không có file nào chứa nó.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Mô tả: trả các rule áp dụng cho một file. Rule `always` không kèm n
 - **Mở ở đâu:** Không có. Rule `acc-bootstrap` dặn agent gọi tool này trước khi lên kế hoạch hay sửa code. Số lần gọi hiện ở trang chi tiết của rule và [Health](/settings/health).
 - **CLI / MCP:** MCP `get_rules`, resource `acc://rules/<id>`. Gần nhất trên CLI: `acc rule list`.
 - **Cài đặt:** công tắc rule (`acc rule on|off|inherit`) quyết định rule nào xuất hiện. `defaults.contentMode` (`files`, `hybrid`, `mcp-only`) quyết định rule nào nằm trong file và rule nào chỉ lấy qua MCP.
-- **Giới hạn:** nội dung rule bị cắt ở 800 ký tự và thêm `…`. Chỉ rule đang bật cho repo của phiên mới được trả.
+- **Giới hạn:** nội dung rule bị cắt ở 800 ký tự và thêm `…` (rule nạp theo yêu cầu không bị cắt). Chỉ rule đang bật cho repo của phiên mới được trả.
 
 ## `get_skill`
 

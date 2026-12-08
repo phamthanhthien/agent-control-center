@@ -96,6 +96,24 @@ Description: Disables, enables, deletes and restores registered workspaces. See 
 - **Settings:** None
 - **Limits:** The trash keeps items for 30 days (`TRASH_DAYS`). `acc workspace delete` needs `--yes` (see the exit codes section). An unknown id reports the error `Unknown workspace`. A missing id or a wrong subcommand prints the usage.
 
+## `acc budget`
+
+Description: Shows how many tokens ACC puts into each agent's context for a workspace, and moves rules and skills to on-demand loading. See [Workspaces](./workspaces.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc budget [workspace] [--agent <id>] [--json] [--fresh]` | Tokens per agent and part, the 10 heaviest items and the warnings. `--fresh` skips the cache |
+| `acc budget on-demand <rule\|skill> <id> [--workspace <id>] [--yes]` | Stops writing the file; the agent loads it over MCP. Shows the preview, asks, then syncs |
+| `acc budget restore <rule\|skill> <id> [--workspace <id>] [--yes]` | Writes the file again |
+| `acc budget disable <rule\|skill> <id> [--workspace <id>] [--yes]` | Switches the item off for the workspace (same as `acc rule off <id> --workspace <id>`) |
+| `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Shows or edits the limits (0 switches one off) |
+| `acc budget help` | Prints the usage |
+
+- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Context budget](/settings/budget) for the limits
+- **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` and `get_skill` serve what is loaded on demand
+- **Settings:** the limits in `acc.db` (`context_budget_settings`); `defaults.contentMode` decides which rules and skills are files at all
+- **Limits:** The workspace is the id, a path, or the current folder. Without a terminal and without `--yes` a change only prints its preview. Locked rules cannot be moved. Token counts are a heuristic (about ±25%).
+
 ## `acc tools`
 
 Description: Manages tools (CodeGraph, Archify, Spec Kit, Figma MCP...) installed in `<ACC_HOME>/tools/<id>/` at a pinned version. See [Library](./library.md).

@@ -49,6 +49,7 @@ const USAGE_SOURCES: [file: string, name: string][] = [
   ['packages/cli/src/memory/memory.ts', 'MEMORY_USAGE'],
   ['packages/cli/src/hooks/handoff.ts', 'HANDOFF_USAGE'],
   ['packages/cli/src/commands/toolsCommand.ts', 'TOOLS_USAGE'],
+  ['packages/cli/src/budget/command.ts', 'BUDGET_USAGE'],
   ['packages/cli/src/commands/workspaceCommand.ts', 'WORKSPACE_USAGE'],
   ['packages/cli/src/archify/command.ts', 'ARCHIFY_USAGE'],
   ['packages/cli/src/commands/dashboard.ts', 'DASHBOARD_HELP'],

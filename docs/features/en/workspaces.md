@@ -29,7 +29,7 @@ Description: The **Add workspace** dialog browses folders on the machine, picks 
 
 ## Workspace page
 
-Description: The page of one repo. The top has a quick selector to switch to another repo (the tab stays the same), the status, path, branch, delivery, content mode, last sync time, a **Sync repo** button and the repo's latest handoff card (see [Handoff](./handoff.md)). Below are six tabs: **Rules**, **AI tools**, **Drift**, **Sessions**, **Memory**, **Spec Kit**. The open tab is kept in `?tab=`, and the default is `rules`.
+Description: The page of one repo. The top has a quick selector to switch to another repo (the tab stays the same), the status, path, branch, delivery, content mode, last sync time, a **Sync repo** button and the repo's latest handoff card (see [Handoff](./handoff.md)). Below are seven tabs: **Rules**, **AI tools**, **Drift**, **Sessions**, **Memory**, **Context budget**, **Spec Kit**. The open tab is kept in `?tab=`, and the default is `rules`.
 
 - **Where to open:** The path `/workspaces/<id>`. Click a row in [Workspaces](/workspaces).
 - **CLI / MCP:** `acc sync [repo]`, `acc status [repo]`, `acc restore [repo]`.
@@ -53,6 +53,15 @@ Description: A table of the five adapters (Cursor, Kiro, AGENTS.md, Claude Code,
 - **CLI / MCP:** `acc target list|enable <id>|disable <id>`, `acc hooks status [--json]` (see [Hooks and ingest](./hooks.md)).
 - **Settings:** [AI tools](/settings/ai-tools).
 - **Limits:** This page is view only. To change an adapter, go to Settings. The change applies to the whole machine.
+
+## Context budget
+
+Description: The **Context budget** tab shows how many tokens ACC puts into each enabled agent's context in this repo. It measures what a sync would write (a dry run of the same planner), per adapter. Each agent has one bar split into five parts: always-on rules, skill and rule descriptions (an agent loads only the name and description until it uses the item), MCP tool descriptions (the real tool list of the ACC server plus a fixed estimate for every other server in the MCP file), the memory block of the session start and the handoff block. A bar that reaches 80% of a limit turns to a warning, and above it to red; the state is also written as text. A warning row appears when a part or the total is over, or when one bundle (the registry, one Spec Kit source or one tool) gives an agent more than 10 skills. **Heaviest items** lists the top 10 items of the agent you pick: name, kind, tokens and last use. The **Never used** filter keeps rules and skills that were loaded for 14 days or more with no recorded use. **Load on demand** stops ACC writing the file of a rule or skill in this repo; the agent then gets its text from `get_rules` or `get_skill` over MCP. **Disable for this workspace** switches it off for the repo. Both actions open a dialog with the preview first: tokens per agent before and after, and the files the sync removes. Nothing is written until you click **Apply and sync**. Items loaded on demand are listed under the table with a button to write the file again. The result is cached per workspace and recomputed after a sync, a switch, a limit, a memory or a registry change (or with **Recompute**). One total per workspace per agent is stored each day for the trend line.
+
+- **Where to open:** [Workspaces](/workspaces) → choose a repo → **Context budget** tab (`?tab=budget`). The [Overview](/) table has a **Context** column with the heaviest agent's total, read from the cache.
+- **CLI / MCP:** `acc budget [workspace]`, `acc budget on-demand|restore|disable <rule|skill> <id>`, `acc budget thresholds` (see [CLI](./cli.md)). MCP `get_rules` returns the full text of a rule loaded on demand.
+- **Settings:** The limits are in [Context budget](/settings/budget). The estimator is a heuristic with an error of about 25%, not a real tokenizer.
+- **Limits:** The numbers compare items, they are not a bill. A locked rule (the bootstrap rule) cannot be moved or disabled. Skills only count in the `files` content mode (in `hybrid` they are served over MCP). **Never used** needs telemetry on: a `get_rules` call counts as use of every rule it lists, so it is exact for skills only. The Overview total appears after the budget was computed once (the dashboard computes it in the background, one workspace at a time).
 
 ## Workspace tools
 

@@ -2,12 +2,12 @@
 title: Settings
 order: 11
 icon: settings
-summary: Every page under Settings in the dashboard: Health, AI tools, Machines, Onboarding, Display, Privacy, Memory, Spec Kit flow, Paths & database and About.
+summary: Every page under Settings in the dashboard: Health, AI tools, Machines, Onboarding, Display, Privacy, Memory, Spec Kit flow, Context budget, Paths & database and About.
 ---
 
 # Settings
 
-Settings groups the pages that configure and check ACC on this machine. The sub-menu has four groups: **Health** on its own; **Setup** (AI tools, Machines, Onboarding); **Preferences** (Display, Privacy, Memory, Spec Kit flow); **System** (Paths & database, About). Write actions only accept requests from `127.0.0.1`. The deeper explanation of memory is in [Long-term memory](./memory.md).
+Settings groups the pages that configure and check ACC on this machine. The sub-menu has four groups: **Health** on its own; **Setup** (AI tools, Machines, Onboarding); **Preferences** (Display, Privacy, Memory, Spec Kit flow, Context budget); **System** (Paths & database, About). Write actions only accept requests from `127.0.0.1`. The deeper explanation of memory is in [Long-term memory](./memory.md).
 
 ## Health
 
@@ -103,6 +103,15 @@ Description: default switches for the six core Spec Kit steps: `specify`, `clari
 - **CLI / MCP:** no matching switch. `acc speckit status [repo] [--all]` and `acc speckit install [repo]` do something else. `acc workflow status [workspace] [--json]` shows the state of specs.
 - **Settings:** each switch writes the step's default `on` or `off` into `acc.db`. A step with nothing saved defaults to on.
 - **Limits:** these are ACC defaults. They are not written into Spec Kit, `.specify/` or `specs/`. Extensions are on unless you turn them off on a given spec.
+
+## Context budget
+
+Description: The limits behind the bars and warnings of the **Context budget** tab of every workspace, in estimated tokens per agent: always-on rules (default 5,000), skill and rule descriptions (3,000), the total (15,000) and the most skills one bundle may give an agent (10). A bar turns to a warning from 80% of a limit and to red above it. A limit of 0 switches that check off. Click **Save limits**; **Back to defaults** removes the stored values.
+
+- **Where to open:** [Context budget](/settings/budget).
+- **CLI / MCP:** `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]`.
+- **Settings:** The limits are stored in `acc.db` (table `context_budget_settings`) and apply to every workspace.
+- **Limits:** A limit is a whole number from 0 to 10,000,000. Changing a limit recomputes the budgets the next time a workspace tab is opened.
 
 ## Paths & database
 

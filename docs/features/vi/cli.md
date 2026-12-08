@@ -96,6 +96,24 @@ Mô tả: Tắt, bật, xóa và khôi phục workspace đã đăng ký. Xem [Wo
 - **Cài đặt:** Không có
 - **Giới hạn:** Thùng rác giữ 30 ngày (`TRASH_DAYS`). `acc workspace delete` cần `--yes` (xem mục mã thoát). Id không biết thì báo lỗi `Unknown workspace`. Thiếu id hoặc lệnh con sai thì in cách dùng.
 
+## `acc budget`
+
+Mô tả: Cho biết ACC đưa bao nhiêu token vào context của từng agent ở một workspace, và chuyển rule, skill sang nạp theo yêu cầu. Xem [Workspaces](./workspaces.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc budget [workspace] [--agent <id>] [--json] [--fresh]` | Token theo agent và phần, 10 mục nặng nhất và cảnh báo. `--fresh` bỏ qua bộ nhớ đệm |
+| `acc budget on-demand <rule\|skill> <id> [--workspace <id>] [--yes]` | Ngừng ghi file; agent nạp qua MCP. Hiện bản xem trước, hỏi rồi sync |
+| `acc budget restore <rule\|skill> <id> [--workspace <id>] [--yes]` | Ghi lại file |
+| `acc budget disable <rule\|skill> <id> [--workspace <id>] [--yes]` | Tắt mục đó cho workspace (giống `acc rule off <id> --workspace <id>`) |
+| `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Xem hoặc sửa giới hạn (0 là tắt một giới hạn) |
+| `acc budget help` | In cách dùng |
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → tab **Context budget**; [Context budget](/settings/budget) cho giới hạn
+- **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` và `get_skill` phục vụ những gì nạp theo yêu cầu
+- **Cài đặt:** giới hạn trong `acc.db` (`context_budget_settings`); `defaults.contentMode` quyết định rule và skill nào là file
+- **Giới hạn:** Workspace là id, đường dẫn hoặc thư mục hiện tại. Không có terminal và không có `--yes` thì thay đổi chỉ in bản xem trước. Rule bị khoá không chuyển được. Số token là heuristic (sai lệch khoảng ±25%).
+
 ## `acc tools`
 
 Mô tả: Quản lý tool (CodeGraph, Archify, Spec Kit, Figma MCP...) cài ở `<ACC_HOME>/tools/<id>/` theo phiên bản ghim. Xem [Thư viện](./library.md).
