@@ -433,6 +433,16 @@ html.redact [data-r] {
   }
 }
 
+/*
+ * Page scroll lives on #main (body is overflow:hidden). Reserve the classic
+ * scrollbar lane so expanding content does not shove the shell left by 3–15px.
+ * Overlay scrollbars (macOS default) ignore the gutter; do not also set this on
+ * html/body or nested pane scrollers or a double gutter appears.
+ */
+#main {
+  scrollbar-gutter: stable;
+}
+
 /* Thin scrollbars, mapped to ACC tokens. Light + dark via --primary. */
 html,
 * {
@@ -457,6 +467,7 @@ html,
   background: transparent;
 }
 .scrollbar-thin {
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklch, var(--primary) 45%, transparent) transparent;
 }
