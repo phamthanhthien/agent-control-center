@@ -16,7 +16,7 @@ export interface McpCallInput {
   ts?: number;
 }
 
-/** Record one MCP tool call (spec-phase1 §12). Synchronous, so the MCP server can call it without awaiting. */
+/** Record one MCP tool call. Synchronous, so the MCP server can call it without awaiting. */
 export function logMcpCall(db: AccDatabase, call: McpCallInput): string {
   const id = ulid(call.ts);
   db.$sqlite
@@ -53,7 +53,7 @@ function targetOfClient(name: string | null): string | null {
 export const MATCH_WINDOW_MS = 5000;
 
 /**
- * Pair server-side `mcp_calls` with the `mcp.call` events hooks reported (spec-phase1 §5.4):
+ * Pair server-side `mcp_calls` with the `mcp.call` events hooks reported:
  * same tool, same workspace, same client when known, |dt| <= 5 s, nearest pair first, each event used once.
  * Returns the number of calls that got a session id.
  */

@@ -22,7 +22,8 @@ export class WorktreeError extends Error {
   }
 }
 
-async function git(cwd: string, args: string[]): Promise<string> {
+/** Run git in `cwd` and return stdout. A failure becomes a `WorktreeError` carrying git's own message. */
+export async function git(cwd: string, args: string[]): Promise<string> {
   try {
     const { stdout } = await run('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
     return stdout;
@@ -116,7 +117,7 @@ export async function createWorktree(input: { repo: string; sessionKey: string; 
     throw new WorktreeError(`The base "${baseRef}" does not exist in this repository`);
   }
   const target = worktreePath(repo, input.sessionKey);
-  if (existsSync(target)) throw new WorktreeError(`${target} already exists`);
+  if (existsSync(/*turbopackIgnore: true*/ target)) throw new WorktreeError(`${target} already exists`);
   await excludeWorktreeFolder(repo);
   await git(repo, ['worktree', 'add', '-b', input.branch, target, baseSha]);
   return { path: realpathSync.native(target), branch: input.branch, baseRef, baseSha };
@@ -161,7 +162,7 @@ export interface MergeResult {
  * A merge commit needs a committer identity. When git cannot work one out (no user.name/user.email, a fresh CI machine), pass
  * a throwaway one for this command only; a configured identity is never overridden and nothing is written to any config.
  */
-async function identityFallback(repo: string): Promise<string[]> {
+export async function identityFallback(repo: string): Promise<string[]> {
   try {
     await git(repo, ['var', 'GIT_COMMITTER_IDENT']);
     return [];

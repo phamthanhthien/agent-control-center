@@ -7,4 +7,4 @@ Hermes Agent (Nous Research) target. What it does and does not write, with the s
 - **Rules:** nothing. Hermes reads `AGENTS.md`, so turn the `agents-md` target on. https://hermes-agent.nousresearch.com/docs/user-guide/features/context-files
 - **Skills:** nothing. Hermes reads `~/.hermes/skills/` and `skills.external_dirs`.
 - **Hooks:** not written. Hermes has shell hooks (`hooks:` in `config.yaml`) but each hook needs the user's approval and a
-  duplicate key in that block breaks the file; see docs/features/hooks.md for the manual setup.
+  duplicate key in that block breaks the file; see docs/features/en/hooks.md for the manual setup.

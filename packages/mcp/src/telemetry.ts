@@ -27,7 +27,7 @@ export function telemetryOn(): boolean {
   return existsSync(path.join(accHome(), 'telemetry.on'));
 }
 
-/** Ids of the rules or skills a tool result carries, for the mcp_calls row (spec-phase1 §12). */
+/** Ids of the rules or skills a tool result carries, for the mcp_calls row. */
 export function artifactIdsOf(tool: string, args: Record<string, unknown> | undefined, result: unknown): string[] {
   const value = result as { rules?: { id?: string }[]; name?: string; id?: string; error?: string } | null;
   if (!value || typeof value !== 'object' || value.error) return [];

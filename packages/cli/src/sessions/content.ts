@@ -15,7 +15,7 @@ import {
 import { accHome } from '../commands/engine.js';
 
 /*
- * `acc content on|off|status|purge` (spec-phase1 §8.5, owner decisions of 26/11/2026).
+ * `acc content on|off|status|purge`.
  * PRIVACY: session content stays on this machine. No command here sends it anywhere.
  */
 

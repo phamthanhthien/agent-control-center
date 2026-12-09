@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { materialize, removeAccHooks, type HookPolicy } from '@acc/core';
 import { kiroCliAgentPath, renderKiroHooks, validKiroAgentName } from './index.js';
 
-// Documented format: docs/spec-phase1.md §10.3 (PascalCase triggers, one list of entries).
+// Documented format: PascalCase triggers, one list of entries.
 const SHIM = '/Users/thien/.acc/bin/acc-hook.mjs';
 const telemetry = { node: 'node', shim: SHIM };
 const resync: HookPolicy[] = [{ event: 'sessionStart', command: 'node "/opt/acc/resync.js" kiro "/opt/acc/acc.js"' }];

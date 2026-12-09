@@ -5,7 +5,7 @@ import { kiroSurface } from './kiro.js';
 import { categoryOf, ident, rec, relPath, str, toPosix, type Json } from './util.js';
 
 /**
- * Session content for the content spool (spec-phase1 §8.5). Runs in the hot path: it only redacts and reshapes. Diffs,
+ * Session content for the content spool. Runs in the hot path: it only redacts and reshapes. Diffs,
  * compression and indexing happen at ingest.
  *
  * PRIVACY: content stays on this machine. Nothing here may send it anywhere.

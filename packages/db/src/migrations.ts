@@ -83,7 +83,7 @@ const REMOVE_GHOSTS: Migration = {
   run: (sqlite) => {
     const ids = (sqlite.prepare(`SELECT id FROM agent_sessions WHERE ${GHOST_PREDICATE}`).all() as { id: string }[]).map((row) => row.id);
     for (const id of ids) {
-      for (const table of ['agent_events', 'agent_session_files', 'agent_content', 'handoff_sessions']) {
+      for (const table of ['agent_events', 'agent_session_files', 'agent_content', 'handoff_sessions', 'session_usage']) {
         sqlite.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(id);
       }
       sqlite.prepare("DELETE FROM drift_events WHERE detected_by = 'agent-session' AND session_id = ?").run(id);
@@ -111,7 +111,26 @@ const BACKFILL_IDE: Migration = {
   },
 };
 
-export const DATA_MIGRATIONS: Migration[] = [COLLAPSE_SHELL, REMOVE_GHOSTS, BACKFILL_IDE];
+// Sessions imported before `session_usage` existed keep their totals in agent_sessions; give each one a session-level row.
+const USAGE_TO_BACKFILL = `FROM agent_sessions s WHERE (s.tokens_input IS NOT NULL OR s.tokens_output IS NOT NULL OR s.tokens_cache_read IS NOT NULL
+  OR s.tokens_cache_write IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_usage u WHERE u.session_id = s.id)`;
+const BACKFILL_USAGE: Migration = {
+  id: '20261209-backfill-session-usage',
+  pending: (sqlite) => Boolean(sqlite.prepare(`SELECT 1 AS hit ${USAGE_TO_BACKFILL} LIMIT 1`).get()),
+  run: (sqlite) => {
+    const result = sqlite
+      .prepare(
+        `INSERT INTO session_usage (session_id, agent_id, model, turn_seq, input_tokens, output_tokens, cached_tokens, ts, source)
+         SELECT s.id, s.target_id, s.model, NULL, s.tokens_input, s.tokens_output,
+           CASE WHEN s.tokens_cache_read IS NULL AND s.tokens_cache_write IS NULL THEN NULL ELSE COALESCE(s.tokens_cache_read, 0) + COALESCE(s.tokens_cache_write, 0) END,
+           s.last_event_at, 'backfill:session' ${USAGE_TO_BACKFILL}`
+      )
+      .run();
+    return { usageRowsAdded: Number(result.changes) };
+  },
+};
+
+export const DATA_MIGRATIONS: Migration[] = [COLLAPSE_SHELL, REMOVE_GHOSTS, BACKFILL_IDE, BACKFILL_USAGE];
 
 function databaseFile(sqlite: DatabaseSync): string | null {
   const row = (sqlite.prepare('PRAGMA database_list').all() as { name: string; file: string }[]).find((item) => item.name === 'main');

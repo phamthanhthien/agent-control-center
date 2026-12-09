@@ -7,7 +7,7 @@ summary: ACC keeps a short summary for each repo and branch so a new session, in
 
 # Session handoff
 
-When you switch accounts or tools midway, the new agent does not know what you were doing. ACC already records every session on the machine, so it keeps a handoff for each thread of work and gives it to the new session. The handoff stays on this machine, and secrets are masked before it is written. Design details: `docs/spec-handoff.md` in the ACC repo.
+When you switch accounts or tools midway, the new agent does not know what you were doing. ACC already records every session on the machine, so it keeps a handoff for each thread of work and gives it to the new session. The handoff stays on this machine, and secrets are masked before it is written.
 
 ## Threads and handoffs
 
@@ -101,5 +101,5 @@ Description: The **Threads** page groups threads by repo and branch, split into 
 
 ## Not yet available
 
-- Syncing handoffs between machines or with other people on a team: spec-handoff.md (section 1.2) reserves this for Phase 2, Team Center.
-- Learning rules or skills automatically from session data: spec-handoff.md (section 13) is only a direction and has no spec of its own yet.
+- Syncing handoffs between machines or with other people on a team: reserved for Phase 2, Team Center.
+- Learning rules or skills automatically from session data: only a direction, with no spec of its own yet.

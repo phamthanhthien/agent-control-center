@@ -15,7 +15,7 @@ import { PromotedSection, PromotionSection } from './memory-promote';
 import { RunnerMessage, ScopeCell, TypeTag, useRunner, type Runner } from './memory-parts';
 import { MemoryText } from '@/components/common/memory-text';
 
-/* To review (docs/spec-memory.md §4.4, §5.3): pairs of memories side by side, pairs ACC could not compare without an LLM, and memories that may be out of date. */
+/* To review: pairs of memories side by side, pairs ACC could not compare without an LLM, and memories that may be out of date. */
 
 type Pair = { en: string; vi: string };
 

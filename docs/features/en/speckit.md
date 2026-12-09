@@ -119,4 +119,4 @@ Description: ACC ships one shared constitution template (`registry/speckit/prese
 
 ## Not yet available
 
-- The `speckit.*` keys in `acc.config.yaml` (`specsDelivery`, `constitution: shared`, `allowRepoOverride`, `constitutionSync`, `kiroSpecs`): no code reads them, and the schema leaves `speckit` as `unknown`. Source: `acc.config.yaml`, `docs/spec-phase0.md`.
+- The `speckit.*` keys in `acc.config.yaml` (`specsDelivery`, `constitution: shared`, `allowRepoOverride`, `constitutionSync`, `kiroSpecs`): no code reads them, and the schema leaves `speckit` as `unknown`. Source: `acc.config.yaml`.

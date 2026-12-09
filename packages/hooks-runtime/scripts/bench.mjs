@@ -1,4 +1,4 @@
-// Hot path benchmark (spec-phase1 §9.1, §18). Runs the bundled hook N times against a temp ACC_HOME.
+// Hot path benchmark. Runs the bundled hook N times against a temp ACC_HOME.
 // Usage: node scripts/bench.mjs [runs] [--enforce] [--slow-ms <n>]
 // Every target run is interleaved with a bare `node -e ""` run, so the verdict is on what the hook adds over a Node start
 // (see src/bench-verdict.ts and the README). `--slow-ms` delays the hook by <n> ms: it exists to prove the bench fails on a slow hook.

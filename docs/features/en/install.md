@@ -99,4 +99,4 @@ The dashboard has a web app manifest, so the browser can install it as its own w
 - **Limits:** The app is tied to the origin, including the port (for example `127.0.0.1:3456`). A different `--port` is a different app and has to be installed again
 
 ## Not yet available
-- `acc sync --adopt` to bring committed files under ACC management (spec-phase0). `acc sync` has no such flag; a committed file is always `tracked-skipped`.
+- `acc sync --adopt` to bring committed files under ACC management. `acc sync` has no such flag; a committed file is always `tracked-skipped`.

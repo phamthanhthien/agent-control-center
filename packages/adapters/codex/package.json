@@ -2,7 +2,7 @@
   "name": "@acc/adapters-codex",
   "version": "0.0.0",
   "private": true,
-  "description": "Codex target adapter \u2014 stub",
+  "description": "Codex target adapter: AGENTS.override.md, skills, MCP and hooks for Codex",
   "type": "module",
   "exports": {
     ".": {

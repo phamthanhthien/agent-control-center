@@ -11,11 +11,21 @@ const session = (status: string): SessionState => ({
   id: 's1',
   status,
   hostState: null,
+  participants: [],
+  lastAgent: null,
+  writer: null,
+  queue: [],
   hosted: false,
+  kind: 'main',
+  depth: 0,
+  readonly: false,
+  parent: null,
+  children: [],
   turnOpen: false,
   permissions: [],
   resumable: false,
   worktree: null,
+  edits: 0,
 });
 
 describe('acp hub', () => {

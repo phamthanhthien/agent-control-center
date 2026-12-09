@@ -18,7 +18,7 @@ const web = path.join(repo, 'apps', 'web');
 // `--web` (used by prepack) builds the dashboard first and fails when it is missing; a plain build copies it when present.
 const withWeb = process.argv.includes('--web');
 
-/** Native or large packages the bundle must keep external (see docs/plan-packaging.md). */
+/** Native or large packages the bundle must keep external. */
 const external = [...Object.keys(pkg.dependencies), 'sqlite-vec-*'];
 
 rmSync(dist, { recursive: true, force: true });

@@ -6,7 +6,7 @@ import {
   clearHandoffs,
   computeHandoffs,
   getHandoff,
-  gitFacts,
+  gitBranch,
   handoffSettings,
   listHandoffSettings,
   listHandoffs,
@@ -23,7 +23,7 @@ import {
 } from '@acc/db';
 import { builtShimSource, installShim, shimPath } from '@acc/hooks-runtime';
 import { flagValues, parseArgs } from '../args.js';
-import { accHome } from '../commands/engine.js';
+import { accHome, ensureAccHome } from '../commands/engine.js';
 import { selectWorkspaces } from './hooks.js';
 import { memoryHousekeeping } from '../memory/memoryExtract.js';
 import { accEntry, ingestNow } from '../sessions/sessions.js';
@@ -31,7 +31,7 @@ import { hookNode } from './telemetry.js';
 import { accBinPath } from '../accBin.js';
 
 /*
- * `acc handoff` (docs/spec-handoff.md §8). Everything automatic happens in ingest and in the hook; these commands are for
+ * `acc handoff`. Everything automatic happens in ingest and in the hook; these commands are for
  * looking at a handoff, copying the resume prompt and switching it on or off.
  * PRIVACY: handoffs stay on this machine.
  */
@@ -47,7 +47,8 @@ function withDb<T>(fn: (db: AccDatabase) => T): T {
 
 /** Branch checked out in `repo`, or null. */
 export function currentBranch(repo: string): string | null {
-  return gitFacts(repo, '')?.branch ?? null;
+  // Only the branch: the full probe also ran `git log` against an empty ref, two extra processes that always failed.
+  return gitBranch(repo);
 }
 
 interface Thread {
@@ -116,7 +117,7 @@ function xml(value: string): string {
 
 /**
  * macOS LaunchAgent that runs `acc handoff tick` every minute and when a new spool file appears. It is why handoffs stay
- * current with the dashboard closed (docs/spec-handoff.md §12 Q4).
+ * current with the dashboard closed.
  */
 export function renderAgentPlist(options: { node: string; acc: string; home: string }): string {
   const spool = path.join(options.home, 'spool');
@@ -213,7 +214,7 @@ export function installIngestAgent(options: { home?: string; node?: string; acc?
 export function uninstallIngestAgent(options: { home?: string; load?: boolean; optOut?: boolean } = {}): boolean {
   const plist = agentPlistPath(options.home ?? homedir());
   if (options.optOut !== false) {
-    mkdirSync(accHome(), { recursive: true });
+    ensureAccHome();
     writeFileSync(optOutFile(), 'The ingest agent is off. Run `acc handoff agent on` to turn it back on.\n');
   }
   if (!existsSync(plist)) return false;
@@ -257,7 +258,7 @@ export function tick(): string {
   } catch {
     // No tick is running.
   }
-  mkdirSync(dir, { recursive: true });
+  ensureAccHome();
   writeFileSync(lock, String(process.pid));
   try {
     for (let round = 0; round < 5; round += 1) {

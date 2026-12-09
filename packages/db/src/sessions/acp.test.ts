@@ -418,3 +418,40 @@ describe('a hook and ACP on the same native id', () => {
     closeDatabase(db);
   });
 });
+
+describe('AcpRecorder.usage', () => {
+  const row = (db: ReturnType<typeof openDatabase>, id: string) =>
+    db.$sqlite.prepare('SELECT context_peak_pct AS peak, cost_amount AS amount, cost_currency AS currency FROM agent_sessions WHERE id = ?').get(id);
+
+  it('keeps the highest context fill and the latest reported cost', () => {
+    const { home, db } = setup();
+    const rec = start(db, home);
+    expect(row(db, rec.id)).toEqual({ peak: null, amount: null, currency: null });
+    rec.usage({ used: 500, size: 1000, cost: { amount: 0.1, currency: 'usd' } });
+    rec.usage({ used: 200, size: 1000, cost: { amount: 0.25, currency: 'USD' } });
+    expect(row(db, rec.id)).toEqual({ peak: 50, amount: 0.25, currency: 'USD' });
+    closeDatabase(db);
+  });
+
+  it('stores no cost when the agent reports none or a bad one (never zero)', () => {
+    const { home, db } = setup();
+    const rec = start(db, home);
+    rec.usage({ used: 100, size: 1000 });
+    rec.usage({ used: 100, size: 1000, cost: { amount: Number.NaN, currency: 'USD' } });
+    rec.usage({ used: 100, size: 0, cost: { amount: 1, currency: ' ' } });
+    expect(row(db, rec.id)).toEqual({ peak: 10, amount: null, currency: null });
+    closeDatabase(db);
+  });
+
+  it('reaches Insights only where reported', async () => {
+    const { home, db } = setup();
+    const rec = start(db, home);
+    rec.usage({ used: 1, size: 10, cost: { amount: 1.5, currency: 'USD' } });
+    const { readUsageInsights } = await import('./usage.js');
+    const insights = readUsageInsights(db, { from: '2026-11-30', to: '2026-12-02' });
+    expect(insights.totals.cost).toEqual([{ amount: 1.5, currency: 'USD' }]);
+    expect(insights.byAgent.find((g) => g.key === 'kiro')?.cost).toEqual([{ amount: 1.5, currency: 'USD' }]);
+    expect(insights.byDay.filter((d) => d.cost !== null)).toHaveLength(1);
+    closeDatabase(db);
+  });
+});

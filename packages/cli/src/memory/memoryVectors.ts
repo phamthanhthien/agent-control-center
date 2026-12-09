@@ -25,7 +25,7 @@ import { accHome } from '../commands/engine.js';
 import { accBinPath } from '../accBin.js';
 
 /*
- * Vectors for hybrid search (docs/spec-memory.md §14 Q12). Embedding runs in a detached `acc memory embed --auto` that the tick,
+ * Vectors for hybrid search. Embedding runs in a detached `acc memory embed --auto` that the tick,
  * extraction and the memory commands start; a hook never embeds. The model downloads the first time, with the system
  * certificate store switched on for networks that inspect TLS.
  */

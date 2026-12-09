@@ -79,7 +79,7 @@ Description: the tool hub is the layer of third-party tools that ACC can install
 - **Where to open:** [Library › Tools](/library/tools) (Wiring group). The per-workspace switch is in the **Add workspace** dialog and in the Tools tab of a [Workspace](/workspaces).
 - **CLI / MCP:** `acc tools list [--workspace <id>]`, `acc tools install <id>`, `acc tools enable <id...> [--workspace <id>]`, `acc tools disable <id...> [--workspace <id>] [--delete-data] [--yes]`, `acc sync [repo] --tools codegraph,archify`, `acc sync [repo] --skip-tools`. MCP: `acc_search_tool`, `acc_call_tool` for tools marked `gateway: true`.
 - **Settings:** fields in `registry/tools/<id>.yaml`: `version`, `default`, `kinds` (`cli|mcp|skill`), `prereqs` (`node|uv`), `install.method` (`npm|uv|vendored|none`), `privacy.env`, `mcp.command/args/url/gateway`, `data`, `setup`, `cleanup`. Tools install into `<ACC_HOME>/tools/<id>/` together with `state.json`. Each tool's telemetry is turned off through environment variables in `privacy.env`.
-- **Limits:** the page is view-only. Spec Kit needs `uv`, which you install yourself. ACC does not run install scripts. With `acc tools disable --delete-data`, when there is no terminal the confirmation question is answered no, unless you add `--yes`. `acc doctor` reports a missing version or one that differs from the pinned version. The design and decisions are in `docs/spec-tool-hub.md`.
+- **Limits:** the page is view-only. Spec Kit needs `uv`, which you install yourself. ACC does not run install scripts. With `acc tools disable --delete-data`, when there is no terminal the confirmation question is answered no, unless you add `--yes`. `acc doctor` reports a missing version or one that differs from the pinned version.
 
 ### Gateway
 
@@ -147,4 +147,4 @@ Description: three commands create the file skeleton and run lint right away.
 - Creating a release from the UI: the **New release** button cannot be used yet, use `acc release`.
 - Saved on/off switches for MCP servers and hooks: for now they only change on screen.
 - Counting prompt runs: the `0 runs` column is fixed text.
-- `acc tools install <id> --yes` and `acc workspace add` in `docs/spec-tool-hub.md`: the CLI has no `--yes` for `install` and no `workspace add` command (use `acc sync` with `--tools` and `--skip-tools`).
+- `acc tools install <id> --yes` and `acc workspace add` (in the original design): the CLI has no `--yes` for `install` and no `workspace add` command (use `acc sync` with `--tools` and `--skip-tools`).

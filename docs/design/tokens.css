@@ -1,14 +1,14 @@
 /* ==========================================================================
-   ACC (Agent Control Center) design tokens, v3 "Thủy" palette
+   ACC (Agent Control Center) design tokens, v3 navy/cyan palette
    shadcn/ui compatible (Tailwind v4, oklch). The theme follows the OS by default
    (next-themes, enableSystem) with a manual Light / Dark / System toggle: the
    `.dark` class on <html> selects the dark block below.
    Paste into apps/web/app/globals.css (after `@import "tailwindcss";`).
 
-   Palette (see design-system.md §2.0):
-   - Thủy (Water): deep navy / deep blue primary, cyan/teal as a light accent.
-   - Kim (Metal, generates Water): white, silver and cool blue-gray neutrals.
-   - No Earth hues (yellow, brown, ochre, beige, tan, khaki) anywhere.
+   Palette (see design-system.md §2.5):
+   - Primary: deep navy / deep blue, with cyan/teal as a light accent.
+   - Neutrals: white, silver and cool blue-gray.
+   - No yellow, brown, ochre, beige, tan, khaki or warm gold anywhere.
    Hex comments are the sRGB equivalents (Tailwind slate/blue/cyan/emerald/
    fuchsia/red anchors) for designers; oklch is the source of truth.
    ========================================================================== */
@@ -46,7 +46,7 @@
   --diff-add: oklch(0.508 0.118 165.6);
   --diff-del: oklch(0.505 0.213 27.5);
 
-  /* Charts (categorical; adjacent series differ in hue and lightness; no Earth hues) */
+  /* Charts (categorical; adjacent series differ in hue and lightness; no warm hues) */
   --chart-1: oklch(0.379 0.146 265.5);             /* navy (= primary) */
   --chart-2: oklch(0.609 0.126 221.7);             /* #0891b2 cyan */
   --chart-3: oklch(0.596 0.145 163.2);             /* #059669 emerald */

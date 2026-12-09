@@ -41,7 +41,7 @@ function readMachineRaw(): Record<string, unknown> | null {
   }
 }
 
-/** Settings from `machine.yaml` (spec-phase1 §8.3). The flag file is the source of truth for "on" because the hot path only reads that. */
+/** Settings from `machine.yaml`. The flag file is the source of truth for "on" because the hot path only reads that. */
 export function readTelemetryConfig(): TelemetryConfig {
   const section = (readMachineRaw()?.telemetry ?? {}) as { retention?: { days?: number }; shell?: string };
   const shell: ShellMode = section.shell === 'off' || section.shell === 'program' || section.shell === 'program+sub' ? section.shell : 'program+sub';
@@ -90,7 +90,7 @@ const STABLE_NODE_DIRS = ['/usr/bin', '/usr/local/bin', '/opt/homebrew/bin', 'C:
 
 /**
  * `node` when the tool will find it on PATH, otherwise the absolute path of the node running ACC. Apps launched from the
- * Dock do not see nvm, fnm or volta (spec-phase1 §10.6).
+ * Dock do not see nvm, fnm or volta.
  */
 export function hookNode(override?: string): string {
   if (override) return override;
