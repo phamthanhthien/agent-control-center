@@ -76,7 +76,7 @@ export {
   type HistoryCommit,
   type MessageCheck,
 } from './changes.js';
-export { listBranches, listWorktrees, parseBranchLine, repoInfo, type RepoInfo, type RepoWorktree } from './repo-info.js';
+export { listBranches, listRepoFiles, listWorktrees, parseBranchLine, repoInfo, type RepoInfo, type RepoWorktree } from './repo-info.js';
 export * from './runs/index.js';
 export { SEED_MAX_BYTES, buildReplay, buildSideSeed, type ReplayMessage, type SeedFile, type SeedInput, type SeedTurn } from './side.js';
 export {

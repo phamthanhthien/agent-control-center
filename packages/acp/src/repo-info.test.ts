@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { listBranches, listWorktrees, parseBranchLine, repoInfo } from './repo-info.js';
+import { listBranches, listRepoFiles, listWorktrees, parseBranchLine, repoInfo } from './repo-info.js';
 
 let repo = '';
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -63,5 +63,16 @@ describe('listWorktrees and listBranches', () => {
       ['other', 'feat/other', false],
     ]);
     expect(await listBranches(repo)).toEqual(['main', 'feat/other']);
+  });
+});
+
+describe('listRepoFiles', () => {
+  it('lists tracked and new files and skips ignored ones', async () => {
+    writeFileSync(path.join(repo, '.gitignore'), 'out/\n');
+    mkdirSync(path.join(repo, 'out'));
+    writeFileSync(path.join(repo, 'out', 'x.js'), '1');
+    writeFileSync(path.join(repo, 'new.txt'), '1');
+    expect((await listRepoFiles(repo)).sort()).toEqual(['.gitignore', 'a.txt', 'new.txt']);
+    expect(await listRepoFiles(path.join(repo, 'nowhere'))).toEqual([]);
   });
 });

@@ -88,3 +88,13 @@ export async function listBranches(dir: string): Promise<string[]> {
     return [];
   }
 }
+
+/** Tracked and untracked (not ignored) files of the repository of `dir`, relative to `dir`. Cut at `limit` files. */
+export async function listRepoFiles(dir: string, limit = 20_000): Promise<string[]> {
+  try {
+    const out = await git(dir, ['ls-files', '-co', '--exclude-standard']);
+    return lines(out).slice(0, limit);
+  } catch {
+    return [];
+  }
+}

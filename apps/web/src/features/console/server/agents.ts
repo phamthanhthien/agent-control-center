@@ -2,11 +2,13 @@ import 'server-only';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { sharedAcpManager, AGENTS, agentForTarget, checkAgent, resolveAgent, listAccWorktrees, pathKey, type HostState } from '@acc/acp';
-import { acpEnabled, listWorkspaces } from '@acc/cli';
+import { sharedAcpManager, AGENTS, agentForTarget, checkAgent, resolveAgent, listAccWorktrees, pathKey, repoInfo, type HostState } from '@acc/acp';
+import { acpAutoArchiveDays, acpEnabled, listWorkspaces } from '@acc/cli';
 import { readEnabledAgents } from '@/lib/server/enabled-agents';
+import { shortPath, workspaceName } from '@/features/console/lib/short-path';
 import { readChildren, readParent, type ChildInfo, type ParentInfo } from './children';
 import {
+  autoArchiveEnded,
   closeDatabase,
   getChildSession,
   getSessionWorktree,
@@ -47,6 +49,8 @@ export interface AgentOption {
   problem: string | null;
   /** True when ACC has never run this agent through ACP on this machine. The page says so. */
   untested: boolean;
+  /** True when the tool is switched off in Settings: it is listed so the picker can say so, and it cannot start. */
+  off?: boolean;
 }
 
 export interface AcpSessionItem {
@@ -71,6 +75,12 @@ export interface AcpSessionItem {
   parentId: string | null;
   /** Parents above it: 0 for a main session. The list indents by it. */
   depth: number;
+  /** The workspace as the form and the header name it (the registered id), whatever id the row was recorded with. */
+  repo: string;
+  /** The branch the session works on: its worktree branch, else the branch checked out in the workspace folder now. */
+  branch: string | null;
+  /** When it was archived, or null. An archived session is hidden from the list until the Archived filter is on. */
+  archivedAt: string | null;
 }
 
 export interface WorktreeSummary {
@@ -163,11 +173,27 @@ export interface OrphanWorktree {
   branch: string | null;
 }
 
+/** A registered workspace for the new-session form. `branch` and `dirty` are read only for the form, so they are null elsewhere. */
+export interface WorkspaceOption {
+  id: string;
+  path: string;
+  shortPath: string;
+  branch: string | null;
+  dirty: number | null;
+}
+
 export interface AgentsPageData {
   enabled: boolean;
   agents: AgentOption[];
-  workspaces: { id: string; path: string }[];
+  /** Tools that are switched off in Settings. The picker lists them as off; they never start. */
+  offAgents: AgentOption[];
+  workspaces: WorkspaceOption[];
+  /** Sessions the Agents list shows, plus the archived ones (flagged by `archivedAt`) for the Archived filter. */
   sessions: AcpSessionItem[];
+  /** Folders that run a live session now (the main checkout of a workspace or a worktree), by path key. */
+  liveFolders: Record<string, number>;
+  /** The home folder, so the client can shorten paths it receives later. */
+  home: string;
   state: SessionState | null;
   dashboardPort: string | null;
   /** Sessions still open per workspace id: the new-session dialog defaults to a worktree when another one runs there. */
@@ -329,8 +355,11 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
   const empty: AgentsPageData = {
     enabled,
     agents: [],
+    offAgents: [],
     workspaces: [],
     sessions: [],
+    liveFolders: {},
+    home: homedir(),
     state: null,
     dashboardPort: null,
     liveByWorkspace: {},
@@ -345,30 +374,57 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
       .filter((spec) => on.has(spec.target))
       .map(agentOption)
   );
-  const workspaces = (await listWorkspaces()).map((w) => ({ id: w.id, path: w.path })).sort((a, b) => a.id.localeCompare(b.id));
+  const offAgents: AgentOption[] = Object.values(AGENTS)
+    .filter((spec) => !on.has(spec.target))
+    .map((spec) => ({ id: spec.id, label: spec.label, target: spec.target, problem: 'Turned off in Settings', untested: Boolean(spec.untested), off: true }));
+  const known = (await listWorkspaces()).map((w) => ({ id: w.id, path: w.path })).sort((a, b) => a.id.localeCompare(b.id));
   const manager = sharedAcpManager();
-  const sessions = nestSessions(
-    withDb(
-      (db) =>
-        (
-          db.$sqlite
-            .prepare(
-              "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt, end_reason = 'server-stop' AND native_id IS NOT NULL AS resumable, kind, parent_session_id AS parentId, depth FROM agent_sessions WHERE source = 'acp' AND kind IN ('main', 'child') ORDER BY last_event_at DESC LIMIT 60"
-            )
-            .all() as (Omit<AcpSessionItem, 'hosted' | 'resumable' | 'worktree' | 'participants'> & { resumable: number | null })[]
-        ).map((row) => ({
-          ...row,
-          hosted: Boolean(manager.get(row.id)),
-          resumable: row.resumable === 1 && !manager.get(row.id),
-          worktree: summary(getSessionWorktree(db, row.id)),
-          participants: sessionAgents(db, row.id, row.agent),
-        })),
-      [] as AcpSessionItem[]
-    )
+  // The form needs each folder's branch and dirty count; a session page does not, so it skips the git calls.
+  const workspaces: WorkspaceOption[] = await Promise.all(
+    known.map(async (w) => {
+      const info = sessionId ? null : await cachedRepoInfo(w.path);
+      return { id: w.id, path: w.path, shortPath: shortPath(w.path, homedir()), branch: info?.branch ?? null, dirty: info ? info.dirty : null };
+    })
   );
+  const days = acpAutoArchiveDays();
+  const rows = withDb(
+    (db) => {
+      if (days > 0) autoArchiveEnded(db, days);
+      const select =
+        "SELECT id, target_id AS agent, workspace_id AS workspace, title, status, started_at AS startedAt, last_event_at AS lastEventAt, end_reason = 'server-stop' AND native_id IS NOT NULL AS resumable, kind, parent_session_id AS parentId, depth, archived_at AS archivedAt, origin_path AS cwd FROM agent_sessions WHERE source = 'acp' AND kind IN ('main', 'child')";
+      const read = (where: string) =>
+        db.$sqlite.prepare(`${select} AND ${where} ORDER BY last_event_at DESC LIMIT 60`).all() as (Omit<
+          AcpSessionItem,
+          'hosted' | 'resumable' | 'worktree' | 'participants' | 'repo' | 'branch'
+        > & { resumable: number | null; cwd: string | null })[];
+      return [...read('archived_at IS NULL'), ...read('archived_at IS NOT NULL')].map((row) => ({
+        ...row,
+        repo: workspaceName(row.workspace, known),
+        hosted: Boolean(manager.get(row.id)),
+        resumable: row.resumable === 1 && !manager.get(row.id),
+        worktree: summary(getSessionWorktree(db, row.id)),
+        participants: sessionAgents(db, row.id, row.agent),
+      }));
+    },
+    [] as (Omit<AcpSessionItem, 'branch'> & { cwd: string | null })[]
+  );
+  // A session in a worktree names its worktree branch; the others name the branch checked out in their folder now.
+  const branchOf = new Map<string, string | null>();
+  for (const row of rows) {
+    if (row.worktree?.branch || !row.cwd || branchOf.has(row.cwd)) continue;
+    branchOf.set(row.cwd, (await cachedRepoInfo(row.cwd)).branch);
+  }
+  const sessions = [...nestSessions(rows.filter((row) => !row.archivedAt)), ...rows.filter((row) => row.archivedAt)].map(({ cwd, ...row }) => ({
+    ...row,
+    branch: row.worktree?.branch ?? (cwd ? (branchOf.get(cwd) ?? null) : null),
+  }));
   const liveByWorkspace: Record<string, number> = {};
+  const liveFolders: Record<string, number> = {};
   // A side chat shares the folder of its session and does not count as another session in the repo.
-  for (const host of manager.list().filter((item) => item.kind === 'main')) liveByWorkspace[host.workspaceId] = (liveByWorkspace[host.workspaceId] ?? 0) + 1;
+  for (const host of manager.list().filter((item) => item.kind === 'main')) {
+    liveByWorkspace[host.workspaceId] = (liveByWorkspace[host.workspaceId] ?? 0) + 1;
+    liveFolders[pathKey(host.cwd)] = (liveFolders[pathKey(host.cwd)] ?? 0) + 1;
+  }
   const cleanup = withDb(
     (db) =>
       listSessionWorktrees(db)
@@ -394,5 +450,29 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
       // Not a git repository, or git is missing: nothing to list for this workspace.
     }
   }
-  return { ...empty, agents, workspaces, sessions, liveByWorkspace, cleanup, orphans, state: sessionId ? readSessionState(sessionId) : null };
+  return {
+    ...empty,
+    agents,
+    offAgents,
+    workspaces,
+    sessions,
+    liveByWorkspace,
+    liveFolders,
+    cleanup,
+    orphans,
+    state: sessionId ? readSessionState(sessionId) : null,
+  };
+}
+
+const INFO_TTL_MS = 5000;
+const infos = new Map<string, { at: number; value: Awaited<ReturnType<typeof repoInfo>> }>();
+
+/** Branch and dirty count of a folder, kept for a few seconds: the page is read again after every action. */
+async function cachedRepoInfo(folder: string): Promise<Awaited<ReturnType<typeof repoInfo>>> {
+  const key = pathKey(folder);
+  const hit = infos.get(key);
+  if (hit && Date.now() - hit.at < INFO_TTL_MS) return hit.value;
+  const value = await repoInfo(folder);
+  infos.set(key, { at: Date.now(), value });
+  return value;
 }
