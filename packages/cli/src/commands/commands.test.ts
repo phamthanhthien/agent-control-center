@@ -83,9 +83,18 @@ describe('acc commands', () => {
 
   it('reports Spec Kit instructions when specify is not installed', () => {
     const root = accRoot();
-    const status = speckitStatus(root);
-    expect(status.specifyVersion === null || status.specifyVersion.length > 0).toBe(true);
-    if (!status.specifyVersion) expect(speckitInstall(root, root)).toContain('specify');
+    // A PATH with no `specify` on it: on a machine that has Spec Kit, the real lookup and install are slow (seconds each
+    // under load) and would run `specify init` in the temp root. The real install is covered by presetManifest.test.ts.
+    const savedPath = process.env.PATH;
+    process.env.PATH = mkdtempSync(path.join(tmpdir(), 'acc-no-specify-'));
+    try {
+      expect(speckitStatus(root).specifyVersion).toBeNull();
+      const output = speckitInstall(root, root);
+      expect(output).toContain('uv tool install specify-cli');
+      expect(output).toContain('specify preset add --dev');
+    } finally {
+      process.env.PATH = savedPath;
+    }
   });
 
   it('sets Spec Kit up without a per-tool integration', () => {
