@@ -23,7 +23,7 @@ import {
 } from '@acc/db';
 import { builtShimSource, installShim, shimPath } from '@acc/hooks-runtime';
 import { flagValues, parseArgs } from '../args.js';
-import { accHome } from '../commands/engine.js';
+import { accHome, ensureAccHome } from '../commands/engine.js';
 import { selectWorkspaces } from './hooks.js';
 import { memoryHousekeeping } from '../memory/memoryExtract.js';
 import { accEntry, ingestNow } from '../sessions/sessions.js';
@@ -214,7 +214,7 @@ export function installIngestAgent(options: { home?: string; node?: string; acc?
 export function uninstallIngestAgent(options: { home?: string; load?: boolean; optOut?: boolean } = {}): boolean {
   const plist = agentPlistPath(options.home ?? homedir());
   if (options.optOut !== false) {
-    mkdirSync(accHome(), { recursive: true });
+    ensureAccHome();
     writeFileSync(optOutFile(), 'The ingest agent is off. Run `acc handoff agent on` to turn it back on.\n');
   }
   if (!existsSync(plist)) return false;
@@ -258,7 +258,7 @@ export function tick(): string {
   } catch {
     // No tick is running.
   }
-  mkdirSync(dir, { recursive: true });
+  ensureAccHome();
   writeFileSync(lock, String(process.pid));
   try {
     for (let round = 0; round < 5; round += 1) {

@@ -86,7 +86,7 @@ export function writeContentRoots(db: AccDatabase, accHome: string): string[] {
   const off = contentOffWorkspaces(db);
   const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces ORDER BY id').all() as { id: string; path: string }[];
   const roots = rows.filter((row) => !off.has(row.id) && row.path).map((row) => row.path);
-  mkdirSync(accHome, { recursive: true });
+  mkdirSync(accHome, { recursive: true, mode: 0o700 });
   const file = path.join(accHome, 'content.json');
   const temporary = `${file}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify({ roots }, null, 1)}\n`, { mode: 0o600 });

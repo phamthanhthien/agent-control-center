@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -76,6 +76,16 @@ describe('accBinPath', () => {
 });
 
 describe('acc init accPath', () => {
+  it('creates ACC_HOME as mode 0700', () => {
+    if (process.platform === 'win32') return;
+    const parent = temp();
+    const home = path.join(parent, 'new-acc-home');
+    process.env.ACC_HOME = home;
+    const { from } = fakePackage();
+    initAcc(temp(), { packagedFrom: from });
+    expect(statSync(home).mode & 0o777).toBe(0o700);
+  });
+
   it('records the clone when init runs inside one', () => {
     const clone = makeRoot(temp());
     const sub = path.join(clone, 'packages', 'x');
