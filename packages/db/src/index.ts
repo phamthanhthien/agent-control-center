@@ -227,6 +227,15 @@ export {
   type UsageTotals,
 } from './sessions/usage.js';
 export { sessionUsage } from './schema.js';
+export {
+  archiveSessions,
+  autoArchiveEnded,
+  deleteSessions,
+  descendantsOf,
+  unarchiveSessions,
+  type DeleteOptions,
+  type DeleteResult,
+} from './sessions/archive.js';
 export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './sessions/prune.js';
 export {
   countSessions,
