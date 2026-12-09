@@ -502,7 +502,7 @@ describe('AcpHost live reply', () => {
     const lag = [...sent].map(([i, at]) => (seen.get(i) ?? Number.POSITIVE_INFINITY) - at);
     console.log(`reply chunk lag to database, ms: ${lag.join(', ')}`);
     expect(lag).toHaveLength(8);
-    // Allow for process and database polling delays under full-suite CI load. The mapper tests cover its 60 ms throttle.
+    // Allow for process and database polling delays under full-suite CI load. The mapper tests cover its 250 ms throttle.
     expect(Math.max(...lag)).toBeLessThan(1500);
     // The final text is stored once, complete.
     const content = peek(dbFile, (db) => readSessionContent(db, options.accHome!, host.sessionId, {}));

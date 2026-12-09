@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AcpToolStep } from '@acc/db';
-import { UpdateMapper, outputText, type UpdateLike } from './mapper.js';
+import { PARTIAL_MS, UpdateMapper, outputText, type UpdateLike } from './mapper.js';
 
 function setup() {
   const log: string[] = [];
@@ -291,5 +291,30 @@ describe('UpdateMapper partial text', () => {
     expect(parts).toEqual(['reply:a']);
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(parts).toEqual(['reply:a', 'reply:ab']);
+  });
+
+  it('saves a streaming reply at most every 250 ms by default', () => {
+    expect(PARTIAL_MS).toBe(250);
+    const parts: string[] = [];
+    let clock = 1000;
+    const mapper = new UpdateMapper({ reply: () => {}, thought: () => {}, partial: (_kind, text) => parts.push(text), tool: () => {} }, () => clock);
+    mapper.update(chunk('a'));
+    for (const piece of ['b', 'c', 'd']) {
+      clock += 60;
+      mapper.update(chunk(piece));
+    }
+    expect(parts).toEqual(['a']);
+    clock += 100;
+    mapper.update(chunk('e'));
+    expect(parts).toEqual(['a', 'abcde']);
+  });
+
+  it('writes the final text once when the turn ends before the window is over', () => {
+    const { mapper, parts, finals } = withPartials(PARTIAL_MS);
+    mapper.update(chunk('a'));
+    mapper.update(chunk('b'));
+    mapper.endTurn();
+    expect(parts).toEqual(['reply:a']);
+    expect(finals).toEqual(['ab']);
   });
 });

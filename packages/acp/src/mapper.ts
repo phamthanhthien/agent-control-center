@@ -21,12 +21,15 @@ export interface UpdateLike {
   _meta?: { [key: string]: unknown } | null;
 }
 
+/** Longest wait between two saves of a streaming reply to the database. The live view reads the saved text, so this is also its refresh rate. */
+export const PARTIAL_MS = 250;
+
 /** What the mapper writes to. `AcpRecorder` implements it; the tests use a list. */
 export interface Sink {
   reply(text: string, now: number): void;
   thought(text: string, now: number): void;
   /**
-   * The text of the reply or thought so far, while the agent still streams it. Sent at most once per `partialMs` (60 ms). The final text
+   * The text of the reply or thought so far, while the agent still streams it. Sent at most once per `partialMs` (250 ms). The final text
    * still arrives through `reply` / `thought`, which then closes the row the partials opened. Optional: a sink that wants only
    * finished messages can skip it.
    */
@@ -120,7 +123,7 @@ export function outputText(raw: unknown): { text?: string; exitCode?: number } {
  * Turns the stream of `session/update` notifications of one session into recorder calls.
  *
  * - Message and thought chunks are joined into one reply row, not one per token. The text so far goes to `sink.partial` at most
- *   once per `partialMs` (60 ms) (so a viewer sees the reply grow), and the final text is written when something else happens (another
+ *   once per `partialMs` (250 ms) (so a viewer sees the reply grow), and the final text is written when something else happens (another
  *   kind of update, or the end of the turn).
  * - A tool call is written as a running row when it starts, and that row is updated in place when it ends (completed or
  *   failed) with its input, output and diffs. One that never ends is written as failed when the turn ends.
@@ -138,7 +141,7 @@ export class UpdateMapper {
   constructor(
     private readonly sink: Sink,
     private readonly now: () => number = Date.now,
-    private readonly partialMs: number = 60
+    private readonly partialMs: number = PARTIAL_MS
   ) {}
 
   /** Send the text so far, now when the last partial is old enough, else once the window is over. */
