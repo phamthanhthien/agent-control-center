@@ -81,7 +81,7 @@ Mô tả: Khôi phục các file ACC quản lý về nội dung đã ghi, bỏ c
 
 ## `acc workspace`
 
-Mô tả: Tắt, bật, xóa và khôi phục workspace đã đăng ký. Xem [Workspace](./workspaces.md).
+Mô tả: Tắt, bật, xóa, khôi phục và gộp workspace đã đăng ký. Xem [Workspace](./workspaces.md).
 
 | Cú pháp | Chức năng |
 | --- | --- |
@@ -90,11 +90,12 @@ Mô tả: Tắt, bật, xóa và khôi phục workspace đã đăng ký. Xem [Wo
 | `acc workspace delete <id> --yes` | Gỡ file ACC đã ghi vào repo, bỏ khỏi hook, ẩn session, memory và lịch sử trong 30 ngày rồi xóa hẳn |
 | `acc workspace undelete <id>` | Đưa workspace đã xóa quay lại trong 30 ngày (sau đó chạy `acc sync <repo>`) |
 | `acc workspace deleted` | Liệt kê workspace đã xóa, ngày xóa và ngày xóa hẳn |
+| `acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]` | Chuyển dữ liệu của workspace cũ sang workspace mới sau khi sao lưu database. `--only` nhận danh sách phân cách bằng dấu phẩy gồm `memories`, `profile`, `handoffs`, `sessions`, `drift`, `history`, `switches`, `speckit`. `--dry-run` chỉ in kế hoạch, không đổi gì. `--use-source <conflicts>` giữ phía cũ ở chỗ cả hai bên đều có cài đặt. `--remove-source --yes` xóa luôn workspace cũ |
 
 - **Mở ở đâu:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`
+- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`, `acc workspace merge`
 - **Cài đặt:** Không có
-- **Giới hạn:** Thùng rác giữ 30 ngày (`TRASH_DAYS`). `acc workspace delete` cần `--yes` (xem mục mã thoát). Id không biết thì báo lỗi `Unknown workspace`. Thiếu id hoặc lệnh con sai thì in cách dùng.
+- **Giới hạn:** Thùng rác giữ 30 ngày (`TRASH_DAYS`). `acc workspace delete` cần `--yes` (xem mục mã thoát). Id không biết thì báo lỗi `Unknown workspace`. Thiếu id hoặc lệnh con sai thì in cách dùng. `acc workspace merge` từ chối gộp một workspace vào chính nó, báo lỗi khi tên nhóm hoặc xung đột không hợp lệ, và `--remove-source` cần `--yes`. Chi tiết: [Gộp workspace](./workspaces.md).
 
 ## `acc tools`
 

@@ -2,7 +2,7 @@
   "name": "@acc/adapters-kiro",
   "version": "0.0.0",
   "private": true,
-  "description": "Kiro target adapter \u2014 stub",
+  "description": "Kiro target adapter: steering rules, skills, MCP and hooks under .kiro/",
   "type": "module",
   "exports": {
     ".": {

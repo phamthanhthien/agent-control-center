@@ -48,6 +48,7 @@ describe('every server action checks the local origin first', () => {
       'features/library/server/actions.ts',
       'features/memory/server/actions.ts',
       'features/workspaces/server/actions.ts',
+      'features/workspaces/server/merge-actions.ts',
       'lib/server/actions.ts',
     ]);
   });

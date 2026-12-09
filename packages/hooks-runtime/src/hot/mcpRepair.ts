@@ -134,7 +134,7 @@ export function repairUserMcp(options: McpRepairOptions): string[] {
 
 function mcpRepairLog(accHome: string, line: string): void {
   try {
-    mkdirSync(accHome, { recursive: true });
+    mkdirSync(accHome, { recursive: true, mode: 0o700 });
     appendFileSync(path.join(accHome, 'mcp-repair.log'), `${new Date().toISOString()} ${line}\n`);
   } catch {
     // Logging must not break the hook.

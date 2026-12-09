@@ -9,6 +9,22 @@ export {
   tightenPermissions,
   type DataMigrationResult,
 } from './migrations.js';
+export {
+  MERGE_CATEGORIES,
+  MERGE_CONFLICT_KEYS,
+  MERGE_DROPPED,
+  mergeWorkspace,
+  planWorkspaceMerge,
+  rewriteWorkspacePath,
+  type ConflictChoice,
+  type MergeCategory,
+  type MergeConflictKey,
+  type MergeOptions,
+  type MergePlan,
+  type MergeResult,
+  type PlanCategory,
+  type PlanConflict,
+} from './registry/merge.js';
 export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './registry/search.js';
 export { driftEvents, managedFiles, syncRuns, workspaces } from './schema.js';
 export { sessionParticipants } from './schema.js';
@@ -266,6 +282,7 @@ export {
   clearHandoffs,
   computeHandoffs,
   getHandoff,
+  gitBranch,
   gitFacts,
   handoffOfSession,
   handoffRoot,

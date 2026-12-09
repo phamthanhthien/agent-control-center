@@ -79,7 +79,7 @@ describe('detectCommands', () => {
       JSON.stringify({
         commands: [
           { id: 'test', cmd: 'npm test -- --run', cwd: '.', port: false },
-          { id: 'serve', cmd: 'python -m http.server $PORT', port: true, label: 'Static server' },
+          { id: 'serve', cmd: 'python -m http.server', port: true, label: 'Static server' },
         ],
       })
     );

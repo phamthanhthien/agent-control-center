@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
@@ -442,7 +442,15 @@ function upgradeColumns(sqlite: DatabaseSync): void {
 export type AccDatabase = SqliteRemoteDatabase<typeof schema> & { $sqlite: DatabaseSync };
 
 export function openDatabase(file: string): AccDatabase {
-  if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  if (file !== ':memory:') {
+    const dir = path.dirname(file);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try {
+      chmodSync(dir, 0o700);
+    } catch {
+      // Windows has no Unix modes, or the folder is not ours to change.
+    }
+  }
   const sqlite = new DatabaseSync(file, { allowExtension: true });
   // First, so the statements below wait for another process that holds the file instead of failing with "database is locked".
   sqlite.exec('PRAGMA busy_timeout = 3000;');

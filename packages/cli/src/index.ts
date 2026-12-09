@@ -98,6 +98,15 @@ export {
 } from './archify/build.js';
 export { archifyCommand, formatArchifyBuild, runArchifyBuild } from './archify/command.js';
 export { deleteWorkspace, readWorkspace, setDisabled, type DeleteResult } from './commands/workspace.js';
+export {
+  applyMerge,
+  listMergeTargets,
+  mergeBackupFolder,
+  readMergePlan,
+  type MergeOutcome,
+  type MergeRequest,
+  type MergeTarget,
+} from './commands/workspace-merge.js';
 export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
 export {
   SwitchValidationError,
@@ -171,6 +180,7 @@ Usage:
   acc workspace disable|enable <id>
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
+  acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]
   acc tools list|install|enable|disable   (acc tools help)
   acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
   acc doctor
@@ -635,7 +645,8 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'workspace') {
-    process.stdout.write(await workspaceCommand(positional, { yes }));
+    const parsed = parseArgs(rest, ['only', 'use-source']);
+    process.stdout.write(await workspaceCommand(parsed.positional, { yes, flags: parsed.flags }));
     return;
   }
   if (command === 'archify') {

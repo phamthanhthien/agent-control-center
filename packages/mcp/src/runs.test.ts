@@ -3,8 +3,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RunManager } from '@acc/acp/runs';
+import { nodeCmd } from '@acc/acp/runs/test-commands';
 import { closeDatabase, decideAcpPermission, listAcpPermissions, openDatabase, type AcpDecision } from '@acc/db';
 import { readRunOutputTool, runCommandTool, type RunToolEnv } from './runs.js';
+
+const helloCmd = nodeCmd("console.log('hello-from-run')");
+const brokenCmd = nodeCmd("console.log('boom'); process.exit(3)");
+const secretCmd = nodeCmd("console.log('secret')");
 
 let home = '';
 let cwd = '';
@@ -56,8 +61,8 @@ beforeEach(() => {
     path.join(cwd, '.acc/run.json'),
     JSON.stringify({
       commands: [
-        { id: 'hello', cmd: 'echo hello-from-run', port: false },
-        { id: 'broken', cmd: 'echo boom; exit 3' },
+        { id: 'hello', cmd: helloCmd, port: false },
+        { id: 'broken', cmd: brokenCmd, port: false },
       ],
     })
   );
@@ -74,11 +79,15 @@ describe('run_command', () => {
     const answered = answerNext('allow_once');
     const result = (await runCommandTool({ id: 'hello' }, env)) as Record<string, unknown>;
     await answered;
-    expect(result).toMatchObject({ status: 'passed', exitCode: 0, command: 'echo hello-from-run' });
+    expect(result).toMatchObject({
+      status: 'passed',
+      exitCode: 0,
+      command: helloCmd,
+    });
     expect(result.output).toContain('hello-from-run');
     const [card] = cards();
     expect(card).toMatchObject({ kind: 'execute', status: 'allowed', decidedBy: 'web' });
-    expect(card?.detail).toContain('echo hello-from-run');
+    expect(card?.detail).toContain(helloCmd);
     expect(card?.title).toContain('hello');
   });
 
@@ -158,7 +167,7 @@ describe('read_run_output', () => {
     const foreign = await manager.start({
       sessionId: 's3',
       cwd: other,
-      command: { id: 'x', label: 'x', cmd: 'echo secret', cwd: '.', port: false, source: 'run.json' },
+      command: { id: 'x', label: 'x', cmd: secretCmd, cwd: '.', port: false, source: 'run.json' },
       requestedBy: 'user',
     });
     expect(await readRunOutputTool({ runId: foreign.id }, env)).toMatchObject({ error: expect.stringMatching(/No run/) });
