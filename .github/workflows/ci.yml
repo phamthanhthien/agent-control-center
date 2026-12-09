@@ -2,8 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/**', 'fix/**']
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -33,6 +38,9 @@ jobs:
 
       - name: Dependency cycles
         run: node scripts/check-workspace-cycles.mjs
+
+      - name: Test commands
+        run: node scripts/check-test-commands.mjs
 
       - name: Clean install
         shell: bash
