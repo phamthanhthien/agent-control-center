@@ -34,7 +34,7 @@ Description: The left column of the Agents page sits where the sub-navigation of
 - **Where to open:** [Agents](/console) → **New session**.
 - **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]`.
 - **Settings:** The `ACC_ACP_<ID>` variable (for example `ACC_ACP_KIRO`) replaces the agent start command with a command line split on spaces. The last choices are kept in the browser (`acc.console.start` in localStorage).
-- **Limits:** A prompt is at most 20 000 characters. The workspace must be a registered repo. An agent lists its models only once it runs, so the form offers only models the agent answered with before. The left column lists the 60 most recent ACP sessions, plus up to 60 archived ones.
+- **Limits:** A prompt is at most 20 000 characters. The workspace must be a registered repo. An agent lists its models only once it runs. When the form opens, ACC starts the chosen agent in the background (temp folder, no session recorded, 8 s timeout, process closed afterwards) and asks for its model list, so the picker shows a loading state and never blocks Start. The answer is cached per agent for 24 hours in the server process; the refresh button next to the picker asks again. The picker merges that list with models the agent answered with in past sessions, and falls back to those silently when the probe fails. The left column lists the 60 most recent ACP sessions, plus up to 60 archived ones.
 
 ## One worktree per session
 

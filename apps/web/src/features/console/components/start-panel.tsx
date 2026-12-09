@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
-import { AlertTriangleIcon } from 'lucide-react';
+import { AlertTriangleIcon, RefreshCwIcon } from 'lucide-react';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
@@ -16,7 +16,9 @@ import { R } from '@/components/common/redact';
 import { Clock } from '@/components/common/sessions-common';
 import { askNotificationPermissionOnce } from '@/components/layout/agent-approvals';
 import { branchSuffix, defaultBranchName } from '@/features/console/lib/branch-name';
+import { mergeModels } from '@/features/console/lib/model-list';
 import { loadRepoDetails, startAgentSession } from '@/features/console/server/actions';
+import { loadAgentModels } from '@/features/console/server/model-actions';
 import type { AgentsPageData } from '@/features/console/server/agents';
 import type { RepoDetails } from '@/features/console/server/repos';
 import { useLocalSetting } from '@/lib/local-setting';
@@ -144,7 +146,29 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
   const suffix = useBranchSuffix();
   const [branchEdit, setBranchEdit] = useState<string | null>(null);
   const branch = branchEdit ?? defaultBranchName(prompt, suffix);
-  const models = data.recentModels[agent] ?? [];
+  // The agent's own model list is probed in the background (the server caches it for 24 hours); until it arrives, and when the
+  // probe fails, the form offers the models of past sessions.
+  const [probe, setProbe] = useState<{ key: string; agent: string; models: string[] } | null>(null);
+  const [refresh, setRefresh] = useState({ agent: '', n: 0 });
+  const forced = refresh.agent === agent && refresh.n > 0;
+  const probeKey = `${agent}:${forced ? refresh.n : 0}`;
+  const probeAgent = chosen && !chosen.problem ? agent : '';
+  useEffect(() => {
+    if (!probeAgent) return;
+    let stale = false;
+    loadAgentModels(probeAgent, forced)
+      .then((answer) => {
+        if (!stale) setProbe({ key: probeKey, agent: probeAgent, models: answer.models });
+      })
+      .catch(() => {
+        if (!stale) setProbe({ key: probeKey, agent: probeAgent, models: [] });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [probeAgent, probeKey, forced]);
+  const loadingModels = Boolean(probeAgent) && probe?.key !== probeKey;
+  const models = mergeModels(probe?.agent === agent ? probe.models : [], data.recentModels[agent] ?? []);
   const [model, setModel] = useState('');
   const modelValue = models.includes(model) ? model : '';
   const [error, setError] = useState('');
@@ -358,6 +382,23 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
                   triggerClassName="w-44"
                   options={models.map((m) => ({ value: m, label: <span className="mono">{m}</span> }))}
                 />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={!probeAgent || loadingModels}
+                  aria-label={v('acp_models_refresh')}
+                  title={v('acp_models_refresh')}
+                  data-models-refresh
+                  onClick={() => setRefresh((old) => ({ agent, n: old.agent === agent ? old.n + 1 : 1 }))}
+                >
+                  <RefreshCwIcon className={cn(loadingModels && 'animate-spin')} />
+                </Button>
+                {loadingModels ? (
+                  <span className="text-xs text-muted-foreground" role="status" data-models-loading>
+                    {v('acp_models_loading')}
+                  </span>
+                ) : null}
               </div>
               <Label htmlFor="acp-start-ro" className="flex items-center gap-2 text-xs font-normal text-muted-foreground" title={v('acp_readonly_hint')}>
                 <Switch id="acp-start-ro" checked={readOnly} onCheckedChange={(on) => choose({ readOnly: on === true })} />

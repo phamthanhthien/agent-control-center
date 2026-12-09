@@ -34,7 +34,7 @@ Mô tả: Cột trái của trang Agents nằm đúng vị trí và có cùng đ
 - **Mở ở đâu:** [Agents](/console) → **New session**.
 - **CLI / MCP:** `acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]`.
 - **Cài đặt:** Biến `ACC_ACP_<ID>` (ví dụ `ACC_ACP_KIRO`) thay lệnh khởi động agent bằng một dòng lệnh tách theo dấu cách. Lựa chọn lần trước được lưu trong trình duyệt (`acc.console.start` trong localStorage).
-- **Giới hạn:** Prompt tối đa 20 000 ký tự. Workspace phải là repo đã đăng ký. Agent chỉ liệt kê model khi đang chạy, nên biểu mẫu chỉ có các model agent từng trả lời. Cột trái liệt kê 60 phiên ACP gần nhất, cộng tối đa 60 phiên đã lưu trữ.
+- **Giới hạn:** Prompt tối đa 20 000 ký tự. Workspace phải là repo đã đăng ký. Agent chỉ liệt kê model khi đang chạy. Khi biểu mẫu mở ra, ACC chạy agent đã chọn ở nền (thư mục tạm, không ghi phiên, hết hạn sau 8 giây, đóng tiến trình sau đó) và hỏi danh sách model, nên ô chọn hiện trạng thái đang tải và không bao giờ chặn nút Start. Kết quả được lưu theo từng agent 24 giờ trong tiến trình máy chủ; nút làm mới cạnh ô chọn hỏi lại. Ô chọn gộp danh sách này với các model agent từng trả lời ở phiên trước, và lặng lẽ dùng các model cũ khi việc dò thất bại. Cột trái liệt kê 60 phiên ACP gần nhất, cộng tối đa 60 phiên đã lưu trữ.
 
 ## Một worktree cho mỗi phiên
 
