@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
+import { loadRegistry } from '@acc/core';
 import { closeDatabase, listMcpCalls, openDatabase, repoRootOf, setSwitch } from '@acc/db';
 import { artifactIdsOf } from './telemetry.js';
 import { searchContent, toolOf, workflowStatus } from './tools.js';
@@ -186,6 +187,32 @@ describe('search tool', () => {
       closeDatabase(db);
       expect(searchContent(fixture, 'design', undefined, { workspaceId: 'alpha' }).hits.map((hit) => hit.id)).toEqual(['ui-rule']);
       expect(searchContent(fixture, 'design', undefined, { workspaceId: 'beta' }).hits).toHaveLength(2);
+    } finally {
+      if (previous === undefined) delete process.env.ACC_HOME;
+      else process.env.ACC_HOME = previous;
+    }
+  });
+});
+
+describe('project design skill', () => {
+  it('search returns acc-dashboard-design with its description for the ACC workspace only', () => {
+    const accHome = mkdtempSync(path.join(tmpdir(), 'acc-design-home-'));
+    const previous = process.env.ACC_HOME;
+    process.env.ACC_HOME = accHome;
+    try {
+      expect(loadRegistry(root).rules.find((rule) => rule.id === 'acc-dashboard-design')?.workspaceId).toBe('agent-control-center');
+      const hit = searchContent(root, 'dashboard design', undefined, { workspaceId: 'agent-control-center' }).hits.find(
+        (item) => item.id === 'acc-dashboard-design'
+      );
+      expect(hit).toMatchObject({
+        kind: 'rule',
+        title: 'ACC dashboard design',
+        description: 'Use when changing the ACC dashboard UI (apps/web, packages/ui): components, layout, colors, motion, copy.',
+      });
+      expect(hit?.snippet).not.toBe('');
+      expect(searchContent(root, 'dashboard design', undefined, { workspaceId: 'other-repo' }).hits.map((item) => item.id)).not.toContain(
+        'acc-dashboard-design'
+      );
     } finally {
       if (previous === undefined) delete process.env.ACC_HOME;
       else process.env.ACC_HOME = previous;
