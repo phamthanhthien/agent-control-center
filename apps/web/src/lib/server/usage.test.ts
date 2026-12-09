@@ -67,6 +67,27 @@ describe('readSidebarUsage', () => {
   });
 });
 
+describe('readSidebarUsage for a tool that reports no tokens', () => {
+  it('carries turns, tool failure rate and peak context from what ACC records itself', async () => {
+    seed();
+    const db = openDatabase(path.join(home, 'acc.db'));
+    db.$sqlite.prepare("UPDATE agent_sessions SET tool_failures = 1, context_peak_pct = 64 WHERE id = 'b'").run();
+    closeDatabase(db);
+    const usage = await readSidebarUsage();
+    expect(usage.agents.find((row) => row.id === 'kiro')).toEqual({
+      id: 'kiro',
+      sessions: 1,
+      turns: 3,
+      tokens: null,
+      toolCalls: 2,
+      failureRate: 0.5,
+      peakContextPct: 64,
+    });
+    // No failures recorded and no context report: the rate is 0 and the peak stays null (never invented).
+    expect(usage.agents.find((row) => row.id === 'claude-code')).toMatchObject({ toolCalls: 2, failureRate: 0, peakContextPct: null });
+  });
+});
+
 describe('readInsightsPage', () => {
   it('reads the 30 day range by default and says empty without a database', async () => {
     const empty = await readInsightsPage({});

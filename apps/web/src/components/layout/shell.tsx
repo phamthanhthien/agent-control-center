@@ -255,9 +255,9 @@ function SidebarBody({ driftCount, parent, acp, usage }: { driftCount: number; p
             </nav>
           </SidebarGroupContent>
         </SidebarGroup>
-        <UsageWidget usage={usage} />
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
+        <UsageWidget usage={usage} />
         <SidebarMenu>
           <SidebarMenuItem className="flex gap-1 group-data-[collapsible=icon]:flex-col">
             <ThemeToggler

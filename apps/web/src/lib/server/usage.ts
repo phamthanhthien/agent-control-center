@@ -62,8 +62,20 @@ export async function readInsightsCsv(params: UsageRangeParams): Promise<UsageIn
 }
 
 export interface SidebarUsage {
-  /** Today's usage of each adapter that had a session today. `tokens` null means the adapter did not report any. */
-  agents: { id: string; sessions: number; turns: number; tokens: number | null }[];
+  /**
+   * Today's usage of each adapter that had a session today. `tokens` null means the adapter did not report any. The other
+   * fields come from what ACC records itself, so they exist for every adapter: `failureRate` is null with no tool calls,
+   * `peakContextPct` is null when the agent never reported its context fill.
+   */
+  agents: {
+    id: string;
+    sessions: number;
+    turns: number;
+    tokens: number | null;
+    toolCalls: number;
+    failureRate: number | null;
+    peakContextPct: number | null;
+  }[];
   turns: number;
   /** Null when no adapter reported tokens today. */
   tokens: number | null;
@@ -71,10 +83,13 @@ export interface SidebarUsage {
 
 const NONE: SidebarUsage = { agents: [], turns: 0, tokens: null };
 
-const pick = (row: UsageGroup | UsageTotals): { sessions: number; turns: number; tokens: number | null } => ({
+const pick = (row: UsageGroup | UsageTotals) => ({
   sessions: row.sessions,
   turns: row.turns,
   tokens: row.tokens,
+  toolCalls: row.toolCalls,
+  failureRate: row.failureRate,
+  peakContextPct: row.peakContextPct,
 });
 
 /** Today's turns and tokens per adapter, for the sidebar. Never throws: the sidebar must not break a page. */
