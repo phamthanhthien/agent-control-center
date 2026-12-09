@@ -37,7 +37,7 @@ const docFiles = (lang: Lang): string[] => fs.readdirSync(lang.dir).filter((file
 
 /** The text of `export const NAME = ...;` (up to the semicolon that ends the line). */
 function constant(file: string, name: string): string {
-  const source = read(path.join(ROOT, file));
+  const source = read(path.join(ROOT, file)).replace(/\r\n/g, '\n');
   const match = new RegExp(`export const ${name} =([\\s\\S]*?);\\n`).exec(source);
   if (!match) throw new Error(`${name} not found in ${file}; update docs-coverage.test.ts`);
   // The source holds the two characters \n inside template literals; read them as line breaks.
