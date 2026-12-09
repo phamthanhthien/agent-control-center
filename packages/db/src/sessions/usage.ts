@@ -375,7 +375,9 @@ export function readUsageInsights(db: AccDatabase, range: UsageRange): UsageInsi
   const dayTokens = sqlite
     .prepare(`SELECT date(u.ts, 'localtime') AS key, ${tokenColumns} FROM session_usage u WHERE u.ts >= ? AND u.ts < ? GROUP BY key`)
     .all(start, end) as unknown as TokenAgg[];
-  const dayRows = new Map(withCosts(merge(days, dayTokens, byBusiest), costsBy(sqlite, "date(last_event_at, 'localtime')", sessionWhere, [start, end])).map((row) => [row.key, row]));
+  const dayRows = new Map(
+    withCosts(merge(days, dayTokens, byBusiest), costsBy(sqlite, "date(last_event_at, 'localtime')", sessionWhere, [start, end])).map((row) => [row.key, row])
+  );
   const empty = totalsOf(undefined, undefined);
   const byDay = usageDays(range).map((key) => dayRows.get(key) ?? { key, ...empty });
 

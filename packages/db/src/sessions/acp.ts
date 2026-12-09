@@ -452,9 +452,7 @@ export class AcpRecorder {
     }
     const cost = update.cost;
     if (cost && Number.isFinite(cost.amount) && cost.amount >= 0 && typeof cost.currency === 'string' && cost.currency.trim() !== '')
-      sqlite
-        .prepare('UPDATE agent_sessions SET cost_amount = ?, cost_currency = ? WHERE id = ?')
-        .run(cost.amount, cost.currency.trim().toUpperCase(), this.id);
+      sqlite.prepare('UPDATE agent_sessions SET cost_amount = ?, cost_currency = ? WHERE id = ?').run(cost.amount, cost.currency.trim().toUpperCase(), this.id);
   }
 
   /** The model this agent answers with from now on. */
