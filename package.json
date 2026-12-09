@@ -2,7 +2,7 @@
   "name": "agent-control-center",
   "version": "0.0.0",
   "private": true,
-  "description": "Agent Control Center (ACC) — rules-as-code monorepo scaffold",
+  "description": "Agent Control Center (ACC): monorepo for the CLI, MCP server, adapters and dashboard",
   "license": "MIT",
   "packageManager": "pnpm@10.33.4",
   "engines": {
