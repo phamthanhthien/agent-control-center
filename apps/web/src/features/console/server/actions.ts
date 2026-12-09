@@ -44,6 +44,7 @@ import { assertLocalRequest } from '@/lib/server/local';
 import { ensureChildBroker } from './children';
 import { readableStartError } from './errors';
 import { runManager } from './runs';
+import { sharedModelCache, type ModelsAnswer } from './model-probe';
 
 export interface AgentActionResult {
   ok: boolean;
@@ -521,4 +522,18 @@ export async function listMentionFiles(sessionId: string, query: string): Promis
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not list files', files: [] };
   }
+}
+
+/**
+ * The models an agent offers, for the model picker of the start form. It answers from a 24 hour cache; `refresh` asks the agent
+ * again. The probe has a short timeout, never touches a repository and never fails the form: an error is an empty answer with
+ * `failed` set, and the form keeps the models of past sessions.
+ */
+export async function loadAgentModels(agent: string, refresh = false): Promise<ModelsAnswer> {
+  await assertLocalRequest();
+  const none: ModelsAnswer = { models: [], at: 0, failed: true };
+  if (typeof agent !== 'string' || !acpEnabled()) return none;
+  const spec = AGENTS[agent];
+  if (!spec || !readEnabledAgents().includes(spec.target)) return none;
+  return sharedModelCache().get(agent, { refresh: refresh === true });
 }
