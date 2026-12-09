@@ -6,7 +6,7 @@ import {
   clearHandoffs,
   computeHandoffs,
   getHandoff,
-  gitFacts,
+  gitBranch,
   handoffSettings,
   listHandoffSettings,
   listHandoffs,
@@ -47,7 +47,8 @@ function withDb<T>(fn: (db: AccDatabase) => T): T {
 
 /** Branch checked out in `repo`, or null. */
 export function currentBranch(repo: string): string | null {
-  return gitFacts(repo, '')?.branch ?? null;
+  // Only the branch: the full probe also ran `git log` against an empty ref, two extra processes that always failed.
+  return gitBranch(repo);
 }
 
 interface Thread {

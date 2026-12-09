@@ -256,6 +256,7 @@ export {
   clearHandoffs,
   computeHandoffs,
   getHandoff,
+  gitBranch,
   gitFacts,
   handoffOfSession,
   handoffRoot,
