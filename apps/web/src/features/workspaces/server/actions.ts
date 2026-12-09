@@ -2,7 +2,16 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { applyWorkspaceTools, deleteWorkspace, setDisabled, workspaceToolRows, type WorkspaceToolRow } from '@acc/cli';
+import {
+  applyProjectOnly,
+  applyWorkspaceTools,
+  deleteWorkspace,
+  previewProjectOnly,
+  setDisabled,
+  workspaceToolRows,
+  type ProjectOnlyPreview,
+  type WorkspaceToolRow,
+} from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
 import { addWorkspace, readAddOptions, readRegistered, type AddOptions, type AddResult } from './add';
 import { listFolder, type BrowseResult } from './browse';
@@ -125,5 +134,45 @@ export async function saveWorkspaceToolsAction(
     };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the tools' };
+  }
+}
+
+const keepSchema = z
+  .array(
+    z.object({
+      kind: z.enum(['rule', 'skill', 'prompt', 'memory']),
+      id: z.string().regex(/^[\w.@:-]{1,120}$/),
+    })
+  )
+  .max(500);
+const projectOnlySchema = z.object({ on: z.boolean(), keep: keepSchema });
+
+export type ProjectOnlyOutcome<T = unknown> = ({ ok: true } & T) | { ok: false; message: string };
+
+/** What turning project-only mode on or off (or changing the kept items) would do: files per agent and tokens. Writes nothing. */
+export async function previewProjectOnlyAction(
+  workspaceId: string,
+  next: z.infer<typeof projectOnlySchema>
+): Promise<ProjectOnlyOutcome<{ preview: ProjectOnlyPreview }>> {
+  try {
+    await assertLocalRequest();
+    const preview = await previewProjectOnly(idSchema.parse(workspaceId), projectOnlySchema.parse(next));
+    return { ok: true, preview };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not preview the change' };
+  }
+}
+
+/** Store the mode and sync the workspace. The dialog calls this only after the owner confirmed the preview. */
+export async function applyProjectOnlyAction(workspaceId: string, next: z.infer<typeof projectOnlySchema>): Promise<ProjectOnlyOutcome<{ message: string }>> {
+  try {
+    await assertLocalRequest();
+    const id = idSchema.parse(workspaceId);
+    const applied = await applyProjectOnly(id, projectOnlySchema.parse(next));
+    refresh(id);
+    for (const page of ['/library/rules', '/library/skills']) revalidatePath(page);
+    return { ok: true, message: applied.message };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not change the mode' };
   }
 }

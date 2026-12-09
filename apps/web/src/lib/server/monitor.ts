@@ -62,6 +62,8 @@ export interface MRepo {
   branch: string | null;
   /** The owner turned the workspace off: sync skips it. */
   disabled: boolean;
+  /** Project-only mode is on: global rules, skills and memories stay out of this repo. */
+  projectOnly: boolean;
 }
 
 export interface MMachine {
@@ -272,6 +274,7 @@ export async function readMonitor(): Promise<MonitorData> {
       pathMissing,
       branch: pathMissing ? null : gitBranch(ws.path),
       disabled: Boolean(ws.disabledAt),
+      projectOnly: ws.projectOnly === 1,
     };
   });
 

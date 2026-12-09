@@ -91,7 +91,7 @@ Công tắc **Only inject confirmed memories** (mặc định bật) làm khối
 - **Mở ở đâu:** [Settings → Memory](/settings/memory): thẻ **Session-start block** hiện dung lượng từng phần theo repo và công tắc **Only inject confirmed memories**. Công tắc nạp theo repo ở tab Memory của trang repo.
 - **CLI / MCP:** `acc memory inject on|off [--repo <id> | --all]`, `acc memory confirmed-only on|off [--repo <id> | --all]`, `acc memory inject show [--repo <id> | --all] [--branch <name>]`, MCP `resume_context` (trả thêm hồ sơ và mục hàng đầu).
 - **Cài đặt:** `defaults.inject` trong `acc.config.yaml` (`on` hoặc `off`, mặc định `off`) quyết định cho repo chưa tự đặt. Công tắc của repo thắng công tắc toàn cục (`--all`).
-- **Giới hạn:** tổng 4096 byte: bàn giao 2048, hồ sơ 512, trí nhớ 1536 và tối đa 8 mục; vượt thì cắt từ cuối. Khối được làm mới sau mỗi lệnh `acc memory` làm đổi nội dung nó và sau mỗi lần ghi file bàn giao. Tắt memory của repo (`acc memory off`) thì không nạp gì cho repo đó.
+- **Giới hạn:** tổng 4096 byte: bàn giao 2048, hồ sơ 512, trí nhớ 1536 và tối đa 8 mục; vượt thì cắt từ cuối. Khối được làm mới sau mỗi lệnh `acc memory` làm đổi nội dung nó và sau mỗi lần ghi file bàn giao. Tắt memory của repo (`acc memory off`) thì không nạp gì cho repo đó. Repo ở chế độ chỉ dùng project (xem [Chế độ chỉ dùng project](./workspaces.md#chế-độ-chỉ-dùng-project)) chỉ nhận memory của chính nó cộng các memory global đã giữ; `memory_search` và `resume_context` theo cùng quy tắc.
 
 ## Tìm kiếm: từ khoá, vector và lai
 

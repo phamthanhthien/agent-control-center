@@ -16,7 +16,7 @@ Description: the page lists every rule in `registry/rules/` and the rules specif
 - **Where to open:** [Library › Rules](/library/rules) (Library menu, Content group). The detail page is `/library/rules/<id>`.
 - **CLI / MCP:** `acc rule list [--workspace <id>]`, `acc lint`. MCP: `get_rules` and the resource `acc://rules/<id>`.
 - **Settings:** rule frontmatter: `id`, `title`, `description`, `activation` (`always|glob|auto|manual`), `globs`, `tags`, `scope` (`workspace|user`), `critical`, `locked`, `enabled`, `targets.include/exclude`, `priority`, `owner`, `since`. An `auto` rule requires `description`, a `glob` rule requires `globs`. `id` must be lowercase kebab-case.
-- **Limits:** the **New rule** button is disabled (label `later`), use `acc rule new <id>`. The right panel and the filters (`All`, `On`, `Off`, `Overridden`) only filter in the browser. The full page is view-only and does not edit the rule.
+- **Limits:** the **New rule** button is disabled (label `later`), use `acc rule new <id>`. The right panel and the filters (`All`, `On`, `Off`, `Overridden`) only filter in the browser, and so does the scope filter (`All`, `Global`, `This project` with a workspace picker; project means a repo's own rules and Spec Kit skills). A rule or skill that is global is left out of a repo in [project-only mode](./workspaces.md#project-only-mode) unless the repo keeps it. The full page is view-only and does not edit the rule.
 
 ## On, off and inherit switches
 
@@ -130,6 +130,33 @@ Description: the page tracks releases of the rule set (`rules@x.y.z`): the lates
 - **Settings:** `rulesVersion` in `acc.config.yaml`.
 - **Limits:** `acc release` raises `rulesVersion`, adds an entry to `CHANGELOG.md`, then commits `chore: Release rules@<version>` and adds the tag `rules@<version>` if `.git` exists. The command refuses to run in the registry of an installed package (`node_modules` or the packaged registry). Run it in a clone or use `--registry <clone>`. The **New release** button cannot be used yet. The list of changes for each version comes from the titles of commits that touch `registry/`, sorted into `added`, `changed` and `removed` by the first word of the title.
 
+## Quick install
+
+Description: the box at the top of every Library page installs a skill, rule, prompt or MCP server from one paste or a drop. You paste a GitHub URL (a repository, a `/tree/` folder or a `/blob/` file), a `SKILL.md` link, an `npx ...` command or MCP JSON (`mcpServers`, `servers` or one server). Or you drop a folder, a `.zip`, a `.tar.gz` or a `SKILL.md` on the drop zone, or use **Pick file** and **Pick folder**. ACC reads the source and opens a preview. Nothing is installed or run until you confirm. The preview shows the kinds it found (a repository can hold several), the name and description, the files that would be added, an estimate of tokens (the same estimator as the [context budget](./workspaces.md): the main file counts when loaded, the other files of a skill only when read), the enabled agents that can carry each kind and the source with its pinned commit. A safety panel lists the command an MCP server would start (ACC never runs it), the environment variables it asks for, scripts inside a skill folder and every network link in the text. A name that already exists (in the registry, the project rules or your library) is a clash: rename it, replace it (only an item that quick install put in your library, after a confirm; the old copy goes to the trash) or skip it. Choose **Global** or only some workspaces (rules and skills only; prompts and MCP servers are global), and **Always** (written into the repo files) or **On demand** (the agent asks the ACC MCP server). The same paste works from the terminal.
+
+- **Where to open:** the top of [Library › Rules](/library/rules) and every other Library page.
+- **CLI / MCP:** `acc install <input> [--workspace <id,...>] [--on-demand] [--select <kind:id,...>] [--rename <kind:id=new-id>] [--replace <kind:id>] [--dry-run] [--yes] [--json] [--sync]`. No MCP tool.
+- **Settings:** content lands in `<ACC_HOME>/library/{rules,skills,prompts,mcp}` (default `~/.acc/library`). `loadRegistry` and `loadMcpServers` read it after `registry/`; an id in `registry/` wins. Provenance (source, commit, hash, scope, load mode) is in `<ACC_HOME>/library/installed.json`. Workspace scope uses the normal switches: off globally and on in the chosen workspaces. On demand for workspaces uses the load overrides of the [context budget](./workspaces.md); for a global install it writes `invocation: manual` (skills) or a non-`always` activation (rules). `ACC_INSTALL_CODELOAD_URL`, `ACC_INSTALL_RAW_URL` and `ACC_INSTALL_API_URL` replace the GitHub hosts (tests and fixtures; plain HTTP only for localhost).
+- **Limits:** only HTTPS is fetched, with no credentials, so only public repositories work. A download is limited to 25 MB. A skill, rule or prompt is limited to 5 MB, 500 files and 1 MB per file. Paths with `..`, absolute or drive paths, backslashes and NUL bytes are refused; symlinks and hard links are left out; skills and rules keep text files only (binary files are listed and left out). Frontmatter is rewritten to ACC's keys (a skill keeps `name`, `description`, `tags`); the preview lists the keys it drops. ACC does not run `acc sync` for you in the dashboard: run it (or use `--sync`) to deliver the new item. Local paths are accepted on the command line only. The same-name check does not cover items in a repo's own `.cursor` or `.kiro` folders.
+
+## Installed
+
+Description: the list of what quick install added, with its kind, name, source (`owner/repo@commit`, the host of a link, or `npx ...`), scope and load mode. A row is marked **Update available** when the source has moved on, **Edited by hand** when the installed text differs from what was written, and **Files missing** when the folder or file is gone. The page asks the sources once per visit for items not checked in the last 24 hours, and **Check for updates** asks now. **Update** shows a diff of every changed file (and warns first when you edited the copy by hand), then replaces the item; the old copy goes to the trash. **Remove** asks first and moves the item to the trash.
+
+- **Where to open:** [Library › Installed](/library/installed) (Quick install group).
+- **CLI / MCP:** `acc install list [--json]`, `acc install check [--force] [--json]`, `acc install update <kind:id> [--yes]`, `acc uninstall <kind:id> [--yes]`. No MCP tool.
+- **Settings:** the last check of each item is stored in `installed.json`. A GitHub item is compared by commit (the pax header of the tarball, or the `application/vnd.github.sha` answer of the API); a raw link by the hash of its text.
+- **Limits:** an `npx` command, MCP JSON, a dropped file and a local path have no upstream, so they are never marked as updatable. A check that fails (offline, rate limit) is shown on the row and does not stop the others. GitHub's API allows 60 unauthenticated requests per hour per address. Items you put in the library by hand are not listed and cannot be removed here.
+
+## Trash
+
+Description: an installed item you remove, replace or update goes to `<ACC_HOME>/library-trash/` instead of being deleted. The page lists them with the reason, the day they moved and the day they can be restored until (30 days). **Restore** puts the files, the ledger entry and the workspace switches back, and refuses when the same name exists again. **Delete everything** asks first and removes the entries for good. Entries older than 30 days are removed the next time the trash or an item is touched.
+
+- **Where to open:** [Library › Trash](/library/trash) (Quick install group).
+- **CLI / MCP:** `acc trash list [--json]`, `acc trash restore <trash-id>`, `acc trash purge [--all] [--yes]`. No MCP tool.
+- **Settings:** the 30 days are fixed (`LIBRARY_TRASH_DAYS`). This trash is separate from the workspace trash of `acc workspace delete`.
+- **Limits:** a restored item is not synced for you: run `acc sync`. An item of the registry is never in this trash. After 30 days an entry can no longer be restored.
+
 ## Create a new rule, skill or agent
 
 Description: three commands create the file skeleton and run lint right away.
@@ -146,5 +173,6 @@ Description: three commands create the file skeleton and run lint right away.
 - Writing agent profiles to each adapter's files (`.kiro/agents/<name>.json`, `.claude/agents/<name>.md`, the roles section in `AGENTS.md`): the support table on the Agents page describes the plan, and no adapter does it yet.
 - Creating a release from the UI: the **New release** button cannot be used yet, use `acc release`.
 - Saved on/off switches for MCP servers and hooks: for now they only change on screen.
+- Installing a prompt or an MCP server for one workspace only: they have no per-workspace switch, so quick install makes them global.
 - Counting prompt runs: the `0 runs` column is fixed text.
 - `acc tools install <id> --yes` and `acc workspace add` (in the original design): the CLI has no `--yes` for `install` and no `workspace add` command (use `acc sync` with `--tools` and `--skip-tools`).
