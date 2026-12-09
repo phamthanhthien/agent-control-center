@@ -30,6 +30,10 @@ afterEach(() => {
   else process.env.ACC_HOME = previous;
 });
 
+/** process.env without the git identity and config vars of the calling shell, so only the repo's own config counts. */
+const gitEnv = (): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(AUTHOR_|COMMITTER_|CONFIG_COUNT$|CONFIG_KEY_|CONFIG_VALUE_)/.test(key)));
+
 function accRoot(): string {
   const root = mkdtempSync(path.join(tmpdir(), 'acc-cmd-'));
   mkdirSync(path.join(root, 'registry', 'rules'), { recursive: true });
@@ -93,11 +97,11 @@ describe('acc commands', () => {
   it('bumps rulesVersion and tags the git repository', () => {
     const root = accRoot();
     writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n');
-    execFileSync('git', ['init'], { cwd: root });
-    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
-    execFileSync('git', ['config', 'user.name', 'test'], { cwd: root });
-    execFileSync('git', ['add', '.'], { cwd: root });
-    execFileSync('git', ['commit', '-m', 'init'], { cwd: root });
+    execFileSync('git', ['init'], { cwd: root, env: gitEnv() });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root, env: gitEnv() });
+    execFileSync('git', ['config', 'user.name', 'test'], { cwd: root, env: gitEnv() });
+    execFileSync('git', ['add', '.'], { cwd: root, env: gitEnv() });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: root, env: gitEnv() });
     const released = releaseRegistry(root, 'patch');
     expect(released).toEqual({ version: '1.0.1', tagged: true });
     expect(readFileSync(path.join(root, 'acc.config.yaml'), 'utf8')).toContain('rulesVersion: 1.0.1');
