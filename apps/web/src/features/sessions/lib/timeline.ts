@@ -19,7 +19,16 @@ export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = ma
   const copied = new Set<number>();
   const edit = (i: number): TimelineTurn => {
     if (!copied.has(i)) {
-      out[i] = { ...out[i]!, events: [...out[i]!.events], thoughts: [...out[i]!.thoughts] };
+      const old = out[i]!;
+      // `finalReply` and `finalThoughts` hold the finished text; `reply` and `thoughts` also hold what is still streaming.
+      out[i] = {
+        ...old,
+        events: [...old.events],
+        thoughts: [...old.thoughts],
+        finalReply: old.finalReply ?? old.reply,
+        finalThoughts: old.finalThoughts ?? old.thoughts,
+      };
+      if (old.live) out[i]!.live = { ...old.live };
       copied.add(i);
     }
     return out[i]!;
@@ -63,13 +72,17 @@ export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = ma
         if (i < 0) continue;
         const turn = edit(i);
         if (t.type === 'turn.stop' || t.type === 'turn.error') turn.end = t.at;
-        else if (t.text && t.type === 'agent.reply') turn.reply = turn.reply ? `${turn.reply}\n\n${t.text}` : t.text;
-        else if (t.text) turn.thoughts.push(t.text);
+        else part(turn, r.seq, t);
       }
     }
   }
-  // Rows that changed in place (a running call that ended) replace the row with the same seq, whether the page or the stream has it.
+  // Rows that changed in place replace the row with the same seq (a running call that ended), or the text of a reply that grew.
   for (const u of updates) {
+    if (u.turn && (u.turn.type === 'agent.reply' || u.turn.type === 'agent.thought')) {
+      const i = out.findIndex((x) => x.live?.[u.seq]);
+      if (i >= 0) part(edit(i), u.seq, u.turn);
+      continue;
+    }
     if (!u.row) continue;
     for (let i = 0; i < out.length; i++) {
       const at = out[i]!.events.findIndex((e) => e.seq === u.seq);
@@ -79,7 +92,36 @@ export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = ma
       break;
     }
   }
+  for (const i of copied) show(out[i]!);
   return out;
+}
+
+/** One reply or thought of a turn. A running one is kept apart by its seq until it ends, so each update replaces its text. */
+function part(turn: TimelineTurn, seq: number, t: NonNullable<StreamRow['turn']>): void {
+  const kind = t.type === 'agent.reply' ? 'reply' : 'thought';
+  if (t.running) {
+    turn.live = { ...turn.live, [seq]: { kind, text: t.text ?? '' } };
+    return;
+  }
+  if (turn.live?.[seq]) {
+    const rest = { ...turn.live };
+    delete rest[seq];
+    turn.live = rest;
+  }
+  if (!t.text) return;
+  if (kind === 'reply') turn.finalReply = turn.finalReply ? `${turn.finalReply}\n\n${t.text}` : t.text;
+  else turn.finalThoughts = [...(turn.finalThoughts ?? []), t.text];
+}
+
+/** `reply` and `thoughts` show the finished text and, after it, whatever the agent has written so far. */
+function show(turn: TimelineTurn): void {
+  const live = Object.entries(turn.live ?? {})
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([, v]) => v);
+  const replies = live.filter((v) => v.kind === 'reply' && v.text).map((v) => v.text);
+  const thoughts = live.filter((v) => v.kind === 'thought' && v.text).map((v) => v.text);
+  turn.reply = [turn.finalReply, ...replies].filter(Boolean).join('\n\n') || null;
+  turn.thoughts = [...(turn.finalThoughts ?? []), ...thoughts];
 }
 
 /** Shell words that old chained-command rows recorded as programs. They say nothing about what ran. */

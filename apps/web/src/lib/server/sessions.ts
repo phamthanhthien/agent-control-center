@@ -550,6 +550,10 @@ export interface TimelineTurn {
   prompt: string | null;
   reply: string | null;
   thoughts: string[];
+  /** Client only: the finished part of `reply` / `thoughts`, and the replies and thoughts the agent still writes, by event seq. */
+  finalReply?: string | null;
+  finalThoughts?: string[];
+  live?: Record<number, { kind: 'reply' | 'thought'; text: string }>;
   /** The agent that ran the turn in a multi-agent session (`kiro`, `cursor`, `claude`...), and its model. Absent for other sessions. */
   agent?: string | null;
   model?: string | null;
@@ -1025,6 +1029,8 @@ export interface StreamTurn {
   /** The agent and model of a `turn.start`, for a session with several agents. */
   agent?: string | null;
   model?: string | null;
+  /** A reply or thought the agent still writes: `text` is what it has so far, and the same seq is sent again as it grows. */
+  running?: boolean;
 }
 
 /** One new event for the live stream: a timeline row, or a turn event in `turn`. */
@@ -1118,6 +1124,10 @@ async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<Retu
             turn.agent = e.agentId ?? str(meta.agent);
             turn.model = str(meta.model);
           }
+          if ((e.type === 'agent.reply' || e.type === 'agent.thought') && meta.streaming === true) {
+            turn.running = true;
+            turn.text = str(meta.partial);
+          }
           rows.push({ seq: e.seq, row: null, turn });
           structural.set(e.id, turn);
         } else if (KIND[e.type]) {
@@ -1130,7 +1140,7 @@ async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<Retu
       if (structural.size > 0) {
         for (const record of readSessionContent(db, home(), id, { eventIds: new Set(structural.keys()) })) {
           const turn = record.eid ? structural.get(record.eid) : undefined;
-          if (turn && record.text && (record.kind === 'prompt' || record.kind === 'reply' || record.kind === 'thought'))
+          if (turn && !turn.running && record.text && (record.kind === 'prompt' || record.kind === 'reply' || record.kind === 'thought'))
             turn.text = turn.text ? `${turn.text}\n\n${record.text}` : record.text;
         }
       }

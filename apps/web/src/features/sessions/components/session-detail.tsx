@@ -107,7 +107,8 @@ export function SessionDetailView({
   const [liveInfo, setLiveInfo] = useState<SessionLive | null>(null);
   const [updates, setUpdates] = useState<StreamRow[]>([]);
   const onRows = useCallback((rows: StreamRow[]) => setStreamed((prev) => [...prev, ...rows]), []);
-  const onUpdate = useCallback((row: StreamRow) => setUpdates((prev) => [...prev, row]), []);
+  // A reply that streams sends many updates for one seq; only the newest matters.
+  const onUpdate = useCallback((row: StreamRow) => setUpdates((prev) => [...prev.filter((u) => u.seq !== row.seq), row]), []);
   const since = useMemo(() => data.events.reduce((m, e) => Math.max(m, e.seq), 0), [data.events]);
   const info = liveInfo && liveInfo.maxSeq >= since ? liveInfo : null;
   const status = info?.status ?? data.status;
@@ -115,7 +116,10 @@ export function SessionDetailView({
   // Rows shown as running now, from the page and the stream, so a reconnect asks to hear about their end.
   const open = useMemo(() => {
     const seqs: number[] = [];
-    for (const t of applyStream(data.turns, streamed, since, updates)) for (const e of t.events) if (e.running) seqs.push(e.seq);
+    for (const t of applyStream(data.turns, streamed, since, updates)) {
+      for (const e of t.events) if (e.running) seqs.push(e.seq);
+      for (const seq of Object.keys(t.live ?? {})) seqs.push(Number(seq));
+    }
     return seqs;
   }, [data.turns, streamed, since, updates]);
   const live = useLiveRefresh({
