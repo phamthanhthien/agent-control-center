@@ -19,6 +19,7 @@ CI runs these on macOS and Windows. Run them before you open a pull request:
 
 ```sh
 pnpm check:cycles
+pnpm check:test-commands
 pnpm lint
 pnpm format:check
 pnpm typecheck
@@ -36,9 +37,14 @@ pnpm --filter @ptthien/acc check:pack
 - Write `\n` line endings. Files ACC manages are hashed after CRLF is converted to LF.
 - Keep real names, paths and company or repo names out of code, tests, docs and fixtures. A test fails when it finds them in tracked files; use neutral sample names.
 - Do not commit agent scratch files (`.agents/`), local databases, screenshots or browser probe scripts. They are in `.gitignore`.
+- Shell commands in tests that go through `spawnGroup` must use `nodeCmd()` from `@acc/acp/runs/test-commands`
+  (cmd.exe on Windows does not understand POSIX shell syntax). Compare paths with `samePath()`. Truly POSIX-only
+  cases stay under a `posix` / `describe.skip` block. `pnpm check:test-commands` enforces this.
 
 ## Pull requests
 
-Keep a pull request to one change, with tests for new behavior. The full CI must pass.
+Keep a pull request to one change, with tests for new behavior. The full CI must pass on both
+`Verify (macos-latest)` and `Verify (windows-latest)` (push the branch or open a PR and wait) before merge.
+Local `pnpm test` twice with zero failures is not enough on its own.
 
 By contributing you agree that your work is released under the MIT license of this repository.
