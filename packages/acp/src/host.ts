@@ -18,6 +18,7 @@ import {
   type AcpPermissionRow,
 } from '@acc/db';
 import { UpdateMapper, type UpdateLike } from './mapper.js';
+import { readModelOption, type ModelOption } from './models.js';
 import { PathOutsideError, resolveInside } from './pathGuard.js';
 import { SessionPolicy, pickOption, type Decision, type PermissionOption, type PolicyMode, type ToolInfo } from './policy.js';
 import { checkAgent } from './check.js';
@@ -95,13 +96,6 @@ export interface HostOptions {
   /** Open a side chat row that ended before (idle stop) with a new agent session. The thread stays on the same row. */
   reuse?: { sessionId: string };
   now?: () => number;
-}
-
-/** The agent's choice of models, from its `configOptions` (category `model`) when it has one. */
-export interface ModelOption {
-  configId: string;
-  current: string;
-  options: { value: string; name: string }[];
 }
 
 interface Deferred<T> {
@@ -446,23 +440,9 @@ export class AcpHost {
 
   /** Read the models the agent offers from the `session/new` answer: a `model` config option, or the older `models` state. */
   private readModels(created: { models?: unknown; configOptions?: unknown }): void {
-    const options = Array.isArray(created.configOptions) ? (created.configOptions as Record<string, unknown>[]) : [];
-    const entry = options.find((option) => option.category === 'model' && option.type === 'select' && typeof option.id === 'string');
-    if (entry) {
-      const flat = (entry.options as unknown[]).flatMap((item) => {
-        const row = item as { value?: unknown; name?: unknown; options?: unknown[] };
-        return Array.isArray(row.options) ? (row.options as { value?: unknown; name?: unknown }[]) : [row];
-      });
-      const list = flat
-        .filter((row): row is { value: string; name: string } => typeof row.value === 'string')
-        .map((row) => ({ value: row.value, name: typeof row.name === 'string' ? row.name : row.value }));
-      const current = typeof entry.currentValue === 'string' ? entry.currentValue : (list[0]?.value ?? '');
-      this.modelOption = { configId: entry.id as string, current, options: list };
-      this.currentModel = current || null;
-      return;
-    }
-    const legacy = created.models as { currentModelId?: unknown } | undefined;
-    if (typeof legacy?.currentModelId === 'string') this.currentModel = legacy.currentModelId;
+    const found = readModelOption(created);
+    this.modelOption = found.option;
+    this.currentModel = found.current;
   }
 
   /** Ask the agent to answer with another model from the next turn on. Throws when the agent offers no such choice. */
@@ -852,4 +832,4 @@ export class AcpHost {
   }
 }
 
-export type { AccDatabase };
+export type { AccDatabase, ModelOption };

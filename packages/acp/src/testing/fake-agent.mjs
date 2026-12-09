@@ -1,7 +1,7 @@
 // A small ACP agent for the tests of @acc/acp. It speaks the same protocol as kiro-cli and cursor-agent, so the host can be
 // tested without either installed. The prompt text is the script: `write <file>`, `read <file>`, `run <command>`,
 // `fswrite <file>`, `slow <ms>`, `sleep`, `crash`. A prompt that starts with an ACC handoff block carries the script after
-// `Your task:`. `FAKE_PROMPT_LOG=<file>` appends every prompt it receives as one JSON line. `FAKE_MODELS=a,b` offers those models.
+// `Your task:`. `FAKE_PROMPT_LOG=<file>` appends every prompt it receives as one JSON line. `FAKE_MODELS=a,b` offers those models. `FAKE_PID_FILE=<file>` gets the process id; `FAKE_NEW_DELAY_MS=<ms>` delays `session/new`.
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
 import { appendFileSync, writeFileSync, readFileSync } from 'node:fs';
@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { Readable, Writable } from 'node:stream';
 import * as acp from '@agentclientprotocol/sdk';
 
+if (process.env.FAKE_PID_FILE) writeFileSync(process.env.FAKE_PID_FILE, String(process.pid));
 let cwd = process.cwd();
 let counter = 0;
 let cancel = null;
@@ -30,8 +31,9 @@ const app = acp
     authMethods: [],
     agentInfo: { name: 'fake', version: '1' },
   }))
-  .onRequest(acp.methods.agent.session.new, ({ params }) => {
+  .onRequest(acp.methods.agent.session.new, async ({ params }) => {
     cwd = params.cwd;
+    if (process.env.FAKE_NEW_DELAY_MS) await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_NEW_DELAY_MS)));
     if (process.env.FAKE_NO_NEW === '1') throw new acp.RequestError(-32000, 'No provider is configured');
     if (process.env.FAKE_MCP_DUMP) writeFileSync(process.env.FAKE_MCP_DUMP, JSON.stringify(params));
     const sessionId = `fake-${randomUUID()}`;
