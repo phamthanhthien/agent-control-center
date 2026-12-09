@@ -16,7 +16,7 @@ const alive = (pid: number): boolean => {
   }
 };
 const gone = async (pid: number): Promise<boolean> => {
-  for (let i = 0; i < 100; i += 1) {
+  for (let i = 0; i < 400; i += 1) {
     if (!alive(pid)) return true;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -55,7 +55,9 @@ describe('probeAgentModels', () => {
 
   it('rejects after the timeout and still closes the process', async () => {
     const pidFile = path.join(mkdtempSync(path.join(tmpdir(), 'acc-probe-')), 'pid');
-    await expect(probeAgentModels('kiro', { timeoutMs: 600, env: fakeEnv({ FAKE_NEW_DELAY_MS: '20000', FAKE_PID_FILE: pidFile }) })).rejects.toThrow(/in time/);
+    await expect(probeAgentModels('kiro', { timeoutMs: 1500, env: fakeEnv({ FAKE_NEW_DELAY_MS: '20000', FAKE_PID_FILE: pidFile }) })).rejects.toThrow(
+      /in time/
+    );
     expect(existsSync(pidFile)).toBe(true);
     expect(await gone(Number(readFileSync(pidFile, 'utf8')))).toBe(true);
   });

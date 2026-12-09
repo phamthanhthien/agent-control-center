@@ -482,15 +482,16 @@ describe('AcpHost live reply', () => {
     const until = Date.now() + 8000;
     let done = false;
     void turn.then(() => (done = true));
-    while (!done && Date.now() < until) {
-      const text = await peekAsync(dbFile, async (db) => {
+    // One handle for the whole poll, so opening the database does not add delay under load.
+    await peekAsync(dbFile, async (db) => {
+      while (!done && Date.now() < until) {
         const events = await listSessionEvents(db, host.sessionId);
         const open = events.filter((e) => e.type === 'agent.reply').map((e) => JSON.parse(e.metaJson ?? '{}') as { partial?: string });
-        return open.at(-1)?.partial ?? '';
-      });
-      for (const m of text.matchAll(/c(\d+) /g)) if (!seen.has(Number(m[1]))) seen.set(Number(m[1]), Date.now());
-      await new Promise((r) => setTimeout(r, 20));
-    }
+        const text = open.at(-1)?.partial ?? '';
+        for (const m of text.matchAll(/c(\d+) /g)) if (!seen.has(Number(m[1]))) seen.set(Number(m[1]), Date.now());
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    });
     await turn;
     const sent = new Map(
       readFileSync(log, 'utf8')
