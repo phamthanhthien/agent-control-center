@@ -1,4 +1,4 @@
-# ACC: local agent control center and MCP server for AI coding agents
+# ACC: agent control center and MCP server for AI coding agents
 
 Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and context, in every repo.
 
@@ -6,7 +6,7 @@ Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and c
 [![CI](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Agent Control Center (ACC) is a local CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on.
+Agent Control Center (ACC) is a CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on. It runs on your machine today; team mode is on the roadmap.
 
 ## Status
 
@@ -29,7 +29,7 @@ ACC is a personal tool and it is early (version 0.x). I publish it because it ma
 
 ## What it does
 
-- **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the local `acc` MCP server (hybrid mode).
+- **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the `acc` MCP server (hybrid mode).
 - **No silent drift.** ACC records a hash of every file it writes. Hand edits show up as drift, and `acc sync` restores them only when you ask. Files already tracked by git in the repo are left alone.
 - **Handoff between sessions and tools.** Hooks record what each agent session did. The next session, in the same or another tool, starts with the goal, the decisions and the next step (`resume_context`).
 - **Chat content.** Hooks and the importer record prompts and replies only while the workspace content switch (`acc content on|off`) is on. Chats you run through ACC itself (`acc run`, the dashboard Agents page) are always stored, even with the switch off, because the chat page would be empty after a reload without them.
@@ -168,7 +168,7 @@ profiles:
 
 ## Layout
 
-`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The design is in `docs/design/`.
+`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The design system is in [`docs/design/design-system.md`](docs/design/design-system.md).
 
 ## Contributing, security, license
 
