@@ -389,7 +389,7 @@ export function SessionDetailView({
       <Card
         size="flat"
         render={<section />}
-        className={cn(embedded && 'rounded-none border-0 bg-transparent', fill && 'min-h-0 flex-1 gap-0 py-0')}
+        className={cn(embedded && 'rounded-none border-0 bg-transparent', fill && 'flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0')}
         aria-labelledby="h-tl"
       >
         <div className={cn('flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3', embedded && 'sr-only')}>

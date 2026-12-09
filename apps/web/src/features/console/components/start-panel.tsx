@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { AlertTriangleIcon } from 'lucide-react';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
@@ -34,6 +34,17 @@ interface Remembered {
 }
 
 const LAST_KEY = 'acc.console.start';
+
+// The random part of a new branch name is made in the browser only: the server render has none, so hydration matches.
+let clientSuffix = '';
+const noop = () => () => {};
+function useBranchSuffix(): string {
+  return useSyncExternalStore(
+    noop,
+    () => (clientSuffix ||= branchSuffix()),
+    () => ''
+  );
+}
 
 function parse(raw: string): Remembered {
   try {
@@ -122,13 +133,15 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
   const busyRepo = (data.liveByWorkspace[workspace] ?? 0) > 0;
   const others = shown?.worktrees.filter((w) => !w.main) ?? [];
   // Another live session in the checkout makes a worktree the default, until the person picks.
-  const mode: Mode = picked.mode ?? (last.mode === 'existing' && others.length === 0 ? 'current' : (last.mode ?? (busyRepo ? 'worktree' : 'current')));
+  // A remembered choice applies, except that a busy checkout never defaults to itself.
+  const remembered = last.mode === 'existing' && others.length === 0 ? undefined : last.mode;
+  const mode: Mode = picked.mode ?? (busyRepo && (remembered ?? 'current') === 'current' ? 'worktree' : (remembered ?? 'current'));
   const [folder, setFolder] = useState('');
   const folderPath = others.some((w) => w.path === folder) ? folder : (others[0]?.path ?? '');
   const [base, setBase] = useState('');
   const baseRef = shown?.branches.includes(base) ? base : (shown?.branch ?? shown?.branches[0] ?? '');
   const [prompt, setPrompt] = useState('');
-  const [suffix] = useState(branchSuffix);
+  const suffix = useBranchSuffix();
   const [branchEdit, setBranchEdit] = useState<string | null>(null);
   const branch = branchEdit ?? defaultBranchName(prompt, suffix);
   const models = data.recentModels[agent] ?? [];

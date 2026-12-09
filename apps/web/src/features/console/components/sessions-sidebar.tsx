@@ -283,12 +283,28 @@ export function SessionsSidebar({ data, selected, open, onToggle }: { data: Agen
               <div className="flex flex-wrap items-center gap-1.5 border-t pt-2" data-bulk-bar>
                 <span className="mr-auto text-xs text-muted-foreground">{v('acp_selected_n', { n: picked.size })}</span>
                 {view === 'archived' ? (
-                  <Button size="compact" variant="outline" disabled={picked.size === 0 || actions.pending} onClick={() => actions.restore([...picked])}>
+                  <Button
+                    size="compact"
+                    variant="outline"
+                    disabled={picked.size === 0 || actions.pending}
+                    onClick={() => {
+                      actions.restore([...picked]);
+                      leave();
+                    }}
+                  >
                     <ArchiveRestoreIcon className="size-3.5" />
                     {v('acp_restore')}
                   </Button>
                 ) : (
-                  <Button size="compact" variant="outline" disabled={picked.size === 0 || actions.pending} onClick={() => actions.archive([...picked])}>
+                  <Button
+                    size="compact"
+                    variant="outline"
+                    disabled={picked.size === 0 || actions.pending}
+                    onClick={() => {
+                      actions.archive([...picked]);
+                      leave();
+                    }}
+                  >
                     <ArchiveIcon className="size-3.5" />
                     {v('acp_archive')}
                   </Button>
