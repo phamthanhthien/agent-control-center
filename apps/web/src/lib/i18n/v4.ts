@@ -473,6 +473,8 @@ export const V = {
   sc_message_aria: { en: 'Question for the side chat', vi: 'Câu hỏi cho chat phụ' },
   sc_ph: { en: 'Ask a question. Ctrl or ⌘ + Enter sends.', vi: 'Nhập câu hỏi. Ctrl hoặc ⌘ + Enter để gửi.' },
   sc_send: { en: 'Ask', vi: 'Hỏi' },
+  sc_copy_raw: { en: 'Copy raw', vi: 'Sao chép nguyên văn' },
+  sc_copied: { en: 'Copied', vi: 'Đã sao chép' },
   sc_insert: { en: 'Insert into main', vi: 'Chèn vào phiên chính' },
   sc_insert_hint: {
     en: 'Copy this answer into the message box of the main session. It is not sent.',
@@ -752,6 +754,8 @@ export const V = {
     en: 'Done on branch {branch}. Open the session to review the changes, then merge the worktree or discard it.',
     vi: 'Đã xong trên nhánh {branch}. Mở phiên để xem thay đổi, rồi gộp worktree hoặc bỏ nó.',
   },
+  ch_copy_raw: { en: 'Copy raw', vi: 'Sao chép nguyên văn' },
+  ch_copied: { en: 'Copied', vi: 'Đã sao chép' },
   ch_result: { en: 'Result', vi: 'Kết quả' },
   ch_stop_title: { en: 'Stop {agent}?', vi: 'Dừng {agent}?' },
   ch_stop_body: {
