@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import {
   classifyDisk,
+  hiddenByProjectOnly,
   loadConfig,
   loadRegistry,
   buildRuleBrief,
@@ -15,6 +16,7 @@ import {
   ruleSubject,
   type ArtifactSwitch,
   type CanonicalRule,
+  type ProjectOnlySetting,
   type SpecFeature,
 } from '@acc/core';
 import {
@@ -40,6 +42,8 @@ import {
   trashedAt,
   handoffSettings,
   openDatabase,
+  readLoadOverrides,
+  readProjectOnly,
   readSwitches,
   repoRootOf,
   readWorkspaceSpeckitSkills,
@@ -108,6 +112,34 @@ function storedSwitches(): ArtifactSwitch[] {
   }
 }
 
+/** Project-only mode of a workspace: off for an unknown workspace or a missing database. */
+export function storedProjectOnly(workspaceId: string | undefined): ProjectOnlySetting {
+  const file = accDbFile();
+  if (!workspaceId || !existsSync(file)) return { on: false, keep: [] };
+  const db = openDatabase(file);
+  try {
+    return readProjectOnly(db, workspaceId);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/** Rule ids this workspace loads on demand: no file is written for them, so the server hands out their full text. */
+function onDemandRules(workspaceId: string | undefined): Set<string> {
+  const file = accDbFile();
+  if (!workspaceId || !existsSync(file)) return new Set();
+  const db = openDatabase(file);
+  try {
+    return new Set(
+      readLoadOverrides(db, workspaceId)
+        .filter((item) => item.kind === 'rule')
+        .map((item) => item.artifactId)
+    );
+  } finally {
+    closeDatabase(db);
+  }
+}
+
 /** A skill the server hands out. Registry skills and the Spec Kit skills of the scoped repo look the same to a client. */
 export interface ServedSkill {
   name: string;
@@ -163,10 +195,18 @@ function scopedRegistry(root: string, scope: Scope) {
   if (scope.global && !workspaceId) return { ...registry, rules: registry.rules.filter((rule: CanonicalRule) => !rule.workspaceId), skills: own };
   if (!workspaceId) return { ...registry, skills: own };
   const switches = storedSwitches();
+  const projectOnly = storedProjectOnly(workspaceId);
   const known = new Set(own.map((skill) => skill.name));
+  // Project-only mode: the repo's own rules and Spec Kit skills stay; global rules, skills and prompts go unless kept.
+  const globalGone = (kind: 'rule' | 'skill' | 'prompt', id: string, locked?: boolean): boolean =>
+    hiddenByProjectOnly({ kind, id, ...(locked ? { locked } : {}) }, projectOnly);
   return {
     ...registry,
-    rules: registry.rules.filter((rule: CanonicalRule) => resolveArtifactState(ruleSubject(rule), workspaceId, switches).on),
+    rules: registry.rules.filter(
+      (rule: CanonicalRule) =>
+        resolveArtifactState(ruleSubject(rule), workspaceId, switches).on && (rule.workspaceId !== undefined || !globalGone('rule', rule.id, rule.locked))
+    ),
+    prompts: registry.prompts.filter((prompt) => !globalGone('prompt', prompt.id)),
     skills: [
       ...own.filter(
         (skill) =>
@@ -174,7 +214,7 @@ function scopedRegistry(root: string, scope: Scope) {
             { kind: 'skill', id: skill.name, enabled: registry.skills.find((item) => item.name === skill.name)?.enabled },
             workspaceId,
             switches
-          ).on
+          ).on && !globalGone('skill', skill.name)
       ),
       ...speckitSkills(workspaceId, switches).filter((skill) => !known.has(skill.name)),
     ],
@@ -218,6 +258,7 @@ export function findRoot(start: string): string {
 export function getRules(root: string, query: RuleQuery = {}, scope: Scope = {}) {
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
   const registry = scopedRegistry(root, scope);
+  const onDemand = onDemandRules(scope.workspaceId);
   const rules = registry.rules
     .filter((rule) => !query.target || ruleAppliesTo(rule, query.target))
     .filter((rule) => !query.tags?.length || query.tags.some((tag) => rule.tags.includes(tag)))
@@ -227,7 +268,12 @@ export function getRules(root: string, query: RuleQuery = {}, scope: Scope = {})
       title: rule.title,
       activation: rule.activation,
       ...(rule.workspaceId ? { project: rule.workspaceId } : {}),
-      ...(rule.activation === 'always' || !query.path ? {} : { body: clip(rule.body) }),
+      // A rule moved to on-demand loading has no file in the repo, so this is the only place its text reaches the agent.
+      ...(onDemand.has(rule.id)
+        ? { loading: 'on-demand' as const, body: rule.body.trim() }
+        : rule.activation === 'always' || !query.path
+          ? {}
+          : { body: clip(rule.body) }),
     }));
   return { rulesVersion: config.rulesVersion, rules };
 }

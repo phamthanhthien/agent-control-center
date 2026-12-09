@@ -5,6 +5,7 @@ import { CardGridFallback } from '@/components/common/page-fallback';
 import { readMonitor } from '@/lib/server/monitor';
 import { readSwitchData } from '@/lib/server/switches';
 import { readSessions } from '@/lib/server/sessions';
+import { readBudgetTotals } from '@/lib/server/budget-totals';
 
 export default function OverviewPage() {
   return (
@@ -17,5 +18,6 @@ export default function OverviewPage() {
 async function Overview() {
   await connection();
   const [monitor, sessions, switches] = await Promise.all([readMonitor(), readSessions(), readSwitchData()]);
-  return <OverviewView data={{ monitor, sessions: sessions.sessions, health: sessions.health, switches }} />;
+  const budget = readBudgetTotals(monitor.repos.filter((repo) => !repo.disabled && !repo.pathMissing).map((repo) => repo.id));
+  return <OverviewView data={{ monitor, sessions: sessions.sessions, health: sessions.health, switches, budget }} />;
 }

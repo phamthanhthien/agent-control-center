@@ -11,7 +11,7 @@ ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-c
 
 ## `get_rules`
 
-Description: returns the rules that apply to a file. `always` rules come without a body (it is already in the repo files). Result: `{ rulesVersion, rules: [{ id, title, activation, project?, body? }] }`. `project` is the workspace id of a repo-specific rule. `body` is present only when `path` is passed and the rule is not `always`.
+Description: returns the rules that apply to a file. `always` rules come without a body (it is already in the repo files). Result: `{ rulesVersion, rules: [{ id, title, activation, project?, body? }] }`. `project` is the workspace id of a repo-specific rule. `body` is present only when `path` is passed and the rule is not `always`. A rule this workspace loads on demand (see [Workspaces](./workspaces.md)) always comes with its full body and `loading: "on-demand"`, because no file holds it.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Description: returns the rules that apply to a file. `always` rules come without
 - **Where to open:** None. The `acc-bootstrap` rule tells the agent to call this tool before planning or editing code. The call count shows on the rule detail page and in [Health](/settings/health).
 - **CLI / MCP:** MCP `get_rules`, resource `acc://rules/<id>`. Closest CLI: `acc rule list`.
 - **Settings:** the rule switch (`acc rule on|off|inherit`) decides which rules appear. `defaults.contentMode` (`files`, `hybrid`, `mcp-only`) decides which rules live in files and which are only fetched through MCP.
-- **Limits:** rule bodies are cut at 800 characters with `…` added. Only rules enabled for the session's repo are returned.
+- **Limits:** rule bodies are cut at 800 characters with `…` added (a rule loaded on demand is not cut). Only rules enabled for the session's repo are returned.
 
 ## `get_skill`
 
@@ -355,7 +355,7 @@ Description: each request is tied to a repo so that the rule, skill and memory s
 - **Where to open:** None. Turn ACC on or off per repo on the workspace page.
 - **CLI / MCP:** `acc mcp serve [--workspace <id>]`, `acc handoff on|off [--workspace <id> | --all]`.
 - **Settings:** `--workspace`. Rule and skill switches are re-read on every call, so changes take effect at once.
-- **Limits:** with `--workspace`, ACC does not check the per-repo off switch. Without `--workspace`, an off repo gets empty rules, prompts and skills, empty `sync_status` and `workflow_status`, and `resume_context`, `save_handoff` and `memory_*` return a reason. `get_workflow`, `get_constitution`, `find_repo` and `generate_repo_rules` do not change with this switch.
+- **Limits:** a repo in project-only mode (see [Project-only mode](./workspaces.md#project-only-mode)) gets only its own rules, skills and prompts plus the global items it kept, from `get_rules`, `get_skill`, `search`, `list_prompts`, `get_prompt` and the resources; memory tools use the repo's memories plus the kept ones, and `memory_save` always stores repo scope there. With `--workspace`, ACC does not check the per-repo off switch. Without `--workspace`, an off repo gets empty rules, prompts and skills, empty `sync_status` and `workflow_status`, and `resume_context`, `save_handoff` and `memory_*` return a reason. `get_workflow`, `get_constitution`, `find_repo` and `generate_repo_rules` do not change with this switch.
 
 ## The mcp_calls log
 

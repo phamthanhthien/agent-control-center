@@ -14,6 +14,7 @@ import {
   memorySettings,
   openDatabase,
   proposeDeletion,
+  readProjectOnly,
   recordRecalls,
   refreshMemoryInject,
   resolveMemoryId,
@@ -127,7 +128,9 @@ export function memorySaveTool(scope: Scope, args: MemorySaveArgs, created: Set<
     const workspace = scope.workspaceId;
     if (workspace && !memorySettings(db, workspace).enabled) return { saved: false, reason: 'Memory is off for this repo.' };
     const wanted = args.scope === 'global' || args.scope === 'repo' ? args.scope : undefined;
-    const memoryScope = wanted === 'repo' && !workspace ? 'global' : (wanted ?? (workspace ? 'repo' : 'global'));
+    // Project-only mode: what an agent learns here stays here, whatever scope it asked for.
+    const memoryScope =
+      workspace && readProjectOnly(db, workspace).on ? 'repo' : wanted === 'repo' && !workspace ? 'global' : (wanted ?? (workspace ? 'repo' : 'global'));
     // The server does not know which session it serves: the source is the latest running session of this client's tool in the repo.
     if (workspace) freshen(db);
     const session = workspace ? latestActiveSession(db, workspace, toolOf(client).tool) : null;

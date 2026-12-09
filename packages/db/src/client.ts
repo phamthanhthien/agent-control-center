@@ -318,6 +318,34 @@ CREATE TABLE IF NOT EXISTS workspace_tools (
   updated_at text NOT NULL,
   PRIMARY KEY (workspace_id, tool_id)
 );
+CREATE TABLE IF NOT EXISTS workspace_load_overrides (
+  workspace_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('rule', 'skill')),
+  artifact_id text NOT NULL,
+  mode text NOT NULL CHECK (mode IN ('on-demand')),
+  updated_at text NOT NULL,
+  PRIMARY KEY (workspace_id, kind, artifact_id)
+);
+CREATE TABLE IF NOT EXISTS context_budget_settings (
+  key text PRIMARY KEY,
+  value text NOT NULL,
+  updated_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS context_budget_snapshots (
+  day text NOT NULL,
+  workspace_id text NOT NULL,
+  agent_id text NOT NULL,
+  part text NOT NULL,
+  tokens integer NOT NULL,
+  PRIMARY KEY (day, workspace_id, agent_id, part)
+);
+CREATE INDEX IF NOT EXISTS context_budget_snapshots_workspace ON context_budget_snapshots (workspace_id, day);
+CREATE TABLE IF NOT EXISTS context_budget_cache (
+  workspace_id text PRIMARY KEY,
+  fingerprint text NOT NULL,
+  computed_at text NOT NULL,
+  payload_json text NOT NULL
+);
 CREATE TABLE IF NOT EXISTS speckit_flow_defaults (
   node_key text PRIMARY KEY,
   enabled text NOT NULL CHECK (enabled IN ('on', 'off')),
@@ -368,6 +396,8 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   { table: 'agent_sessions', column: 'cost_amount', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_amount real' },
   { table: 'agent_sessions', column: 'cost_currency', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_currency text' },
   { table: 'workspaces', column: 'disabled_at', ddl: 'ALTER TABLE workspaces ADD COLUMN disabled_at text' },
+  { table: 'workspaces', column: 'project_only', ddl: 'ALTER TABLE workspaces ADD COLUMN project_only integer NOT NULL DEFAULT 0' },
+  { table: 'workspaces', column: 'project_keep', ddl: 'ALTER TABLE workspaces ADD COLUMN project_keep text' },
   { table: 'agent_sessions', column: 'source', ddl: 'ALTER TABLE agent_sessions ADD COLUMN source text' },
   { table: 'agent_sessions', column: 'origin_path', ddl: 'ALTER TABLE agent_sessions ADD COLUMN origin_path text' },
   { table: 'agent_sessions', column: 'title', ddl: 'ALTER TABLE agent_sessions ADD COLUMN title text' },
