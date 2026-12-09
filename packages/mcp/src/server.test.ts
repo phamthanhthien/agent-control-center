@@ -8,7 +8,7 @@ import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotoc
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeDatabase, listMcpCalls, openDatabase, repoRootOf, setSwitch } from '@acc/db';
 import { artifactIdsOf } from './telemetry.js';
-import { toolOf, workflowStatus } from './tools.js';
+import { searchContent, toolOf, workflowStatus } from './tools.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const server = path.join(root, 'packages/mcp/dist/index.js');
@@ -153,6 +153,43 @@ describe('MCP --workspace', () => {
     expect(JSON.stringify(await plain.callTool({ name: 'get_rules', arguments: {} }))).toContain('docs-english');
     expect(JSON.stringify(await plain.callTool({ name: 'get_skill', arguments: { id: 'daily-report' } }))).toContain('Do it');
     await plain.close();
+  });
+});
+
+describe('search tool', () => {
+  it('returns descriptions and snippets, filters by kind, and follows switches', () => {
+    const fixture = mkdtempSync(path.join(tmpdir(), 'acc-search-root-'));
+    const accHome = mkdtempSync(path.join(tmpdir(), 'acc-search-home-'));
+    const put = (file: string, text: string) => {
+      mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true });
+      writeFileSync(path.join(fixture, file), text);
+    };
+    put('acc.config.yaml', 'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: me\nsource: { type: local, path: . }\n');
+    put('registry/rules/a.md', '---\nid: ui-rule\ntitle: UI rule\ndescription: Quy tắc thiết kế giao diện\nactivation: always\n---\nKeep the design simple.\n');
+    put('registry/skills/ui-skill/SKILL.md', '---\nname: ui-skill\ndescription: Thiết kế giao diện đẹp\n---\nUse a design system.\n');
+    const previous = process.env.ACC_HOME;
+    process.env.ACC_HOME = accHome;
+    try {
+      const both = searchContent(fixture, 'thiet ke').hits;
+      expect(both.map((hit) => hit.id).sort()).toEqual(['ui-rule', 'ui-skill']);
+      const skill = both.find((hit) => hit.id === 'ui-skill');
+      expect(skill).toMatchObject({ kind: 'skill', title: 'ui-skill', description: 'Thiết kế giao diện đẹp' });
+      expect(skill?.snippet).not.toBe('');
+      expect(both.find((hit) => hit.id === 'ui-rule')?.description).toBe('Quy tắc thiết kế giao diện');
+      expect(searchContent(fixture, 'design', 'skill').hits.map((hit) => hit.id)).toEqual(['ui-skill']);
+      expect(searchContent(fixture, 'THIẾT KẾ', 'rule').hits.map((hit) => hit.id)).toEqual(['ui-rule']);
+      expect(searchContent(fixture, '').hits).toEqual([]);
+
+      const db = openDatabase(path.join(accHome, 'acc.db'));
+      const context = { source: 'cli' as const, machineId: 'test' };
+      setSwitch(db, { kind: 'skill', id: 'ui-skill', workspaceId: 'alpha', state: 'off' }, context);
+      closeDatabase(db);
+      expect(searchContent(fixture, 'design', undefined, { workspaceId: 'alpha' }).hits.map((hit) => hit.id)).toEqual(['ui-rule']);
+      expect(searchContent(fixture, 'design', undefined, { workspaceId: 'beta' }).hits).toHaveLength(2);
+    } finally {
+      if (previous === undefined) delete process.env.ACC_HOME;
+      else process.env.ACC_HOME = previous;
+    }
   });
 });
 

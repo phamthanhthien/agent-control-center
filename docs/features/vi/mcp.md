@@ -39,17 +39,17 @@ Mô tả: trả một skill theo id, đủ nội dung. Kết quả: `{ rulesVers
 
 ## `search`
 
-Mô tả: tìm trong rule, skill và prompt của registry bằng chỉ mục FTS. Kết quả: `{ hits: [{ id, kind, title }] }`, tối đa 20 dòng. Mỗi lần gọi ACC dựng lại chỉ mục trong `acc.db` từ nội dung đang bật cho repo.
+Mô tả: tìm trong rule, skill và prompt của registry bằng chỉ mục FTS. Kết quả: `{ hits: [{ id, kind, title, description, snippet }] }`, tối đa 20 dòng, khớp nhất xếp trước. `description` là mô tả trong front matter (rule không có thì lấy dòng đầu), cắt còn 200 ký tự, hoặc chuỗi rỗng. `snippet` là khoảng 30 từ văn bản thuần quanh chỗ khớp. Mỗi lần gọi ACC dựng lại chỉ mục trong `acc.db` từ nội dung đang bật cho repo.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
-| `query` | string, bắt buộc | Từ khóa. Chỉ lấy các từ gồm `a-z` và `0-9`, mỗi từ khớp theo tiền tố. Không còn từ nào thì trả `hits` rỗng. |
+| `query` | string, bắt buộc | Từ khóa. Dấu được bỏ qua và `đ` tính là `d`, cả ở câu hỏi lẫn văn bản được lập chỉ mục, nên `thiết kế`, `thiet ke` và `THIẾT KẾ` cho cùng kết quả. Sau đó chỉ lấy các từ gồm `a-z` và `0-9`, mỗi từ khớp theo tiền tố và phải khớp hết. Không còn từ nào thì trả `hits` rỗng. |
 | `kind` | string, tùy chọn | `rule`, `skill` hoặc `prompt`. |
 
 - **Mở ở đâu:** Không có. Giao diện có ô tìm riêng ở [Search](/search).
 - **CLI / MCP:** MCP `search`.
 - **Cài đặt:** không có.
-- **Giới hạn:** từ khóa có dấu hoặc ký tự ngoài `a-z0-9` bị bỏ. Kết quả chỉ có id, loại và tiêu đề, muốn đọc nội dung hãy gọi `get_skill`, `get_prompt` hoặc resource.
+- **Giới hạn:** tối đa 20 kết quả. Ký tự không phải chữ hoặc số bị bỏ khỏi câu hỏi (chữ CJK và chữ không phải Latin không tìm được). Snippet cắt từ văn bản đã lập chỉ mục nên `đ` hiện là `d`. Muốn đọc đầy đủ hãy gọi `get_skill`, `get_prompt` hoặc resource.
 
 ## `list_prompts`
 

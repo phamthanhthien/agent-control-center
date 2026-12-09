@@ -39,17 +39,17 @@ Description: returns one skill by id, with the full body. Result: `{ rulesVersio
 
 ## `search`
 
-Description: searches the registry's rules, skills and prompts with the FTS index. Result: `{ hits: [{ id, kind, title }] }`, at most 20 rows. On every call ACC rebuilds the index in `acc.db` from the content enabled for the repo.
+Description: searches the registry's rules, skills and prompts with the FTS index. Result: `{ hits: [{ id, kind, title, description, snippet }] }`, at most 20 rows, best match first. `description` is the front-matter description (for a rule without one, its first line), cut to 200 characters, or an empty string. `snippet` is about 30 words of plain text around the match. On every call ACC rebuilds the index in `acc.db` from the content enabled for the repo.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
-| `query` | string, required | Keywords. Only words made of `a-z` and `0-9` are used, each matched by prefix. If no word is left, `hits` is empty. |
+| `query` | string, required | Keywords. Accents are ignored and `đ` counts as `d`, in the query and in the indexed text, so `thiết kế`, `thiet ke` and `THIẾT KẾ` give the same hits. Then only words made of `a-z` and `0-9` are used, each matched by prefix, and every word must match. If no word is left, `hits` is empty. |
 | `kind` | string, optional | `rule`, `skill` or `prompt`. |
 
 - **Where to open:** None. The UI has its own search box at [Search](/search).
 - **CLI / MCP:** MCP `search`.
 - **Settings:** none.
-- **Limits:** keywords with accents or characters outside `a-z0-9` are dropped. Results hold only the id, kind and title. To read the content, call `get_skill`, `get_prompt` or a resource.
+- **Limits:** at most 20 hits. Characters other than letters and digits are dropped from the query (CJK and other non-Latin words are not searchable). The snippet is cut from the indexed text, so `đ` shows as `d` in it. To read the full content, call `get_skill`, `get_prompt` or a resource.
 
 ## `list_prompts`
 
