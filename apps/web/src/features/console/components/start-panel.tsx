@@ -270,10 +270,12 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
             {mode === 'worktree' ? (
               <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2" data-mode-fields="worktree">
                 <div className="space-y-1.5">
-                  <Label htmlFor="acp-base" className="lbl block">
+                  <Label htmlFor="acp-base" className="text-xs font-normal text-muted-foreground">
                     {v('acp_wt_base')}
                   </Label>
                   <FormSelect
+                    // The branches arrive after the first render; a new key lets the select resolve the label of its value.
+                    key={`${workspace}:${shown?.branches.length ?? 0}`}
                     id="acp-base"
                     value={baseRef}
                     onValueChange={setBase}
@@ -283,7 +285,7 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="acp-branch" className="lbl block">
+                  <Label htmlFor="acp-branch" className="text-xs font-normal text-muted-foreground">
                     {v('acp_wt_branch')}
                   </Label>
                   <Input
@@ -299,10 +301,11 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
             ) : null}
             {mode === 'existing' && others.length > 0 ? (
               <div className="space-y-1.5 rounded-lg border p-3" data-mode-fields="existing">
-                <Label htmlFor="acp-folder" className="lbl block">
+                <Label htmlFor="acp-folder" className="text-xs font-normal text-muted-foreground">
                   {v('acp_ws_existing_pick')}
                 </Label>
                 <FormSelect
+                  key={`${workspace}:${others.length}`}
                   id="acp-folder"
                   value={folderPath}
                   onValueChange={setFolder}
