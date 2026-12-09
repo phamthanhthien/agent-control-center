@@ -465,24 +465,6 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
     window.setTimeout(() => composer.current?.focus(), 0);
   };
 
-  // Keep the timeline pinned to the newest row while the reader is at the bottom; scrolling up stops it.
-  const scroller = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
-  useEffect(() => {
-    pinned.current = true;
-    const box = scroller.current;
-    const content = inner.current;
-    if (!box || !content) return;
-    const toEnd = () => {
-      if (pinned.current) box.scrollTop = box.scrollHeight;
-    };
-    toEnd();
-    const watcher = new ResizeObserver(toEnd);
-    watcher.observe(content);
-    return () => watcher.disconnect();
-  }, [selected, state ? 1 : 0]);
-
   return (
     <div data-page="agents" className="mx-auto flex max-w-[1440px] flex-col gap-4 lg:h-[calc(100vh-3.25rem-3rem)] lg:min-h-[480px] lg:flex-row">
       <aside className="flex min-h-0 shrink-0 flex-col gap-3 lg:w-[260px]" aria-label={v('acp_title')}>
@@ -611,15 +593,10 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
             <ResizablePanelGroup orientation={narrow ? 'vertical' : 'horizontal'} className="min-h-0 flex-1">
               <ResizablePanel id="agent-chat" minSize="30%">
                 <div className="flex h-full min-h-0 flex-col">
-                  <div
-                    ref={scroller}
-                    className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
-                    onScroll={(e) => {
-                      const box = e.currentTarget;
-                      pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-                    }}
-                  >
-                    <div ref={inner} className="space-y-3">
+                  {/* The timeline is the one scroll area of the chat: header and composer stay put around it. */}
+                  <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+                  {state.permissions.length > 0 || state.children.length > 0 ? (
+                    <div className="max-h-[40%] shrink-0 space-y-2 overflow-y-auto border-t px-4 py-2">
                       {state.permissions.length > 0 ? (
                         <ul className="space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
                           {state.permissions.map((card) => (
@@ -627,10 +604,9 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                           ))}
                         </ul>
                       ) : null}
-                      {children}
                       <ChildCards kids={state.children} onChanged={() => router.refresh()} />
                     </div>
-                  </div>
+                  ) : null}
                   <RunDock
                     sessionId={selected}
                     runs={runs}
