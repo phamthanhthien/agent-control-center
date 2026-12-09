@@ -15,9 +15,8 @@ type ChartContextProps = { config: ChartConfig };
 const ChartContext = React.createContext<ChartContextProps | null>(null);
 
 function useChart() {
-  const context = React.useContext(ChartContext);
-  if (!context) throw new Error('useChart must be used within a <ChartContainer />');
-  return context;
+  // Outside a container (a tooltip rendered on its own) the config is empty and the series name is the label.
+  return React.useContext(ChartContext) ?? { config: {} };
 }
 
 function ChartContainer({
