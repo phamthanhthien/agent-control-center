@@ -81,6 +81,8 @@ Mô tả: Khôi phục các file ACC quản lý về nội dung đã ghi, bỏ c
 
 ## `acc workspace`
 
+Mô tả: Tắt, bật, xóa và khôi phục workspace đã đăng ký, và bật chế độ chỉ dùng project. Xem [Workspace](./workspaces.md).
+
 Mô tả: Tắt, bật, xóa, khôi phục và gộp workspace đã đăng ký. Xem [Workspace](./workspaces.md).
 
 | Cú pháp | Chức năng |
@@ -90,12 +92,76 @@ Mô tả: Tắt, bật, xóa, khôi phục và gộp workspace đã đăng ký. 
 | `acc workspace delete <id> --yes` | Gỡ file ACC đã ghi vào repo, bỏ khỏi hook, ẩn session, memory và lịch sử trong 30 ngày rồi xóa hẳn |
 | `acc workspace undelete <id>` | Đưa workspace đã xóa quay lại trong 30 ngày (sau đó chạy `acc sync <repo>`) |
 | `acc workspace deleted` | Liệt kê workspace đã xóa, ngày xóa và ngày xóa hẳn |
+| `acc workspace set <id> [--project-only on\|off] [--keep <mục,...>] [--yes]` | Chế độ chỉ dùng project: agent chỉ nhận rule, skill và memory của chính repo. Hiện cài đặt, hoặc xem trước bản sync (token và file theo agent), hỏi, lưu rồi sync. Xem [Chế độ chỉ dùng project](./workspaces.md#chế-độ-chỉ-dùng-project) |
 | `acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]` | Chuyển dữ liệu của workspace cũ sang workspace mới sau khi sao lưu database. `--only` nhận danh sách phân cách bằng dấu phẩy gồm `memories`, `profile`, `handoffs`, `sessions`, `drift`, `history`, `switches`, `speckit`. `--dry-run` chỉ in kế hoạch, không đổi gì. `--use-source <conflicts>` giữ phía cũ ở chỗ cả hai bên đều có cài đặt. `--remove-source --yes` xóa luôn workspace cũ |
 
 - **Mở ở đâu:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`, `acc workspace merge`
+- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`, `acc workspace set`, `acc workspace merge`
 - **Cài đặt:** Không có
 - **Giới hạn:** Thùng rác giữ 30 ngày (`TRASH_DAYS`). `acc workspace delete` cần `--yes` (xem mục mã thoát). Id không biết thì báo lỗi `Unknown workspace`. Thiếu id hoặc lệnh con sai thì in cách dùng. `acc workspace merge` từ chối gộp một workspace vào chính nó, báo lỗi khi tên nhóm hoặc xung đột không hợp lệ, và `--remove-source` cần `--yes`. Chi tiết: [Gộp workspace](./workspaces.md).
+
+## `acc budget`
+
+Mô tả: Cho biết ACC đưa bao nhiêu token vào context của từng agent ở một workspace, và chuyển rule, skill sang nạp theo yêu cầu. Xem [Workspaces](./workspaces.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc budget [workspace] [--agent <id>] [--json] [--fresh]` | Token theo agent và phần, 10 mục nặng nhất và cảnh báo. `--fresh` bỏ qua bộ nhớ đệm |
+| `acc budget on-demand <rule\|skill> <id> [--workspace <id>] [--yes]` | Ngừng ghi file; agent nạp qua MCP. Hiện bản xem trước, hỏi rồi sync |
+| `acc budget restore <rule\|skill> <id> [--workspace <id>] [--yes]` | Ghi lại file |
+| `acc budget disable <rule\|skill> <id> [--workspace <id>] [--yes]` | Tắt mục đó cho workspace (giống `acc rule off <id> --workspace <id>`) |
+| `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Xem hoặc sửa giới hạn (0 là tắt một giới hạn) |
+| `acc budget help` | In cách dùng |
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → tab **Context budget**; [Context budget](/settings/budget) cho giới hạn
+- **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` và `get_skill` phục vụ những gì nạp theo yêu cầu
+- **Cài đặt:** giới hạn trong `acc.db` (`context_budget_settings`); `defaults.contentMode` quyết định rule và skill nào là file
+- **Giới hạn:** Workspace là id, đường dẫn hoặc thư mục hiện tại. Không có terminal và không có `--yes` thì thay đổi chỉ in bản xem trước. Rule bị khoá không chuyển được. Số token là heuristic (sai lệch khoảng ±25%).
+
+## `acc install`
+
+Mô tả: Cài skill, rule, prompt hoặc MCP server từ URL GitHub, link `SKILL.md`, lệnh `npx`, MCP JSON, đường dẫn cục bộ hoặc file nén, sau một bản xem trước. Mục bị gỡ hoặc thay thế vào thùng rác 30 ngày. Xem [Library](./library.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc install <input> [--workspace <id,...>] [--on-demand] [--select <kind:id,...>] [--rename <kind:id=new-id>] [--replace <kind:id>] [--dry-run] [--yes] [--json] [--sync]` | Đọc nguồn, in bản xem trước (file, token, agent, an toàn, xung đột), hỏi rồi cài. `--dry-run` chỉ xem trước. `--json` cần `--yes` hoặc `--dry-run`. Hãy đặt lệnh `npx` hoặc MCP JSON trong dấu nháy |
+| `acc install list [--json]` | Những gì đã cài, từ đâu, và mục nào có bản cập nhật |
+| `acc install check [--force] [--json]` | Hỏi nguồn xem có bản mới không (mỗi mục tối đa một lần mỗi ngày, `--force` bỏ qua giới hạn đó) |
+| `acc install update <kind:id> [--yes]` | Hiện diff, hỏi rồi thay mục. Bản cũ vào thùng rác |
+| `acc install help` | In cách dùng |
+
+- **Mở ở đâu:** [Library › Installed](/library/installed) và ô ở đầu Library
+- **CLI / MCP:** `acc install`, `acc install list`, `acc install check`, `acc install update`, `acc install help`. Không có tool MCP.
+- **Cài đặt:** `<ACC_HOME>/library/` (nội dung và `installed.json`); `ACC_INSTALL_CODELOAD_URL`, `ACC_INSTALL_RAW_URL`, `ACC_INSTALL_API_URL` thay host GitHub
+- **Giới hạn:** Không có gì tải về bị chạy: lệnh `npx` và MCP JSON chỉ được phân tích và lưu. Không có terminal và không có `--yes` thì lệnh chỉ in bản xem trước và không cài gì. Xung đột với registry không thay thế được, chỉ đổi tên. Thay thế cần `--replace <kind:id>` và `--yes`. `--sync` chạy `acc sync` cho các workspace đã chọn (mọi workspace nếu cài global).
+
+## `acc uninstall`
+
+Mô tả: Chuyển mục mà quick install đã thêm vào thùng rác. Xem [Library](./library.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc uninstall <kind:id> [--yes]` | Hỏi, rồi chuyển mục vào thùng rác và gỡ công tắc workspace của nó. `kind` là `skill`, `rule`, `prompt` hoặc `mcp` |
+
+- **Mở ở đâu:** [Library › Installed](/library/installed)
+- **CLI / MCP:** `acc uninstall`. Không có tool MCP.
+- **Cài đặt:** Không có
+- **Giới hạn:** chỉ các mục do `acc install list` liệt kê. Sau đó chạy `acc sync` để gỡ mục khỏi repo. Khôi phục bằng `acc trash restore`.
+
+## `acc trash`
+
+Mô tả: Liệt kê, khôi phục và dọn thùng rác thư viện của các mục đã cài. Nó tách biệt với thùng rác workspace của `acc workspace delete`. Xem [Library](./library.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc trash list [--json]` | Các mục trong thùng rác, lý do và ngày hết hạn khôi phục |
+| `acc trash restore <trash-id>` | Đặt mục lại cùng công tắc của nó |
+| `acc trash purge [--all] [--yes]` | Xoá mục quá 30 ngày; `--all` xoá tất cả (hỏi trước) |
+
+- **Mở ở đâu:** [Library › Trash](/library/trash)
+- **CLI / MCP:** `acc trash list`, `acc trash restore`, `acc trash purge`. Không có tool MCP.
+- **Cài đặt:** 30 ngày là cố định
+- **Giới hạn:** khôi phục thất bại khi mục cùng tên đã tồn tại lại hoặc sau 30 ngày. Chạy `acc sync` sau khi khôi phục.
 
 ## `acc tools`
 

@@ -40,11 +40,13 @@ describe('every server action checks the local origin first', () => {
   it('finds the action files', () => {
     // POSIX separators so the list matches on Windows too.
     expect(actionFiles.map((file) => path.relative(src, file).split(path.sep).join('/')).sort()).toEqual([
+      'features/budget/server/actions.ts',
       'features/console/server/actions.ts',
       'features/console/server/changes-actions.ts',
       'features/console/server/runs-actions.ts',
       'features/console/server/side-actions.ts',
       'features/library/server/actions.ts',
+      'features/library/server/install-actions.ts',
       'features/memory/server/actions.ts',
       'features/workspaces/server/actions.ts',
       'features/workspaces/server/merge-actions.ts',

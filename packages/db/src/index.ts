@@ -62,6 +62,7 @@ export {
   type SwitchChoiceOrInherit,
   type SwitchContext,
 } from './registry/switches.js';
+export { readAllProjectOnly, readProjectOnly, writeProjectOnly } from './registry/project-only.js';
 export { readAllWorkspaceTools, readWorkspaceTools, setWorkspaceTools } from './registry/tools.js';
 export { workspaceTools } from './schema.js';
 export {
@@ -341,3 +342,26 @@ export {
   undeleteWorkspace,
   type TrashEntry,
 } from './registry/trash.js';
+export {
+  NEVER_USED_DAYS,
+  firstSyncAt,
+  hasRecordedCalls,
+  lastUsedArtifacts,
+  listBudgetSnapshots,
+  neverUsedIds,
+  readAllLoadOverrides,
+  readBudgetCache,
+  readBudgetCacheAny,
+  readBudgetThresholds,
+  readLoadOverrides,
+  resetBudgetThresholds,
+  saveBudgetSnapshot,
+  setBudgetThreshold,
+  setLoadOverride,
+  writeBudgetCache,
+  type ArtifactUse,
+  type BudgetSnapshotRow,
+  type LoadChoice,
+  type LoadKind,
+  type LoadOverride,
+} from './budget/store.js';

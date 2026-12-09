@@ -164,7 +164,7 @@ export const MERGE_DICT = {
   'merge.cat.history.h': { en: 'Sync runs and MCP calls for this repo.', vi: 'Các lần sync và lệnh gọi MCP của repo.' },
   'merge.cat.switches': { en: 'Rule, skill and tool choices', vi: 'Lựa chọn rule, skill và tool' },
   'merge.cat.switches.h': {
-    en: 'On/off switches set for this repo and the tools chosen for it.',
+    en: 'On/off switches, tools and load overrides. The target override wins when both have one; the budget is recomputed.',
     vi: 'Công tắc bật/tắt đặt riêng cho repo và các công cụ đã chọn.',
   },
   'merge.cat.speckit': { en: 'Spec Kit settings', vi: 'Cài đặt Spec Kit' },

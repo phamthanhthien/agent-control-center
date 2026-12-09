@@ -13,6 +13,7 @@ import { KpiNumber } from '@/components/common/kpi-number';
 import { syncWorkspace } from '@/lib/server/actions';
 import { openDrift as openDriftEvents } from '@/lib/drift';
 import type { MonitorData, MRepo } from '@/lib/server/monitor';
+import type { BudgetTotal } from '@/lib/server/budget-totals';
 import type { SwitchData } from '@/lib/server/switches';
 import type { HookHealthRow, SessionRow } from '@/lib/server/sessions';
 import { StatusBadge } from '@/components/common/status-badge';
@@ -26,6 +27,8 @@ export interface OverviewData {
   sessions: SessionRow[];
   health: HookHealthRow[];
   switches: SwitchData;
+  /** Cached context-budget total per workspace; a workspace with none has not been measured yet. */
+  budget?: Record<string, BudgetTotal>;
 }
 
 interface Attention {
@@ -270,6 +273,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
                   <TableHead>{v('ov_ws_col_ws')}</TableHead>
                   <TableHead>{v('ov_ws_col_status')}</TableHead>
                   <TableHead className="text-right">{v('ov_ws_col_rules')}</TableHead>
+                  <TableHead className="text-right">{v('ov_ws_col_ctx')}</TableHead>
                   <TableHead className="text-right">{v('ov_ws_col_last')}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -285,6 +289,9 @@ export function OverviewView({ data }: { data: OverviewData }) {
                       {r.status === 'drift' ? <StatusBadge kind="drift">{v('ov_drift_chip')}</StatusBadge> : <StatusChip status={r.status} drift={r.drift} />}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{rulesOn(r)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <ContextTotal total={data.budget?.[r.id]} />
+                    </TableCell>
                     <TableCell className="text-right text-muted-foreground">
                       <Ago iso={r.lastSyncAt} nowMs={nowMs} />
                     </TableCell>
@@ -321,6 +328,24 @@ export function OverviewView({ data }: { data: OverviewData }) {
         </Card>
       </section>
     </div>
+  );
+}
+
+/** The heaviest agent's estimated tokens, from the cache. Level is also written as text, not colour alone. */
+function ContextTotal({ total }: { total: BudgetTotal | undefined }) {
+  const v = useV();
+  if (!total)
+    return (
+      <span className="text-muted-foreground" title={v('ov_ws_ctx_tip')}>
+        —
+      </span>
+    );
+  const tone = total.level === 'over' ? 'text-error' : total.level === 'warn' ? 'text-drift' : '';
+  return (
+    <span className={`mono ${tone}`} title={`${v('ov_ws_ctx_tip')} (${total.agentId})`} data-level={total.level}>
+      {total.total >= 1000 ? `${(total.total / 1000).toFixed(1)}k` : total.total}
+      {total.level === 'ok' ? '' : total.level === 'over' ? ' ▲' : ' !'}
+    </span>
   );
 }
 
