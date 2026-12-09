@@ -55,7 +55,7 @@ export interface HubOptions {
 
 export function createLiveHub(source: LiveSource, options: HubOptions = {}): LiveHub {
   const intervalMs = options.intervalMs ?? 500;
-  const fastMs = Math.min(options.fastMs ?? 150, intervalMs);
+  const fastMs = Math.min(options.fastMs ?? 100, intervalMs);
   let running = false;
   let fast = false;
   const subs = new Set<LiveSubscriber>();

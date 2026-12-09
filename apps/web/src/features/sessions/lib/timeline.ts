@@ -25,7 +25,7 @@ export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = ma
         ...old,
         events: [...old.events],
         thoughts: [...old.thoughts],
-        finalReply: old.finalReply ?? old.reply,
+        finalReply: old.finalReply !== undefined ? old.finalReply : old.reply,
         finalThoughts: old.finalThoughts ?? old.thoughts,
       };
       if (old.live) out[i]!.live = { ...old.live };
@@ -81,6 +81,12 @@ export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = ma
     if (u.turn && (u.turn.type === 'agent.reply' || u.turn.type === 'agent.thought')) {
       const i = out.findIndex((x) => x.live?.[u.seq]);
       if (i >= 0) part(edit(i), u.seq, u.turn);
+      else if (u.turn.running) {
+        // The page was rendered again after the reply started (a refresh): attach the growing text to its turn. A finished reply
+        // the page does not know as running is already in the render, or comes with the next one, so it is not added twice.
+        const at = find(u.turn.key, true);
+        if (at >= 0) part(edit(at), u.seq, u.turn);
+      }
       continue;
     }
     if (!u.row) continue;

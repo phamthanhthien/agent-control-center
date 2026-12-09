@@ -195,3 +195,28 @@ describe('applyStream with a reply that streams', () => {
     expect(done[0]!.live).toEqual({});
   });
 });
+
+describe('applyStream after the page was rendered again mid-reply', () => {
+  const base = (): TimelineTurn => ({ start: '2026-12-09T05:00:00.000Z', end: null, key: 'a1', events: [], prompt: 'hi', reply: null, thoughts: [] });
+  const upd = (text: string, running: boolean): StreamRow => ({
+    seq: 7,
+    row: null,
+    turn: { type: 'agent.reply', at: '2026-12-09T05:00:01.000Z', key: 'a1', text, running },
+  });
+
+  it('attaches a growing reply the render did not know about to its turn', () => {
+    const out = applyStream([base()], [], 10, [upd('Hel', true)]);
+    expect(out[0]!.reply).toBe('Hel');
+  });
+
+  it('replaces a running reply the render already shows', () => {
+    const rendered = { ...base(), reply: 'Hel', finalReply: null, finalThoughts: [], live: { 7: { kind: 'reply' as const, text: 'Hel' } } };
+    expect(applyStream([rendered], [], 10, [upd('Hello', true)])[0]!.reply).toBe('Hello');
+    expect(applyStream([rendered], [], 10, [upd('Hello world', false)])[0]!.reply).toBe('Hello world');
+  });
+
+  it('does not add a finished reply twice when the render already has it', () => {
+    const rendered = { ...base(), reply: 'Hello world' };
+    expect(applyStream([rendered], [], 10, [upd('Hello world', false)])[0]!.reply).toBe('Hello world');
+  });
+});
