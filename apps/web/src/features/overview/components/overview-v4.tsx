@@ -8,7 +8,7 @@ import { Confirm } from '@/components/common/confirm';
 import { Icon, type IconName } from '@/components/common/icon';
 import { useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/common/redact';
-import { Tip } from '@/components/common/tip';
+import { TipButton } from '@/components/common/tip';
 import { KpiNumber } from '@/components/common/kpi-number';
 import { syncWorkspace } from '@/lib/server/actions';
 import { openDrift as openDriftEvents } from '@/lib/drift';
@@ -183,14 +183,10 @@ export function OverviewView({ data }: { data: OverviewData }) {
             return { ok: true, message };
           }}
           trigger={
-            <Button type="button" variant="default" disabled={repos.length === 0}>
-              <Tip raw="acc sync --all">
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon n="refresh" />
-                  {v('ov_sync_all')}
-                </span>
-              </Tip>
-            </Button>
+            <TipButton type="button" variant="default" raw="acc sync --all" disabled={repos.length === 0}>
+              <Icon n="refresh" />
+              {v('ov_sync_all')}
+            </TipButton>
           }
         />
       </div>

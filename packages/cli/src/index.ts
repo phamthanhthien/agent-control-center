@@ -56,7 +56,21 @@ import { workspaceCommand } from './commands/workspaceCommand.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
-export { acpEnabled, findAccRoot, initAcc, readMachine, resolveAccRoot, restoreRepo, setAcpEnabled, syncRepo } from './commands/engine.js';
+export {
+  ACP_HOSTS_DEFAULT,
+  ACP_HOSTS_MAX,
+  ACP_HOSTS_MIN,
+  acpEnabled,
+  acpMaxHosts,
+  setAcpMaxHosts,
+  findAccRoot,
+  initAcc,
+  readMachine,
+  resolveAccRoot,
+  restoreRepo,
+  setAcpEnabled,
+  syncRepo,
+} from './commands/engine.js';
 export {
   OFF_MESSAGE as ACP_OFF_MESSAGE,
   acpMcpServers,
@@ -94,6 +108,15 @@ export {
   type ProjectOnlyFile,
   type ProjectOnlyPreview,
 } from './project-only/service.js';
+export {
+  applyMerge,
+  listMergeTargets,
+  mergeBackupFolder,
+  readMergePlan,
+  type MergeOutcome,
+  type MergeRequest,
+  type MergeTarget,
+} from './commands/workspace-merge.js';
 export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
 export {
   SwitchValidationError,
@@ -168,6 +191,7 @@ Usage:
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
   acc workspace set <id> --project-only on|off [--keep <item,...>] [--yes]
+  acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]
   acc tools list|install|enable|disable   (acc tools help)
   acc budget [workspace] | on-demand|restore|disable <rule|skill> <id> | thresholds   (acc budget help)
   acc install <url|npx command|MCP JSON|path> [--workspace <id>] [--on-demand] [--dry-run]   (acc install help)
@@ -627,7 +651,8 @@ export async function run(args: string[]): Promise<void> {
   }
   if (command === 'workspace') {
     try {
-      process.stdout.write(await workspaceCommand(positional, { yes, raw: rest }));
+      const parsed = parseArgs(rest, ['only', 'use-source', 'project-only', 'keep']);
+      process.stdout.write(await workspaceCommand(parsed.positional, { yes, raw: rest, flags: parsed.flags }));
     } catch (error) {
       process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       process.exitCode = 1;

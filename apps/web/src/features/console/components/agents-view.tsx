@@ -1,25 +1,41 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Label } from '@acc/ui/components/label';
 import { Textarea } from '@acc/ui/components/textarea';
 import { Card } from '@acc/ui/components/card';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@acc/ui/components/alert-dialog';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@acc/ui/components/resizable';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
+import { AgentBadge } from '@/components/common/agent-badge';
 import { Segmented } from '@/components/common/segmented';
 import { StatusBadge, type StatusKind } from '@/components/common/status-badge';
 import { Clock } from '@/components/common/sessions-common';
 import { askNotificationPermissionOnce } from '@/components/layout/agent-approvals';
 import { answerPermission, cancelAgentTurn, resumeAgentSession, sendAgentPrompt, startAgentSession, stopAgentSession } from '@/features/console/server/actions';
 import type { AgentsPageData, AcpSessionItem, SessionState } from '@/features/console/server/agents';
+import { AgentPicker, HandoffDialog, Participants } from './agent-parts';
 import { ChangesPanel } from './changes-panel';
+import { ChildCards, ChildrenStrip, ParentLink } from './children-panel';
+import { RunButtons } from './run-buttons';
+import { RunDock } from './run-dock';
+import { useRuns } from './use-runs';
+import { SideChat } from './side-chat';
 import { useChanges } from './use-changes';
 import { CleanupDialog, WorkspaceChoice, WorktreeActions, WorktreeBadges, useWorktreeInfo, type WorkspaceMode } from './worktree-parts';
+import { chooseAgent, composerState, leadingMention } from '@/features/console/lib/agent-pick';
 import { branchSuffix, defaultBranchName } from '@/features/console/lib/branch-name';
 import { subscribeAcp } from '@/lib/acp-live-client';
 import { useLocalSetting, useMediaQuery } from '@/lib/local-setting';
@@ -34,6 +50,7 @@ const KIND_LABEL: Record<string, V4Key> = {
   delete: 'acp_kind_delete',
   move: 'acp_kind_move',
   execute: 'acp_kind_execute',
+  delegate: 'acp_kind_delegate',
   fetch: 'acp_kind_fetch',
   read: 'acp_kind_read',
   other: 'acp_kind_other',
@@ -86,6 +103,7 @@ export function PermissionCard({ card, onAnswer, busy }: { card: Card; onAnswer:
         <span className="min-w-0 truncate">
           <R>{card.title}</R>
         </span>
+        {card.agentId ? <AgentBadge agent={card.agentId} /> : null}
         {card.decidedBy ? <span className="ml-auto">{card.decidedBy}</span> : null}
       </li>
     );
@@ -98,6 +116,12 @@ export function PermissionCard({ card, onAnswer, busy }: { card: Card; onAnswer:
           {v('acp_card_needed')}
         </StatusBadge>
         <span className="text-xs text-muted-foreground">{KIND_LABEL[kind] ? v(KIND_LABEL[kind]) : kind}</span>
+        {card.agentId ? (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-permission-agent={card.agentId}>
+            {v('acp_asked_by')}
+            <AgentBadge agent={card.agentId} />
+          </span>
+        ) : null}
       </div>
       <p className="mt-2 text-[13px] font-medium">
         <R>{card.title}</R>
@@ -223,7 +247,7 @@ function StartPanel({ data }: { data: AgentsPageData }) {
                 begin();
               }
             }}
-            className="p-2.5 text-[13px]"
+            className="max-h-48 overflow-y-auto p-2.5 text-[13px]"
           />
         </div>
         {error ? (
@@ -246,7 +270,7 @@ function SessionList({ sessions, selected }: { sessions: AcpSessionItem[]; selec
   return (
     <ul className="space-y-1" aria-label={v('acp_sessions_aria')}>
       {sessions.map((s) => (
-        <li key={s.id}>
+        <li key={s.id} className={s.depth > 0 ? (s.depth > 1 ? 'ml-8 border-l pl-1.5' : 'ml-4 border-l pl-1.5') : undefined} data-session-depth={s.depth}>
           <Link
             href={`/console?session=${encodeURIComponent(s.id)}`}
             aria-current={s.id === selected ? 'page' : undefined}
@@ -260,8 +284,11 @@ function SessionList({ sessions, selected }: { sessions: AcpSessionItem[]; selec
               <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.title ?? s.id}</span>
             </span>
             <span className="mt-0.5 flex items-center gap-1.5 pl-4 text-muted-foreground">
-              <span className="shrink-0">{s.agent}</span>
+              <span className="shrink-0">
+                {s.participants.length > 1 ? s.participants.map((p) => p.label).join(' + ') : (s.participants[0]?.label ?? s.agent)}
+              </span>
               {s.worktree ? <Icon n="gitbranch" className="shrink-0" /> : null}
+              {s.kind === 'child' ? <Icon n="arrow" className="shrink-0" /> : null}
               <span aria-hidden>·</span>
               <span className="mono min-w-0 flex-1 truncate">
                 <R kind="repo">{s.workspace}</R>
@@ -300,8 +327,42 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
   const [pending, start] = useTransition();
   const composer = useRef<HTMLTextAreaElement>(null);
   const live = state ? state.status !== 'ended' && state.hostState !== 'stopped' && state.hostState !== 'error' : false;
+  // Any agent working keeps Cancel visible; the composer only waits for the agent the message goes to.
   const working = state?.hostState === 'running' || state?.hostState === 'waiting_permission' || (state?.hostState === null && state?.turnOpen === true);
-  const canChat = Boolean(state?.hosted && live && !working);
+
+  // Who the next message goes to: an @mention, else the pick saved for this session, else the agent that answered last.
+  const startable = data.agents.filter((a) => !a.problem).map((a) => a.id);
+  const participantIds = state?.participants.map((p) => p.agent) ?? [];
+  const [savedAgent, saveAgent] = useLocalSetting(`acc.agent.pick.${selected ?? ''}`, '');
+  const mention = leadingMention(text, [...new Set([...startable, ...participantIds])]);
+  const agent = chooseAgent({ mention, saved: savedAgent, last: state?.lastAgent ?? null, participants: participantIds, startable });
+  const member = state?.participants.find((p) => p.agent === agent);
+  const [savedModel, saveModel] = useLocalSetting(`acc.agent.model.${selected ?? ''}.${agent}`, '');
+  const [readOnly, setReadOnly] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
+  const [stopAllOpen, setStopAllOpen] = useState(false);
+  const liveKids = state?.children.filter((kid) => kid.live && kid.hosted).length ?? 0;
+  // The list on the left is rendered by the server: a child that appears (or a parent that is stopped) needs a new read of it.
+  const kidsKey = state ? state.children.map((kid) => `${kid.id}:${kid.live ? 1 : 0}`).join(',') : '';
+  const lastKids = useRef(kidsKey);
+  useEffect(() => {
+    if (lastKids.current === kidsKey) return;
+    lastKids.current = kidsKey;
+    router.refresh();
+  }, [kidsKey, router]);
+  // "Reply" on a child card opens the child with the message box focused.
+  const wantsReply = useSearchParams().get('reply') === '1';
+  const queued = state?.queue.find((item) => item.agent === agent) ?? null;
+  const waiting = state?.permissions.filter((card) => card.status === 'pending') ?? [];
+  const composer_state = composerState({
+    hosted: Boolean(state?.hosted),
+    live,
+    agentWorking: member?.working ?? false,
+    agentQueued: Boolean(queued),
+    waitingCard: waiting.length > 0,
+    agentLive: member?.live ?? false,
+  });
+  const canChat = composer_state === 'ready';
 
   const run = useCallback(
     (action: () => Promise<{ ok: boolean; message: string }>, after?: () => void) => {
@@ -316,19 +377,55 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
     [router]
   );
 
+  useEffect(() => {
+    if (wantsReply && canChat) composer.current?.focus();
+  }, [wantsReply, canChat, selected]);
+
   const send = () => {
     const value = text.trim();
     if (!value || !selected || !canChat) return;
     askNotificationPermissionOnce();
+    // The picker decides the agent unless the text names one; the model is sent only when the person chose one for this agent.
     run(
-      () => sendAgentPrompt({ sessionId: selected, text: value }),
+      () =>
+        sendAgentPrompt({
+          sessionId: selected,
+          text: value,
+          agent,
+          ...(savedModel && !mention && member?.models?.some((m) => m.value === savedModel) ? { model: savedModel } : {}),
+          ...(readOnly ? { readOnly: true } : {}),
+        }),
       () => setText('')
     );
   };
 
+  // Smart Run: the commands of the session folder and the runs. The dock sits under the timeline, the buttons in the header.
+  const runs = useRuns(selected && state ? selected : null);
+  const [runFocus, setRunFocus] = useState<{ commandId: string; n: number } | null>(null);
+  const [dockSaved, saveDock] = useLocalSetting('acc.runs.dock', '1');
+  const openRun = useCallback(
+    (commandId: string) => {
+      setRunFocus((old) => ({ commandId, n: (old?.n ?? 0) + 1 }));
+      saveDock('1');
+    },
+    [saveDock]
+  );
+  const fillComposer = useCallback((block: string) => {
+    setText((old) => (old.trim() ? `${old.trimEnd()}\n\n${block}` : block));
+    composer.current?.focus();
+  }, []);
+  const sendNow = useCallback(
+    async (block: string) => {
+      if (!selected) return false;
+      const result = await sendAgentPrompt({ sessionId: selected, text: block });
+      router.refresh();
+      return result.ok;
+    },
+    [selected, router]
+  );
+
   const [infoTick, setInfoTick] = useState(0);
   const worktreeInfo = useWorktreeInfo(state?.worktree && !live ? selected : null, `${infoTick}:${state?.worktree?.state ?? ''}`);
-  const waiting = state?.permissions.filter((card) => card.status === 'pending') ?? [];
 
   // The Changes panel: open or closed is remembered, and Alt+Shift+C flips it. Its list is read again when the session state that the
   // live stream pushes moves (an edit landed, a turn ended), after a short debounce.
@@ -348,6 +445,25 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
     return () => window.removeEventListener('keydown', onKey);
   }, [setChangesOpen]);
   const item = data.sessions.find((s) => s.id === selected) ?? null;
+
+  // The side chat drawer: Alt+Shift+S flips it. Answers can be copied into the composer of this session.
+  const [sideOpen, setSideOpen] = useState(false);
+  useEffect(() => {
+    if (!selected || !state) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyS') {
+        e.preventDefault();
+        setSideOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected, state]);
+  const insertIntoMain = (answer: string) => {
+    setText((old) => (old.trim() ? `${old.replace(/\s+$/, '')}\n\n${answer}` : answer));
+    setSideOpen(false);
+    window.setTimeout(() => composer.current?.focus(), 0);
+  };
 
   // Keep the timeline pinned to the newest row while the reader is at the bottom; scrolling up stops it.
   const scroller = useRef<HTMLDivElement>(null);
@@ -414,14 +530,17 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5" data-acp-state={state.hostState ?? state.status}>
               <div className="min-w-0">
                 <p className="truncate text-[13px] font-semibold">
-                  {item?.agent ?? ''}
-                  {item ? <span className="font-normal text-muted-foreground"> · </span> : null}
+                  {state.participants.length === 0 ? (item?.agent ?? '') : ''}
+                  {item && state.participants.length === 0 ? <span className="font-normal text-muted-foreground"> · </span> : null}
                   {item ? (
                     <span className="mono font-normal">
                       <R kind="repo">{item.workspace}</R>
                     </span>
                   ) : null}
                 </p>
+                <Participants state={state} />
+                {state.kind === 'child' ? <ParentLink parent={state.parent} readonly={state.readonly} /> : null}
+                <ChildrenStrip kids={state.children} />
                 {item?.title ? (
                   <p className="truncate text-xs text-muted-foreground">
                     <R>{item.title}</R>
@@ -431,7 +550,8 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
               </div>
               <StatusBadge kind={statusKind(state.hostState ?? state.status)}>{v(statusKey(state))}</StatusBadge>
               {!state.hosted && live ? <span className="text-xs text-muted-foreground">{v('acp_other_process')}</span> : null}
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <RunButtons sessionId={selected} runs={runs} onOpen={openRun} />
                 <Button
                   size="compact"
                   variant={changesOpen ? 'secondary' : 'outline'}
@@ -441,7 +561,24 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                   data-changes-toggle
                 >
                   <Icon n="gitcompare" />
-                  {v('chg_toggle', { n: changes.data?.files.length ?? 0 })}
+                  {v('chg_toggle', { n: changes.data?.files?.length ?? 0 })}
+                </Button>
+                {state.hosted && live ? (
+                  <Button size="compact" variant="outline" disabled={pending} onClick={() => setHandoffOpen(true)} data-acp-handoff>
+                    <Icon n="arrow" />
+                    {v('acp_handoff')}
+                  </Button>
+                ) : null}
+                <Button
+                  size="compact"
+                  variant={sideOpen ? 'secondary' : 'outline'}
+                  aria-pressed={sideOpen}
+                  title={v('sc_open_hint', { key: 'Alt+Shift+S' })}
+                  onClick={() => setSideOpen((open) => !open)}
+                  data-side-toggle
+                >
+                  <Icon n="messages" />
+                  {v('sc_open')}
                 </Button>
                 {state.hosted && working ? (
                   <Button size="compact" variant="secondary" disabled={pending} onClick={() => run(() => cancelAgentTurn(selected))}>
@@ -458,7 +595,13 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                   <WorktreeActions sessionId={selected} worktree={state.worktree} info={worktreeInfo} onDone={() => setInfoTick((n) => n + 1)} />
                 ) : null}
                 {state.hosted && live ? (
-                  <Button size="compact" variant="destructive" disabled={pending} onClick={() => run(() => stopAgentSession(selected))}>
+                  <Button
+                    size="compact"
+                    variant="destructive"
+                    disabled={pending}
+                    onClick={() => (liveKids > 0 ? setStopAllOpen(true) : run(() => stopAgentSession(selected)))}
+                    data-acp-stop
+                  >
                     <Icon n="stop" />
                     {v('acp_stop')}
                   </Button>
@@ -485,8 +628,19 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                         </ul>
                       ) : null}
                       {children}
+                      <ChildCards kids={state.children} onChanged={() => router.refresh()} />
                     </div>
                   </div>
+                  <RunDock
+                    sessionId={selected}
+                    runs={runs}
+                    focus={runFocus}
+                    open={dockSaved === '1'}
+                    onOpenChange={(next) => saveDock(next ? '1' : '0')}
+                    onFill={fillComposer}
+                    canSend={canChat}
+                    sendNow={sendNow}
+                  />
                   <div className="shrink-0 border-t bg-background px-4 py-3">
                     {note ? (
                       <p className="mb-2 text-xs text-destructive" role="alert">
@@ -496,6 +650,18 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                     <Label htmlFor="acp-chat" className="sr-only">
                       {v('acp_message_aria')}
                     </Label>
+                    {state.queue.length > 0 ? (
+                      <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground" role="status" data-acp-queue>
+                        <Icon n="clock" />
+                        {state.queue
+                          .map((item) =>
+                            item.waitingLabel
+                              ? v('acp_queue_note', { agent: item.label, other: item.waitingLabel })
+                              : v('acp_queue_note_plain', { agent: item.label })
+                          )
+                          .join(' ')}
+                      </p>
+                    ) : null}
                     <div className="flex items-end gap-2">
                       <Textarea
                         id="acp-chat"
@@ -503,7 +669,21 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                         rows={2}
                         value={text}
                         disabled={!canChat}
-                        placeholder={v(canChat ? 'acp_ph_ready' : waiting.length > 0 ? 'acp_ph_waiting' : working ? 'acp_ph_working' : 'acp_ph_off')}
+                        placeholder={
+                          composer_state === 'ready'
+                            ? member
+                              ? v('acp_ph_ready_agent', { agent: member.label })
+                              : v('acp_ph_ready')
+                            : composer_state === 'waiting'
+                              ? v('acp_ph_waiting')
+                              : composer_state === 'queued' && queued
+                                ? queued.waitingLabel
+                                  ? v('acp_ph_queued', { agent: queued.label, other: queued.waitingLabel })
+                                  : v('acp_ph_working')
+                                : composer_state === 'working'
+                                  ? v('acp_ph_working')
+                                  : v('acp_ph_off')
+                        }
                         onChange={(e) => setText(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -511,12 +691,33 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                             send();
                           }
                         }}
-                        className="p-2.5 text-[13px]"
+                        className="max-h-48 overflow-y-auto p-2.5 text-[13px]"
                       />
                       <Button disabled={!canChat || pending || !text.trim()} onClick={send}>
                         {v('acp_send')}
                       </Button>
                     </div>
+                    {state.hosted && live ? (
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <AgentPicker
+                          agents={data.agents}
+                          participants={state.participants}
+                          agent={agent}
+                          onAgent={(id) => {
+                            saveAgent(id);
+                            // Choosing an agent after typing `@name` removes the mention, so the picker is what decides.
+                            if (mention) setText((old) => old.replace(/^\s*@[A-Za-z][\w-]*[:,]?\s*/, ''));
+                          }}
+                          model={savedModel}
+                          onModel={saveModel}
+                          readOnly={readOnly}
+                          onReadOnly={setReadOnly}
+                          mention={mention}
+                          disabled={pending}
+                        />
+                        <span className="text-[11px] text-muted-foreground">{v('acp_mention_hint')}</span>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </ResizablePanel>
@@ -529,6 +730,48 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                 </>
               ) : null}
             </ResizablePanelGroup>
+            <HandoffDialog
+              sessionId={selected}
+              agents={data.agents}
+              participants={state.participants}
+              last={state.lastAgent}
+              open={handoffOpen}
+              onOpenChange={setHandoffOpen}
+              onDone={() => router.refresh()}
+            />
+            <AlertDialog open={stopAllOpen} onOpenChange={setStopAllOpen}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{v('ch_parent_stop_title', { n: liveKids })}</AlertDialogTitle>
+                  <AlertDialogDescription>{v('ch_parent_stop_body')}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <Button variant="outline" onClick={() => setStopAllOpen(false)}>
+                    {v('ch_stop_cancel')}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    disabled={pending}
+                    data-acp-stop-all
+                    onClick={() => {
+                      setStopAllOpen(false);
+                      run(() => stopAgentSession(selected));
+                    }}
+                  >
+                    {v('ch_parent_stop_ok')}
+                  </Button>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+            <SideChat
+              key={selected}
+              parentId={selected}
+              parentTarget={item?.agent ?? ''}
+              agents={data.agents}
+              open={sideOpen}
+              onOpenChange={setSideOpen}
+              onInsert={insertIntoMain}
+            />
           </>
         )}
       </Card>

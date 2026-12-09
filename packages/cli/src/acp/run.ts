@@ -30,8 +30,12 @@ export function sessionLink(sessionId: string, url = dashboardUrl()): string {
   return `${url.replace(/\/+$/, '')}/console?session=${encodeURIComponent(sessionId)}`;
 }
 
-/** ACC's own MCP server as an ACP `mcpServers` entry: the same command `acc init` writes to the user-level files, plus the repo it serves. */
-export function acpMcpServers(workspaceId: string, start: string = process.cwd()): McpStdio[] {
+/**
+ * ACC's own MCP server as an ACP `mcpServers` entry: the same command `acc init` writes to the user-level files, plus the repo it
+ * serves. `ACC_SESSION_CWD` tells the server which session it belongs to, so `run_command` can find it. `ACC_SESSION_ID`, when the
+ * session id is known before the agent starts, names it exactly: a child session and its parent share a folder.
+ */
+export function acpMcpServers(workspaceId: string, start: string = process.cwd(), sessionId?: string): McpStdio[] {
   let servers;
   try {
     servers = mcpServersFor(resolveMcpServers(loadMcpServers(resolveAccRoot(start))), workspaceId);
@@ -41,7 +45,12 @@ export function acpMcpServers(workspaceId: string, start: string = process.cwd()
   }
   return servers
     .filter((server) => server.command && (server.id === 'agent-control-center' || server.id === 'acc'))
-    .map((server) => ({ name: 'agent-control-center', command: server.command!, args: server.args ?? [], env: [] }));
+    .map((server) => ({
+      name: 'agent-control-center',
+      command: server.command!,
+      args: server.args ?? [],
+      env: [{ name: 'ACC_SESSION_CWD', value: path.resolve(start) }, ...(sessionId ? [{ name: 'ACC_SESSION_ID', value: sessionId }] : [])],
+    }));
 }
 
 export interface PreparedSession {
@@ -55,7 +64,14 @@ export interface PreparedSession {
  * workspace when it is not yet), the machine, the database and ACC's MCP server. Web and CLI both call this, so a session
  * starts the same way from either.
  */
-export function prepareAcpSession(input: { agent: string; cwd: string; workspaceId?: string; env?: NodeJS.ProcessEnv }): PreparedSession {
+export function prepareAcpSession(input: {
+  agent: string;
+  cwd: string;
+  workspaceId?: string;
+  env?: NodeJS.ProcessEnv;
+  /** The id the session row will get. Given to the ACC MCP server of the session and to the host. */
+  sessionId?: string;
+}): PreparedSession {
   if (!isAgentId(input.agent)) throw new Error(`Unknown agent "${input.agent}". Known agents: ${AGENT_IDS.join(', ')}`);
   const cwd = path.resolve(input.cwd);
   if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`${cwd} is not a folder`);
@@ -82,7 +98,8 @@ export function prepareAcpSession(input: { agent: string; cwd: string; workspace
       machineId: machine.machineId,
       accHome: accHome(),
       dbFile,
-      mcpServers: acpMcpServers(workspaceId, cwd),
+      mcpServers: acpMcpServers(workspaceId, cwd, input.sessionId),
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
       ...(input.env ? { env: input.env } : {}),
     },
   };

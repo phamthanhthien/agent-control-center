@@ -30,6 +30,10 @@ afterEach(() => {
   else process.env.ACC_HOME = previous;
 });
 
+/** process.env without the git identity and config vars of the calling shell, so only the repo's own config counts. */
+const gitEnv = (): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(AUTHOR_|COMMITTER_|CONFIG_COUNT$|CONFIG_KEY_|CONFIG_VALUE_)/.test(key)));
+
 function accRoot(): string {
   const root = mkdtempSync(path.join(tmpdir(), 'acc-cmd-'));
   mkdirSync(path.join(root, 'registry', 'rules'), { recursive: true });
@@ -79,9 +83,18 @@ describe('acc commands', () => {
 
   it('reports Spec Kit instructions when specify is not installed', () => {
     const root = accRoot();
-    const status = speckitStatus(root);
-    expect(status.specifyVersion === null || status.specifyVersion.length > 0).toBe(true);
-    if (!status.specifyVersion) expect(speckitInstall(root, root)).toContain('specify');
+    // A PATH with no `specify` on it: on a machine that has Spec Kit, the real lookup and install are slow (seconds each
+    // under load) and would run `specify init` in the temp root. The real install is covered by presetManifest.test.ts.
+    const savedPath = process.env.PATH;
+    process.env.PATH = mkdtempSync(path.join(tmpdir(), 'acc-no-specify-'));
+    try {
+      expect(speckitStatus(root).specifyVersion).toBeNull();
+      const output = speckitInstall(root, root);
+      expect(output).toContain('uv tool install specify-cli');
+      expect(output).toContain('specify preset add --dev');
+    } finally {
+      process.env.PATH = savedPath;
+    }
   });
 
   it('sets Spec Kit up without a per-tool integration', () => {
@@ -93,11 +106,11 @@ describe('acc commands', () => {
   it('bumps rulesVersion and tags the git repository', () => {
     const root = accRoot();
     writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n');
-    execFileSync('git', ['init'], { cwd: root });
-    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
-    execFileSync('git', ['config', 'user.name', 'test'], { cwd: root });
-    execFileSync('git', ['add', '.'], { cwd: root });
-    execFileSync('git', ['commit', '-m', 'init'], { cwd: root });
+    execFileSync('git', ['init'], { cwd: root, env: gitEnv() });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root, env: gitEnv() });
+    execFileSync('git', ['config', 'user.name', 'test'], { cwd: root, env: gitEnv() });
+    execFileSync('git', ['add', '.'], { cwd: root, env: gitEnv() });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: root, env: gitEnv() });
     const released = releaseRegistry(root, 'patch');
     expect(released).toEqual({ version: '1.0.1', tagged: true });
     expect(readFileSync(path.join(root, 'acc.config.yaml'), 'utf8')).toContain('rulesVersion: 1.0.1');

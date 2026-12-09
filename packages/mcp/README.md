@@ -1,5 +1,3 @@
 # @acc/mcp
 
-Scaffold for the ACC MCP server. Phase 0b will serve rules and skills over stdio, and Team Center will add HTTP later.
-
-This package exports a name constant only.
+ACC MCP server over stdio: rules, skills, prompts, search, sync status, workflows and related tools for coding agents.

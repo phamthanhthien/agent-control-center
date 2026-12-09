@@ -57,12 +57,25 @@ Optional `.acc/worktree.json` in the repo: `{ "copy": [".env.local"], "setup": "
 
 ## Chat and session controls
 
-Description: Pick a session in the left column to chat. The main area shows the session timeline (the same timeline as the session detail page, updated live), the approval cards and the message box. **Cancel turn** cancels the running turn and **Stop** stops the session. A session that ended because the dashboard stopped has a **Resume** button: ACC starts the agent again and loads the conversation back, and the old session continues on the same timeline. States: `Starting`, `Ready`, `Working`, `Waiting for approval`, `Ended`, `Error`.
+Description: Pick a session in the left column to chat. The main area shows the session timeline (the same timeline as the session detail page, updated live), the approval cards and the message box. **Cancel turn** cancels the running turn and **Stop** stops the session, and its child sessions after a confirm. A session that ended because the dashboard stopped has a **Resume** button: ACC starts the agent again and loads the conversation back, and the old session continues on the same timeline. States: `Starting`, `Ready`, `Working`, `Waiting for approval`, `Ended`, `Error`.
 
 - **Where to open:** [Agents](/console), pick a session (`?session=<id>`).
 - **CLI / MCP:** None for further chat. `acc run` runs one prompt and then stops.
 - **Settings:** None.
 - **Limits:** You can send messages, cancel turns and stop only sessions run by this dashboard. A session run by `acc run` in another process can be approved but not chatted with or stopped. A message is at most 20 000 characters. Session state arrives over the SSE stream `/api/acp/stream?session=<id>` (one shared stream for the whole tab), with no periodic polling. Only when the stream drops does the page poll `/api/acp` every 30 seconds until the stream opens again. Sessions stop when the dashboard is shut down.
+
+## Several agents in one session
+
+Description: One session can have several agents. Next to **Send** are an agent picker, a model picker (when the agent offers a choice) and a **Read-only** box. Starting a message with `@kiro`, `@cursor`, `@claude`... sends it to that agent and removes the mention. A name that is not an agent (`@types/node`) stays text. An agent starts the first time you send it a message, in the same folder as the others. The session header lists the agents that took part and shows which ones run and which one holds the write turn. Every turn in the thread has its agent and model badge, and an approval card says which agent asked. The choice of the last used agent sticks for the session.
+
+When a message goes to an agent that missed turns, ACC puts a handoff block in front of it: the goal, one line per missed turn, the last two turns in full (up to 4 KB), the files changed so far and open approval notes (8 KB in all). An agent that already took part gets only the turns since its last turn. The thread shows what you wrote, not the block. **Hand off** in the header sends the block with an optional instruction to the agent you pick.
+
+Only one message that may change files runs at a time, whichever agent it goes to. A second one waits and the composer says `Waiting for Kiro to finish`. A **Read-only** message runs next to it: ACC refuses its changes and commands without asking. **Cancel turn** stops every agent and drops waiting messages. **Stop** stops all agents.
+
+- **Where to open:** [Agents](/console), pick a session, then use the picker under the message box or **Hand off** in the header.
+- **CLI / MCP:** None. `acc run` runs one agent.
+- **Settings:** Only agents switched on in [AI tools](/settings/ai-tools) can join. The data is in `session_participants` of `acc.db`, and `agent_events` and `acp_permissions` have an `agent_id` column.
+- **Limits:** A model can be picked once the agent has joined and only when the agent lists its models. An agent that is busy or has a message waiting does not take a second one. Agents do not talk to each other, and ACC does not choose an agent for you. Only the dashboard that started the session can send to it.
 
 ## Changes panel
 
@@ -80,6 +93,54 @@ Description: A panel on the right of an open session that lists every file the s
 - **API:** `GET /api/sessions/<id>/changes`, `GET /api/sessions/<id>/changes/diff?path=<file>[&force=1]` and `GET /api/sessions/<id>/changes/history`. Local requests only. Every path must be one git lists as changed, inside the folder.
 - **CLI / MCP:** None.
 - **Limits:** The panel shows ACP sessions (started from this page or `acc run`). The **Last turn** filter lists files with an edit event in the last turn; the diff itself is always against the base, not per turn. Staging single hunks, inline comments and pull requests are not available.
+
+## Run commands (Smart Run)
+
+Description: Start the repo's test, lint, typecheck, build and dev server from the session, and let the agent read the output. Commands run in the session folder (the worktree when the session has one), each as its own process group started by this dashboard. **Run** buttons in the session header (**Dev server**, **Test**, **Lint**, **Typecheck**, **Build**, and a **More** menu for the rest) start them. A **Run** dock opens under the timeline with one tab per command: live output (the last 5000 lines are kept in memory, the whole output goes to a log file), status (`Running`, `Passed`, `Failed`, `Stopped`, `Timed out`), exit code, duration, **Stop** and **Restart**. A command that is already running shows as pressed, and clicking it opens its tab. Stopping a session also stops the commands it started.
+
+Which commands exist: the `dev` (or `start`, `serve`), `test`, `lint`, `typecheck` (or `check-types`, `types`, `tsc`) and `build` scripts of the root `package.json`, run with the package manager the lock file names (`pnpm run`, `yarn`, `bun run`, `npm`). When the repo has a `turbo.json`, the same scripts of the workspace packages are added as `<package>:<name>` (for example `web:dev`). A `.acc/run.json` in the session folder, or else in the repo the worktree came from, adds commands and replaces a detected command with the same id:
+
+```json
+{ "commands": [{ "id": "test", "cmd": "npm test", "cwd": ".", "port": false, "label": "Unit tests", "timeoutMs": 900000 }] }
+```
+
+`id` is 1 to 40 letters, digits, `-`, `_`, `:` or `.`. `cwd` must stay inside the session folder. `timeoutMs: 0` means no limit. A broken file or entry is ignored and the reason is shown under the Run buttons.
+
+A command with `"port": true` (the dev server is marked this way) gets a free port in the `PORT` environment variable, chosen from 3460 upward. Ports 3456 to 3459 are never given out, and neither is a port something already listens on. The dock shows the URL the command printed (`http://localhost:<port>`), or `http://127.0.0.1:<PORT>` when it printed none. Every command stops after 15 minutes, except a dev server, which has no limit; `timeoutMs` changes either.
+
+**Send to agent:** on a failed or timed-out command, this button puts a block in the message box: the command, the exit code and the last 200 lines of output (at most 8 KB, secrets masked). You edit it, then send it. **Auto-send failures** (a switch in the dock, off by default, remembered per session in this browser) sends the block by itself when a command you started here fails and the agent is free; when the agent is busy, the block goes to the message box instead.
+
+**The agent can ask for a run.** The ACC MCP server of the session has `run_command` and `read_run_output` (see [MCP](./mcp.md)). A request opens the same approval card as a shell command; nothing runs until you allow it. The run shows in the dock with a **Started by the agent** note, and you can stop it from there.
+
+- **Where to open:** Agents page, open a session: **Run** buttons in the header, **Run** dock under the timeline (it hides with its chevron; the choice is remembered).
+- **Settings:** `experimental.acp` must be on. `.acc/run.json` in the repo. Per run: the `session_runs` table of `acc.db` and the log `<ACC_HOME>/runs/<session>/<run>.log` (mode 600).
+- **API:** `GET /api/sessions/<id>/runs[?commands=1][&run=<id>&after=<line>]`. Local requests only. The dock reads the run list once a second while a command runs, every 4 seconds otherwise, and not while the tab is hidden.
+- **CLI / MCP:** MCP `run_command` and `read_run_output`. No CLI command.
+- **Limits:** Stop ends the process group of the command (`SIGTERM`, then `SIGKILL` after 3 seconds; `taskkill /T /F` on Windows). If the process that started a run is gone (the dashboard was killed), the run is shown as `Stopped` and ACC does not signal a pid it can no longer vouch for. The log is not masked for secrets, only the text sent to the agent is. The agent finds its session from the folder it runs in, so two open sessions in the same folder share the newest one. No remote runners and no CI.
+
+## Side chat
+
+Description: A drawer for a quick question next to a session, without interrupting its turn. **Side chat** in the session header opens it; `Alt+Shift+S` flips it. It starts a separate agent in the same folder (the session's worktree when it has one). That agent is read-only: it can read and search inside the folder, and ACC refuses everything else at once, with no approval card (file edits, deletes, moves, shell commands, network, other action types, any path outside the folder, and file writes sent straight through ACC). The main session keeps working, does not wait for the side agent and does not see the side thread. You can pick any agent that is switched on and ready (the session's own agent is the default). **Insert into main** under an answer copies it into the main message box without sending it.
+
+- **Where to open:** Agents page, open a session, then **Side chat** in its header (or `Alt+Shift+S`).
+- **CLI / MCP:** None.
+- **Settings:** `experimental.acp` must be on. No settings of its own. The side agent does not get ACC's MCP server, so it has no memory tools.
+- **Context:** The first question of each side agent carries a block that ACC builds, not the agent: the session title, a short summary of the last 3 turns (prompt and answer) and the list of changed files. It is at most 3 KB (UTF-8 bytes). The block is sent to the agent and is not stored in the side thread; the thread records what you typed and what the agent answered.
+- **Idle stop and reopen:** A side agent stops after 10 minutes with no question running. Opening that chat and asking again starts a new agent on the same chat and gives it the context block again plus the earlier messages of the thread (the last 6, up to 2 KB).
+- **Earlier side chats:** A collapsed list under the thread. **Open** shows a chat, **Delete** removes it (and its stored text) after a confirm dialog. The chat's agent cannot be changed after the first question; use **New side chat** to pick another.
+- **Data:** A side chat is a row of `agent_sessions` with `kind = 'side'` and `parent_session_id` set to the main session (`kind` is `main` for every other session). It does not appear in the Agents session list or count as another running session in the repo. It does appear in the Sessions page like any ACP session.
+- **Limits:** The read-only rule covers what an agent asks ACC for (approval requests and file writes). An agent that edits files itself without asking cannot be stopped by ACC; Kiro and Cursor ask first. A side question needs the session folder to still exist. A question is at most 8 000 characters. A side agent stops when the dashboard shuts down and is not resumed.
+
+## Child sessions (an agent hands work to another agent)
+
+Description: An agent in a session can start another agent as a **child session**, give it a task and read the answer, while you stay in control. The agent calls the ACC MCP tools `start_session`, `send_to_session`, `get_session_result` and `list_child_sessions` (see [MCP](./mcp.md)). Every `start_session` opens an approval card in the parent session, like a shell command: **Allow once**, **Always allow in this session** or **Reject**. Nothing starts before you allow it. A child is a session of its own: it appears **indented under its parent** in the session list, with its own timeline, message box, Changes panel and approval cards. In the parent, a **Children** strip under the title shows each child with its live status (`Waiting for its turn`, `Working`, `Needs approval`, `Done`, `Ended`, `Failed`), and a collapsible card per child sits at the end of the thread with its agent, status, folder mode, the start of its last message, the number of files it changed, and **Open**, **Reply** and **Stop**. A child page shows a link back to its parent. A child works in one of two ways. **This folder** (`shared`) is the folder of its parent. **Own worktree** (`worktree`) is a new git worktree on the branch `acc/child-<id>`, started from the parent's branch when the parent has one. A child may also be **read-only**: ACC answers its reads and refuses everything else with no card.
+
+What the parent gets back: `get_session_result` returns the child's status, its last assistant message followed by a summary of the files it changed (at most 4 KB, cut at a character boundary, the summary kept whole), and the list of files. For a worktree child that is done and changed files, the result also carries a merge suggestion: review the diff and merge the branch, or let you merge or discard the worktree from the child's page. The parent is told not to merge on its own.
+
+- **Where to open:** [Agents](/console): the list on the left, the **Children** strip under the title of the parent, and the cards at the end of the thread. A card or a chip opens the child (`?session=<id>`); **Reply** opens it with the message box focused.
+- **CLI / MCP:** MCP `start_session`, `send_to_session`, `get_session_result`, `list_child_sessions`. No CLI command. They work in sessions started from this page, not in `acc run` (nothing there answers the request).
+- **Settings:** `experimental.acp` must be on. **Settings → Display → Agents running at once** (shown when the switch is on) sets `experimental.acpMaxHosts` in `~/.acc/machine.yaml`, a whole number from 1 to 20, default 6.
+- **Limits:** Depth is at most 2: a main session starts a child (depth 1), a child may start one more (depth 2), and that one cannot start any. At most 3 live children per session. At most 6 agent processes in all sessions together (the setting above; the agents of a session, side chats and children all count). A request over a limit returns an error to the calling agent at once, with no card. **Stopping a parent stops all its children and their children**, also when the parent agent dies; the Stop button asks first when a session has live children. A child with nothing to do stops by itself after 15 minutes; its result stays readable. **Writing in a shared folder:** children of the same folder that may change files take turns, in the order they were asked, and a child waiting for its turn shows `Waiting for its turn`. A read-only child and a child in its own worktree never wait. The parent is not in that line: it waits for its child. `get_session_result` and `send_to_session` reach only the direct children of the caller, and `send_to_session` only while that child is alive and free. A message is at most 8 000 characters. The dashboard checks the approval card again before it starts anything, so a request without an allowed card of that session is refused. "Always allow" lasts as long as the agent's MCP connection. The session is found from `ACC_SESSION_ID`, which ACC puts in the MCP entry of every session it starts; an older session falls back to its folder.
 
 ## Approve actions (approvals)
 

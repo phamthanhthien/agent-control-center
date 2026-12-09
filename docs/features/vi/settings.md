@@ -47,7 +47,7 @@ Mô tả: trình hướng dẫn sáu bước cho lần chạy đầu: **Machine*
 
 ## Display
 
-Mô tả: tuỳ chọn giao diện của trình duyệt này, gồm năm điều khiển.
+Mô tả: tuỳ chọn giao diện của trình duyệt này, gồm năm điều khiển và thêm một điều khiển hiện ra khi công tắc experimental đang bật.
 
 | Điều khiển | Giá trị | Tác dụng |
 | --- | --- | --- |
@@ -56,10 +56,11 @@ Mô tả: tuỳ chọn giao diện của trình duyệt này, gồm năm điều
 | **Density** | **Default**, **Compact** | Hàng bảng 40 px hoặc 32 px, kèm một hàng xem trước. |
 | **Redact names** | bật hoặc tắt | Ẩn tên và đường dẫn workspace, repo, máy, và nội dung các mục trí nhớ. Bật trước khi chụp màn hình. |
 | **Run agents from the dashboard** (nhãn **experimental**) | bật hoặc tắt | Bật cờ `experimental.acp`: trang Agents để chat với Kiro hoặc Cursor qua Agent Client Protocol, huy hiệu duyệt hành động rủi ro và lệnh `acc run`. |
+| **Số agent chạy cùng lúc** (hiện khi công tắc trên đang bật) | số nguyên, 1 đến 20 | Số tiến trình agent nhiều nhất ACC chạy cùng lúc, tính cả mọi phiên và phiên con. Phiên con nào làm vượt mức này sẽ bị từ chối. Mặc định 6. |
 
 - **Mở ở đâu:** [Settings → Display](/settings/display).
 - **CLI / MCP:** `acc experimental acp on|off|status`, `acc run <kiro|cursor> "<prompt>" [--workspace <path>]`.
-- **Cài đặt:** Theme, Language, Density và Redact lưu trong `localStorage` của trình duyệt (`acc-theme`, `acc-lang`, `acc-density`, `acc-redact`), không ghi gì lên máy hay database; mỗi trình duyệt có giá trị riêng. Công tắc `experimental.acp` ghi vào `~/.acc/machine.yaml` (`experimental.acp`), mặc định tắt.
+- **Cài đặt:** Theme, Language, Density và Redact lưu trong `localStorage` của trình duyệt (`acc-theme`, `acc-lang`, `acc-density`, `acc-redact`), không ghi gì lên máy hay database; mỗi trình duyệt có giá trị riêng. Công tắc `experimental.acp` ghi vào `~/.acc/machine.yaml` (`experimental.acp`), mặc định tắt; giới hạn số agent ghi `experimental.acpMaxHosts` ngay cạnh đó.
 - **Giới hạn:** công tắc `experimental.acp` cần đã chạy `acc init`; tắt đi chỉ ẩn trang Agents và huy hiệu, phiên đang chạy không bị dừng. Các phiên chạy qua ACC được ghi ở [Sessions](/sessions).
 
 ## Chuyển động

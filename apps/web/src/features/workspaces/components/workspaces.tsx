@@ -24,6 +24,7 @@ import type { MonitorData, MRepo } from '@/lib/server/monitor';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Segmented } from '@/components/common/segmented';
 import { AddWorkspaceDialog, useAdd } from '@/features/workspaces/components/add-workspace';
+import { MergeWorkspaceDialog, useMerge } from '@/features/workspaces/components/merge-workspace-dialog';
 import { deleteWorkspaceAction, setWorkspaceEnabledAction } from '@/features/workspaces/server/actions';
 import { useEnabledAgents } from '@/components/layout/enabled-agents';
 import { ProjectOnlyBadge } from './project-only';
@@ -150,7 +151,10 @@ function AdapterIcons({ r }: { r: MRepo }) {
 function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
   const m = useM();
   const t = useAdd();
+  const tm = useMerge();
   const router = useRouter();
+  // The workspace whose Merge into… dialog is open.
+  const [merging, setMerging] = useState<{ id: string; open: boolean } | null>(null);
   const [q, setQ] = useState('');
   const [f, setF] = useState<'all' | 'drift' | 'synced' | 'disabled'>('all');
   const [ad, setAd] = useState('all');
@@ -345,6 +349,28 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
                           }
                         />
                       )}
+                      {r.pathMissing || r.status === 'error' ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          aria-label={tm('merge.btn.aria', { r: r.id })}
+                          onClick={() => setMerging({ id: r.id, open: true })}
+                        >
+                          <Icon n="gitcompare" />
+                          {tm('merge.btn')}
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={tm('merge.btn.aria', { r: r.id })}
+                          title={tm('merge.btn.aria', { r: r.id })}
+                          onClick={() => setMerging({ id: r.id, open: true })}
+                        >
+                          <Icon n="gitcompare" />
+                        </Button>
+                      )}
                       {r.disabled ? null : (
                         <Confirm
                           k="disableRepo"
@@ -417,6 +443,14 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
           </Button>
         </div>
       )}
+      {merging ? (
+        <MergeWorkspaceDialog
+          key={merging.id}
+          repo={merging.id}
+          open={merging.open}
+          onOpenChange={(next) => setMerging((now) => (now ? { ...now, open: next } : null))}
+        />
+      ) : null}
     </Card>
   );
 }

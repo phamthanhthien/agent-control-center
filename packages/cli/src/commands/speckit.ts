@@ -23,11 +23,15 @@ const INSTRUCTIONS = [
   '  specify extension add --dev <acc>/registry/speckit/extensions/security-review',
 ].join('\n');
 
+// `specify --version` is a Python start-up: 0.3 s on an idle Mac, but 3.3 s median and 5.8 s max under a full parallel
+// test run (load 20+). At 5 s a slow start read as "not installed". A missing binary still fails at once (ENOENT).
+const SPECIFY_VERSION_TIMEOUT_MS = 15_000;
+
 export function speckitStatus(start: string): SpeckitStatus {
   const root = resolveAccRoot(start);
   let specifyVersion: string | null = null;
   try {
-    specifyVersion = execFileSync('specify', ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
+    specifyVersion = execFileSync('specify', ['--version'], { encoding: 'utf8', timeout: SPECIFY_VERSION_TIMEOUT_MS }).trim();
   } catch {
     specifyVersion = null;
   }

@@ -108,6 +108,10 @@ export const agentSessions = sqliteTable(
     tokensReasoning: integer('tokens_reasoning'),
     /** When the importer last looked for usage in the source. Null: not looked at yet (an import from before usage was read). */
     usageCheckedAt: text('usage_checked_at'),
+    /** Running cost of the session as the agent reported it in an ACP `usage_update`. Null means never reported; zero is not filled in. */
+    costAmount: real('cost_amount'),
+    /** ISO 4217 code of `costAmount` (`USD`). */
+    costCurrency: text('cost_currency'),
     /** Folder of the git worktree an ACP session runs in; null when it runs in the checkout itself. */
     worktreePath: text('worktree_path'),
     /** The branch or commit the worktree started from, as the person gave it. */
@@ -120,6 +124,12 @@ export const agentSessions = sqliteTable(
     startDirtyJson: text('start_dirty_json'),
     /** `active`, then `merged`, `discarded` or `kept` once the person decided. Null without a worktree. */
     worktreeState: text('worktree_state'),
+    /** The ACC session a side chat (or, later, a child session) belongs to. Null for a main session. */
+    parentSessionId: text('parent_session_id'),
+    /** `main` (default), `side` (a read-only helper chat next to a session) or `child` (a session an agent started for another). */
+    kind: text('kind').notNull().default('main'),
+    /** Nested sessions: how many parents the session has. A main session is 0, a child of a main session 1. */
+    depth: integer('depth').notNull().default(0),
   },
   (t) => [uniqueIndex('agent_sessions_native').on(t.targetId, t.machineId, t.nativeId), index('agent_sessions_ws_started').on(t.workspaceId, t.startedAt)]
 );
@@ -139,6 +149,8 @@ export const agentEvents = sqliteTable(
     ok: integer('ok', { mode: 'boolean' }),
     durationMs: integer('duration_ms'),
     metaJson: text('meta_json'),
+    /** The agent that produced the event in a multi-agent session. Null: the session's own agent (`target_id`). */
+    agentId: text('agent_id'),
   },
   (t) => [index('agent_events_session').on(t.sessionId, t.seq)]
 );
@@ -376,11 +388,94 @@ export const acpPermissions = sqliteTable(
     decidedBy: text('decided_by'),
     requestedAt: text('requested_at').notNull(),
     decidedAt: text('decided_at'),
+    /** The agent that asked, when the session has more than one. Null: the session's own agent. */
+    agentId: text('agent_id'),
   },
   (t) => [index('acp_permissions_session').on(t.sessionId, t.requestedAt), index('acp_permissions_status').on(t.status, t.requestedAt)]
 );
 
-/* ---------------------------------------------------------------- memory layer */
+/**
+ * The agents that take part in one ACP session (`agent_sessions` stays the user-facing session). Each has its own agent process and
+ * ACP session (`native_id`), all in the same folder. `last_turn_seq` is the event seq at the end of the agent's latest turn: the
+ * turns after it are the ones the agent has not seen.
+ */
+export const sessionParticipants = sqliteTable(
+  'session_participants',
+  {
+    sessionId: text('session_id').notNull(),
+    agentId: text('agent_id').notNull(),
+    model: text('model'),
+    /** The ACC session id while an agent process serves this participant; null when it is not running. */
+    hostSessionId: text('host_session_id'),
+    nativeId: text('native_id'),
+    joinedAt: text('joined_at').notNull(),
+    lastTurnSeq: integer('last_turn_seq').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.agentId] }), index('session_participants_native').on(t.nativeId)]
+);
+
+/** Commands a session runs from the Agents page (Smart Run). The pid and the log path let any process show or stop a run. */
+export const sessionRuns = sqliteTable(
+  'session_runs',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id').notNull(),
+    commandId: text('command_id').notNull(),
+    cmd: text('cmd').notNull(),
+    cwd: text('cwd').notNull(),
+    startedAt: text('started_at').notNull(),
+    endedAt: text('ended_at'),
+    exitCode: integer('exit_code'),
+    logPath: text('log_path').notNull(),
+    /** running | passed | failed | stopped | timeout */
+    status: text('status').notNull(),
+    pid: integer('pid'),
+    /** The process that started the run and watches it: the web server or an MCP server. */
+    ownerPid: integer('owner_pid'),
+    port: integer('port'),
+    url: text('url'),
+    signal: text('signal'),
+    /** user | agent */
+    requestedBy: text('requested_by').notNull(),
+  },
+  (t) => [index('session_runs_session').on(t.sessionId, t.startedAt)]
+);
+
+/**
+ * What an agent asks of ACC for a child session through the MCP server: start one, or send it a message. The MCP server runs in
+ * another process than the dashboard that owns the agents, so the request is a row the dashboard picks up and answers.
+ */
+export const sessionRequests = sqliteTable(
+  'session_requests',
+  {
+    id: text('id').primaryKey(),
+    /** `start` or `send` */
+    kind: text('kind').notNull(),
+    parentSessionId: text('parent_session_id').notNull(),
+    /** The child a `send` goes to; for a `start` it is filled in when the child exists. */
+    targetSessionId: text('target_session_id'),
+    payloadJson: text('payload_json').notNull(),
+    /** The approval card the person allowed for this request (`acp_permissions.id`). */
+    permissionId: text('permission_id'),
+    /** queued | handling | done | error | cancelled */
+    status: text('status').notNull(),
+    resultJson: text('result_json'),
+    requestedAt: text('requested_at').notNull(),
+    handledAt: text('handled_at'),
+  },
+  (t) => [index('session_requests_status').on(t.status, t.requestedAt), index('session_requests_parent').on(t.parentSessionId, t.requestedAt)]
+);
+
+/** One row: the dashboard process that answers session requests, so the MCP server knows someone is there and the limits in force. */
+export const childBroker = sqliteTable('child_broker', {
+  id: integer('id').primaryKey(),
+  beatAt: integer('beat_at').notNull(),
+  maxHosts: integer('max_hosts').notNull(),
+  liveHosts: integer('live_hosts').notNull(),
+  pid: integer('pid').notNull(),
+});
+
+/* ---------------------------------------------------------------- memory layer (docs/spec-memory.md §9) */
 
 export const memories = sqliteTable(
   'memories',
@@ -597,4 +692,28 @@ export const speckitFlowAssignments = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.featureId, t.nodeKey] })]
+);
+
+/**
+ * Token counts an agent reported, one row per turn (or one per session when only a total is known). A row exists only
+ * when the source holds numbers: an adapter that reports nothing has no rows, and the dashboard reads that as "not reported".
+ */
+export const sessionUsage = sqliteTable(
+  'session_usage',
+  {
+    sessionId: text('session_id').notNull(),
+    /** The adapter (`target_id`) of the session. */
+    agentId: text('agent_id').notNull(),
+    model: text('model'),
+    /** Turn number inside the session; null for a session-level row. */
+    turnSeq: integer('turn_seq'),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    /** Cache read + cache write. */
+    cachedTokens: integer('cached_tokens'),
+    ts: text('ts').notNull(),
+    /** Which event produced the row: import:turn, import:remainder, import:session, backfill:session. */
+    source: text('source').notNull(),
+  },
+  (t) => [index('session_usage_session').on(t.sessionId), index('session_usage_ts').on(t.ts)]
 );

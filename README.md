@@ -1,4 +1,4 @@
-# ACC: local agent control center and MCP server for AI coding agents
+# ACC: agent control center and MCP server for AI coding agents
 
 Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and context, in every repo.
 
@@ -6,15 +6,16 @@ Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and c
 [![CI](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Agent Control Center (ACC) is a local CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on.
+Agent Control Center (ACC) is a CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on. It runs on your machine today; team mode is on the roadmap.
 
-## Status
+## Stability and security
 
-ACC is a personal tool and it is early (version 0.x). I publish it because it may be useful to others, not as a supported product: there is no support promise, no roadmap commitment and no guarantee that a release keeps every behavior of the last one. Issues and pull requests are welcome, but I may be slow or decline them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+ACC is version 0.x: behavior may change between minor releases. It is a personal tool, not a supported product (no support promise or roadmap commitment). Issues and pull requests are welcome; I may be slow or decline them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-- Supported systems: macOS and Windows (both run in CI). Linux is not tested.
-- Everything stays on your machine (`~/.acc`). There is no ACC server, no account, and no telemetry. It is not a team or multi-machine product.
-- ACC writes configuration files of other tools (rules, MCP entries, hooks). Read what it does in the docs before you run it on a repo you care about, and see [SECURITY.md](SECURITY.md).
+- Supported systems: macOS, Windows and Linux (all three run in CI).
+- By default `acc sync` writes **project** files in the repo (rules, MCP entries, hooks, `.acc/`). **User-level** files (`~/.cursor/mcp.json`, `~/.kiro/settings/mcp.json`, `~/.claude.json`, `~/.codex/config.toml`, and Hermes `config.yaml` when present) are written only by `acc init` or `acc sync --user` (see `packages/cli/src/commands/userInstall.ts`): the ACC MCP entry for each enabled target, plus the global `session-handoff` rule and telemetry hooks for Cursor and Kiro when telemetry is on.
+- `~/.acc` holds sensitive data (`acc.db`, session content, machine settings). Treat it like credentials. Session content from other tools is recorded for a registered workspace unless you turn it off with `acc content off` (chats you run through ACC itself are always stored). Secret redaction before store is best effort — see [SECURITY.md](SECURITY.md).
+- Try first without touching your real home: `ACC_HOME=$(mktemp -d) pnpm exec acc init` (or the same with a global install).
 
 ## Why acc
 
@@ -29,7 +30,7 @@ ACC is a personal tool and it is early (version 0.x). I publish it because it ma
 
 ## What it does
 
-- **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the local `acc` MCP server (hybrid mode).
+- **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the `acc` MCP server (hybrid mode).
 - **No silent drift.** ACC records a hash of every file it writes. Hand edits show up as drift, and `acc sync` restores them only when you ask. Files already tracked by git in the repo are left alone.
 - **Handoff between sessions and tools.** Hooks record what each agent session did. The next session, in the same or another tool, starts with the goal, the decisions and the next step (`resume_context`).
 - **Chat content.** Hooks and the importer record prompts and replies only while the workspace content switch (`acc content on|off`) is on. Chats you run through ACC itself (`acc run`, the dashboard Agents page) are always stored, even with the switch off, because the chat page would be empty after a reload without them.
@@ -168,7 +169,7 @@ profiles:
 
 ## Layout
 
-`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The design is in `docs/design/`.
+`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The design system is in [`docs/design/design-system.md`](docs/design/design-system.md).
 
 ## Contributing, security, license
 

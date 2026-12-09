@@ -19,6 +19,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
 import { Icon, type IconName } from '@/components/common/icon';
 import { StatusBadge } from '@/components/common/status-badge';
+import { AgentBadge } from '@/components/common/agent-badge';
 import { Tip } from '@/components/common/tip';
 import { badgeVariants } from '@acc/ui/components/badge';
 import { cn } from '@acc/ui/lib/utils';
@@ -303,6 +304,7 @@ const TurnSection = memo(function TurnSection({
           <Clock iso={turn.start} seconds />
         </span>
         <span className="mono shrink-0 text-xs text-muted-foreground">{dur !== null ? ms(dur) : live ? '…' : ''}</span>
+        {turn.agent ? <AgentBadge agent={turn.agent} model={turn.model} /> : null}
         <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
           {preview || (redact || !turn.prompt ? <i>{s('tl.noprompt')}</i> : null)}
         </span>
