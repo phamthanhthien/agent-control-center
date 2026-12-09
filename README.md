@@ -1,18 +1,36 @@
-# Agent Control Center
+# ACC: agent control center and MCP server for AI coding agents
 
-ACC is a local CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on.
+Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and context, in every repo.
 
-## Status
+[![npm version](https://img.shields.io/npm/v/@ptthien/acc)](https://www.npmjs.com/package/@ptthien/acc)
+[![CI](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/phamthanhthien/agent-control-center/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-ACC is a personal tool and it is early (version 0.x). I publish it because it may be useful to others, not as a supported product: there is no support promise, no roadmap commitment and no guarantee that a release keeps every behavior of the last one. Issues and pull requests are welcome, but I may be slow or decline them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+Agent Control Center (ACC) is a CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on. It runs on your machine today; team mode is on the roadmap.
 
-- Supported systems: macOS and Windows (both run in CI). Linux is not tested.
-- Everything stays on your machine (`~/.acc`). There is no ACC server, no account, and no telemetry. It is not a team or multi-machine product.
-- ACC writes configuration files of other tools (rules, MCP entries, hooks). Read what it does in the docs before you run it on a repo you care about, and see [SECURITY.md](SECURITY.md).
+## Stability and security
+
+ACC is version 0.x: behavior may change between minor releases. It is a personal tool, not a supported product (no support promise or roadmap commitment). Issues and pull requests are welcome; I may be slow or decline them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+- Supported systems: macOS, Windows and Linux (all three run in CI).
+- By default `acc sync` writes **project** files in the repo (rules, MCP entries, hooks, `.acc/`). **User-level** files (`~/.cursor/mcp.json`, `~/.kiro/settings/mcp.json`, `~/.claude.json`, `~/.codex/config.toml`, and Hermes `config.yaml` when present) are written only by `acc init` or `acc sync --user` (see `packages/cli/src/commands/userInstall.ts`): the ACC MCP entry for each enabled target, plus the global `session-handoff` rule and telemetry hooks for Cursor and Kiro when telemetry is on.
+- `~/.acc` holds sensitive data (`acc.db`, session content, machine settings). Treat it like credentials. Session content from other tools is recorded for a registered workspace unless you turn it off with `acc content off` (chats you run through ACC itself are always stored). Secret redaction before store is best effort — see [SECURITY.md](SECURITY.md).
+- Try first without touching your real home: `ACC_HOME=$(mktemp -d) pnpm exec acc init` (or the same with a global install).
+
+## Why acc
+
+| Without acc (hand-kept files) | With acc |
+| --- | --- |
+| Rules copied by hand into `.cursor/rules/`, `CLAUDE.local.md` and `.claude/rules/`, `.kiro/steering/`, `AGENTS.md` and `AGENTS.override.md` | One source in `registry/`. `acc sync <repo>` writes each format |
+| Edits to a generated file go unnoticed | `acc sync` records a hash of every file it writes. Hand edits show up as drift, and are restored only when you ask |
+| MCP server entry added by hand to `.cursor/mcp.json`, `.kiro/settings/mcp.json`, `.mcp.json` and `.codex/config.toml` | Written for every enabled target, other servers in those files kept |
+| A new session, or another agent, starts without context | Hooks record the goal, decisions and next step. The next session in any tool starts from them (`resume_context`) |
+| Decisions and fixes live in one chat | Short per-repo memories, searched by words and by meaning. Only confirmed ones are injected by default |
+| No overview of repos, sessions or drift | `acc dashboard` on `127.0.0.1` |
 
 ## What it does
 
-- **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the local `acc` MCP server (hybrid mode).
+- **One source of rules.** Rules, skills, prompts and MCP config live in one place (`registry/`). `acc sync <repo>` writes them in the format each agent reads: Cursor, Kiro, Claude Code, Codex and `AGENTS.md`. Critical rules go in files; the agent loads the rest from the `acc` MCP server (hybrid mode).
 - **No silent drift.** ACC records a hash of every file it writes. Hand edits show up as drift, and `acc sync` restores them only when you ask. Files already tracked by git in the repo are left alone.
 - **Handoff between sessions and tools.** Hooks record what each agent session did. The next session, in the same or another tool, starts with the goal, the decisions and the next step (`resume_context`).
 - **Chat content.** Hooks and the importer record prompts and replies only while the workspace content switch (`acc content on|off`) is on. Chats you run through ACC itself (`acc run`, the dashboard Agents page) are always stored, even with the switch off, because the chat page would be empty after a reload without them.
@@ -69,9 +87,9 @@ pnpm exec acc lint
 
 The publishable CLI is `packages/acc` (`@ptthien/acc`): `pnpm build`, then `pnpm --filter @ptthien/acc pack`. `--registry <dir>`, `ACC_REGISTRY` and `ACC_ROOT` point any command at another registry folder.
 
-More commands: `acc db path|migrate|backup|reset`, `acc rule new`, `acc skill new`, `acc agent new`, `acc target list|enable|disable`, `acc speckit status|install`, and `acc release patch|minor|major`. `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since 30d] [--dry-run] [--with-thinking] [--extract]` reads the chat history the agents keep for themselves (read-only, SQLite files are copied first) into ACC sessions marked `imported`, and a second run adds nothing. `acc db reset` asks for confirmation (`--yes` skips the prompt). Drift detection and restore are stored in `drift_events` and shown on Activity and the repo page. Full documentation is in [`docs/features/en/`](docs/features/en/index.md) (Vietnamese in [`docs/features/`](docs/features/index.md)).
+More commands: `acc db path|migrate|backup|reset`, `acc rule new`, `acc skill new`, `acc agent new`, `acc target list|enable|disable`, `acc speckit status|install`, and `acc release patch|minor|major`. `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since 30d] [--dry-run] [--with-thinking] [--extract]` reads the chat history the agents keep for themselves (read-only, SQLite files are copied first) into ACC sessions marked `imported`, and a second run adds nothing. `acc db reset` asks for confirmation (`--yes` skips the prompt). Drift detection and restore are stored in `drift_events` and shown on Activity and the repo page. Full documentation is in [`docs/features/en/`](docs/features/en/index.md) (Vietnamese in [`docs/features/vi/`](docs/features/vi/index.md)).
 
-For maintainers: `pnpm release:package patch|minor|major` only bumps `packages/acc/package.json`. Commit it and push the tag `acc-v<version>`; the `Publish` workflow verifies the tag, runs the full checks and publishes to npmjs.com with npm trusted publishing (no token secret). Nothing publishes without that tag. `pnpm --filter @ptthien/acc check:pack` lists what `npm pack` would ship and fails on personal files, native binaries or `sharp`; `pnpm --filter @ptthien/acc check:install -- --tarball <file>` installs a tarball into a temp prefix with a temp `ACC_HOME` and runs the CLI. `acc release` is for the rules version (`rules@x.y.z`) and refuses to run on the registry inside an installed package.
+For maintainers: `pnpm release:package patch|minor|major` only bumps `packages/acc/package.json`. Commit it and push the tag `acc-v<version>`; the `Publish` workflow verifies the tag, runs the full checks and stages the tarball on npmjs.com with `npm stage publish` and npm trusted publishing (no token secret). Staging does not make the package public: approve it on npmjs.com (Staged Packages tab) or run `npm stage approve <id>` (asks for 2FA). Nothing is staged without that tag. `pnpm --filter @ptthien/acc check:pack` lists what `npm pack` would ship and fails on personal files, native binaries or `sharp`; `pnpm --filter @ptthien/acc check:install -- --tarball <file>` installs a tarball into a temp prefix with a temp `ACC_HOME` and runs the CLI. `acc release` is for the rules version (`rules@x.y.z`) and refuses to run on the registry inside an installed package.
 
 ## Use the MCP server in Cursor or Kiro
 
@@ -127,7 +145,7 @@ acc tools enable <id...> --workspace <id>
 acc tools disable <id...> --workspace <id> [--delete-data] [--yes]
 ```
 
-Tools install into `<ACC_HOME>/tools/<id>/` at the pinned version, with telemetry switched off. `acc doctor` reports a missing or different version. Switching a tool off removes its MCP entry (only the one ACC wrote), skills and links; `.acc/codegraph` is deleted only with `--delete-data` or the checkbox in the web app. Tools marked `gateway: true` are not written into each agent's MCP file; the ACC MCP server reaches them through `acc_search_tool` and `acc_call_tool`. Design and decisions: [`docs/spec-tool-hub.md`](docs/spec-tool-hub.md).
+Tools install into `<ACC_HOME>/tools/<id>/` at the pinned version, with telemetry switched off. `acc doctor` reports a missing or different version. Switching a tool off removes its MCP entry (only the one ACC wrote), skills and links; `.acc/codegraph` is deleted only with `--delete-data` or the checkbox in the web app. Tools marked `gateway: true` are not written into each agent's MCP file; the ACC MCP server reaches them through `acc_search_tool` and `acc_call_tool`. See [`docs/features/en/library.md`](docs/features/en/library.md).
 
 ## Project rules and the inject default
 
@@ -151,7 +169,7 @@ profiles:
 
 ## Layout
 
-`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The spec is [`docs/spec-phase0.md`](docs/spec-phase0.md). The design is in `docs/design/`.
+`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The design system is in [`docs/design/design-system.md`](docs/design/design-system.md).
 
 ## Contributing, security, license
 

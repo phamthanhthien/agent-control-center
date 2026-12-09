@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSyn
 import path from 'node:path';
 
 /**
- * Architecture diagrams of the registered workspaces, made with the vendored Archify (docs/spec-speckit-flow.md §9).
+ * Architecture diagrams of the registered workspaces, made with the vendored Archify.
  *
  * Layout under `<ACC_HOME>/archify/repos/`:
  * - `repo-<id>.html`: the diagram of one workspace. Its nodes are the modules `archify code-analysis` found in the code.
@@ -213,14 +213,15 @@ function readJson(file: string): Record<string, unknown> | null {
 function packageFiles(root: string): string[] {
   const files = [path.join(root, 'package.json')];
   for (const group of ['apps', 'packages']) {
-    const dir = path.join(root, group);
+    const dir = path.join(/*turbopackIgnore: true*/ root, group);
     try {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) if (entry.isDirectory()) files.push(path.join(dir, entry.name, 'package.json'));
+      for (const entry of readdirSync(/*turbopackIgnore: true*/ dir, { withFileTypes: true }))
+        if (entry.isDirectory()) files.push(path.join(dir, entry.name, 'package.json'));
     } catch {
       // No such group folder.
     }
   }
-  return files.filter((file) => existsSync(file));
+  return files.filter((file) => existsSync(/*turbopackIgnore: true*/ file));
 }
 
 /**

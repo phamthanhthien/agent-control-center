@@ -2,7 +2,7 @@
   "name": "@acc/adapters-agents-md",
   "version": "0.0.0",
   "private": true,
-  "description": "AGENTS.md target adapter — stub",
+  "description": "AGENTS.md target adapter: writes an ACC overview region into AGENTS.md",
   "type": "module",
   "exports": {
     ".": {

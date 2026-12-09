@@ -13,7 +13,7 @@ import { useLocale, usePrefs } from '@/lib/prefs';
 import type { HandoffCard, HandoffCardData, HandoffStatus } from '@/lib/server/handoff';
 import { Ago } from './repo-common';
 
-/* The Handoff card (docs/spec-handoff.md §8): status, who wrote it and when, goal and next step, and the Copy resume prompt button. */
+/* The Handoff card: status, who wrote it and when, goal and next step, and the Copy resume prompt button. */
 
 type Pair = { en: string; vi: string };
 

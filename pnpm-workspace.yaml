@@ -23,3 +23,9 @@ onlyBuiltDependencies:
   - esbuild
   - onnxruntime-node
   - protobufjs
+
+# Patched versions of transitive dependencies. minimatch 3.x is left alone: eslint and its plugins
+# need the 3.x API and 3.1.5 is not affected.
+overrides:
+  'cross-spawn@<7.1.1': '^7.1.2'
+  'minimatch@>=10': '>=11.0.11'

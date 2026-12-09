@@ -28,8 +28,10 @@
     "typescript": "catalog:"
   },
   "dependencies": {
+    "@acc/acp": "workspace:*",
     "@acc/core": "workspace:*",
     "@acc/db": "workspace:*",
+    "@acc/hooks-runtime": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^3.25.76"
   }

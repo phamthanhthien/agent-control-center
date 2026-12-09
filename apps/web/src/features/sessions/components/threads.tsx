@@ -11,7 +11,7 @@ import { Ago } from '@/components/common/repo-common';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { HandoffChip, Hidden, ResumeButton, toolName, useH } from '@/components/common/handoff-card';
 
-/* Threads: one row per repo and branch, with the open ones (running, cut off, turn done) first (docs/spec-handoff.md §8). */
+/* Threads: one row per repo and branch, with the open ones (running, cut off, turn done) first. */
 
 type Pair = { en: string; vi: string };
 

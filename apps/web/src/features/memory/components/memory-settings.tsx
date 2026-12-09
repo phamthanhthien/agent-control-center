@@ -31,7 +31,7 @@ import { RunnerMessage, useRunner } from './memory-parts';
 import { useEnabledAgents } from '@/components/layout/enabled-agents';
 import { UnassignedPanel } from './memory-unassigned';
 
-/* Settings → Memory (docs/spec-memory.md §4.3, §13): which CLI reads sessions for each repo, the daily limits, and the extraction log. */
+/* Settings → Memory: which CLI reads sessions for each repo, the daily limits, and the extraction log. */
 
 type Pair = { en: string; vi: string };
 

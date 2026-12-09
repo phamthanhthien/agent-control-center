@@ -40,7 +40,7 @@ export function parsePatch(text: unknown): { path: string; op: 'create' | 'edit'
 
 export function normalizeClaudeLike(target: 'claude-code' | 'codex', native: string, payload: unknown, env: Record<string, string | undefined>): AgentEvent[] {
   const p = rec(payload);
-  // Cursor runs Claude Code hooks too. Cursor already reports through .cursor/hooks.json (spec-phase1 §9.5).
+  // Cursor runs Claude Code hooks too. Cursor already reports through .cursor/hooks.json.
   if (target === 'claude-code' && 'cursor_version' in p) return [];
   const shellMode = (env.ACC_SHELL_MODE ?? 'program+sub') as ShellMode;
   const make = (type: AgentEventType) => claudeBase(target, native, type, p, env);

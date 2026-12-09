@@ -79,7 +79,7 @@ export interface HookRenderOptions {
 
 const RESYNC_EVENT: Record<string, string> = { sessionStart: 'SessionStart' };
 
-/** Codex `hooks.json`: same three-level shape as Claude, but `command` is a plain string (spec-phase1 §10.5). */
+/** Codex `hooks.json`: same three-level shape as Claude, but `command` is a plain string. */
 export function renderCodexHooks(hooks: HookPolicy[], options: HookRenderOptions = {}): OutputFile[] {
   const patch: Record<string, unknown[]> = {};
   for (const hook of hooks) {

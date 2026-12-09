@@ -17,7 +17,7 @@ import { contentStateOf } from './content.js';
 import { cleanNarrative, getHandoff, handoffSettings, saveNarrative, type HandoffNarrative, type HandoffRow } from './handoff.js';
 
 /*
- * `acc handoff write --summarize` (docs/spec-handoff.md §5.2, H5). The CLI of the chosen tool (Kiro by default) reads a short,
+ * `acc handoff write --summarize`. The CLI of the chosen tool (Kiro by default) reads a short,
  * redacted excerpt of the thread's latest session and writes the narrative part of the handoff. It costs one credit of that
  * tool, counts as one LLM call against `daily_llm_limit`, and is skipped when the repo keeps no session content.
  * PRIVACY: the excerpt goes through the same double redaction as memory extraction; the answer is redacted again on save.

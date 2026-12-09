@@ -10,6 +10,24 @@
       "source": "./src/index.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./agents": {
+      "types": "./src/registry.ts",
+      "source": "./src/registry.ts",
+      "import": "./dist/registry.js",
+      "default": "./dist/registry.js"
+    },
+    "./runs": {
+      "types": "./src/runs/index.ts",
+      "source": "./src/runs/index.ts",
+      "import": "./dist/runs/index.js",
+      "default": "./dist/runs/index.js"
+    },
+    "./runs/test-commands": {
+      "types": "./src/runs/test-commands.ts",
+      "source": "./src/runs/test-commands.ts",
+      "import": "./dist/runs/test-commands.js",
+      "default": "./dist/runs/test-commands.js"
     }
   },
   "files": [
@@ -24,6 +42,7 @@
   "dependencies": {
     "@acc/core": "workspace:*",
     "@acc/db": "workspace:*",
+    "@acc/hooks-runtime": "workspace:*",
     "@agentclientprotocol/sdk": "2.12.0"
   },
   "devDependencies": {

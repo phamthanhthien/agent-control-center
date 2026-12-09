@@ -26,6 +26,11 @@ export interface AgentSpec {
   untested?: boolean;
   /** The pinned npm package an adapter is launched from, for the UI and the docs. */
   npmPackage?: string;
+  /**
+   * URL scheme of the editor this agent belongs to (`cursor`, `kiro`), for "Open in editor" links: `<scheme>://file/<absolute path>`.
+   * Absent for an agent with no editor of its own; the UI then offers another enabled agent's editor, or no link.
+   */
+  editorScheme?: string;
   /** What to tell the user when the agent is missing or cannot start: where to install it and how to sign in. Never run by ACC. */
   setupHint?: string;
 }
@@ -48,6 +53,7 @@ export const AGENTS: Record<string, AgentSpec> = {
     id: 'kiro',
     label: 'Kiro',
     target: 'kiro',
+    editorScheme: 'kiro',
     commands: [
       { command: 'kiro-cli-chat', args: ['acp'] },
       { command: 'kiro-cli', args: ['acp'] },
@@ -57,6 +63,7 @@ export const AGENTS: Record<string, AgentSpec> = {
     id: 'cursor',
     label: 'Cursor',
     target: 'cursor',
+    editorScheme: 'cursor',
     commands: [{ command: 'cursor-agent', args: ['acp'] }],
   },
   claude: {

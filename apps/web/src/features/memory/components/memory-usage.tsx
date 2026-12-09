@@ -8,7 +8,7 @@ import { MemoryLink, MemoryText } from '@/components/common/memory-text';
 import { useLocale } from '@/lib/prefs';
 
 /*
- * What agents did with a memory (docs/spec-memory.md §6.4), shared by the memory list, the memory detail page and the
+ * What agents did with a memory, shared by the memory list, the memory detail page and the
  * "Used by agents" view. A recall means ACC handed the memory to a session (session start, first prompt, resume_context) or
  * the agent searched for it; it does not prove the agent acted on it.
  */

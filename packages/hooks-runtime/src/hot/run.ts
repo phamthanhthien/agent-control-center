@@ -22,7 +22,7 @@ export const NORMALIZERS: Record<string, Normalizer> = {
 };
 
 /**
- * What the tool expects on stdout when there is no handoff inject (spec-phase1 §9.1, §18). Cursor wants `{}`; its
+ * What the tool expects on stdout when there is no handoff inject. Cursor wants `{}`; its
  * `beforeSubmitPrompt` hook can block the prompt, so the fallback is `{"continue":true}` (handoff inject adds
  * `additional_context` on the first prompt of a conversation). Codex wants `{}` only for `Stop`. Kiro and Claude get
  * nothing: stdout of `userPromptSubmit`, `agentSpawn` and `SessionStart` would enter the agent context.

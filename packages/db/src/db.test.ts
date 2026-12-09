@@ -49,4 +49,49 @@ describe('sqlite schema', () => {
     expect(searchRegistryIndex(file, 'line')[0]?.id).toBe('line-endings');
     expect(searchRegistryIndex(file, '')).toEqual([]);
   });
+
+  it('returns description and snippet with each hit', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'acc-fts-')), 'acc.db');
+    replaceRegistryIndex(file, [
+      {
+        id: 'ui-kit',
+        kind: 'skill',
+        title: 'ui-kit',
+        description: 'Dùng khi thiết kế giao diện',
+        body: `${'filler '.repeat(40)}\nthiết kế lại trang chủ\n${'tail '.repeat(40)}`,
+      },
+      { id: 'plain', kind: 'rule', title: 'Plain', body: 'Nothing special here about hashing.' },
+    ]);
+    const hit = searchRegistryIndex(file, 'hash')[0];
+    expect(hit).toEqual({ id: 'plain', kind: 'rule', title: 'Plain', description: '', snippet: expect.stringContaining('hashing') });
+    const [vi] = searchRegistryIndex(file, 'thiet ke');
+    expect(vi).toMatchObject({ id: 'ui-kit', kind: 'skill', title: 'ui-kit', description: 'Dùng khi thiết kế giao diện' });
+    expect(vi?.snippet).toMatch(/thiết kế/);
+    expect(vi?.snippet).not.toMatch(/[\n<>[\]]/);
+    expect(vi?.snippet.split(/\s+/).length).toBeLessThanOrEqual(40);
+  });
+
+  it('matches accented words with or without accents, and đ', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'acc-fts-')), 'acc.db');
+    replaceRegistryIndex(file, [
+      { id: 'a', kind: 'skill', title: 'a', description: 'Thiết kế giao diện', body: 'x' },
+      { id: 'b', kind: 'rule', title: 'b', body: 'Đường dẫn và đặt tên' },
+    ]);
+    for (const query of ['thiết kế', 'thiet ke', 'THIẾT KẾ', 'giao diện', 'GIAO DIEN']) {
+      expect(searchRegistryIndex(file, query).map((hit) => hit.id)).toEqual(['a']);
+    }
+    for (const query of ['đường', 'duong', 'ĐƯỜNG', 'dat ten']) {
+      expect(searchRegistryIndex(file, query).map((hit) => hit.id)).toEqual(['b']);
+    }
+  });
+
+  it('caps hits at 20 and returns nothing for punctuation-only queries', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'acc-fts-')), 'acc.db');
+    replaceRegistryIndex(
+      file,
+      Array.from({ length: 30 }, (_, index) => ({ id: `r${index}`, kind: 'rule', title: `r${index}`, body: 'common word' }))
+    );
+    expect(searchRegistryIndex(file, 'common')).toHaveLength(20);
+    expect(searchRegistryIndex(file, '  !? ')).toEqual([]);
+  });
 });

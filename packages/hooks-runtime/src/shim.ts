@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export const SHIM_NAME = 'acc-hook.mjs';
 
-/** Fixed location, so Codex does not ask to trust the hook again after an ACC upgrade (spec-phase1 §9.2). */
+/** Fixed location, so Codex does not ask to trust the hook again after an ACC upgrade. */
 export function shimPath(accHome: string): string {
   return path.join(accHome, 'bin', SHIM_NAME);
 }

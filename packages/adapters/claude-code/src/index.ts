@@ -91,7 +91,7 @@ export interface HookRenderOptions {
 
 const RESYNC_EVENT: Record<string, string> = { sessionStart: 'SessionStart' };
 
-/** Claude Code `settings.json`: `hooks.<Event>[{ matcher?, hooks: [{ type, command }] }]` (spec-phase1 §10.4). */
+/** Claude Code `settings.json`: `hooks.<Event>[{ matcher?, hooks: [{ type, command }] }]`. */
 export function renderClaudeHooks(hooks: HookPolicy[], delivery: 'local' | 'commit', options: HookRenderOptions = {}): OutputFile[] {
   const scope = options.scope ?? 'workspace';
   const patch: Record<string, unknown[]> = {};

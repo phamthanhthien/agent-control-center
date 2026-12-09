@@ -1,5 +1,3 @@
 # @acc/adapters-kiro
 
-Built-in target adapter for Kiro. When implemented, it will render neutral ACC artifacts into `.kiro/steering`, hooks, and MCP settings.
-
-This scaffold exports `adapterId` only.
+Built-in target adapter for Kiro. Renders steering rules into `.kiro/steering/`, skills, MCP into `.kiro/settings/mcp.json`, and IDE hooks.

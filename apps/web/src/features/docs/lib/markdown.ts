@@ -1,5 +1,5 @@
 /*
- * Small markdown parser for docs/features/*.md. It reads the subset the docs use (front matter, headings, paragraphs,
+ * Small markdown parser for docs/features/<lang>/*.md. It reads the subset the docs use (front matter, headings, paragraphs,
  * nested lists, pipe tables, fenced code, blockquotes, bold, italic, inline code, links) and returns plain data, so
  * the page renders React elements and never injects HTML.
  */

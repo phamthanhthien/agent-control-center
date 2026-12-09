@@ -8,7 +8,7 @@ import { contentIndex, contentStateOf, readSessionContent } from './content.js';
 import { ulid } from '../ids.js';
 
 /*
- * Session handoff (docs/spec-handoff.md). A thread is one repo plus one branch. ACC keeps a short brief per thread so a new
+ * Session handoff. A thread is one repo plus one branch. ACC keeps a short brief per thread so a new
  * session, on another account or in another tool, can pick up where the last one stopped.
  * PRIVACY: handoffs stay on this machine (`~/.acc/handoff/` and acc.db). Everything written passes through redactText.
  */
@@ -19,7 +19,10 @@ export const INTERRUPT_AFTER_MS = 10 * 60_000;
 /** Threads with no event for this long are dropped, like session content. */
 export const HANDOFF_RETENTION_DAYS = 30;
 const DEFAULT_BRANCHES = new Set(['main', 'master', 'develop']);
-const GIT_TIMEOUT_MS = 2000;
+// Each git call is a local read, and gitFacts never runs on a hook's hot path (ingest, the periodic check and the CLI).
+// Under a loaded machine (load 20+, swap nearly full) a single `git symbolic-ref` took up to 1.9 s and 2 s killed it,
+// so the branch read as unknown. The timeout only guards against a git that hangs.
+const GIT_TIMEOUT_MS = 10_000;
 const PROMPT_CUT = 500;
 const MAX_FILES = 30;
 
@@ -179,11 +182,16 @@ function git(repo: string, args: string[]): string | null {
   }
 }
 
-/** Real git probe: branch, last commit, uncommitted files and a diff against the merge-base with main/master/develop. Each call has a 2 s timeout. */
-export const gitFacts: GitProbe = (repo, wanted) => {
+/** Branch checked out in `repo`, or null (no repository, a detached HEAD, or git failed). One git call. */
+export function gitBranch(repo: string): string | null {
   if (!existsSync(path.join(repo, '.git'))) return null;
   // `symbolic-ref` also works in a repository with no commit yet.
-  const current = git(repo, ['symbolic-ref', '--short', 'HEAD']);
+  return git(repo, ['symbolic-ref', '--short', 'HEAD']);
+}
+
+/** Real git probe: branch, last commit, uncommitted files and a diff against the merge-base with main/master/develop. Each call has a 10 s timeout. */
+export const gitFacts: GitProbe = (repo, wanted) => {
+  const current = gitBranch(repo);
   if (current === null) return null;
   const facts: GitFacts = { branch: current, lastCommit: null, uncommitted: [], diffStat: null, files: [] };
   const tip = current === wanted ? 'HEAD' : wanted;

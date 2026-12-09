@@ -1,8 +1,8 @@
 # ACC Design System
 
-Version 0.3 (v3: owner decisions applied, 11 new screens, theme/i18n/redact), 2026-11-25. Scope: `@acc/web` (Next.js App Router, Tailwind v4, shadcn/ui, Animate UI). Source spec: `docs/spec-phase0.md` v0.5 (§14, §13, §9.3). The repo folder formerly named `content/` is now `registry/`.
+Version 0.3 (2026-11-25). Scope: `@acc/web` (Next.js App Router, Tailwind v4, shadcn/ui, Animate UI). The repo folder formerly named `content/` is now `registry/`.
 
-Tokens live in `design/tokens.css`. Mockups in `design/mockups/` consume them.
+Tokens live in `docs/design/tokens.css`. `apps/web/src/app/globals.css` consumes them. The shell icon set and the shell and glossary strings come from `docs/design/source/shell.js` (see `docs/design/README.md`).
 
 ---
 
@@ -64,14 +64,13 @@ All neutrals sit at hue 248 to 266 (cool blue-gray). Primary is the *only* non-s
 - Values above are estimates from the Tailwind slate/blue/cyan/emerald/fuchsia/red anchors. Verify with a contrast tool when changing any token; failing tokens block merge.
 - **Drift (magenta) check, v3.** Computed with the WCAG relative-luminance formula: light `#a21caf` on its 12% tint over white is about 5.2:1; dark `#e879f9` on its 12% tint over `#0f172a` is about 6.0:1. Both pass AA for text, so the magenta stays.
 
-### 2.5 Palette rationale (Thủy / Kim)
+### 2.5 Palette rationale
 
-The palette follows the Five Elements:
+A cool palette: navy and cyan with white, silver and cool blue-gray neutrals. No yellow, brown, ochre, beige, tan, khaki or warm gold anywhere, including charts and the drift status.
 
-- **Thủy (Water) = primary.** Deep navy / deep blue (`#1e3a8a` light, `#60a5fa` on dark surfaces). Brand, rings, `sidebar-primary` and `chart-1` all use it. The dark theme uses a near-black navy canvas.
-- **Kim (Metal) = neutrals.** White, silver and cool blue-gray (`slate` family) for surfaces, borders and text. Metal generates Water (Kim sinh Thủy), so neutrals support the primary instead of competing with it.
-- **Earth tones are avoided.** Earth overcomes Water (Thổ khắc Thủy). No yellow, brown, ochre, beige, tan or khaki anywhere, including charts and the drift status.
-- **Cyan/teal = light Water accent.** Used sparingly: the `running` status, focus highlights, and `chart-2`. Never as a second brand color.
+- **Primary = deep navy / deep blue** (`#1e3a8a` light, `#60a5fa` on dark surfaces). Brand, rings, `sidebar-primary` and `chart-1` all use it. The dark theme uses a near-black navy canvas.
+- **Neutrals = white, silver and cool blue-gray** (`slate` family) for surfaces, borders and text. They support the primary instead of competing with it.
+- **Cyan/teal = light accent.** Used sparingly: the `running` status, focus highlights, and `chart-2`. Never as a second brand color.
 - **Status colors stay functional.** Each status keeps its own hue plus an icon and a text label (§5): synced = cool green, running = cyan, error = red, disabled = cool gray. The classic amber "warning" would read as ochre, so `drift` uses a magenta (fuchsia) tone that is clearly separate from red and green. Diff add/del stay green/red.
 
 | Role | Dark | Light |
@@ -129,7 +128,7 @@ One vocabulary across CLI, DB (`generated_files.status`, `drift_events`), and UI
 
 Additional states that reuse the above: `foreign` (Spec Kit managed, shown as disabled with "Spec Kit" source tag), `locked` (lock icon, not a status), `stale` (synced but `rulesVersion` behind latest: drift color, label "Behind 1.3.0").
 
-Workflow steps (`workflow.html`) map onto the same vocabulary: done = synced, running = running, failed = error, waiting = disabled color with a `clock` icon and label "Waiting", skipped = disabled with the dashed `circle-minus` icon and label "Skipped".
+Workflow steps (the Workflow page) map onto the same vocabulary: done = synced, running = running, failed = error, waiting = disabled color with a `clock` icon and label "Waiting", skipped = disabled with the dashed `circle-minus` icon and label "Skipped".
 
 Status appears in three sizes: **dot** (8 px, in dense lists and tab badges, always paired with an `aria-label`), **chip** (icon + label, in tables and headers), **banner** (full-width alert with an action, e.g. "3 files drifted on my-mac · Re-sync").
 
@@ -263,13 +262,13 @@ Install only what a row lists. "Shell" components are shared by every screen. An
 Union to install: the §8.1 list. Animate UI union: Sidebar, Tooltip, AlertDialog, Dialog, Tabs, Accordion, Switch, Checkbox, Highlight, Counting Number, Shimmering Text, and the animated Icons (copy, refresh, loader, chevron). Anything not in this table is not installed.
 
 ### 8.5 Charts: hand-drawn SVG, no chart library
-**Decision.** Charts are hand-drawn SVG React components (`Sparkline`, `BarChart`, a stacked variant). No Recharts, no shadcn `chart`, no `d3`. **Why.** The Activity page needs three shapes (sparkline, stacked bars per day, horizontal bars); each is about 40 to 60 lines with plain scale math. A library would add roughly 100 KB or more of JS and its own theming layer on top of our tokens, for features we do not use (zoom, brush, animation). SVG reads `var(--chart-n)` directly, so both themes work with no extra code, and the output is easy to make accessible. **Rules.** Each chart has `role="img"` plus a text `aria-label`, SVG `<title>` per bar for tooltips, a "View as table" toggle, no animation beyond a CSS transform on mount, and series colors from §2.3. **Revisit** only if a screen needs zoom, brushing or more than about 5 chart types. `activity.html` and the sparkline in `skill-detail.html` are drawn this way.
+**Decision.** Charts are hand-drawn SVG React components (`Sparkline`, `BarChart`, a stacked variant). No Recharts, no shadcn `chart`, no `d3`. **Why.** The Activity page needs three shapes (sparkline, stacked bars per day, horizontal bars); each is about 40 to 60 lines with plain scale math. A library would add roughly 100 KB or more of JS and its own theming layer on top of our tokens, for features we do not use (zoom, brush, animation). SVG reads `var(--chart-n)` directly, so both themes work with no extra code, and the output is easy to make accessible. **Rules.** Each chart has `role="img"` plus a text `aria-label`, SVG `<title>` per bar for tooltips, a "View as table" toggle, no animation beyond a CSS transform on mount, and series colors from §2.3. **Revisit** only if a screen needs zoom, brushing or more than about 5 chart types. The Activity page and the sparkline in the skill detail page are drawn this way.
 
 ### 8.6 Diff viewer: `react-diff-view`, Monaco on demand for huge files
 **Decision.** `FileDiff` stays the ACC wrapper component. Inside it, the default renderer is **`react-diff-view`** (with `diff` / `gitdiff-parser` for hunks and its tokenizer for word-level highlights). **Why.** It renders plain DOM that we style with tokens, supports unified and split views, widgets between hunks (our "Show 120 more lines" control) and per-hunk collapse. Rule and generated files are small (the Codex limit is 32 KiB), so a full editor is wasteful for the common case. **Scaling.** The wrapper renders only changed hunks plus 3 lines of context, expands the rest lazily, and virtualizes the hunk list (TanStack Virtual) above about 2,000 lines. Above about 200 KB, `FileDiff` offers "Open in full editor", which loads **Monaco `DiffEditor` on demand** (`next/dynamic`, `ssr: false`, only after the click). Monaco is never in the initial bundle. **Trade-offs.** Two paths to test; Monaco needs its workers configured and its own theme mapping to our tokens. Measure real bundle sizes at implementation time; the size figures here are approximate.
 
-### 8.7 Screen files and shared mockup code
-Mockups share `mockups/shell.js` (sidebar, top bar, theme, language, redact, confirm dialogs, palette, shortcuts) and `mockups/shell.css` (switch, skeleton, dialog, density, redact styles). Page files hold content only. This split mirrors the app: `AppShell` plus route content.
+### 8.7 Shell source files
+`docs/design/source/shell.js` is the source for the icon set (`I`) and the shell and glossary strings (`T`, `GL`, `CONFIRM`) in `apps/web`; `apps/web/scripts/gen-shell.mjs` extracts them. `docs/design/source/shell.css` (switch, skeleton, dialog, density and redact styles) is copied into `apps/web/src/app/globals.css`. The app splits the same way: `AppShell` plus route content.
 
 ## 9. Data density and table patterns
 
@@ -302,39 +301,39 @@ Target: WCAG 2.2 AA.
 - Forms: visible labels, inline errors tied with `aria-describedby`, errors show the zod message and the offending frontmatter key.
 - Test plan: axe-core in Playwright for each route in both themes, plus manual keyboard pass and VoiceOver spot check.
 
-## 11. Screen map (maps to mockups)
+## 11. Screen map
 
-| Screen | Route | Mockup |
-|---|---|---|
-| Overview | `/` | `mockups/overview.html` (Vietnamese: `overview.vi.html`) |
-| Agent sessions (Phase 1) | `/sessions` | `mockups/sessions.html` |
-| Session detail (Phase 1, drill-down) | `/sessions/[id]` | `mockups/session-detail.html` |
-| Rules & Skills library | `/library` | `mockups/library.html` |
-| Rule detail (v3) | `/library/rules/[id]` | `mockups/rule-detail.html` |
-| Skill detail (v3) | `/library/skills/[id]` | `mockups/skill-detail.html` |
-| Prompts (v3) | `/prompts` | `mockups/prompts.html` |
-| Agents (v3) | `/agents` | `mockups/agents.html` |
-| Versions (v3) | `/versions` | `mockups/versions.html` |
-| Targets / Adapters | `/targets` | `mockups/targets.html` |
-| Workspaces (All repos, Drift tabs) | `/workspaces`, `/workspaces#drift` | `mockups/workspaces-drift.html` |
-| Repo detail (v2) | `/workspaces/[id]` | `mockups/repo-detail.html` |
-| Machines (v3) | `/machines` | `mockups/machines.html` |
-| Spec Kit (v3) | `/speckit` | `mockups/speckit.html` |
-| Workflow (Phase 1: Spec Kit stages and sessions, no run button) | `/workflow` | `mockups/workflow.html` |
-| Agent console (v2, later phase) | `/console` | `mockups/agent-console.html` |
-| MCP & Hooks | `/mcp` | `mockups/mcp-hooks.html` |
-| Telemetry / Activity | `/activity` | `mockups/activity.html` |
-| Search and palette (v3) | `/search`, overlay | `mockups/search.html` |
-| Settings (v3) | `/settings` | `mockups/settings.html` |
-| Onboarding (v3) | `/onboarding` | `mockups/onboarding.html` |
-| UI states (v3, reference) | none | `mockups/states.html` |
+| Screen | Route |
+|---|---|
+| Overview | `/` |
+| Agent sessions (Phase 1) | `/sessions` |
+| Session detail (Phase 1, drill-down) | `/sessions/[id]` |
+| Rules & Skills library | `/library` |
+| Rule detail (v3) | `/library/rules/[id]` |
+| Skill detail (v3) | `/library/skills/[id]` |
+| Prompts (v3) | `/prompts` |
+| Agents (v3) | `/agents` |
+| Versions (v3) | `/versions` |
+| Targets / Adapters | `/targets` |
+| Workspaces (All repos, Drift tabs) | `/workspaces`, `/workspaces#drift` |
+| Repo detail (v2) | `/workspaces/[id]` |
+| Machines (v3) | `/machines` |
+| Spec Kit (v3) | `/speckit` |
+| Workflow (Phase 1: Spec Kit stages and sessions, no run button) | `/workflow` |
+| Agent console (v2, later phase) | `/console` |
+| MCP & Hooks | `/mcp` |
+| Telemetry / Activity | `/activity` |
+| Search and palette (v3) | `/search`, overlay |
+| Settings (v3) | `/settings` |
+| Onboarding (v3) | `/onboarding` |
+| UI states (v3, reference) | none |
 
 Sidebar groups: **Monitor** (Overview, Agent sessions, Workspaces, Machines, Activity), **Registry** (Rules & Skills, Prompts, Agents, Versions), **Integrations** (Targets, MCP & Hooks, Spec Kit, Workflow, Agent console), **System** (Search, Settings, Onboarding, UI states). Detail pages (repo, rule, skill, session) and Drift (a tab of Workspaces) are not sidebar items; see "Navigation model".
 
-Global top bar: breadcrumb, ⌘K search, "Example data" tag (mockups only), machine menu (read-only list of detected machines, §16), `rules@version` pill, language switcher (EN / VI), redact-names button (eye), theme toggle (Light / Dark / System). Phase 2 telemetry and Team Center views are marked "Phase 2" / "Phase 3" and rendered disabled until data exists.
+Global top bar: breadcrumb, ⌘K search, machine menu (read-only list of detected machines, §16), `rules@version` pill, language switcher (EN / VI), redact-names button (eye), theme toggle (Light / Dark / System). Phase 2 telemetry and Team Center views are marked "Phase 2" / "Phase 3" and rendered disabled until data exists.
 
 ## 12. Theming and implementation notes (for later)
-- `next-themes` with `attribute="class"`, `defaultTheme="system"`, `enableSystem` on, `storageKey="acc-theme"`. A Light / Dark / System toggle sits in the top bar and in Settings. The mockups do the same with a small inline script in `<head>` (`shell.js`) that sets `.dark` from localStorage or `prefers-color-scheme` before first paint, and follows OS changes while the choice is System.
+- `next-themes` with `attribute="class"`, `defaultTheme="system"`, `enableSystem` on, `storageKey="acc-theme"`. A Light / Dark / System toggle sits in the top bar and in Settings.
 - Add `suppressHydrationWarning` on `<html>`.
 - Tokens only through CSS variables; no hard-coded hex in components. Lint rule: ban `#xxxxxx` and `rgb(` in `apps/web`.
 - Component variants via `cva`; status styling via a single `statusStyles` map keyed by §5 names.
@@ -348,12 +347,10 @@ Global top bar: breadcrumb, ⌘K search, "Example data" tag (mockups only), mach
 - **What is not translated:** CLI commands, file paths, ids, rule and skill names, status codes in logs, and a short list of technical words kept in English everywhere (drift, sync, adapter, rule, skill, workspace, hook, MCP). Status chips translate their label ("Đã đồng bộ", "Lỗi") but keep icon and color.
 - **Layout:** Vietnamese is about 10 to 20% longer than English. No fixed-width labels; truncate with tooltip. Check that the chosen font ships a Vietnamese subset (Geist: verify; fallback to a system stack with good diacritics) so tone marks never fall back to a mismatched face.
 - **Dates and numbers:** `Intl.DateTimeFormat` and `Intl.NumberFormat` with the active locale. Relative time uses `Intl.RelativeTimeFormat`.
-- **In the mockups:** `shell.js` holds a small `en`/`vi` dictionary for the sidebar, top bar, confirmation dialogs and palette on every page. `overview.vi.html` is a fully translated page; the language switcher on `overview.html` and `overview.vi.html` links the two. On other pages the switcher stores the choice and re-renders the chrome only; page content stays English until each page is translated.
 
 ## 14. Privacy: redact names
 - A user toggle hides workspace, repo and machine names, for screenshots and screen sharing. It lives in the top bar (eye button) and in Settings > Privacy, and persists in localStorage (`acc-redact`).
 - Implementation in the app: a `redact` class on `<html>` plus a `RedactedText` component that renders `repo-•••` or `machine-•••` (and masks the repo segment inside paths). Titles, breadcrumbs, tables, palette results, the `document.title` and tooltips go through it. Names in data are never altered, only in rendering.
-- Mockups: the class toggles on `<html>` and `shell.js` masks matching text nodes (the sample repo and machine names), then restores them when turned off. Attributes such as `title` and input values are not masked in the mockups; the app must mask them.
 - Telemetry on/off is a separate switch (Settings > Privacy). Telemetry stores metadata only and never leaves the machine.
 
 ## 15. Write actions and disabled states
@@ -468,23 +465,22 @@ The Animate UI tooltip is not used. If the animation is wanted later, add only `
 | Last sync | When ACC last wrote or verified the repo’s generated files, and on which machine. | Lần gần nhất ACC ghi hoặc xác minh file sinh của repo, và trên máy nào. |
 | Machine | The computer that ran the action. Detected automatically at `acc init`. | Máy tính đã chạy thao tác. Tự phát hiện khi chạy `acc init`. |
 
-The glossary text lives in `mockups/shell.js` (`GL`). Keep this table and `GL` in sync.
+The glossary text lives in `docs/design/source/shell.js` (`GL`). Keep this table and `GL` in sync. The VI column is the app's Vietnamese UI copy and stays in Vietnamese.
 
 ## Navigation model (Task 4)
 
 - **Sidebar = top-level lists only.** Monitor: Overview, Agent sessions, Workspaces (count badge for open drift, currently 3), Machines, Activity. There is no standalone Drift item. Registry: Rules & Skills, Prompts, Agents, Versions. Integrations and System as before.
-- **Drift lives under Workspaces.** `workspaces-drift.html` has two tabs (shadcn Tabs: `role=tablist/tab/tabpanel`, roving `tabindex`, Left/Right/Home/End keys): **All repos** (default, the repo list) and **Drift** (cross-repo drifted files, diff, bulk Restore). The tab syncs with the URL hash: `#drift` opens Drift, no hash or `#repos` opens All repos. The Drift tab label carries the count badge. Breadcrumb on the Drift tab: `ACC › Workspaces › Drift` (set with `ACC.setCrumbs`). The sidebar highlights Workspaces on both tabs. Per-repo drift stays on repo-detail. All links to drift point to `workspaces-drift.html#drift`; the ⌘K entry is labelled "Workspaces › Drift".
-- **Detail pages are not in the sidebar.** They are reached by drill-down: Workspaces (the list of all repos) → `repo-detail.html`; Rules & Skills → `rule-detail.html` or `skill-detail.html`. Other pages link repo names to the repo detail page, and ⌘K lists repos, rules and skills.
+- **Drift lives under Workspaces.** The Workspaces page has two tabs (shadcn Tabs: `role=tablist/tab/tabpanel`, roving `tabindex`, Left/Right/Home/End keys): **All repos** (default, the repo list) and **Drift** (cross-repo drifted files, diff, bulk Restore). The tab syncs with the URL hash: `#drift` opens Drift, no hash or `#repos` opens All repos. The Drift tab label carries the count badge. Breadcrumb on the Drift tab: `ACC › Workspaces › Drift` (set with `ACC.setCrumbs`). The sidebar highlights Workspaces on both tabs. Per-repo drift stays on repo-detail. All links to drift point to `/workspaces#drift`; the ⌘K entry is labelled "Workspaces › Drift".
+- **Detail pages are not in the sidebar.** They are reached by drill-down: Workspaces (the list of all repos) → the repo detail page; Rules & Skills → the rule or skill detail page. Other pages link repo names to the repo detail page, and ⌘K lists repos, rules and skills.
 - **Breadcrumb** is built by `ACC.shell(key, { title, crumbs, parent, back })`. Defaults for `repo`, `rule`, `skill` live in `DETAIL` in `shell.js`. Examples: `ACC › Workspaces › shop-web`, `ACC › Registry › Rules & Skills › framework/nextjs-app-router`. Intermediate crumbs are links, the last one has `aria-current="page"`. Labels follow the EN/VI switch.
 - **Parent highlight.** On a detail page the sidebar item of the parent list gets `aria-current="page"` (repo → Workspaces, rule/skill → Rules & Skills).
 - **Back link.** A small "← Back to Workspaces" or "← Back to Rules & Skills" link sits above the page title.
-- **Agent sessions (Phase 1).** `/sessions` sits right below Overview in Monitor (icon `messages`, label "Agent sessions" / "Phiên làm việc của AI"). Its filters (repo, AI tool, status, range, "No rules", "Locked file edited") live in the URL hash, for example `#tool=kiro&norules=1&range=7`. `/sessions/[id]` (`session-detail.html#<id>`) is drill-down only: row click, or a related session in a Workflow feature panel. Breadcrumb `ACC › Agent sessions › ses_…`, sidebar highlights Agent sessions, back link "← Back to Agent sessions". `DETAIL.session` in `shell.js` holds the defaults. The Session detail links to Workflow (`workflow.html#<feature>`), Repo detail and the Drift tab (`workspaces-drift.html#drift`).
+- **Agent sessions (Phase 1).** `/sessions` sits right below Overview in Monitor (icon `messages`, label "Agent sessions" / "Phiên làm việc của AI"). Its filters (repo, AI tool, status, range, "No rules", "Locked file edited") live in the URL hash, for example `#tool=kiro&norules=1&range=7`. `/sessions/[id]` is drill-down only: row click, or a related session in a Workflow feature panel. Breadcrumb `ACC › Agent sessions › ses_…`, sidebar highlights Agent sessions, back link "← Back to Agent sessions". `DETAIL.session` in `shell.js` holds the defaults. The Session detail links to Workflow (`/workflow#<feature>`), Repo detail and the Drift tab (`/workspaces#drift`).
 - **Workflow (Phase 1).** `/workflow` has no run button. A repo picker, a 7-stage pipeline (specify → clarify → plan → tasks → implement → converge → done, spec §13), a features table (stage, task bar, Sessions, AI tools, updated) and a side panel with artifacts and related sessions. The selected feature is kept in the URL hash.
-- `index.html` lists the detail pages (repo, rule, skill, session) in their own group "Detail pages (reached by drill-down)".
 
 ## Scrollbars (Task 4 addendum)
 
-Mirrors the owner's shop-web `.scrollbar-thin`, mapped to ACC tokens so it follows light and dark themes.
+A thin scrollbar (the `.scrollbar-thin` pattern) mapped to ACC tokens so it follows light and dark themes.
 
 | Part | Value |
 |---|---|
@@ -527,4 +523,4 @@ Global rule:
 }
 ```
 
-In the mockups the same rules sit in `mockups/shell.css`, which every page loads.
+The same rules sit in `docs/design/source/shell.css`, which `globals.css` includes.

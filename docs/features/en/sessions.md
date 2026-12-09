@@ -122,6 +122,15 @@ Description: The CLI commands to view, import, ingest and clean up sessions. `ac
 - **Settings:** `--since` accepts `30m`, `12h`, `7d`, `2w` or an ISO date.
 - **Limits:** `acc sessions prune` deletes agent sessions, events, files, MCP calls and drift older than 180 days, plus expired content. `--all` deletes everything and requires `--yes`. For imported sessions, the 180 days are counted from the time of import.
 
+## Usage and Insights
+
+Description: Where agent time and tokens go, from the sessions ACC recorded. Number cards for sessions, turns, tool calls (with the failure rate), file edits and tokens. Below them: a bar per day, then tables by agent, by repo and by day (sessions, turns, tool calls, failure rate, edits, tokens, peak context), the top tools, the slowest tools (average and slowest `duration_ms` of calls that reported one), the most-edited files and the share of turns per agent in sessions where more than one agent took turns. Every table has a **CSV** button. The **Daily token budget** box sets an optional number; the sidebar then shows today's tokens against it. The sidebar also has a small **Today** widget: turns and tokens per enabled tool. Tokens are shown only when the tool reports them. A tool that sent none shows **not reported**, never `0`. ACC cannot see a provider plan or quota, so there is no plan limit anywhere.
+
+- **Where to open:** [Insights](/insights), the **Insights** menu item, or the **Today** widget in the sidebar.
+- **CLI / MCP:** None. The CSV download is `/api/insights/csv?by=agent|repo|day|tool|slow|file` with the same `range` (`today`, `7`, `30`, `90`) or `from` and `to` (`YYYY-MM-DD`) as the page, local requests only. `acc sessions show <id>` prints the tokens of one session.
+- **Settings:** The date range is in the query string: `range=today|7|30|90` (default 30 days) or `from` and `to` (at most one year, not after today). Days are local calendar days. The daily token budget is saved in this browser only (`localStorage` key `acc-usage-budget`). Tools that are switched off are left out of the by-agent table; the totals still count their sessions.
+- **Limits:** Sessions count on the day of their last activity, empty ghost sessions excluded; a sub-agent run adds its turns, calls, edits and tokens but is not counted as a session. Tokens are counted by the time of the usage row, kept in the table `session_usage` (one row per turn, or one row per session when only a total is known). The table and a one-time backfill of older imports are created when the database opens, so no command is needed. Only tools that write tokens to their chat history report them today: Claude Code (per API message) and Codex (session total), read by `acc sessions import`. Kiro, Cursor and Hermes send none, and ACP sessions run by ACC report the context window, not token counts. The per-agent share needs turns that name their agent: until they do, every session counts as one agent and the card says so. Pruning a session deletes its usage rows.
+
 ## Not yet available
 
 - The **Refine** filters (Mode, Scope, Adapter) on the Search page: the boxes exist but do not filter yet.
