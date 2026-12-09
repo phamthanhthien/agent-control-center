@@ -467,3 +467,40 @@ describe('AcpHost start record for the Changes panel', () => {
     expect(peek(dbFile, (db) => getSessionChangeContext(db, host.sessionId))).toMatchObject({ startSha: null, startDirty: null });
   });
 });
+
+describe('AcpHost live reply', () => {
+  it('shows each chunk of a streaming reply in the database within 500 ms of sending it', async () => {
+    const log = path.join(mkdtempSync(path.join(tmpdir(), 'acc-acp-stream-')), 'chunks.log');
+    const { options, dbFile } = setup({}, { FAKE_STREAM_LOG: log });
+    const host = await start(options);
+    const seen = new Map<number, number>();
+    const turn = host.prompt('stream 8 200');
+    const until = Date.now() + 8000;
+    let done = false;
+    void turn.then(() => (done = true));
+    while (!done && Date.now() < until) {
+      const text = await peekAsync(dbFile, async (db) => {
+        const events = await listSessionEvents(db, host.sessionId);
+        const open = events.filter((e) => e.type === 'agent.reply').map((e) => JSON.parse(e.metaJson ?? '{}') as { partial?: string });
+        return open.at(-1)?.partial ?? '';
+      });
+      for (const m of text.matchAll(/c(\d+) /g)) if (!seen.has(Number(m[1]))) seen.set(Number(m[1]), Date.now());
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    await turn;
+    const sent = new Map(
+      readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as { i: number; at: number })
+        .map((x) => [x.i, x.at] as const)
+    );
+    const lag = [...sent].map(([i, at]) => (seen.get(i) ?? Number.POSITIVE_INFINITY) - at);
+    console.log(`reply chunk lag to database, ms: ${lag.join(', ')}`);
+    expect(lag).toHaveLength(8);
+    expect(Math.max(...lag)).toBeLessThan(500);
+    // The final text is stored once, complete.
+    const content = peek(dbFile, (db) => readSessionContent(db, options.accHome!, host.sessionId, {}));
+    expect(content.filter((c) => c.kind === 'reply').map((c) => c.text)).toEqual(['c1 c2 c3 c4 c5 c6 c7 c8 ']);
+  });
+});

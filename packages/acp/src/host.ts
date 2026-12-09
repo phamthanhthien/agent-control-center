@@ -433,6 +433,7 @@ export class AcpHost {
           this.recorder?.thought(text, now);
           this.options.onText?.('thought', text);
         },
+        partial: (kind, text, now) => this.recorder?.partial(kind, text, now),
         toolStart: (step, now) => this.recorder?.toolStart(step, now),
         tool: (step, now) => this.recorder?.tool(step, now),
         usage: (update) => this.recorder?.usage(update),

@@ -251,3 +251,45 @@ describe('outputText', () => {
     expect(outputText('{"output":"no exit code"}').text).toBe('{"output":"no exit code"}');
   });
 });
+
+describe('UpdateMapper partial text', () => {
+  function withPartials(partialMs = 80) {
+    const parts: string[] = [];
+    const finals: string[] = [];
+    let clock = 1000;
+    const mapper = new UpdateMapper(
+      {
+        reply: (text) => finals.push(text),
+        thought: (text) => finals.push(`t:${text}`),
+        partial: (kind, text) => parts.push(`${kind}:${text}`),
+        tool: () => {},
+      },
+      () => clock,
+      partialMs
+    );
+    return { mapper, parts, finals, tick: (ms: number) => (clock += ms) };
+  }
+
+  it('sends the text so far at most once per window and the final text once', () => {
+    const { mapper, parts, finals, tick } = withPartials();
+    mapper.update(chunk('a'));
+    expect(parts).toEqual(['reply:a']);
+    tick(10);
+    mapper.update(chunk('b'));
+    expect(parts).toEqual(['reply:a']);
+    tick(100);
+    mapper.update(chunk('c'));
+    expect(parts).toEqual(['reply:a', 'reply:abc']);
+    mapper.endTurn();
+    expect(finals).toEqual(['abc']);
+  });
+
+  it('sends the held text when the window is over', async () => {
+    const { mapper, parts } = withPartials(20);
+    mapper.update(chunk('a'));
+    mapper.update(chunk('b'));
+    expect(parts).toEqual(['reply:a']);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(parts).toEqual(['reply:a', 'reply:ab']);
+  });
+});
