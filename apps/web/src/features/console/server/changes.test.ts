@@ -23,7 +23,9 @@ let home = '';
 
 /** process.env without the git identity and config vars of the calling shell, so only the repo's own config counts. */
 const gitEnv = (): NodeJS.ProcessEnv =>
-  Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(AUTHOR_|COMMITTER_|CONFIG_COUNT$|CONFIG_KEY_|CONFIG_VALUE_)/.test(key)));
+  Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !/^GIT_(AUTHOR_|COMMITTER_|CONFIG_COUNT$|CONFIG_KEY_|CONFIG_VALUE_)/.test(key))
+  ) as NodeJS.ProcessEnv;
 
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8', env: gitEnv() }).trim();
 const put = (file: string, text: string): void => {
