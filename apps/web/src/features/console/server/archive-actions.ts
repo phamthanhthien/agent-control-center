@@ -76,13 +76,14 @@ export async function unarchiveAgentSessions(ids: string[]): Promise<ArchiveResu
 }
 
 /** How many children (and theirs) the sessions have, so the confirm dialog can ask about them. */
-export async function countSessionChildren(ids: string[]): Promise<number> {
+export async function countSessionChildren(ids: string[]): Promise<ArchiveResult> {
   try {
     const checked = await guard(ids);
-    if (!checked.ok) return 0;
-    return withWritableDb((db) => descendantsOf(db, checked.ids).length);
-  } catch {
-    return 0;
+    if (!checked.ok) return checked.result;
+    const count = withWritableDb((db) => descendantsOf(db, checked.ids).length);
+    return { ok: true, message: '', count, kept: [] };
+  } catch (error) {
+    return failed(error);
   }
 }
 
@@ -92,7 +93,7 @@ export async function countSessionChildren(ids: string[]): Promise<number> {
  */
 export async function deleteAgentSessions(input: { ids: string[]; withChildren?: boolean }): Promise<ArchiveResult> {
   try {
-    const checked = await guard(input.ids);
+    const checked = await guard(input?.ids);
     if (!checked.ok) return checked.result;
     const manager = sharedAcpManager();
     const result = withWritableDb((db) => {

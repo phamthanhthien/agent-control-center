@@ -15,7 +15,15 @@ import { useV } from '@/lib/i18n/use-i18n';
 import { R } from '@/components/common/redact';
 import { L } from '@/lib/i18n/use-i18n';
 import { StatusSwitch } from '@/components/common/status-switch';
-import { setAgentLimit, setContentRecording, setExperimentalAcp, setHandoffSummarizer, setHandoffSwitch, setTelemetryEnabled } from '@/lib/server/actions';
+import {
+  setAgentLimit,
+  setAutoArchiveDays,
+  setContentRecording,
+  setExperimentalAcp,
+  setHandoffSummarizer,
+  setHandoffSwitch,
+  setTelemetryEnabled,
+} from '@/lib/server/actions';
 import { S } from '@/lib/i18n/sessions';
 import { useState, useSyncExternalStore, useTransition } from 'react';
 import { useTheme } from 'next-themes';
@@ -192,6 +200,62 @@ function AgentLimit({ initial }: { initial: number }) {
             aria-label={v('set_hosts_label')}
             aria-invalid={!valid}
             data-pref="acp-max-hosts"
+            onChange={(event) => setValue(event.target.value)}
+          />
+          <Button type="submit" size="compact" disabled={pending || !valid || number === initial}>
+            {v('set_hosts_save')}
+          </Button>
+        </form>
+      </div>
+    </Card>
+  );
+}
+
+/** Archive ended Agents sessions after N days (`experimental.acpAutoArchiveDays`). 0 is off. */
+function AutoArchive({ initial }: { initial: number }) {
+  const v = useV();
+  const [value, setValue] = useState(String(initial));
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const number = Number(value);
+  const valid = value.trim() !== '' && Number.isInteger(number) && number >= 0 && number <= 365;
+  return (
+    <Card size="flat" render={<section />} aria-labelledby="h-archive">
+      <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+        <div className="max-w-xl min-w-0">
+          <h2 id="h-archive" className="text-[13px] font-medium">
+            {v('set_archive_title')}
+          </h2>
+          <p className="text-xs text-muted-foreground">{v('set_archive_hint')}</p>
+          {message ? (
+            <p className={`mt-1 text-xs ${message.ok ? 'text-muted-foreground' : 'text-destructive'}`} role={message.ok ? 'status' : 'alert'}>
+              {message.text}
+            </p>
+          ) : null}
+        </div>
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!valid) return;
+            setMessage(null);
+            start(async () => {
+              const result = await setAutoArchiveDays(number);
+              setMessage({ ok: result.ok, text: result.ok ? v('set_hosts_saved') : result.message });
+            });
+          }}
+        >
+          <Input
+            type="number"
+            min={0}
+            max={365}
+            step={1}
+            inputMode="numeric"
+            className="w-20"
+            value={value}
+            aria-label={v('set_archive_label')}
+            aria-invalid={!valid}
+            data-pref="acp-auto-archive-days"
             onChange={(event) => setValue(event.target.value)}
           />
           <Button type="submit" size="compact" disabled={pending || !valid || number === initial}>
@@ -533,6 +597,7 @@ export function SettingsView({ data, part }: { data: SettingsData; part: Setting
       {/* Experimental (Display) */}
       {part === 'display' ? <AcpSwitch initial={data.experimentalAcp} /> : null}
       {part === 'display' && data.experimentalAcp ? <AgentLimit initial={data.acpMaxHosts} /> : null}
+      {part === 'display' && data.experimentalAcp ? <AutoArchive initial={data.acpAutoArchiveDays} /> : null}
 
       {/* Telemetry (Privacy) */}
       {part === 'privacy' ? <TelemetrySwitch on={data.telemetry} /> : null}

@@ -10,6 +10,7 @@ const none: ApprovalsState = { enabled: true, count: 0, items: [] };
 const session = (status: string): SessionState => ({
   id: 's1',
   status,
+  contextPct: null,
   hostState: null,
   participants: [],
   lastAgent: null,

@@ -142,6 +142,8 @@ export interface SessionState {
   /** Ended because the server stopped and no host runs it: `Resume` can load it again. */
   resumable: boolean;
   worktree: WorktreeSummary | null;
+  /** How full the agent's context window got, in percent, when the agent reported it. Null when unknown. */
+  contextPct: number | null;
   /** File edits the session recorded so far. A change in it tells the Changes panel to read git again. */
   edits: number;
   /** `child` when an agent started this session for another. */
@@ -194,6 +196,8 @@ export interface AgentsPageData {
   liveFolders: Record<string, number>;
   /** The home folder, so the client can shorten paths it receives later. */
   home: string;
+  /** Models each agent answered with before, newest first: the new-session form offers them (an agent lists its models only once it runs). */
+  recentModels: Record<string, string[]>;
   state: SessionState | null;
   dashboardPort: string | null;
   /** Sessions still open per workspace id: the new-session dialog defaults to a worktree when another one runs there. */
@@ -242,9 +246,11 @@ export function readSessionState(id: string): SessionState | null {
   return withDb((db) => {
     const row = db.$sqlite
       .prepare(
-        "SELECT status, end_reason AS endReason, native_id AS nativeId, file_edits AS edits, target_id AS target, kind, depth FROM agent_sessions WHERE id = ? AND source = 'acp' "
+        "SELECT status, end_reason AS endReason, native_id AS nativeId, file_edits AS edits, target_id AS target, kind, depth, context_peak_pct AS ctx FROM agent_sessions WHERE id = ? AND source = 'acp' "
       )
-      .get(id) as { status: string; endReason: string | null; nativeId: string | null; edits: number; target: string; kind: string; depth: number } | undefined;
+      .get(id) as
+      | { status: string; endReason: string | null; nativeId: string | null; edits: number; target: string; kind: string; depth: number; ctx: number | null }
+      | undefined;
     if (!row) return null;
     const open = db.$sqlite
       .prepare(
@@ -288,6 +294,7 @@ export function readSessionState(id: string): SessionState | null {
       resumable: !host && row.endReason === 'server-stop' && row.nativeId !== null,
       worktree: summary(getSessionWorktree(db, id)),
       edits: row.edits,
+      contextPct: typeof row.ctx === 'number' ? row.ctx : null,
       kind: row.kind === 'child' ? 'child' : 'main',
       depth: row.depth,
       readonly: row.kind === 'child' ? (getChildSession(db, id)?.readonly ?? false) : false,
@@ -331,15 +338,15 @@ async function agentOption(spec: (typeof AGENTS)[string]): Promise<AgentOption> 
  * The list order: main sessions newest first, and each one followed by the children it started (oldest first), their own children
  * after them. A child whose parent is not in the list (it is older than the rest) stands on its own, so it is never lost.
  */
-export function nestSessions(rows: AcpSessionItem[]): AcpSessionItem[] {
+export function nestSessions<T extends Pick<AcpSessionItem, 'id' | 'parentId' | 'startedAt'>>(rows: T[]): T[] {
   const ids = new Set(rows.map((row) => row.id));
-  const byParent = new Map<string, AcpSessionItem[]>();
+  const byParent = new Map<string, T[]>();
   for (const row of rows) {
     if (row.parentId && ids.has(row.parentId)) byParent.set(row.parentId, [...(byParent.get(row.parentId) ?? []), row]);
   }
-  const out: AcpSessionItem[] = [];
+  const out: T[] = [];
   const seen = new Set<string>();
-  const place = (row: AcpSessionItem) => {
+  const place = (row: T) => {
     if (seen.has(row.id)) return;
     seen.add(row.id);
     out.push(row);
@@ -360,6 +367,7 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
     sessions: [],
     liveFolders: {},
     home: homedir(),
+    recentModels: {},
     state: null,
     dashboardPort: null,
     liveByWorkspace: {},
@@ -450,10 +458,24 @@ export async function readAgentsPage(sessionId?: string): Promise<AgentsPageData
       // Not a git repository, or git is missing: nothing to list for this workspace.
     }
   }
+  const recentModels = withDb(
+    (db) => {
+      const found: Record<string, string[]> = {};
+      for (const row of db.$sqlite
+        .prepare('SELECT agent_id AS agent, model FROM session_participants WHERE model IS NOT NULL ORDER BY joined_at DESC LIMIT 200')
+        .all() as { agent: string; model: string }[]) {
+        const list = (found[row.agent] ??= []);
+        if (list.length < 6 && !list.includes(row.model)) list.push(row.model);
+      }
+      return found;
+    },
+    {} as Record<string, string[]>
+  );
   return {
     ...empty,
     agents,
     offAgents,
+    recentModels,
     workspaces,
     sessions,
     liveByWorkspace,
