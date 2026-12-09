@@ -1,5 +1,6 @@
 'use client';
 
+import { TipButton } from '@/components/common/tip';
 import { useState, useTransition } from 'react';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from '@acc/ui/components/alert-dialog';
 import { Button } from '@acc/ui/components/button';
@@ -170,7 +171,7 @@ export function Confirm({
   return (
     <>
       <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogTrigger render={trigger} />
+        <AlertDialogTrigger render={trigger} nativeButton={trigger.type === TipButton ? true : undefined} />
         <AlertDialogContent className="w-auto max-w-none gap-0 overflow-hidden rounded-xl border bg-popover p-0 text-popover-foreground shadow-lg ring-0 data-[size=default]:max-w-none data-[size=default]:sm:max-w-none">
           <ConfirmBody
             k={k}

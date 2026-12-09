@@ -8,12 +8,14 @@ import { useEnabledAgents } from '@/components/layout/enabled-agents';
 import { useLocalSetting } from '@/lib/local-setting';
 import { useV } from '@/lib/i18n/use-i18n';
 import type { SidebarUsage } from '@/lib/server/usage';
+import { usageFacts } from '@/lib/usage-facts';
 import { USAGE_BUDGET_KEY, formatTokens } from '@/lib/usage-range';
 
 /**
- * Today's turns and tokens per AI tool, under the navigation. A tool that sent no token counts says so (never 0). When the
- * user set a daily token budget on the Insights page, a bar shows today's reported tokens against it. Hidden when the
- * sidebar is collapsed to icons.
+ * Today's usage per AI tool, at the bottom of the sidebar. Each row shows what ACC records itself: turns, the share of
+ * tool calls that failed (hidden with no tool calls) and the peak context fill (when the agent reports it). Tokens appear
+ * only for a tool that reported them; nothing says "not reported" here. When the user set a daily token budget on the
+ * Insights page, a bar shows today's reported tokens against it. Hidden when the sidebar is collapsed to icons.
  */
 export function UsageWidget({ usage }: { usage: SidebarUsage | undefined }) {
   const v = useV();
@@ -34,13 +36,11 @@ export function UsageWidget({ usage }: { usage: SidebarUsage | undefined }) {
         >
           {rows.length === 0 ? <span className="text-muted-foreground">{v('usage_none')}</span> : null}
           {rows.map((row) => {
-            const tokens = formatTokens(row.tokens);
+            const facts = usageFacts(row, v);
             return (
               <span key={row.id} className="grid gap-0.5" data-agent={row.id}>
                 <span className="font-medium">{toolInfo(row.id)[0]}</span>
-                <span className="mono text-muted-foreground">
-                  {v('usage_turns', { n: row.turns })} · {tokens === null ? <em>{v('usage_nr')}</em> : v('usage_tokens', { n: tokens })}
-                </span>
+                <span className="mono text-muted-foreground">{facts.join(' · ')}</span>
               </span>
             );
           })}

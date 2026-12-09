@@ -14,6 +14,10 @@ export interface UpdateLike {
   rawInput?: unknown;
   rawOutput?: unknown;
   entries?: { content: string; status?: string; priority?: string }[];
+  /** `usage_update`: tokens in the context window, its size, and the running cost when the agent reports it. */
+  used?: number;
+  size?: number;
+  cost?: { amount?: number; currency?: string } | null;
   _meta?: { [key: string]: unknown } | null;
 }
 
@@ -24,6 +28,8 @@ export interface Sink {
   /** A tool call began and has not ended: show it as running. Optional, so a sink that only wants finished calls can skip it. */
   toolStart?(step: Pick<AcpToolStep, 'id' | 'name' | 'kind'>, now: number): void;
   tool(step: AcpToolStep, now: number): void;
+  /** The agent's context window fill and, when it reports one, the running cost of the session. */
+  usage?(update: { used: number; size: number; cost?: { amount: number; currency: string } | null }): void;
 }
 
 interface Call {
@@ -112,7 +118,7 @@ export function outputText(raw: unknown): { text?: string; exitCode?: number } {
  * - A tool call is written as a running row when it starts, and that row is updated in place when it ends (completed or
  *   failed) with its input, output and diffs. One that never ends is written as failed when the turn ends.
  * - A plan is written as a thought, only when it changed.
- * - Everything else (commands list, mode, usage ...) is ignored.
+ * - A `usage_update` goes to the sink as context fill and cost. Everything else (commands list, mode ...) is ignored.
  */
 export class UpdateMapper {
   private reply = '';
@@ -190,6 +196,14 @@ export class UpdateMapper {
           this.lastPlan = text;
           this.sink.thought(text, this.now());
         }
+        return;
+      }
+      case 'usage_update': {
+        // Without both numbers there is nothing to record; the update is ignored.
+        if (typeof update.used !== 'number' || typeof update.size !== 'number') return;
+        const cost = update.cost;
+        const known = cost && typeof cost.amount === 'number' && typeof cost.currency === 'string' ? { amount: cost.amount, currency: cost.currency } : null;
+        this.sink.usage?.({ used: update.used, size: update.size, cost: known });
         return;
       }
       default:

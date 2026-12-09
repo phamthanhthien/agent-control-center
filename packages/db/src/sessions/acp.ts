@@ -439,6 +439,22 @@ export class AcpRecorder {
     markParticipantSeen(this.db, this.id, this.agentId, this.seq);
   }
 
+  /**
+   * The agent's `usage_update`: how full the context window is and, when the agent reports one, the running cost of the
+   * session. The context fill raises the session's peak (percent of `size`); the cost replaces the stored one (it is a running
+   * total). A cost that is not a finite, non-negative number with a currency code is ignored, never stored as zero.
+   */
+  usage(update: { used: number; size: number; cost?: { amount: number; currency: string } | null }): void {
+    const sqlite = this.db.$sqlite;
+    if (Number.isFinite(update.used) && Number.isFinite(update.size) && update.size > 0 && update.used >= 0) {
+      const pct = Math.min(100, Math.round((update.used / update.size) * 100));
+      sqlite.prepare('UPDATE agent_sessions SET context_peak_pct = MAX(COALESCE(context_peak_pct, 0), ?) WHERE id = ?').run(pct, this.id);
+    }
+    const cost = update.cost;
+    if (cost && Number.isFinite(cost.amount) && cost.amount >= 0 && typeof cost.currency === 'string' && cost.currency.trim() !== '')
+      sqlite.prepare('UPDATE agent_sessions SET cost_amount = ?, cost_currency = ? WHERE id = ?').run(cost.amount, cost.currency.trim().toUpperCase(), this.id);
+  }
+
   /** The model this agent answers with from now on. */
   setModel(model: string | null): void {
     this.model = model;

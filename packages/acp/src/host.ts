@@ -435,6 +435,7 @@ export class AcpHost {
         },
         toolStart: (step, now) => this.recorder?.toolStart(step, now),
         tool: (step, now) => this.recorder?.tool(step, now),
+        usage: (update) => this.recorder?.usage(update),
       },
       this.now
     );

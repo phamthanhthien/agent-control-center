@@ -12,13 +12,14 @@ import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
 import { Segmented } from '@/components/common/segmented';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/common/data-table';
-import { ToolCell, fmtDur } from '@/components/common/sessions-common';
+import { ToolCell, fmtDur, toolInfo } from '@/components/common/sessions-common';
 import { useEnabledAgents } from '@/components/layout/enabled-agents';
 import { I } from '@/lib/i18n/insights';
 import { L, HintLine } from '@/lib/i18n/use-i18n';
 import { useLocalSetting } from '@/lib/local-setting';
 import type { InsightsPageData } from '@/lib/server/usage';
-import { PRESETS, USAGE_BUDGET_KEY, formatTokens, usageRangeQuery, type UsageRangeChoice } from '@/lib/usage-range';
+import { PRESETS, USAGE_BUDGET_KEY, formatCost, formatTokens, usageRangeQuery, type UsageRangeChoice } from '@/lib/usage-range';
+import { DayChart, GroupChart, ShareChart } from '@/features/insights/components/insights-charts';
 import { useI } from '@/features/insights/lib/use-i';
 
 type CsvKind = 'agent' | 'repo' | 'day' | 'tool' | 'slow' | 'file';
@@ -105,11 +106,12 @@ function Kpis({ totals }: { totals: UsageInsights['totals'] }) {
   const i = useI();
   const tokens = formatTokens(totals.tokens);
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Summary">
+    <div className={`grid gap-3 sm:grid-cols-2 ${totals.cost ? 'xl:grid-cols-6' : 'xl:grid-cols-5'}`} aria-label="Summary">
       <Kpi label={i('i.k.sessions')} value={totals.sessions} />
       <Kpi label={i('i.k.turns')} value={totals.turns} />
       <Kpi label={i('i.k.tools')} value={totals.toolCalls} sub={totals.failureRate === null ? undefined : i('i.k.fail', { x: percent(totals.failureRate) })} />
       <Kpi label={i('i.k.edits')} value={totals.edits} />
+      {totals.cost ? <Kpi label={i('i.k.cost')} value={<span className="text-xl">{formatCost(totals.cost)}</span>} sub={i('i.k.cost.sub')} /> : null}
       <Kpi
         label={i('i.k.tokens')}
         value={tokens ?? <span className="text-base font-medium text-muted-foreground italic">{i('i.nr')}</span>}
@@ -181,38 +183,12 @@ function RangeBar({ range }: { range: UsageRangeChoice }) {
   );
 }
 
-function DayBars({ days }: { days: UsageGroup[] }) {
-  const i = useI();
-  const max = Math.max(1, ...days.map((day) => day.turns));
-  return (
-    <div className="px-4 pt-4 pb-2">
-      <div className="flex h-24 items-end gap-0.5" aria-hidden>
-        {days.map((day) => {
-          const tokens = formatTokens(day.tokens);
-          return (
-            <div
-              key={day.key}
-              className="flex h-full min-w-0 flex-1 items-end"
-              title={`${day.key} · ${day.turns} ${i('i.c.turns').toLowerCase()} · ${i('i.c.tokens').toLowerCase()}: ${tokens ?? i('i.nr')}`}
-            >
-              <div className="w-full rounded-t-sm bg-primary/80" style={{ height: `${Math.max(day.turns > 0 ? 4 : 0, (day.turns / max) * 100)}%` }} />
-            </div>
-          );
-        })}
-      </div>
-      <div className="mono mt-1 flex justify-between text-[11px] text-muted-foreground" aria-hidden>
-        <span>{days[0]?.key}</span>
-        <span>{days[days.length - 1]?.key}</span>
-      </div>
-    </div>
-  );
-}
-
 type KeyCell = (row: UsageGroup) => ReactNode;
 
 function GroupTable({ rows, label, cell }: { rows: UsageGroup[]; label: string; cell: KeyCell }) {
   const i = useI();
   if (rows.length === 0) return <Empty />;
+  const showCost = rows.some((row) => row.cost !== null);
   return (
     <Table>
       <TableHeader>
@@ -224,6 +200,7 @@ function GroupTable({ rows, label, cell }: { rows: UsageGroup[]; label: string; 
           <TableHead className="text-right">{i('i.c.fail')}</TableHead>
           <TableHead className="text-right">{i('i.c.edits')}</TableHead>
           <TableHead className="text-right">{i('i.c.tokens')}</TableHead>
+          {showCost ? <TableHead className="text-right">{i('i.c.cost')}</TableHead> : null}
           <TableHead className="text-right">{i('i.c.peak')}</TableHead>
         </TableRow>
       </TableHeader>
@@ -239,6 +216,7 @@ function GroupTable({ rows, label, cell }: { rows: UsageGroup[]; label: string; 
             <TableCell className="text-right">
               <Tokens value={row.tokens} />
             </TableCell>
+            {showCost ? <TableCell className="mono text-right">{row.cost ? formatCost(row.cost) : '—'}</TableCell> : null}
             <TableCell className="mono text-right">{row.peakContextPct === null ? '—' : `${row.peakContextPct}%`}</TableCell>
           </TableRow>
         ))}
@@ -249,29 +227,12 @@ function GroupTable({ rows, label, cell }: { rows: UsageGroup[]; label: string; 
 
 function MultiAgent({ data }: { data: UsageInsights['multiAgent'] }) {
   const i = useI();
-  const agents = useEnabledAgents();
   if (!data.attributed) return <p className="px-4 py-4 text-[13px] text-muted-foreground">{i('i.multi.pending')}</p>;
   if (data.shares.length === 0) return <p className="px-4 py-4 text-[13px] text-muted-foreground">{i('i.multi.none')}</p>;
   return (
     <div className="space-y-3 px-4 py-4">
       <p className="text-xs text-muted-foreground">{i('i.multi.sessions', { n: data.sessions })}</p>
-      <ul className="space-y-2">
-        {data.shares.map((share) => (
-          <li key={share.agent} className="grid gap-1">
-            <div className="flex items-baseline justify-between text-[13px]">
-              <span className={agents.has(share.agent) ? '' : 'text-muted-foreground'}>
-                <ToolCell tool={share.agent} />
-              </span>
-              <span className="mono text-xs text-muted-foreground">
-                {share.turns} · {percent(share.share)}
-              </span>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round(share.share * 100)}%` }} />
-            </div>
-          </li>
-        ))}
-      </ul>
+      <ShareChart shares={data.shares} labelOf={(agent) => toolInfo(agent)[0]} />
     </div>
   );
 }
@@ -357,7 +318,7 @@ export function InsightsView({ data }: { data: InsightsPageData }) {
           <Kpis totals={insights.totals} />
 
           <Section id="byday" title={i('i.byday')} hint={i('i.byday.hint')} csv="day" range={range}>
-            <DayBars days={insights.byDay} />
+            <DayChart days={insights.byDay} />
             <GroupTable
               rows={insights.byDay.filter((day) => day.sessions > 0 || day.tokens !== null)}
               label={i('i.c.day')}
@@ -367,9 +328,13 @@ export function InsightsView({ data }: { data: InsightsPageData }) {
 
           <div className="grid gap-4 xl:grid-cols-2">
             <Section id="byagent" title={i('i.byagent')} hint={i('i.byagent.hint')} csv="agent" range={range}>
+              <GroupChart rows={agents.only(insights.byAgent, (row) => row.key)} labelOf={(key) => toolInfo(key)[0]} unit={i('i.c.agent')} kind="agent" />
               <GroupTable rows={agents.only(insights.byAgent, (row) => row.key)} label={i('i.c.agent')} cell={(row) => <ToolCell tool={row.key} />} />
             </Section>
             <Section id="byrepo" title={i('i.byrepo')} csv="repo" range={range}>
+              <div data-r>
+                <GroupChart rows={insights.byRepo.slice(0, 8)} labelOf={(key) => key} unit={i('i.c.repo')} kind="repo" />
+              </div>
               <GroupTable
                 rows={insights.byRepo}
                 label={i('i.c.repo')}

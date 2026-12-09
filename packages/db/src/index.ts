@@ -214,6 +214,7 @@ export {
   usageRowsFor,
   type MultiAgentUsage,
   type SessionUsageRow,
+  type UsageCost,
   type UsageCsvKind,
   type UsageFileRow,
   type UsageGroup,
