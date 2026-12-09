@@ -170,7 +170,8 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
   /** Check often while a viewed session runs or a client shows a running row, at the normal pace otherwise. */
   function retime() {
     if (!timer) return;
-    const wantFast = running || [...subs].some((s) => s.open && s.open.size > 0);
+    // A session page is open: a reply that starts must show within a few hundred ms, so it never waits for the slow pace.
+    const wantFast = running || [...subs].some((s) => Boolean(s.session) || (s.open && s.open.size > 0));
     if (wantFast === fast) return;
     fast = wantFast;
     clearInterval(timer);
@@ -190,6 +191,7 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
     subscribe(sub) {
       subs.add(sub);
       if (!timer) timer = setInterval(() => void tick(), intervalMs);
+      retime();
       // A new client gets its backlog (resume) without waiting for the next interval.
       void tick();
       return () => {

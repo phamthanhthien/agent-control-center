@@ -102,13 +102,14 @@ const app = acp
       await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'slow done' } });
       return { stopReason: 'end_turn' };
     }
-    // `stream <chunks> <ms>`: sends `chunks` message chunks, one every `ms` ms, each as `c<i> ` (to time the live view).
+    // `stream <chunks> <ms> [tag]`: sends `chunks` message chunks, one every `ms` ms, each as `<tag>c<i> ` (to time the live view).
     if (verb === 'stream') {
       const [count, gap] = arg.split(' ').map(Number);
+      const tag = arg.split(' ')[2] ?? '';
       for (let i = 1; i <= (count || 5); i += 1) {
         // `FAKE_STREAM_LOG=<file>` records when each chunk was sent, so a test can measure how late it showed up.
         if (process.env.FAKE_STREAM_LOG) appendFileSync(process.env.FAKE_STREAM_LOG, `${JSON.stringify({ i, at: Date.now() })}\n`);
-        await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `c${i} ` } });
+        await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `${tag}c${i} ` } });
         await new Promise((resolve) => setTimeout(resolve, gap || 200));
       }
       return { stopReason: 'end_turn' };
