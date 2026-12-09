@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { isAlive, killCommand, spawnGroup, waitExit } from './group.js';
+import { nodeCmd } from './test-commands.js';
 
 const posix = process.platform === 'win32' ? describe.skip : describe;
 
@@ -20,9 +21,16 @@ const find = (marker: string): number[] =>
     .filter((line) => line.includes(marker) && !line.includes('ps -axo'))
     .map((line) => Number(line.trim().split(/\s+/)[0]));
 
-posix('process groups', () => {
+const idle = nodeCmd('setInterval(() => {}, 1000)');
+const printHelloAndFail = nodeCmd("console.log('hello'); console.error('oops'); process.exit(3)");
+const printPort = nodeCmd("console.log('port=' + process.env.PORT)");
+
+describe('spawnGroup', () => {
   it('runs a command and reports its exit code and output', async () => {
-    const run = spawnGroup({ cmd: 'echo hello; echo oops 1>&2; exit 3', cwd: process.cwd() });
+    const run = spawnGroup({
+      cmd: printHelloAndFail,
+      cwd: process.cwd(),
+    });
     const chunks: string[] = [];
     run.onOutput((text) => chunks.push(text));
     const done = await waitExit(run);
@@ -31,10 +39,23 @@ posix('process groups', () => {
     expect(chunks.join('')).toContain('oops');
   });
 
+  it('passes the environment, including PORT', async () => {
+    const run = spawnGroup({
+      cmd: printPort,
+      cwd: process.cwd(),
+      env: { PORT: '3461' },
+    });
+    const chunks: string[] = [];
+    run.onOutput((text) => chunks.push(text));
+    await waitExit(run);
+    expect(chunks.join('')).toContain('port=3461');
+  });
+});
+
+posix('process groups', () => {
   it('stop kills the whole group: no orphan is left (checked with ps)', async () => {
     const marker = `acc-orphan-${process.pid}-${Date.now()}`;
     // A shell that starts a nested shell with a node child, plus a second node child: three levels deep.
-    const idle = 'node -e "setInterval(() => {}, 1000)"';
     const run = spawnGroup({ cmd: `sh -c '${idle} ${marker}a' & ${idle} ${marker}b & wait`, cwd: process.cwd() });
     await new Promise((r) => setTimeout(r, 600));
     const before = find(marker);
@@ -48,8 +69,8 @@ posix('process groups', () => {
   });
 
   it('stop leaves a process outside the group alone', async () => {
-    const bystander = spawnGroup({ cmd: 'sleep 30', cwd: process.cwd() });
-    const target = spawnGroup({ cmd: 'sleep 30', cwd: process.cwd() });
+    const bystander = spawnGroup({ cmd: idle, cwd: process.cwd() });
+    const target = spawnGroup({ cmd: idle, cwd: process.cwd() });
     await new Promise((r) => setTimeout(r, 200));
     killCommand(target.pid!, { graceMs: 100 });
     await waitExit(target);
@@ -65,14 +86,6 @@ posix('process groups', () => {
     killCommand(run.pid!, { graceMs: 300 });
     const done = await waitExit(run);
     expect(done.signal).toBe('SIGKILL');
-  });
-
-  it('passes the environment, including PORT', async () => {
-    const run = spawnGroup({ cmd: 'echo "port=$PORT"', cwd: process.cwd(), env: { PORT: '3461' } });
-    const chunks: string[] = [];
-    run.onOutput((text) => chunks.push(text));
-    await waitExit(run);
-    expect(chunks.join('')).toContain('port=3461');
   });
 });
 
