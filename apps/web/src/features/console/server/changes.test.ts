@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -165,9 +165,9 @@ describe('Changes panel data', () => {
     closeDatabase(db);
     // Next to the repo under its own name: a shared `moved` folder in the temp dir clashes with a parallel run.
     const folder = `${repo}-moved`;
-    execFileSync('mv', [repo, folder]);
+    renameSync(repo, folder);
     expect(await readChanges(id)).toEqual({ ok: false, message: 'The session folder no longer exists' });
-    execFileSync('mv', [folder, repo]);
+    renameSync(folder, repo);
   });
 
   it('chooses the editor link from the session agent, then from another switched-on agent, otherwise none', () => {

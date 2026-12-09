@@ -29,6 +29,8 @@ export const MERGE_DROPPED: { table: string; reason: string }[] = [
   { table: 'speckit_skills', reason: 'index of files on disk, rebuilt by sync' },
   { table: 'memory_entities', reason: 'repo graph: ids embed the workspace id, rebuilt by acc rules scan' },
   { table: 'memory_edges', reason: 'repo graph: rebuilt by acc rules scan' },
+  { table: 'context_budget_snapshots', reason: 'derived budget history is not merged' },
+  { table: 'context_budget_cache', reason: 'derived budget cache is recomputed for the target' },
 ];
 export const MERGE_DROPPED_TABLES = MERGE_DROPPED.map((item) => item.table);
 
@@ -86,6 +88,7 @@ const SPECS: Record<MergeCategory, { primary: Spec[]; follow: Spec[] }> = {
       { table: 'artifact_switches', column: 'workspace_id' },
       { table: 'artifact_switch_changes', column: 'workspace_id' },
       { table: 'workspace_tools', column: 'workspace_id' },
+      { table: 'workspace_load_overrides', column: 'workspace_id' },
     ],
     follow: [],
   },
@@ -522,9 +525,16 @@ export function mergeWorkspace(db: AccDatabase, from: string, to: string, option
       } else if (id === 'switches') {
         moveKeyed(db, 'switches', from, to, choice('switches'));
         moveKeyed(db, 'tools', from, to, choice('tools'));
+        db.$sqlite
+          .prepare(
+            'INSERT OR IGNORE INTO workspace_load_overrides (workspace_id, kind, artifact_id, mode, updated_at) SELECT ?, kind, artifact_id, mode, updated_at FROM workspace_load_overrides WHERE workspace_id = ?'
+          )
+          .run(to, from);
+        db.$sqlite.prepare('DELETE FROM workspace_load_overrides WHERE workspace_id = ?').run(from);
         move(db, 'artifact_switch_changes', 'workspace_id', from, to);
       } else if (id === 'speckit') moveKeyed(db, 'spec-flow', from, to, choice('spec-flow'));
     }
+    db.$sqlite.prepare('DELETE FROM context_budget_cache WHERE workspace_id = ?').run(to);
     if (disableSource) {
       db.$sqlite.prepare('UPDATE workspaces SET disabled_at = ? WHERE id = ? AND disabled_at IS NULL').run(new Date().toISOString(), from);
       result.disabledSource = true;

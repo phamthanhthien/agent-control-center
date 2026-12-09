@@ -18,3 +18,4 @@ export {
 } from './tools.js';
 export { artifactIdsOf, recordCall } from './telemetry.js';
 export { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
+export { accToolDescriptors, type ToolDescriptor } from './descriptors.js';

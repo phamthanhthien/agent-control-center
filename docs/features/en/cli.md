@@ -81,7 +81,7 @@ Description: Restores the files ACC manages to the content it wrote, discarding 
 
 ## `acc workspace`
 
-Description: Disables, enables, deletes, restores and merges registered workspaces. See [Workspace](./workspaces.md).
+Description: Disables, enables, deletes, restores and merges registered workspaces, and sets project-only mode. See [Workspace](./workspaces.md).
 
 | Syntax | What it does |
 | --- | --- |
@@ -90,12 +90,76 @@ Description: Disables, enables, deletes, restores and merges registered workspac
 | `acc workspace delete <id> --yes` | Removes the ACC files written into the repo, removes it from the hooks, hides its sessions, memory and history for 30 days, then deletes them for good |
 | `acc workspace undelete <id>` | Brings a deleted workspace back within 30 days (then run `acc sync <repo>`) |
 | `acc workspace deleted` | Lists deleted workspaces, their deletion date and their permanent-deletion date |
+| `acc workspace set <id> [--project-only on\|off] [--keep <item,...>] [--yes]` | Project-only mode: agents get only the repo's own rules, skills and memory. Shows the setting, or previews the sync (tokens and files per agent), asks, stores and syncs. See [Project-only mode](./workspaces.md#project-only-mode) |
 | `acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]` | Moves the data of an old workspace into the new one after a database backup. `--only` takes a comma list of `memories`, `profile`, `handoffs`, `sessions`, `drift`, `history`, `switches`, `speckit`. `--dry-run` prints the plan and changes nothing. `--use-source <conflicts>` keeps the old side where both hold a setting. `--remove-source --yes` also deletes the old workspace |
 
 - **Where to open:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`, `acc workspace merge`
+- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`, `acc workspace set`, `acc workspace merge`
 - **Settings:** None
 - **Limits:** The trash keeps items for 30 days (`TRASH_DAYS`). `acc workspace delete` needs `--yes` (see the exit codes section). An unknown id reports the error `Unknown workspace`. A missing id or a wrong subcommand prints the usage. `acc workspace merge` refuses to merge a workspace into itself, rejects an unknown category or conflict name, and `--remove-source` needs `--yes`. Details: [Merge a workspace](./workspaces.md).
+
+## `acc budget`
+
+Description: Shows how many tokens ACC puts into each agent's context for a workspace, and moves rules and skills to on-demand loading. See [Workspaces](./workspaces.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc budget [workspace] [--agent <id>] [--json] [--fresh]` | Tokens per agent and part, the 10 heaviest items and the warnings. `--fresh` skips the cache |
+| `acc budget on-demand <rule\|skill> <id> [--workspace <id>] [--yes]` | Stops writing the file; the agent loads it over MCP. Shows the preview, asks, then syncs |
+| `acc budget restore <rule\|skill> <id> [--workspace <id>] [--yes]` | Writes the file again |
+| `acc budget disable <rule\|skill> <id> [--workspace <id>] [--yes]` | Switches the item off for the workspace (same as `acc rule off <id> --workspace <id>`) |
+| `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Shows or edits the limits (0 switches one off) |
+| `acc budget help` | Prints the usage |
+
+- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Context budget](/settings/budget) for the limits
+- **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` and `get_skill` serve what is loaded on demand
+- **Settings:** the limits in `acc.db` (`context_budget_settings`); `defaults.contentMode` decides which rules and skills are files at all
+- **Limits:** The workspace is the id, a path, or the current folder. Without a terminal and without `--yes` a change only prints its preview. Locked rules cannot be moved. Token counts are a heuristic (about ±25%).
+
+## `acc install`
+
+Description: Installs a skill, rule, prompt or MCP server from a GitHub URL, a `SKILL.md` link, an `npx` command, MCP JSON, a local path or an archive, after a preview. Removed and replaced items go to a 30-day trash. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc install <input> [--workspace <id,...>] [--on-demand] [--select <kind:id,...>] [--rename <kind:id=new-id>] [--replace <kind:id>] [--dry-run] [--yes] [--json] [--sync]` | Reads the source, prints the preview (files, tokens, agents, safety, clashes), asks, then installs. `--dry-run` only previews. `--json` needs `--yes` or `--dry-run`. Quote an `npx` command or MCP JSON |
+| `acc install list [--json]` | What was installed, from where, and which items have an update |
+| `acc install check [--force] [--json]` | Asks the sources for newer versions (an item at most once a day, `--force` skips that) |
+| `acc install update <kind:id> [--yes]` | Shows the diff, asks, then replaces the item. The old copy goes to the trash |
+| `acc install help` | Prints the usage |
+
+- **Where to open:** [Library › Installed](/library/installed) and the box at the top of the Library
+- **CLI / MCP:** `acc install`, `acc install list`, `acc install check`, `acc install update`, `acc install help`. No MCP tool.
+- **Settings:** `<ACC_HOME>/library/` (content and `installed.json`); `ACC_INSTALL_CODELOAD_URL`, `ACC_INSTALL_RAW_URL`, `ACC_INSTALL_API_URL` replace the GitHub hosts
+- **Limits:** Nothing downloaded is run: an `npx` command and MCP JSON are only parsed and saved. Without a terminal and without `--yes` the command prints the preview and installs nothing. A clash with the registry cannot be replaced, only renamed. Replacing needs `--replace <kind:id>` and `--yes`. `--sync` runs `acc sync` for the chosen workspaces (all workspaces for a global install).
+
+## `acc uninstall`
+
+Description: Moves an item that quick install added to the trash. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc uninstall <kind:id> [--yes]` | Asks, then moves the item to the trash and removes its workspace switches. `kind` is `skill`, `rule`, `prompt` or `mcp` |
+
+- **Where to open:** [Library › Installed](/library/installed)
+- **CLI / MCP:** `acc uninstall`. No MCP tool.
+- **Settings:** None
+- **Limits:** only items listed by `acc install list`. Run `acc sync` afterwards to take the item out of repos. Restore it with `acc trash restore`.
+
+## `acc trash`
+
+Description: Lists, restores and purges the library trash of installed items. It is separate from the workspace trash of `acc workspace delete`. See [Library](./library.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc trash list [--json]` | Items in the trash, why, and the day they stop being restorable |
+| `acc trash restore <trash-id>` | Puts the item back with its switches |
+| `acc trash purge [--all] [--yes]` | Deletes entries older than 30 days; `--all` deletes everything (asks first) |
+
+- **Where to open:** [Library › Trash](/library/trash)
+- **CLI / MCP:** `acc trash list`, `acc trash restore`, `acc trash purge`. No MCP tool.
+- **Settings:** the 30 days are fixed
+- **Limits:** restore fails when the same item exists again or after 30 days. Run `acc sync` after a restore.
 
 ## `acc tools`
 

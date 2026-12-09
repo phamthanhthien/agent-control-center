@@ -163,6 +163,27 @@ export function migrateProjectRules(root: string): ProjectRulesMigration {
   return result;
 }
 
+/**
+ * Content installed with `acc install` or the Library quick install lives in `<ACC_HOME>/library/{rules,skills,prompts,mcp}`,
+ * next to acc.db, because the registry can sit inside a read-only npm package. The registry wins on an id clash.
+ */
+export function libraryDir(env: Record<string, string | undefined> = process.env): string {
+  return path.join(env.ACC_HOME ?? path.join(homedir(), '.acc'), 'library');
+}
+
+function libraryItems<T>(sub: string, match: (file: string) => boolean, parse: (source: string, display: string) => T): T[] {
+  const base = path.join(libraryDir(), sub);
+  const found: T[] = [];
+  for (const file of walk(base, match).sort()) {
+    try {
+      found.push(parse(readFileSync(file, 'utf8'), file));
+    } catch {
+      // A hand-edited or damaged file must not stop every sync; `acc install --check` reports it.
+    }
+  }
+  return found;
+}
+
 export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: CanonicalSkill[]; prompts: CanonicalPrompt[]; agents: CanonicalAgent[] } {
   const registry = path.join(root, 'registry');
   const rules = walk(path.join(registry, 'rules'), (file) => file.endsWith('.md')).map((file) =>
@@ -178,6 +199,38 @@ export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: Ca
     parseAgent(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
   );
   rules.push(...loadProjectRules(root));
+  const display = (file: string): string => path.relative(root, file).split(path.sep).join('/');
+  const addNew = <T>(into: T[], more: T[], key: (item: T) => string): void => {
+    const taken = new Set(into.map(key));
+    for (const item of more) if (!taken.has(key(item))) into.push(item);
+  };
+  addNew(
+    rules,
+    libraryItems(
+      'rules',
+      (file) => file.endsWith('.md'),
+      (source, file) => parseRule(source, display(file))
+    ),
+    (rule) => rule.id
+  );
+  addNew(
+    skills,
+    libraryItems(
+      'skills',
+      (file) => path.basename(file) === 'SKILL.md',
+      (source, file) => parseSkill(source, display(file))
+    ),
+    (skill) => skill.name
+  );
+  addNew(
+    prompts,
+    libraryItems(
+      'prompts',
+      (file) => file.endsWith('.md'),
+      (source, file) => parsePrompt(source, display(file))
+    ),
+    (prompt) => prompt.id
+  );
   rules.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
   skills.sort((left, right) => left.name.localeCompare(right.name));
   prompts.sort((left, right) => left.id.localeCompare(right.id));
@@ -212,11 +265,23 @@ export interface HookPolicy {
   command: string;
 }
 
-export function loadMcpServers(root: string): McpServer[] {
-  const file = path.join(root, 'registry', 'mcp', 'servers.yaml');
+function readServers(file: string): McpServer[] {
   if (!statSafe(file)) return [];
-  const raw = parseYaml(readFileSync(file, 'utf8')) as { servers?: Record<string, Omit<McpServer, 'id'>> };
-  return Object.entries(raw.servers ?? {}).map(([id, server]) => ({ id, ...server }));
+  const raw = parseYaml(readFileSync(file, 'utf8')) as { servers?: Record<string, Omit<McpServer, 'id'>> } | null;
+  return Object.entries(raw?.servers ?? {}).map(([id, server]) => ({ id, ...server }));
+}
+
+/** Registry servers first, then the ones installed into `<ACC_HOME>/library/mcp/servers.yaml` (an id in the registry wins). */
+export function loadMcpServers(root: string): McpServer[] {
+  const servers = readServers(path.join(root, 'registry', 'mcp', 'servers.yaml'));
+  let installed: McpServer[] = [];
+  try {
+    installed = readServers(path.join(libraryDir(), 'mcp', 'servers.yaml'));
+  } catch {
+    // A damaged installed list must not hide the registry servers.
+  }
+  const taken = new Set(servers.map((server) => server.id));
+  return [...servers, ...installed.filter((server) => !taken.has(server.id))];
 }
 
 export function loadHooks(root: string): HookPolicy[] {

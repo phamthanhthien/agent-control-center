@@ -32,6 +32,20 @@ import {
 /** Library › Rules and Library › Skills: one global switch per row, filter, and a drawer with the state per repo. */
 
 type Filter = 'all' | 'on' | 'off' | 'over';
+/** Where an item comes from: the registry (global), or one project (its own rules, Spec Kit skills). */
+type Scope = 'all' | 'global' | 'project';
+
+interface ScopeState {
+  scope: Scope;
+  workspace: string;
+}
+
+function inScope(item: SwitchItem, { scope, workspace }: ScopeState): boolean {
+  const owned = Boolean(item.projectWorkspace) || Boolean(item.speckit);
+  if (scope === 'global') return !owned;
+  if (scope === 'project') return item.projectWorkspace === workspace || Boolean(item.speckit?.repos.some((repo) => repo.id === workspace));
+  return true;
+}
 
 function asItem(entry: SwitchRule | SwitchSkill): SwitchItem {
   return {
@@ -94,6 +108,7 @@ export function RulesList({ data }: { data: SwitchData }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [scopeState, setScopeState] = useState<ScopeState>(() => initialScope(data));
   const items = useMemo(() => data.rules.map((rule) => ({ rule, item: asItem(rule) })), [data.rules]);
   const groups = useMemo(() => {
     const out: { key: string; label: string; hint: string; rows: typeof items }[] = [];
@@ -140,7 +155,15 @@ export function RulesList({ data }: { data: SwitchData }) {
           {v('lr_new')} <Tag>{v('lr_later')}</Tag>
         </SoonButton>
       </div>
-      <Toolbar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} />
+      <Toolbar
+        filter={filter}
+        setFilter={setFilter}
+        query={query}
+        setQuery={setQuery}
+        scope={scopeState}
+        setScope={setScopeState}
+        workspaces={data.workspaces.map((w) => w.id)}
+      />
       <Card size="flat" className="mt-4 overflow-hidden">
         {items.length === 0 ? (
           <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">{v('lr_empty')}</p>
@@ -164,6 +187,7 @@ export function RulesList({ data }: { data: SwitchData }) {
                   rows={group.rows}
                   filter={filter}
                   query={query}
+                  scopeState={scopeState}
                   open={open}
                   setOpen={setOpen}
                 />
@@ -172,7 +196,7 @@ export function RulesList({ data }: { data: SwitchData }) {
           </Table>
         )}
       </Card>
-      {items.length > 0 && !items.some(({ item }) => matches(item, filter, query)) ? (
+      {items.length > 0 && !items.some(({ item }) => matches(item, filter, query, scopeState)) ? (
         <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p>
       ) : null}
       <SwitchDetailSheet entry={detail?.rule} item={detail?.item} onClose={() => setOpen(null)} />
@@ -180,7 +204,8 @@ export function RulesList({ data }: { data: SwitchData }) {
   );
 }
 
-function matches(item: SwitchItem, filter: Filter, query: string): boolean {
+function matches(item: SwitchItem, filter: Filter, query: string, scope: ScopeState): boolean {
+  if (!inScope(item, scope)) return false;
   const q = query.trim().toLowerCase();
   if (q && !`${item.id} ${item.title}`.toLowerCase().includes(q)) return false;
   const on = item.table[item.global].inherit.on;
@@ -190,7 +215,29 @@ function matches(item: SwitchItem, filter: Filter, query: string): boolean {
   return true;
 }
 
-function Toolbar({ filter, setFilter, query, setQuery }: { filter: Filter; setFilter: (f: Filter) => void; query: string; setQuery: (q: string) => void }) {
+function initialScope(data: SwitchData): ScopeState {
+  // "This project" starts on the first workspace that owns something, else the first workspace.
+  const owner = [...data.rules.map((rule) => rule.projectWorkspace)].find(Boolean);
+  return { scope: 'all', workspace: owner ?? data.workspaces[0]?.id ?? '' };
+}
+
+function Toolbar({
+  filter,
+  setFilter,
+  query,
+  setQuery,
+  scope,
+  setScope,
+  workspaces,
+}: {
+  filter: Filter;
+  setFilter: (f: Filter) => void;
+  query: string;
+  setQuery: (q: string) => void;
+  scope: ScopeState;
+  setScope: (next: ScopeState) => void;
+  workspaces: string[];
+}) {
   const v = useV();
   const options: [Filter, string][] = [
     ['all', v('sw_filter_all')],
@@ -198,8 +245,13 @@ function Toolbar({ filter, setFilter, query, setQuery }: { filter: Filter; setFi
     ['off', v('sw_filter_off')],
     ['over', v('sw_filter_over')],
   ];
+  const scopes: [Scope, string][] = [
+    ['all', v('sw_scope_all')],
+    ['global', v('sw_scope_global')],
+    ['project', v('sw_scope_project')],
+  ];
   return (
-    <div className="mt-5 flex items-center gap-2">
+    <div className="mt-5 flex flex-wrap items-center gap-2">
       <Input
         className="w-72"
         type="search"
@@ -215,6 +267,26 @@ function Toolbar({ filter, setFilter, query, setQuery }: { filter: Filter; setFi
         onValueChange={(next) => setFilter(next as Filter)}
         options={options.map(([key, label]) => ({ value: key, label }))}
       />
+      <Segmented
+        className="ml-2"
+        aria-label={v('sw_scope_label')}
+        value={scope.scope}
+        onValueChange={(next) => setScope({ ...scope, scope: next as Scope })}
+        options={scopes.map(([key, label]) => ({ value: key, label }))}
+      />
+      {scope.scope === 'project' && workspaces.length > 0 ? (
+        <>
+          <Label className="sr-only" htmlFor="scope-workspace">
+            {v('sw_scope_ws')}
+          </Label>
+          <FormSelect
+            id="scope-workspace"
+            value={scope.workspace}
+            onValueChange={(next) => setScope({ ...scope, workspace: next })}
+            options={workspaces.map((id) => ({ value: id, label: id }))}
+          />
+        </>
+      ) : null}
     </div>
   );
 }
@@ -225,6 +297,7 @@ function GroupRows({
   rows,
   filter,
   query,
+  scopeState,
   open,
   setOpen,
 }: {
@@ -233,10 +306,11 @@ function GroupRows({
   rows: { rule: SwitchRule; item: SwitchItem }[];
   filter: Filter;
   query: string;
+  scopeState: ScopeState;
   open: string | null;
   setOpen: (id: string | null) => void;
 }) {
-  const shown = rows.filter(({ item }) => matches(item, filter, query));
+  const shown = rows.filter(({ item }) => matches(item, filter, query, scopeState));
   if (shown.length === 0) return null;
   return (
     <>
@@ -281,17 +355,26 @@ export function SkillsList({ data }: { data: SwitchData }) {
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<string>('all');
   const [open, setOpen] = useState<string | null>(null);
+  const [scopeState, setScopeState] = useState<ScopeState>(() => initialScope(data));
   const items = useMemo(() => data.skills.map((skill) => ({ skill, item: asItem(skill) })), [data.skills]);
   const own = items.filter(({ skill }) => !skill.speckit);
   const speckit = items.filter(({ skill }) => skill.speckit);
-  const shownOwn = own.filter(({ item }) => matches(item, filter, query));
-  const shownKit = speckit.filter(({ skill, item }) => (source === 'all' || skill.speckit?.source === source) && matches(item, filter, query));
+  const shownOwn = own.filter(({ item }) => matches(item, filter, query, scopeState));
+  const shownKit = speckit.filter(({ skill, item }) => (source === 'all' || skill.speckit?.source === source) && matches(item, filter, query, scopeState));
   const detail = items.find(({ item }) => item.id === open);
   return (
     <div data-page="library-skills">
       <h1 className="text-xl font-semibold">{v('ls_title')}</h1>
       <p className="mt-1 text-[13px] text-muted-foreground">{v('ls_sub')}</p>
-      <Toolbar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} />
+      <Toolbar
+        filter={filter}
+        setFilter={setFilter}
+        query={query}
+        setQuery={setQuery}
+        scope={scopeState}
+        setScope={setScopeState}
+        workspaces={data.workspaces.map((w) => w.id)}
+      />
       <Card size="flat" className="mt-4 overflow-hidden">
         <Table>
           <TableHeader>
