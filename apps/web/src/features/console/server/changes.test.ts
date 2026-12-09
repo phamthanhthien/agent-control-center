@@ -161,7 +161,8 @@ describe('Changes panel data', () => {
     expect(await readChanges('nope')).toEqual({ ok: false, message: 'This session has no recorded folder' });
     const { db, id } = await startSession();
     closeDatabase(db);
-    const folder = path.join(path.dirname(repo), 'moved');
+    // Next to the repo under its own name: a shared `moved` folder in the temp dir clashes with a parallel run.
+    const folder = `${repo}-moved`;
     execFileSync('mv', [repo, folder]);
     expect(await readChanges(id)).toEqual({ ok: false, message: 'The session folder no longer exists' });
     execFileSync('mv', [folder, repo]);
