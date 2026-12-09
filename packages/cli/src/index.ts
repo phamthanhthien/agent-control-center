@@ -54,7 +54,21 @@ import { workspaceCommand } from './commands/workspaceCommand.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
-export { acpEnabled, findAccRoot, initAcc, readMachine, resolveAccRoot, restoreRepo, setAcpEnabled, syncRepo } from './commands/engine.js';
+export {
+  ACP_HOSTS_DEFAULT,
+  ACP_HOSTS_MAX,
+  ACP_HOSTS_MIN,
+  acpEnabled,
+  acpMaxHosts,
+  setAcpMaxHosts,
+  findAccRoot,
+  initAcc,
+  readMachine,
+  resolveAccRoot,
+  restoreRepo,
+  setAcpEnabled,
+  syncRepo,
+} from './commands/engine.js';
 export {
   OFF_MESSAGE as ACP_OFF_MESSAGE,
   acpMcpServers,
@@ -81,6 +95,15 @@ export {
 } from './archify/build.js';
 export { archifyCommand, formatArchifyBuild, runArchifyBuild } from './archify/command.js';
 export { deleteWorkspace, readWorkspace, setDisabled, type DeleteResult } from './commands/workspace.js';
+export {
+  applyMerge,
+  listMergeTargets,
+  mergeBackupFolder,
+  readMergePlan,
+  type MergeOutcome,
+  type MergeRequest,
+  type MergeTarget,
+} from './commands/workspace-merge.js';
 export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
 export {
   SwitchValidationError,
@@ -154,6 +177,7 @@ Usage:
   acc workspace disable|enable <id>
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
+  acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]
   acc tools list|install|enable|disable   (acc tools help)
   acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
   acc doctor
@@ -473,7 +497,7 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'content') {
-    // PRIVACY: session content stays on this machine (spec-phase1 §8.5).
+    // PRIVACY: session content stays on this machine.
     const parsed = parseArgs(rest, ['workspace', 'before']);
     const sub = parsed.positional[0] ?? 'status';
     const workspace = flagValues(parsed, 'workspace')[0];
@@ -609,7 +633,8 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'workspace') {
-    process.stdout.write(await workspaceCommand(positional, { yes }));
+    const parsed = parseArgs(rest, ['only', 'use-source']);
+    process.stdout.write(await workspaceCommand(parsed.positional, { yes, flags: parsed.flags }));
     return;
   }
   if (command === 'archify') {
@@ -653,7 +678,7 @@ export async function run(args: string[]): Promise<void> {
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
       for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
       for (const line of formatToolOutcomes(result)) process.stdout.write(`${line}\n`);
-      const followUp = dryRun ? null : speckitFollowUp(result, path.resolve(target), process.cwd());
+      const followUp = dryRun ? null : speckitFollowUp(result, path.resolve(/*turbopackIgnore: true*/ target), process.cwd());
       if (followUp) process.stdout.write(`${followUp}\n`);
     } catch (error) {
       if (quiet) return;

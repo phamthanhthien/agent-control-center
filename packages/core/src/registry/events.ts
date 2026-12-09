@@ -1,4 +1,4 @@
-/** Canonical agent telemetry events (docs/spec-phase1.md §7). Types only; no runtime code. */
+/** Canonical agent telemetry events. Types only; no runtime code. */
 
 export type AgentEventType =
   | 'session.start'
@@ -56,7 +56,7 @@ export interface AgentEvent {
   rules?: { file: string; reason: string };
   /** Only when probe mode is on: payload key names, never values. */
   probeKeys?: string[];
-  /** Id of the content record written for this event (session content, spec-phase1 §8.5). Absent when content is off. */
+  /** Id of the content record written for this event (session content). Absent when content is off. */
   cid?: string;
 }
 
@@ -72,7 +72,7 @@ export interface HookEventMapping {
   timeout?: number;
 }
 
-/** Replaces `hooks?: HooksCapability // Phase 2` of spec-phase0 §7.1. */
+/** Replaces `hooks?: HooksCapability // Phase 2`. */
 export interface HooksCapability {
   format: HooksFormat;
   events: HookEventMapping[];

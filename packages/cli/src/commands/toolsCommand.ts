@@ -49,7 +49,7 @@ function resolveWorkspace(flag: string | undefined): { id: string; path: string 
   const target = flag ?? process.cwd();
   const row = readWorkspace(target);
   if (row) return { id: row.id, path: row.path };
-  const full = path.resolve(target);
+  const full = path.resolve(/*turbopackIgnore: true*/ target);
   const byPath = readWorkspaceByPath(full);
   if (byPath) return byPath;
   throw new Error(`Unknown workspace: ${target}. Register it first with acc sync <repo>.`);

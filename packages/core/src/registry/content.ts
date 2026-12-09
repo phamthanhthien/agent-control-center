@@ -1,6 +1,5 @@
 /**
- * Session content: what an agent was asked, what it answered, which tools it ran and what it changed
- * (spec-phase1 §8.5, owner decisions of 26/11/2026). Types only.
+ * Session content: what an agent was asked, what it answered, which tools it ran and what it changed. Types only.
  *
  * PRIVACY: this data stays on the machine. Nothing in ACC may send it anywhere, and Team Center sync (Phase 2) must
  * exclude it. Secrets are redacted before anything is written, including to the spool.

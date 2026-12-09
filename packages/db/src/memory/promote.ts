@@ -3,7 +3,7 @@ import { archiveMemory, getMemory, inTransaction, resolveMemoryId, restoreMemory
 import { MemoryError, type MemoryRow, type MemoryType } from './types.js';
 
 /*
- * Promotion of a memory to an ACC rule or skill draft (docs/spec-memory.md §8.6, §13). A convention, decision or lesson that
+ * Promotion of a memory to an ACC rule or skill draft. A convention, decision or lesson that
  * was seen or recalled in at least three sessions is suggested in To review. Accepting writes a draft that is switched off
  * (the caller writes the file); the memory is linked to it and stays active. Only when the draft is switched on is the memory
  * archived so the same text is not loaded twice, and it comes back if the draft is switched off again. Nothing here enables anything.

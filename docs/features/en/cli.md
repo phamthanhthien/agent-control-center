@@ -81,7 +81,7 @@ Description: Restores the files ACC manages to the content it wrote, discarding 
 
 ## `acc workspace`
 
-Description: Disables, enables, deletes and restores registered workspaces. See [Workspace](./workspaces.md).
+Description: Disables, enables, deletes, restores and merges registered workspaces. See [Workspace](./workspaces.md).
 
 | Syntax | What it does |
 | --- | --- |
@@ -90,11 +90,12 @@ Description: Disables, enables, deletes and restores registered workspaces. See 
 | `acc workspace delete <id> --yes` | Removes the ACC files written into the repo, removes it from the hooks, hides its sessions, memory and history for 30 days, then deletes them for good |
 | `acc workspace undelete <id>` | Brings a deleted workspace back within 30 days (then run `acc sync <repo>`) |
 | `acc workspace deleted` | Lists deleted workspaces, their deletion date and their permanent-deletion date |
+| `acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]` | Moves the data of an old workspace into the new one after a database backup. `--only` takes a comma list of `memories`, `profile`, `handoffs`, `sessions`, `drift`, `history`, `switches`, `speckit`. `--dry-run` prints the plan and changes nothing. `--use-source <conflicts>` keeps the old side where both hold a setting. `--remove-source --yes` also deletes the old workspace |
 
 - **Where to open:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`
+- **CLI / MCP:** `acc workspace disable`, `acc workspace enable`, `acc workspace delete`, `acc workspace undelete`, `acc workspace deleted`, `acc workspace merge`
 - **Settings:** None
-- **Limits:** The trash keeps items for 30 days (`TRASH_DAYS`). `acc workspace delete` needs `--yes` (see the exit codes section). An unknown id reports the error `Unknown workspace`. A missing id or a wrong subcommand prints the usage.
+- **Limits:** The trash keeps items for 30 days (`TRASH_DAYS`). `acc workspace delete` needs `--yes` (see the exit codes section). An unknown id reports the error `Unknown workspace`. A missing id or a wrong subcommand prints the usage. `acc workspace merge` refuses to merge a workspace into itself, rejects an unknown category or conflict name, and `--remove-source` needs `--yes`. Details: [Merge a workspace](./workspaces.md).
 
 ## `acc tools`
 

@@ -49,6 +49,11 @@ export function applyStream(turns: TimelineTurn[], rows: StreamRow[], known = ma
       if (t.type === 'turn.start') {
         const existing = t.key ? out.findIndex((x) => x.key === t.key) : -1;
         const i = existing >= 0 ? existing : open(t.at, t.key);
+        if (t.agent || t.model) {
+          const turn = edit(i);
+          if (t.agent) turn.agent = t.agent;
+          if (t.model) turn.model = t.model;
+        }
         if (t.text) {
           const turn = edit(i);
           turn.prompt = turn.prompt ? `${turn.prompt}\n\n${t.text}` : t.text;

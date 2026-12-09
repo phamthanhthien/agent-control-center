@@ -11,7 +11,7 @@ function finish(root?: string, sessionKey?: string | null): void {
   if (finished) return;
   finished = true;
   try {
-    // Session start / first Cursor prompt may print the repo handoff (docs/spec-handoff.md §6); else the tool's default.
+    // Session start / first Cursor prompt may print the repo handoff; else the tool's default.
     // At session start, repair a stale ACC entry in the user-level MCP files and tell the agent in one line.
     const note = mcpRepairNote(argv[0] ?? '', argv[1] ?? '', accHomeDir(process.env));
     const handoff = handoffStdout(argv[0] ?? '', argv[1] ?? '', accHomeDir(process.env), root ?? process.cwd(), Date.now(), sessionKey, note);

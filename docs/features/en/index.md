@@ -9,7 +9,7 @@ summary: Index of the ACC feature documentation and how to read it.
 
 ACC is a CLI, MCP server and dashboard that run on your machine. It gives every AI coding agent (Cursor, Kiro, Claude Code, Codex) the same rules, memory and context in every repo. This documentation lists each feature that exists in the source code, for the project owner and the frontend team.
 
-The files live in `docs/features/` of the repo. This page (`/docs`) reads those same files, so editing the markdown edits the documentation.
+The files live in `docs/features/en/` (English) and `docs/features/vi/` (Vietnamese) of the repo. This page (`/docs`) reads those same files, so editing the markdown edits the documentation.
 
 ## Contents
 
@@ -18,7 +18,7 @@ The files live in `docs/features/` of the repo. This page (`/docs`) reads those 
 | [Install and setup](./install.md) | Requirements, `acc init`, `acc sync`, user-level install, the `.acc/` folder, opening the dashboard |
 | [First-time setup](./first-setup.md) | The setup order on a machine with chat history: register repos, import old sessions, import memories, install hooks |
 | [Workspaces and the repo index](./workspaces.md) | Registering repos, the tabs of the repo page, drift, disabling or deleting a workspace |
-| [Sessions](./sessions.md) | Overview, session list, timeline, threads, search, command palette |
+| [Sessions](./sessions.md) | Overview, session list, timeline, threads, usage and insights, search, command palette |
 | [Hooks and ingest](./hooks.md) | Hooks for each AI tool (Cursor, Kiro, Claude Code, Codex), ingesting and pruning data |
 | [Agents and ACP chat](./agents.md) | The Agents page, `acc run`, approving actions through ACP |
 | [Session handoff](./handoff.md) | `resume_context`, `save_handoff`, `acc handoff` |
@@ -38,6 +38,7 @@ The files live in `docs/features/` of the repo. This page (`/docs`) reads those 
 | --- | --- |
 | [Overview](/) | [Sessions](./sessions.md) |
 | [Sessions](/sessions) and [Threads](/threads) | [Sessions](./sessions.md), [Session handoff](./handoff.md) |
+| [Insights](/insights) | [Sessions](./sessions.md) |
 | [Workspaces](/workspaces) | [Workspaces and the repo index](./workspaces.md) |
 | [Memory](/memory) | [Long-term memory](./memory.md) |
 | [Library](/library/rules) | [Library](./library.md), [Spec Kit](./speckit.md) |

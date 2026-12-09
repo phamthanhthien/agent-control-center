@@ -29,7 +29,7 @@ import { kickMemoryEmbedding } from './memoryVectors.js';
 import { accBinPath } from '../accBin.js';
 
 /*
- * Extraction from sessions (docs/spec-memory.md §4.2). `tick` and `ingest` start a detached `acc memory extract --auto` when a
+ * Extraction from sessions. `tick` and `ingest` start a detached `acc memory extract --auto` when a
  * session is due; hooks never wait for it. One process runs at a time (a lock file), and the rule tier needs no network.
  */
 

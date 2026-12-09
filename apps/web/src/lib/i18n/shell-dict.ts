@@ -1,4 +1,4 @@
-/* Generated from docs/design/mockups/shell.js (T, GL, CONFIRM). Do not edit by hand. */
+/* Generated from docs/design/source/shell.js (T, GL, CONFIRM). Do not edit by hand. */
 export const T = {
   en: {
     g_monitor: 'Monitor',

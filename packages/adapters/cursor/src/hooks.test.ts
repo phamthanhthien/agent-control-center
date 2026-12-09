@@ -5,7 +5,7 @@ import { renderCodexHooks } from '../../codex/src/index.js';
 import { renderKiroHooks } from '../../kiro/src/index.js';
 import { renderCursorHooks } from './index.js';
 
-// The examples quoted in docs/spec-phase1.md §10.2-§10.5, which come from the official docs read on 2026-11-25.
+// The examples quoted here come from the official docs read on 2026-11-25.
 const SHIM = '/Users/thien/.acc/bin/acc-hook.mjs';
 const telemetry = { node: 'node', shim: SHIM };
 const resync: HookPolicy[] = [{ event: 'sessionStart', command: 'node "/opt/acc/resync.js" cursor "/opt/acc/acc.js"' }];

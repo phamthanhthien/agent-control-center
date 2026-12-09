@@ -7,7 +7,7 @@ summary: Reference for the ACC MCP server (acc mcp serve): each tool, resource, 
 
 # MCP
 
-ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 18 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
+ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 22 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
 
 ## `get_rules`
 
@@ -39,17 +39,17 @@ Description: returns one skill by id, with the full body. Result: `{ rulesVersio
 
 ## `search`
 
-Description: searches the registry's rules, skills and prompts with the FTS index. Result: `{ hits: [{ id, kind, title }] }`, at most 20 rows. On every call ACC rebuilds the index in `acc.db` from the content enabled for the repo.
+Description: searches the registry's rules, skills and prompts with the FTS index. Result: `{ hits: [{ id, kind, title, description, snippet }] }`, at most 20 rows, best match first. `description` is the front-matter description (for a rule without one, its first line), cut to 200 characters, or an empty string. `snippet` is about 30 words of plain text around the match. On every call ACC rebuilds the index in `acc.db` from the content enabled for the repo.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
-| `query` | string, required | Keywords. Only words made of `a-z` and `0-9` are used, each matched by prefix. If no word is left, `hits` is empty. |
+| `query` | string, required | Keywords. Accents are ignored and `đ` counts as `d`, in the query and in the indexed text, so `thiết kế`, `thiet ke` and `THIẾT KẾ` give the same hits. Then only words made of `a-z` and `0-9` are used, each matched by prefix, and every word must match. If no word is left, `hits` is empty. |
 | `kind` | string, optional | `rule`, `skill` or `prompt`. |
 
 - **Where to open:** None. The UI has its own search box at [Search](/search).
 - **CLI / MCP:** MCP `search`.
 - **Settings:** none.
-- **Limits:** keywords with accents or characters outside `a-z0-9` are dropped. Results hold only the id, kind and title. To read the content, call `get_skill`, `get_prompt` or a resource.
+- **Limits:** at most 20 hits. Characters other than letters and digits are dropped from the query (CJK and other non-Latin words are not searchable). The snippet is cut from the indexed text, so `đ` shows as `d` in it. To read the full content, call `get_skill`, `get_prompt` or a resource.
 
 ## `list_prompts`
 
@@ -177,6 +177,87 @@ Description: forgets a memory. A memory saved by this same connection is forgott
 - **Settings:** none.
 - **Limits:** without an id, `reason: Pass the memory id.`, and when not found `No memory <id>.` Forgetting is a soft delete, and the record is purged after 30 days. The list of "memories saved by this connection" is lost when the server stops.
 
+## `run_command`
+
+Description: runs one of the repo's commands (`dev`, `test`, `lint`, `typecheck`, `build`, a workspace command like `web:test`, or one from `.acc/run.json`) in the folder of the session, and returns how it ended. The person approves it first on the same approval card as a shell command (**Allow once**, **Always allow in this session**, **Reject**); nothing runs before that. Result when it ran: `{ runId, command, status, exitCode, output, port?, url? }`, where `status` is `passed`, `failed`, `stopped`, `timeout` or `running`, and `output` holds the last 80 lines (secrets masked, at most 6000 characters). A dev server (a command with `port: true`) answers at once with `status: running`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), `{ error, available? }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | Command id. An unknown id returns the list of ids in `available`. |
+| `wait` | boolean, optional | Wait for the command to end (up to 2 minutes). Default `true`, and `false` for a dev server. |
+
+- **Where to open:** The approval card and the run show on the [Agents](/console) page, see [Run commands](./agents.md).
+- **CLI / MCP:** MCP `run_command`. No CLI command.
+- **Settings:** `experimental.acp` on. The session passes its folder in `ACC_SESSION_CWD` and its id in `ACC_SESSION_ID` when it hands the ACC MCP server to the agent. `.acc/run.json` adds commands.
+- **Limits:** Works only in a session started from the Agents page (or `acc run`) and still open; anywhere else it returns an `error`. The session is found from `ACC_SESSION_ID` (a session that ACC started before that existed falls back to its folder, where two open sessions in one folder share the newest). "Always allow" is remembered by this MCP connection only. The command ends when the agent closes the connection.
+
+## `read_run_output`
+
+Description: the last lines of a run that `run_command` started in this session, with its status and exit code. Result: `{ runId, command, status, exitCode, url?, lines }`, secrets masked. A run of another session returns `{ error }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `runId` | string, required | The `runId` that `run_command` returned. |
+| `tail` | integer, optional | Number of lines, 1 to 1000, default 100. |
+
+- **Where to open:** The same output shows in the Run dock of the session on the [Agents](/console) page.
+- **CLI / MCP:** MCP `read_run_output`. No CLI command.
+- **Settings:** none.
+- **Limits:** Only runs of the session this MCP server belongs to. The output comes from the run's log file, so a dev server that is still running can be read while it runs.
+
+## `start_session`
+
+Description: hands a sub-task to another agent as a **child session** and returns its id at once. The person approves every start first, on a card in the parent session (**Allow once**, **Always allow in this session**, **Reject**); nothing starts before that. The child gets `prompt` as its first message and works on its own. Result when it started: `{ id, agent, depth, workspace, readonly, status, branch?, path?, note }`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), and `{ error }` for a request that cannot start: unknown agent, empty or too long prompt (over 8 000 characters), too deep, too many children, too many agents, an agent that is switched off, or no dashboard running.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `agent` | string, required | Id of the agent that does the task: `kiro`, `cursor`, `claude`, `codex` or `hermes`, when switched on in Settings. |
+| `prompt` | string, required | What the child should do and what to report back. |
+| `workspace` | `shared` or `worktree`, optional | `shared` (default) works in the folder of the calling session; children that may change files take turns. `worktree` gives the child its own git worktree on a new branch. |
+| `readonly` | boolean, optional | `true` lets the child read and search only; ACC refuses everything else with no card. Default `false`. |
+
+- **Where to open:** The card, the child in the session list and its card in the thread show on the [Agents](/console) page, see [Child sessions](./agents.md).
+- **CLI / MCP:** MCP `start_session`. No CLI command.
+- **Settings:** `experimental.acp` on. `experimental.acpMaxHosts` in `machine.yaml` (Settings → Display) caps the agents that run at once, default 6. The session passes its id in `ACC_SESSION_ID` when it hands the ACC MCP server to the agent.
+- **Limits:** Works only in a session started from the Agents page of a running dashboard, not in `acc run`. A depth over 2, a fourth live child of one session, and agents over the cap are refused before any card opens. The dashboard checks again when it starts the child and checks that the card was allowed for the same session. "Always allow" is remembered by this MCP connection only. A child stops with its parent, and by itself after 15 minutes idle.
+
+## `send_to_session`
+
+Description: sends a follow-up message to a live child session that the caller started. The child gets it as its next message, after any turn it is still working on is over; a child that is working returns an error, so read its result first. Result: `{ id, status: "sent", queued? }`, or `{ error }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | A child's id, from `start_session` or `list_child_sessions`. |
+| `text` | string, required | The message, at most 8 000 characters. |
+
+- **Where to open:** The message shows in the child's own timeline on the [Agents](/console) page.
+- **CLI / MCP:** MCP `send_to_session`. No CLI command.
+- **Settings:** none.
+- **Limits:** Only a direct child of the calling session, and only while the child is alive; an ended child returns an error and its result can still be read. No approval card, because the person already approved the child.
+
+## `get_session_result`
+
+Description: the result of a child session the caller started. Result: `{ id, agent, status, done, depth, workspace, readonly, live, title, result, files, truncated?, worktree? }`. `status` is `queued` (waiting for its turn to write), `working`, `waiting_permission`, `idle` (the turn is over), `ended` or `failed`; `done` is true for the last three. `result` is the child's last assistant message followed by a `Changes:` summary of the files it changed, at most 4 KB (4096 bytes, the message is cut first). `files` lists the paths. For a `worktree` child that is done and changed files, `worktree` holds `{ branch, path, baseRef, state, mergeSuggestion }`; the suggestion tells the agent to review the diff and not to merge without asking the person.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | A child's id. |
+| `wait_seconds` | number, optional | Wait up to this many seconds (0 to 600, default 0) for the child to finish its turn before answering. |
+
+- **Where to open:** The same result shows on the card of the child in the thread of the [Agents](/console) page.
+- **CLI / MCP:** MCP `get_session_result`. No CLI command.
+- **Settings:** none.
+- **Limits:** Only direct children of the calling session. A call that waits holds the agent's tool call open, so a long wait can reach the agent's own tool timeout.
+
+## `list_child_sessions`
+
+Description: the child sessions the caller started, oldest first. Result: `{ children: [{ id, agent, status, depth, workspace, readonly, live, title }], limits: { depth, liveChildren } }`. No parameters.
+
+- **Where to open:** The same list shows as the **Children** strip on the [Agents](/console) page.
+- **CLI / MCP:** MCP `list_child_sessions`. No CLI command.
+- **Settings:** none.
+- **Limits:** Only the children of the calling session, not those of its children.
+
 ## `find_repo`
 
 Description: lists the repos registered in ACC and where each repo keeps its CodeGraph index. The tool returns only the repo catalog, not functions or symbols. To find a function, call a CodeGraph tool with the `projectPath` taken from here. Result: `{ repos: [{ id, path, disabled, codegraph: { status, indexPath, projectPath } }] }`, sorted by `id`. `status` is `present`, `missing` or `repo-missing`.
@@ -265,7 +346,7 @@ Description: tools with `mcp.gateway: true` (currently Figma MCP) are not writte
 - **Where to open:** [Library › Tools](/library/tools) shows which tools go through the gateway (`through the ACC gateway`) and which workspaces have them enabled.
 - **CLI / MCP:** MCP `acc_search_tool`, `acc_call_tool`. CLI: `acc tools enable|disable <id> --workspace <id>`.
 - **Settings:** `mcp.gateway` in `registry/tools/<id>.yaml`. Tools with `gateway: false` (CodeGraph) are still declared directly in each agent's MCP file.
-- **Limits:** only tools enabled for the session's workspace. 60 second timeout. Design details are in `docs/spec-tool-hub.md`.
+- **Limits:** only tools enabled for the session's workspace. 60 second timeout.
 
 ## Choosing the repo and workspace
 

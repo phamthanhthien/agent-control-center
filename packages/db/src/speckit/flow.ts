@@ -1,6 +1,6 @@
 import type { AccDatabase } from '../client.js';
 
-/** Stored choices of the Spec Kit flow (docs/spec-speckit-flow.md §8). Only ACC's own tables: nothing here touches a repo. */
+/** Stored choices of the Spec Kit flow. Only ACC's own tables: nothing here touches a repo. */
 
 export type FlowSwitchValue = 'on' | 'off';
 

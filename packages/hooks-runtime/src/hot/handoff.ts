@@ -3,12 +3,12 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, 
 import path from 'node:path';
 
 /**
- * Session handoff on the hot path (docs/spec-handoff.md §6). The hook only reads files `acc` wrote ahead of time:
+ * Session handoff on the hot path. The hook only reads files `acc` wrote ahead of time:
  * `<ACC_HOME>/handoff.json` (which repos inject) and `<ACC_HOME>/handoff/<workspace>/<branch>.inject.txt`. It never
  * opens SQLite, never runs git and never throws. No imports besides `node:`, because it is bundled into acc-hook.mjs.
  */
 
-/** Most bytes the hook may print in total: handoff, project profile and memory (docs/spec-memory.md §6.1, §13). */
+/** Most bytes the hook may print in total: handoff, project profile and memory. */
 export const INJECT_MAX_BYTES = 4096;
 /** Budget split of the printed block. A part over its share is cut from its end; the total is cut from the memory end first. */
 export const HANDOFF_MAX_BYTES = 2048;
@@ -221,7 +221,7 @@ export function memoryIdsIn(text: string): string[] {
 
 /**
  * Profile and memory parts for a session start, or empty strings: the repo has no memory block on, no file, or the file is
- * unreadable. Reads two small files and `.git/HEAD`; no SQLite, no search (docs/spec-memory.md §15).
+ * unreadable. Reads two small files and `.git/HEAD`; no SQLite, no search.
  */
 export function memoryParts(home: string, root: string | undefined): { profile: string; memory: string } {
   const none = { profile: '', memory: '' };

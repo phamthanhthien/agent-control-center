@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
+import { loadRegistry } from '@acc/core';
 import { closeDatabase, listMcpCalls, openDatabase, repoRootOf, setSwitch } from '@acc/db';
 import { artifactIdsOf } from './telemetry.js';
-import { toolOf, workflowStatus } from './tools.js';
+import { searchContent, toolOf, workflowStatus } from './tools.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const server = path.join(root, 'packages/mcp/dist/index.js');
@@ -156,6 +157,69 @@ describe('MCP --workspace', () => {
   });
 });
 
+describe('search tool', () => {
+  it('returns descriptions and snippets, filters by kind, and follows switches', () => {
+    const fixture = mkdtempSync(path.join(tmpdir(), 'acc-search-root-'));
+    const accHome = mkdtempSync(path.join(tmpdir(), 'acc-search-home-'));
+    const put = (file: string, text: string) => {
+      mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true });
+      writeFileSync(path.join(fixture, file), text);
+    };
+    put('acc.config.yaml', 'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: me\nsource: { type: local, path: . }\n');
+    put('registry/rules/a.md', '---\nid: ui-rule\ntitle: UI rule\ndescription: Quy tắc thiết kế giao diện\nactivation: always\n---\nKeep the design simple.\n');
+    put('registry/skills/ui-skill/SKILL.md', '---\nname: ui-skill\ndescription: Thiết kế giao diện đẹp\n---\nUse a design system.\n');
+    const previous = process.env.ACC_HOME;
+    process.env.ACC_HOME = accHome;
+    try {
+      const both = searchContent(fixture, 'thiet ke').hits;
+      expect(both.map((hit) => hit.id).sort()).toEqual(['ui-rule', 'ui-skill']);
+      const skill = both.find((hit) => hit.id === 'ui-skill');
+      expect(skill).toMatchObject({ kind: 'skill', title: 'ui-skill', description: 'Thiết kế giao diện đẹp' });
+      expect(skill?.snippet).not.toBe('');
+      expect(both.find((hit) => hit.id === 'ui-rule')?.description).toBe('Quy tắc thiết kế giao diện');
+      expect(searchContent(fixture, 'design', 'skill').hits.map((hit) => hit.id)).toEqual(['ui-skill']);
+      expect(searchContent(fixture, 'THIẾT KẾ', 'rule').hits.map((hit) => hit.id)).toEqual(['ui-rule']);
+      expect(searchContent(fixture, '').hits).toEqual([]);
+
+      const db = openDatabase(path.join(accHome, 'acc.db'));
+      const context = { source: 'cli' as const, machineId: 'test' };
+      setSwitch(db, { kind: 'skill', id: 'ui-skill', workspaceId: 'alpha', state: 'off' }, context);
+      closeDatabase(db);
+      expect(searchContent(fixture, 'design', undefined, { workspaceId: 'alpha' }).hits.map((hit) => hit.id)).toEqual(['ui-rule']);
+      expect(searchContent(fixture, 'design', undefined, { workspaceId: 'beta' }).hits).toHaveLength(2);
+    } finally {
+      if (previous === undefined) delete process.env.ACC_HOME;
+      else process.env.ACC_HOME = previous;
+    }
+  });
+});
+
+describe('project design skill', () => {
+  it('search returns acc-dashboard-design with its description for the ACC workspace only', () => {
+    const accHome = mkdtempSync(path.join(tmpdir(), 'acc-design-home-'));
+    const previous = process.env.ACC_HOME;
+    process.env.ACC_HOME = accHome;
+    try {
+      expect(loadRegistry(root).rules.find((rule) => rule.id === 'acc-dashboard-design')?.workspaceId).toBe('agent-control-center');
+      const hit = searchContent(root, 'dashboard design', undefined, { workspaceId: 'agent-control-center' }).hits.find(
+        (item) => item.id === 'acc-dashboard-design'
+      );
+      expect(hit).toMatchObject({
+        kind: 'rule',
+        title: 'ACC dashboard design',
+        description: 'Use when changing the ACC dashboard UI (apps/web, packages/ui): components, layout, colors, motion, copy.',
+      });
+      expect(hit?.snippet).not.toBe('');
+      expect(searchContent(root, 'dashboard design', undefined, { workspaceId: 'other-repo' }).hits.map((item) => item.id)).not.toContain(
+        'acc-dashboard-design'
+      );
+    } finally {
+      if (previous === undefined) delete process.env.ACC_HOME;
+      else process.env.ACC_HOME = previous;
+    }
+  });
+});
+
 describe('handoff tools', () => {
   it('save_handoff and resume_context round-trip through the server and redact secrets', async () => {
     const accHome = mkdtempSync(path.join(tmpdir(), 'acc-mcp-handoff-'));
@@ -195,6 +259,13 @@ describe('handoff tools', () => {
     const tools = JSON.stringify(await client.listTools());
     expect(tools).toContain('resume_context');
     expect(tools).toContain('save_handoff');
+    expect(tools).toContain('run_command');
+    expect(tools).toContain('read_run_output');
+    for (const name of ['start_session', 'send_to_session', 'get_session_result', 'list_child_sessions']) expect(tools).toContain(name);
+    // Outside a session of the Agents page there is nothing to run for.
+    expect(await call('run_command', { id: 'test' })).toMatchObject({ error: expect.stringContaining('Agents page') });
+    expect(await call('start_session', { agent: 'kiro', prompt: 'x' })).toMatchObject({ error: expect.stringContaining('Agents page') });
+    expect(await call('list_child_sessions', {})).toMatchObject({ error: expect.stringContaining('Agents page') });
     expect(await call('resume_context')).toMatchObject({ found: false });
     const secret = `ghp_${'x'.repeat(36)}`;
     expect(

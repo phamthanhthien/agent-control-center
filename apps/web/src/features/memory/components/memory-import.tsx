@@ -16,7 +16,7 @@ import { useLocale } from '@/lib/prefs';
 import { MEMORY_TYPES, RunnerMessage, useRunner, type MemoryType } from './memory-parts';
 import { MemoryText } from '@/components/common/memory-text';
 
-/* Import and export (docs/spec-memory.md §8.3, §8.4). Import always shows a preview first; nothing is written until Import. */
+/* Import and export. Import always shows a preview first; nothing is written until Import. */
 
 type Pair = { en: string; vi: string };
 

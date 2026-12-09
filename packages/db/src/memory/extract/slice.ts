@@ -3,7 +3,7 @@ import type { AccDatabase } from '../../client.js';
 import { contentStateOf, readSessionContent } from '../../sessions/content.js';
 
 /*
- * The part of a session an extraction run looks at (docs/spec-memory.md §4.1, §4.2): the events after the cursor of the last
+ * The part of a session an extraction run looks at: the events after the cursor of the last
  * run, joined with the stored content records of those events when the repo keeps content.
  * PRIVACY: everything here is read from this machine and handed on only after redaction (see llm.ts).
  */

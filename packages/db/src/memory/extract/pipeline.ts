@@ -24,7 +24,7 @@ import { UNASSIGNED_WORKSPACE } from '../../import/write.js';
 import { extractCursor, getSessionInfo, loadSlice, type SessionInfo, type SessionSlice } from './slice.js';
 
 /*
- * Extraction runs (docs/spec-memory.md §4). One run looks at the part of a session after the cursor of the last run, in two
+ * Extraction runs. One run looks at the part of a session after the cursor of the last run, in two
  * tiers with a cursor each: the rule tier (always) and the LLM tier (when the tool's CLI is there, logged in and under its
  * daily limit). Memories are stored with the status the type and the evidence allow (spec §5.1).
  */

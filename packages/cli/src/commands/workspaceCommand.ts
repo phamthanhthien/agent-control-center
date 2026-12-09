@@ -1,4 +1,6 @@
 import { TRASH_DAYS } from '@acc/db';
+import { flagValues, type ParsedArgs } from '../args.js';
+import { applyMerge, formatOutcome, formatPlan, parseCategories, parseConflictKeys, readMergePlan } from './workspace-merge.js';
 import { deleteWorkspace, deletedWorkspaces, readWorkspace, restoreDeletedWorkspace, setDisabled } from './workspace.js';
 
 export const WORKSPACE_USAGE = `Usage:
@@ -9,10 +11,20 @@ export const WORKSPACE_USAGE = `Usage:
                                  sessions, memories and history for ${TRASH_DAYS} days, then delete them for good
   acc workspace undelete <id>    bring a deleted workspace back within ${TRASH_DAYS} days (then run acc sync <repo>)
   acc workspace deleted          list deleted workspaces
+  acc workspace merge <from> <to> [--only memories,profile,handoffs,sessions,drift,history,switches,speckit]
+                                 move the data of an old workspace (a repo that was moved or cloned again) into
+                                 the new one. A database backup is made first.
+      --dry-run                  print the plan and change nothing
+      --json                     print the plan or the result as JSON
+      --use-source <conflicts>   where both sides hold a setting, keep the old one (profile, content,
+                                 memory-settings, handoff-settings, tools, switches, spec-flow); default: keep the target
+      --keep-source              do not turn the old workspace off afterwards
+      --remove-source --yes      delete the old workspace afterwards (30 days in the trash)
 `;
 
-export async function workspaceCommand(args: string[], options: { yes: boolean }): Promise<string> {
+export async function workspaceCommand(args: string[], options: { yes: boolean; flags?: ParsedArgs['flags'] }): Promise<string> {
   const [sub, id] = args;
+  if (sub === 'merge') return mergeCommand(args.slice(1), options);
   if (sub === 'deleted') {
     const entries = deletedWorkspaces();
     if (entries.length === 0) return 'no deleted workspaces\n';
@@ -39,4 +51,23 @@ export async function workspaceCommand(args: string[], options: { yes: boolean }
     `  data hidden until ${result.trash.purgeAfter.slice(0, 10)} (${result.trash.sessions} sessions, ${result.trash.memories} memories). Undo: acc workspace undelete ${id}`
   );
   return `${lines.join('\n')}\n`;
+}
+
+function mergeCommand(args: string[], options: { yes: boolean; flags?: ParsedArgs['flags'] }): string {
+  const flags = options.flags ?? {};
+  const [from, to] = args;
+  if (!from || !to) return WORKSPACE_USAGE;
+  const parsed: ParsedArgs = { positional: args, flags };
+  const only = flagValues(parsed, 'only');
+  const categories = only.length > 0 ? parseCategories(only) : undefined;
+  const useSource = parseConflictKeys(flagValues(parsed, 'use-source'));
+  const json = flags.json === true;
+  const removeSource = flags['remove-source'] === true;
+  if (flags['dry-run'] === true) {
+    const plan = readMergePlan(from, to);
+    return json ? `${JSON.stringify({ dryRun: true, plan }, null, 2)}\n` : `${formatPlan(plan, categories)}dry run: nothing changed\n`;
+  }
+  if (removeSource && !options.yes) throw new Error(`--remove-source deletes ${from} (30 days in the trash). Add --yes to confirm.`);
+  const outcome = applyMerge({ from, to, ...(categories ? { categories } : {}), useSource, disableSource: flags['keep-source'] !== true, removeSource });
+  return json ? `${JSON.stringify({ dryRun: false, ...outcome }, null, 2)}\n` : formatOutcome(outcome);
 }

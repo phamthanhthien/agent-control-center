@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { materialize, removeAccHooks, type HookPolicy } from '@acc/core';
 import { renderCodexHooks } from './index.js';
 
-// Documented format: docs/spec-phase1.md §10.5 (same matcher-group shape as Claude, string commands).
+// Documented format: same matcher-group shape as Claude, string commands.
 const SHIM = '/Users/thien/.acc/bin/acc-hook.mjs';
 const telemetry = { node: 'node', shim: SHIM };
 const resync: HookPolicy[] = [{ event: 'sessionStart', command: 'node "/opt/acc/resync.js" codex "/opt/acc/acc.js"' }];

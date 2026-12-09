@@ -7,7 +7,7 @@ summary: ACC long-term memory: extraction from sessions, review, search, injecti
 
 # Long-term memory
 
-Memory stores the decisions, fixes, conventions, lessons and system knowledge that ACC extracts from agent sessions. Everything lives in `~/.acc/acc.db`, on this machine only. Handoff ([Handoff](./handoff.md)) answers "where did I leave off", memory answers "what do we already know". The original design is in `docs/spec-memory.md`; this page describes exactly what the code does.
+Memory stores the decisions, fixes, conventions, lessons and system knowledge that ACC extracts from agent sessions. Everything lives in `~/.acc/acc.db`, on this machine only. Handoff ([Handoff](./handoff.md)) answers "where did I leave off", memory answers "what do we already know". This page describes exactly what the code does.
 
 ## Memory entries, types and statuses
 
@@ -258,8 +258,8 @@ Description: every memory switch has two layers: the repo's own value, then the 
 
 ## Not yet available
 
-- Automatic graph rescan when a lockfile or `package.json` changes, or every day: the code only scans when you call `acc memory graph scan` or press the **Scan repos** button (spec-memory §7.1).
-- The LLM rewriting the project profile when there are 5 or more new entries or every week: the profile is only generated from code or written by hand (spec-memory §7.2).
-- A "Memory created from this session" section on the session detail page: the page only has the **Memory loaded** section (spec-memory §8.1). An entry's source still leads back to the session from `/memory/[id]`.
-- The optional lightweight embedding model `all-MiniLM-L6-v2`: the code only uses `multilingual-e5-small` (spec-memory §6.5).
-- A CLI command to set the daily extraction LLM quota (`daily_llm_limit`): it can only be changed in Settings → Memory (spec-memory §13).
+- Automatic graph rescan when a lockfile or `package.json` changes, or every day: the code only scans when you call `acc memory graph scan` or press the **Scan repos** button.
+- The LLM rewriting the project profile when there are 5 or more new entries or every week: the profile is only generated from code or written by hand.
+- A "Memory created from this session" section on the session detail page: the page only has the **Memory loaded** section. An entry's source still leads back to the session from `/memory/[id]`.
+- The optional lightweight embedding model `all-MiniLM-L6-v2`: the code only uses `multilingual-e5-small`.
+- A CLI command to set the daily extraction LLM quota (`daily_llm_limit`): it can only be changed in Settings → Memory.

@@ -1,7 +1,8 @@
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { materializeFixture } from '../../../core/src/memory/graph/__fixtures__/materialize.js';
 import { closeDatabase, openDatabase, type AccDatabase } from '../index.js';
 import {
   MemoryError,
@@ -23,7 +24,6 @@ import {
   scanAndStoreGraph,
 } from './index.js';
 
-const fixtures = path.join(import.meta.dirname, '..', '..', '..', 'core', 'src', 'memory', 'graph', '__fixtures__');
 let dir: string;
 let db: AccDatabase;
 
@@ -214,8 +214,8 @@ describe('unassigned sessions', () => {
 
 describe('graph map', () => {
   it('returns repos, packages, libs and the memories that name them, scoped to one repo and what it shares', () => {
-    cpSync(path.join(fixtures, 'turborepo'), path.join(dir, 'turborepo'), { recursive: true });
-    cpSync(path.join(fixtures, 'pnpm-workspace'), path.join(dir, 'pnpm-workspace'), { recursive: true });
+    materializeFixture('turborepo', path.join(dir, 'turborepo'));
+    materializeFixture('pnpm-workspace', path.join(dir, 'pnpm-workspace'));
     register('turborepo', path.join(dir, 'turborepo'));
     register('pnpm-workspace', path.join(dir, 'pnpm-workspace'));
     const names = db.$sqlite.prepare('SELECT 1').get();

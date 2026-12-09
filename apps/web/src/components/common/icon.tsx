@@ -1,6 +1,6 @@
 import { ICONS, type IconName } from './icon-paths';
 
-/** Mockup icon (shell.js `ic()`): 24px viewBox, stroke 1.75, class "i" = 16px unless overridden. */
+/** Shell icon (from docs/design/source/shell.js): 24px viewBox, stroke 1.75, class "i" = 16px unless overridden. */
 export function Icon({ n, className = '' }: { n: IconName; className?: string }) {
   return (
     <svg
