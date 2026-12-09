@@ -7,7 +7,7 @@ import { MEMORY_TEXT_MAX, MEMORY_TYPES, type MemoryScope, type MemoryType } from
 import type { SessionSlice } from './slice.js';
 
 /*
- * LLM tier (docs/spec-memory.md §4.3, §10). The CLI of the tool that made the session reads a short, redacted excerpt and
+ * LLM tier. The CLI of the tool that made the session reads a short, redacted excerpt and
  * answers with JSON. Verified in M0: Kiro `chat --no-interactive --trust-tools=`, Cursor `-p --mode ask --trust`, both
  * run in an empty folder outside any repo so no rules or MCP servers load.
  * PRIVACY: the excerpt is redacted twice (secrets, emails, the home folder) and `<private>` blocks never reach it.

@@ -2,7 +2,7 @@
   "name": "@acc/adapters-cursor",
   "version": "0.0.0",
   "private": true,
-  "description": "Cursor target adapter \u2014 stub",
+  "description": "Cursor target adapter: rules, skills, MCP and hooks under .cursor/",
   "type": "module",
   "exports": {
     ".": {

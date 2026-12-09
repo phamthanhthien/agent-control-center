@@ -2,7 +2,7 @@
   "name": "agent-control-center",
   "version": "0.0.0",
   "private": true,
-  "description": "Agent Control Center (ACC) — rules-as-code monorepo scaffold",
+  "description": "Agent Control Center (ACC): monorepo for the CLI, MCP server, adapters and dashboard",
   "license": "MIT",
   "packageManager": "pnpm@10.33.4",
   "engines": {
@@ -12,10 +12,11 @@
   "scripts": {
     "build": "turbo run build",
     "check:cycles": "node scripts/check-workspace-cycles.mjs",
+    "check:test-commands": "node scripts/check-test-commands.mjs",
     "dev": "turbo run dev",
     "format": "prettier --write --ignore-unknown .",
     "format:check": "prettier --check --ignore-unknown .",
-    "lint": "turbo run lint",
+    "lint": "turbo run lint && pnpm check:test-commands",
     "prepare": "husky",
     "release:package": "pnpm --filter @ptthien/acc version:bump",
     "test": "vitest run",

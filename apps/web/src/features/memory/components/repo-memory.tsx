@@ -18,7 +18,7 @@ import { RecallTable } from './memory-view';
 import { MemoryActions, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner } from './memory-parts';
 import { MemoryLink, MemoryText } from '@/components/common/memory-text';
 
-/* Repo page > Memory tab (docs/spec-memory.md §8.1): what an agent working in this repo sees. Quick view and quick edit, not a separate store. */
+/* Repo page > Memory tab: what an agent working in this repo sees. Quick view and quick edit, not a separate store. */
 
 type Pair = { en: string; vi: string };
 

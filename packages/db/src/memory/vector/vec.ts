@@ -6,7 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AccDatabase } from '../../client.js';
 
 /*
- * The sqlite-vec side of hybrid search (docs/spec-memory.md §14 Q12). The extension is loaded when the database opens; when
+ * The sqlite-vec side of hybrid search. The extension is loaded when the database opens; when
  * it cannot be loaded (no prebuilt binary, a Node without extension support) every vector function reports "not ready" and
  * the callers fall back to BM25. `memory_embeddings` (plain SQLite) records what was embedded, so it works either way.
  */

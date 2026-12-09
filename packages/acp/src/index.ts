@@ -12,9 +12,22 @@ export {
 } from './registry.js';
 export { checkAgent, type AgentCheck } from './check.js';
 export { PathOutsideError, isInside, resolveInside } from './pathGuard.js';
-export { SessionPolicy, commandOf, pathsOf, pickOption, programOf, type Decision, type PermissionOption, type ToolInfo, type Verdict } from './policy.js';
+export {
+  SessionPolicy,
+  commandOf,
+  pathsOf,
+  pickOption,
+  programOf,
+  type Decision,
+  type PermissionOption,
+  type PolicyMode,
+  type ToolInfo,
+  type Verdict,
+} from './policy.js';
 export { UpdateMapper, outputText, type Sink, type UpdateLike } from './mapper.js';
-export { AcpHost, type HostOptions, type HostState, type McpStdio } from './host.js';
+export { AcpHost, type HostOptions, type HostState, type McpStdio, type ModelOption } from './host.js';
+export { Conversation, type ConversationSnapshot, type HostFactory, type MemberState, type SendInput, type SendResult } from './conversation.js';
+export { routeMention, type Routed } from './router.js';
 export { AcpManager, sharedAcpManager, type HostSummary } from './manager.js';
 export {
   WorktreeError,
@@ -38,3 +51,42 @@ export {
   type WorktreeConfig,
   type WorktreeStatus,
 } from './worktree.js';
+export {
+  BIG_DIFF_LINES,
+  captureStart,
+  checkCommitMessage,
+  checkConventional,
+  commitFiles,
+  commitsSince,
+  dirtyPaths,
+  fileDiff,
+  findCommitlint,
+  listChanges,
+  newFileDiff,
+  parseNameStatus,
+  parseNumstat,
+  parsePorcelain,
+  revertFile,
+  suggestSubject,
+  type ChangeList,
+  type ChangeStatus,
+  type ChangedFile,
+  type CommitResult,
+  type FileDiff,
+  type HistoryCommit,
+  type MessageCheck,
+} from './changes.js';
+export * from './runs/index.js';
+export { SEED_MAX_BYTES, buildReplay, buildSideSeed, type ReplayMessage, type SeedFile, type SeedInput, type SeedTurn } from './side.js';
+export {
+  CHILD_IDLE_MS,
+  ChildBroker,
+  CwdLock,
+  DEFAULT_LIMITS,
+  sharedChildBroker,
+  stopSharedChildBroker,
+  type ChildBrokerOptions,
+  type ChildLimits,
+  type ChildOpenInput,
+  type ChildOpener,
+} from './children.js';

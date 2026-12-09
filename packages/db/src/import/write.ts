@@ -5,6 +5,7 @@ import { capText, firstShell, isSensitivePath, redactJson, redactText } from '@a
 import type { AccDatabase } from '../client.js';
 import { CONTENT_DIR, contentStateOf, storeSessionContent, toStored, type ContentItem } from '../sessions/content.js';
 import { ulid } from '../ids.js';
+import { insertUsageRows, replaceUsageRows, usageRowsFor } from '../sessions/usage.js';
 import { exitCodeOf } from '../memory/extract/slice.js';
 import { mapWorkspace } from '../sessions/ingest.js';
 import { hasUsage, type ImportedSession, type Step, type TokenUsage } from './common.js';
@@ -302,6 +303,18 @@ function toolEvents(step: Extract<Step, { kind: 'tool' }>, ts: number, roots: st
   return out;
 }
 
+/** The usage kept on events, with the turn each event belongs to (`meta.turn` is `t<number>`). */
+function turnUsage(pending: Pending[]): { turn: number; ts: string; usage: TokenUsage }[] {
+  const out: { turn: number; ts: string; usage: TokenUsage }[] = [];
+  for (const item of pending) {
+    const usage = item.meta?.usage as TokenUsage | undefined;
+    if (!hasUsage(usage)) continue;
+    const turn = Number(String(item.meta?.turn ?? '').replace(/^t/, ''));
+    out.push({ turn: Number.isFinite(turn) ? turn : 0, ts: new Date(item.ts).toISOString(), usage });
+  }
+  return out;
+}
+
 /** Write one conversation. Throws on a database error; nothing is left half written. */
 export function writeImportedSession(context: WriteContext, session: ImportedSession): WriteResult {
   const { db } = context;
@@ -407,6 +420,10 @@ export function writeImportedSession(context: WriteContext, session: ImportedSes
     sqlite
       .prepare('UPDATE agent_sessions SET turns = ?, tool_calls = ?, tool_failures = ?, file_edits = ?, mcp_calls = ? WHERE id = ?')
       .run(turns, counts.toolCalls, counts.toolFailures, counts.fileEdits, counts.mcpCalls, id);
+    insertUsageRows(
+      sqlite,
+      usageRowsFor({ sessionId: id, agentId: session.target, model: session.model ?? null, at: lastAt, turns: turnUsage(pending), total: session.usage })
+    );
     sqlite.exec('COMMIT');
   } catch (error) {
     sqlite.exec('ROLLBACK');
@@ -441,5 +458,19 @@ export function applyImportedUsage(context: WriteContext, session: ImportedSessi
       context.machineId,
       session.nativeId
     );
-  return Number(result.changes) > 0;
+  if (Number(result.changes) === 0) return false;
+  // The conversation is not read again, so only a session-level row can be written; it replaces an earlier backfill row.
+  const stored = context.db.$sqlite
+    .prepare(
+      "SELECT id, model, last_event_at AS lastEventAt FROM agent_sessions WHERE target_id = ? AND machine_id = ? AND native_id = ? AND source = 'import'"
+    )
+    .get(session.target, context.machineId, session.nativeId) as { id: string; model: string | null; lastEventAt: string } | undefined;
+  if (stored) {
+    replaceUsageRows(
+      context.db.$sqlite,
+      stored.id,
+      usageRowsFor({ sessionId: stored.id, agentId: session.target, model: stored.model, at: stored.lastEventAt, turns: [], total: session.usage })
+    );
+  }
+  return true;
 }

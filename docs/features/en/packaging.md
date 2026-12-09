@@ -10,7 +10,7 @@ summary: The @ptthien/acc package on npmjs.com: how to install, upgrade, release
 ACC is a personal tool. You install the public package `@ptthien/acc` from npmjs.com on your own machine. There is no ACC server, no account, and no team mode or multi-machine sync.
 
 ## The `@ptthien/acc` package
-One package holds the CLI, the MCP server, the hook shim, the registry (`pack/`) and the dashboard (`dashboard/`). The package is public on npmjs.com and needs no token. The current version in `packages/acc/package.json` is `0.1.0`.
+One package holds the CLI, the MCP server, the hook shim, the registry (`pack/`) and the dashboard (`dashboard/`). The package is public on npmjs.com and needs no token. The current version in `packages/acc/package.json` is `0.1.1`.
 
 - **Where to open:** [About](/settings/about) for the running build
 - **CLI / MCP:** `pnpm build` then `pnpm --filter @ptthien/acc pack` to create the tarball
@@ -50,12 +50,12 @@ An install uses the registry packaged in `pack/` (`acc.config.yaml`, `registry/`
 - **Limits:** `acc doctor` warns when an install reads a registry other than its own `pack/`, for example an old `accPath` pointing into a clone. `acc release` refuses to run on a registry inside an install
 
 ## Releasing the package
-`pnpm release:package patch|minor|major` only changes `version` in `packages/acc/package.json`; it does not commit and does not tag. You commit, then push the tag `acc-v<version>`. The `Publish` workflow checks that the tag matches the version, runs the full verify (lint, format, typecheck, build, tests, hook benchmark), runs `check:pack`, test-installs the tarball and then publishes that exact tarball to npmjs.com with npm trusted publishing and provenance. No token secret is stored.
+`pnpm release:package patch|minor|major` only changes `version` in `packages/acc/package.json`; it does not commit and does not tag. You commit, then push the tag `acc-v<version>`. The `Publish` workflow checks that the tag matches the version, runs the full verify (lint, format, typecheck, build, tests, hook benchmark), runs `check:pack`, test-installs the tarball and then stages that exact tarball on npmjs.com (`npm stage publish`, npm trusted publishing, with provenance). The package is not public until you approve it: open npmjs.com (Staged Packages tab) or run `npm stage approve <id>` (asks for 2FA). No token secret is stored. After the staging step, a GitHub Release named `acc <version>` is created for the tag, with the matching `CHANGELOG.md` section as its notes (`scripts/changelog-section.sh`). The job fails if that section is missing or empty.
 
 - **Where to open:** none
 - **CLI / MCP:** `pnpm release:package patch|minor|major`
 - **Settings:** The workflow `.github/workflows/publish.yml`, which runs when the tag `acc-v<version>` is pushed, with permission `id-token: write` on the publish job only
-- **Limits:** No tag means no publish. Before the first release, add the workflow `publish.yml` of this repository as a trusted publisher of `@ptthien/acc` on npmjs.com
+- **Limits:** No tag means nothing is staged. The job needs npm CLI 11.15.0 or newer (the workflow upgrades it when the one bundled with Node is older). Before the first release, add the workflow `publish.yml` of this repository as a trusted publisher of `@ptthien/acc` on npmjs.com
 
 ## Releasing rules (`acc release`)
 `acc release` is separate from releasing the package. The command only raises `rulesVersion` and applies the tag `rules@x.y.z` in a clone.
@@ -82,7 +82,7 @@ ACC has no sync between machines and no team features. Data is in each machine's
 - **Limits:** Team Center (Phase 2) has been postponed since 30/11/2026. There is no `acc registry pull`; the registry always travels with the package version. To make a second machine use the same rules, install the same package version on that machine
 
 ## Not yet available
-- Team Center and data sync between machines (spec-phase1 §Phase 2, `docs/plan-packaging.md` section "Không làm"). Postponed, not in the code.
-- CLI self-update (`docs/plan-packaging.md`, "Không làm").
-- Dashboard distribution through Docker (`docs/plan-packaging.md`, "Không làm").
-- MCP over HTTP. Port 3738 on [Paths & database](/settings/system) is only a reserved placeholder and is locked (spec-phase1).
+- Team Center and data sync between machines. Postponed, not in the code.
+- CLI self-update.
+- Dashboard distribution through Docker.
+- MCP over HTTP. Port 3738 on [Paths & database](/settings/system) is only a reserved placeholder and is locked.

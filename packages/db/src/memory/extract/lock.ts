@@ -45,7 +45,7 @@ export function reviewRunning(accHome: string, now: number = Date.now()): boolea
 
 function withFileLock<T>(accHome: string, name: string, fn: () => T, now: number): T | null {
   const file = path.join(accHome, name);
-  mkdirSync(accHome, { recursive: true });
+  mkdirSync(accHome, { recursive: true, mode: 0o700 });
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const fd = openSync(file, 'wx');
@@ -81,7 +81,7 @@ export function embedRunning(accHome: string, now: number = Date.now()): boolean
 /** Run an async `fn` when no other embedding job runs; otherwise return `null` without waiting. */
 export async function withEmbedLock<T>(accHome: string, fn: () => Promise<T>, now: number = Date.now()): Promise<T | null> {
   const file = path.join(accHome, EMBED_LOCK);
-  mkdirSync(accHome, { recursive: true });
+  mkdirSync(accHome, { recursive: true, mode: 0o700 });
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const fd = openSync(file, 'wx');

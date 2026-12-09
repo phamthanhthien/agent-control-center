@@ -1,6 +1,6 @@
 import type { Text } from '@/lib/i18n/use-i18n';
 
-/** Page dictionary for the System group (search, settings, onboarding, states). Keys follow mockups `ACC.dict`. */
+/** Page dictionary for the System group (search, settings, onboarding, states). */
 export const SYSTEM_DICT = {
   'hint.st.tip': {
     en: 'One tooltip pattern for the whole app: an ⓘ button or a badge with data-tip. Essential information is never only in a tooltip.',

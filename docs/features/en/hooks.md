@@ -155,4 +155,4 @@ Description: The Library **Hooks** page lists the hooks in `registry/hooks/` (cu
 
 ## Not yet available
 
-- A background ingest agent for Windows and Linux: spec-handoff.md (section 12, Q4) wants ingest to run by itself without depending on the dashboard, but the code has only a LaunchAgent for macOS.
+- A background ingest agent for Windows and Linux: the design wants ingest to run by itself without depending on the dashboard, but the code has only a LaunchAgent for macOS.

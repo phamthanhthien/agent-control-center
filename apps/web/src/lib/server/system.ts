@@ -4,7 +4,7 @@ import { existsSync, openSync, readSync, closeSync, readFileSync, readdirSync, s
 import { arch, homedir } from 'node:os';
 import path from 'node:path';
 import { headers } from 'next/headers';
-import { acpEnabled, contentStatus, readTelemetryConfig } from '@acc/cli';
+import { acpEnabled, acpMaxHosts, contentStatus, readTelemetryConfig } from '@acc/cli';
 import { loadProfiles } from '@acc/core';
 import { readCatalog } from './catalog';
 import { readHandoffSwitches, type HandoffSwitches } from './handoff';
@@ -113,10 +113,12 @@ export interface SettingsData {
   /** Per-workspace session content switch and what is stored (PRIVACY: local only). */
   content: { workspace: string; on: boolean; sessions: number; records: number; bytes: number }[];
   contentDir: string;
-  /** Handoff switches (docs/spec-handoff.md §8): global and per repo. */
+  /** Handoff switches: global and per repo. */
   handoff: HandoffSwitches;
   /** `experimental.acp` of machine.yaml: run Kiro or Cursor from the dashboard over ACP. */
   experimentalAcp: boolean;
+  /** `experimental.acpMaxHosts`: the most agent processes ACC runs at once, child sessions counted. */
+  acpMaxHosts: number;
   /** The machine telemetry switch: `<ACC_HOME>/telemetry.on` exists. */
   telemetry: boolean;
 }
@@ -209,6 +211,7 @@ export async function readSettingsData(): Promise<SettingsData> {
     contentDir: tildify(path.join(accHome(), 'content')),
     handoff: readHandoffSwitches(),
     experimentalAcp: acpEnabled(),
+    acpMaxHosts: acpMaxHosts(),
     telemetry: readTelemetryConfig().enabled,
   };
 }

@@ -4,7 +4,7 @@ import { parse as parseYaml } from 'yaml';
 import { parseSpecFeature, type SpecStage } from './stage.js';
 
 /**
- * The per-spec Spec Kit flow (docs/spec-speckit-flow.md). The core steps are fixed and never reordered. Extension hooks and
+ * The per-spec Spec Kit flow. The core steps are fixed and never reordered. Extension hooks and
  * workflow steps are read from the workspace's `.specify/` and shown around them. Everything here only reads: ACC keeps its
  * own switches and assignments in acc.db and never writes `.specify/` or `specs/`.
  */

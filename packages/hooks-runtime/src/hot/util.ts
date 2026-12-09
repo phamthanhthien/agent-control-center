@@ -204,7 +204,7 @@ const SETUP_PROGRAMS = new Set(['cd', 'echo', 'export', 'set', 'source', 'pushd'
 
 /**
  * One entry per tool call: only the first meaningful command of a chain counts (`cd /tmp && pnpm test | tee out` gives
- * `pnpm test`), so a chained call is not counted once per segment (spec-phase1 §8.4). `cd`, `echo` and `export` are
+ * `pnpm test`), so a chained call is not counted once per segment. `cd`, `echo` and `export` are
  * skipped; when the chain has nothing else the first command is used.
  */
 export function firstShell(command: unknown, mode: ShellMode): { program: string; sub?: string } | undefined {

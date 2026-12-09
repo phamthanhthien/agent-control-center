@@ -1,6 +1,6 @@
 import type { Dict } from './use-i18n';
 
-/* Page dictionaries for overview, workspaces and repo detail (mockup ACC.dict + overview.vi.html). */
+/* Page dictionaries for overview, workspaces and repo detail (EN and VI). */
 export const M: Dict = {
   /* relative time */
   'rel.now': { en: 'now', vi: 'vừa xong' },

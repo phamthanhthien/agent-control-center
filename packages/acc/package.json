@@ -1,11 +1,31 @@
 {
   "name": "@ptthien/acc",
-  "version": "0.1.0",
-  "description": "Agent Control Center: one registry of rules, skills and MCP config rendered into Cursor, Kiro, Claude Code and Codex",
+  "version": "0.1.1",
+  "description": "Agent Control Center: one registry of rules, skills and MCP config rendered into Cursor, Kiro, Claude Code, Codex and Hermes",
+  "keywords": [
+    "ai-agents",
+    "coding-agents",
+    "agent-dashboard",
+    "mcp",
+    "model-context-protocol",
+    "acp",
+    "agent-client-protocol",
+    "cli",
+    "developer-tools",
+    "spec-kit",
+    "hooks",
+    "worktree",
+    "cursor",
+    "kiro",
+    "claude-code",
+    "codex",
+    "hermes",
+    "agents-md"
+  ],
   "license": "MIT",
   "type": "module",
   "bin": {
-    "acc": "./bin/acc.js"
+    "acc": "bin/acc.js"
   },
   "files": [
     "bin",
@@ -49,5 +69,14 @@
     "@types/node": "catalog:",
     "esbuild": "^0.28.2",
     "eslint": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/phamthanhthien/agent-control-center.git",
+    "directory": "packages/acc"
+  },
+  "homepage": "https://github.com/phamthanhthien/agent-control-center#readme",
+  "bugs": {
+    "url": "https://github.com/phamthanhthien/agent-control-center/issues"
   }
 }

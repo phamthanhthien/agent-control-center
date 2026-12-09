@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import {
@@ -87,14 +87,14 @@ export interface MachineInfo {
   platform: string;
   hostname: string;
   accPath: string;
-  /** Optional settings kept as the user wrote them (spec-phase1 §8.3). */
+  /** Optional settings kept as the user wrote them. */
   telemetry?: Record<string, unknown>;
   /** kiro-cli agent that receives ACC's hooks (`~/.kiro/agents/<name>.json`). Unset: no kiro-cli hooks are written. */
   kiroCliAgent?: string;
   /** Personal profiles (display-only), kept as the user wrote them. Merged over `profiles:` of acc.config.yaml by `loadProfiles`. */
   profiles?: Record<string, unknown>;
   /** Features that are still being tried, off unless switched on. `acp`: run Kiro or Cursor over ACP (Agents page, `acc run`). */
-  experimental?: { acp?: boolean };
+  experimental?: { acp?: boolean; /** Most agent processes ACC runs at once, all sessions together (child sessions count). Default 6. */ acpMaxHosts?: number };
 }
 
 const BUILTIN: Record<string, (rules: ReturnType<typeof rulesForMode>, version: string) => OutputFile[]> = {
@@ -108,6 +108,18 @@ const BUILTIN: Record<string, (rules: ReturnType<typeof rulesForMode>, version: 
 
 export function accHome(): string {
   return process.env.ACC_HOME ?? path.join(homedir(), '.acc');
+}
+
+/** Create `<ACC_HOME>` if needed and keep it mode `0700` (ignored on Windows). */
+export function ensureAccHome(): string {
+  const dir = accHome();
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    // Windows has no Unix modes, or the folder is not ours to change.
+  }
+  return dir;
 }
 
 export function detectMachine(accPath: string, existingId?: string, telemetry?: Record<string, unknown>): MachineInfo {
@@ -133,15 +145,20 @@ export function readMachine(): MachineInfo | null {
     ...(raw.profiles && typeof raw.profiles === 'object' ? { profiles: raw.profiles as Record<string, unknown> } : {}),
     ...(raw.experimental && typeof raw.experimental === 'object' && !Array.isArray(raw.experimental)
       ? {
-          experimental: { ...((raw.experimental as { acp?: unknown }).acp === undefined ? {} : { acp: (raw.experimental as { acp?: unknown }).acp === true }) },
+          experimental: {
+            ...((raw.experimental as { acp?: unknown }).acp === undefined ? {} : { acp: (raw.experimental as { acp?: unknown }).acp === true }),
+            // The range is checked where the value is read, so a number written by hand is kept and then ignored.
+            ...(typeof (raw.experimental as { acpMaxHosts?: unknown }).acpMaxHosts === 'number'
+              ? { acpMaxHosts: (raw.experimental as { acpMaxHosts: number }).acpMaxHosts }
+              : {}),
+          },
         }
       : {}),
   };
 }
 
 export function writeMachine(info: MachineInfo): void {
-  const dir = accHome();
-  mkdirSync(dir, { recursive: true });
+  const dir = ensureAccHome();
   writeFileSync(path.join(dir, 'machine.yaml'), stringifyYaml(info));
 }
 
@@ -159,6 +176,29 @@ export function setAcpEnabled(on: boolean): void {
   const current = readMachine();
   if (!current) throw new Error('Run `acc init` first.');
   writeMachine({ ...current, experimental: { ...current.experimental, acp: on } });
+}
+
+/** Fewest and most agent processes the dashboard may run at once, and the default. */
+export const ACP_HOSTS_MIN = 1;
+export const ACP_HOSTS_MAX = 20;
+export const ACP_HOSTS_DEFAULT = 6;
+
+/** The limit on agent processes running at once, all sessions together. Falls back to the default when the key is missing or odd. */
+export function acpMaxHosts(): number {
+  try {
+    const value = readMachine()?.experimental?.acpMaxHosts;
+    return typeof value === 'number' && Number.isInteger(value) && value >= ACP_HOSTS_MIN && value <= ACP_HOSTS_MAX ? value : ACP_HOSTS_DEFAULT;
+  } catch {
+    return ACP_HOSTS_DEFAULT;
+  }
+}
+
+export function setAcpMaxHosts(value: number): void {
+  if (!Number.isInteger(value) || value < ACP_HOSTS_MIN || value > ACP_HOSTS_MAX)
+    throw new Error(`Use a whole number from ${ACP_HOSTS_MIN} to ${ACP_HOSTS_MAX}.`);
+  const current = readMachine();
+  if (!current) throw new Error('Run `acc init` first.');
+  writeMachine({ ...current, experimental: { ...current.experimental, acpMaxHosts: value } });
 }
 
 export function kiroCliAgent(): string | undefined {
@@ -279,10 +319,11 @@ function isAccServe(entry: unknown): boolean {
 /** Copy the file to `~/.acc/backups/` once, before ACC changes a file that already exists. Nothing is added next to the file, so a repo stays clean. */
 export function backupOnce(file: string): void {
   if (!existsSync(file)) return;
+  ensureAccHome();
   const dir = path.join(accHome(), 'backups');
   const backup = path.join(dir, `${contentHash(path.resolve(file)).slice(0, 10)}-${path.basename(file)}.bak`);
   if (existsSync(backup)) return;
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   copyFileSync(file, backup);
 }
 
@@ -1081,7 +1122,7 @@ function accEntries(file: string, format: 'cursor-v1' | 'claude-settings'): numb
   }
 }
 
-/** Hook checks of spec-phase1 §11: shim version, Cursor and Claude both firing, Cursor user scope only. */
+/** Hook checks: shim version, Cursor and Claude both firing, Cursor user scope only. */
 function doctorHooks(): string[] {
   const lines: string[] = [];
   const installed = shimPath(accHome());

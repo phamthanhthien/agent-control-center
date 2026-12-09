@@ -233,7 +233,7 @@ interface Batch {
 }
 
 /**
- * Move the spool into the database (spec-phase1 §8.2, §9.4). Synchronous and safe to call concurrently with hooks:
+ * Move the spool into the database. Synchronous and safe to call concurrently with hooks:
  * a spool file is renamed to `.done` before it is read and deleted only after the transaction commits.
  */
 export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0): IngestResult {
@@ -345,6 +345,11 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       row = sqlite
         .prepare('SELECT * FROM agent_sessions WHERE target_id = ? AND machine_id = ? AND native_id = ?')
         .get(event.target, options.machineId, event.sessionKey) as Record<string, unknown> | undefined;
+      // An agent that joined an ACP session has its own native id, which no agent_sessions row carries. Its hook events belong to
+      // that session (and are dropped like the first agent's, below), not to a new one.
+      row ??= sqlite
+        .prepare('SELECT s.* FROM session_participants p JOIN agent_sessions s ON s.id = p.session_id WHERE p.native_id = ? AND s.machine_id = ? LIMIT 1')
+        .get(event.sessionKey, options.machineId) as Record<string, unknown> | undefined;
     } else {
       key = `${event.target}|${workspace.id}|inferred`;
       const cached = sessions.get(key);

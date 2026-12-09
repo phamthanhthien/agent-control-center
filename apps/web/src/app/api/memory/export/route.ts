@@ -5,7 +5,7 @@ import { rejectNonLocal } from '@/lib/server/local';
 import { closeDatabase, exportJson, exportMarkdown, openDatabase } from '@acc/db';
 
 /**
- * Download the memory export (docs/spec-memory.md §8.4): `?format=json|md`, `?repo=<id>` for one repo, `?all=1` to include
+ * Download the memory export: `?format=json|md`, `?repo=<id>` for one repo, `?all=1` to include
  * archived ones. Forgotten memories are never exported. Local requests only. The handler reads the request, so it is dynamic.
  */
 export async function GET(request: Request) {
