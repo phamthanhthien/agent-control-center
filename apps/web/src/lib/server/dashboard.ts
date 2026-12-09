@@ -8,6 +8,7 @@ import { loadRegistry } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 import { readEnabledTargetIds } from './enabled-agents';
 import { recentSessionEntries } from './sessions';
+import { readSidebarUsage, type SidebarUsage } from './usage';
 
 /** One ⌘K row (shell.js PAL): group key, icon, label, href, meta. */
 export interface SearchEntry {
@@ -288,8 +289,9 @@ export async function readShellData(): Promise<{
   machineNames: string[];
   acp: boolean;
   enabledTargets: string[];
+  usage: SidebarUsage;
 }> {
-  const data = await readDashboard();
+  const [data, usage] = await Promise.all([readDashboard(), readSidebarUsage()]);
   const local = readLocalMachine();
   const ids = new Set(data.runs.map((run) => run.machineId));
   if (local) ids.add(local.machineId);
@@ -310,5 +312,6 @@ export async function readShellData(): Promise<{
     machineNames: [...ids, ...(local && local.hostname !== local.machineId ? [local.hostname, local.hostname.replace(/\.local$/, '')] : [])],
     acp: acpEnabled(),
     enabledTargets: readEnabledTargetIds(),
+    usage,
   };
 }

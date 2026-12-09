@@ -57,12 +57,25 @@ Tệp tuỳ chọn `.acc/worktree.json` của repo: `{ "copy": [".env.local"], "
 
 ## Chat và điều khiển phiên
 
-Mô tả: Chọn một phiên ở cột trái để chat. Phần chính hiện dòng thời gian của phiên (cùng timeline của trang chi tiết phiên, cập nhật trực tiếp), các thẻ duyệt và ô nhắn tin. Nút **Cancel turn** huỷ lượt đang chạy, **Stop** dừng phiên. Phiên kết thúc vì dashboard dừng có nút **Resume**: ACC chạy lại agent và nạp lại cuộc trò chuyện, phiên cũ đi tiếp trên cùng dòng thời gian. Trạng thái: `Starting`, `Ready`, `Working`, `Waiting for approval`, `Ended`, `Error`.
+Mô tả: Chọn một phiên ở cột trái để chat. Phần chính hiện dòng thời gian của phiên (cùng timeline của trang chi tiết phiên, cập nhật trực tiếp), các thẻ duyệt và ô nhắn tin. Nút **Cancel turn** huỷ lượt đang chạy, **Stop** dừng phiên, cùng các phiên con của nó sau khi xác nhận. Phiên kết thúc vì dashboard dừng có nút **Resume**: ACC chạy lại agent và nạp lại cuộc trò chuyện, phiên cũ đi tiếp trên cùng dòng thời gian. Trạng thái: `Starting`, `Ready`, `Working`, `Waiting for approval`, `Ended`, `Error`.
 
 - **Mở ở đâu:** [Agents](/console), chọn một phiên (`?session=<id>`).
 - **CLI / MCP:** Không có cho chat tiếp. `acc run` chạy một prompt rồi dừng.
 - **Cài đặt:** Không có.
 - **Giới hạn:** Chỉ gửi tin, huỷ lượt và dừng được phiên do chính dashboard này chạy. Phiên do `acc run` chạy ở tiến trình khác chỉ duyệt được, không chat hay dừng được. Tin nhắn tối đa 20 000 ký tự. Trạng thái phiên đến qua luồng SSE `/api/acp/stream?session=<id>` (một luồng chung cho cả tab), không còn hỏi định kỳ; chỉ khi luồng mất, trang hỏi `/api/acp` mỗi 30 giây cho tới khi luồng mở lại. Phiên dừng khi tắt dashboard.
+
+## Nhiều agent trong một phiên
+
+Mô tả: Một phiên có thể có nhiều agent. Cạnh nút **Send** có ô chọn agent, ô chọn model (khi agent cho chọn) và ô **Chỉ đọc**. Tin nhắn bắt đầu bằng `@kiro`, `@cursor`, `@claude`... được gửi cho agent đó và ACC bỏ phần nhắc tên. Tên không phải agent (`@types/node`) vẫn là chữ thường. Agent được khởi động lần đầu bạn nhắn cho nó, trong cùng thư mục với các agent khác. Đầu phiên liệt kê các agent đã tham gia, cho biết agent nào đang chạy và agent nào giữ lượt ghi. Mỗi lượt trong luồng có huy hiệu agent và model, thẻ duyệt ghi rõ agent nào hỏi. Agent dùng gần nhất được nhớ cho phiên.
+
+Khi tin nhắn đến một agent đã bỏ lỡ vài lượt, ACC đặt một khối bàn giao trước tin nhắn: mục tiêu, một dòng cho mỗi lượt bỏ lỡ, hai lượt cuối đầy đủ (tối đa 4 KB), các file đã đổi và ghi chú duyệt còn mở (tổng tối đa 8 KB). Agent đã tham gia chỉ nhận các lượt sau lượt cuối của nó. Luồng hiện đúng chữ bạn viết, không hiện khối này. Nút **Bàn giao** ở đầu phiên gửi khối này kèm chỉ dẫn tùy chọn cho agent bạn chọn.
+
+Mỗi lúc chỉ một tin nhắn có thể sửa file được chạy, dù gửi cho agent nào. Tin thứ hai phải chờ và ô nhập ghi `Đang chờ Kiro xong`. Tin **Chỉ đọc** chạy song song: ACC từ chối thay đổi và lệnh của nó mà không hỏi. **Hủy lượt** dừng mọi agent và bỏ các tin đang chờ. **Dừng** dừng tất cả agent.
+
+- **Mở ở đâu:** [Agents](/console), chọn một phiên, rồi dùng ô chọn dưới khung nhắn hoặc nút **Bàn giao** ở đầu phiên.
+- **CLI / MCP:** Không có. `acc run` chỉ chạy một agent.
+- **Cài đặt:** Chỉ agent đang bật ở [AI tools](/settings/ai-tools) mới tham gia được. Dữ liệu nằm ở bảng `session_participants` của `acc.db`, và `agent_events`, `acp_permissions` có thêm cột `agent_id`.
+- **Giới hạn:** Chọn model được sau khi agent đã tham gia và chỉ khi agent liệt kê model. Agent đang bận hoặc đã có tin chờ không nhận tin thứ hai. Agent không tự nói chuyện với nhau và ACC không tự chọn agent. Chỉ dashboard đã mở phiên mới gửi được cho phiên.
 
 ## Bảng Thay đổi
 
@@ -80,6 +93,54 @@ Mô tả: Bảng bên phải của một phiên đang mở, liệt kê mọi fil
 - **API:** `GET /api/sessions/<id>/changes`, `GET /api/sessions/<id>/changes/diff?path=<file>[&force=1]` và `GET /api/sessions/<id>/changes/history`. Chỉ nhận request cục bộ. Mọi đường dẫn phải là file git liệt kê là có thay đổi, nằm trong thư mục phiên.
 - **CLI / MCP:** Không có.
 - **Giới hạn:** Bảng hiện cho phiên ACP (bắt đầu từ trang này hoặc `acc run`). Bộ lọc **Lượt cuối** liệt kê file có sự kiện sửa trong lượt cuối; diff luôn so với mốc, không theo từng lượt. Chưa có stage từng hunk, bình luận inline hay pull request.
+
+## Chạy lệnh (Smart Run)
+
+Mô tả: Chạy test, lint, typecheck, build và dev server của repo ngay từ phiên, rồi để agent đọc kết quả. Lệnh chạy trong thư mục của phiên (worktree nếu phiên có), mỗi lệnh là một process group riêng do dashboard này khởi động. Các nút **Run** trên đầu phiên (**Dev server**, **Test**, **Lint**, **Typecheck**, **Build**, và menu **Thêm** cho phần còn lại) bắt đầu lệnh. Khối **Run** mở ngay dưới dòng thời gian, mỗi lệnh một tab: output trực tiếp (giữ 5000 dòng cuối trong bộ nhớ, toàn bộ output ghi vào file log), trạng thái (`Đang chạy`, `Đạt`, `Lỗi`, `Đã dừng`, `Quá thời gian`), mã thoát, thời lượng, **Dừng** và **Chạy lại**. Lệnh đang chạy hiện ở trạng thái được nhấn, bấm vào sẽ mở tab của nó. Dừng một phiên cũng dừng các lệnh phiên đó đã chạy.
+
+Lệnh nào có sẵn: các script `dev` (hoặc `start`, `serve`), `test`, `lint`, `typecheck` (hoặc `check-types`, `types`, `tsc`) và `build` của `package.json` gốc, chạy bằng trình quản lý gói mà file lock chỉ ra (`pnpm run`, `yarn`, `bun run`, `npm`). Repo có `turbo.json` thì các script đó của workspace package cũng được thêm với tên `<package>:<tên>` (ví dụ `web:dev`). File `.acc/run.json` trong thư mục phiên, hoặc nếu không có thì trong repo mà worktree được tạo từ đó, thêm lệnh và thay lệnh đã dò được có cùng `id`:
+
+```json
+{ "commands": [{ "id": "test", "cmd": "npm test", "cwd": ".", "port": false, "label": "Unit tests", "timeoutMs": 900000 }] }
+```
+
+`id` dài 1 đến 40 ký tự gồm chữ, số, `-`, `_`, `:` hoặc `.`. `cwd` phải nằm trong thư mục phiên. `timeoutMs: 0` là không giới hạn. File hoặc mục hỏng bị bỏ qua và lý do hiện dưới các nút Run.
+
+Lệnh có `"port": true` (dev server được đánh dấu như vậy) nhận một cổng trống qua biến môi trường `PORT`, chọn từ 3460 trở lên. Cổng 3456 đến 3459 không bao giờ được cấp, cổng đang có tiến trình lắng nghe cũng không. Khối Run hiện URL mà lệnh in ra (`http://localhost:<cổng>`), hoặc `http://127.0.0.1:<PORT>` nếu lệnh không in gì. Mọi lệnh dừng sau 15 phút, trừ dev server không giới hạn; `timeoutMs` đổi được cả hai.
+
+**Send to agent (Gửi cho agent):** với lệnh lỗi hoặc quá thời gian, nút này đưa một khối vào ô tin nhắn: lệnh, mã thoát và 200 dòng output cuối (tối đa 8 KB, đã che bí mật). Bạn sửa rồi mới gửi. **Tự gửi khi lỗi** (công tắc trong khối Run, mặc định tắt, nhớ theo từng phiên trên trình duyệt này) tự gửi khối đó khi một lệnh bạn chạy ở đây bị lỗi và agent đang rảnh; agent đang bận thì khối được đưa vào ô tin nhắn.
+
+**Agent có thể xin chạy lệnh.** MCP server của ACC trong phiên có `run_command` và `read_run_output` (xem [MCP](./mcp.md)). Yêu cầu mở đúng thẻ duyệt như lệnh shell; bạn cho phép thì mới chạy. Lần chạy hiện trong khối Run kèm ghi chú **Do agent chạy** và bạn dừng được ngay tại đó.
+
+- **Mở ở đâu:** Trang Agents, mở một phiên: nút **Run** trên đầu phiên, khối **Run** dưới dòng thời gian (thu gọn bằng mũi tên, lựa chọn được nhớ).
+- **Cài đặt:** Cần bật `experimental.acp`. `.acc/run.json` trong repo. Mỗi lần chạy: bảng `session_runs` của `acc.db` và file log `<ACC_HOME>/runs/<phiên>/<lần chạy>.log` (quyền 600).
+- **API:** `GET /api/sessions/<id>/runs[?commands=1][&run=<id>&after=<dòng>]`. Chỉ nhận yêu cầu từ máy local. Khối Run đọc danh sách mỗi giây khi có lệnh đang chạy, mỗi 4 giây khi không, và không đọc khi tab bị ẩn.
+- **CLI / MCP:** MCP `run_command` và `read_run_output`. Không có lệnh CLI.
+- **Giới hạn:** Dừng là kết thúc process group của lệnh (`SIGTERM`, sau 3 giây `SIGKILL`; Windows dùng `taskkill /T /F`). Nếu tiến trình đã khởi động lệnh không còn (dashboard bị kill), lần chạy hiện là `Đã dừng` và ACC không gửi tín hiệu tới một pid nó không còn chắc chắn. Log không che bí mật, chỉ phần gửi cho agent mới che. Agent tìm phiên của mình qua thư mục nó chạy, nên hai phiên đang mở cùng một thư mục sẽ dùng phiên mới nhất. Không có runner từ xa và không có CI.
+
+## Chat phụ
+
+Mô tả: Ngăn kéo để hỏi nhanh bên cạnh một phiên mà không làm gián đoạn lượt đang chạy. Nút **Chat phụ** trên đầu phiên mở nó; phím `Alt+Shift+S` bật tắt. Nó chạy một agent riêng trong cùng thư mục (worktree của phiên nếu có). Agent này chỉ đọc: được đọc và tìm kiếm trong thư mục, mọi thứ khác bị ACC từ chối ngay, không có thẻ duyệt (sửa, xóa, di chuyển file, lệnh shell, mạng, loại hành động khác, mọi đường dẫn ngoài thư mục, và ghi file gửi thẳng qua ACC). Phiên chính vẫn chạy tiếp, không chờ agent phụ và không thấy cuộc chat phụ. Bạn chọn được bất kỳ agent nào đang bật và sẵn sàng (mặc định là agent của phiên). **Chèn vào phiên chính** dưới một câu trả lời sẽ chép nó vào ô nhắn của phiên chính, không gửi đi.
+
+- **Mở ở đâu:** Trang Agents, mở một phiên, rồi **Chat phụ** trên đầu phiên (hoặc `Alt+Shift+S`).
+- **CLI / MCP:** Không có.
+- **Cài đặt:** Cần bật `experimental.acp`. Không có cài đặt riêng. Agent phụ không nhận MCP server của ACC nên không có công cụ trí nhớ.
+- **Ngữ cảnh:** Câu hỏi đầu của mỗi agent phụ kèm một khối do ACC dựng, không phải agent: tiêu đề phiên, tóm tắt ngắn 3 lượt gần nhất (câu hỏi và trả lời) và danh sách file đã thay đổi. Tối đa 3 KB (tính theo byte UTF-8). Khối này gửi cho agent và không lưu vào cuộc chat phụ; cuộc chat chỉ ghi điều bạn gõ và câu trả lời của agent.
+- **Dừng khi rảnh và mở lại:** Agent phụ tự dừng sau 10 phút không có câu hỏi nào đang chạy. Mở lại cuộc chat đó và hỏi tiếp sẽ khởi động agent mới trên cùng cuộc chat, kèm lại khối ngữ cảnh và các tin nhắn trước đó (6 tin cuối, tối đa 2 KB).
+- **Các chat phụ trước:** Danh sách thu gọn dưới cuộc chat. **Mở** hiện một cuộc chat, **Xóa** gỡ nó (cả nội dung đã lưu) sau hộp xác nhận. Không đổi được agent của một cuộc chat sau câu hỏi đầu; dùng **Chat phụ mới** để chọn agent khác.
+- **Dữ liệu:** Chat phụ là một dòng của `agent_sessions` với `kind = 'side'` và `parent_session_id` trỏ tới phiên chính (các phiên khác có `kind = 'main'`). Nó không hiện trong danh sách phiên của trang Agents và không tính là phiên đang chạy thêm trong repo. Nó có hiện ở trang Phiên như mọi phiên ACP.
+- **Giới hạn:** Quy tắc chỉ-đọc áp cho những gì agent xin ACC (yêu cầu duyệt và ghi file). Agent tự sửa file mà không hỏi thì ACC không chặn được; Kiro và Cursor hỏi trước. Câu hỏi phụ cần thư mục của phiên còn tồn tại. Câu hỏi tối đa 8 000 ký tự. Agent phụ dừng khi tắt dashboard và không được resume.
+
+## Phiên con (agent nhờ agent khác làm việc)
+
+Mô tả: Agent trong một phiên có thể khởi động agent khác thành **phiên con**, giao việc rồi đọc câu trả lời, còn bạn vẫn nắm quyền. Agent gọi các công cụ MCP của ACC: `start_session`, `send_to_session`, `get_session_result` và `list_child_sessions` (xem [MCP](./mcp.md)). Mỗi lần `start_session` mở một thẻ duyệt trong phiên cha, như lệnh shell: **Allow once**, **Always allow in this session** hoặc **Reject**. Chưa cho phép thì chưa có gì chạy. Phiên con là một phiên riêng: nó hiện **thụt vào dưới phiên cha** trong danh sách, có timeline, ô nhắn, bảng Thay đổi và thẻ duyệt của riêng nó. Ở phiên cha, dải **Phiên con** dưới tiêu đề cho thấy từng phiên con với trạng thái trực tiếp (`Đang chờ đến lượt`, `Đang chạy`, `Chờ duyệt`, `Xong`, `Đã kết thúc`, `Lỗi`), và cuối luồng có một thẻ thu gọn được cho mỗi phiên con: agent, trạng thái, kiểu thư mục, phần đầu tin nhắn cuối, số file đã sửa, cùng các nút **Mở**, **Trả lời** và **Dừng**. Trang của phiên con có liên kết về phiên cha. Phiên con làm việc theo một trong hai cách. **Thư mục này** (`shared`) là thư mục của phiên cha. **Worktree riêng** (`worktree`) là một git worktree mới trên nhánh `acc/child-<id>`, bắt đầu từ nhánh của phiên cha nếu nó có. Phiên con cũng có thể **chỉ đọc**: ACC trả lời các lần đọc và từ chối mọi thứ khác mà không hiện thẻ.
+
+Phiên cha nhận lại gì: `get_session_result` trả về trạng thái của phiên con, tin nhắn cuối của agent kèm tóm tắt các file nó đã sửa (tối đa 4 KB, cắt ở ranh giới ký tự, phần tóm tắt được giữ nguyên) và danh sách file. Với phiên con dùng worktree đã xong và có sửa file, kết quả còn có gợi ý gộp: xem diff rồi gộp nhánh, hoặc để bạn gộp hay bỏ worktree ở trang của phiên con. Phiên cha được dặn không tự gộp.
+
+- **Mở ở đâu:** [Agents](/console): danh sách bên trái, dải **Phiên con** dưới tiêu đề của phiên cha, và các thẻ ở cuối luồng. Thẻ hoặc chip mở phiên con (`?session=<id>`); **Trả lời** mở nó với ô nhắn đã được focus.
+- **CLI / MCP:** MCP `start_session`, `send_to_session`, `get_session_result`, `list_child_sessions`. Không có lệnh CLI. Chúng chạy trong phiên bắt đầu từ trang này, không chạy trong `acc run` (ở đó không có gì trả lời yêu cầu).
+- **Cài đặt:** Cần bật `experimental.acp`. **Cài đặt → Hiển thị → Số agent chạy cùng lúc** (hiện khi công tắc bật) ghi `experimental.acpMaxHosts` trong `~/.acc/machine.yaml`, số nguyên từ 1 đến 20, mặc định 6.
+- **Giới hạn:** Độ sâu tối đa 2: phiên chính khởi động phiên con (độ sâu 1), phiên con được khởi động thêm một phiên nữa (độ sâu 2), và phiên đó không khởi động thêm được. Tối đa 3 phiên con đang chạy cho mỗi phiên. Tối đa 6 tiến trình agent trong mọi phiên cộng lại (theo cài đặt trên; agent của phiên, chat phụ và phiên con đều tính). Yêu cầu vượt giới hạn trả lỗi cho agent ngay, không hiện thẻ. **Dừng phiên cha là dừng mọi phiên con và con của chúng**, cả khi agent của phiên cha chết; nút Dừng hỏi lại khi phiên còn phiên con đang chạy. Phiên con rảnh 15 phút thì tự dừng; kết quả của nó vẫn đọc được. **Ghi trong thư mục dùng chung:** các phiên con cùng một thư mục mà được sửa file sẽ lần lượt ghi, theo thứ tự được yêu cầu, và phiên đang chờ hiện `Đang chờ đến lượt`. Phiên con chỉ đọc và phiên con có worktree riêng không bao giờ phải chờ. Phiên cha không nằm trong hàng đó: nó đang chờ phiên con. `get_session_result` và `send_to_session` chỉ chạm tới phiên con trực tiếp của agent gọi, và `send_to_session` chỉ khi phiên con còn sống và đang rảnh. Tin nhắn tối đa 8 000 ký tự. Dashboard kiểm tra lại thẻ duyệt trước khi khởi động, nên yêu cầu không có thẻ đã được cho phép của phiên đó sẽ bị từ chối. "Always allow" kéo dài bằng kết nối MCP của agent. Phiên được nhận ra qua `ACC_SESSION_ID`, biến ACC đặt trong mục MCP của mọi phiên nó khởi động; phiên cũ hơn quay về cách tìm theo thư mục.
 
 ## Duyệt hành động (approvals)
 

@@ -102,6 +102,51 @@ describe('session policy', () => {
   });
 });
 
+describe('read-only policy (side chats)', () => {
+  const info = (kind: string, paths: string[] = [], extra: { command?: string; title?: string } = {}) => ({ kind, paths, ...extra });
+
+  it('allows reads, searches and thinking inside the folder', () => {
+    const { repo } = folder();
+    const policy = new SessionPolicy(repo, 'readonly');
+    expect(policy.evaluate(info('read', ['src/a.ts']))).toMatchObject({ action: 'allow' });
+    expect(policy.evaluate(info('search', ['src']))).toMatchObject({ action: 'allow' });
+    expect(policy.evaluate(info('think'))).toMatchObject({ action: 'allow' });
+  });
+
+  it('denies every action that changes something or reaches out, with no question', () => {
+    const { repo } = folder();
+    const policy = new SessionPolicy(repo, 'readonly');
+    for (const kind of ['edit', 'delete', 'move', 'fetch', 'other', 'switch_mode']) {
+      expect(policy.evaluate(info(kind, ['src/a.ts']))).toMatchObject({ action: 'deny' });
+    }
+    expect(policy.evaluate(info('execute', [], { command: 'echo hi > a.txt' }))).toMatchObject({ action: 'deny' });
+    expect(policy.evaluate(info('execute', [], { command: 'git status' }))).toMatchObject({ action: 'deny' });
+    expect(policy.evaluate({ paths: ['src/a.ts'] })).toMatchObject({ action: 'deny' });
+  });
+
+  it('denies a read outside the folder or of an unknown path instead of asking', () => {
+    const { repo, elsewhere } = folder();
+    const policy = new SessionPolicy(repo, 'readonly');
+    expect(policy.evaluate(info('read', [path.join(elsewhere, 'a')]))).toMatchObject({ action: 'deny' });
+    expect(policy.evaluate(info('read', ['../elsewhere/a']))).toMatchObject({ action: 'deny' });
+    expect(policy.evaluate(info('read'))).toMatchObject({ action: 'deny' });
+  });
+
+  it('cannot be unlocked by remembering an Always, and says what it is', () => {
+    const { repo } = folder();
+    const policy = new SessionPolicy(repo, 'readonly');
+    expect(policy.remember(info('edit', ['a.ts']))).toBe(false);
+    expect(policy.evaluate(info('edit', ['a.ts']))).toMatchObject({ action: 'deny' });
+    expect(policy.readonly).toBe(true);
+    expect(new SessionPolicy(repo).readonly).toBe(false);
+  });
+
+  it('leaves the normal policy as it was', () => {
+    const { repo } = folder();
+    expect(new SessionPolicy(repo).evaluate(info('edit', ['a.ts'])).action).toBe('ask');
+  });
+});
+
 describe('permission options', () => {
   const kiro: PermissionOption[] = [
     { optionId: 'allow_once', name: 'Yes', kind: 'allow_once' },

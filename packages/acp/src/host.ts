@@ -4,21 +4,25 @@ import { Readable, Writable } from 'node:stream';
 import * as acp from '@agentclientprotocol/sdk';
 import {
   AcpRecorder,
+  buildHandoffBlock,
   cancelAcpPermissions,
   closeDatabase,
+  collectHandoff,
   createAcpPermission,
   decideAcpPermission,
   getAcpPermission,
   getResumableAcpSession,
+  getSessionChangeContext,
   openDatabase,
   type AccDatabase,
   type AcpPermissionRow,
 } from '@acc/db';
 import { UpdateMapper, type UpdateLike } from './mapper.js';
 import { PathOutsideError, resolveInside } from './pathGuard.js';
-import { SessionPolicy, pickOption, type Decision, type PermissionOption, type ToolInfo } from './policy.js';
+import { SessionPolicy, pickOption, type Decision, type PermissionOption, type PolicyMode, type ToolInfo } from './policy.js';
 import { checkAgent } from './check.js';
-import { captureStart } from './changes.js';
+import { captureStart, listChanges } from './changes.js';
+import { AGENTS } from './registry.js';
 import { needsShell, resolveAgent } from './registry.js';
 
 /** `starting` until the agent answered `session/new`; `running` while a prompt is in flight; `waiting_permission` while a card is open. */
@@ -64,7 +68,40 @@ export interface HostOptions {
   onText?: (kind: 'reply' | 'thought', text: string) => void;
   /** Continue this ACC session (one that ended with `server-stop`) with `session/load` instead of starting a new one. */
   resume?: { sessionId: string };
+  /**
+   * Join an ACC session another agent started: this host is one more participant. It starts its own agent process and ACP session
+   * in the same folder, writes to the same session rows and never ends the session.
+   */
+  join?: { sessionId: string };
+  /** The model to ask the agent for after it starts (`session/set_config_option`), when it offers a choice. */
+  model?: string;
+  /** Names used in the handoff block (`claude` is shown as Claude Code). */
+  labels?: Record<string, string>;
+  /**
+   * `side` for a side chat (a helper next to another session) or `child` (a session an agent started for another), each recorded as
+   * its own row with `parentSessionId`. Default `main`.
+   */
+  kind?: 'main' | 'side' | 'child';
+  /** The session a side chat or a child belongs to. */
+  parentSessionId?: string;
+  /** Parents above a child session (1 for a child of a main session). */
+  depth?: number;
+  /** The id the new session row gets. ACC's MCP server is told it before the agent starts, so the agent's tools find the session. */
+  sessionId?: string;
+  /** `readonly` denies everything but reads inside the folder, with no card (side chats). Default `normal`. */
+  policy?: PolicyMode;
+  /** Stop the session by itself after this many ms with no turn running and no card open. Default: never. */
+  idleMs?: number;
+  /** Open a side chat row that ended before (idle stop) with a new agent session. The thread stays on the same row. */
+  reuse?: { sessionId: string };
   now?: () => number;
+}
+
+/** The agent's choice of models, from its `configOptions` (category `model`) when it has one. */
+export interface ModelOption {
+  configId: string;
+  current: string;
+  options: { value: string; name: string }[];
 }
 
 interface Deferred<T> {
@@ -79,6 +116,8 @@ function deferred<T>(): Deferred<T> {
   });
   return { promise, resolve };
 }
+
+const READ_ONLY_KINDS = new Set(['read', 'search', 'think']);
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -104,9 +143,14 @@ export class AcpHost {
   private readonly waiters = new Map<string, { wake: () => void; cancel: () => void }>();
   private readonly now: () => number;
   private currentPrompt: Promise<unknown> | null = null;
+  /** True while the turn in progress may not change anything: ACC refuses its write, delete, move and command requests. */
+  private readOnlyTurn = false;
+  private modelOption: ModelOption | null = null;
+  private currentModel: string | null = null;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(private readonly options: HostOptions) {
-    this.policy = new SessionPolicy(options.cwd);
+    this.policy = new SessionPolicy(options.cwd, options.policy ?? 'normal');
     this.now = options.now ?? Date.now;
   }
 
@@ -146,11 +190,57 @@ export class AcpHost {
     return this.options.workspaceId;
   }
 
+  /** True when this host joined a session another agent started. */
+  get joined(): boolean {
+    return Boolean(this.options.join);
+  }
+
+  get model(): string | null {
+    return this.currentModel;
+  }
+
+  /** The models the agent offers and the one in use. Null when the agent has no choice to make. */
+  get models(): ModelOption | null {
+    return this.modelOption;
+  }
+
+  get kind(): 'main' | 'side' | 'child' {
+    return this.options.kind ?? 'main';
+  }
+
+  /** The session this one belongs to (a side chat or a child). */
+  get parentId(): string | null {
+    return this.options.parentSessionId ?? null;
+  }
+
+  get depth(): number {
+    return this.kind === 'child' ? (this.options.depth ?? 1) : 0;
+  }
+
+  /** True when ACC refuses everything but reads for this session (a read-only child or a side chat). */
+  get readonlySession(): boolean {
+    return this.policy.readonly;
+  }
+
   private setState(next: HostState): void {
     if (this.state === next) return;
     if (this.state === 'stopped' || this.state === 'error') return;
     this.state = next;
+    this.armIdle();
     this.options.onState?.(next);
+  }
+
+  /** A host that waits with nothing to do for `idleMs` stops itself. Any other state cancels the wait. */
+  private armIdle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    const ms = this.options.idleMs;
+    if (!ms || this.state !== 'idle') return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.state === 'idle' && !this.busy) void this.stop('idle');
+    }, ms);
+    this.idleTimer.unref();
   }
 
   private log(line: string): void {
@@ -223,10 +313,46 @@ export class AcpHost {
         }
       }
     };
-    let created: { sessionId: string; modes?: acp.NewSessionResponse['modes']; models?: unknown };
+    let created: { sessionId: string; modes?: acp.NewSessionResponse['modes']; models?: unknown; configOptions?: unknown };
     const db = openDatabase(this.options.dbFile);
     const resumeId = this.options.resume?.sessionId;
-    if (resumeId) {
+    const reuseId = this.options.reuse?.sessionId;
+    if (this.options.join) {
+      try {
+        created = await withLogin(() => connection.agent.request(acp.methods.agent.session.new, sessionRequest));
+      } catch (error) {
+        closeDatabase(db);
+        throw error;
+      }
+      this.readModels(created);
+      try {
+        this.recorder = AcpRecorder.join(db, this.options.accHome, {
+          sessionId: this.options.join.sessionId,
+          target: resolved.spec.target,
+          agentId: resolved.spec.id,
+          nativeId: created.sessionId,
+          cwd: this.options.cwd,
+          model: this.currentModel,
+          now: this.now(),
+        });
+      } catch (error) {
+        closeDatabase(db);
+        throw error;
+      }
+    } else if (reuseId) {
+      // A side chat that ended: a new agent session, the same row and thread.
+      try {
+        created = await withLogin(() => connection.agent.request(acp.methods.agent.session.new, sessionRequest));
+      } catch (error) {
+        closeDatabase(db);
+        throw error;
+      }
+      this.recorder = AcpRecorder.reuse(db, this.options.accHome, reuseId, created.sessionId, this.now());
+      if (!this.recorder) {
+        closeDatabase(db);
+        throw new Error('This side chat cannot be reopened');
+      }
+    } else if (resumeId) {
       const old = getResumableAcpSession(db, resumeId);
       if (!old) {
         closeDatabase(db);
@@ -253,14 +379,22 @@ export class AcpHost {
         closeDatabase(db);
         throw error;
       }
+      this.readModels(created);
       // HEAD and the files already changed, so the Changes panel can tell the agent's edits from the person's. A folder that
       // is not a git repository, or a git that fails, just leaves the record empty.
-      const start = await captureStart(this.options.cwd);
+      const side = this.kind === 'side';
+      const start = side ? null : await captureStart(this.options.cwd);
       this.recorder = AcpRecorder.start(db, this.options.accHome, {
         ...(start ? { start } : {}),
+        ...(side || this.kind === 'child'
+          ? { kind: this.kind, ...(this.options.parentSessionId ? { parentSessionId: this.options.parentSessionId } : {}) }
+          : {}),
+        ...(this.kind === 'child' ? { depth: this.depth } : {}),
+        ...(this.options.sessionId ? { id: this.options.sessionId } : {}),
         workspaceId: this.options.workspaceId,
         machineId: this.options.machineId,
         target: resolved.spec.target,
+        agentId: resolved.spec.id,
         nativeId: created.sessionId,
         cwd: this.options.cwd,
         ...(this.options.worktree
@@ -274,7 +408,7 @@ export class AcpHost {
             }
           : {}),
         mode: created.modes?.currentModeId ?? null,
-        model: (created as { models?: { currentModelId?: string } }).models?.currentModelId ?? null,
+        model: this.currentModel,
         now: this.now(),
       });
     }
@@ -283,8 +417,12 @@ export class AcpHost {
       closeDatabase(db);
       throw new Error('The session could not be reopened: another process may have resumed it');
     }
+    if (this.options.model)
+      await this.setModel(this.options.model).catch((error) =>
+        this.log(`could not select the model ${this.options.model}: ${error instanceof Error ? error.message : String(error)}`)
+      );
     const setup = this.options.worktree?.setup;
-    if (setup && !resumeId) this.recorder.setup(setup.command, setup.output, setup.ok);
+    if (setup && !resumeId && !this.options.join && !reuseId) this.recorder.setup(setup.command, setup.output, setup.ok);
     this.mapper = new UpdateMapper(
       {
         reply: (text, now) => {
@@ -297,11 +435,71 @@ export class AcpHost {
         },
         toolStart: (step, now) => this.recorder?.toolStart(step, now),
         tool: (step, now) => this.recorder?.tool(step, now),
+        usage: (update) => this.recorder?.usage(update),
       },
       this.now
     );
     this.setState('idle');
     this.log(`session ${this.recorder.id} ready in ${this.options.cwd}`);
+  }
+
+  /** Read the models the agent offers from the `session/new` answer: a `model` config option, or the older `models` state. */
+  private readModels(created: { models?: unknown; configOptions?: unknown }): void {
+    const options = Array.isArray(created.configOptions) ? (created.configOptions as Record<string, unknown>[]) : [];
+    const entry = options.find((option) => option.category === 'model' && option.type === 'select' && typeof option.id === 'string');
+    if (entry) {
+      const flat = (entry.options as unknown[]).flatMap((item) => {
+        const row = item as { value?: unknown; name?: unknown; options?: unknown[] };
+        return Array.isArray(row.options) ? (row.options as { value?: unknown; name?: unknown }[]) : [row];
+      });
+      const list = flat
+        .filter((row): row is { value: string; name: string } => typeof row.value === 'string')
+        .map((row) => ({ value: row.value, name: typeof row.name === 'string' ? row.name : row.value }));
+      const current = typeof entry.currentValue === 'string' ? entry.currentValue : (list[0]?.value ?? '');
+      this.modelOption = { configId: entry.id as string, current, options: list };
+      this.currentModel = current || null;
+      return;
+    }
+    const legacy = created.models as { currentModelId?: unknown } | undefined;
+    if (typeof legacy?.currentModelId === 'string') this.currentModel = legacy.currentModelId;
+  }
+
+  /** Ask the agent to answer with another model from the next turn on. Throws when the agent offers no such choice. */
+  async setModel(model: string): Promise<void> {
+    const option = this.modelOption;
+    const connection = this.connection;
+    if (!connection || !option) throw new Error(`${this.options.agent} does not let ACC choose the model`);
+    if (!option.options.some((item) => item.value === model)) throw new Error(`${this.options.agent} has no model "${model}"`);
+    if (option.current === model) return;
+    if (this.busy) throw new Error('Wait for the turn in progress to end before changing the model');
+    await connection.agent.request(acp.methods.agent.session.setConfigOption, { sessionId: this.nativeId, configId: option.configId, value: model });
+    option.current = model;
+    this.currentModel = model;
+    this.recorder?.setModel(model);
+  }
+
+  /**
+   * What this agent has missed of the session since its last turn, as text to put in front of its next message: empty when it
+   * missed nothing. The changed files come from git (what differs from where the session started) and from the recorded edits.
+   */
+  async handoffBlock(): Promise<string> {
+    const recorder = this.recorder;
+    if (!recorder) return '';
+    const labels = this.options.labels ?? Object.fromEntries(Object.values(AGENTS).map((spec) => [spec.id, spec.label]));
+    const input = collectHandoff(recorder.db, this.options.accHome, recorder.id, recorder.agentId, { labels });
+    // The common case, an agent that missed nothing, costs one query and no git call.
+    if (!input) return '';
+    try {
+      const context = getSessionChangeContext(recorder.db, recorder.id);
+      if (context) {
+        const skip = new Set(context.startDirty ?? []);
+        const listed = (await listChanges({ cwd: context.cwd, base: context.baseSha ?? context.startSha ?? 'HEAD' })).files.map((file) => file.path);
+        input.files = [...new Set([...input.files, ...listed.filter((file) => !skip.has(file))])];
+      }
+    } catch {
+      // Not a git repository, or git failed: the recorded edits still name the files.
+    }
+    return buildHandoffBlock(input);
   }
 
   private describe(error: unknown, hint = ''): Error {
@@ -334,10 +532,30 @@ export class AcpHost {
     const title = call.title ?? info.title ?? call.toolCallId;
     const detail = info.command ?? info.paths[0] ?? null;
     const verdict = this.policy.evaluate(info);
+    const agentId = recorder.agentId;
     const choose = (decision: Decision): acp.RequestPermissionResponse => {
       const option = pickOption(options, decision);
       return option ? { outcome: { outcome: 'selected' as const, optionId: option.optionId } } : { outcome: { outcome: 'cancelled' as const } };
     };
+
+    // A read-only session (a side chat) and a read-only turn (it runs next to another agent's write turn, or the person asked for a
+    // review) never change anything: the call is refused here, without a card to answer.
+    const turnRefusal = this.readOnlyTurn && !READ_ONLY_KINDS.has(info.kind ?? 'other') && info.kind !== 'fetch';
+    if (verdict.action === 'deny' || turnRefusal) {
+      createAcpPermission(recorder.db, {
+        sessionId: recorder.id,
+        toolCallId: call.toolCallId,
+        title,
+        kind: info.kind ?? null,
+        detail,
+        options,
+        agentId,
+        decided: { decision: 'reject', by: turnRefusal ? 'read-only' : 'policy' },
+        now: this.now(),
+      });
+      this.log(turnRefusal ? `refused in a read-only turn: ${title}` : `denied: ${title} (${verdict.reason})`);
+      return choose('reject');
+    }
 
     if (verdict.action === 'allow') {
       createAcpPermission(recorder.db, {
@@ -347,6 +565,7 @@ export class AcpHost {
         kind: info.kind ?? null,
         detail,
         options,
+        agentId,
         decided: { decision: 'allow_once', by: verdict.reason.startsWith('always') ? 'session' : 'policy' },
         now: this.now(),
       });
@@ -360,6 +579,7 @@ export class AcpHost {
       kind: info.kind ?? null,
       detail,
       options,
+      agentId,
       now: this.now(),
     });
     const card = getAcpPermission(recorder.db, id)!;
@@ -407,7 +627,7 @@ export class AcpHost {
     };
     const decideCancelled = () => {
       try {
-        cancelAcpPermissions(recorder.db, recorder.id, 'agent', this.now());
+        cancelAcpPermissions(recorder.db, recorder.id, 'agent', this.now(), recorder.agentId);
       } catch {
         // The database may be closing: the card is closed with the session anyway.
       }
@@ -460,6 +680,8 @@ export class AcpHost {
   }
 
   private writeFile(params: acp.WriteTextFileRequest): acp.WriteTextFileResponse {
+    if (this.readOnlyTurn) throw new acp.RequestError(-32602, 'This turn is read-only: it may not write files');
+    if (this.policy.readonly) throw new acp.RequestError(-32000, 'This side chat is read-only: it cannot write files');
     writeFileSync(this.guard(params.path), params.content);
     return {};
   }
@@ -475,8 +697,12 @@ export class AcpHost {
 
   /* ------------------------------------------------------------------------------------------- client to agent */
 
-  /** Send one prompt and wait for the end of the turn. Resolves with the ACP stop reason. One prompt at a time. */
-  async prompt(text: string): Promise<string> {
+  /**
+   * Send one prompt and wait for the end of the turn. Resolves with the ACP stop reason. One prompt at a time per agent.
+   * `record` is what the thread shows as the person's message when it differs from what the agent receives (the handoff block
+   * goes only to the agent). `readOnly` turns refuse every change: see `onPermission`. `context` (the seed of a side chat) goes to the agent in front of the question.
+   */
+  async prompt(text: string, options: { record?: string; handoff?: number; readOnly?: boolean; context?: string } = {}): Promise<string> {
     const recorder = this.recorder;
     const connection = this.connection;
     const mapper = this.mapper;
@@ -484,9 +710,15 @@ export class AcpHost {
     if (this.state === 'stopped' || this.state === 'error') throw new Error(`The session is ${this.state}`);
     if (this.busy) throw new Error('The agent is still working on the last prompt');
     this.busy = true;
-    recorder.prompt(text, this.now());
+    this.readOnlyTurn = options.readOnly === true;
+    recorder.prompt(options.record ?? text, this.now(), {
+      ...(options.handoff ? { handoff: options.handoff } : {}),
+      ...(options.readOnly ? { readOnly: true } : {}),
+    });
     this.refreshState();
-    const run = connection.agent.request(acp.methods.agent.session.prompt, { sessionId: this.nativeId, prompt: [{ type: 'text', text }] });
+    // The context (the seed of a side chat) goes to the agent in front of the question. The row records only the question.
+    const sent = options.context?.trim() ? `${options.context.trim()}\n\nQuestion: ${text}` : text;
+    const run = connection.agent.request(acp.methods.agent.session.prompt, { sessionId: this.nativeId, prompt: [{ type: 'text', text: sent }] });
     this.currentPrompt = run;
     try {
       const response = await run;
@@ -506,9 +738,15 @@ export class AcpHost {
       throw failure;
     } finally {
       this.busy = false;
+      this.readOnlyTurn = false;
       this.currentPrompt = null;
       this.refreshState();
     }
+  }
+
+  /** True while a prompt is in flight. */
+  get working(): boolean {
+    return this.busy;
   }
 
   /** Ask the agent to stop the turn in progress. The session stays open. */
@@ -535,10 +773,12 @@ export class AcpHost {
     for (const waiter of this.waiters.values()) waiter.cancel();
     if (recorder) {
       try {
-        cancelAcpPermissions(recorder.db, recorder.id, 'stop', this.now());
+        cancelAcpPermissions(recorder.db, recorder.id, 'stop', this.now(), recorder.agentId);
         this.mapper?.endTurn();
         if (message && status === 'error') recorder.error(message, this.now());
-        recorder.end(reason, this.now(), status);
+        // An agent that joined leaves; the session lives on while the agent that started it runs.
+        if (this.options.join) recorder.leave(reason, this.now());
+        else recorder.end(reason, this.now(), status);
       } catch {
         // The database may be closed by a racing stop; the first one wins.
       }
@@ -549,6 +789,8 @@ export class AcpHost {
   }
 
   private closeResources(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
     try {
       this.connection?.close();
     } catch {
@@ -596,8 +838,9 @@ export class AcpHost {
     this.stopping = true;
     try {
       if (this.recorder) {
-        cancelAcpPermissions(this.recorder.db, this.recorder.id, 'stop', this.now());
-        this.recorder.end('server-stop', this.now());
+        cancelAcpPermissions(this.recorder.db, this.recorder.id, 'stop', this.now(), this.recorder.agentId);
+        if (this.options.join) this.recorder.leave('server-stop', this.now());
+        else this.recorder.end('server-stop', this.now());
       }
     } catch {
       // Best effort: the ingest closes sessions that stay open.

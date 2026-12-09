@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
@@ -260,6 +260,57 @@ CREATE TABLE IF NOT EXISTS acp_permissions (
 );
 CREATE INDEX IF NOT EXISTS acp_permissions_session ON acp_permissions (session_id, requested_at);
 CREATE INDEX IF NOT EXISTS acp_permissions_status ON acp_permissions (status, requested_at);
+CREATE TABLE IF NOT EXISTS session_runs (
+  id text PRIMARY KEY NOT NULL,
+  session_id text NOT NULL,
+  command_id text NOT NULL,
+  cmd text NOT NULL,
+  cwd text NOT NULL,
+  started_at text NOT NULL,
+  ended_at text,
+  exit_code integer,
+  log_path text NOT NULL,
+  status text NOT NULL CHECK (status IN ('running', 'passed', 'failed', 'stopped', 'timeout')),
+  pid integer,
+  owner_pid integer,
+  port integer,
+  url text,
+  signal text,
+  requested_by text NOT NULL CHECK (requested_by IN ('user', 'agent'))
+);
+CREATE INDEX IF NOT EXISTS session_runs_session ON session_runs (session_id, started_at);
+CREATE TABLE IF NOT EXISTS session_participants (
+  session_id text NOT NULL,
+  agent_id text NOT NULL,
+  model text,
+  host_session_id text,
+  native_id text,
+  joined_at text NOT NULL,
+  last_turn_seq integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (session_id, agent_id)
+);
+CREATE INDEX IF NOT EXISTS session_participants_native ON session_participants (native_id);
+CREATE TABLE IF NOT EXISTS session_requests (
+  id text PRIMARY KEY NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('start', 'send')),
+  parent_session_id text NOT NULL,
+  target_session_id text,
+  payload_json text NOT NULL,
+  permission_id text,
+  status text NOT NULL CHECK (status IN ('queued', 'handling', 'done', 'error', 'cancelled')),
+  result_json text,
+  requested_at text NOT NULL,
+  handled_at text
+);
+CREATE INDEX IF NOT EXISTS session_requests_status ON session_requests (status, requested_at);
+CREATE INDEX IF NOT EXISTS session_requests_parent ON session_requests (parent_session_id, requested_at);
+CREATE TABLE IF NOT EXISTS child_broker (
+  id integer PRIMARY KEY NOT NULL CHECK (id = 1),
+  beat_at integer NOT NULL,
+  max_hosts integer NOT NULL,
+  live_hosts integer NOT NULL,
+  pid integer NOT NULL
+);
 CREATE TABLE IF NOT EXISTS workspace_tools (
   workspace_id text NOT NULL,
   tool_id text NOT NULL,
@@ -288,6 +339,19 @@ CREATE TABLE IF NOT EXISTS speckit_flow_assignments (
   updated_at text NOT NULL,
   PRIMARY KEY (workspace_id, feature_id, node_key)
 );
+CREATE TABLE IF NOT EXISTS session_usage (
+  session_id text NOT NULL,
+  agent_id text NOT NULL,
+  model text,
+  turn_seq integer,
+  input_tokens integer,
+  output_tokens integer,
+  cached_tokens integer,
+  ts text NOT NULL,
+  source text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS session_usage_session ON session_usage (session_id);
+CREATE INDEX IF NOT EXISTS session_usage_ts ON session_usage (ts);
 `;
 
 /** Columns added after the first release. CREATE TABLE IF NOT EXISTS cannot add them to an existing table. */
@@ -300,6 +364,9 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   { table: 'agent_sessions', column: 'tokens_cache_write', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_cache_write integer' },
   { table: 'agent_sessions', column: 'tokens_reasoning', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_reasoning integer' },
   { table: 'agent_sessions', column: 'usage_checked_at', ddl: 'ALTER TABLE agent_sessions ADD COLUMN usage_checked_at text' },
+  // Cost an ACP agent reported with `usage_update` (the running total of the session). Null: the agent never reported one.
+  { table: 'agent_sessions', column: 'cost_amount', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_amount real' },
+  { table: 'agent_sessions', column: 'cost_currency', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_currency text' },
   { table: 'workspaces', column: 'disabled_at', ddl: 'ALTER TABLE workspaces ADD COLUMN disabled_at text' },
   { table: 'agent_sessions', column: 'source', ddl: 'ALTER TABLE agent_sessions ADD COLUMN source text' },
   { table: 'agent_sessions', column: 'origin_path', ddl: 'ALTER TABLE agent_sessions ADD COLUMN origin_path text' },
@@ -314,6 +381,17 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
     table: 'agent_sessions',
     column: 'worktree_state',
     ddl: "ALTER TABLE agent_sessions ADD COLUMN worktree_state text CHECK (worktree_state IS NULL OR worktree_state IN ('active', 'merged', 'discarded', 'kept'))",
+  },
+  // Multi-agent sessions: who wrote an event, and which agent asked for a permission card.
+  { table: 'agent_events', column: 'agent_id', ddl: 'ALTER TABLE agent_events ADD COLUMN agent_id text' },
+  { table: 'acp_permissions', column: 'agent_id', ddl: 'ALTER TABLE acp_permissions ADD COLUMN agent_id text' },
+  // Nested sessions: how many parents a child session has (a main session is 0).
+  { table: 'agent_sessions', column: 'depth', ddl: 'ALTER TABLE agent_sessions ADD COLUMN depth integer NOT NULL DEFAULT 0' },
+  { table: 'agent_sessions', column: 'parent_session_id', ddl: 'ALTER TABLE agent_sessions ADD COLUMN parent_session_id text' },
+  {
+    table: 'agent_sessions',
+    column: 'kind',
+    ddl: "ALTER TABLE agent_sessions ADD COLUMN kind text NOT NULL DEFAULT 'main' CHECK (kind IN ('main', 'side', 'child'))",
   },
   { table: 'drift_events', column: 'session_id', ddl: 'ALTER TABLE drift_events ADD COLUMN session_id text' },
   { table: 'memories', column: 'stale_ack_at', ddl: 'ALTER TABLE memories ADD COLUMN stale_ack_at text' },
@@ -362,12 +440,21 @@ function upgradeColumns(sqlite: DatabaseSync): void {
 export type AccDatabase = SqliteRemoteDatabase<typeof schema> & { $sqlite: DatabaseSync };
 
 export function openDatabase(file: string): AccDatabase {
-  if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  if (file !== ':memory:') {
+    const dir = path.dirname(file);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try {
+      chmodSync(dir, 0o700);
+    } catch {
+      // Windows has no Unix modes, or the folder is not ours to change.
+    }
+  }
   const sqlite = new DatabaseSync(file, { allowExtension: true });
+  // First, so the statements below wait for another process that holds the file instead of failing with "database is locked".
+  sqlite.exec('PRAGMA busy_timeout = 3000;');
   // Only takes effect on a new file; lets prune hand space back with incremental_vacuum.
   sqlite.exec('PRAGMA auto_vacuum = INCREMENTAL;');
   sqlite.exec('PRAGMA journal_mode = WAL;');
-  sqlite.exec('PRAGMA busy_timeout = 3000;');
   assertFts5(sqlite);
   sqlite.exec(MIGRATION);
   sqlite.exec(MEMORY_DDL);

@@ -88,3 +88,19 @@ export function Tip({
     </Tooltip>
   );
 }
+
+/**
+ * A button that is its own tooltip trigger. Use it instead of a `Tip` inside a `Button`: the extra span a `Tip` adds
+ * sits inside the button's flex row and pushes the icon and label off-centre. Extra props (a dialog trigger passes its
+ * handlers and ref this way) land on the button.
+ */
+export function TipButton({ k, raw, children, ...props }: { k?: string; raw?: string } & React.ComponentProps<typeof Button>) {
+  const tip = useTip(k, raw);
+  if (!tip.html) return <Button {...props}>{children}</Button>;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button {...props} />}>{children}</TooltipTrigger>
+      <TooltipContent dangerouslySetInnerHTML={{ __html: tip.html }} />
+    </Tooltip>
+  );
+}

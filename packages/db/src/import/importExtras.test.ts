@@ -215,6 +215,36 @@ describe('import: Claude Code usage, thinking and sub-agents', () => {
     expect(run(f, { sources: ['claude'] }).usageBackfilled).toBe(0);
   });
 
+  it('writes the usage of each turn to session_usage, and the rows add up to the session totals', () => {
+    const f = fixture();
+    write(path.join(f.paths.claudeProjects, 'proj', 'p1.jsonl'), claudeParent(f.repo));
+    run(f, { sources: ['claude'] });
+    const rows = f.db.$sqlite.prepare('SELECT * FROM session_usage WHERE session_id = ? ORDER BY turn_seq').all((row(f, 'p1') as { id: string }).id) as Record<
+      string,
+      number | string | null
+    >[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((item) => item.agent_id === 'claude-code')).toBe(true);
+    const total = (key: string): number => rows.reduce((sum, item) => sum + Number(item[key] ?? 0), 0);
+    expect(total('input_tokens')).toBe(13);
+    expect(total('output_tokens')).toBe(47);
+    expect(total('cached_tokens')).toBe(120);
+  });
+
+  it('replaces the backfill row with a session row when an old import gets its usage', () => {
+    const f = fixture();
+    const dir = path.join(f.paths.claudeProjects, 'proj');
+    write(path.join(dir, 'p1.jsonl'), claudeParent(f.repo));
+    run(f, { sources: ['claude'] });
+    f.db.$sqlite.exec(
+      'UPDATE agent_sessions SET tokens_input = NULL, tokens_output = NULL, tokens_cache_read = NULL, tokens_cache_write = NULL, usage_checked_at = NULL'
+    );
+    f.db.$sqlite.exec('DELETE FROM session_usage');
+    run(f, { sources: ['claude'] });
+    const rows = f.db.$sqlite.prepare('SELECT * FROM session_usage').all();
+    expect(rows).toMatchObject([{ turn_seq: null, input_tokens: 13, output_tokens: 47, cached_tokens: 120, source: 'import:session' }]);
+  });
+
   it('stores thinking as collapsed thought content only with the flag, and the extractor ignores it', () => {
     const plain = fixture();
     write(path.join(plain.paths.claudeProjects, 'proj', 'p1.jsonl'), claudeParent(plain.repo));
@@ -339,6 +369,14 @@ describe('import: Codex usage, thinking and sub-agents', () => {
     const again = run(f, { sources: ['codex'] });
     expect(again.usageBackfilled).toBe(2);
     expect(row(f, PARENT)).toMatchObject({ tokens_input: 400, tokens_reasoning: 30 });
+  });
+
+  it('writes one session-level usage row, with the cached part of the input as cached tokens', () => {
+    const f = fixture();
+    write(codexPath(f, PARENT), codexSession(f.repo, PARENT, 'cli'));
+    run(f, { sources: ['codex'] });
+    const rows = f.db.$sqlite.prepare('SELECT * FROM session_usage').all();
+    expect(rows).toMatchObject([{ agent_id: 'codex', turn_seq: null, input_tokens: 400, output_tokens: 80, cached_tokens: 600, source: 'import:session' }]);
   });
 
   it('stores reasoning summaries as thought content with the flag on', () => {

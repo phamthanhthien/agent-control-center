@@ -36,6 +36,21 @@ const turn = (key: string | null, events: TimelineEvent[] = []): TimelineTurn =>
   thoughts: [],
 });
 
+describe('applyStream with several agents', () => {
+  it('puts the agent and model of a turn.start on its turn, one turn per agent', () => {
+    const rows: StreamRow[] = [
+      { seq: 1, row: null, turn: { type: 'turn.start', at: '2026-12-08T05:00:00.000Z', key: 'a1', text: 'add a toggle', agent: 'kiro', model: 'sonnet' } },
+      { seq: 2, row: null, turn: { type: 'turn.stop', at: '2026-12-08T05:00:05.000Z', key: 'a1', text: null } },
+      { seq: 3, row: null, turn: { type: 'turn.start', at: '2026-12-08T05:00:10.000Z', key: 'a2', text: 'review it', agent: 'cursor', model: null } },
+    ];
+    const out = applyStream([], rows);
+    expect(out.map((t) => [t.key, t.agent, t.model ?? null, t.prompt])).toEqual([
+      ['a1', 'kiro', 'sonnet', 'add a toggle'],
+      ['a2', 'cursor', null, 'review it'],
+    ]);
+  });
+});
+
 describe('groupSteps', () => {
   it('folds the shell rows of one call under its tool call', () => {
     const at = '2026-11-27T04:22:20.365Z';

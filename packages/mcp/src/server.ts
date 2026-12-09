@@ -26,6 +26,8 @@ import {
 import { callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
 import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
 import { findRepos } from './repoCatalog.js';
+import { childToolEnv, getSessionResultTool, listChildSessionsTool, sendToSessionTool, startSessionTool } from './children.js';
+import { mcpRunManager, readRunOutputTool, runCommandTool, runToolEnv } from './runs.js';
 import { recordCall } from './telemetry.js';
 
 function text(value: unknown) {
@@ -96,8 +98,14 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
   tool('get_skill', { description: 'One skill by id.', inputSchema: { id: z.string() } }, async (args, ctx) =>
     text(getSkill(root, String(args.id), ctx.scope))
   );
-  tool('search', { description: 'Search the registry.', inputSchema: { query: z.string(), kind: z.string().optional() } }, async (args, ctx) =>
-    text(searchContent(root, String(args.query), typeof args.kind === 'string' ? args.kind : undefined, ctx.scope))
+  tool(
+    'search',
+    {
+      description:
+        'Search rules, skills and prompts by keyword. Returns up to 20 hits { id, kind, title, description, snippet }, best first, so you can pick one without opening each. Accents are ignored ("thiết kế" = "thiet ke"); optional kind: rule, skill or prompt.',
+      inputSchema: { query: z.string(), kind: z.string().optional() },
+    },
+    async (args, ctx) => text(searchContent(root, String(args.query), typeof args.kind === 'string' ? args.kind : undefined, ctx.scope))
   );
   tool('list_prompts', { description: 'Prompt and skill ids.', inputSchema: {} }, async (_args, ctx) => text(listPrompts(root, ctx.scope)));
   tool('get_prompt', { description: 'One prompt or skill body.', inputSchema: { id: z.string() } }, async (args, ctx) =>
@@ -218,6 +226,67 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
           args.args as Record<string, unknown> | undefined
         )
       )
+  );
+  // Created on the first call: a connection that never runs a command does not touch the process signals.
+  let runEnv: ReturnType<typeof runToolEnv> | null = null;
+  const runs = () => (runEnv ??= runToolEnv(mcpRunManager()));
+  tool(
+    'run_command',
+    {
+      description:
+        'Run one of the repo commands (test, lint, typecheck, build, dev, or a custom one from .acc/run.json) in this session folder. The person approves it on a card first. Waits for the result and returns the exit code and the end of the output; a dev server answers at once with its run id. Pass an unknown id to get the list of ids.',
+      inputSchema: { id: z.string(), wait: z.boolean().optional() },
+    },
+    async (args) => text(await runCommandTool(args, runs()))
+  );
+  tool(
+    'read_run_output',
+    {
+      description:
+        'The last lines of a run that run_command started in this session, with its status and exit code. tail is the number of lines (default 100).',
+      inputSchema: { runId: z.string(), tail: z.number().int().optional() },
+    },
+    async (args) => text(await readRunOutputTool(args, runs()))
+  );
+  // The child-session tools read acc.db on every call and hold nothing else, so they need no setup on connect.
+  let childEnv: ReturnType<typeof childToolEnv> | null = null;
+  const children = () => (childEnv ??= childToolEnv());
+  tool(
+    'start_session',
+    {
+      description:
+        'Hand a sub-task to another agent as a child session and get its id back at once. The person approves each start on a card. The child gets your prompt and works on its own; read its answer with get_session_result. workspace is "shared" (this folder; children that may change files take turns) or "worktree" (its own git worktree, which you may suggest merging when it is done). readonly: true lets the child read and search only. Limits: a child may start children down to depth 2, at most 3 live children per session, and a cap on all agents together.',
+      inputSchema: {
+        agent: z.string(),
+        prompt: z.string(),
+        workspace: z.enum(['shared', 'worktree']).optional(),
+        readonly: z.boolean().optional(),
+      },
+    },
+    async (args) => text(await startSessionTool(args, children()))
+  );
+  tool(
+    'send_to_session',
+    {
+      description:
+        'Send a follow-up message to a live child session you started. It waits for the child to be free, so read its result first when it is still working.',
+      inputSchema: { id: z.string(), text: z.string() },
+    },
+    async (args) => text(await sendToSessionTool(args, children()))
+  );
+  tool(
+    'get_session_result',
+    {
+      description:
+        'The result of a child session you started: its status, its last message and a summary of the files it changed (at most 4 KB), and a merge suggestion for a worktree child that is done. wait_seconds (0 to 600) waits for the child to finish its turn.',
+      inputSchema: { id: z.string(), wait_seconds: z.number().optional() },
+    },
+    async (args) => text(await getSessionResultTool(args, children()))
+  );
+  tool(
+    'list_child_sessions',
+    { description: 'The child sessions you started: id, agent, status, whether it works in a worktree and whether it is read-only.', inputSchema: {} },
+    async () => text(await listChildSessionsTool(children()))
   );
   tool('get_constitution', { description: 'Spec Kit constitution template.', inputSchema: {} }, async () => text(getConstitution(root)));
   // Resources and prompts are listed once, at start. Without a pinned workspace only content that is not tied to a repo is listed.

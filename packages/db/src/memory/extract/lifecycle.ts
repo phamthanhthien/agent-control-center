@@ -178,7 +178,7 @@ export function maintenanceDue(accHome: string, now: number = Date.now()): boole
 
 export function stampMaintenance(accHome: string, now: number = Date.now()): void {
   const file = path.join(accHome, MAINTENANCE_STAMP);
-  mkdirSync(accHome, { recursive: true });
+  mkdirSync(accHome, { recursive: true, mode: 0o700 });
   writeFileSync(file, `${new Date(now).toISOString()}\n`);
   const time = new Date(now);
   utimesSync(file, time, time);

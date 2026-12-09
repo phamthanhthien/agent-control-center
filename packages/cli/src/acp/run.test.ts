@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, decideAcpPermission, listAcpPermissions, openDatabase } from '@acc/db';
-import { acpEnabled, initAcc, readMachine, setAcpEnabled, setKiroCliAgent } from '../commands/engine.js';
+import { ACP_HOSTS_DEFAULT, acpEnabled, acpMaxHosts, initAcc, readMachine, setAcpEnabled, setAcpMaxHosts, setKiroCliAgent } from '../commands/engine.js';
 import { OFF_MESSAGE, experimentalCommand, prepareAcpSession, runCommand, sessionLink } from './run.js';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../acp/src/testing/fake-agent.mjs');
@@ -64,6 +64,29 @@ describe('experimental.acp setting', () => {
   });
 });
 
+describe('the limit on agent processes', () => {
+  it('is 6 until it is set, is kept next to experimental.acp, and takes whole numbers from 1 to 20', () => {
+    initAcc(process.cwd());
+    expect(acpMaxHosts()).toBe(ACP_HOSTS_DEFAULT);
+    expect(ACP_HOSTS_DEFAULT).toBe(6);
+    setAcpEnabled(true);
+    setAcpMaxHosts(4);
+    expect(acpMaxHosts()).toBe(4);
+    expect(readMachine()?.experimental).toEqual({ acp: true, acpMaxHosts: 4 });
+    setAcpEnabled(false);
+    expect(acpMaxHosts()).toBe(4);
+    for (const bad of [0, 21, 2.5, Number.NaN]) expect(() => setAcpMaxHosts(bad)).toThrow(/whole number from 1 to 20/);
+    expect(acpMaxHosts()).toBe(4);
+  });
+
+  it('falls back to the default for a value that was written by hand and is out of range', () => {
+    initAcc(process.cwd());
+    const file = path.join(home, 'machine.yaml');
+    writeFileSync(file, `${readFileSync(file, 'utf8')}experimental:\n  acpMaxHosts: 500\n`);
+    expect(acpMaxHosts()).toBe(ACP_HOSTS_DEFAULT);
+  });
+});
+
 describe('prepareAcpSession', () => {
   it('registers the repository as a workspace and passes the ACC MCP server for it', () => {
     enable();
@@ -75,6 +98,19 @@ describe('prepareAcpSession', () => {
     expect(mcp?.args.slice(-3)).toEqual(['serve', '--workspace', 'app']);
     expect(path.isAbsolute(mcp?.command ?? '')).toBe(true);
     expect(path.isAbsolute(mcp?.args[0] ?? '')).toBe(true);
+    // The MCP server finds its session from the folder, for run_command.
+    expect(mcp?.env).toEqual([{ name: 'ACC_SESSION_CWD', value: repo }]);
+    expect(prepared.options.sessionId).toBeUndefined();
+  });
+
+  it('names the session to its MCP server and to the host when the id is known', () => {
+    enable();
+    const prepared = prepareAcpSession({ agent: 'kiro', cwd: repo, sessionId: 'SESSION01' });
+    expect(prepared.options.sessionId).toBe('SESSION01');
+    expect(prepared.options.mcpServers?.[0]?.env).toEqual([
+      { name: 'ACC_SESSION_CWD', value: repo },
+      { name: 'ACC_SESSION_ID', value: 'SESSION01' },
+    ]);
   });
 
   it('refuses an unknown agent, a missing folder and a folder outside git', () => {

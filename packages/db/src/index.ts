@@ -27,6 +27,20 @@ export {
 } from './registry/merge.js';
 export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './registry/search.js';
 export { driftEvents, managedFiles, syncRuns, workspaces } from './schema.js';
+export { sessionParticipants } from './schema.js';
+export {
+  HANDOFF_BLOCK_CAP,
+  HANDOFF_FULL_CAP,
+  buildHandoffBlock,
+  collectHandoff,
+  composeHandoffPrompt,
+  listParticipants,
+  markParticipantSeen,
+  registerParticipant,
+  type HandoffInput,
+  type HandoffTurn,
+  type ParticipantRow,
+} from './sessions/participants.js';
 export { agentEvents, agentSessionFiles, agentSessions, hookHealth, mcpCalls, specFeatures } from './schema.js';
 export { artifactSwitchChanges, artifactSwitches, speckitInstalls, speckitSkills } from './schema.js';
 export {
@@ -129,6 +143,7 @@ export {
   type AcpDecision,
   type AcpPermissionOption,
   type AcpPermissionRow,
+  type AcpJoinInit,
   type AcpSessionInit,
   type AcpTarget,
   type AcpToolStep,
@@ -137,9 +152,97 @@ export {
   type SessionWorktree,
   type WorktreeState,
   type NewAcpPermission,
+  findOpenAcpSessionByCwd,
+  cancelAcpPermission,
 } from './sessions/acp.js';
+export {
+  finishSmartRun,
+  getSmartRun,
+  insertSmartRun,
+  listSmartRuns,
+  newRunId,
+  updateSmartRun,
+  type NewSmartRun,
+  type RunRequester,
+  type RunStatus,
+  type SmartRun,
+} from './sessions/runs.js';
+export {
+  deleteSideSession,
+  getSideSession,
+  lastTurnSummaries,
+  listSideSessions,
+  readSideThread,
+  type SideMessage,
+  type SideSession,
+  type SideSessionItem,
+  type TurnSummary,
+} from './sessions/side.js';
+export {
+  BROKER_FRESH_MS,
+  DEFAULT_MAX_HOSTS,
+  MAX_CHILD_DEPTH,
+  MAX_LIVE_CHILDREN,
+  RESULT_MAX_BYTES,
+  cancelRequestsOf,
+  cancelSessionRequest,
+  capBytes,
+  changesSummary,
+  childFiles,
+  childResult,
+  claimSessionRequests,
+  countLiveChildren,
+  createSessionRequest,
+  descendantIds,
+  finishSessionRequest,
+  getChildSession,
+  getSessionRequest,
+  lastAssistantMessage,
+  listChildSessions,
+  listDescendants,
+  readBrokerBeat,
+  sessionDepth,
+  writeBrokerBeat,
+  type BrokerBeat,
+  type ChildFile,
+  type ChildItem,
+  type ChildResult,
+  type ChildStatus,
+  type RequestKind,
+  type RequestStatus,
+  type SendPayload,
+  type SessionRequest,
+  type StartPayload,
+} from './sessions/children.js';
 export { backfillMemorySources, type SourcesBackfillResult } from './memory/sourcesBackfill.js';
 export { MATCH_WINDOW_MS, attributeMcpRecalls, logMcpCall, matchMcpCalls, type McpCallInput } from './sessions/mcp.js';
+export {
+  USAGE_CSV_KINDS,
+  USAGE_MAX_DAYS,
+  emptyUsageInsights,
+  insertSessionUsage,
+  isUsageDay,
+  readUsageInsights,
+  readUsageSummary,
+  replaceSessionUsage,
+  usageCsv,
+  usageDays,
+  usageRowsFor,
+  type MultiAgentUsage,
+  type SessionUsageRow,
+  type UsageCost,
+  type UsageCsvKind,
+  type UsageFileRow,
+  type UsageGroup,
+  type UsageInsights,
+  type UsageRange,
+  type UsageShare,
+  type UsageSlowToolRow,
+  type UsageSummary,
+  type UsageToolRow,
+  type UsageTotals,
+} from './sessions/usage.js';
+export { sessionUsage } from './schema.js';
 export { DEFAULT_RETENTION_DAYS, pruneTelemetry, type PruneOptions, type PruneResult } from './sessions/prune.js';
 export {
   countSessions,
@@ -170,6 +273,7 @@ export {
   clearHandoffs,
   computeHandoffs,
   getHandoff,
+  gitBranch,
   gitFacts,
   handoffOfSession,
   handoffRoot,

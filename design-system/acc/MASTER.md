@@ -2,7 +2,7 @@
 
 > **LOGIC:** When building a page, read this file, then `design-system/acc/pages/<page>.md` if it exists. A page file
 > overrides this file. Both are summaries: **`docs/design/` is the source of truth** (`design-system.md`, `tokens.css`,
-> `mockups/*.html`, `mockups/shell.css`, `mockups/shell.js`). If this file and `docs/design/` disagree, `docs/design/`
+> `source/shell.css`, `source/shell.js`). If this file and `docs/design/` disagree, `docs/design/`
 > wins and this file must be fixed.
 
 ---
@@ -23,16 +23,16 @@ Query: `"developer dashboard monitoring ops dense data" --design-system --densit
 
 | Area | Decision | Where it lives |
 |---|---|---|
-| Palette | Thủy (Water) palette supported by Kim (Metal). Navy primary, white/silver/cool-slate neutrals, cyan accent. **No yellow, brown, beige, ochre, khaki or warm gold (Thổ / Earth) anywhere**, including charts and status colors | `docs/design/tokens.css`, `design-system.md` §2 |
+| Palette | Navy and cyan cool palette. Navy primary, white/silver/cool-slate neutrals, cyan accent. **No yellow, brown, beige, ochre, khaki or warm gold anywhere**, including charts and status colors | `docs/design/tokens.css`, `design-system.md` §2 |
 | Theme | Follows the OS (`prefers-color-scheme`) with a Light / Dark / System toggle in the top bar and in Settings. Applied before first paint by the boot script in `app/layout.tsx` | `lib/prefs.ts`, `layout.tsx` |
-| Language | EN and VI. Shell strings from `shell.js` `T`, glossary from `GL`, page strings from page dictionaries | `lib/i18n/shell-dict.ts`, `lib/i18n/*`, `features/<name>/dict.ts` |
+| Language | EN and VI. Shell strings from `source/shell.js` `T`, glossary from `GL`, page strings from page dictionaries | `lib/i18n/shell-dict.ts`, `lib/i18n/*`, `features/<name>/dict.ts` |
 | Privacy | "Redact names" eye toggle masks workspace, repo and machine names (`repo-•••`, `machine-•••`) | `components/common/redact.tsx` |
 | Navigation | Grouped sidebar Monitor / Registry / Integrations / System with icons. Drift count badge on Workspaces. Detail pages (repo, rule, skill) are reached by drill-down only, never from the sidebar; the sidebar highlights the parent. Drift is a tab of Workspaces (`/workspaces#drift`) | `components/layout/nav.ts`, `design-system.md` "Navigation model" |
 | Top bar | Breadcrumb, centered ⌘K search, machine chip (read-only menu), `rules@x.y.z` chip, EN/VI, redact eye, theme toggle | `components/layout/shell.tsx` |
 | Help | Tooltips (ⓘ or a badge as trigger) on metrics and jargon, one-line muted hints under card titles | `components/common/tip.tsx`, `lib/i18n/use-i18n.tsx` |
 | Writes | Every write action opens a confirm dialog with the exact `acc …` CLI equivalent. Authoring in the UI is "Coming later" | `components/common/confirm.tsx`, `design-system.md` §15 |
-| Scrollbars | 4 px thin scrollbars everywhere (page, sidebar, tables, code panes, dialogs, ⌘K list), mirroring shop-web `.scrollbar-thin` | `globals.css` |
-| Fidelity | Pages match `docs/design/mockups/*.html` markup, classes, copy and section order. Only data values and links differ | every route |
+| Scrollbars | 4 px thin scrollbars everywhere (page, sidebar, tables, code panes, dialogs, ⌘K list), the `.scrollbar-thin` pattern | `globals.css` |
+| Fidelity | Pages follow the component specs in §3 and `design-system.md` (classes in `globals.css`, section order, copy from the page dictionaries) | every route |
 
 ### Rejected skill suggestions
 
@@ -41,12 +41,12 @@ decisions:
 
 | Skill suggestion | Why rejected | Kept instead |
 |---|---|---|
-| Primary `#16A34A` green, background `#F0FDF4`, border `#BBF7D0` | Not Thủy/Kim; green is reserved for the `synced` status | Navy `#1e3a8a` / `#60a5fa`, slate neutrals |
-| "Maintenance amber" status color | Earth hue (Thổ) | Drift = magenta, Running = cyan |
+| Primary `#16A34A` green, background `#F0FDF4`, border `#BBF7D0` | Not the navy/cyan palette; green is reserved for the `synced` status | Navy `#1e3a8a` / `#60a5fa`, slate neutrals |
+| "Maintenance amber" status color | Warm hue (amber) | Drift = magenta, Running = cyan |
 | Fira Code / Fira Sans from Google Fonts CDN | Approved fonts are Geist via `next/font` (no third-party font request) | Geist Sans, Geist Mono |
-| Pattern "Real-Time / Operations Landing" (hero, How it works, Start trial CTA) | ACC is an app, not a landing page | Mockup page layouts |
+| Pattern "Real-Time / Operations Landing" (hero, How it works, Start trial CTA) | ACC is an app, not a landing page | App page layouts per `design-system.md` §11 |
 | GSAP ScrollTrigger reveal | No GSAP in the stack; motion only explains change (§6) | Animate UI per `design-system.md` §6 |
-| `--space-*` variable table (2–32 px) | Spacing already fixed by the Tailwind 4 px scale in the mockups | Tailwind scale, `design-system.md` §4 |
+| `--space-*` variable table (2–32 px) | Spacing already fixed by the Tailwind 4 px scale | Tailwind scale, `design-system.md` §4 |
 
 ---
 
@@ -99,7 +99,7 @@ Elevation: card = border only, popover = `--shadow-md`, dialog = `--shadow-lg` +
 
 ## 3. Component specs
 
-Use the mockup classes in `globals.css` (`.card`, `.btn`, `.btn-p`, `.btn-g`, `.btn-d`, `.chip .st-*`, `.tag`, `.kbd`,
+Use the component classes in `globals.css` (`.card`, `.btn`, `.btn-p`, `.btn-g`, `.btn-d`, `.chip .st-*`, `.tag`, `.kbd`,
 `.th`, `.td`, `.lbl`, `.inp`, `.seg`, `.fchip`, `.sw`, `.navi`, `.acc-tip`, …). shadcn primitives in `packages/ui` are
 restyled with tokens only and wrapped by the ACC components below.
 
@@ -122,34 +122,33 @@ restyled with tokens only and wrapped by the ACC components below.
 
 ## 4. Checklist review (UI UX Pro Max) and gaps
 
-Checked on 2026-11-25 against the running app (`next dev`, all 22 routes) and the code. Every route was also compared
-side by side with its mockup at 1440×900 (light; Overview and Workspaces also dark, Overview also VI).
+Checked on 2026-11-25 against the running app (`next dev`, all 22 routes) and the code. Every route was also checked
+at 1440×900 (light; Overview and Workspaces also dark, Overview also VI).
 
 | Check | Result | Evidence / action |
 |---|---|---|
 | Text contrast ≥ 4.5:1, both themes | **Pass** | Computed from `tokens.css`: lowest text pair is running on card 5.28:1 (light); muted-foreground on muted 6.90 (light) / 5.58 (dark). Non-text `--input` on card 3.64 / 3.74 (≥ 3:1) |
 | Focus states visible | **Gap fixed** | Most controls already have `focus-visible:ring-2`. Removable `.tag` chips and bare tab buttons had none. Added a fallback `:focus-visible` outline (2 px `--ring`, offset 2) in `globals.css` |
 | `cursor-pointer` on clickable elements | **Gap fixed** | Tailwind v4 sets buttons to `cursor: default`. Added a base rule for enabled `button`, `[role=button|tab|switch|option]`, `summary`, `select`, labels with inputs. Disabled controls keep `not-allowed`; tooltip triggers keep `help` |
-| No emoji as icons | **Pass, one note** | No emoji in `apps/web/src`. The removable filter chip uses the text glyph `✕`, copied from `library.html`; keep while the mockup has it, replace with the `xs` icon if the mockup changes |
-| Consistent icon set | **Pass** | Single lucide-style set from `shell.js` (`components/common/icon-paths.ts`), stroke 1.75, `aria-hidden` |
+| No emoji as icons | **Pass, one note** | No emoji in `apps/web/src`. The removable filter chip uses the text glyph `✕`, used in the Library filter chips; replace with the `xs` icon if that markup changes |
+| Consistent icon set | **Pass** | Single lucide-style set from `source/shell.js` (`components/common/icon-paths.ts`), stroke 1.75, `aria-hidden` |
 | `prefers-reduced-motion` | **Pass, one note** | Global CSS collapses CSS animation and transitions; Animate UI components use `useShouldReduceMotion` (Counting Number jumps, Page Transition falls back to fade). The view-transition fade is WAAPI and still runs (≈300 ms opacity); acceptable, opacity only |
-| Hover transitions 150–300 ms | **Not adopted** | Mockup `.btn` and rows change color instantly; kept for 1:1 fidelity |
+| Hover transitions 150–300 ms | **Not adopted** | `.btn` and rows change color instantly; kept as the baseline style |
 | No hydration warnings | **Pass** | `next dev` opened through `http://localhost` (Next 16 blocks dev resources on `127.0.0.1`, so the client never hydrates there and the check is void). All 22 routes hydrate with no session errors, both with default prefs and with dark + VI + redact stored. Preferences are read only via `useSyncExternalStore` in `lib/prefs.ts` (server snapshot = defaults); the theme is set by the boot script |
-| Redact names covers real names | **Gap fixed** | `<R>` only matched the mockup samples (a vendor prefix and one machine name pattern), so real workspace and machine names leaked on 12 pages. `<R>` and `useRedact()` now get the registered names from acc.db through `RedactNamesProvider` in the shell; remaining unwrapped spots were wrapped. With redact on, no workspace or machine name is left in the page text (checked on every route). A DOM text-walker like `shell.js` was tried and rejected: it edits streamed HTML before hydration and causes mismatches |
+| Redact names covers real names | **Gap fixed** | `<R>` only matched the sample names (a vendor prefix and one machine name pattern), so real workspace and machine names leaked on 12 pages. `<R>` and `useRedact()` now get the registered names from acc.db through `RedactNamesProvider` in the shell; remaining unwrapped spots were wrapped. With redact on, no workspace or machine name is left in the page text (checked on every route). A DOM text-walker (as the original shell script did) was tried and rejected: it edits streamed HTML before hydration and causes mismatches |
 | Class concatenation | **Bug fixed** | Several `className` templates glued tokens (`p-3opacity-80`, `space-y-4hidden`), which broke adapter-cell padding and tab hiding. All `className` templates now pad `${…}` with spaces |
-| Responsive 375 / 768 / 1024 | **Open gap** | `design-system.md` §4 says the sidebar becomes a Sheet below 1024 px, but no mockup shows small screens. Not built; needs a mockup first |
+| Responsive 375 / 768 / 1024 | **Open gap** | `design-system.md` §4 says the sidebar becomes a Sheet below 1024 px, but no design covers small screens. Not built; needs a design first |
 | Status not by color alone | **Pass** | Every chip has icon + label |
 | Live regions | **Partial** | Confirm results announce via `role="status"`. Event stream `aria-live` throttling (§10) not built because there is no live feed yet |
 
-### Known differences from the mockups (data, not design)
+### Data gaps (not design)
 
-- Sections whose data ACC does not record yet keep the mockup markup and show an empty or zero state: MCP call counts,
+- Sections whose data ACC does not record yet keep their layout and show an empty or zero state: MCP call counts,
   agent sessions, workflow agent/approval data, drift detected-at time, line diffs (ACC stores hashes only).
-- Confirm dialog copy comes from `shell.js` `CONFIRM`; `<Confirm vars>` replaces its sample counts, machine, rules
+- Confirm dialog copy comes from `source/shell.js` `CONFIRM`; `<Confirm vars>` replaces its sample counts, machine, rules
   version, adapter list and preset with live values. Only `/states` keeps the sample copy, because it is a reference
   page.
-- Library and Prompts use a full-height master-detail layout that cancels the shell's `p-6` padding (`-m-6`), matching
-  the mockups, where those pages have no main padding.
+- Library and Prompts use a full-height master-detail layout that cancels the shell's `p-6` padding (`-m-6`).
 
 ---
 
@@ -164,7 +163,7 @@ running label only). Not used: particles, backgrounds, GSAP, decorative effects.
 
 ## 6. Anti-patterns (do not use)
 
-- Earth hues (yellow, amber, brown, beige, ochre, khaki, warm gold) anywhere, including charts and badges.
+- Warm hues (yellow, amber, brown, beige, ochre, khaki, warm gold) anywhere, including charts and badges.
 - Emoji as icons; mixed icon sets.
 - Color as the only status signal.
 - Fake or sample data presented as real (outside `/states`, which is a reference page).
@@ -177,14 +176,14 @@ running label only). Not used: particles, backgrounds, GSAP, decorative effects.
 
 ## 7. Pre-delivery checklist
 
-- [ ] Matches the mockup markup, classes, copy and section order (`docs/design/mockups/<page>.html`)
+- [ ] Follows `design-system.md` and the component specs in §3 (classes, copy, section order)
 - [ ] Tokens unchanged from `docs/design/tokens.css` (except the Geist font variables)
 - [ ] No emoji icons; icons from `components/common/icon`
 - [ ] Clickable elements show a pointer; disabled ones `not-allowed`
 - [ ] Visible focus ring on every control, in light and dark
 - [ ] Text contrast ≥ 4.5:1 in both themes
 - [ ] `prefers-reduced-motion` respected
-- [ ] EN and VI strings for every dictionary key the mockup translates
+- [ ] EN and VI strings for every dictionary key the page uses
 - [ ] Repo and machine names wrapped in `<R>` (redact)
 - [ ] Every write action goes through `<Confirm>` with the CLI equivalent
 - [ ] No hydration warnings in `next dev`; `pnpm build`, `pnpm lint`, `pnpm test` pass
