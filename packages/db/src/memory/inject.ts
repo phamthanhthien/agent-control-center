@@ -21,6 +21,7 @@ import { getProjectProfile, profileText } from './graph.js';
 import { rankMemories } from './rank.js';
 import { agentStatuses, listMemorySettings, memorySettings } from './settings.js';
 import type { MemoryRow } from './types.js';
+import type { ProjectOnlySetting } from '@acc/core';
 
 /*
  * The memory block printed at session start. It is computed here, in the background, and written to
@@ -82,6 +83,8 @@ export function renderProfileBlock(db: AccDatabase, workspace: string, max = PRO
 }
 
 export interface MemoryBlockOptions {
+  /** Project-only mode to rank with instead of the stored one (a preview). */
+  projectOnly?: ProjectOnlySetting;
   /** What the session is about: branch, goal, next step, files. Empty ranks by priors alone. */
   query?: string;
   maxItems?: number;
@@ -101,6 +104,7 @@ export function renderMemoryBlock(db: AccDatabase, workspace: string, options: M
     skipProfileFacts: true,
     limit: maxItems,
     now: options.now,
+    ...(options.projectOnly ? { projectOnly: options.projectOnly } : {}),
   });
   if (hits.length === 0) return { text: '', ids: [] };
   // The header names the count, so size it for two digits and fill the lines first.
@@ -137,8 +141,15 @@ export function threadQuery(row: HandoffRow | null, branch: string | null): stri
   return parts.filter(Boolean).join(' ').slice(0, 1500);
 }
 
-export function renderMemoryInject(db: AccDatabase, workspace: string, row: HandoffRow | null, branch: string | null, now: number = Date.now()): MemoryBlock {
-  const memory = renderMemoryBlock(db, workspace, { query: threadQuery(row, branch), now });
+export function renderMemoryInject(
+  db: AccDatabase,
+  workspace: string,
+  row: HandoffRow | null,
+  branch: string | null,
+  now: number = Date.now(),
+  projectOnly?: ProjectOnlySetting
+): MemoryBlock {
+  const memory = renderMemoryBlock(db, workspace, { query: threadQuery(row, branch), now, ...(projectOnly ? { projectOnly } : {}) });
   return { profile: renderProfileBlock(db, workspace), memory: memory.text, ids: memory.ids };
 }
 
@@ -308,7 +319,11 @@ export interface InjectPreview {
 }
 
 /** What a session start would print for a repo right now, computed from the database (not from the files). Used by `acc memory inject show`. */
-export function previewInject(db: AccDatabase, workspaceId: string, options: { branch?: string; now?: number } = {}): InjectPreview {
+export function previewInject(
+  db: AccDatabase,
+  workspaceId: string,
+  options: { branch?: string; now?: number; projectOnly?: ProjectOnlySetting } = {}
+): InjectPreview {
   const now = options.now ?? Date.now();
   const rows = listHandoffs(db, { workspaceId });
   const row = (options.branch ? rows.find((item) => item.branch === options.branch) : rows[0]) ?? null;
@@ -318,7 +333,7 @@ export function previewInject(db: AccDatabase, workspaceId: string, options: { b
         .replace(/^# acc-handoff[^\n]*\n/, '')
         .trim()
     : '';
-  const block = renderMemoryInject(db, workspaceId, row, branch, now);
+  const block = renderMemoryInject(db, workspaceId, row, branch, now, options.projectOnly);
   const text = [handoff, block.profile, block.memory].filter(Boolean).join('\n\n');
   return {
     workspaceId,

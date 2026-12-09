@@ -11,7 +11,7 @@ ACC chạy một máy chủ MCP qua stdio (`acc mcp serve`, tên server `agent-c
 
 ## `get_rules`
 
-Mô tả: trả các rule áp dụng cho một file. Rule `always` không kèm nội dung (đã nằm trong file của repo). Kết quả: `{ rulesVersion, rules: [{ id, title, activation, project?, body? }] }`. `project` là id workspace của rule riêng repo. `body` chỉ có khi truyền `path` và rule không phải `always`.
+Mô tả: trả các rule áp dụng cho một file. Rule `always` không kèm nội dung (đã nằm trong file của repo). Kết quả: `{ rulesVersion, rules: [{ id, title, activation, project?, body? }] }`. `project` là id workspace của rule riêng repo. `body` chỉ có khi truyền `path` và rule không phải `always`. Rule mà workspace này nạp theo yêu cầu (xem [Workspaces](./workspaces.md)) luôn kèm đủ `body` và `loading: "on-demand"`, vì không có file nào chứa nó.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Mô tả: trả các rule áp dụng cho một file. Rule `always` không kèm n
 - **Mở ở đâu:** Không có. Rule `acc-bootstrap` dặn agent gọi tool này trước khi lên kế hoạch hay sửa code. Số lần gọi hiện ở trang chi tiết của rule và [Health](/settings/health).
 - **CLI / MCP:** MCP `get_rules`, resource `acc://rules/<id>`. Gần nhất trên CLI: `acc rule list`.
 - **Cài đặt:** công tắc rule (`acc rule on|off|inherit`) quyết định rule nào xuất hiện. `defaults.contentMode` (`files`, `hybrid`, `mcp-only`) quyết định rule nào nằm trong file và rule nào chỉ lấy qua MCP.
-- **Giới hạn:** nội dung rule bị cắt ở 800 ký tự và thêm `…`. Chỉ rule đang bật cho repo của phiên mới được trả.
+- **Giới hạn:** nội dung rule bị cắt ở 800 ký tự và thêm `…` (rule nạp theo yêu cầu không bị cắt). Chỉ rule đang bật cho repo của phiên mới được trả.
 
 ## `get_skill`
 
@@ -355,7 +355,7 @@ Mô tả: mỗi yêu cầu được gắn với một repo để áp công tắc
 - **Mở ở đâu:** Không có. Bật hay tắt ACC theo repo ở trang workspace.
 - **CLI / MCP:** `acc mcp serve [--workspace <id>]`, `acc handoff on|off [--workspace <id> | --all]`.
 - **Cài đặt:** `--workspace`. Công tắc rule và skill được đọc lại mỗi lần gọi nên đổi có hiệu lực ngay.
-- **Giới hạn:** có `--workspace` thì ACC không kiểm tra công tắc tắt theo repo. Không có `--workspace`, repo tắt thì rule, prompt, skill rỗng, `sync_status` và `workflow_status` rỗng, `resume_context`, `save_handoff` và `memory_*` báo lý do. `get_workflow`, `get_constitution`, `find_repo`, `generate_repo_rules` không đổi theo công tắc này.
+- **Giới hạn:** repo ở chế độ chỉ dùng project (xem [Chế độ chỉ dùng project](./workspaces.md#chế-độ-chỉ-dùng-project)) chỉ nhận rule, skill, prompt của chính nó cộng các mục global đã giữ, qua `get_rules`, `get_skill`, `search`, `list_prompts`, `get_prompt` và resources; tool memory dùng memory của repo cộng các mục đã giữ, và `memory_save` luôn lưu scope repo ở đó. Có `--workspace` thì ACC không kiểm tra công tắc tắt theo repo. Không có `--workspace`, repo tắt thì rule, prompt, skill rỗng, `sync_status` và `workflow_status` rỗng, `resume_context`, `save_handoff` và `memory_*` báo lý do. `get_workflow`, `get_constitution`, `find_repo`, `generate_repo_rules` không đổi theo công tắc này.
 
 ## Nhật ký mcp_calls
 

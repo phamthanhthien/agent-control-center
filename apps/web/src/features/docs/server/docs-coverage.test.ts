@@ -37,7 +37,7 @@ const docFiles = (lang: Lang): string[] => fs.readdirSync(lang.dir).filter((file
 
 /** The text of `export const NAME = ...;` (up to the semicolon that ends the line). */
 function constant(file: string, name: string): string {
-  const source = read(path.join(ROOT, file));
+  const source = read(path.join(ROOT, file)).replace(/\r\n/g, '\n');
   const match = new RegExp(`export const ${name} =([\\s\\S]*?);\\n`).exec(source);
   if (!match) throw new Error(`${name} not found in ${file}; update docs-coverage.test.ts`);
   // The source holds the two characters \n inside template literals; read them as line breaks.
@@ -49,6 +49,8 @@ const USAGE_SOURCES: [file: string, name: string][] = [
   ['packages/cli/src/memory/memory.ts', 'MEMORY_USAGE'],
   ['packages/cli/src/hooks/handoff.ts', 'HANDOFF_USAGE'],
   ['packages/cli/src/commands/toolsCommand.ts', 'TOOLS_USAGE'],
+  ['packages/cli/src/budget/command.ts', 'BUDGET_USAGE'],
+  ['packages/cli/src/install/command.ts', 'INSTALL_USAGE'],
   ['packages/cli/src/commands/workspaceCommand.ts', 'WORKSPACE_USAGE'],
   ['packages/cli/src/archify/command.ts', 'ARCHIFY_USAGE'],
   ['packages/cli/src/commands/dashboard.ts', 'DASHBOARD_HELP'],

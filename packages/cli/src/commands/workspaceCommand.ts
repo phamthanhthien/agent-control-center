@@ -1,5 +1,8 @@
 import { TRASH_DAYS } from '@acc/db';
-import { flagValues, type ParsedArgs } from '../args.js';
+import type { KeepItem, ProjectOnlySetting } from '@acc/core';
+import { flagValues, parseArgs, type ParsedArgs } from '../args.js';
+import { applyProjectOnly, parseKeepTokens, previewProjectOnly, readWorkspaceProjectOnly } from '../project-only/service.js';
+import { askYesNo } from './toolsCommand.js';
 import { applyMerge, formatOutcome, formatPlan, parseCategories, parseConflictKeys, readMergePlan } from './workspace-merge.js';
 import { deleteWorkspace, deletedWorkspaces, readWorkspace, restoreDeletedWorkspace, setDisabled } from './workspace.js';
 
@@ -22,9 +25,43 @@ export const WORKSPACE_USAGE = `Usage:
       --remove-source --yes      delete the old workspace afterwards (30 days in the trash)
 `;
 
-export async function workspaceCommand(args: string[], options: { yes: boolean; flags?: ParsedArgs['flags'] }): Promise<string> {
+function describeSetting(id: string, setting: ProjectOnlySetting): string {
+  const keep = setting.keep.map((item) => `${item.kind}:${item.id}`).join(', ');
+  return `${id}: project-only ${setting.on ? 'on' : 'off'}${keep ? `, keeps ${keep}` : ''}\n`;
+}
+
+/** `acc workspace set <id> --project-only on|off [--keep ...]`: preview, ask, store, sync. */
+async function setCommand(raw: string[], yes: boolean): Promise<string> {
+  const parsed = parseArgs(raw, ['project-only', 'keep']);
+  const id = parsed.positional[1];
+  if (!id) return WORKSPACE_USAGE;
+  if (!readWorkspace(id)) throw new Error(`Unknown workspace: ${id}. Register it first with acc sync <repo>.`);
+  const current = readWorkspaceProjectOnly(id);
+  const modeFlag = parsed.flags['project-only'];
+  const mode = Array.isArray(modeFlag) ? modeFlag[0] : undefined;
+  if (mode !== undefined && mode !== 'on' && mode !== 'off') throw new Error('--project-only takes on or off');
+  const keepGiven = parsed.flags.keep !== undefined;
+  if (modeFlag === undefined && !keepGiven) return describeSetting(id, current);
+  const keep: KeepItem[] = keepGiven ? parseKeepTokens(id, flagValues(parsed, 'keep')) : current.keep;
+  const next: ProjectOnlySetting = { on: mode === undefined ? current.on : mode === 'on', keep };
+  const preview = await previewProjectOnly(id, next);
+  const lines = [
+    `project-only ${next.on ? 'on' : 'off'} for ${id}${next.keep.length ? `, keeping ${next.keep.map((item) => `${item.kind}:${item.id}`).join(', ')}` : ''}:`,
+  ];
+  for (const agent of preview.agents)
+    lines.push(`  ${agent.agentId}: ${agent.before.toLocaleString('en-US')} -> ${agent.after.toLocaleString('en-US')} tokens`);
+  for (const file of preview.files) lines.push(`  ${file.change} ${file.path}${file.targetId === 'acc' ? '' : `  (${file.targetId})`}`);
+  if (preview.files.length === 0) lines.push('  no file changes');
+  const ok = yes || (await askYesNo('Apply this and sync the workspace?'));
+  if (!ok) return `${lines.join('\n')}\nNot applied${process.stdin.isTTY ? '' : ' (pass --yes to apply)'}.\n`;
+  const applied = await applyProjectOnly(id, next);
+  return `${lines.join('\n')}\n${applied.message}\n`;
+}
+
+export async function workspaceCommand(args: string[], options: { yes: boolean; raw?: string[]; flags?: ParsedArgs['flags'] }): Promise<string> {
   const [sub, id] = args;
   if (sub === 'merge') return mergeCommand(args.slice(1), options);
+  if (sub === 'set') return setCommand(options.raw ?? args, options.yes);
   if (sub === 'deleted') {
     const entries = deletedWorkspaces();
     if (entries.length === 0) return 'no deleted workspaces\n';

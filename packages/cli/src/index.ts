@@ -35,6 +35,8 @@ import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, sync
 import { doctorChecks } from './doctor/doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
+import { budgetCommand } from './budget/command.js';
+import { installCommand, trashCommand, uninstallCommand } from './install/command.js';
 import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './commands/rulesScan.js';
 import { speckitRepoStatus } from './commands/speckit.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks/hooks.js';
@@ -98,6 +100,17 @@ export {
 } from './archify/build.js';
 export { archifyCommand, formatArchifyBuild, runArchifyBuild } from './archify/command.js';
 export { deleteWorkspace, readWorkspace, setDisabled, type DeleteResult } from './commands/workspace.js';
+export {
+  applyProjectOnly,
+  keepOptions,
+  parseKeepTokens,
+  previewProjectOnly,
+  readWorkspaceProjectOnly,
+  type KeepOption,
+  type ProjectOnlyApplied,
+  type ProjectOnlyFile,
+  type ProjectOnlyPreview,
+} from './project-only/service.js';
 export {
   applyMerge,
   listMergeTargets,
@@ -180,8 +193,12 @@ Usage:
   acc workspace disable|enable <id>
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
+  acc workspace set <id> --project-only on|off [--keep <item,...>] [--yes]
   acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]
   acc tools list|install|enable|disable   (acc tools help)
+  acc budget [workspace] | on-demand|restore|disable <rule|skill> <id> | thresholds   (acc budget help)
+  acc install <url|npx command|MCP JSON|path> [--workspace <id>] [--on-demand] [--dry-run]   (acc install help)
+  acc uninstall <kind:id> | acc trash list|restore <id>|purge   installed items go to a 30-day trash
   acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
   acc doctor
   acc lint
@@ -645,8 +662,13 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'workspace') {
-    const parsed = parseArgs(rest, ['only', 'use-source']);
-    process.stdout.write(await workspaceCommand(parsed.positional, { yes, flags: parsed.flags }));
+    try {
+      const parsed = parseArgs(rest, ['only', 'use-source', 'project-only', 'keep']);
+      process.stdout.write(await workspaceCommand(parsed.positional, { yes, raw: rest, flags: parsed.flags }));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
     return;
   }
   if (command === 'archify') {
@@ -660,6 +682,25 @@ export async function run(args: string[]): Promise<void> {
   }
   if (command === 'tools') {
     process.stdout.write(await toolsCommand(rest, { yes }));
+    return;
+  }
+  if (command === 'budget') {
+    try {
+      process.stdout.write(await budgetCommand(rest, { yes }));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (command === 'install' || command === 'uninstall' || command === 'trash') {
+    try {
+      const handler = command === 'install' ? installCommand : command === 'uninstall' ? uninstallCommand : trashCommand;
+      process.stdout.write(await handler(rest, { yes }));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
     return;
   }
   if (command === 'sync') {
@@ -755,3 +796,47 @@ export async function run(args: string[]): Promise<void> {
   process.stderr.write(`Unknown command: ${command}\n\n${CLI_HELP}`);
   process.exitCode = 1;
 }
+export {
+  applyBudgetChange,
+  budgetReport,
+  changeProblem,
+  fingerprintOf,
+  measureBudget,
+  previewBudgetChange,
+  type AgentReport,
+  type BudgetAction,
+  type BudgetApplied,
+  type BudgetChange,
+  type BudgetItemReport,
+  type BudgetOptions,
+  type BudgetPreview,
+  type BudgetReport,
+} from './budget/service.js';
+export { UNKNOWN_SERVER_TOKENS, planAgentBudgets } from './budget/plan.js';
+export { BUDGET_USAGE, budgetCommand, formatBudget } from './budget/command.js';
+export { INSTALL_USAGE, formatPreview, installCommand, trashCommand, uninstallCommand } from './install/command.js';
+export {
+  applyUpdate,
+  buildPreview,
+  checkUpdates,
+  installPrepared,
+  installWorkspaces,
+  listInstalled,
+  planUpdate,
+  prepareInstall,
+  trashList,
+  trashPurge,
+  trashRestore,
+  uninstall,
+  type InstallContext,
+  type InstallPreview,
+  type InstallRequest,
+  type InstallResult,
+  type InstalledRow2,
+  type PrepareInput,
+  type Prepared,
+  type PreviewItem,
+  type UpdatePlan,
+} from './install/service.js';
+export { LIBRARY_TRASH_DAYS, type LedgerEntry, type SourceInfo, type TrashItem } from './install/ledger.js';
+export { basesFromEnv } from './install/fetch.js';

@@ -29,7 +29,7 @@ Mô tả: Hộp thoại **Add workspace** duyệt thư mục trên máy, chọn 
 
 ## Trang workspace
 
-Mô tả: Trang của một repo. Đầu trang có ô chọn nhanh sang repo khác (giữ nguyên tab), trạng thái, đường dẫn, nhánh, delivery, content mode, thời điểm sync gần nhất, nút **Sync repo** và thẻ handoff gần nhất của repo (xem [Handoff](./handoff.md)). Dưới đó là sáu tab: **Rules**, **AI tools**, **Drift**, **Sessions**, **Memory**, **Spec Kit**. Tab đang mở nằm trong `?tab=`, mặc định là `rules`.
+Mô tả: Trang của một repo. Đầu trang có ô chọn nhanh sang repo khác (giữ nguyên tab), trạng thái, đường dẫn, nhánh, delivery, content mode, thời điểm sync gần nhất, nút **Sync repo** và thẻ handoff gần nhất của repo (xem [Handoff](./handoff.md)). Dưới đó là bảy tab: **Rules**, **AI tools**, **Drift**, **Sessions**, **Memory**, **Context budget**, **Spec Kit**. Tab đang mở nằm trong `?tab=`, mặc định là `rules`.
 
 - **Mở ở đâu:** Đường dẫn `/workspaces/<id>`. Bấm một dòng ở [Workspaces](/workspaces).
 - **CLI / MCP:** `acc sync [repo]`, `acc status [repo]`, `acc restore [repo]`.
@@ -45,6 +45,15 @@ Mô tả: Tab **Rules** liệt kê rule và skill áp dụng cho repo. Mỗi dò
 - **Cài đặt:** Công tắc toàn cục ở [Rules](/library/rules) và [Skills](/library/skills). `defaults.inject` trong `acc.config.yaml` không liên quan đến mục này.
 - **Giới hạn:** Công tắc skill của Spec Kit chỉ ẩn bản sao của ACC và MCP, không xoá skill khỏi repo. Rule riêng của repo lưu ở `~/.acc/project/<workspace-id>/`, không nằm trong registry.
 
+## Chế độ chỉ dùng project
+
+Mô tả: Một công tắc ở đầu trang workspace. Khi bật, agent trong repo này chỉ nhận rule, skill và memory của chính repo, không nhận bản global của bạn. Dùng cho repo có chuẩn riêng, ví dụ repo của công ty. Global gồm rule, skill, prompt trong registry và các memory có scope `global`. Không bị ảnh hưởng: rule riêng của repo (`~/.acc/project/<id>/`), skill Spec Kit và tool đã chọn cho repo, rule bị khóa như rule bootstrap, và chính MCP server của ACC. Bộ chọn **Giữ lại các mục global này** liệt kê rule, skill, prompt global và memory global đã ghim mà bạn có thể giữ, ví dụ rule về commit. Bật hoặc tắt chế độ, hay đổi các mục được giữ, đều mở một hộp thoại cho xem trước bản sync chạy thử: số token ước tính của từng agent trước và sau, và các file mà mỗi agent sẽ mất hoặc nhận lại. Chưa ghi gì cho đến khi bạn bấm nút xác nhận, nút này lưu cài đặt rồi chạy sync. Sync chỉ xoá file do ACC ghi và chưa ai sửa; file đã sửa tay được giữ lại và báo là đã giữ. Tắt chế độ sẽ ghi lại đúng các file cũ. Khi chế độ bật, dòng workspace và phần đầu trang có thẻ **chỉ project**, tab **Rules** đánh dấu các dòng global là ẩn hoặc được giữ, và tab **Ngân sách context** tính không có các mục global. Các tool MCP `get_rules`, `get_skill`, `search`, `list_prompts`, `get_prompt` và resources chỉ trả mục của project và mục được giữ. Memory trong khối đầu phiên, `memory_search` và `resume_context` chỉ lấy memory của repo này cộng các memory global được giữ, và `memory_save` lưu memory ở scope repo dù agent xin scope global.
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → công tắc **Chế độ chỉ dùng project** dưới đường dẫn (ở mọi tab).
+- **CLI / MCP:** `acc workspace set <id> --project-only on|off [--keep <mục,...>] [--yes]`. Không có cờ thì in cài đặt hiện tại. `--keep` nhận `rule:<id>`, `skill:<id>`, `prompt:<id>`, `memory:<id>` hoặc một tên trần khớp với rule, skill hay prompt. Lệnh in cùng bản xem trước như hộp thoại và hỏi trước khi sync (`--yes` bỏ câu hỏi).
+- **Cài đặt:** Lưu trong `acc.db`: hai cột `project_only` và `project_keep` của bảng `workspaces`. Mặc định tắt cho mọi workspace cho tới khi bạn bật.
+- **Giới hạn:** Chế độ này không đổi tool bạn đã bật cho repo, các MCP server trong file MCP, hay file do bạn tự viết. MCP server liệt kê resources và prompts một lần khi khởi động, nên hãy khởi động lại agent để làm mới danh sách đó; các tool thì trả theo cài đặt mới ngay. Với `delivery: commit`, file bị xoá khỏi repo như mọi file ACC quản lý, nên hãy kiểm tra git đang theo dõi gì trước.
+
 ## Tab AI tools
 
 Mô tả: Bảng năm adapter (Cursor, Kiro, AGENTS.md, Claude Code, Codex): adapter đang bật hay tắt, file mà adapter ghi ra, và tình trạng hook của repo (`Reporting` khi hook đang gửi dữ liệu, `Silent` khi hook đã cài nhưng không có báo cáo, `Not installed`). Bật hoặc tắt adapter cho mọi repo ở Settings → AI tools.
@@ -53,6 +62,15 @@ Mô tả: Bảng năm adapter (Cursor, Kiro, AGENTS.md, Claude Code, Codex): ada
 - **CLI / MCP:** `acc target list|enable <id>|disable <id>`, `acc hooks status [--json]` (xem [Hook và ingest](./hooks.md)).
 - **Cài đặt:** [AI tools](/settings/ai-tools).
 - **Giới hạn:** Trang này chỉ xem. Muốn đổi adapter phải sang Settings, và thay đổi áp dụng cho cả máy.
+
+## Ngân sách context
+
+Mô tả: Tab **Context budget** cho biết ACC đưa bao nhiêu token vào context của từng agent đang bật ở repo này. Nó đo những gì một lần sync sẽ ghi (chạy thử cùng bộ lập kế hoạch), theo từng adapter. Mỗi agent có một thanh chia thành năm phần: rule luôn bật, mô tả skill và rule (agent chỉ nạp tên và mô tả cho đến khi dùng mục đó), mô tả tool MCP (danh sách tool thật của server ACC cộng một con số ước lượng cố định cho mỗi server khác trong file MCP), khối trí nhớ đầu phiên và khối handoff. Thanh chạm 80% giới hạn thì chuyển sang cảnh báo, vượt thì chuyển sang đỏ; trạng thái cũng được ghi bằng chữ. Có một dòng cảnh báo khi một phần hay tổng vượt giới hạn, hoặc khi một bundle (registry, một nguồn Spec Kit hay một công cụ) đưa cho agent hơn 10 skill. **Heaviest items** liệt kê 10 mục nặng nhất của agent bạn chọn: tên, loại, token và lần dùng cuối. Bộ lọc **Never used** giữ rule và skill đã nạp từ 14 ngày trở lên mà không ghi nhận lần dùng nào. **Load on demand** làm ACC không ghi file của rule hoặc skill đó ở repo này nữa; agent lấy nội dung qua `get_rules` hoặc `get_skill` trên MCP. **Disable for this workspace** tắt mục đó cho repo. Cả hai thao tác mở hộp thoại xem trước: token từng agent trước và sau, và các file mà lần sync sẽ gỡ. Chưa có gì được ghi cho đến khi bạn bấm **Apply and sync**. Mục nạp theo yêu cầu được liệt kê dưới bảng, kèm nút ghi lại file. Kết quả được lưu theo workspace và tính lại sau khi sync, đổi công tắc, đổi giới hạn, đổi trí nhớ hoặc registry (hay bấm **Recompute**). Mỗi ngày lưu một tổng cho mỗi workspace và agent để vẽ xu hướng.
+
+- **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **Context budget** (`?tab=budget`). Bảng ở [Overview](/) có cột **Context** là tổng của agent nặng nhất, đọc từ bộ nhớ đệm.
+- **CLI / MCP:** `acc budget [workspace]`, `acc budget on-demand|restore|disable <rule|skill> <id>`, `acc budget thresholds` (xem [CLI](./cli.md)). MCP `get_rules` trả đủ nội dung của rule nạp theo yêu cầu.
+- **Cài đặt:** Giới hạn nằm ở [Context budget](/settings/budget). Bộ ước lượng là heuristic sai lệch khoảng 25%, không phải tokenizer thật.
+- **Giới hạn:** Con số dùng để so sánh các mục, không phải hoá đơn. Rule bị khoá (rule bootstrap) không chuyển hay tắt được. Skill chỉ được tính ở content mode `files` (ở `hybrid` skill được phục vụ qua MCP). **Never used** cần bật telemetry: một lần gọi `get_rules` tính là dùng mọi rule nó liệt kê, nên chỉ chính xác với skill. Tổng ở Overview chỉ hiện sau khi ngân sách đã được tính một lần (dashboard tính ngầm, từng workspace một).
 
 ## Công cụ của workspace
 
@@ -122,6 +140,9 @@ Mô tả: Xoá workspace gỡ các file ACC đã ghi vào repo (file bạn sửa
 Mô tả: Repo đã di chuyển hoặc clone lại sẽ hiện hai lần: dòng cũ báo "path not found" và giữ toàn bộ kiến thức lẫn lịch sử, dòng mới gần như trống. **Merge into...** chuyển dữ liệu của workspace cũ sang workspace mới. Hộp thoại hỏi workspace đích (gợi ý trước workspace cùng tên repo hoặc cùng git remote), rồi liệt kê các nhóm dữ liệu kèm số dòng, mặc định đều được tick: **Memories** (memory của repo và cài đặt memory), **Profile và content** (hồ sơ dự án, công tắc content), **Handoffs**, **Sessions** (kèm event, file và content), **Lịch sử drift**, **Lịch sử sync và MCP**, **Rules, skills và tools** (công tắc và lựa chọn tool), **Spec Kit** (feature và lựa chọn flow). Chỗ nào hai workspace đều đã có cùng một cài đặt thì bạn chọn bên nào được giữ (mặc định là bên đích). Sau đó có thể tắt workspace cũ (mặc định) hoặc xóa nó (có hộp xác nhận, rồi vào thùng rác 30 ngày). Bước cuối nêu tên bản sao lưu database được tạo trước. Kết quả cho biết đã chuyển gì và đường dẫn bản sao lưu. Đường dẫn tuyệt đối đã lưu mà bắt đầu bằng thư mục cũ (thư mục session, file, đường dẫn drift) được viết lại sang thư mục mới. Memory mà hai bên đã có thì không nhân đôi: bản mạnh hơn được giữ, bản kia thành `superseded` trỏ về nó, kèm một version `merge`; memory đang pending vẫn pending. Chạy gộp lần nữa không chuyển thêm gì. Mọi thay đổi nằm trong một transaction nên lỗi giữa chừng không để lại gì.
 
 - **Mở ở đâu:** Nút **Merge into...** (icon mũi tên) ở cột thao tác của [Workspaces](/workspaces). Nút được làm nổi ở dòng có đường dẫn không còn tồn tại.
+
+L?a ch?n t?i ???c g?p c?ng rules, skills v? tools: khi hai workspace c? l?a ch?n cho c?ng m?t m?c, gi? l?a ch?n c?a workspace ??ch. Snapshot v? cache ng?n s?ch l? d? li?u t?nh to?n, kh?ng ???c g?p; cache c?a ??ch b? x?a ?? t?nh l?i ng?n s?ch.
+
 - **CLI / MCP:** `acc workspace merge <from> <to> [--only memories,profile,handoffs,sessions,drift,history,switches,speckit] [--dry-run] [--json] [--use-source <conflicts>] [--keep-source] [--remove-source --yes]`. `--dry-run` in kế hoạch (số lượng, xung đột, phần ở lại) và không đổi gì.
 - **Cài đặt:** Không có. Bản sao lưu nằm ở `~/.acc/backup/acc.db.before-workspace-merge-<giờ>`.
 - **Giới hạn:** Phần ở lại trên workspace cũ: hash file (`managed_files`), hook health, chỉ mục cài Spec Kit và đồ thị repo (entity và edge). Chúng mô tả file ở đường dẫn cũ và được dựng lại bởi `acc sync <repo mới>` và `acc rules scan <mới>`. Văn bản nằm trong chat đã lưu không bị viết lại. File handoff trong `~/.acc/handoff/` được tạo lại từ database. Không gộp một workspace vào chính nó.

@@ -10,6 +10,7 @@ import {
   ACC_EXCLUDE_ENTRY,
   contentHash,
   findAccRoot,
+  hiddenByProjectOnly,
   hooksFileEntryCount,
   loadConfig,
   loadHooks,
@@ -38,6 +39,7 @@ import {
   type CanonicalSkill,
   type McpServer,
   type OutputFile,
+  type ProjectOnlySetting,
   sameLinkTarget,
 } from '@acc/core';
 import {
@@ -45,6 +47,8 @@ import {
   driftEvents,
   managedFiles,
   openDatabase,
+  readLoadOverrides,
+  readProjectOnly,
   readSwitches,
   readWorkspaceTools,
   setWorkspaceTools,
@@ -375,12 +379,46 @@ export function removeOldMcpKey(file: string, dryRun = false): boolean {
   return writeAtomic(file, `${JSON.stringify(parsed, null, 2)}\n`);
 }
 
+/** What a planned file holds, for callers that measure the plan (`SyncOptions.detail`). Content is what ACC writes, before it is merged into a shared file. */
+export interface PlannedDetail {
+  scope: 'workspace' | 'user';
+  format?: OutputFile['format'];
+  content: string;
+  linkTo?: string;
+  linkKind?: 'file' | 'dir';
+  linkAbsolute?: boolean;
+}
+
+/** What the plan says about its inputs (`SyncOptions.detail`). */
+export interface PlanFacts {
+  contentMode: string;
+  delivery: 'local' | 'commit';
+  /** Enabled targets, as the config lists them. */
+  targets: string[];
+  /** Ids of the MCP servers written into every target that has an MCP file (the gateway tools are served by the ACC server). */
+  servers: string[];
+  /** Rule ids that were considered, whether or not they are written. */
+  ruleIds: string[];
+  /** Rules that cannot be moved or switched off (locked, such as the bootstrap rule). */
+  lockedRuleIds: string[];
+  /** Skill name to where it comes from: `registry`, `speckit:<source>` or `tool:<id>`. */
+  skillBundles: Record<string, string>;
+  /** Skills Spec Kit keeps in a target's own folder (ACC writes no copy there). */
+  externalSkills: { target: string; name: string; description: string; bundle: string }[];
+  /** Rules and skills this workspace loads on demand (their files are not written). */
+  onDemand: { kind: 'rule' | 'skill'; id: string }[];
+  /** Project-only mode as this plan used it. */
+  projectOnly: ProjectOnlySetting;
+}
+
 export interface SyncResult {
   workspaceId: string;
   dryRun: boolean;
-  files: { path: string; status: string; hash: string; targetId: string }[];
+  files: { path: string; status: string; hash: string; targetId: string; detail?: PlannedDetail }[];
   /** One entry per registry tool when the tool layer ran. */
   tools?: ToolOutcome[];
+  /** Only with `SyncOptions.detail`. */
+  facts?: PlanFacts;
 }
 
 export function loadBootstrap(root: string): CanonicalRule | null {
@@ -603,6 +641,30 @@ function storedDelivery(workspaceId: string): 'local' | 'commit' | undefined {
   }
 }
 
+/** Load overrides stored for a workspace. A missing database means none; this never creates the file. */
+function storedLoadOverrides(workspaceId: string): { kind: 'rule' | 'skill'; id: string }[] {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return [];
+  const db = openDatabase(file);
+  try {
+    return readLoadOverrides(db, workspaceId).map((item) => ({ kind: item.kind, id: item.artifactId }));
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/** Project-only mode stored for a workspace. A missing database or workspace means off; this never creates the file. */
+export function storedProjectOnly(workspaceId: string): ProjectOnlySetting {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return { on: false, keep: [] };
+  const db = openDatabase(file);
+  try {
+    return readProjectOnly(db, workspaceId);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
 export interface SyncOptions {
   dryRun?: boolean;
   accRoot?: string;
@@ -621,6 +683,14 @@ export interface SyncOptions {
   purgeToolData?: string[];
   /** Runs the commands of tools (npm, uv, codegraph). Tests pass a fake. */
   run?: Runner;
+  /** Add `detail` to every file of the result and `facts` to the result: what the context budget measures. */
+  detail?: boolean;
+  /** Rules and skills loaded on demand here. Replaces the stored choice; a preview passes the set it wants to measure. */
+  loadOverrides?: { kind: 'rule' | 'skill'; id: string }[];
+  /** Rules and skills to leave out as if switched off for this workspace (a preview of "Disable"). Nothing is stored. */
+  assumeOff?: { kind: 'rule' | 'skill'; id: string }[];
+  /** Project-only mode to plan with instead of the stored one (a preview of turning it on or off). Nothing is stored. */
+  projectOnly?: ProjectOnlySetting;
 }
 
 export interface ToolOutcome {
@@ -680,8 +750,33 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const scopedRules = registry.rules.filter((rule) => !rule.workspaceId || rule.workspaceId === workspaceId);
   const allRules = withBootstrap(accRoot, rulesForMode(scopedRules, mode), mode);
   const allSkills = skillsForMode(registry.skills, mode);
-  const selected = allRules.filter((rule) => ruleSwitchedOn(rule, workspaceId, switches));
-  const skills = allSkills.filter((skill) => skillSwitchedOn(skill, workspaceId, switches));
+  // On-demand loading is per workspace: the artifact stays reachable through the MCP server, but no file is written for it.
+  // Locked rules (the bootstrap rule) are never moved.
+  const onDemand = options.loadOverrides ?? storedLoadOverrides(workspaceId);
+  const demandRules = new Set(onDemand.filter((item) => item.kind === 'rule').map((item) => item.id));
+  const demandSkills = new Set(onDemand.filter((item) => item.kind === 'skill').map((item) => item.id));
+  const assumedRules = new Set((options.assumeOff ?? []).filter((item) => item.kind === 'rule').map((item) => item.id));
+  const assumedSkills = new Set((options.assumeOff ?? []).filter((item) => item.kind === 'skill').map((item) => item.id));
+  // Project-only mode: the global rules and skills (and the global memories, in the MCP server) stay out of this workspace.
+  // The same removal path as a switched-off rule takes the files ACC wrote for them away; an edited file stays.
+  const projectOnly = options.projectOnly ?? storedProjectOnly(workspaceId);
+  const selected = allRules.filter(
+    (rule) =>
+      ruleSwitchedOn(rule, workspaceId, switches) &&
+      !(demandRules.has(rule.id) && !rule.locked) &&
+      !(assumedRules.has(rule.id) && !rule.locked) &&
+      !hiddenByProjectOnly(
+        { kind: 'rule', id: rule.id, locked: rule.locked, ...(rule.workspaceId !== undefined ? { projectWorkspace: rule.workspaceId } : {}) },
+        projectOnly
+      )
+  );
+  const skills = allSkills.filter(
+    (skill) =>
+      skillSwitchedOn(skill, workspaceId, switches) &&
+      !demandSkills.has(skill.name) &&
+      !assumedSkills.has(skill.name) &&
+      !hiddenByProjectOnly({ kind: 'skill', id: skill.name }, projectOnly)
+  );
   // An explicit option wins, then what the dashboard or an earlier sync stored for this repo, then the config default.
   const delivery = options.delivery ?? storedDelivery(workspaceId) ?? config.defaults.delivery;
   // Tool layer (registry/tools): which tools are on here, installed on demand. A workspace registered before the hub, with
@@ -771,7 +866,12 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
       ...skillLinkFiles([...skillSet.map((skill) => skill.name), ...toolSkillNames], enabledIds, occupied),
     ];
   };
-  const speckit = planSpeckitCopies(repo, workspaceId, enabledIds, switches, mode);
+  // Spec Kit copies follow the same per-workspace choices: an on-demand or assumed-off skill gets no copy written.
+  const speckitSwitches: ArtifactSwitch[] = [
+    ...switches,
+    ...[...demandSkills, ...assumedSkills].map((id): ArtifactSwitch => ({ kind: 'skill', artifactId: id, workspaceId, state: 'off' })),
+  ];
+  const speckit = planSpeckitCopies(repo, workspaceId, enabledIds, speckitSwitches, mode);
   const files = [...renderAll(selected, skills, speckit.files, toolPlan.skillNames), ...toolPlan.files, ...speckit.files];
   // Files a switched-off rule or skill used to produce: in the full render but not in this one.
   const keptPaths = new Set(files.map((file) => `${file.scope}:${file.path}`));
@@ -998,12 +1098,53 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     }
   }
 
+  const detailOf = (file: OutputFile): { detail: PlannedDetail } | Record<string, never> =>
+    options.detail
+      ? {
+          detail: {
+            scope: file.scope,
+            ...(file.format ? { format: file.format } : {}),
+            content: file.content,
+            ...(file.linkTo ? { linkTo: file.linkTo } : {}),
+            ...(file.linkKind ? { linkKind: file.linkKind } : {}),
+            ...(file.linkAbsolute ? { linkAbsolute: true } : {}),
+          },
+        }
+      : {};
+  const bundles: Record<string, string> = {};
+  for (const skill of registry.skills) bundles[skill.name] = 'registry';
+  for (const def of readyTools) for (const skill of def.skills.filter((item) => item.enabled)) bundles[skill.name] = `tool:${def.id}`;
+  for (const skill of speckit.install?.skills ?? []) bundles[skill.name] = `speckit:${skill.source}`;
+  const facts: PlanFacts | undefined = options.detail
+    ? {
+        contentMode: mode,
+        delivery,
+        targets: enabledIds,
+        servers: servers.map((server) => server.id),
+        ruleIds: allRules.map((rule) => rule.id),
+        lockedRuleIds: allRules.filter((rule) => rule.locked).map((rule) => rule.id),
+        skillBundles: bundles,
+        externalSkills: (speckit.install?.skills ?? []).flatMap((skill) =>
+          speckit.managedBySpeckit.map((target) => ({ target, name: skill.name, description: skill.description, bundle: `speckit:${skill.source}` }))
+        ),
+        onDemand: onDemand.map((item) => ({ kind: item.kind, id: item.id })),
+        projectOnly,
+      }
+    : undefined;
   return {
     workspaceId,
     dryRun: Boolean(options.dryRun),
     ...(toolsActive ? { tools: toolOutcomes } : {}),
+    ...(facts ? { facts } : {}),
     files: [
-      ...planned.map((item) => ({ path: item.file.path, status: item.status, hash: item.hash, targetId: item.file.targetId })),
+      ...planned.map((item, index) => ({
+        path: item.file.path,
+        status: item.status,
+        hash: item.hash,
+        targetId: item.file.targetId,
+        // `files[index]` is the content before it was merged into a shared file: only ACC's part.
+        ...detailOf(files[index] as OutputFile),
+      })),
       ...removals.map((item) => ({ path: item.file.path, status: item.status, hash: item.hash, targetId: item.file.targetId })),
       // deleted -> remove, cleaned -> clean (ACC's part taken out of a shared file), kept-modified, missing.
       ...offTarget.map((item) => ({

@@ -2,12 +2,12 @@
 title: Cài đặt
 order: 11
 icon: settings
-summary: Mọi trang trong Settings của dashboard: Health, AI tools, Machines, Onboarding, Display, Privacy, Memory, Spec Kit flow, Paths & database và About.
+summary: Mọi trang trong Settings của dashboard: Health, AI tools, Machines, Onboarding, Display, Privacy, Memory, Spec Kit flow, Context budget, Paths & database và About.
 ---
 
 # Cài đặt
 
-Settings gom các trang chỉnh và kiểm tra ACC trên máy này. Menu con chia bốn nhóm: **Health** đứng riêng; **Setup** (AI tools, Machines, Onboarding); **Preferences** (Display, Privacy, Memory, Spec Kit flow); **System** (Paths & database, About). Các thao tác ghi chỉ nhận yêu cầu từ `127.0.0.1`. Phần giải thích sâu về trí nhớ nằm ở [Trí nhớ dài hạn](./memory.md).
+Settings gom các trang chỉnh và kiểm tra ACC trên máy này. Menu con chia bốn nhóm: **Health** đứng riêng; **Setup** (AI tools, Machines, Onboarding); **Preferences** (Display, Privacy, Memory, Spec Kit flow, Context budget); **System** (Paths & database, About). Các thao tác ghi chỉ nhận yêu cầu từ `127.0.0.1`. Phần giải thích sâu về trí nhớ nằm ở [Trí nhớ dài hạn](./memory.md).
 
 ## Health
 
@@ -104,6 +104,15 @@ Mô tả: công tắc mặc định của sáu bước lõi của Spec Kit: `spe
 - **CLI / MCP:** không có công tắc tương ứng. `acc speckit status [repo] [--all]` và `acc speckit install [repo]` là việc khác; `acc workflow status [workspace] [--json]` xem trạng thái các spec.
 - **Cài đặt:** mỗi công tắc ghi mặc định `on` hoặc `off` của bước vào `acc.db`. Bước chưa lưu mặc định bật.
 - **Giới hạn:** đây là mặc định của ACC, không ghi vào Spec Kit, `.specify/` hay `specs/`. Phần mở rộng (extensions) bật sẵn trừ khi bạn tắt trên từng spec.
+
+## Context budget
+
+Mô tả: Các giới hạn đứng sau thanh và cảnh báo của tab **Context budget** ở mọi workspace, tính bằng token ước tính cho mỗi agent: rule luôn bật (mặc định 5.000), mô tả skill và rule (3.000), tổng (15.000) và số skill nhiều nhất một bundle được đưa cho một agent (10). Thanh chuyển sang cảnh báo từ 80% giới hạn và sang đỏ khi vượt. Giới hạn 0 là tắt kiểm tra đó. Bấm **Save limits**; **Back to defaults** xoá các giá trị đã lưu.
+
+- **Mở ở đâu:** [Context budget](/settings/budget).
+- **CLI / MCP:** `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]`.
+- **Cài đặt:** Giới hạn lưu trong `acc.db` (bảng `context_budget_settings`) và áp dụng cho mọi workspace.
+- **Giới hạn:** Giới hạn là số nguyên từ 0 đến 10.000.000. Đổi giới hạn thì ngân sách được tính lại lần tới khi mở tab của workspace.
 
 ## Paths & database
 

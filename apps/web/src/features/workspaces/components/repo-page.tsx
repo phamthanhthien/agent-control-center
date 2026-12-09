@@ -30,6 +30,8 @@ import { Progress } from '@acc/ui/components/progress';
 import { Card } from '@acc/ui/components/card';
 import { REPO_TABS, type RepoTab } from './repo-tabs';
 import { WorkspaceToolsCard } from './workspace-tools';
+import { ProjectOnlyBadge, ProjectOnlyControl, usePo, type ProjectOnlyState } from './project-only';
+import type { KeepOption } from '@acc/cli';
 
 export interface RepoPageData {
   monitor: MonitorData;
@@ -41,8 +43,12 @@ export interface RepoPageData {
   health: HookHealthRow[];
   features: WorkflowFeature[];
   handoff: HandoffCard;
+  /** Project-only mode of this workspace and the global items the picker offers. */
+  projectOnly: { setting: ProjectOnlyState; options: KeepOption[] };
   /** Loaded only for the Memory tab. A feature never imports another, so the page builds the tab (features/memory) and passes it in. */
   memory: { total: number; tab: ReactNode } | null;
+  /** Loaded only for the Context budget tab, built by features/budget for the same reason. */
+  budget: ReactNode | null;
 }
 
 export function RepoPage({ data }: { data: RepoPageData }) {
@@ -68,6 +74,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
               options={data.repoIds.map((id) => ({ value: id, label: id }))}
             />
             <StatusChip status={repo.status} drift={repo.drift} />
+            {data.projectOnly.setting.on ? <ProjectOnlyBadge /> : null}
           </div>
           <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] text-muted-foreground">
             <span className="mono">
@@ -83,6 +90,9 @@ export function RepoPage({ data }: { data: RepoPageData }) {
             </span>
             <span>{repo.lastSyncAt ? <SyncedAgo iso={repo.lastSyncAt} nowMs={monitor.nowMs} /> : v('ws_never')}</span>
           </p>
+          <div className="mt-3">
+            <ProjectOnlyControl workspaceId={repo.id} state={data.projectOnly.setting} options={data.projectOnly.options} />
+          </div>
         </div>
         <Confirm
           k="syncRepo"
@@ -127,6 +137,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
         {tab === 'drift' ? <DriftTab data={data} /> : null}
         {tab === 'sessions' ? <SessionsTab data={data} /> : null}
         {tab === 'memory' && data.memory ? data.memory.tab : null}
+        {tab === 'budget' ? data.budget : null}
         {tab === 'speckit' ? <SpeckitTab data={data} /> : null}
       </section>
     </div>
@@ -215,7 +226,14 @@ function RulesTab({ data }: { data: RepoPageData }) {
             </TableHeader>
             <TableBody>
               {rows.map((item) => (
-                <RuleLine key={`${item.kind}:${item.id}`} item={item} repoId={repoId} show={show} pending={stagedHere.has(`${item.kind}:${item.id}`)} />
+                <RuleLine
+                  key={`${item.kind}:${item.id}`}
+                  item={item}
+                  repoId={repoId}
+                  show={show}
+                  pending={stagedHere.has(`${item.kind}:${item.id}`)}
+                  projectOnly={data.projectOnly.setting}
+                />
               ))}
             </TableBody>
           </Table>
@@ -225,8 +243,25 @@ function RulesTab({ data }: { data: RepoPageData }) {
   );
 }
 
-function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: string; show: Show; pending: boolean }) {
+function RuleLine({
+  item,
+  repoId,
+  show,
+  pending,
+  projectOnly,
+}: {
+  item: SwitchItem;
+  repoId: string;
+  show: Show;
+  pending: boolean;
+  projectOnly: ProjectOnlyState;
+}) {
   const v = useV();
+  const po = usePo();
+  // Project-only mode keeps global rules and skills out of this repo, whatever the switches say; locked rules and the kept ones stay.
+  const isGlobal = !item.projectWorkspace && !item.speckit && !item.locked;
+  const kept = projectOnly.keep.some((entry) => entry.kind === item.kind && entry.id === item.id);
+  const poState = projectOnly.on && isGlobal ? (kept ? 'kept' : 'hidden') : null;
   const { stage } = useStaging();
   const result = useResult(item, repoId);
   const own = useChoice(item, repoId);
@@ -248,6 +283,7 @@ function RuleLine({ item, repoId, show, pending }: { item: SwitchItem; repoId: s
           </span>
           {item.projectWorkspace ? <Tag>{v('sw_project_rule')}</Tag> : null}
           {item.speckit ? <Tag title={v('ls_sk_switch_hint')}>Spec Kit · {item.speckit.source}</Tag> : null}
+          {poState ? <Tag data-project-only={poState}>{po(poState === 'kept' ? 'po.row.kept' : 'po.row.hidden')}</Tag> : null}
         </p>
       </TableCell>
       <TableCell className="py-2.5 text-xs">
