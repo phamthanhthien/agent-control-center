@@ -104,6 +104,10 @@ export const agentSessions = sqliteTable(
     tokensReasoning: integer('tokens_reasoning'),
     /** When the importer last looked for usage in the source. Null: not looked at yet (an import from before usage was read). */
     usageCheckedAt: text('usage_checked_at'),
+    /** Running cost of the session as the agent reported it in an ACP `usage_update`. Null means never reported; zero is not filled in. */
+    costAmount: real('cost_amount'),
+    /** ISO 4217 code of `costAmount` (`USD`). */
+    costCurrency: text('cost_currency'),
     /** Folder of the git worktree an ACP session runs in; null when it runs in the checkout itself. */
     worktreePath: text('worktree_path'),
     /** The branch or commit the worktree started from, as the person gave it. */

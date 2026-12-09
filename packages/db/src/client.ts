@@ -364,6 +364,9 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   { table: 'agent_sessions', column: 'tokens_cache_write', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_cache_write integer' },
   { table: 'agent_sessions', column: 'tokens_reasoning', ddl: 'ALTER TABLE agent_sessions ADD COLUMN tokens_reasoning integer' },
   { table: 'agent_sessions', column: 'usage_checked_at', ddl: 'ALTER TABLE agent_sessions ADD COLUMN usage_checked_at text' },
+  // Cost an ACP agent reported with `usage_update` (the running total of the session). Null: the agent never reported one.
+  { table: 'agent_sessions', column: 'cost_amount', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_amount real' },
+  { table: 'agent_sessions', column: 'cost_currency', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_currency text' },
   { table: 'workspaces', column: 'disabled_at', ddl: 'ALTER TABLE workspaces ADD COLUMN disabled_at text' },
   { table: 'agent_sessions', column: 'source', ddl: 'ALTER TABLE agent_sessions ADD COLUMN source text' },
   { table: 'agent_sessions', column: 'origin_path', ddl: 'ALTER TABLE agent_sessions ADD COLUMN origin_path text' },

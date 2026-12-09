@@ -49,6 +49,18 @@ describe('UpdateMapper messages', () => {
     expect(log).toEqual(['thought:Plan\n- [pending] Write the test', 'thought:Plan\n- [completed] Write the test']);
   });
 
+  it('passes a usage_update with a cost on, and ignores one without the numbers', () => {
+    const seen: unknown[] = [];
+    const mapper = new UpdateMapper({ reply: () => {}, thought: () => {}, tool: () => {}, usage: (u) => seen.push(u) }, () => 1);
+    mapper.update({ sessionUpdate: 'usage_update', used: 500, size: 1000, cost: { amount: 0.12, currency: 'USD' } });
+    mapper.update({ sessionUpdate: 'usage_update', used: 600, size: 1000 });
+    mapper.update({ sessionUpdate: 'usage_update' });
+    expect(seen).toEqual([
+      { used: 500, size: 1000, cost: { amount: 0.12, currency: 'USD' } },
+      { used: 600, size: 1000, cost: null },
+    ]);
+  });
+
   it('ignores updates it does not record', () => {
     const { mapper, log } = setup();
     mapper.update({ sessionUpdate: 'available_commands_update' });

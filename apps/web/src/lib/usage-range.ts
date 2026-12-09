@@ -74,3 +74,8 @@ export function formatTokens(value: number | null): string | null {
 
 /** localStorage key of the optional daily token budget the user sets on the Insights page; the sidebar widget reads it too. */
 export const USAGE_BUDGET_KEY = 'acc-usage-budget';
+
+/** `1.25 USD`; several currencies are joined with `+`. Callers hide a cost that was not reported; this never prints zero for it. */
+export function formatCost(cost: { amount: number; currency: string }[]): string {
+  return cost.map((c) => `${c.amount.toFixed(c.amount < 1 ? 4 : 2)} ${c.currency}`).join(' + ');
+}

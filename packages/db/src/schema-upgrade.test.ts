@@ -52,6 +52,9 @@ describe('upgrading a database created by main before the agents lanes', () => {
     ]);
     for (const table of ['session_runs', 'session_participants', 'session_requests', 'child_broker', 'session_usage'])
       expect(names(upgraded, 'table')).toContain(table);
+    // Reported cost columns are added to an old agent_sessions table, and an old row has no cost (null, not 0).
+    expect(columns(upgraded, 'agent_sessions')).toEqual(expect.arrayContaining(['cost_amount', 'cost_currency']));
+    expect(upgraded.prepare("SELECT cost_amount AS a, cost_currency AS c FROM agent_sessions WHERE id = 'old'").get()).toEqual({ a: null, c: null });
     expect(columns(upgraded, 'agent_events')).toContain('agent_id');
     expect(columns(upgraded, 'acp_permissions')).toContain('agent_id');
     const tables = names(upgraded, 'table');

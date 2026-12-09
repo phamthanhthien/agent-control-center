@@ -18,7 +18,7 @@ import { I } from '@/lib/i18n/insights';
 import { L, HintLine } from '@/lib/i18n/use-i18n';
 import { useLocalSetting } from '@/lib/local-setting';
 import type { InsightsPageData } from '@/lib/server/usage';
-import { PRESETS, USAGE_BUDGET_KEY, formatTokens, usageRangeQuery, type UsageRangeChoice } from '@/lib/usage-range';
+import { PRESETS, USAGE_BUDGET_KEY, formatCost, formatTokens, usageRangeQuery, type UsageRangeChoice } from '@/lib/usage-range';
 import { useI } from '@/features/insights/lib/use-i';
 
 type CsvKind = 'agent' | 'repo' | 'day' | 'tool' | 'slow' | 'file';
@@ -105,11 +105,12 @@ function Kpis({ totals }: { totals: UsageInsights['totals'] }) {
   const i = useI();
   const tokens = formatTokens(totals.tokens);
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Summary">
+    <div className={`grid gap-3 sm:grid-cols-2 ${totals.cost ? 'xl:grid-cols-6' : 'xl:grid-cols-5'}`} aria-label="Summary">
       <Kpi label={i('i.k.sessions')} value={totals.sessions} />
       <Kpi label={i('i.k.turns')} value={totals.turns} />
       <Kpi label={i('i.k.tools')} value={totals.toolCalls} sub={totals.failureRate === null ? undefined : i('i.k.fail', { x: percent(totals.failureRate) })} />
       <Kpi label={i('i.k.edits')} value={totals.edits} />
+      {totals.cost ? <Kpi label={i('i.k.cost')} value={<span className="text-xl">{formatCost(totals.cost)}</span>} sub={i('i.k.cost.sub')} /> : null}
       <Kpi
         label={i('i.k.tokens')}
         value={tokens ?? <span className="text-base font-medium text-muted-foreground italic">{i('i.nr')}</span>}
@@ -213,6 +214,7 @@ type KeyCell = (row: UsageGroup) => ReactNode;
 function GroupTable({ rows, label, cell }: { rows: UsageGroup[]; label: string; cell: KeyCell }) {
   const i = useI();
   if (rows.length === 0) return <Empty />;
+  const showCost = rows.some((row) => row.cost !== null);
   return (
     <Table>
       <TableHeader>
@@ -224,6 +226,7 @@ function GroupTable({ rows, label, cell }: { rows: UsageGroup[]; label: string; 
           <TableHead className="text-right">{i('i.c.fail')}</TableHead>
           <TableHead className="text-right">{i('i.c.edits')}</TableHead>
           <TableHead className="text-right">{i('i.c.tokens')}</TableHead>
+          {showCost ? <TableHead className="text-right">{i('i.c.cost')}</TableHead> : null}
           <TableHead className="text-right">{i('i.c.peak')}</TableHead>
         </TableRow>
       </TableHeader>
@@ -239,6 +242,7 @@ function GroupTable({ rows, label, cell }: { rows: UsageGroup[]; label: string; 
             <TableCell className="text-right">
               <Tokens value={row.tokens} />
             </TableCell>
+            {showCost ? <TableCell className="mono text-right">{row.cost ? formatCost(row.cost) : '—'}</TableCell> : null}
             <TableCell className="mono text-right">{row.peakContextPct === null ? '—' : `${row.peakContextPct}%`}</TableCell>
           </TableRow>
         ))}

@@ -134,6 +134,12 @@ export interface UsageRange {
   to: string;
 }
 
+/** Cost the agents reported, summed per currency. */
+export interface UsageCost {
+  amount: number;
+  currency: string;
+}
+
 export interface UsageTotals {
   /** Sessions with their last activity in range (sub-agent runs excluded). */
   sessions: number;
@@ -150,6 +156,8 @@ export interface UsageTotals {
   cachedTokens: number | null;
   /** Highest context fill of any session in the group, in percent. */
   peakContextPct: number | null;
+  /** Cost agents reported for the sessions in the group, one entry per currency. Null when none reported one (never 0). */
+  cost: UsageCost[] | null;
 }
 
 export interface UsageGroup extends UsageTotals {
@@ -279,6 +287,7 @@ function totalsOf(session: SessionAgg | undefined, tokens: TokenAgg | undefined)
     outputTokens: o,
     cachedTokens: reported && tokens.c !== null ? Number(tokens.c) : null,
     peakContextPct: session?.peak === null || session?.peak === undefined ? null : Number(session.peak),
+    cost: null,
   };
 }
 
@@ -291,6 +300,22 @@ function merge(sessions: SessionAgg[], tokens: TokenAgg[], order: (a: UsageGroup
 
 const byBusiest = (a: UsageGroup, b: UsageGroup): number => b.sessions - a.sessions || b.turns - a.turns || a.key.localeCompare(b.key);
 const byTurns = (a: UsageGroup, b: UsageGroup): number => b.turns - a.turns || b.sessions - a.sessions || a.key.localeCompare(b.key);
+
+/** Reported cost of the sessions matching `where`, per group key (`''` for the whole range) and currency. */
+function costsBy(sqlite: DatabaseSync, keyExpr: string, where: string, args: string[]): Map<string, UsageCost[]> {
+  const rows = sqlite
+    .prepare(
+      `SELECT ${keyExpr} AS key, cost_currency AS currency, SUM(cost_amount) AS amount FROM agent_sessions
+       WHERE ${where} AND cost_amount IS NOT NULL AND cost_currency IS NOT NULL GROUP BY key, cost_currency ORDER BY cost_currency`
+    )
+    .all(...args) as { key: string | null; currency: string; amount: number }[];
+  const out = new Map<string, UsageCost[]>();
+  for (const row of rows) out.set(row.key ?? '', [...(out.get(row.key ?? '') ?? []), { amount: Number(row.amount), currency: row.currency }]);
+  return out;
+}
+
+const withCosts = (groups: UsageGroup[], costs: Map<string, UsageCost[]>): UsageGroup[] =>
+  groups.map((group) => ({ ...group, cost: costs.get(group.key) ?? null }));
 
 /** Totals and the split by agent: what the sidebar widget needs. */
 export function readUsageSummary(db: AccDatabase, range: UsageRange): UsageSummary {
@@ -307,7 +332,8 @@ export function readUsageSummary(db: AccDatabase, range: UsageRange): UsageSumma
   const agentTokens = sqlite
     .prepare(`SELECT agent_id AS key, ${tokenColumns} FROM session_usage WHERE ${tokenWhere} GROUP BY agent_id`)
     .all(start, end) as unknown as TokenAgg[];
-  return { range, totals: totalsOf(whole, allTokens), byAgent: merge(agents, agentTokens, byTurns) };
+  const totals = { ...totalsOf(whole, allTokens), cost: costsBy(sqlite, "''", where, [start, end]).get('') ?? null };
+  return { range, totals, byAgent: withCosts(merge(agents, agentTokens, byTurns), costsBy(sqlite, 'target_id', where, [start, end])) };
 }
 
 /** What a range holds when there is nothing to read (no database yet): every count zero, every token total not reported. */
@@ -349,7 +375,7 @@ export function readUsageInsights(db: AccDatabase, range: UsageRange): UsageInsi
   const dayTokens = sqlite
     .prepare(`SELECT date(u.ts, 'localtime') AS key, ${tokenColumns} FROM session_usage u WHERE u.ts >= ? AND u.ts < ? GROUP BY key`)
     .all(start, end) as unknown as TokenAgg[];
-  const dayRows = new Map(merge(days, dayTokens, byBusiest).map((row) => [row.key, row]));
+  const dayRows = new Map(withCosts(merge(days, dayTokens, byBusiest), costsBy(sqlite, "date(last_event_at, 'localtime')", sessionWhere, [start, end])).map((row) => [row.key, row]));
   const empty = totalsOf(undefined, undefined);
   const byDay = usageDays(range).map((key) => dayRows.get(key) ?? { key, ...empty });
 
@@ -386,7 +412,7 @@ export function readUsageInsights(db: AccDatabase, range: UsageRange): UsageInsi
 
   return {
     ...summary,
-    byRepo: merge(repos, repoTokens, byBusiest),
+    byRepo: withCosts(merge(repos, repoTokens, byBusiest), costsBy(sqlite, 'workspace_id', sessionWhere, [start, end])),
     byDay,
     topTools,
     slowTools,
