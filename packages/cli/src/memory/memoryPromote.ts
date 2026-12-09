@@ -15,7 +15,7 @@ import {
 import { resolveAccRoot } from '../commands/engine.js';
 
 /*
- * Promote a memory to an ACC rule or skill draft (docs/spec-memory.md §8.6). The draft is written the way `acc rule new` and
+ * Promote a memory to an ACC rule or skill draft. The draft is written the way `acc rule new` and
  * `acc skill new` write theirs (same folders, same parser check) but it starts switched off (`enabled: false`) and a person
  * turns it on. The text of the memory is the body; a comment line names the memory it came from.
  */

@@ -1,13 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+import { materializeFixtures } from './__fixtures__/materialize.js';
 import { buildProfile, linkRepos, matchEntities, renderProfile, scanRepo } from './index.js';
 
-const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), '__fixtures__');
+// Fixtures are copied to a temp dir with real package.json names before scanning.
+const fixtures = materializeFixtures(['pnpm-workspace', 'nextjs-app', 'turborepo', 'windows-style']);
+afterAll(() => fixtures.cleanup());
 
 describe('scanRepo', () => {
   it('scans a pnpm workspace with packages, modules, and internal deps', () => {
-    const graph = scanRepo(path.join(fixtures, 'pnpm-workspace'));
+    const graph = scanRepo(fixtures.dir('pnpm-workspace'));
     const kinds = Object.fromEntries(graph.entities.map((e) => [e.id, e]));
 
     expect(graph.entities.some((e) => e.kind === 'repo')).toBe(true);
@@ -29,7 +30,7 @@ describe('scanRepo', () => {
   });
 
   it('scans a Next.js app and records notable libs with versions', () => {
-    const graph = scanRepo(path.join(fixtures, 'nextjs-app'));
+    const graph = scanRepo(fixtures.dir('nextjs-app'));
     const libs = graph.entities.filter((e) => e.kind === 'lib');
     const byName = Object.fromEntries(libs.map((l) => [l.name, l]));
 
@@ -41,7 +42,7 @@ describe('scanRepo', () => {
   });
 
   it('scans a Turborepo layout and Hydrogen as a notable lib', () => {
-    const graph = scanRepo(path.join(fixtures, 'turborepo'));
+    const graph = scanRepo(fixtures.dir('turborepo'));
     expect(
       graph.entities
         .filter((e) => e.kind === 'package')
@@ -56,7 +57,7 @@ describe('scanRepo', () => {
 
   it('skips node_modules and finishes quickly', () => {
     const start = performance.now();
-    const graph = scanRepo(path.join(fixtures, 'pnpm-workspace'));
+    const graph = scanRepo(fixtures.dir('pnpm-workspace'));
     expect(performance.now() - start).toBeLessThan(2000);
     expect(graph.entities.every((e) => !e.name.includes('node_modules'))).toBe(true);
   });
@@ -64,8 +65,8 @@ describe('scanRepo', () => {
 
 describe('linkRepos', () => {
   it('emits shares_package and shares_lib across repos', () => {
-    const a = scanRepo(path.join(fixtures, 'pnpm-workspace'));
-    const b = scanRepo(path.join(fixtures, 'turborepo'));
+    const a = scanRepo(fixtures.dir('pnpm-workspace'));
+    const b = scanRepo(fixtures.dir('turborepo'));
     // Inject a shared scoped package name into both graphs for the cross-repo case.
     a.entities.push({
       id: 'pkg:pnpm:@shared/design',
@@ -90,8 +91,8 @@ describe('linkRepos', () => {
 
 describe('buildProfile / renderProfile', () => {
   it('builds a profile and renders ≤ 500 UTF-8 bytes', () => {
-    const graph = scanRepo(path.join(fixtures, 'turborepo'));
-    const other = scanRepo(path.join(fixtures, 'nextjs-app'));
+    const graph = scanRepo(fixtures.dir('turborepo'));
+    const other = scanRepo(fixtures.dir('nextjs-app'));
     const cross = linkRepos([graph, other]);
     expect(cross.some((e) => e.kind === 'shares_lib')).toBe(true);
     const auto = buildProfile(graph, { relatedRepos: [other.workspace] });
@@ -112,14 +113,14 @@ describe('buildProfile / renderProfile', () => {
 
 describe('matchEntities', () => {
   it('matches package, module, lib, and path-suffix mentions', () => {
-    const graph = scanRepo(path.join(fixtures, 'pnpm-workspace'));
+    const graph = scanRepo(fixtures.dir('pnpm-workspace'));
     const ids = matchEntities('Fixed hydration in @fixture/a utils helpers using react', graph);
     const names = ids.map((id) => graph.entities.find((e) => e.id === id)?.name);
     expect(names).toEqual(expect.arrayContaining(['@fixture/a', 'utils', 'react']));
   });
 
   it('matches Windows-style path separators against posix entity paths', () => {
-    const graph = scanRepo(path.join(fixtures, 'windows-style'));
+    const graph = scanRepo(fixtures.dir('windows-style'));
     const fileish = graph.entities.find((e) => e.kind === 'module' && e.name === 'features');
     expect(fileish).toBeDefined();
     const winMention = 'bug in packages\\app\\src\\features\\Checkout.tsx';

@@ -1,10 +1,26 @@
 version: 2
 updates:
+  # One npm entry for the whole pnpm workspace: Dependabot reads pnpm-workspace.yaml and updates
+  # every package from the root lockfile. Nested manifests that are not workspace members (the
+  # vendored archify copy that `pnpm build` generates) are excluded, because
+  # Dependabot cannot update a workspace from inside a subdirectory.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    exclude-paths:
+      - 'packages/acc/pack/**'
+    groups:
+      npm-minor-patch:
+        update-types:
+          - minor
+          - patch
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions-minor-patch:
+        update-types:
+          - minor
+          - patch

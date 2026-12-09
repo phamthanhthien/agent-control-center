@@ -91,7 +91,7 @@ export interface HookRenderOptions {
   scope?: 'workspace' | 'user';
 }
 
-/** Cursor `.cursor/hooks.json`: `version: 1`, and ACC entries are appended after the user's (spec-phase1 §10.2). */
+/** Cursor `.cursor/hooks.json`: `version: 1`, and ACC entries are appended after the user's. */
 export function renderCursorHooks(hooks: HookPolicy[], options: HookRenderOptions = {}): OutputFile[] {
   const grouped: Record<string, Record<string, unknown>[]> = {};
   for (const hook of hooks) grouped[hook.event] = [...(grouped[hook.event] ?? []), { command: hook.command }];

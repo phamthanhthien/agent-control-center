@@ -61,7 +61,7 @@ Description: The **Workspace tools** card is at the bottom of the **AI tools** t
 - **Where to open:** [Workspaces](/workspaces) → choose a repo → **AI tools** tab → **Workspace tools** card.
 - **CLI / MCP:** `acc tools list [--workspace <id>]`, `acc tools install <id>`, `acc tools enable <id...> --workspace <id>`, `acc tools disable <id...> --workspace <id> [--delete-data] [--yes]`, `acc sync [repo] --tools a,b`, `acc sync [repo] --skip-tools`. Tools marked `gateway: true` go through the MCP tools `acc_search_tool` and `acc_call_tool`.
 - **Settings:** `registry/tools/<id>.yaml` (pinned version, install method, telemetry). Tools are installed into `<ACC_HOME>/tools/<id>/` (default `~/.acc/tools`).
-- **Limits:** ACC never runs an install script: Spec Kit needs `uv`, which you install yourself. `acc doctor` reports a tool that is missing or differs from the pinned version. Design: `docs/spec-tool-hub.md` in the ACC repo.
+- **Limits:** ACC never runs an install script: Spec Kit needs `uv`, which you install yourself. `acc doctor` reports a tool that is missing or differs from the pinned version.
 
 ## Drift
 
@@ -117,18 +117,27 @@ Description: Deleting a workspace removes the files ACC wrote into the repo (fil
 - **Settings:** None.
 - **Limits:** 30 days, fixed in code. Restore is available only through the CLI. A repo that is no longer on disk can still be deleted, and in that case there is nothing to clean up on disk.
 
+## Merge a workspace
+
+Description: A repo that was moved or cloned again shows up twice: the old row says "path not found" and holds all the knowledge and history, the new row is almost empty. **Merge into...** moves the data of the old workspace into the new one. A dialog asks for the target (the workspace with the same repo name or git remote is suggested first), then lists the groups of data with their row counts, all ticked: **Memories** (repo memories and the memory settings), **Profile and content** (project profile, content switch), **Handoffs**, **Sessions** (with their events, files and content), **Drift history**, **Sync and MCP history**, **Rules, skills and tools** (switches and tool choices), **Spec Kit** (features and flow choices). Where both workspaces already hold the same setting, you pick which one stays (the target by default). You can turn the old workspace off afterwards (default) or delete it (a confirm dialog, then the 30-day trash). A last step names the database backup that is taken first. The result shows what moved and the backup path. Stored absolute paths that start with the old folder (session folder, files, drift paths) are rewritten to the new folder. Memories that both sides already say are not duplicated: the stronger copy stays and the other becomes `superseded` by it, with a `merge` version; pending memories stay pending. Running the merge again moves nothing. All changes happen in one transaction, so a failure leaves the database as it was.
+
+- **Where to open:** The **Merge into...** button (arrows icon) in the action column of [Workspaces](/workspaces). It is highlighted on a row whose path no longer exists.
+- **CLI / MCP:** `acc workspace merge <from> <to> [--only memories,profile,handoffs,sessions,drift,history,switches,speckit] [--dry-run] [--json] [--use-source <conflicts>] [--keep-source] [--remove-source --yes]`. `--dry-run` prints the plan (counts, conflicts, what stays behind) and changes nothing.
+- **Settings:** None. The backup goes to `~/.acc/backup/acc.db.before-workspace-merge-<time>`.
+- **Limits:** What stays on the old workspace: file hashes (`managed_files`), hook health, the Spec Kit install index and the repo graph (entities and edges). They describe files at the old path and are rebuilt by `acc sync <new repo>` and `acc rules scan <new>`. Text stored inside saved chats is not rewritten. Handoff files in `~/.acc/handoff/` are regenerated from the database. A workspace cannot be merged into itself.
+
 ## Repo catalog for agents
 
 Description: ACC builds the repo catalog from the `workspaces` table. It stores no copy and does not copy CodeGraph databases. The MCP tool `find_repo` returns the list of registered repos, each with `id`, `path`, `disabled` and `codegraph` (`status`: `present`, `missing` or `repo-missing`, plus `indexPath` and `projectPath`). The agent takes `projectPath` and then calls the CodeGraph tools (`codegraph_search`, `codegraph_explore`, `codegraph_node`). The index is looked up at `<path>/.codegraph/codegraph.db`, then `<path>/.acc/codegraph/codegraph.db`. A disabled repo stays in the list with `disabled: true`.
 
 - **Where to open:** There is no web page.
 - **CLI / MCP:** The MCP tool `find_repo` with the parameter `query` (optional, filters by `id`, case-insensitive, partial match). There is no separate CLI command.
-- **Settings:** Use `ACC_HOME` to point to a different `acc.db`. Spec: `docs/spec-repo-catalog.md` in the ACC repo.
+- **Settings:** Use `ACC_HOME` to point to a different `acc.db`.
 - **Limits:** The tool does not open `codegraph.db` and does not return lists of functions or symbols. If there is no `acc.db` or no workspace yet, it returns `{ "repos": [] }`. Results are sorted by `id`.
 
 ## Not yet available
 
-- A web page for the repo catalog (spec-repo-catalog.md, section 5 "Not doing" deliberately has no page).
-- The `find_function` and `find_services` tools and a skill for the repo catalog (spec-repo-catalog.md, decided not to build).
+- A web page for the repo catalog (deliberately not built).
+- The `find_function` and `find_services` tools and a skill for the repo catalog (decided not to build).
 - Line-by-line diff for drifted files, and the **Copy diff**, **Open file** and **Contribute as PR** buttons (currently `soon` buttons on the Workspaces page).
 - Restoring a deleted workspace on the web (only `acc workspace undelete` exists).

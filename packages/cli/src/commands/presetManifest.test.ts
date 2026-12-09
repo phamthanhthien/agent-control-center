@@ -12,7 +12,8 @@ const extensionDir = path.join(root, 'registry/speckit/extensions/security-revie
 
 function hasSpecify(): boolean {
   try {
-    execFileSync('specify', ['--version'], { stdio: 'ignore', timeout: 10_000 });
+    // Same limit as speckitStatus: under a full parallel run the Python start-up alone took up to 5.8 s.
+    execFileSync('specify', ['--version'], { stdio: 'ignore', timeout: 15_000 });
     return true;
   } catch {
     return false;
@@ -70,6 +71,7 @@ describe('registry/speckit/preset/preset.yml', () => {
       expect(existsSync(path.join(repo, '.specify/extensions/security-review/extension.yml'))).toBe(true);
       expect(existsSync(path.join(repo, '.specify'))).toBe(true);
     },
+    // Real Spec Kit: a version check, then init, preset add and extension add, each 3-8 s under a full parallel run.
     180_000
   );
 });

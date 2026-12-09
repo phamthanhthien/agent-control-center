@@ -21,7 +21,7 @@ import { RunnerMessage, TypeTag, useRunner } from './memory-parts';
 import { MemoryText } from '@/components/common/memory-text';
 
 /*
- * The Graph tab of /memory and the graph on a repo's Memory tab (docs/spec-memory.md §8.1). It opens on repos and the libraries
+ * The Graph tab of /memory and the graph on a repo's Memory tab. It opens on repos and the libraries
  * they share. Click a repo to open its packages, a package to open its modules, a module to see its memories. The panel on the right
  * describes the selected node only.
  */

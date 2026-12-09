@@ -1,10 +1,10 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parseDocument } from 'yaml';
 import { YamlRegionConflict, hermesHome, mergeYamlRegion, removeYamlRegion, yamlEntryNames } from '@acc/core';
 import { HERMES_HOOKS_REGION_LABEL, HERMES_HOOK_EVENTS, installShim, isHermesAccCommand, renderHermesHooksBody, shimPath } from '@acc/hooks-runtime';
-import { accHome, writeAtomic, writeCliPointer } from '../commands/engine.js';
+import { accHome, ensureAccHome, writeAtomic, writeCliPointer } from '../commands/engine.js';
 import { hookNode, setTelemetry } from './telemetry.js';
 
 /**
@@ -242,7 +242,7 @@ export function installHermesHooks(options: HermesHooksOptions = {}): HermesHook
   installShim(accHome());
   writeCliPointer();
   writeKeepingMode(configPath, after);
-  mkdirSync(accHome(), { recursive: true });
+  ensureAccHome();
   const createdKey = regionExists && previous && previous.configPath === configPath ? previous.createdKey : !/^hooks:/m.test(before);
   const state: HermesState = { version: 1, configPath, createdKey, node, backup, installedAt: (options.now ?? new Date()).toISOString() };
   writeAtomic(stateFile(), `${JSON.stringify(state, null, 2)}\n`);

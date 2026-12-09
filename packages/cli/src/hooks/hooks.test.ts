@@ -11,7 +11,7 @@ import { readTelemetryConfig } from './telemetry.js';
 
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME };
 
-// Taken from the d2c repo layout: three hooks the owner wrote, which ACC must never lose (spec-phase1 §16.2).
+// Taken from the d2c repo layout: three hooks the owner wrote, which ACC must never lose.
 const D2C_CURSOR_HOOKS = `{
   "version": 1,
   "hooks": {

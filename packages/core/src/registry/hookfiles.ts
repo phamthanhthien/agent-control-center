@@ -7,7 +7,7 @@ type Json = Record<string, unknown>;
 
 const ACC_MARKERS = ['acc-hook.mjs', 'resync.js'];
 
-/** True when a hook command line belongs to ACC (spec-phase1 §10.1). */
+/** True when a hook command line belongs to ACC. */
 export function isAccHookCommand(command: string): boolean {
   return ACC_MARKERS.some((marker) => command.includes(marker));
 }

@@ -4,7 +4,7 @@ import type { AccDatabase } from '../client.js';
 import { recordRecalls, type RecallInput } from './store.js';
 
 /*
- * Recall log from the hooks (docs/spec-memory.md §6.4). The hook cannot open SQLite, so when it prints a memory block it appends a
+ * Recall log from the hooks. The hook cannot open SQLite, so when it prints a memory block it appends a
  * line to `~/.acc/recall-spool/`. `acc` reads those lines on ingest and writes `memory_recalls` rows: one per memory, with the
  * session, the path (`hook-start` or `hook-prompt`) and the rank in the block. Each row also refreshes `last_used_at`.
  */

@@ -9,7 +9,7 @@ import { useLocale } from '@/lib/prefs';
 import type { RecallLogRow } from '@acc/db';
 
 /*
- * A list of memory recalls (docs/spec-memory.md §6.4): when a memory was handed to a session, by which path, at which rank.
+ * A list of memory recalls: when a memory was handed to a session, by which path, at which rank.
  * Used on the session page ("Memory loaded") and on the memory detail page ("When it was recalled"), so both read the same way.
  */
 

@@ -2,7 +2,7 @@
   "name": "@acc/adapters-claude-code",
   "version": "0.0.0",
   "private": true,
-  "description": "Claude Code target adapter \u2014 stub",
+  "description": "Claude Code target adapter: rules, skills, MCP and hooks under .claude/",
   "type": "module",
   "exports": {
     ".": {

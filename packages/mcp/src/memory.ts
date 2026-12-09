@@ -23,7 +23,7 @@ import {
 import { accHomeDir, freshen, toolOf, type Scope } from './tools.js';
 
 /*
- * MCP tools of the memory layer (docs/spec-memory.md §6.3, §8.7). They answer from ~/.acc/acc.db and never throw: a missing
+ * MCP tools of the memory layer. They answer from ~/.acc/acc.db and never throw: a missing
  * database or a switched-off repo is an empty answer, not an error the agent has to handle.
  */
 

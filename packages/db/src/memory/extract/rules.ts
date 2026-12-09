@@ -3,7 +3,7 @@ import { MEMORY_TEXT_MAX, type MemoryMethod, type MemoryScope, type MemoryType }
 import type { Action, SessionSlice } from './slice.js';
 
 /*
- * Rule tier (docs/spec-memory.md §4.3): no LLM, always on. Three things are read from a session:
+ * Rule tier: no LLM, always on. Three things are read from a session:
  *  - a fix with evidence: a command failed, files were edited, the same command passed;
  *  - an explicit "ghi nhớ …" or "remember …" in a prompt;
  *  - facts from the repo's code and config (the project profile).

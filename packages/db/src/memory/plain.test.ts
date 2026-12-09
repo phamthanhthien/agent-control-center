@@ -1,11 +1,11 @@
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { materializeFixture } from '../../../core/src/memory/graph/__fixtures__/materialize.js';
 import { closeDatabase, openDatabase, toPlain, type AccDatabase } from '../index.js';
 import { addMemory, getMemoryDetail, readGraph, readGraphMap, scanAndStoreGraph } from './index.js';
 
-const fixtures = path.join(import.meta.dirname, '..', '..', '..', 'core', 'src', 'memory', 'graph', '__fixtures__');
 let dir: string;
 let db: AccDatabase;
 
@@ -29,8 +29,8 @@ function expectPlain(value: unknown): void {
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'acc-plain-'));
   db = openDatabase(path.join(dir, 'acc.db'));
-  cpSync(path.join(fixtures, 'turborepo'), path.join(dir, 'turborepo'), { recursive: true });
-  cpSync(path.join(fixtures, 'pnpm-workspace'), path.join(dir, 'pnpm-workspace'), { recursive: true });
+  materializeFixture('turborepo', path.join(dir, 'turborepo'));
+  materializeFixture('pnpm-workspace', path.join(dir, 'pnpm-workspace'));
   register('turborepo', path.join(dir, 'turborepo'));
   register('pnpm-workspace', path.join(dir, 'pnpm-workspace'));
 });

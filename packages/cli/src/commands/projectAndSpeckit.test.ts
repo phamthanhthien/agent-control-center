@@ -45,9 +45,13 @@ function speckitRepo(name: string, withSpecKit = true): string {
   write(path.join(dir, '.cursor/skills/speckit-plan/SKILL.md'), `---\nname: "speckit-plan"\ndescription: "Plan it."\n---\n\n${LONG_BODY}`);
   write(path.join(dir, '.cursor/skills/speckit-bug-fix/SKILL.md'), '---\nname: "speckit-bug-fix"\ndescription: "Fix a bug."\n---\n\nFix it.\n');
   execFileSync('git', ['add', '-A'], { cwd: dir });
-  execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=x', 'commit', '-qm', 'init'], { cwd: dir });
+  execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=x', 'commit', '-qm', 'init'], { cwd: dir, env: gitEnv() });
   return dir;
 }
+
+/** process.env without the git identity and config vars of the calling shell, so only the repo's own config counts. */
+const gitEnv = (): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(AUTHOR_|COMMITTER_|CONFIG_COUNT$|CONFIG_KEY_|CONFIG_VALUE_)/.test(key)));
 
 async function capture(argv: string[]): Promise<{ out: string; err: string; code: number }> {
   const out: string[] = [];

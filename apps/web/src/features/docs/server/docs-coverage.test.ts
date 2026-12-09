@@ -6,7 +6,7 @@ import { parseDoc } from '@/features/docs/lib/markdown';
 
 /*
  * Keeps docs/features in step with the code. It reads source files as text, so it needs no build:
- * Every check runs for both languages: docs/features (Vietnamese) and docs/features/en (English).
+ * Every check runs for both languages: docs/features/vi (Vietnamese) and docs/features/en (English).
  * - every `acc <command> <sub>` of the CLI help and usage strings is written in cli.md,
  * - every MCP tool registered in packages/mcp/src/server.ts has its own section in mcp.md,
  * - every static dashboard route is mentioned somewhere in the docs,
@@ -20,7 +20,7 @@ type Lang = { name: string; dir: string; closing: string; labels: string[] };
 const LANGS: Lang[] = [
   {
     name: 'vi',
-    dir: path.join(ROOT, 'docs', 'features'),
+    dir: path.join(ROOT, 'docs', 'features', 'vi'),
     closing: 'Chưa có',
     labels: ['**Mở ở đâu:**', '**CLI / MCP:**', '**Cài đặt:**', '**Giới hạn:**'],
   },

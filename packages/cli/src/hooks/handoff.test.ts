@@ -11,6 +11,10 @@ import { agentPlistPath, agentStatus, handoffCommand, installIngestAgent, render
 import { setTelemetry } from './telemetry.js';
 import { refreshContentRoots } from '../sessions/content.js';
 
+// Each handoff command below starts several real git processes (branch, log, status, merge-base), about 40 per test.
+// Under a full parallel test run one git spawn took up to 2 s, so these tests get more than the 20 s default.
+const GIT_HEAVY = { timeout: 60_000 };
+
 const saved = { acc: process.env.ACC_HOME, home: process.env.HOME, clip: process.env.ACC_NO_CLIPBOARD, kiro: process.env.ACC_KIRO_CLI };
 const FAKE_GH = `ghp_${'x'.repeat(36)}`;
 
@@ -62,7 +66,7 @@ afterEach(() => {
   }
 });
 
-describe('acc handoff write --summarize', () => {
+describe('acc handoff write --summarize', GIT_HEAVY, () => {
   it('writes the narrative with the chosen tool, and keeps the automatic summary when the tool is missing', async () => {
     const env = setup();
     await hook(env, 'userPromptSubmit', { prompt: 'Add the export button to the orders page' });
@@ -89,7 +93,7 @@ describe('acc handoff write --summarize', () => {
   });
 });
 
-describe('acc handoff', () => {
+describe('acc handoff', GIT_HEAVY, () => {
   it('shows, lists, copies, recomputes, switches and clears a handoff', async () => {
     const env = setup();
     // Inject is off until the config default or the repo turns it on.
@@ -132,7 +136,7 @@ describe('acc handoff', () => {
     expect(await handoffCommand(['clear'], env.repo)).toContain('cleared 1 handoff');
     expect(await handoffCommand(['show'], env.repo)).toContain('no handoff');
     expect(await handoffCommand(['tick'], env.repo)).toBe('');
-  }, 30_000);
+  });
 
   it('writes the LaunchAgent with the right command and respects an opt-out', () => {
     const env = setup();

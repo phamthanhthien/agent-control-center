@@ -6,7 +6,7 @@ import { nearestMemories, vecReady } from './vector/vec.js';
 import type { MemoryRow, MemoryStatus, MemoryType } from './types.js';
 
 /*
- * Ranking of memories for one repo (docs/spec-memory.md §6.2, M3). One ranker serves the session-start block, `memory_search`,
+ * Ranking of memories for one repo. One ranker serves the session-start block, `memory_search`,
  * `acc memory search` and `resume_context`, so what an agent is handed and what it finds are the same list.
  *
  *   score = 0.35 search + 0.20 same repo + 0.15 entity match + 0.10 confidence + 0.10 strength + 0.05 type + 0.05 recency
