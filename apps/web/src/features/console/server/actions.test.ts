@@ -227,12 +227,18 @@ describe('agent actions', () => {
   });
 });
 
+/** process.env without the git identity and config vars of the calling shell, so only the repo's own config counts. */
+const gitEnv = (): NodeJS.ProcessEnv =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !/^GIT_(AUTHOR_|COMMITTER_|CONFIG_COUNT$|CONFIG_KEY_|CONFIG_VALUE_)/.test(key))
+  ) as NodeJS.ProcessEnv;
+
 describe('sessions in a worktree', () => {
   const git = (cwd: string, ...args: string[]): string =>
     execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
-      env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+      env: { ...gitEnv(), GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
     }).trim();
   const row = (id: string) => {
     const db = openDatabase(path.join(process.env.ACC_HOME!, 'acc.db'));

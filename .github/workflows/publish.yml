@@ -124,7 +124,7 @@ jobs:
 
       - name: Stage the verified tarball
         shell: bash
-        run: npm stage publish tarball/*.tgz --provenance --access public
+        run: npm stage publish ./tarball/*.tgz --provenance --access public
 
   release:
     name: GitHub Release

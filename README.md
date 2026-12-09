@@ -8,13 +8,14 @@ Keep Claude Code, Cursor, Codex, Kiro and Hermes on the same rules, memory and c
 
 Agent Control Center (ACC) is a CLI, MCP server and dashboard that gives every AI coding agent you use the same rules, memory and context, in every repo you work on. It runs on your machine today; team mode is on the roadmap.
 
-## Status
+## Stability and security
 
-ACC is a personal tool and it is early (version 0.x). I publish it because it may be useful to others, not as a supported product: there is no support promise, no roadmap commitment and no guarantee that a release keeps every behavior of the last one. Issues and pull requests are welcome, but I may be slow or decline them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+ACC is version 0.x: behavior may change between minor releases. It is a personal tool, not a supported product (no support promise or roadmap commitment). Issues and pull requests are welcome; I may be slow or decline them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-- Supported systems: macOS and Windows (both run in CI). Linux is not tested.
-- Everything stays on your machine (`~/.acc`). There is no ACC server, no account, and no telemetry. It is not a team or multi-machine product.
-- ACC writes configuration files of other tools (rules, MCP entries, hooks). Read what it does in the docs before you run it on a repo you care about, and see [SECURITY.md](SECURITY.md).
+- Supported systems: macOS, Windows and Linux (all three run in CI).
+- By default `acc sync` writes **project** files in the repo (rules, MCP entries, hooks, `.acc/`). **User-level** files (`~/.cursor/mcp.json`, `~/.kiro/settings/mcp.json`, `~/.claude.json`, `~/.codex/config.toml`, and Hermes `config.yaml` when present) are written only by `acc init` or `acc sync --user` (see `packages/cli/src/commands/userInstall.ts`): the ACC MCP entry for each enabled target, plus the global `session-handoff` rule and telemetry hooks for Cursor and Kiro when telemetry is on.
+- `~/.acc` holds sensitive data (`acc.db`, session content, machine settings). Treat it like credentials. Session content from other tools is recorded for a registered workspace unless you turn it off with `acc content off` (chats you run through ACC itself are always stored). Secret redaction before store is best effort — see [SECURITY.md](SECURITY.md).
+- Try first without touching your real home: `ACC_HOME=$(mktemp -d) pnpm exec acc init` (or the same with a global install).
 
 ## Why acc
 

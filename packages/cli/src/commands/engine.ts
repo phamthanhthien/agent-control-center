@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import {
@@ -110,6 +110,18 @@ export function accHome(): string {
   return process.env.ACC_HOME ?? path.join(homedir(), '.acc');
 }
 
+/** Create `<ACC_HOME>` if needed and keep it mode `0700` (ignored on Windows). */
+export function ensureAccHome(): string {
+  const dir = accHome();
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    // Windows has no Unix modes, or the folder is not ours to change.
+  }
+  return dir;
+}
+
 export function detectMachine(accPath: string, existingId?: string, telemetry?: Record<string, unknown>): MachineInfo {
   const host = hostname();
   const os = platform();
@@ -146,8 +158,7 @@ export function readMachine(): MachineInfo | null {
 }
 
 export function writeMachine(info: MachineInfo): void {
-  const dir = accHome();
-  mkdirSync(dir, { recursive: true });
+  const dir = ensureAccHome();
   writeFileSync(path.join(dir, 'machine.yaml'), stringifyYaml(info));
 }
 
@@ -308,10 +319,11 @@ function isAccServe(entry: unknown): boolean {
 /** Copy the file to `~/.acc/backups/` once, before ACC changes a file that already exists. Nothing is added next to the file, so a repo stays clean. */
 export function backupOnce(file: string): void {
   if (!existsSync(file)) return;
+  ensureAccHome();
   const dir = path.join(accHome(), 'backups');
   const backup = path.join(dir, `${contentHash(path.resolve(file)).slice(0, 10)}-${path.basename(file)}.bak`);
   if (existsSync(backup)) return;
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   copyFileSync(file, backup);
 }
 

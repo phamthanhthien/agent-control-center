@@ -22,6 +22,12 @@
       "source": "./src/runs/index.ts",
       "import": "./dist/runs/index.js",
       "default": "./dist/runs/index.js"
+    },
+    "./runs/test-commands": {
+      "types": "./src/runs/test-commands.ts",
+      "source": "./src/runs/test-commands.ts",
+      "import": "./dist/runs/test-commands.js",
+      "default": "./dist/runs/test-commands.js"
     }
   },
   "files": [

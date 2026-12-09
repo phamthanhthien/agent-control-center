@@ -2,6 +2,7 @@
   "name": "@acc/web",
   "version": "0.0.0",
   "private": true,
+  "description": "Next.js dashboard for ACC: workspaces, sessions, memory, agents and settings",
   "scripts": {
     "dev": "next dev -p 3456",
     "build": "next build",
