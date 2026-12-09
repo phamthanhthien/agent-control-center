@@ -352,7 +352,7 @@ describe('writing in a shared folder', () => {
   it('lets one writing child at a time work in a folder, in the order they asked', async () => {
     const s = setup();
     const main = await parent(s);
-    const first = await answer(s, ask(s, main.sessionId, { prompt: 'slow 500' }));
+    const first = await answer(s, ask(s, main.sessionId, { prompt: 'slow 3000' }));
     const second = await answer(s, ask(s, main.sessionId, { prompt: 'slow 100' }));
     const status = (id: string) => peek(s.dbFile, (db) => getChildSession(db, id))?.status;
     // The second child has started its agent but waits: no turn of its own yet.
