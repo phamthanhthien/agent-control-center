@@ -59,8 +59,9 @@ posix('process groups', () => {
   });
 
   it('escalates to SIGKILL when the process ignores SIGTERM', async () => {
-    const run = spawnGroup({ cmd: "trap '' TERM; while true; do sleep 1; done", cwd: process.cwd() });
-    await new Promise((r) => setTimeout(r, 300));
+    const run = spawnGroup({ cmd: "trap '' TERM; echo ready; while true; do sleep 1; done", cwd: process.cwd() });
+    // Wait for the trap itself: a fixed delay raced a slow shell start under load, and SIGTERM then ended it.
+    await new Promise<void>((resolve) => run.onOutput((text) => text.includes('ready') && resolve()));
     killCommand(run.pid!, { graceMs: 300 });
     const done = await waitExit(run);
     expect(done.signal).toBe('SIGKILL');
