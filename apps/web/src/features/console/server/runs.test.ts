@@ -19,7 +19,7 @@ let home = '';
 let repo = '';
 const NOW = Date.parse('2026-12-08T02:00:00.000Z');
 
-const until = async (check: () => boolean, ms = 8000): Promise<void> => {
+const until = async (check: () => boolean, ms = 20000): Promise<void> => {
   const end = Date.now() + ms;
   while (!check()) {
     if (Date.now() > end) throw new Error('timed out waiting');

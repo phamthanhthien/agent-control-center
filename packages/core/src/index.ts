@@ -34,6 +34,20 @@ export {
   type TsconfigFacts,
   type ToolConfigFacts,
 } from './registry/scan.js';
+export {
+  PROJECT_ONLY_OFF,
+  hiddenByProjectOnly,
+  keepKey,
+  keptMemoryIds,
+  parseStoredKeep,
+  resolveKeep,
+  serializeKeep,
+  type KeepCatalog,
+  type KeepItem,
+  type KeepKind,
+  type ProjectOnlySetting,
+  type ScopedArtifact,
+} from './registry/project-only.js';
 export { buildRuleBrief, RULE_TEMPLATE, RULE_WRITING_INSTRUCTIONS, type RuleBrief } from './registry/rulegen.js';
 export {
   lintSwitches,
@@ -82,6 +96,7 @@ export {
   loadConfig,
   loadHooks,
   loadMcpServers,
+  libraryDir,
   loadProjectRules,
   migrateProjectRules,
   projectRulesDir,
@@ -150,3 +165,42 @@ export {
   type ProjectProfileAuto,
   type RepoGraph,
 } from './memory/graph/index.js';
+export * from './budget/index.js';
+
+export { detectInput, type DetectedInput, type GithubRef } from './install/input.js';
+export { parseMcpInput, serverIdFromPackage, splitCommand, type McpParse } from './install/mcp.js';
+export {
+  DEFAULT_ARCHIVE_LIMITS,
+  InstallError,
+  readArchive,
+  readTar,
+  readTarGz,
+  readZip,
+  safeArchivePath,
+  stripCommonRoot,
+  type Archive,
+  type ArchiveFile,
+  type ArchiveLimits,
+  type InstallErrorCode,
+} from './install/archive.js';
+export { buildTar, buildTarGz, buildZip, type BuilderEntry } from './install/archive-builders.js';
+export {
+  DEFAULT_INSTALL_LIMITS,
+  buildPrompt,
+  buildRule,
+  buildSkill,
+  discover,
+  reshape,
+  toKebab,
+  type Candidate,
+  type CandidateFile,
+  type InstallContentKind,
+  type Discovery,
+  type DiscoverOptions,
+  type InstallKind,
+  type InstallLimits,
+  type LoadMode,
+} from './install/discover.js';
+export { analyzeSafety, commandLine, emptySafety, freeName, type Clash, type SafetyReport } from './install/safety.js';
+export { INSTALL_CAPABILITIES, adaptersFor } from './install/capabilities.js';
+export { unifiedDiff, type DiffResult } from './install/diff.js';

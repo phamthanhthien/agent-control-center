@@ -139,7 +139,16 @@ describe('planWorkspaceMerge', () => {
     expect(by.switches!.count).toBe(3);
     expect(by.speckit!.count).toBe(2);
     expect(plan.dropped.map((item) => item.table).sort()).toEqual(
-      ['hook_health', 'managed_files', 'memory_edges', 'memory_entities', 'speckit_installs', 'speckit_skills'].sort()
+      [
+        'hook_health',
+        'managed_files',
+        'memory_edges',
+        'memory_entities',
+        'speckit_installs',
+        'speckit_skills',
+        'context_budget_snapshots',
+        'context_budget_cache',
+      ].sort()
     );
     expect(plan.dropped.find((item) => item.table === 'managed_files')!.rows).toBe(1);
     expect(plan.pathRewrite).toEqual({ from: OLD, to: NEW });
@@ -218,6 +227,21 @@ describe('mergeWorkspace', () => {
     expect(count("SELECT COUNT(*) AS n FROM managed_files WHERE workspace_id = 'shop'")).toBe(0);
     expect(count("SELECT COUNT(*) AS n FROM workspaces WHERE id = 'shop-old' AND disabled_at IS NOT NULL")).toBe(1);
     expect(count("SELECT COUNT(*) AS n FROM workspaces WHERE id = 'shop' AND disabled_at IS NULL")).toBe(1);
+  });
+
+  it('keeps target load overrides, adds missing source overrides and invalidates the target budget cache', () => {
+    seed();
+    run("INSERT INTO workspace_load_overrides VALUES ('shop-old', 'rule', 'same', 'on-demand', 'old')");
+    run("INSERT INTO workspace_load_overrides VALUES ('shop-old', 'skill', 'new', 'on-demand', 'old')");
+    run("INSERT INTO workspace_load_overrides VALUES ('shop', 'rule', 'same', 'on-demand', 'target')");
+    run("INSERT INTO context_budget_cache VALUES ('shop', 'fingerprint', 'now', '{}')");
+    run("INSERT INTO context_budget_snapshots VALUES ('2026-01-01', 'shop-old', 'agent', 'rules', 10)");
+    mergeWorkspace(db, 'shop-old', 'shop', { categories: ['switches'], accHome: dir });
+    expect(count("SELECT COUNT(*) AS n FROM workspace_load_overrides WHERE workspace_id = 'shop' AND updated_at = 'target'")).toBe(1);
+    expect(count("SELECT COUNT(*) AS n FROM workspace_load_overrides WHERE workspace_id = 'shop' AND artifact_id = 'new'")).toBe(1);
+    expect(count("SELECT COUNT(*) AS n FROM workspace_load_overrides WHERE workspace_id = 'shop-old'")).toBe(0);
+    expect(count("SELECT COUNT(*) AS n FROM context_budget_cache WHERE workspace_id = 'shop'")).toBe(0);
+    expect(count("SELECT COUNT(*) AS n FROM context_budget_snapshots WHERE workspace_id = 'shop-old'")).toBe(1);
   });
 
   it('moves only the picked categories', () => {
