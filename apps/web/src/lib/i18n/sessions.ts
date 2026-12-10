@@ -288,6 +288,11 @@ export const S: Dict = {
   'c.nomatch': { en: 'Nothing in this session matches.', vi: 'Không có gì trong phiên này khớp.' },
   'c.prompt': { en: 'Prompt', vi: 'Prompt' },
   'c.reply': { en: 'Agent reply', vi: 'Trả lời của agent' },
+  'c.copyraw': { en: 'Copy raw', vi: 'Sao chép nguyên văn' },
+  'c.copyraw.hint': {
+    en: 'Copy the reply as the agent wrote it, with the Markdown marks',
+    vi: 'Sao chép câu trả lời đúng như agent viết, kèm ký hiệu Markdown',
+  },
   'c.thought': { en: 'Agent thoughts', vi: 'Suy nghĩ của agent' },
   'c.input': { en: 'Input', vi: 'Đầu vào' },
   'c.output': { en: 'Output', vi: 'Kết quả' },

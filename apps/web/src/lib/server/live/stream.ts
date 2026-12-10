@@ -34,6 +34,8 @@ export interface LiveSubscriber {
   primed?: boolean;
   /** Seqs of rows the client shows as running. When one of them ends, the client gets the updated row. */
   open?: Set<number>;
+  /** What the client was last sent for each open row, as JSON. A running reply that grew is sent again as an update. */
+  last?: Map<number, string>;
 }
 
 export interface LiveHub {
@@ -47,10 +49,15 @@ export interface LiveHub {
 export interface HubOptions {
   /** How often the database is checked while a client is connected. */
   intervalMs?: number;
+  /** How often it is checked while a client shows a running row (a reply that streams), so growing text arrives at once. */
+  fastMs?: number;
 }
 
 export function createLiveHub(source: LiveSource, options: HubOptions = {}): LiveHub {
   const intervalMs = options.intervalMs ?? 500;
+  const fastMs = Math.min(options.fastMs ?? 100, intervalMs);
+  let running = false;
+  let fast = false;
   const subs = new Set<LiveSubscriber>();
   let timer: ReturnType<typeof setInterval> | null = null;
   let ticking = false;
@@ -87,9 +94,11 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
         if (mark !== null) listMark = mark;
       }
       const ids = new Set(snapshot.flatMap((s) => (s.session ? [s.session] : [])));
+      let anyRunning = false;
       for (const id of ids) {
         const mark = await source.sessionMark(id);
         if (!mark) continue;
+        if (mark.status === 'running') anyRunning = true;
         const targets = snapshot.filter((s) => s.session === id && subs.has(s));
         const prev = sessionStamp.get(id);
         const changed = prev !== undefined && prev !== mark.stamp;
@@ -113,7 +122,10 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
           if (!subs.has(sub)) continue;
           for (const row of rows) {
             deliver(sub, { event: 'event', id: row.seq, data: row });
-            if (row.row?.running) (sub.open ??= new Set()).add(row.seq);
+            if (row.row?.running || row.turn?.running) {
+              (sub.open ??= new Set()).add(row.seq);
+              (sub.last ??= new Map()).set(row.seq, JSON.stringify(row));
+            }
           }
           sub.after = Math.max(sub.after, last);
         }
@@ -126,17 +138,28 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
             if (!subs.has(sub)) continue;
             for (const seq of [...sub.open!]) {
               const row = now.get(seq);
-              if (row?.row?.running) continue;
+              if (row?.row?.running || row?.turn?.running) {
+                // Still running: a reply that grew goes out again, a tool call that did not change stays quiet.
+                const json = JSON.stringify(row);
+                if (sub.last?.get(seq) !== json) {
+                  (sub.last ??= new Map()).set(seq, json);
+                  deliver(sub, { event: 'update', data: row! });
+                }
+                continue;
+              }
               sub.open!.delete(seq);
+              sub.last?.delete(seq);
               if (row) deliver(sub, { event: 'update', data: row });
             }
           }
         }
       }
+      running = anyRunning;
     } catch {
       // A failed tick is retried by the next one.
     } finally {
       ticking = false;
+      retime();
       if (again) {
         again = false;
         void tick();
@@ -144,9 +167,22 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
     }
   }
 
+  /** Check often while a viewed session runs or a client shows a running row, at the normal pace otherwise. */
+  function retime() {
+    if (!timer) return;
+    // A session page is open: a reply that starts must show within a few hundred ms, so it never waits for the slow pace.
+    const wantFast = running || [...subs].some((s) => Boolean(s.session) || (s.open && s.open.size > 0));
+    if (wantFast === fast) return;
+    fast = wantFast;
+    clearInterval(timer);
+    timer = setInterval(() => void tick(), fast ? fastMs : intervalMs);
+  }
+
   function stop() {
     if (timer) clearInterval(timer);
     timer = null;
+    fast = false;
+    running = false;
     listMark = undefined;
     sessionStamp.clear();
   }
@@ -155,6 +191,7 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
     subscribe(sub) {
       subs.add(sub);
       if (!timer) timer = setInterval(() => void tick(), intervalMs);
+      retime();
       // A new client gets its backlog (resume) without waiting for the next interval.
       void tick();
       return () => {

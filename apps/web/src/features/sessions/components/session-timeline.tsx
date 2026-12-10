@@ -491,27 +491,35 @@ export interface TimelineViewerProps {
   searching: boolean;
   /** Title row of the drawer: tool, session id, repo and the live badge. */
   head: React.ReactNode;
+  /** The list takes the height of its parent and is the page's only scroll area, instead of its own 60vh box. */
+  fill?: boolean;
 }
 
 /**
  * The turn list in an inline panel and in a right-side drawer. Both render from the same `turns` and the same UI state, so
  * opening the drawer shows what the page shows; rows arriving over the stream change neither the state nor the drawer.
  */
-export function TimelineViewer({ turns, count, total, ended, searching, head }: TimelineViewerProps) {
+export function TimelineViewer({ turns, count, total, ended, searching, head, fill = false }: TimelineViewerProps) {
   const s = useS();
   const [full, setFull] = useState(false);
   const ui = useUiState(searching);
   return (
     <UiContext.Provider value={ui}>
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-2' : 'space-y-2'}>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">{s('tl.order')}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2" role="toolbar" aria-label={s('d.tl')}>
             <FollowControls ended={ended} />
             <ToolButton icon="ext" label={s('tl.full')} tip={s('tl.full.t')} onClick={() => setFull(true)} />
           </div>
         </div>
-        <Scroller turns={turns} count={count} total={total} ended={ended} className="max-h-[60vh] min-h-48 rounded-md border p-2" />
+        <Scroller
+          turns={turns}
+          count={count}
+          total={total}
+          ended={ended}
+          className={fill ? 'h-full rounded-md border p-2' : 'max-h-[60vh] min-h-48 rounded-md border p-2'}
+        />
       </div>
       <Dialog open={full} onOpenChange={setFull}>
         {/* data-side switches the animate-ui popup from the centered flip-in to a slide in from the right edge. */}

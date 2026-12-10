@@ -423,6 +423,8 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
     column: 'kind',
     ddl: "ALTER TABLE agent_sessions ADD COLUMN kind text NOT NULL DEFAULT 'main' CHECK (kind IN ('main', 'side', 'child'))",
   },
+  // Archive: the Agents list hides the session; every other page keeps it.
+  { table: 'agent_sessions', column: 'archived_at', ddl: 'ALTER TABLE agent_sessions ADD COLUMN archived_at text' },
   { table: 'drift_events', column: 'session_id', ddl: 'ALTER TABLE drift_events ADD COLUMN session_id text' },
   { table: 'memories', column: 'stale_ack_at', ddl: 'ALTER TABLE memories ADD COLUMN stale_ack_at text' },
   { table: 'memory_extract_runs', column: 'tool', ddl: 'ALTER TABLE memory_extract_runs ADD COLUMN tool text' },

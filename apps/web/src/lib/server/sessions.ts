@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { hooksStatus, ingestNow, listWorkspaces, workflowStatus } from '@acc/cli';
@@ -250,6 +250,44 @@ async function withDb<T>(fn: (db: AccDatabase) => Promise<T>, fallback: T): Prom
     return fallback;
   } finally {
     closeDatabase(db);
+  }
+}
+
+/*
+ * The live stream reads the database several times per tick (every 100 ms while a session page is open). Opening the file runs the
+ * schema checks each time, which took 5 to 100 ms on a busy machine, so the stream keeps one read handle open and closes it after
+ * a few idle seconds. Each statement starts its own read, so it sees every commit (WAL), and the handle is opened again when the
+ * file was replaced (`acc db reset`).
+ */
+const LIVE_IDLE_MS = 5000;
+let live: { db: AccDatabase; file: string; ino: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
+
+function liveHandle(): AccDatabase | null {
+  const file = dbFile();
+  if (!existsSync(file)) return null;
+  const ino = statSync(file).ino;
+  if (live && (live.file !== file || live.ino !== ino)) {
+    closeDatabase(live.db);
+    if (live.timer) clearTimeout(live.timer);
+    live = null;
+  }
+  live ??= { db: openDatabase(file), file, ino, timer: null };
+  if (live.timer) clearTimeout(live.timer);
+  live.timer = setTimeout(() => {
+    if (!live) return;
+    closeDatabase(live.db);
+    live = null;
+  }, LIVE_IDLE_MS);
+  live.timer.unref?.();
+  return live.db;
+}
+
+async function withLiveDb<T>(fn: (db: AccDatabase) => Promise<T>, fallback: T): Promise<T> {
+  try {
+    const db = liveHandle();
+    return db ? await fn(db) : fallback;
+  } catch {
+    return fallback;
   }
 }
 
@@ -550,6 +588,10 @@ export interface TimelineTurn {
   prompt: string | null;
   reply: string | null;
   thoughts: string[];
+  /** Client only: the finished part of `reply` / `thoughts`, and the replies and thoughts the agent still writes, by event seq. */
+  finalReply?: string | null;
+  finalThoughts?: string[];
+  live?: Record<number, { kind: 'reply' | 'thought'; text: string }>;
   /** The agent that ran the turn in a multi-agent session (`kiro`, `cursor`, `claude`...), and its model. Absent for other sessions. */
   agent?: string | null;
   model?: string | null;
@@ -802,6 +844,9 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       } else if (e.type === 'agent.reply' || e.type === 'agent.thought') {
         const turn = (str(meta.turn) ? byKey.get(str(meta.turn)!) : undefined) ?? turns[turns.length - 1];
         if (turn) turnById.set(e.id, turn);
+        // A reply the agent still writes: its text so far, kept apart by seq so the live stream can replace it.
+        if (turn && meta.streaming === true)
+          turn.live = { ...turn.live, [e.seq]: { kind: e.type === 'agent.reply' ? 'reply' : 'thought', text: str(meta.partial) ?? '' } };
       } else if (KIND[e.type]) {
         const key = str(meta.turn) ?? (lastKey.v || `t${anon}`);
         lastKey.v = key;
@@ -844,6 +889,7 @@ export async function readSessionDetail(id: string): Promise<SessionDetailData |
       }
     }
     for (const turn of turns) spreadFileDiffs(turn.events);
+    for (const turn of turns) if (turn.live) showLive(turn);
 
     // Locked and managed flags come from the derived policy events and the per-file table.
     const lockedSet = new Set(files.filter((f) => f.locked).map((f) => f.path));
@@ -1025,6 +1071,20 @@ export interface StreamTurn {
   /** The agent and model of a `turn.start`, for a session with several agents. */
   agent?: string | null;
   model?: string | null;
+  /** A reply or thought the agent still writes: `text` is what it has so far, and the same seq is sent again as it grows. */
+  running?: boolean;
+}
+
+/** Puts the text a turn still streams after its finished text, and keeps the finished part apart for the client. */
+function showLive(turn: TimelineTurn): void {
+  turn.finalReply = turn.reply;
+  turn.finalThoughts = [...turn.thoughts];
+  const parts = Object.entries(turn.live ?? {})
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([, v]) => v);
+  const replies = parts.filter((v) => v.kind === 'reply' && v.text).map((v) => v.text);
+  turn.reply = [turn.reply, ...replies].filter(Boolean).join('\n\n') || null;
+  turn.thoughts = [...turn.thoughts, ...parts.filter((v) => v.kind === 'thought' && v.text).map((v) => v.text)];
 }
 
 /** One new event for the live stream: a timeline row, or a turn event in `turn`. */
@@ -1060,7 +1120,7 @@ export async function readListWatermark(): Promise<string | null> {
 
 /** Row stamp and highest event seq of one session, from a primary-key lookup and an index lookup. Null when it does not exist. */
 export async function readSessionMark(id: string): Promise<({ stamp: string } & SessionLive) | null> {
-  return withDb(async (db) => {
+  return withLiveDb(async (db) => {
     const row = await getSession(db, id);
     if (!row) return null;
     const status = (['running', 'idle', 'ended', 'error'].includes(row.status) ? row.status : 'ended') as SessionStatus;
@@ -1088,7 +1148,7 @@ export async function readSessionMark(id: string): Promise<({ stamp: string } & 
  * content; the content is already redacted when it was recorded, the same as on the page.
  */
 export async function readStreamRows(id: string, after: number, limit = 500): Promise<{ rows: StreamRow[]; last: number }> {
-  return withDb(
+  return withLiveDb(
     async (db) => {
       const events = await listSessionEventsAfter(db, id, after, limit);
       if (events.length === 0) return { rows: [], last: after };
@@ -1100,7 +1160,7 @@ export async function readStreamRows(id: string, after: number, limit = 500): Pr
 
 /** The current state of these events, for rows the client already has and that may have changed in place (a running tool call). */
 export async function readStreamRowsBySeq(id: string, seqs: number[]): Promise<StreamRow[]> {
-  return withDb(async (db) => buildStreamRows(db, id, await listSessionEventsBySeq(db, id, seqs)), [] as StreamRow[]);
+  return withLiveDb(async (db) => buildStreamRows(db, id, await listSessionEventsBySeq(db, id, seqs)), [] as StreamRow[]);
 }
 
 async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<ReturnType<typeof listSessionEventsAfter>>): Promise<StreamRow[]> {
@@ -1118,6 +1178,10 @@ async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<Retu
             turn.agent = e.agentId ?? str(meta.agent);
             turn.model = str(meta.model);
           }
+          if ((e.type === 'agent.reply' || e.type === 'agent.thought') && meta.streaming === true) {
+            turn.running = true;
+            turn.text = str(meta.partial);
+          }
           rows.push({ seq: e.seq, row: null, turn });
           structural.set(e.id, turn);
         } else if (KIND[e.type]) {
@@ -1130,7 +1194,7 @@ async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<Retu
       if (structural.size > 0) {
         for (const record of readSessionContent(db, home(), id, { eventIds: new Set(structural.keys()) })) {
           const turn = record.eid ? structural.get(record.eid) : undefined;
-          if (turn && record.text && (record.kind === 'prompt' || record.kind === 'reply' || record.kind === 'thought'))
+          if (turn && !turn.running && record.text && (record.kind === 'prompt' || record.kind === 'reply' || record.kind === 'thought'))
             turn.text = turn.text ? `${turn.text}\n\n${record.text}` : record.text;
         }
       }

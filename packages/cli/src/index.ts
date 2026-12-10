@@ -41,6 +41,7 @@ import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } fro
 import { speckitRepoStatus } from './commands/speckit.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks/hooks.js';
 import { formatIngest, ingestNow, pruneNow } from './sessions/sessions.js';
+import { sessionsArchiveCommand } from './sessions/sessions-archive.js';
 import { backupContent, contentStatus, formatContentStatus, parseBefore, purgeNow, refreshContentRoots, setWorkspaceContent } from './sessions/content.js';
 import { IMPORT_USAGE, sessionsImportCommand } from './sessions/sessionsImport.js';
 import { backfillFailureText, sessionsBackfillCommand } from './sessions/sessionsBackfill.js';
@@ -63,6 +64,8 @@ export {
   acpEnabled,
   acpMaxHosts,
   setAcpMaxHosts,
+  acpAutoArchiveDays,
+  setAcpAutoArchiveDays,
   findAccRoot,
   initAcc,
   readMachine,
@@ -571,6 +574,15 @@ export async function run(args: string[]): Promise<void> {
         process.stdout.write(`${sessionsBackfillCommand(rest.slice(rest.indexOf('backfill-files') + 1))}\n`);
       } catch (error) {
         process.stderr.write(backfillFailureText(error));
+        process.exitCode = 1;
+      }
+      return;
+    }
+    if (sub === 'archive' || sub === 'unarchive' || sub === 'delete') {
+      try {
+        process.stdout.write(`${sessionsArchiveCommand(sub, rest.slice(rest.indexOf(sub) + 1))}\n`);
+      } catch (error) {
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
         process.exitCode = 1;
       }
       return;

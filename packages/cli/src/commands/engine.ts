@@ -98,7 +98,11 @@ export interface MachineInfo {
   /** Personal profiles (display-only), kept as the user wrote them. Merged over `profiles:` of acc.config.yaml by `loadProfiles`. */
   profiles?: Record<string, unknown>;
   /** Features that are still being tried, off unless switched on. `acp`: run Kiro or Cursor over ACP (Agents page, `acc run`). */
-  experimental?: { acp?: boolean; /** Most agent processes ACC runs at once, all sessions together (child sessions count). Default 6. */ acpMaxHosts?: number };
+  experimental?: {
+    acp?: boolean;
+    /** Most agent processes ACC runs at once, all sessions together (child sessions count). Default 6. */ acpMaxHosts?: number;
+    /** Archive ended Agents-page sessions after this many days. 0 or missing: never. */ acpAutoArchiveDays?: number;
+  };
 }
 
 const BUILTIN: Record<string, (rules: ReturnType<typeof rulesForMode>, version: string) => OutputFile[]> = {
@@ -155,6 +159,9 @@ export function readMachine(): MachineInfo | null {
             ...(typeof (raw.experimental as { acpMaxHosts?: unknown }).acpMaxHosts === 'number'
               ? { acpMaxHosts: (raw.experimental as { acpMaxHosts: number }).acpMaxHosts }
               : {}),
+            ...(typeof (raw.experimental as { acpAutoArchiveDays?: unknown }).acpAutoArchiveDays === 'number'
+              ? { acpAutoArchiveDays: (raw.experimental as { acpAutoArchiveDays: number }).acpAutoArchiveDays }
+              : {}),
           },
         }
       : {}),
@@ -203,6 +210,27 @@ export function setAcpMaxHosts(value: number): void {
   const current = readMachine();
   if (!current) throw new Error('Run `acc init` first.');
   writeMachine({ ...current, experimental: { ...current.experimental, acpMaxHosts: value } });
+}
+
+/** Most days the auto-archive window can be set to. */
+export const ACP_AUTO_ARCHIVE_MAX_DAYS = 365;
+
+/** Days after which an ended Agents-page session is archived. 0 means off, which is the default. */
+export function acpAutoArchiveDays(): number {
+  try {
+    const value = readMachine()?.experimental?.acpAutoArchiveDays;
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= ACP_AUTO_ARCHIVE_MAX_DAYS ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setAcpAutoArchiveDays(value: number): void {
+  if (!Number.isInteger(value) || value < 0 || value > ACP_AUTO_ARCHIVE_MAX_DAYS)
+    throw new Error(`Use a whole number from 0 (off) to ${ACP_AUTO_ARCHIVE_MAX_DAYS}.`);
+  const current = readMachine();
+  if (!current) throw new Error('Run `acc init` first.');
+  writeMachine({ ...current, experimental: { ...current.experimental, acpAutoArchiveDays: value } });
 }
 
 export function kiroCliAgent(): string | undefined {
