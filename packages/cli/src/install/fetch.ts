@@ -77,14 +77,39 @@ function defaultFetcher(): Fetcher {
   return (target, init) => fetch(target, init);
 }
 
+const STALE_SOCKET_CODES = new Set(['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET']);
+
+function causeOf(error: unknown): { code?: string; message?: string } | undefined {
+  const cause = error instanceof Error ? (error as Error & { cause?: unknown }).cause : undefined;
+  return cause && typeof cause === 'object' ? (cause as { code?: string; message?: string }) : undefined;
+}
+
+function isStaleSocket(error: unknown): boolean {
+  const code = causeOf(error)?.code;
+  return code !== undefined && STALE_SOCKET_CODES.has(code);
+}
+
+/** The error message plus the underlying cause (code and message), which `fetch failed` alone hides. */
+function describeNetworkError(error: unknown): string {
+  if (!(error instanceof Error)) return 'network error';
+  const cause = causeOf(error);
+  const detail = [cause?.code, cause?.message].filter((part) => part && !error.message.includes(part)).join(' ');
+  return detail ? `${error.message} (${detail})` : error.message;
+}
+
 async function download(url: string, limit: number, context: FetchContext): Promise<Buffer> {
   assertAllowedUrl(url);
   const fetcher = context.fetcher ?? defaultFetcher();
   let response: Response;
-  try {
-    response = await fetcher(url, { redirect: 'follow', headers: { 'user-agent': 'acc-install', accept: '*/*' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  } catch (error) {
-    throw new InstallError('fetch', `Could not download ${url}: ${error instanceof Error ? error.message : 'network error'}`);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      response = await fetcher(url, { redirect: 'follow', headers: { 'user-agent': 'acc-install', accept: '*/*' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      break;
+    } catch (error) {
+      // A pooled keep-alive socket the server already closed fails with a reset before any byte arrives; a GET is safe to repeat once.
+      if (attempt === 0 && isStaleSocket(error)) continue;
+      throw new InstallError('fetch', `Could not download ${url}: ${describeNetworkError(error)}`);
+    }
   }
   if (response.url) assertAllowedUrl(response.url);
   if (response.status === 404) throw new InstallError('fetch', `Not found (404): ${url}`);

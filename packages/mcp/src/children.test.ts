@@ -440,7 +440,8 @@ async function world() {
   brokers.push(broker);
   broker.start();
   const parent = await manager.start({ ...base('kiro'), decidedBy: 'web' });
-  const as = (sessionId: string): ChildToolEnv => ({ ...env, sessionId, remembered: { cardId: null } });
+  // A broker runs here, so give it the real pickup window: on a loaded Windows runner one round can take longer than 400 ms.
+  const as = (sessionId: string): ChildToolEnv => ({ ...env, sessionId, remembered: { cardId: null }, pickupMs: 10_000 });
   return { manager, parent, as, base };
 }
 
@@ -499,6 +500,7 @@ describe('a parent agent and its children, end to end', () => {
       const answered = i === 0 ? answerNext('allow_session', w.parent.sessionId) : null;
       const result = (await startSessionTool({ agent: 'cursor', prompt: 'sleep', workspace: 'worktree' }, parentEnv)) as { id: string };
       await answered;
+      expect(result).toMatchObject({ id: expect.any(String) });
       ids.push(result.id);
     }
     expect(ids).toHaveLength(3);
