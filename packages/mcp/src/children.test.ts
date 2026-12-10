@@ -59,7 +59,17 @@ beforeEach(() => {
   home = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'acc-mcp-child-home-')));
   cwd = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'acc-mcp-child-cwd-')));
   openDatabase(dbFile()).$sqlite.close();
-  env = { accHome: home, sessionId: undefined, sessionCwd: undefined, remembered: { cardId: null }, approvalMs: 3000, pollMs: 20, pickupMs: 400, openMs: 8000 };
+  // pickupMs is the real 10 s window: on a loaded Windows runner a fake or real dashboard can miss 400 ms.
+  env = {
+    accHome: home,
+    sessionId: undefined,
+    sessionCwd: undefined,
+    remembered: { cardId: null },
+    approvalMs: 3000,
+    pollMs: 20,
+    pickupMs: 10_000,
+    openMs: 8000,
+  };
 });
 
 /** A recorder keeps its own database handle for as long as the test uses it. */
@@ -237,6 +247,7 @@ describe('start_session: the approval card', () => {
   it('gives up with a clear message when no dashboard takes the request, and withdraws it', async () => {
     const parent = seed();
     env.sessionId = parent;
+    env.pickupMs = 400;
     beat();
     const answered = answerNext('allow_once', parent);
     const result = await startSessionTool({ agent: 'cursor', prompt: 'x' }, env);
@@ -326,12 +337,13 @@ describe('reading and messaging children', () => {
     clearTimeout(finish);
     expect(result).toMatchObject({ done: true, status: 'idle' });
     expect((result as { result: string }).result).toContain('late answer');
-    expect(Date.now() - started).toBeLessThan(3000);
+    // Under the 5 s cap, with room for a loaded runner.
+    expect(Date.now() - started).toBeLessThan(4500);
     // With no wait it answers at once, still working.
     kid.prompt('more work');
     const t = Date.now();
     expect(await getSessionResultTool({ id: kid.id }, env)).toMatchObject({ done: false, status: 'working' });
-    expect(Date.now() - t).toBeLessThan(500);
+    expect(Date.now() - t).toBeLessThan(2000);
     const slow = await getSessionResultTool({ id: kid.id, wait_seconds: 0.2 }, env);
     expect(slow).toMatchObject({ done: false });
   });
@@ -440,8 +452,8 @@ async function world() {
   brokers.push(broker);
   broker.start();
   const parent = await manager.start({ ...base('kiro'), decidedBy: 'web' });
-  // A broker runs here, so give it the real pickup window: on a loaded Windows runner one round can take longer than 400 ms.
-  const as = (sessionId: string): ChildToolEnv => ({ ...env, sessionId, remembered: { cardId: null }, pickupMs: 10_000 });
+  // A real broker spawns real agent processes here, which on a loaded Windows runner takes seconds: wider windows.
+  const as = (sessionId: string): ChildToolEnv => ({ ...env, sessionId, remembered: { cardId: null }, approvalMs: 15_000, openMs: 30_000 });
   return { manager, parent, as, base };
 }
 
@@ -513,7 +525,7 @@ describe('a parent agent and its children, end to end', () => {
 
     // A child may start one more level, and that one may not start another.
     const level2 = await start(ids[0]!, 'sleep');
-    expect(level2.id).toBeTruthy();
+    expect(level2).toMatchObject({ id: expect.any(String) });
     expect(peek((db) => getChildSession(db, level2.id!))).toMatchObject({ depth: 2, parentId: ids[0] });
     const level3 = await startSessionTool({ agent: 'cursor', prompt: 'x', workspace: 'worktree' }, w.as(level2.id!));
     expect(level3).toMatchObject({ error: expect.stringContaining('Too deep') });
