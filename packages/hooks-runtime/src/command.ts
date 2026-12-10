@@ -18,8 +18,16 @@ export function siblingPath(relative: string, from: string = import.meta.url): s
   return fileURLToPath(new URL(relative, from));
 }
 
+/**
+ * Double-quote one command-line argument. Windows paths keep their single backslashes (JSON escaping would double them:
+ * `E:\\Dev\\x`), and a Windows path cannot contain `"`. Other platforms keep JSON quoting.
+ */
+export function quoteArg(value: string, platform: string = process.platform): string {
+  return platform === 'win32' ? `"${value}"` : JSON.stringify(value);
+}
+
 /** Node command a sessionStart hook can run. Prints nothing for Kiro and `{}` for Cursor and Codex. */
-export function hookCommand(target: string): string {
+export function hookCommand(target: string, platform: string = process.platform): string {
   const script = siblingPath('./resync.js');
-  return `node ${JSON.stringify(script)} ${JSON.stringify(target)} ${JSON.stringify(accBinFor())}`;
+  return `node ${quoteArg(script, platform)} ${quoteArg(target, platform)} ${quoteArg(accBinFor(), platform)}`;
 }
