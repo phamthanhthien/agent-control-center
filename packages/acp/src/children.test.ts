@@ -24,7 +24,7 @@ const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'testing', 
 const managers: AcpManager[] = [];
 const brokers: ChildBroker[] = [];
 
-function setup(env: Record<string, string> = {}, pollMs = 20) {
+function setup(env: Record<string, string> = {}, pollMs = 20, beforeOpen?: () => Promise<void>) {
   const home = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-acp-children-')));
   const cwd = path.join(home, 'repo');
   mkdirSync(cwd);
@@ -54,6 +54,7 @@ function setup(env: Record<string, string> = {}, pollMs = 20) {
     limits: () => limits,
     open: async (input) => {
       opened.push(input);
+      await beforeOpen?.();
       // A worktree child gets its own folder, so it needs no turn in the line of the others.
       if (input.workspace === 'worktree') {
         const folder = path.join(home, `wt-${input.id.slice(-6)}`);
@@ -339,6 +340,30 @@ describe('messages to a child', () => {
 });
 
 describe('the heartbeat', () => {
+  it('keeps beating while opening a child is pending', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const s = setup({}, 20, () => pending);
+    try {
+      const main = await parent(s);
+      ask(s, main.sessionId);
+      await waitFor(() => s.opened.length > 0, 'child opening');
+      const first = peek(s.dbFile, (db) => readBrokerBeat(db))!;
+      await waitFor(
+        () => {
+          const beat = peek(s.dbFile, (db) => readBrokerBeat(db));
+          return beat && beat.beatAt > first.beatAt;
+        },
+        'heartbeat during child opening',
+        1000
+      );
+    } finally {
+      release();
+    }
+  });
+
   it('beats with the limits and the live agents while it runs', async () => {
     const s = setup();
     s.limits.maxHosts = 4;
