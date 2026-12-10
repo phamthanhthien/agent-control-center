@@ -80,7 +80,7 @@ describe('Agents page data', () => {
     setAcpEnabled(true);
     const data = await readAgentsPage();
     expect(data.enabled).toBe(true);
-    expect(data.workspaces).toEqual([{ id: 'app', path: repo }]);
+    expect(data.workspaces).toEqual([{ id: 'app', path: repo, shortPath: expect.any(String), branch: null, dirty: 0 }]);
     // Only the tools switched on in acc.config.yaml (Cursor and Kiro by default) are offered.
     expect(data.agents.map((a) => a.id)).toEqual(['kiro', 'cursor']);
     expect(data.agents.map((a) => a.untested)).toEqual([false, false]);

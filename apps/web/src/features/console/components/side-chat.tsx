@@ -16,6 +16,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Textarea } from '@acc/ui/components/textarea';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
+import { CopyRaw } from '@/components/common/copy-raw';
+import { Markdown } from '@/components/common/markdown';
 import { R } from '@/components/common/redact';
 import { Clock } from '@/components/common/sessions-common';
 import type { AgentOption } from '@/features/console/server/agents';
@@ -38,14 +40,17 @@ export interface SideChatProps {
   onInsert: (text: string) => void;
 }
 
-function Message({ role, text, onInsert }: { role: 'user' | 'agent'; text: string; onInsert?: () => void }) {
+function Message({ role, text, onInsert, streaming = false }: { role: 'user' | 'agent'; text: string; onInsert?: () => void; streaming?: boolean }) {
   const v = useV();
   const mine = role === 'user';
   return (
     <li className={`flex flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`} data-side-message={role}>
-      <div className={`max-w-[92%] rounded-lg border px-3 py-2 text-[13px] whitespace-pre-wrap ${mine ? 'border-primary/30 bg-primary/10' : 'bg-muted/50'}`}>
-        <R>{text}</R>
+      <div
+        className={`max-w-[92%] min-w-0 rounded-lg border px-3 py-2 text-[13px] ${mine ? 'border-primary/30 bg-primary/10 whitespace-pre-wrap' : 'bg-muted/50'}`}
+      >
+        {mine ? <R>{text}</R> : <Markdown text={text} streaming={streaming} />}
       </div>
+      {mine ? null : <CopyRaw text={text} label={v('sc_copy_raw')} copiedLabel={v('sc_copied')} />}
       {onInsert ? (
         <Button size="compact" variant="ghost" title={v('sc_insert_hint')} onClick={onInsert} data-side-insert>
           <Icon n="copy" />
@@ -289,6 +294,7 @@ export function SideChat({ parentId, parentTarget, agents, open, onOpenChange, o
                   key={`${message.ts}-${index}`}
                   role={message.role}
                   text={message.text}
+                  streaming={working && index === messages.length - 1}
                   {...(message.role === 'agent' ? { onInsert: () => onInsert(message.text) } : {})}
                 />
               ))}

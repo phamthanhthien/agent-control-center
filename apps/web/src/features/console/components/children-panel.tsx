@@ -14,6 +14,8 @@ import {
 } from '@acc/ui/components/alert-dialog';
 import { AgentBadge } from '@/components/common/agent-badge';
 import { Icon } from '@/components/common/icon';
+import { CopyRaw } from '@/components/common/copy-raw';
+import { Markdown } from '@/components/common/markdown';
 import { R } from '@/components/common/redact';
 import { StatusBadge, type StatusKind } from '@/components/common/status-badge';
 import { Clock } from '@/components/common/sessions-common';
@@ -165,9 +167,13 @@ function ChildCard({ kid, onChanged }: { kid: ChildInfo; onChanged: () => void }
             {kid.summary ? (
               <div>
                 <p className="lbl mb-1">{v('ch_result')}</p>
-                <p className="text-[13px] whitespace-pre-wrap" data-child-summary>
-                  <R>{kid.summary}</R>
-                </p>
+                <div data-child-summary>
+                  {/* The summary is only the start of the last message, so it is parsed like a half-written reply. */}
+                  <Markdown text={kid.summary} streaming={kid.live} />
+                  <div className="mt-1 flex justify-end">
+                    <CopyRaw text={kid.summary} label={v('ch_copy_raw')} copiedLabel={v('ch_copied')} />
+                  </div>
+                </div>
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">{v('ch_no_answer')}</p>

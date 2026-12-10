@@ -13,7 +13,17 @@ export function AgentBadge({ agent, model, className }: { agent: string; model?:
     <Badge variant="tag" className={className} data-agent={agent}>
       <Icon n={icon} />
       {label}
-      {model ? <span className="mono font-normal text-muted-foreground">{model}</span> : null}
+      {model ? (
+        <>
+          <span className="text-muted-foreground" aria-hidden>
+            ·
+          </span>
+          <span className="mono font-normal text-muted-foreground" title={model}>
+            {model}
+          </span>
+          <span className="sr-only">model</span>
+        </>
+      ) : null}
     </Badge>
   );
 }

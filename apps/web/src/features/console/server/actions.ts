@@ -9,6 +9,8 @@ import {
   copyIntoWorktree,
   createWorktree,
   listAccWorktrees,
+  listRepoFiles,
+  listWorktrees,
   pathKey,
   mergeWorktree,
   readWorktreeConfig,
@@ -37,10 +39,12 @@ import {
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { readEnabledAgents } from '@/lib/server/enabled-agents';
+import { readRepoDetails, type RepoDetails } from './repos';
 import { assertLocalRequest } from '@/lib/server/local';
 import { ensureChildBroker } from './children';
 import { readableStartError } from './errors';
 import { runManager } from './runs';
+import { sharedModelCache, type ModelsAnswer } from './model-probe';
 
 export interface AgentActionResult {
   ok: boolean;
@@ -60,9 +64,15 @@ const startSchema = z.object({
   workspaceId: z.string().min(1).max(120),
   prompt: z.string().max(20_000).optional(),
   /** `current`: the checkout itself (default). `worktree`: a new git worktree on its own branch. */
-  workspaceMode: z.enum(['current', 'worktree']).optional(),
+  workspaceMode: z.enum(['current', 'worktree', 'existing']).optional(),
   branch: z.string().max(200).optional(),
   base: z.string().max(200).optional(),
+  /** `existing`: a worktree folder the repository already has. It must be one of the repository's worktrees. */
+  folder: z.string().max(1000).optional(),
+  /** The model to ask the agent for when the session starts. */
+  model: z.string().min(1).max(200).optional(),
+  /** The first message is read-only: ACC refuses every change and command of it. */
+  readOnly: z.boolean().optional(),
 });
 const textSchema = z.object({
   sessionId: z.string().min(1).max(64),
@@ -138,9 +148,12 @@ export async function startAgentSession(input: {
   agent: string;
   workspaceId: string;
   prompt?: string;
-  workspaceMode?: 'current' | 'worktree';
+  workspaceMode?: 'current' | 'worktree' | 'existing';
   branch?: string;
   base?: string;
+  folder?: string;
+  model?: string;
+  readOnly?: boolean;
 }): Promise<AgentActionResult> {
   try {
     await assertLocalRequest();
@@ -151,7 +164,13 @@ export async function startAgentSession(input: {
     if (!workspace) return { ok: false, message: 'Unknown workspace' };
     let cwd = workspace.path;
     let worktree: NonNullable<HostOptions['worktree']> | undefined;
-    if (parsed.data.workspaceMode === 'worktree') {
+    if (parsed.data.workspaceMode === 'existing') {
+      // Only a folder git lists as a worktree of this repository: the form cannot point an agent at any other folder.
+      const wanted = parsed.data.folder ? pathKey(parsed.data.folder) : '';
+      const found = (await listWorktrees(workspace.path)).find((tree) => pathKey(tree.path) === wanted);
+      if (!found) return { ok: false, message: 'That folder is not a worktree of this repository' };
+      cwd = found.path;
+    } else if (parsed.data.workspaceMode === 'worktree') {
       const branch = parsed.data.branch?.trim();
       if (!branch) return { ok: false, message: 'Give the new worktree a branch name' };
       const made = await createWorktree({
@@ -174,12 +193,17 @@ export async function startAgentSession(input: {
     // The id is chosen now so the session's MCP server knows it: a child and its parent share a folder, and the folder alone cannot tell them apart.
     const prepared = prepareAcpSession({ agent: parsed.data.agent, cwd, workspaceId: workspace.id, sessionId: ulid() });
     ensureChildBroker();
-    const host = await sharedAcpManager().start({ ...prepared.options, decidedBy: 'web', ...(worktree ? { worktree } : {}) });
+    const host = await sharedAcpManager().start({
+      ...prepared.options,
+      decidedBy: 'web',
+      ...(worktree ? { worktree } : {}),
+      ...(parsed.data.model ? { model: parsed.data.model } : {}),
+    });
     // The first prompt goes through the conversation like every later one, so it counts as the turn that may write.
     if (parsed.data.prompt?.trim())
       void sharedAcpManager()
         .conversation(host.sessionId)
-        ?.send({ text: parsed.data.prompt.trim() })
+        ?.send({ text: parsed.data.prompt.trim(), ...(parsed.data.readOnly ? { readOnly: true } : {}) })
         .catch(() => undefined);
     revalidatePath('/sessions');
     return {
@@ -460,4 +484,56 @@ export async function discardOrphanWorktree(input: { workspace: string; path: st
     if (error instanceof WorktreeError) return { ok: false, message: error.message };
     return fail(error, 'Could not remove the worktree');
   }
+}
+
+/** The state of one registered repository, for the new-session form. */
+export async function loadRepoDetails(workspaceId: string): Promise<{ ok: boolean; message: string; details: RepoDetails | null }> {
+  try {
+    await assertLocalRequest();
+    if (typeof workspaceId !== 'string' || workspaceId.length === 0 || workspaceId.length > 120)
+      return { ok: false, message: 'The request is not valid', details: null };
+    const details = await readRepoDetails(workspaceId);
+    return details ? { ok: true, message: '', details } : { ok: false, message: 'Unknown workspace', details: null };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not read the repository', details: null };
+  }
+}
+
+const MENTION_CACHE_MS = 15_000;
+const mentionCache = new Map<string, { at: number; files: string[] }>();
+
+/** File names of the folder a session works in, for the `@` menu of the message box. Names only, never contents. */
+export async function listMentionFiles(sessionId: string, query: string): Promise<{ ok: boolean; message: string; files: string[] }> {
+  try {
+    await assertLocalRequest();
+    const id = idSchema.safeParse(sessionId);
+    if (!id.success || typeof query !== 'string' || query.length > 200) return { ok: false, message: 'The request is not valid', files: [] };
+    const cwd = withDb(
+      (db) =>
+        (db.$sqlite.prepare("SELECT origin_path AS cwd FROM agent_sessions WHERE id = ? AND source = 'acp'").get(id.data) as { cwd: string | null } | undefined)
+          ?.cwd ?? null
+    );
+    if (!cwd) return { ok: true, message: '', files: [] };
+    const hit = mentionCache.get(cwd);
+    const files = hit && Date.now() - hit.at < MENTION_CACHE_MS ? hit.files : await listRepoFiles(cwd);
+    if (!hit || hit.files !== files) mentionCache.set(cwd, { at: Date.now(), files });
+    const q = query.toLowerCase();
+    return { ok: true, message: '', files: (q ? files.filter((name) => name.toLowerCase().includes(q)) : files).slice(0, 200) };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not list files', files: [] };
+  }
+}
+
+/**
+ * The models an agent offers, for the model picker of the start form. It answers from a 24 hour cache; `refresh` asks the agent
+ * again. The probe has a short timeout, never touches a repository and never fails the form: an error is an empty answer with
+ * `failed` set, and the form keeps the models of past sessions.
+ */
+export async function loadAgentModels(agent: string, refresh = false): Promise<ModelsAnswer> {
+  await assertLocalRequest();
+  const none: ModelsAnswer = { models: [], at: 0, failed: true };
+  if (typeof agent !== 'string' || !acpEnabled()) return none;
+  const spec = AGENTS[agent];
+  if (!spec || !readEnabledAgents().includes(spec.target)) return none;
+  return sharedModelCache().get(agent, { refresh: refresh === true });
 }

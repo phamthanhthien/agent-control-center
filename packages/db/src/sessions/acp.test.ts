@@ -455,3 +455,41 @@ describe('AcpRecorder.usage', () => {
     closeDatabase(db);
   });
 });
+
+describe('AcpRecorder streaming text', () => {
+  it('keeps one reply event that grows, and stores the content once when it ends', async () => {
+    const { home, db } = setup();
+    const rec = start(db, home);
+    rec.prompt('hi', NOW + 1000);
+    rec.partial('reply', 'Hel', NOW + 1100);
+    rec.partial('reply', 'Hello wor', NOW + 1200);
+    const meta = async () => (await listSessionEvents(db, rec.id)).filter((e) => e.type === 'agent.reply').map((e) => JSON.parse(e.metaJson ?? '{}'));
+    expect(await meta()).toEqual([expect.objectContaining({ streaming: true, partial: 'Hello wor' })]);
+    expect(readSessionContent(db, home, rec.id, {}).filter((c) => c.kind === 'reply')).toEqual([]);
+    rec.reply('Hello world', NOW + 1300);
+    rec.stop('end_turn', NOW + 1400);
+    const after = await meta();
+    expect(after).toHaveLength(1);
+    expect(after[0].streaming).toBeUndefined();
+    expect(
+      readSessionContent(db, home, rec.id, {})
+        .filter((c) => c.kind === 'reply')
+        .map((c) => c.text)
+    ).toEqual(['Hello world']);
+    closeDatabase(db);
+  });
+
+  it('stores the text so far when the turn ends before the final text arrives', async () => {
+    const { home, db } = setup();
+    const rec = start(db, home);
+    rec.prompt('hi', NOW + 1000);
+    rec.partial('reply', 'Half an answer', NOW + 1100);
+    rec.stop('cancelled', NOW + 1200);
+    expect(
+      readSessionContent(db, home, rec.id, {})
+        .filter((c) => c.kind === 'reply')
+        .map((c) => c.text)
+    ).toEqual(['Half an answer']);
+    closeDatabase(db);
+  });
+});

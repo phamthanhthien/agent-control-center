@@ -172,3 +172,51 @@ describe('mergeFiles', () => {
     expect(files[0]?.edits).toBe(1);
   });
 });
+
+describe('applyStream with a reply that streams', () => {
+  const start: StreamRow = { seq: 1, row: null, turn: { type: 'turn.start', at: '2026-12-09T05:00:00.000Z', key: 'a1', text: 'hi' } };
+  const reply = (seq: number, text: string, running: boolean): StreamRow => ({
+    seq,
+    row: null,
+    turn: { type: 'agent.reply', at: '2026-12-09T05:00:01.000Z', key: 'a1', text, running },
+  });
+
+  it('shows the text so far and replaces it with each update', () => {
+    const first = applyStream([], [start, reply(2, 'Hel', true)]);
+    expect(first[0]!.reply).toBe('Hel');
+    const grown = applyStream([], [start, reply(2, 'Hel', true)], 0, [reply(2, 'Hello wor', true)]);
+    expect(grown[0]!.reply).toBe('Hello wor');
+    expect(Object.keys(grown[0]!.live ?? {})).toEqual(['2']);
+  });
+
+  it('turns the running text into the final text without repeating it', () => {
+    const done = applyStream([], [start, reply(2, 'Hel', true)], 0, [reply(2, 'Hello world', false)]);
+    expect(done[0]!.reply).toBe('Hello world');
+    expect(done[0]!.live).toEqual({});
+  });
+});
+
+describe('applyStream after the page was rendered again mid-reply', () => {
+  const base = (): TimelineTurn => ({ start: '2026-12-09T05:00:00.000Z', end: null, key: 'a1', events: [], prompt: 'hi', reply: null, thoughts: [] });
+  const upd = (text: string, running: boolean): StreamRow => ({
+    seq: 7,
+    row: null,
+    turn: { type: 'agent.reply', at: '2026-12-09T05:00:01.000Z', key: 'a1', text, running },
+  });
+
+  it('attaches a growing reply the render did not know about to its turn', () => {
+    const out = applyStream([base()], [], 10, [upd('Hel', true)]);
+    expect(out[0]!.reply).toBe('Hel');
+  });
+
+  it('replaces a running reply the render already shows', () => {
+    const rendered = { ...base(), reply: 'Hel', finalReply: null, finalThoughts: [], live: { 7: { kind: 'reply' as const, text: 'Hel' } } };
+    expect(applyStream([rendered], [], 10, [upd('Hello', true)])[0]!.reply).toBe('Hello');
+    expect(applyStream([rendered], [], 10, [upd('Hello world', false)])[0]!.reply).toBe('Hello world');
+  });
+
+  it('does not add a finished reply twice when the render already has it', () => {
+    const rendered = { ...base(), reply: 'Hello world' };
+    expect(applyStream([rendered], [], 10, [upd('Hello world', false)])[0]!.reply).toBe('Hello world');
+  });
+});

@@ -15,6 +15,7 @@ import {
   restoreRepo,
   setAcpEnabled,
   setAcpMaxHosts,
+  setAcpAutoArchiveDays,
   setTelemetry,
   setTargetEnabled,
   setWorkspaceContent,
@@ -215,6 +216,19 @@ export async function setAgentLimit(value: number): Promise<ActionResult> {
     return { ok: true, message: `ACC runs at most ${value} agents at once.` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the limit' };
+  }
+}
+
+/** Archive ended Agents-page sessions after this many days; 0 turns it off. */
+export async function setAutoArchiveDays(value: number): Promise<ActionResult> {
+  try {
+    await assertLocalRequest();
+    setAcpAutoArchiveDays(value);
+    revalidatePath('/settings', 'layout');
+    revalidatePath('/console');
+    return { ok: true, message: value === 0 ? 'Sessions are no longer archived by themselves.' : `Ended sessions are archived after ${value} days.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Could not change the setting' };
   }
 }
 

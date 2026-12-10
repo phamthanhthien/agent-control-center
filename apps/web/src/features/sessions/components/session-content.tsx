@@ -18,9 +18,10 @@ import {
 } from '@acc/ui/components/trace';
 import { cn } from '@acc/ui/lib/utils';
 import { Icon } from '@/components/common/icon';
+import { CopyRaw } from '@/components/common/copy-raw';
+import { Markdown } from '@/components/common/markdown';
 import { MorphStateIcon } from '@/components/common/morph-state-icon';
 import { usePrefs } from '@/lib/prefs';
-import { renderMarkdown } from '@/lib/markdown';
 import type { ContentFile, TimelineEvent, TimelineTurn } from '@/lib/server/sessions';
 import { useS } from '@/components/common/sessions-common';
 import { langForPath, looksLikeJson, tokenize, type CodeLang } from '@/lib/highlight';
@@ -37,22 +38,20 @@ function useHidden(): boolean {
 }
 
 /** Plain text, cut to the first lines with a "show more" control. */
-export function TextBlock({ text, label, markdown = false }: { text: string; label?: string; markdown?: boolean }) {
+export function TextBlock({ text, label, markdown = false, streaming = false }: { text: string; label?: string; markdown?: boolean; streaming?: boolean }) {
   const s = useS();
   const hidden = useHidden();
   const [open, setOpen] = useState(false);
   const lines = useMemo(() => text.split('\n'), [text]);
-  const long = lines.length > PREVIEW_LINES;
+  // Rendered Markdown is not cut by lines: tables and code blocks scroll inside their own boxes, and a cut could end inside a fence.
+  const long = !markdown && lines.length > PREVIEW_LINES;
   if (hidden) return <p className="text-xs text-muted-foreground italic">{s('c.hidden')}</p>;
   const shown = open || !long ? text : lines.slice(0, PREVIEW_LINES).join('\n');
   return (
     <div>
       {label ? <p className="lbl mb-1">{label}</p> : null}
       {markdown ? (
-        <div
-          className="max-w-none text-[13px] leading-relaxed [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[12px] [&_h1]:text-[15px] [&_h1]:font-semibold [&_h2]:text-[14px] [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_p]:my-1.5 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-2.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0"
-          dangerouslySetInnerHTML={{ __html: renderMarkdown(shown) }}
-        />
+        <Markdown text={shown} streaming={streaming} />
       ) : (
         <pre className="mono max-h-64 scrollbar-thin overflow-auto rounded-md bg-muted/60 p-2.5 text-xs break-words whitespace-pre-wrap">{shown}</pre>
       )}
@@ -273,10 +272,18 @@ export function TurnTexts({ turn }: { turn: TimelineTurn }) {
 
 export function TurnReply({ turn }: { turn: TimelineTurn }) {
   const s = useS();
+  const hidden = useHidden();
   if (!turn.reply) return null;
+  // A reply the agent still writes sits in `turn.live`; a finished one does not.
+  const writing = Object.values(turn.live ?? {}).some((v) => v.kind === 'reply');
   return (
     <Fold title={s('c.reply')} defaultOpen>
-      <TextBlock text={turn.reply} markdown />
+      <TextBlock text={turn.reply} markdown streaming={writing} />
+      {hidden ? null : (
+        <div className="mt-1 flex justify-end">
+          <CopyRaw text={turn.reply} label={s('c.copyraw')} copiedLabel={s('tl.copied')} title={s('c.copyraw.hint')} />
+        </div>
+      )}
     </Fold>
   );
 }
