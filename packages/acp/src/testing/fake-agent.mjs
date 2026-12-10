@@ -4,7 +4,7 @@
 // `Your task:`. `FAKE_PROMPT_LOG=<file>` appends every prompt it receives as one JSON line. `FAKE_MODELS=a,b` offers those models. `FAKE_PID_FILE=<file>` gets the process id; `FAKE_NEW_DELAY_MS=<ms>` delays `session/new`.
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
-import { appendFileSync, writeFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Readable, Writable } from 'node:stream';
@@ -99,6 +99,10 @@ const app = acp
     const next = () => `call-${(counter += 1)}`;
 
     if (verb === 'crash') process.exit(3);
+    if (verb === 'hold') {
+      while (!existsSync(process.env.FAKE_RELEASE_FILE)) await new Promise((resolve) => setTimeout(resolve, 25));
+      return { stopReason: 'end_turn' };
+    }
     if (verb === 'slow') {
       await new Promise((resolve) => setTimeout(resolve, Number(arg) || 300));
       await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'slow done' } });
