@@ -1,9 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { loadConfig, loadRegistry } from '@acc/core';
+import { loadConfig, loadRegistry, loadTools, readToolState, ToolRegistryError, toolEnabled, type ToolDef } from '@acc/core';
 import {
   closeDatabase,
   openDatabase,
+  readActiveWorkspaceIds,
+  readAllWorkspaceTools,
   readDashboardSnapshot,
   readRecentSessionEntries,
   readSessionEventsPage,
@@ -82,6 +84,24 @@ export interface LibraryAgents {
   enabled: string[];
 }
 
+export interface LibraryToolRow {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  kinds: ToolDef['kinds'];
+  defaultOn: boolean;
+  install: { method: ToolDef['install']['method']; package: string | null };
+  installed: string | null;
+  mcp: { target: string; transport: 'stdio' | 'http'; gateway: boolean } | null;
+  workspaces: { id: string; on: boolean }[];
+}
+export interface LibraryTools {
+  tools: LibraryToolRow[];
+  workspaceCount: number;
+  error: string | null;
+}
+
 /** The read side of the server. Each call is one request; nothing is cached yet. */
 export interface ReadServices {
   summary(): Promise<DashboardSnapshot>;
@@ -104,6 +124,8 @@ export interface ReadServices {
   libraryPrompts(): Promise<LibraryPrompts | null>;
   /** Subagents with bodies, plus the enabled targets. Null when the registry cannot be read. */
   libraryAgents(): Promise<LibraryAgents | null>;
+  /** Tool registry rows with machine state and per-workspace switches. A registry file that fails validation becomes error. */
+  libraryTools(): Promise<LibraryTools | null>;
 }
 
 export interface ReadServiceOptions {
@@ -230,6 +252,40 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       } catch {
         return null;
       }
+    },
+    async libraryTools() {
+      let defs: ToolDef[];
+      try {
+        defs = loadTools(options.root);
+      } catch (error) {
+        if (error instanceof ToolRegistryError) return { tools: [], workspaceCount: 0, error: error.message };
+        return null;
+      }
+      const state = readToolState(options.home).tools;
+      const stored: Record<string, Record<string, boolean>> = {};
+      const ids = await withDb((db) => {
+        for (const row of readAllWorkspaceTools(db)) (stored[row.workspaceId] ??= {})[row.toolId] = row.enabled;
+        return readActiveWorkspaceIds(db);
+      }, [] as string[]);
+      const tools = defs.map<LibraryToolRow>((def) => ({
+        id: def.id,
+        name: def.name,
+        description: def.description,
+        version: def.version,
+        kinds: def.kinds,
+        defaultOn: def.default,
+        install: { method: def.install.method, package: def.install.package ?? null },
+        installed: state[def.id]?.version ?? null,
+        mcp: def.mcp
+          ? {
+              target: def.mcp.url ?? [def.mcp.command, ...def.mcp.args].filter(Boolean).join(' '),
+              transport: def.mcp.url ? 'http' : 'stdio',
+              gateway: def.mcp.gateway,
+            }
+          : null,
+        workspaces: ids.map((id) => ({ id, on: toolEnabled(def, stored[id] ?? {}) })),
+      }));
+      return { tools, workspaceCount: ids.length, error: null };
     },
     async shell() {
       const [data, usage] = await Promise.all([

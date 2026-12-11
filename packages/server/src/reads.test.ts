@@ -251,3 +251,39 @@ describe('library prompts and agents routes', () => {
     expect(agents.agents).toEqual([expect.objectContaining({ name: 'helper', model: null, body: 'Help.' })]);
   });
 });
+
+describe('library tools route', () => {
+  const services = () => createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false });
+
+  it('answers an empty list when the registry has no tools', async () => {
+    const app = createApp(container(), 't', { reads: services() });
+    expect(await (await get(app, 'library/tools', auth)).json()).toEqual({ tools: [], workspaceCount: 0, error: null });
+  });
+
+  it('lists tools with machine state and reports an invalid registry file as error', async () => {
+    fs.mkdirSync(path.join(dir, 'registry', 'tools'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'registry', 'tools', 'demo.yaml'),
+      'id: demo\nname: Demo\ndescription: A demo.\nversion: 1.2.3\ndefault: true\nkinds: [cli, mcp]\ninstall: { method: npm, package: demo-pkg, bin: demo }\nmcp: { command: demo, args: [serve], gateway: true }\n'
+    );
+    fs.mkdirSync(path.join(dir, 'tools'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tools', 'state.json'), JSON.stringify({ tools: { demo: { version: '1.2.0', installedAt: '2026-01-01T00:00:00.000Z' } } }));
+    const app = createApp(container(), 't', { reads: services() });
+    const ok = (await (await get(app, 'library/tools', auth)).json()) as { tools: object[]; error: string | null };
+    expect(ok.error).toBeNull();
+    expect(ok.tools).toEqual([
+      expect.objectContaining({
+        id: 'demo',
+        installed: '1.2.0',
+        defaultOn: true,
+        install: { method: 'npm', package: 'demo-pkg' },
+        mcp: { target: 'demo serve', transport: 'stdio', gateway: true },
+        workspaces: [],
+      }),
+    ]);
+    fs.writeFileSync(path.join(dir, 'registry', 'tools', 'bad.yaml'), 'id: bad\nname: Bad\n');
+    const bad = (await (await get(app, 'library/tools', auth)).json()) as { tools: object[]; error: string | null };
+    expect(bad.tools).toEqual([]);
+    expect(bad.error).toContain('bad.yaml');
+  });
+});

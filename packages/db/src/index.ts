@@ -71,7 +71,7 @@ export {
   type SwitchContext,
 } from './registry/switches.js';
 export { readAllProjectOnly, readProjectOnly, writeProjectOnly } from './registry/project-only.js';
-export { readAllWorkspaceTools, readWorkspaceTools, setWorkspaceTools } from './registry/tools.js';
+export { readActiveWorkspaceIds, readAllWorkspaceTools, readWorkspaceTools, setWorkspaceTools } from './registry/tools.js';
 export { workspaceTools } from './schema.js';
 export {
   clearFlowOverride,

@@ -8,6 +8,7 @@ import { stopServer, waitForServer } from '@acc/server/control';
 import { runServer } from '@acc/server/lifecycle';
 import { createReadServices } from '@acc/server/reads';
 import { readAgents, readPrompts } from './registry';
+import { readToolsData } from './tools';
 
 const saved = { home: process.env.ACC_HOME, root: process.env.ACC_ROOT, mode: process.env.ACC_READ_MODE };
 let home: string;
@@ -23,6 +24,11 @@ beforeEach(() => {
     'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: team\nsource: { type: local }\ntargets:\n  - { id: kiro, use: builtin:kiro, enabled: true }\n  - { id: cursor, use: builtin:cursor, enabled: true }\n'
   );
   writeFileSync(path.join(root, 'registry', 'prompts', 'plan.md'), '---\nid: plan\ntitle: Plan\ndescription: Plan it\n---\nPlan {{topic}}\n');
+  mkdirSync(path.join(root, 'registry', 'tools'), { recursive: true });
+  writeFileSync(
+    path.join(root, 'registry', 'tools', 'demo.yaml'),
+    'id: demo\nname: Demo\ndescription: A demo.\nversion: 1.2.3\ndefault: true\nkinds: [cli]\ninstall: { method: npm, package: demo-pkg, bin: demo }\n'
+  );
   writeFileSync(path.join(root, 'registry', 'agents', 'scout.md'), '---\nname: scout\ndescription: Looks\ntools: [read]\n---\nLook.\n');
   symlinkSync(path.join(process.cwd(), 'packages'), path.join(root, 'packages'), 'junction');
   process.env.ACC_HOME = home;
@@ -45,6 +51,8 @@ describe('library prompts and agents reads', () => {
   it('come from a running server the same as from the registry in this process (parity)', async () => {
     const directPrompts = await readPrompts();
     const directAgents = await readAgents();
+    const directTools = await readToolsData();
+    expect(directTools.tools.map((tool) => tool.id)).toEqual(['demo']);
     expect(directPrompts.prompts.map((p) => p.id)).toEqual(['plan']);
     expect(directPrompts.enabled).toEqual(['cursor', 'kiro']);
     expect(directAgents.agents.map((a) => a.name)).toEqual(['scout']);
@@ -56,6 +64,7 @@ describe('library prompts and agents reads', () => {
       process.env.ACC_READ_MODE = 'server';
       expect(await readPrompts()).toEqual(directPrompts);
       expect(await readAgents()).toEqual(directAgents);
+      expect(await readToolsData()).toEqual(directTools);
     } finally {
       await stopServer(home);
       await stopped;
