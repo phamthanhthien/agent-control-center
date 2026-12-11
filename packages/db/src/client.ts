@@ -502,8 +502,23 @@ export function schemaDefinitionFingerprint(): string {
 
 export type AccDatabase = SqliteRemoteDatabase<typeof schema> & { $sqlite: DatabaseSync };
 
-export function openDatabase(file: string): AccDatabase {
-  if (file !== ':memory:') {
+export interface OpenDatabaseOptions {
+  /**
+   * Create and upgrade the schema and run data migrations (default true). With `false` the open
+   * writes nothing: no folder creation, no DDL, no pragma that changes the file, no migrations, no
+   * permission changes, and the sqlite-vec extension is not loaded (vector search reports "not ready").
+   */
+  migrate?: boolean;
+  /** Open the file read-only (default false). Requires an existing file and cannot be `:memory:`. */
+  readOnly?: boolean;
+}
+
+export function openDatabase(file: string, options: OpenDatabaseOptions = {}): AccDatabase {
+  const migrate = options.migrate ?? true;
+  const readOnly = options.readOnly ?? false;
+  if (readOnly && file === ':memory:') throw new Error('A read-only database cannot be :memory:');
+  if (migrate && readOnly) throw new Error('A read-only database cannot be migrated; pass migrate: false');
+  if (migrate && file !== ':memory:') {
     const dir = path.dirname(file);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     try {
@@ -512,21 +527,28 @@ export function openDatabase(file: string): AccDatabase {
       // Windows has no Unix modes, or the folder is not ours to change.
     }
   }
-  const sqlite = new DatabaseSync(file, { allowExtension: true });
-  // First, so the statements below wait for another process that holds the file instead of failing with "database is locked".
-  sqlite.exec('PRAGMA busy_timeout = 3000;');
-  // Only takes effect on a new file; lets prune hand space back with incremental_vacuum.
-  sqlite.exec('PRAGMA auto_vacuum = INCREMENTAL;');
-  sqlite.exec('PRAGMA journal_mode = WAL;');
-  assertFts5(sqlite);
-  sqlite.exec(MIGRATION);
-  sqlite.exec(MEMORY_DDL);
-  upgradeColumns(sqlite);
-  // Needs the memory tables above. A failure leaves vectors off and search on BM25.
-  loadVectorExtension(sqlite);
-  if (file !== ':memory:') {
-    runDataMigrations(sqlite);
-    tightenPermissions(file);
+  const sqlite = new DatabaseSync(file, { allowExtension: migrate, readOnly });
+  try {
+    // First, so the statements below wait for another process that holds the file instead of failing with "database is locked".
+    sqlite.exec('PRAGMA busy_timeout = 3000;');
+    if (migrate) {
+      // Only takes effect on a new file; lets prune hand space back with incremental_vacuum.
+      sqlite.exec('PRAGMA auto_vacuum = INCREMENTAL;');
+      sqlite.exec('PRAGMA journal_mode = WAL;');
+      assertFts5(sqlite);
+      sqlite.exec(MIGRATION);
+      sqlite.exec(MEMORY_DDL);
+      upgradeColumns(sqlite);
+      // Needs the memory tables above. A failure leaves vectors off and search on BM25.
+      loadVectorExtension(sqlite);
+      if (file !== ':memory:') {
+        runDataMigrations(sqlite);
+        tightenPermissions(file);
+      }
+    }
+  } catch (error) {
+    sqlite.close();
+    throw error;
   }
   const db = drizzle(
     async (sql, params, method) => {
