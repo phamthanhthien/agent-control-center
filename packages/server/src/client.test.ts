@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createServer } from 'node:http';
 import { connectLocalServer, createLocalServerClient } from './client.js';
 import { createContainer } from './container.js';
 import { startServer } from './lifecycle.js';
@@ -30,5 +31,20 @@ describe('local server client', () => {
     }
     expect(() => createLocalServerClient('http://localhost', '')).toThrow();
     expect(createContainer({ home: 'test-home', schemaVersion: 'test-schema', appVersion: 'test-app' }).now()).toBeInstanceOf(Date);
+  });
+
+  it('reports an actionable error when an unrelated service returns malformed JSON', async () => {
+    const server = createServer((_request, response) => response.end('not JSON'));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Expected TCP address');
+      const expected = createContainer({ home: 'test-home', schemaVersion: '1', appVersion: '1' }).health;
+      await expect(connectLocalServer(`http://127.0.0.1:${address.port}`, 'secret', expected)).rejects.toThrow(
+        'Invalid local server health response; restart the server'
+      );
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    }
   });
 });

@@ -25,7 +25,12 @@ export async function connectLocalServer(origin: string, token: string, expected
   const client = createLocalServerClient(origin, token);
   const response = await client.api.v1.health.$get();
   if (!response.ok) throw new Error(`Local server health check failed (${response.status}); check the server credential`);
-  const health = await response.json();
+  let health: unknown;
+  try {
+    health = await response.json();
+  } catch {
+    throw new Error('Invalid local server health response; restart the server');
+  }
   assertCompatibleServer(health, expected);
   return client;
 }
