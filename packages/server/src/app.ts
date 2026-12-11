@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { IngestResult } from '@acc/db';
 import type { ServerContainer } from './container.js';
+import type { ReadServices } from './reads.js';
 import { securityMiddleware } from './security.js';
 
 export interface AppHooks {
@@ -12,6 +13,8 @@ export interface AppHooks {
   port?: () => number | undefined;
   /** One locked spool pass for POST /api/v1/ingest/once. Unset answers 503. Returns null when the pass failed or was busy. */
   ingestOnce?: () => IngestResult | null;
+  /** Read services behind /summary, /shell, /health/report and /search. Unset answers 503. */
+  reads?: ReadServices;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
@@ -36,6 +39,10 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
     )
     .get('/api/v1/health', (c) => c.json({ status: 'ok' as const, time: container.now().toISOString(), ...container.health }))
     .get('/api/v1/server/status', (c) => c.json({ status: 'ok' as const, pid: process.pid, startedAt, ...container.health }))
+    .get('/api/v1/summary', async (c) => (hooks.reads ? c.json(await hooks.reads.summary()) : c.json({ status: 'unavailable' as const }, 503)))
+    .get('/api/v1/shell', async (c) => (hooks.reads ? c.json(await hooks.reads.shell()) : c.json({ status: 'unavailable' as const }, 503)))
+    .get('/api/v1/health/report', async (c) => (hooks.reads ? c.json(await hooks.reads.health()) : c.json({ status: 'unavailable' as const }, 503)))
+    .get('/api/v1/search', async (c) => (hooks.reads ? c.json(await hooks.reads.search()) : c.json({ status: 'unavailable' as const }, 503)))
     .post('/api/v1/ingest/once', (c) => {
       if (!hooks.ingestOnce) return c.json({ status: 'unavailable' as const }, 503);
       const result = hooks.ingestOnce();

@@ -1,0 +1,103 @@
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { acpEnabled, doctorReport } from '@acc/cli';
+import { closeDatabase, openDatabase, workspaces } from '@acc/db';
+import { createContainer } from '@acc/server/container';
+import { stopServer, waitForServer } from '@acc/server/control';
+import { runServer } from '@acc/server/lifecycle';
+import { createReadServices, type ReadServices } from '@acc/server/reads';
+import { readDashboard, readShellData, searchEntries } from './dashboard';
+import { readHealth } from './health';
+import { readMode } from './read-mode';
+
+const saved = { home: process.env.ACC_HOME, root: process.env.ACC_ROOT, mode: process.env.ACC_READ_MODE };
+const BASE = 'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: team\nsource: { type: local }\n';
+let home: string;
+let root: string;
+
+beforeEach(async () => {
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-web-read-root-')));
+  home = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-web-read-home-')));
+  mkdirSync(path.join(root, 'registry', 'mcp'), { recursive: true });
+  writeFileSync(
+    path.join(root, 'acc.config.yaml'),
+    `${BASE}targets:\n  - { id: kiro, use: builtin:kiro, enabled: true }\n  - { id: cursor, use: builtin:cursor, enabled: true }\n  - { id: hermes, use: builtin:hermes, enabled: false }\n`
+  );
+  writeFileSync(path.join(root, 'registry', 'mcp', 'servers.yaml'), 'servers:\n  codegraph:\n    command: codegraph\n');
+  symlinkSync(path.join(process.cwd(), 'packages'), path.join(root, 'packages'), 'junction');
+  writeFileSync(path.join(home, 'machine.yaml'), `machineId: m1\nmemberId: me\nplatform: darwin\nhostname: h\naccPath: ${root}\n`);
+  process.env.ACC_HOME = home;
+  process.env.ACC_ROOT = root;
+  delete process.env.ACC_READ_MODE;
+  const db = openDatabase(path.join(home, 'acc.db'));
+  await db.insert(workspaces).values({ id: 'w1', path: '/tmp/w1', delivery: 'files', contentMode: 'files', updatedAt: '2026-01-01T00:00:00.000Z' });
+  closeDatabase(db);
+});
+
+afterEach(() => {
+  for (const [key, value] of [
+    ['ACC_HOME', saved.home],
+    ['ACC_ROOT', saved.root],
+    ['ACC_READ_MODE', saved.mode],
+  ] as const) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
+const realReads = (): ReadServices => createReadServices({ home, root, doctor: () => doctorReport(root), acp: acpEnabled });
+
+describe('read mode', () => {
+  it('defaults to direct and only the exact value server turns it on', () => {
+    expect(readMode({})).toBe('direct');
+    expect(readMode({ ACC_READ_MODE: 'Server' })).toBe('direct');
+    expect(readMode({ ACC_READ_MODE: 'server' })).toBe('server');
+  });
+
+  it('reads the same values from the server services as the direct reads (parity)', async () => {
+    const reads = realReads();
+    expect(await reads.summary()).toEqual(await readDashboard());
+    expect(await reads.search()).toEqual(await searchEntries());
+    const shell = await readShellData();
+    const served = await reads.shell();
+    expect({ ...served, enabledTargets: shell.enabledTargets }).toEqual(shell);
+    expect(served.enabledTargets).toEqual(['kiro', 'cursor']);
+    const direct = await readHealth(new Date('2026-03-04T10:00:00.000Z'));
+    const viaReads = await createReadServices({
+      home,
+      root,
+      doctor: () => doctorReport(root),
+      acp: acpEnabled,
+      now: () => new Date('2026-03-04T10:00:00.000Z'),
+    }).health();
+    expect(viaReads).toEqual(direct);
+  });
+
+  it('falls back to the direct read when no server runs', async () => {
+    process.env.ACC_READ_MODE = 'server';
+    const dashboard = await readDashboard();
+    expect(dashboard.repos.map((repo) => repo.id)).toEqual(['w1']);
+  });
+
+  it('takes the answer from a running server in server mode and from the database in direct mode', async () => {
+    const marker = { repos: [], runs: [], events: [] };
+    const reads: ReadServices = {
+      ...realReads(),
+      summary: async () => ({ ...marker, repos: [{ ...(await realReads().summary()).repos[0]!, id: 'from-server' }] }),
+    };
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', reads });
+    try {
+      await waitForServer(home);
+      process.env.ACC_READ_MODE = 'server';
+      expect((await readDashboard()).repos.map((repo) => repo.id)).toEqual(['from-server']);
+      process.env.ACC_READ_MODE = 'direct';
+      expect((await readDashboard()).repos.map((repo) => repo.id)).toEqual(['w1']);
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+});

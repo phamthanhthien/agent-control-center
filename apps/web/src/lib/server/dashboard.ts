@@ -5,8 +5,11 @@ import { homedir } from 'node:os';
 import { eq } from 'drizzle-orm';
 import { acpEnabled, resolveAccRoot } from '@acc/cli';
 import { loadRegistry } from '@acc/core';
-import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, toDashboardSnapshot, workspaces } from '@acc/db';
+import type { ShellReport } from '@acc/server/reads';
+import { enabledTargetIds } from '@/lib/agents';
 import { readEnabledTargetIds } from './enabled-agents';
+import { readViaServer } from './read-mode';
 import { measureDashboardRead } from './dashboard-measurement';
 import { measureRulesScan } from './rules-scan-measurement';
 import { measureSearchRead } from './search-measurement';
@@ -70,6 +73,8 @@ export interface DashboardData {
 }
 
 export async function readDashboard(): Promise<DashboardData> {
+  const served = await readViaServer<DashboardData>((client) => client.api.v1.summary.$get());
+  if (served) return served;
   return measureDashboardRead(async (count) => {
     const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
     if (!existsSync(file)) return { repos: [], runs: [], events: [] };
@@ -84,46 +89,13 @@ export async function readDashboard(): Promise<DashboardData> {
     count.queries++;
     const events = await db.select().from(driftEvents);
     closeDatabase(db);
-    const repos = repoRows.map((repo) => {
-      const owned = files.filter((item) => item.workspaceId === repo.id);
-      const latest = runs.filter((run) => run.workspaceId === repo.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-      return {
-        adapters: [...new Set(owned.map((item) => item.targetId))].sort(),
-        rulesVersion: latest?.rulesVersion ?? null,
-        lastMachine: latest?.machineId ?? null,
-        lastSyncAt: latest?.startedAt ?? null,
-        id: repo.id,
-        path: repo.path,
-        delivery: repo.delivery,
-        contentMode: repo.contentMode,
-        updatedAt: repo.updatedAt,
-        drift: owned.filter((item) => item.status === 'drift').length,
-        managed: owned.filter((item) => item.status === 'managed').length,
-      };
-    });
-    return {
-      repos,
-      runs: runs.map((run) => ({
-        id: run.id,
-        workspaceId: run.workspaceId,
-        machineId: run.machineId,
-        rulesVersion: run.rulesVersion,
-        result: run.result,
-        startedAt: run.startedAt,
-        finishedAt: run.finishedAt,
-      })),
-      events: events.map((event) => ({
-        id: event.id,
-        workspaceId: event.workspaceId,
-        path: event.path,
-        detectedBy: event.detectedBy,
-        resolvedAt: event.resolvedAt,
-      })),
-    };
+    return toDashboardSnapshot(repoRows, files, runs, events);
   });
 }
 
 export async function searchEntries(): Promise<SearchEntry[]> {
+  const served = await readViaServer<SearchEntry[]>((client) => client.api.v1.search.$get());
+  if (served) return served;
   return measureSearchRead(async (count) => {
     const data = await readDashboard();
     const drift = data.repos.reduce((sum, repo) => sum + repo.drift, 0);
@@ -309,6 +281,8 @@ export async function readShellData(): Promise<{
   enabledTargets: string[];
   usage: SidebarUsage;
 }> {
+  const served = await readViaServer<ShellReport>((client) => client.api.v1.shell.$get());
+  if (served) return { ...served, enabledTargets: enabledTargetIds(served.enabledTargets) };
   const [data, usage] = await Promise.all([readDashboard(), readSidebarUsage()]);
   const local = readLocalMachine();
   const ids = new Set(data.runs.map((run) => run.machineId));

@@ -1,4 +1,5 @@
 import type { IngestResult } from '@acc/db';
+import { createLocalServerClient } from './client.js';
 import { readDiscovery, defaultLockProbe, type DiscoveryInfo, type LockProbe } from './discovery.js';
 
 export type ServerState = { running: false; reason: 'not-started' | 'stale' } | { running: true; info: DiscoveryInfo; status: Record<string, unknown> };
@@ -68,6 +69,30 @@ export async function requestServerIngest(home: string, options: { probe?: LockP
     if (!response.ok) return null;
     const body = (await response.json()) as { ran?: boolean; result?: IngestResult | null };
     return body.ran && body.result ? body.result : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Run `read` with a typed client of the running server of this home. Returns null when no server answers
+ * (not started, stale, refused, too slow, or a response that is not OK), so the caller reads directly.
+ */
+export async function withServerClient<T>(
+  home: string,
+  read: (client: ReturnType<typeof createLocalServerClient>) => Promise<Response>,
+  options: { probe?: LockProbe; timeoutMs?: number } = {}
+): Promise<T | null> {
+  const info = readDiscovery(home);
+  if (!info || !(options.probe ?? defaultLockProbe).isAlive(info.pid)) return null;
+  try {
+    const client = createLocalServerClient(`http://127.0.0.1:${info.port}`, info.token);
+    const response = await Promise.race([
+      read(client),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), options.timeoutMs ?? 5000).unref()),
+    ]);
+    if (!response.ok) return null;
+    return (await response.json()) as T;
   } catch {
     return null;
   }

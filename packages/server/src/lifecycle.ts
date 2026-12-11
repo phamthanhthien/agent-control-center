@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { withIngestLock, type IngestResult } from '@acc/db';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
+import type { ReadServices } from './reads.js';
 import type { ServerContainer } from './container.js';
 import { createIngester, type Ingester, type SpoolIngest } from './ingest/ingester.js';
 import { acquireServerLock, removeDiscovery, writeDiscovery, type ServerLock } from './discovery.js';
@@ -15,6 +16,8 @@ export interface StartOptions {
   log?: (line: string) => void;
   /** Handler of POST /api/v1/ingest/once. */
   ingestOnce?: () => IngestResult | null;
+  /** Handlers of the read routes. */
+  reads?: ReadServices;
 }
 
 export async function startServer(container: ServerContainer, options: StartOptions = {}) {
@@ -45,6 +48,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     port: () => bound.port,
     log: options.log,
     ingestOnce: options.ingestOnce,
+    reads: options.reads,
   });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
   await new Promise<void>((resolve, reject) => {
@@ -114,6 +118,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
     running = await startServer(container, {
       idleExitMs: options.idleExitMs,
       log: options.log,
+      reads: options.reads,
       ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,
       onStopped: (reason) => done(reason),
     });

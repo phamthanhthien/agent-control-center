@@ -384,3 +384,16 @@ export {
   type LoadKind,
   type LoadOverride,
 } from './budget/store.js';
+export {
+  readDashboardSnapshot,
+  readDashboardSnapshotFile,
+  readRecentSessionEntries,
+  readSidebarUsageToday,
+  readTelemetryToday,
+  toDashboardSnapshot,
+  type DashboardSnapshot,
+  type OverviewDriftEventRow,
+  type OverviewRepoRow,
+  type OverviewRunRow,
+  type SidebarUsageData,
+} from './registry/overview.js';

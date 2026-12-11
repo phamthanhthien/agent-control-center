@@ -6,6 +6,7 @@ import { doctorReport } from '@acc/cli';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { accRoot } from './catalog';
 import { readDashboard } from './dashboard';
+import { readViaServer } from './read-mode';
 import { measureHealthTelemetryRead } from './health-measurement';
 
 export type HealthLevel = 'ok' | 'warn' | 'fail';
@@ -72,6 +73,8 @@ export async function readHealthFacts(now = new Date()): Promise<HealthFacts> {
 }
 
 export async function readHealth(now = new Date()): Promise<HealthData> {
+  const served = await readViaServer<HealthData>((client) => client.api.v1.health.report.$get());
+  if (served) return served;
   let lines: string[];
   try {
     lines = doctorReport(accRoot());

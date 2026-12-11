@@ -1,0 +1,238 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { loadConfig, loadRegistry } from '@acc/core';
+import {
+  closeDatabase,
+  openDatabase,
+  readDashboardSnapshot,
+  readRecentSessionEntries,
+  readSidebarUsageToday,
+  readTelemetryToday,
+  type AccDatabase,
+  type DashboardSnapshot,
+  type SidebarUsageData,
+} from '@acc/db';
+
+export type HealthLevel = 'ok' | 'warn' | 'fail';
+
+export interface HealthCheck {
+  level: HealthLevel;
+  text: string;
+}
+
+export interface HealthReport {
+  checks: HealthCheck[];
+  counts: Record<HealthLevel, number>;
+  ranAt: string;
+  facts: { workspaces: number; sessionsToday: number; mcpCallsToday: number; openDrift: number };
+}
+
+export interface ShellReport {
+  driftCount: number;
+  machines: { id: string; platform: string; current: boolean }[];
+  rulesVersion: string | null;
+  workspaceIds: string[];
+  machineNames: string[];
+  acp: boolean;
+  /** Ids switched on in acc.config.yaml, in file order. The web adapter orders them for display. */
+  enabledTargets: string[];
+  usage: SidebarUsageData;
+}
+
+export interface SearchEntryReport {
+  group: 'k_page' | 'k_rule' | 'k_skill' | 'k_prompt' | 'k_agent' | 'k_ws' | 'k_session';
+  icon: 'home' | 'messages' | 'folder' | 'gitcompare' | 'settings' | 'laptop' | 'book' | 'wand' | 'term' | 'bot';
+  label: string;
+  href: string;
+  meta: string;
+}
+
+/** The read side of the server. Each call is one request; nothing is cached yet. */
+export interface ReadServices {
+  summary(): Promise<DashboardSnapshot>;
+  shell(): Promise<ShellReport>;
+  health(): Promise<HealthReport>;
+  search(): Promise<SearchEntryReport[]>;
+}
+
+export interface ReadServiceOptions {
+  home: string;
+  /** Registry root (the folder with acc.config.yaml). */
+  root: string;
+  /** `acc doctor` lines for the root; each is `ok|warn|fail <text>`. */
+  doctor: () => string[];
+  acp: () => boolean;
+  now?: () => Date;
+}
+
+export function parseDoctorLines(lines: string[]): HealthCheck[] {
+  return lines
+    .filter((line) => line.trim().length > 0)
+    .map((line) => {
+      const match = /^(ok|warn|fail)\s+(.*)$/.exec(line);
+      return match ? { level: match[1] as HealthLevel, text: match[2] ?? '' } : { level: 'warn' as const, text: line };
+    });
+}
+
+function readLocalMachine(home: string): { machineId: string; hostname: string; platform: string } | null {
+  const file = path.join(home, 'machine.yaml');
+  if (!existsSync(file)) return null;
+  const text = readFileSync(file, 'utf8');
+  const machineId = /^machineId:\s*(\S+)/m.exec(text)?.[1];
+  if (!machineId) return null;
+  return {
+    machineId,
+    hostname: /^hostname:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? machineId,
+    platform: /^platform:\s*(\S+)/m.exec(text)?.[1] ?? 'unknown',
+  };
+}
+
+function enabledTargets(root: string): string[] {
+  try {
+    return loadConfig(path.join(root, 'acc.config.yaml'))
+      .targets.filter((target) => target.enabled)
+      .map((target) => target.id);
+  } catch {
+    return [];
+  }
+}
+
+export function createReadServices(options: ReadServiceOptions): ReadServices {
+  const now = options.now ?? (() => new Date());
+  const file = path.join(options.home, 'acc.db');
+  /** One short connection per call, as the web app does today. A pooled connection comes with the cache slice. */
+  async function withDb<T>(fn: (db: AccDatabase) => T | Promise<T>, fallback: T): Promise<T> {
+    if (!existsSync(file)) return fallback;
+    const db = openDatabase(file);
+    try {
+      return await fn(db);
+    } catch {
+      return fallback;
+    } finally {
+      closeDatabase(db);
+    }
+  }
+  const empty: DashboardSnapshot = { repos: [], runs: [], events: [] };
+  const summary = () => withDb((db) => readDashboardSnapshot(db), empty);
+
+  return {
+    summary,
+    async shell() {
+      const [data, usage] = await Promise.all([
+        summary(),
+        withDb((db) => readSidebarUsageToday(db, now()), { agents: [], turns: 0, tokens: null } as SidebarUsageData),
+      ]);
+      const local = readLocalMachine(options.home);
+      const ids = new Set(data.runs.map((run) => run.machineId));
+      if (local) ids.add(local.machineId);
+      const machines = [...ids].map((id) => ({ id, platform: local?.machineId === id ? local.platform : 'unknown', current: local?.machineId === id }));
+      machines.sort((a, b) => Number(b.current) - Number(a.current) || a.id.localeCompare(b.id));
+      let rulesVersion: string | null = null;
+      try {
+        rulesVersion = /^rulesVersion:\s*(\S+)/m.exec(readFileSync(path.join(options.root, 'acc.config.yaml'), 'utf8'))?.[1] ?? null;
+      } catch {
+        rulesVersion = null;
+      }
+      return {
+        driftCount: data.repos.reduce((sum, repo) => sum + repo.drift, 0),
+        machines,
+        rulesVersion,
+        workspaceIds: data.repos.map((repo) => repo.id),
+        machineNames: [...ids, ...(local && local.hostname !== local.machineId ? [local.hostname, local.hostname.replace(/\.local$/, '')] : [])],
+        acp: options.acp(),
+        enabledTargets: enabledTargets(options.root),
+        usage,
+      };
+    },
+    async health() {
+      let lines: string[];
+      try {
+        lines = options.doctor();
+      } catch (error) {
+        lines = [`fail ${error instanceof Error ? error.message : 'doctor failed'}`];
+      }
+      const checks = parseDoctorLines(lines);
+      const counts: Record<HealthLevel, number> = { ok: 0, warn: 0, fail: 0 };
+      for (const check of checks) counts[check.level]++;
+      const data = await summary();
+      const telemetry = await withDb((db) => readTelemetryToday(db, now()), { sessionsToday: 0, mcpCallsToday: 0 });
+      return {
+        checks,
+        counts,
+        ranAt: now().toISOString(),
+        facts: {
+          workspaces: data.repos.length,
+          openDrift: data.events.filter((event) => !event.resolvedAt && event.detectedBy !== 'restored').length,
+          ...telemetry,
+        },
+      };
+    },
+    async search() {
+      const data = await summary();
+      const drift = data.repos.reduce((sum, repo) => sum + repo.drift, 0);
+      const pages: SearchEntryReport[] = [
+        { group: 'k_page', icon: 'home', label: 'nav_overview', href: '/', meta: '' },
+        { group: 'k_page', icon: 'messages', label: 'nav_sessions', href: '/sessions', meta: '' },
+        { group: 'k_page', icon: 'messages', label: 'page_threads', href: '/threads', meta: '' },
+        { group: 'k_page', icon: 'folder', label: 'nav_workspaces', href: '/workspaces', meta: '' },
+        { group: 'k_page', icon: 'gitcompare', label: 'pal_drift', href: '/workspaces#drift', meta: drift ? `${drift} open` : '' },
+        { group: 'k_page', icon: 'book', label: 'pal_rules', href: '/library/rules', meta: '' },
+        { group: 'k_page', icon: 'wand', label: 'pal_skills', href: '/library/skills', meta: '' },
+        { group: 'k_page', icon: 'settings', label: 'pal_health', href: '/settings/health', meta: '' },
+        { group: 'k_page', icon: 'settings', label: 'pal_display', href: '/settings/display', meta: '' },
+        { group: 'k_page', icon: 'laptop', label: 'set_machines', href: '/settings/machines', meta: '' },
+      ];
+      let registry: SearchEntryReport[] = [];
+      try {
+        const reg = loadRegistry(options.root);
+        registry = [
+          ...reg.rules.map((rule) => ({
+            group: 'k_rule' as const,
+            icon: 'book' as const,
+            label: rule.id,
+            href: `/library/rules/${encodeURIComponent(rule.id)}`,
+            meta: [rule.activation, rule.locked ? 'locked' : '', rule.critical ? 'critical' : ''].filter(Boolean).join(' · '),
+          })),
+          ...reg.skills.map((skill) => ({
+            group: 'k_skill' as const,
+            icon: 'wand' as const,
+            label: skill.name,
+            href: `/library/skills/${encodeURIComponent(skill.name)}`,
+            meta: skill.invocation,
+          })),
+          ...reg.prompts.map((prompt) => ({
+            group: 'k_prompt' as const,
+            icon: 'term' as const,
+            label: prompt.id,
+            href: `/library/prompts#${prompt.id}`,
+            meta: `/acc:${prompt.id}`,
+          })),
+          ...reg.agents.map((agent) => ({
+            group: 'k_agent' as const,
+            icon: 'bot' as const,
+            label: agent.name,
+            href: `/library/agents#${agent.name}`,
+            meta: 'subagent',
+          })),
+        ];
+      } catch {
+        registry = [];
+      }
+      const repos = data.repos.map((repo) => ({
+        group: 'k_ws' as const,
+        icon: 'folder' as const,
+        label: repo.id,
+        href: `/workspaces/${encodeURIComponent(repo.id)}`,
+        meta: repo.drift > 0 ? `drift ${repo.drift}` : 'synced',
+      }));
+      const sessions = (await withDb((db) => readRecentSessionEntries(db, 5), [] as { id: string; tool: string }[])).map((session) => ({
+        group: 'k_session' as const,
+        icon: 'messages' as const,
+        label: session.id,
+        href: `/sessions/${encodeURIComponent(session.id)}`,
+        meta: session.tool,
+      }));
+      return [...pages, ...sessions, ...registry, ...repos];
+    },
+  };
+}
