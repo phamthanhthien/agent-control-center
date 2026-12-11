@@ -32,6 +32,7 @@ import {
 } from '@acc/db';
 
 import { onlyEnabled } from '@/lib/agents';
+import { SESSIONS_PAGE_SIZE, sessionsPageSize } from '@/lib/sessions-list';
 import type { Stage } from '@/lib/stages';
 import { readEnabledAgents } from './enabled-agents';
 
@@ -60,6 +61,8 @@ export interface SessionRow {
   inferred: boolean;
   /** Read from the agent's own chat history by `acc sessions import`, not captured by hooks. */
   imported: boolean;
+  /** Started from the ACC console (ACP), not captured by hooks. */
+  acp: boolean;
   /** Folder an imported session ran in. The repo column shows it when the session belongs to no registered workspace. */
   originPath: string | null;
   surface: string;
@@ -172,6 +175,7 @@ function toRow(s: DbSession, nowMs: number): SessionRow {
     repo: s.workspaceId,
     inferred: s.inferred,
     imported: s.source === 'import',
+    acp: s.source === 'acp',
     originPath: s.originPath,
     surface: s.surface,
     startedAt: s.startedAt,
@@ -357,8 +361,7 @@ export async function readSessions(): Promise<SessionsData> {
 
 /* ------------------------------------------------------- paginated list */
 
-/** Rows per page of the Sessions list. Same size as the Memory list. */
-export const SESSIONS_PAGE_SIZE = 50;
+export { SESSIONS_PAGE_SIZE };
 /** Most rows read to count today's sessions for the KPI strip. They stay on the server; only the four numbers go to the page. */
 const KPI_LIMIT = 5000;
 export const SESSION_RANGES = [0, 7, 30, 180] as const;
@@ -366,6 +369,8 @@ export const SESSION_RANGES = [0, 7, 30, 180] as const;
 /** Query string of `/sessions`. Every value is optional text; `sessionsParams` turns it into `SessionsFilters`. */
 export interface SessionsParams {
   page?: string;
+  /** Rows per page: 25 (default), 50 or 100. */
+  size?: string;
   range?: string;
   repo?: string;
   tool?: string;
@@ -463,6 +468,7 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
   safeIngest();
   const filters = sessionsFilters(params);
   const requested = Math.max(1, Math.floor(Number(params.page)) || 1);
+  const pageSize = sessionsPageSize(params.size);
   const empty: SessionsPageData = {
     nowMs,
     stamp: '',
@@ -470,7 +476,7 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
     sessions: [],
     total: 0,
     page: 1,
-    pageSize: SESSIONS_PAGE_SIZE,
+    pageSize,
     filters,
     kpis: NO_KPIS,
     repos: [],
@@ -488,8 +494,8 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
         sessionFacets(db, everything),
         listSessions(db, { since: rangeStart(nowMs, 0), pinLive: true, limit: KPI_LIMIT }),
       ]);
-      const page = Math.min(requested, Math.max(1, Math.ceil(total / SESSIONS_PAGE_SIZE)));
-      const rows = await listSessions(db, { ...filter, limit: SESSIONS_PAGE_SIZE, offset: (page - 1) * SESSIONS_PAGE_SIZE });
+      const page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)));
+      const rows = await listSessions(db, { ...filter, limit: pageSize, offset: (page - 1) * pageSize });
       const today = todayRows.map((row) => toRow(row, nowMs)).filter((x) => x.status === 'running' || x.status === 'idle' || x.d === 0);
       const kpis: SessionsKpis = {
         today: today.length,
@@ -522,7 +528,7 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
     sessions: found.rows.map((row) => toRow(row, nowMs)),
     total: found.total,
     page: found.page,
-    pageSize: SESSIONS_PAGE_SIZE,
+    pageSize,
     filters,
     kpis: found.kpis,
     repos: [...new Set([...health.map((row) => row.repo), ...found.facets.repos])].sort(),
