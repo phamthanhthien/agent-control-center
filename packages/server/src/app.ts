@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { IngestResult } from '@acc/db';
+import type { ReadCacheStats } from './cache.js';
 import type { ServerContainer } from './container.js';
 import type { IndexStatus } from './indexer/indexer.js';
 import type { ReadServices } from './reads.js';
@@ -111,6 +112,8 @@ export interface AppHooks {
   cli?: CliServices;
   /** File index status shown in /health. Unset reports index: null. */
   indexStatus?: () => IndexStatus;
+  /** Read cache counters shown in /health. Unset leaves the field out. */
+  cacheStats?: () => ReadCacheStats;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
@@ -142,7 +145,13 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       })
     )
     .get('/api/v1/health', (c) =>
-      c.json({ status: 'ok' as const, time: container.now().toISOString(), ...container.health, index: hooks.indexStatus?.() ?? null })
+      c.json({
+        status: 'ok' as const,
+        time: container.now().toISOString(),
+        ...container.health,
+        index: hooks.indexStatus?.() ?? null,
+        ...(hooks.cacheStats ? { cache: hooks.cacheStats() } : {}),
+      })
     )
     .get('/api/v1/server/status', (c) => c.json({ status: 'ok' as const, pid: process.pid, startedAt, ...container.health }))
     .get('/api/v1/summary', async (c) => (hooks.reads ? c.json(await hooks.reads.summary()) : c.json({ status: 'unavailable' as const }, 503)))

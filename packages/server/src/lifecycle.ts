@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { withIngestLock, type IngestResult } from '@acc/db';
 import { serve } from '@hono/node-server';
 import { createApp, type CliServices, type McpServices } from './app.js';
-import type { IndexStatus } from './indexer/indexer.js';
+import type { ReadCacheStats } from './cache.js';
+import type { IndexChangeEvent, IndexStatus } from './indexer/indexer.js';
 import type { ReadServices } from './reads.js';
 import type { ServerContainer } from './container.js';
 import { createIndexer, type IndexRoot, type Indexer, type IndexFs, type IndexWatch } from './indexer/indexer.js';
@@ -26,6 +27,8 @@ export interface StartOptions {
   cli?: CliServices;
   /** Index status shown in /health. */
   indexStatus?: () => IndexStatus;
+  /** Read cache counters shown in /health. */
+  cacheStats?: () => ReadCacheStats;
 }
 
 export async function startServer(container: ServerContainer, options: StartOptions = {}) {
@@ -60,6 +63,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     mcp: options.mcp,
     cli: options.cli,
     indexStatus: options.indexStatus,
+    cacheStats: options.cacheStats,
   });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
   await new Promise<void>((resolve, reject) => {
@@ -103,6 +107,8 @@ export interface RunOptions extends Omit<StartOptions, 'onStopped' | 'ingestOnce
   /** Roots to index (spool, registry). Omit to run without a file index. */
   index?: { roots: IndexRoot[]; fs: IndexFs; watch?: IndexWatch; reconcileMs?: number; debounceMs?: number };
   appVersion: string;
+  /** Called with every file index change, for example to move a cache generation. */
+  onIndexChange?: (event: IndexChangeEvent) => void;
   /** Run before the server stops listening for good, for example to close the database. */
   cleanup?: () => void;
 }
@@ -136,6 +142,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
     const activeIndexer = indexer;
     running = await startServer(container, {
       indexStatus: activeIndexer ? () => activeIndexer.status() : undefined,
+      cacheStats: options.cacheStats,
       idleExitMs: options.idleExitMs,
       log: options.log,
       reads: options.reads,
@@ -157,11 +164,10 @@ export async function runServer(container: ServerContainer, options: RunOptions)
     if (indexer) {
       // A changed spool file asks for a pass now; the timer remains the safety net for missed events.
       const spoolIngester = ingester;
-      unsubscribeIndex = spoolIngester
-        ? indexer.subscribe((event) => {
-            if (event.root === 'spool') spoolIngester.ingestOnce();
-          })
-        : undefined;
+      unsubscribeIndex = indexer.subscribe((event) => {
+        options.onIndexChange?.(event);
+        if (event.root === 'spool') spoolIngester?.ingestOnce();
+      });
       void indexer.start();
     }
     process.once('SIGINT', onSignal);

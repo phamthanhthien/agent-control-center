@@ -44,6 +44,11 @@
       "source": "./src/indexer/node-fs.ts",
       "import": "./dist/indexer/node-fs.js"
     },
+    "./cache": {
+      "types": "./src/cache.ts",
+      "source": "./src/cache.ts",
+      "import": "./dist/cache.js"
+    },
     "./reads": {
       "types": "./src/reads.ts",
       "source": "./src/reads.ts",

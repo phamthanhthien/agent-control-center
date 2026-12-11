@@ -6,6 +6,7 @@ import { closeDatabase, ingestModeOf, openDatabase } from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
+import { combineGeneration, createDataVersionProbe, createReadCache } from '@acc/server/cache';
 import { createReadServices } from '@acc/server/reads';
 import { runServer } from '@acc/server/lifecycle';
 import {
@@ -73,12 +74,20 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
   const home = ensureAccHome();
   const db = openDatabase(path.join(home, 'acc.db'));
   const version = appVersion();
+  // Read results are cached per generation: the database data version (any other connection's commit) plus the file index.
+  const probe = createDataVersionProbe(path.join(home, 'acc.db'));
+  let indexGeneration = 0;
+  const readCache = createReadCache({ generation: combineGeneration({ dataVersion: probe.read, indexGeneration: () => indexGeneration }) });
   try {
     const container = createDatabaseContainer({ home, appVersion: version, sqlite: db.$sqlite });
     await runServer(container, {
       home,
       appVersion: version,
       idleExitMs: idleExitMinutes * 60_000,
+      cacheStats: () => readCache.stats(),
+      onIndexChange: (event) => {
+        indexGeneration = event.generation;
+      },
       // File index of the spool and the registry: watcher plus periodic reconcile, status shown in /health.
       index: {
         roots: [
@@ -91,6 +100,7 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       // Read routes (summary, shell, health report, search). The web app calls them in ACC_READ_MODE=server.
       reads: createReadServices({
         home,
+        cache: readCache,
         root: resolveAccRoot(process.cwd()),
         doctor: () => doctorReport(resolveAccRoot(process.cwd())),
         acp: acpEnabled,
@@ -121,6 +131,7 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
     });
   } finally {
+    probe.close();
     closeDatabase(db);
   }
 }

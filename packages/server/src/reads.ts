@@ -51,6 +51,7 @@ import {
   type ViewState,
   type WorkspacesCore,
 } from '@acc/db';
+import { withReadCache, type ReadCache } from './read-cache.js';
 
 export type HealthLevel = 'ok' | 'warn' | 'fail';
 
@@ -214,6 +215,8 @@ export interface ReadServiceOptions {
   switches?: (offset: number, limit: number) => object;
   integrations?: IntegrationReaders;
   now?: () => Date;
+  /** Generation cache for the read results. Unset reads straight from the database and the registry every call. */
+  cache?: ReadCache;
 }
 
 export function parseDoctorLines(lines: string[]): HealthCheck[] {
@@ -266,7 +269,9 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
   /** One short connection per call, as the web app does today. A pooled connection comes with the cache slice. */
   async function withDb<T>(fn: (db: AccDatabase) => T | Promise<T>, fallback: T): Promise<T> {
     if (!existsSync(file)) return fallback;
-    const db = openDatabase(file);
+    // With a cache the read opens read-only and without migrating: a migrating open writes, which moves PRAGMA data_version
+    // and would invalidate the cache on every call. The server migrated the file when it started.
+    const db = openDatabase(file, options.cache ? { migrate: false, readOnly: true } : {});
     try {
       return await fn(db);
     } catch {
@@ -295,7 +300,7 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
     }
   }
 
-  return {
+  const services: ReadServices = {
     summary,
     sessionsPage: (params) => withDb((db) => readSessionsPageCore(db, params, now().getTime()), null),
     sessionSummary: (id) => withDb((db) => readSessionSummary(db, id, now().getTime()), null),
@@ -520,4 +525,5 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       return [...pages, ...sessions, ...registry, ...repos];
     },
   };
+  return options.cache ? withReadCache(services, options.cache) : services;
 }
