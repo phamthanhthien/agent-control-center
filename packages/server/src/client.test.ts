@@ -47,4 +47,20 @@ describe('local server client', () => {
       await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     }
   });
+
+  it('rejects a health response that does not report a healthy status', async () => {
+    const expected = createContainer({ home: 'test-home', schemaVersion: '1', appVersion: '1' }).health;
+    const server = createServer((_request, response) => {
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ ...expected, status: 'error' }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Expected TCP address');
+      await expect(connectLocalServer(`http://127.0.0.1:${address.port}`, 'secret', expected)).rejects.toThrow('not healthy');
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    }
+  });
 });

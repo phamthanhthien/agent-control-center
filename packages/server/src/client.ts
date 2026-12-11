@@ -32,6 +32,9 @@ export async function connectLocalServer(origin: string, token: string, expected
     throw new Error('Invalid local server health response; restart the server');
   }
   assertCompatibleServer(health, expected);
+  if (!('status' in health) || health.status !== 'ok') {
+    throw new Error('Local server is not healthy; restart the server');
+  }
   return client;
 }
 
