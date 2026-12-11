@@ -33,7 +33,7 @@
   "dependencies": {
     "@eslint/js": "catalog:",
     "eslint": "catalog:",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint-config-prettier": "^10.1.9",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "typescript-eslint": "catalog:"
   },
