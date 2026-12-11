@@ -19,6 +19,23 @@ beforeEach(() => {
   git(repo, 'commit', '-q', '-m', 'init');
 });
 
+describe('parseBranchLine edge cases', () => {
+  it('parses plain, upstream and detail forms', () => {
+    expect(parseBranchLine('## main')).toEqual({ branch: 'main', upstream: null, ahead: null, behind: null });
+    expect(parseBranchLine('## main...origin/main')).toEqual({ branch: 'main', upstream: 'origin/main', ahead: 0, behind: 0 });
+    expect(parseBranchLine('## main...origin/main [behind 3]')).toEqual({ branch: 'main', upstream: 'origin/main', ahead: 0, behind: 3 });
+    expect(parseBranchLine('## feat/x [gone]')).toEqual({ branch: 'feat/x', upstream: null, ahead: null, behind: null });
+  });
+
+  it('finishes fast on long adversarial lines', () => {
+    const started = performance.now();
+    parseBranchLine(`## ${'.'.repeat(100_000)}`);
+    parseBranchLine(`## ${' ['.repeat(50_000)}`);
+    parseBranchLine(`## a...${'b'.repeat(100_000)} [${'x'.repeat(100_000)}`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
 describe('parseBranchLine', () => {
   it('reads the branch, the upstream and how far apart they are', () => {
     expect(parseBranchLine('## main...origin/main [ahead 2, behind 1]')).toEqual({ branch: 'main', upstream: 'origin/main', ahead: 2, behind: 1 });

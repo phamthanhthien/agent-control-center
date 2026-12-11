@@ -43,7 +43,13 @@ export function branchSlug(branch: string): string {
 }
 
 function foldRoot(value: string): string {
-  const posix = value.replace(/\\/g, '/').replace(/\/+$/, '');
+  let end = value.length;
+  const posix = value.replace(/\\/g, '/');
+  while (end > 0 && posix.charCodeAt(end - 1) === 47) end -= 1;
+  return fold(posix.slice(0, end));
+}
+
+function fold(posix: string): string {
   return process.platform === 'win32' || process.platform === 'darwin' ? posix.toLowerCase() : posix;
 }
 

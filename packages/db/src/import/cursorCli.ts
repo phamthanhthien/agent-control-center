@@ -49,9 +49,11 @@ export function parseCursorTimestamp(text: string): number | null {
 
 function userQuery(text: string): { text: string; ts: number | null } | null {
   if (text.trimStart().startsWith('<user_info>')) return null;
-  const query = /<user_query>\s*([\s\S]*?)\s*<\/user_query>/.exec(text);
+  const queryStart = text.indexOf('<user_query>');
+  const queryEnd = queryStart < 0 ? -1 : text.indexOf('</user_query>', queryStart + 12);
+  const query = queryEnd < 0 ? null : text.slice(queryStart + 12, queryEnd).trim();
   const stamp = /<timestamp>([^<]*)<\/timestamp>/.exec(text);
-  const body = query ? query[1]! : text.replace(/<timestamp>[^<]*<\/timestamp>/g, '').trim();
+  const body = query !== null ? query : text.replace(/<timestamp>[^<]*<\/timestamp>/g, '').trim();
   return body.trim() ? { text: body, ts: stamp ? parseCursorTimestamp(stamp[1]!) : null } : null;
 }
 

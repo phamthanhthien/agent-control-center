@@ -204,3 +204,23 @@ export {
 export { analyzeSafety, commandLine, emptySafety, freeName, type Clash, type SafetyReport } from './install/safety.js';
 export { INSTALL_CAPABILITIES, adaptersFor } from './install/capabilities.js';
 export { unifiedDiff, type DiffResult } from './install/diff.js';
+export {
+  hasBetween,
+  replaceBetween,
+  replacePrivateBlocks,
+  stripHtmlComments,
+  trimChars,
+  trimEndChars,
+  trimStartChars,
+  trimTrailingSeparators,
+  trimTrailingSlashes,
+  type ReplaceBetweenOptions,
+} from './text/linear.js';
+export {
+  PathEscapeError,
+  isInside as isPathInside,
+  joinInside,
+  resolveInside as resolvePathInside,
+  type InsideOptions,
+  type PathPlatform,
+} from './fs/safe-path.js';

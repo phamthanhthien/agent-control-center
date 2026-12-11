@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { contentHash, removeAccHooks, type HooksFormat } from '@acc/core';
+import { contentHash, joinInside, removeAccHooks, type HooksFormat } from '@acc/core';
 
 /*
  * Taking ACC's part back out of a repo file. Shared by `acc workspace delete` (every managed file) and `acc sync` (files
@@ -117,7 +117,7 @@ export type CleanResult = 'deleted' | 'cleaned' | 'kept-modified' | 'missing';
  * hand (its hash differs from the one ACC recorded); a shared file loses ACC's part and goes once nothing else is left.
  */
 export function planClean(repo: string, rel: string, hash: string): { result: CleanResult; rest?: string } {
-  const file = path.join(repo, ...rel.split('/'));
+  const file = joinInside(repo, rel, { linkLeaf: true });
   if (!existsSync(file)) return { result: 'missing' };
   const text = readFileSync(file, 'utf8');
   const rest = withoutAcc(rel, text);
@@ -129,7 +129,7 @@ export function planClean(repo: string, rel: string, hash: string): { result: Cl
 /** Clean one workspace file as `planClean` describes, then drop folders it left empty. */
 export function cleanAccFile(repo: string, rel: string, hash: string): CleanResult {
   const plan = planClean(repo, rel, hash);
-  const file = path.join(repo, ...rel.split('/'));
+  const file = joinInside(repo, rel, { linkLeaf: true });
   if (plan.result === 'deleted') rmSync(file, { force: true });
   else if (plan.result === 'cleaned' && plan.rest !== undefined) writeAtomic(file, plan.rest);
   else return plan.result;

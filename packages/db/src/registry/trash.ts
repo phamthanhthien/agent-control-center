@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import path from 'node:path';
 import type { AccDatabase } from '../client.js';
 import { reindexMemory } from '../memory/store.js';
+import { trimTrailingSlashes } from '@acc/core';
 
 /*
  * Deleted workspaces. Deleting moves every row that belongs to the workspace (sessions and their events and content,
@@ -44,7 +45,7 @@ function writeTrash(accHome: string, entries: TrashEntry[]): void {
 }
 
 function fold(value: string): string {
-  const posix = path.resolve(value).replace(/\\/g, '/').replace(/\/+$/, '');
+  const posix = trimTrailingSlashes(path.resolve(value).replace(/\\/g, '/'));
   return process.platform === 'win32' || process.platform === 'darwin' ? posix.toLowerCase() : posix;
 }
 

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { contentHash } from '@acc/core';
+import { contentHash, trimTrailingSlashes } from '@acc/core';
 import type { AgentEvent } from '@acc/core';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
@@ -118,7 +118,7 @@ function fold(value: string): string {
 }
 
 function norm(value: string): string {
-  return value.replace(/\\/g, '/').replace(/\/+$/, '');
+  return trimTrailingSlashes(value.replace(/\\/g, '/'));
 }
 
 function gitDirOf(root: string): string | null {

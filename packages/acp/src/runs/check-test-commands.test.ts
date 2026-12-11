@@ -54,4 +54,13 @@ describe.skip('windows skip', () => {
       'sample.test.ts:4: POSIX-only test command ("; " in cmd/command string)',
     ]);
   });
+
+  it('reads escaped quotes and stays fast on long unterminated strings', () => {
+    expect(cmdStringLiterals(`cmd: 'it\\'s fine'`)).toEqual(["it\\'s fine"]);
+    const started = performance.now();
+    cmdStringLiterals(`cmd: '${'\\a'.repeat(100_000)}`);
+    cmdStringLiterals(`cmd: "${'\\'.repeat(100_000)}`);
+    findingsInLine(`cmd: \`${'x'.repeat(200_000)}`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });

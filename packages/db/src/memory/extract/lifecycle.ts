@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, statSync, utimesSync, writeFileSync } from 'node
 import path from 'node:path';
 import type { AccDatabase } from '../../client.js';
 import { inTransaction, purgeForgotten, reindexMemory, type PurgeResult } from '../store.js';
+import { trimEndChars } from '@acc/core';
 
 /*
  * What happens to memories with time: a fix or lesson fades with a one-year half-life, a decision,
@@ -114,7 +115,7 @@ const SOURCE_EXT = /\.(?:[cm]?[jt]sx?|json|ya?ml|md|mdx|css|scss|sql|sh|py|go|rs
 export function pathsIn(text: string): string[] {
   const found = new Set<string>();
   for (const match of text.matchAll(PATH_PATTERN)) {
-    const candidate = (match[1] ?? '').replace(/[.,;:)\]]+$/, '');
+    const candidate = trimEndChars(match[1] ?? '', '.,;:)]');
     const first = candidate.split('/')[0] ?? '';
     if (candidate.includes('..') || candidate.startsWith('/') || /^https?:/.test(candidate)) continue;
     if (SOURCE_EXT.test(candidate) || PATH_ROOTS.has(first)) found.add(candidate);

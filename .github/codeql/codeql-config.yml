@@ -1,0 +1,6 @@
+# Code scanning configuration for the advanced setup (.github/workflows/codeql.yml).
+# Vendored third-party code and design source files are not ours to fix here.
+name: ACC code scanning
+paths-ignore:
+  - registry/tools/vendor/**
+  - docs/design/**

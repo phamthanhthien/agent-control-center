@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
-import type { ContentEdit, ContentRecord } from '@acc/core';
+import { replacePrivateBlocks, trimTrailingSlashes, type ContentEdit, type ContentRecord } from '@acc/core';
 import { capText, firstShell, isSensitivePath, redactJson, redactText } from '@acc/hooks-runtime';
 import type { AccDatabase } from '../client.js';
 import { CONTENT_DIR, contentStateOf, storeSessionContent, toStored, type ContentItem } from '../sessions/content.js';
@@ -23,7 +23,6 @@ import { hasUsage, type ImportedSession, type Step, type TokenUsage } from './co
 export const UNASSIGNED_WORKSPACE = 'unassigned';
 
 const OUTPUT_CAP = 24_000;
-const PRIVATE_BLOCK = /<private>[\s\S]*?<\/private>/gi;
 
 export interface WriteContext {
   db: AccDatabase;
@@ -45,7 +44,7 @@ export interface WriteResult {
 }
 
 function clean(text: string, cap?: number): string {
-  return capText(redactText(text.replace(PRIVATE_BLOCK, '[private block removed]')), cap);
+  return capText(redactText(replacePrivateBlocks(text, '[private block removed]')), cap);
 }
 
 function norm(name: string): string {
@@ -112,12 +111,30 @@ function field(input: unknown, ...names: string[]): string | undefined {
   return undefined;
 }
 
+/** `mcp-<server>-<tool>` or `mcp_<server>__<tool>`: the server has no `-` or `_`, the tool is the rest. Linear. */
+function splitMcpDashName(name: string): { server: string; tool: string } | null {
+  const isSep = (c: string | undefined) => c === '-' || c === '_';
+  if (name.slice(0, 3).toLowerCase() !== 'mcp' || !isSep(name[3])) return null;
+  let i = 3;
+  while (isSep(name[i])) i += 1;
+  const serverStart = i;
+  while (i < name.length && !isSep(name[i])) i += 1;
+  if (i === serverStart || !isSep(name[i])) return null;
+  const server = name.slice(serverStart, i);
+  const sepStart = i;
+  while (isSep(name[i])) i += 1;
+  // The tool needs one character. When the name ends in separators, the last one belongs to the tool.
+  const toolStart = i < name.length ? i : i - 1 > sepStart ? i - 1 : -1;
+  if (toolStart < 0) return null;
+  return { server, tool: name.slice(toolStart) };
+}
+
 export function classifyTool(name: string, input: unknown): Classified {
   const key = norm(name);
   const at = /^@([^/]+)\/(.+)$/.exec(name);
   if (at) return { kind: 'mcp', category: 'mcp', mcp: { server: at[1]!, tool: at[2]! } };
-  const dash = /^mcp[-_]+([^-_]+)[-_]+(.+)$/i.exec(name);
-  if (dash) return { kind: 'mcp', category: 'mcp', mcp: { server: dash[1]!, tool: dash[2]! } };
+  const dash = splitMcpDashName(name);
+  if (dash) return { kind: 'mcp', category: 'mcp', mcp: dash };
   if (key === 'calldynamictool') {
     const tool = field(input, 'toolName') ?? 'unknown';
     return { kind: 'mcp', category: 'mcp', mcp: { server: field(input, 'namespace') ?? 'dynamic', tool } };
@@ -179,7 +196,7 @@ function editOf(kind: Kind, input: unknown, file: string): ContentEdit {
 function relative(file: string, roots: string[]): string {
   const posix = file.replace(/\\/g, '/');
   for (const root of roots) {
-    const base = root.replace(/\\/g, '/').replace(/\/+$/, '');
+    const base = trimTrailingSlashes(root.replace(/\\/g, '/'));
     if (base && (posix === base || posix.startsWith(`${base}/`))) return posix.slice(base.length).replace(/^\//, '') || posix;
   }
   return posix.startsWith('/') || /^[A-Za-z]:\//.test(posix) ? `<outside>/${path.posix.basename(posix)}` : posix;

@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { AgentEvent, ContentRecord } from '@acc/core';
-import type { ShellMode } from './util.js';
+import { trimSlashes, type ShellMode } from './util.js';
 
 export const MAX_LINE = 3900;
 const PROBE_TTL_MS = 24 * 3600 * 1000;
@@ -88,7 +88,7 @@ export function readContentRoots(home: string): string[] {
 }
 
 function foldPath(value: string): string {
-  const posix = value.replace(/\\/g, '/').replace(/\/+$/, '');
+  const posix = trimSlashes(value.replace(/\\/g, '/'));
   return process.platform === 'win32' || process.platform === 'darwin' ? posix.toLowerCase() : posix;
 }
 

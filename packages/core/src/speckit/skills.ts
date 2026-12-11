@@ -3,6 +3,17 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { contentHash } from '../config/hash.js';
 import { splitFrontmatter } from '../config/frontmatter.js';
+import { joinInside } from '../fs/safe-path.js';
+import { trimTrailingSlashes } from '../text/linear.js';
+
+/** `<repo>/<relative>` for a path read from a Spec Kit manifest, or null when it would leave the repo. */
+function inRepo(repo: string, relative: string): string | null {
+  try {
+    return joinInside(repo, relative);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * What Spec Kit installed in one repo. Spec Kit owns these files: ACC reads them, hashes them and may render a
@@ -80,7 +91,7 @@ function extensionOwners(repo: string): Map<string, string> {
 
 function installedExtensionIds(repo: string): string[] {
   try {
-    const parsed = parseYaml(readFileSync(path.join(repo, '.specify', 'extensions.yml'), 'utf8')) as { installed?: unknown } | null;
+    const parsed = parseYaml(readFileSync(joinInside(repo, '.specify/extensions.yml'), 'utf8')) as { installed?: unknown } | null;
     return stringList(parsed?.installed).sort();
   } catch {
     return [];
@@ -140,7 +151,9 @@ export function readSpeckitInstall(repo: string): SpeckitInstall | null {
     invokeSeparator[key] = typeof setting.invoke_separator === 'string' ? setting.invoke_separator : '-';
     const add = (name: string, sourcePath: string, format: SpeckitSkill['format']) => {
       if (skills.has(name)) return;
-      const text = readFileSync(path.join(repo, sourcePath), 'utf8');
+      const sourceFile = inRepo(repo, sourcePath);
+      if (!sourceFile) return;
+      const text = readFileSync(sourceFile, 'utf8');
       skills.set(name, {
         name,
         description: describe(text).description,
@@ -152,15 +165,18 @@ export function readSpeckitInstall(repo: string): SpeckitInstall | null {
       });
     };
     for (const dir of manifestSkillDirs(repo, key)) {
-      for (const folder of subdirs(path.join(repo, dir))) {
-        if (!folder.startsWith('speckit') || !existsSync(path.join(repo, dir, folder, 'SKILL.md'))) continue;
+      const dirPath = inRepo(repo, dir);
+      for (const folder of dirPath ? subdirs(dirPath) : []) {
+        const skillFile = inRepo(repo, `${dir}/${folder}/SKILL.md`);
+        if (!folder.startsWith('speckit') || !skillFile || !existsSync(skillFile)) continue;
         add(skillNameOf(folder), `${dir}/${folder}/SKILL.md`, 'skill');
       }
     }
     const parsed = setting.parsed_options && typeof setting.parsed_options === 'object' ? (setting.parsed_options as Record<string, unknown>) : {};
-    const commandsDir = typeof parsed.commands_dir === 'string' ? parsed.commands_dir.replace(/\/+$/, '') : null;
-    if (commandsDir && existsSync(path.join(repo, commandsDir))) {
-      for (const file of readdirSync(path.join(repo, commandsDir)).sort()) {
+    const commandsDir = typeof parsed.commands_dir === 'string' ? trimTrailingSlashes(parsed.commands_dir) : null;
+    const commandsPath = commandsDir ? inRepo(repo, commandsDir) : null;
+    if (commandsDir && commandsPath && existsSync(commandsPath)) {
+      for (const file of readdirSync(commandsPath).sort()) {
         if (file.startsWith('speckit') && file.endsWith('.md')) add(skillNameOf(file.replace(/\.md$/, '')), `${commandsDir}/${file}`, 'command');
       }
     }
@@ -196,7 +212,7 @@ export interface SpeckitSkillFile {
 export function readSpeckitSkillFile(repo: string, skill: Pick<SpeckitSkill, 'name' | 'sourcePath' | 'format'>): SpeckitSkillFile | null {
   let text: string;
   try {
-    text = readFileSync(path.join(repo, skill.sourcePath), 'utf8');
+    text = readFileSync(joinInside(repo, skill.sourcePath), 'utf8'); // Throws for a path that leaves the repo: the caller gets null.
   } catch {
     return null;
   }
