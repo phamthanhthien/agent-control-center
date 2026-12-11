@@ -14,6 +14,7 @@ import {
   getSessionRequest,
   listAcpPermissions,
   openDatabase,
+  readBrokerBeat,
   writeBrokerBeat,
   type AccDatabase,
 } from '@acc/db';
@@ -490,6 +491,10 @@ describe('a parent agent and its children, end to end', () => {
     expect(peek((db) => getChildSession(db, started.id))).toMatchObject({ parentId: w.parent.sessionId, depth: 1, live: true });
 
     // The parent can follow up with the same child.
+    // The test runs broker and MCP in one event loop, unlike separate dashboard and MCP processes.
+    // Synchronous database reads above can delay its heartbeat on a loaded Windows runner.
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    await waitFor(() => peek((db) => readBrokerBeat(db)), 'a fresh dashboard heartbeat');
     const sent = await sendToSessionTool({ id: started.id, text: 'thanks' }, parentEnv);
     expect(sent).toMatchObject({ id: started.id, status: 'sent' });
     const again = (await getSessionResultTool({ id: started.id, wait_seconds: 20 }, parentEnv)) as { result: string };
