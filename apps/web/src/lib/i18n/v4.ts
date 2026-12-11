@@ -905,6 +905,16 @@ export const V = {
     vi: '{agent} sẽ làm việc trong worktree mới của {repo}, trên nhánh {branch}, từ {base}.',
   },
   acp_sum_in: { en: '{agent} will work in {path} on {branch}.', vi: '{agent} sẽ làm việc trong {path}, nhánh {branch}.' },
+  acp_sum_global: {
+    en: '{agent} will run globally, with ACC MCP access across all registered repos.',
+    vi: '{agent} sẽ chạy toàn cục, dùng ACC MCP để truy cập mọi repo đã đăng ký.',
+  },
+  acp_global: { en: 'Global (no repo)', vi: 'Toàn cục (không repo)' },
+  acp_global_short: { en: 'Global', vi: 'Toàn cục' },
+  acp_global_hint: {
+    en: 'No repository or workspace. The agent works in ~/.acc/scratch and reaches every registered repo through ACC MCP (find_repo, memory, sessions, rules, skills).',
+    vi: 'Không cần repo hay workspace. Agent làm việc trong ~/.acc/scratch và truy cập mọi repo đã đăng ký qua ACC MCP (find_repo, memory, sessions, rules, skills).',
+  },
   acp_start_key: { en: '⌘ Enter to start', vi: '⌘ Enter để bắt đầu' },
   acp_recent: { en: 'Recent sessions', vi: 'Phiên gần đây' },
   acp_frequent: { en: 'Frequent repositories', vi: 'Repo hay dùng' },
