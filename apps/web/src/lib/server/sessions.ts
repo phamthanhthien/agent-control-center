@@ -35,6 +35,7 @@ import { onlyEnabled } from '@/lib/agents';
 import type { Stage } from '@/lib/stages';
 import { readEnabledAgents } from './enabled-agents';
 import { measureSessionIngest } from './session-ingest-measurement';
+import { measureSessionsPageRead } from './sessions-page-measurement';
 
 /* Read helpers for the Agent sessions, Session detail and Workflow pages. Server only. */
 
@@ -460,6 +461,13 @@ const NO_KPIS: SessionsKpis = { today: 0, running: 0, withRules: 0, locked: 0, f
  * Live (running or idle) sessions are listed first and stay in every range, as before.
  */
 export async function readSessionsPage(params: SessionsParams = {}): Promise<SessionsPageData> {
+  return measureSessionsPageRead((stage) => readSessionsPageMeasured(params, stage));
+}
+
+async function readSessionsPageMeasured(
+  params: SessionsParams,
+  stage: <T>(name: 'databaseMs' | 'healthMs', read: () => Promise<T>) => Promise<T>
+): Promise<SessionsPageData> {
   const nowMs = Date.now();
   safeIngest();
   const filters = sessionsFilters(params);
@@ -480,28 +488,30 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
     health: [],
   };
   const [found, health] = await Promise.all([
-    withDb(async (db) => {
-      const everything = { since: rangeStart(nowMs, LIST_SINCE_DAYS), pinLive: true } satisfies SessionFilter;
-      const filter = sessionFilter(filters, nowMs);
-      const [any, total, facets, todayRows] = await Promise.all([
-        countSessions(db, everything),
-        countSessions(db, filter),
-        sessionFacets(db, everything),
-        listSessions(db, { since: rangeStart(nowMs, 0), pinLive: true, limit: KPI_LIMIT }),
-      ]);
-      const page = Math.min(requested, Math.max(1, Math.ceil(total / SESSIONS_PAGE_SIZE)));
-      const rows = await listSessions(db, { ...filter, limit: SESSIONS_PAGE_SIZE, offset: (page - 1) * SESSIONS_PAGE_SIZE });
-      const today = todayRows.map((row) => toRow(row, nowMs)).filter((x) => x.status === 'running' || x.status === 'idle' || x.d === 0);
-      const kpis: SessionsKpis = {
-        today: today.length,
-        running: today.filter((x) => x.status === 'running').length,
-        withRules: today.filter((x) => x.rules === 'mcp' || x.rules === 'mcp_est').length,
-        locked: today.filter((x) => x.locked > 0).length,
-        failures: today.reduce((sum, x) => sum + x.fail, 0),
-      };
-      return { any, total, page, rows, facets, kpis, stamp: sessionsWatermark(db) };
-    }, null),
-    readHealth(),
+    stage('databaseMs', () =>
+      withDb(async (db) => {
+        const everything = { since: rangeStart(nowMs, LIST_SINCE_DAYS), pinLive: true } satisfies SessionFilter;
+        const filter = sessionFilter(filters, nowMs);
+        const [any, total, facets, todayRows] = await Promise.all([
+          countSessions(db, everything),
+          countSessions(db, filter),
+          sessionFacets(db, everything),
+          listSessions(db, { since: rangeStart(nowMs, 0), pinLive: true, limit: KPI_LIMIT }),
+        ]);
+        const page = Math.min(requested, Math.max(1, Math.ceil(total / SESSIONS_PAGE_SIZE)));
+        const rows = await listSessions(db, { ...filter, limit: SESSIONS_PAGE_SIZE, offset: (page - 1) * SESSIONS_PAGE_SIZE });
+        const today = todayRows.map((row) => toRow(row, nowMs)).filter((x) => x.status === 'running' || x.status === 'idle' || x.d === 0);
+        const kpis: SessionsKpis = {
+          today: today.length,
+          running: today.filter((x) => x.status === 'running').length,
+          withRules: today.filter((x) => x.rules === 'mcp' || x.rules === 'mcp_est').length,
+          locked: today.filter((x) => x.locked > 0).length,
+          failures: today.reduce((sum, x) => sum + x.fail, 0),
+        };
+        return { any, total, page, rows, facets, kpis, stamp: sessionsWatermark(db) };
+      }, null)
+    ),
+    stage('healthMs', readHealth),
   ]);
   if (!found)
     return {
