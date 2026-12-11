@@ -16,22 +16,30 @@ import {
 } from '@acc/db';
 import { resolveUsageRange, type UsageRangeChoice, type UsageRangeParams } from '@/lib/usage-range';
 import { measureUsageIngest } from './usage-ingest-measurement';
+import { measureUsageRead, type UsageReadMeasurement } from './usage-read-measurement';
 
 /* Read helpers for the Insights page, its CSV export and the sidebar widget. Server only. */
 
 const home = () => process.env.ACC_HOME ?? path.join(homedir(), '.acc');
 const dbFile = () => path.join(home(), 'acc.db');
 
-async function withDb<T>(fn: (db: ReturnType<typeof openDatabase>) => T, fallback: T): Promise<T> {
-  if (!existsSync(dbFile())) return fallback;
-  const db = openDatabase(dbFile());
-  try {
-    return fn(db);
-  } catch {
-    return fallback;
-  } finally {
-    closeDatabase(db);
-  }
+async function withDb<T>(operation: UsageReadMeasurement['operation'], fn: (db: ReturnType<typeof openDatabase>) => T, fallback: T): Promise<T> {
+  return measureUsageRead(operation, (state) => {
+    if (!existsSync(dbFile())) {
+      state.fallback = true;
+      return fallback;
+    }
+    state.connections++;
+    const db = openDatabase(dbFile());
+    try {
+      return fn(db);
+    } catch {
+      state.fallback = true;
+      return fallback;
+    } finally {
+      closeDatabase(db);
+    }
+  });
 }
 
 function safeIngest(): void {
@@ -52,14 +60,14 @@ export interface InsightsPageData {
 export async function readInsightsPage(params: UsageRangeParams = {}): Promise<InsightsPageData> {
   const range = resolveUsageRange(params);
   safeIngest();
-  const insights = await withDb((db) => readUsageInsights(db, range), null);
+  const insights = await withDb('usage.page', (db) => readUsageInsights(db, range), null);
   return { range, state: insights && insights.totals.sessions > 0 ? 'data' : 'empty', insights };
 }
 
 /** The tables of the CSV export for one range; all zero when there is no database. */
 export async function readInsightsCsv(params: UsageRangeParams): Promise<UsageInsights> {
   const range = resolveUsageRange(params);
-  return withDb((db) => readUsageInsights(db, range), emptyUsageInsights(range));
+  return withDb('usage.csv', (db) => readUsageInsights(db, range), emptyUsageInsights(range));
 }
 
 export interface SidebarUsage {
@@ -95,16 +103,20 @@ const pick = (row: UsageGroup | UsageTotals) => ({
 
 /** Today's turns and tokens per adapter, for the sidebar. Never throws: the sidebar must not break a page. */
 export async function readSidebarUsage(): Promise<SidebarUsage> {
-  return withDb((db) => {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    const range: UsageRange = { from: today, to: today };
-    const summary = readUsageSummary(db, range);
-    return {
-      agents: summary.byAgent.map((row) => ({ id: row.key, ...pick(row) })),
-      turns: summary.totals.turns,
-      tokens: summary.totals.tokens,
-    };
-  }, NONE);
+  return withDb(
+    'usage.sidebar',
+    (db) => {
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const range: UsageRange = { from: today, to: today };
+      const summary = readUsageSummary(db, range);
+      return {
+        agents: summary.byAgent.map((row) => ({ id: row.key, ...pick(row) })),
+        turns: summary.totals.turns,
+        tokens: summary.totals.tokens,
+      };
+    },
+    NONE
+  );
 }
