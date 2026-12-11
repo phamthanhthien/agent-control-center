@@ -18,3 +18,5 @@ export function createLocalServerClient(origin: string, token: string) {
   if (!token) throw new Error('A server token is required');
   return hc<AppType>(url.origin, { headers: { authorization: `Bearer ${token}` } });
 }
+
+export { assertCompatibleServer, type ExpectedServerIdentity } from './compatibility.js';
