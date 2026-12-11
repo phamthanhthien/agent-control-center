@@ -67,17 +67,18 @@ async function handshake(info: DiscoveryInfo, expected: ExpectedServerIdentity, 
   if (identity.status !== 'ok' || identity.instanceId !== info.instanceId || info.version !== identity.appVersion) {
     throw new ServerClientError('incompatible', 'Local server identity mismatch; restart the server');
   }
-  return createLocalServerClient(`http://127.0.0.1:${info.port}`, info.token);
+  return info;
 }
 
 /** Discover and authenticate a server, optionally starting it once and waiting within a bounded deadline. */
-export async function connectServer(options: ConnectOptions) {
+async function discoverServer(options: ConnectOptions, waitForRestart = false) {
   if (options.expected.homeId !== homeIdFor(options.home)) throw new ServerClientError('incompatible', 'Expected identity belongs to another ACC home');
   const timeoutMs = options.timeoutMs ?? 15_000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError('timeoutMs must be positive');
   const deadline = Date.now() + timeoutMs;
   const starter = options.start ?? (options.accBin ? () => startServerProcess(options.home, options.accBin!) : undefined);
   let started = false;
+  let delay = 50;
   while (Date.now() < deadline) {
     const info = readDiscovery(options.home);
     if (info) {
@@ -87,8 +88,8 @@ export async function connectServer(options: ConnectOptions) {
         if (!(error instanceof ServerClientError) || error.code !== 'unavailable') throw error;
       }
     }
-    if (!starter) throw new ServerClientError('unavailable', 'Local server is not running');
-    if (!started) {
+    if (!starter && !waitForRestart) throw new ServerClientError('unavailable', 'Local server is not running');
+    if (starter && !started) {
       started = true;
       let timer: NodeJS.Timeout | undefined;
       try {
@@ -105,7 +106,38 @@ export async function connectServer(options: ConnectOptions) {
         clearTimeout(timer);
       }
     }
-    await new Promise((resolve) => setTimeout(resolve, Math.min(100, Math.max(1, deadline - Date.now()))));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(delay, Math.max(1, deadline - Date.now()))));
+    delay = Math.min(delay * 2, 1000);
   }
   throw new ServerClientError('timeout', 'Local server startup timed out');
+}
+
+/** Reconnect safe reads after a transport failure; mutations are never replayed. */
+export async function connectServer(options: ConnectOptions) {
+  let current = await discoverServer(options);
+  let reconnecting: Promise<DiscoveryInfo> | undefined;
+  const reconnect = () => {
+    reconnecting ??= discoverServer(options, true).finally(() => {
+      reconnecting = undefined;
+    });
+    return reconnecting;
+  };
+  const fetcher: typeof fetch = async (input, init) => {
+    const original = new Request(input, init);
+    const send = (info: DiscoveryInfo) => {
+      const url = new URL(original.url);
+      url.port = String(info.port);
+      const headers = new Headers(original.headers);
+      headers.set('authorization', `Bearer ${info.token}`);
+      return fetch(new Request(new Request(url, original), { headers }));
+    };
+    try {
+      return await send(current);
+    } catch (error) {
+      if (original.signal.aborted || original.method !== 'GET') throw error;
+      current = await reconnect();
+      return send(current);
+    }
+  };
+  return createLocalServerClient(`http://127.0.0.1:${current.port}`, current.token, fetcher);
 }

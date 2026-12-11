@@ -89,6 +89,32 @@ describe('startup and identity', () => {
       await server2.close();
     }
   });
+  it('automatically reconnects a read to a restarted server with a new credential', async () => {
+    const dir = home();
+    const first = createContainer({ home: dir, schemaVersion: 's', appVersion: 'v' });
+    const server1 = await startServer(first);
+    const info = (server: typeof server1, container: typeof first) => ({
+      port: server.port,
+      token: server.token,
+      pid: process.pid,
+      startedAt: new Date().toISOString(),
+      instanceId: container.health.instanceId,
+      version: 'v',
+      homeId: container.health.homeId,
+    });
+    writeDiscovery(dir, info(server1, first));
+    const client = await connectServer({ home: dir, expected: first.health });
+    await server1.close();
+    const second = createContainer({ home: dir, schemaVersion: 's', appVersion: 'v' });
+    const server2 = await startServer(second);
+    try {
+      writeDiscovery(dir, info(server2, second));
+      expect((await client.api.v1.health.$get()).status).toBe(200);
+      expect((await client.api.v1.health.$get()).status).toBe(200);
+    } finally {
+      await server2.close();
+    }
+  });
   it('waits for discovery after starting once and rejects a replaced instance', async () => {
     const dir = home();
     const container = createContainer({ home: dir, schemaVersion: 's', appVersion: 'v' });
