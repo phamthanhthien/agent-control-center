@@ -483,6 +483,16 @@ export function missingSchemaUpgradeColumns(sqlite: DatabaseSync): string[] {
   }).map(({ table, column }) => `${table}.${column}`);
 }
 
+/**
+ * Authoritative schema version of an open database: the bundled definition fingerprint, or a
+ * marked "incomplete" value when incremental columns are missing. Never modifies the database.
+ */
+export function databaseSchemaVersion(sqlite: DatabaseSync): string {
+  const missing = missingSchemaUpgradeColumns(sqlite);
+  const fingerprint = schemaDefinitionFingerprint();
+  return missing.length === 0 ? fingerprint : `${fingerprint}:incomplete`;
+}
+
 /** Identifies the bundled base schema definitions; this does not inspect a database. */
 export function schemaDefinitionFingerprint(): string {
   return createHash('sha256')

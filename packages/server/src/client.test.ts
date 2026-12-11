@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createServer } from 'node:http';
 import { connectLocalServer, createLocalServerClient } from './client.js';
-import { createContainer } from './container.js';
+import { closeDatabase, openDatabase, schemaDefinitionFingerprint } from '@acc/db';
+import { createContainer, createDatabaseContainer } from './container.js';
 import { startServer } from './lifecycle.js';
 
 describe('local server client', () => {
@@ -61,6 +62,24 @@ describe('local server client', () => {
       await expect(connectLocalServer(`http://127.0.0.1:${address.port}`, 'secret', expected)).rejects.toThrow('not healthy');
     } finally {
       await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    }
+  });
+
+  it('reports the authoritative database schema version and rejects a client on a different one', async () => {
+    const db = openDatabase(':memory:');
+    try {
+      const container = createDatabaseContainer({ home: 'test-home', appVersion: 'test-app', sqlite: db.$sqlite });
+      expect(container.health.schemaVersion).toBe(schemaDefinitionFingerprint());
+      const server = await startServer(container);
+      try {
+        const origin = `http://127.0.0.1:${server.port}`;
+        await connectLocalServer(origin, server.token, container.health);
+        await expect(connectLocalServer(origin, server.token, { ...container.health, schemaVersion: 'stale' })).rejects.toThrow('schemaVersion mismatch');
+      } finally {
+        await server.close();
+      }
+    } finally {
+      closeDatabase(db);
     }
   });
 });

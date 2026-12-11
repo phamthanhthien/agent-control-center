@@ -21,6 +21,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@acc/db": "workspace:*",
     "@hono/node-server": "^1.19.0",
     "hono": "^4.9.0"
   },

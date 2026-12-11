@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
-import { closeDatabase, missingSchemaUpgradeColumns, openDatabase, schemaDefinitionFingerprint } from './index.js';
+import { closeDatabase, databaseSchemaVersion, missingSchemaUpgradeColumns, openDatabase, schemaDefinitionFingerprint } from './index.js';
 
 describe('schema definition fingerprint', () => {
   it('returns a stable, nonempty identity for the bundled definitions', () => {
@@ -20,5 +20,13 @@ describe('schema definition fingerprint', () => {
     upgraded.$sqlite.exec('ALTER TABLE memories DROP COLUMN stale_ack_at');
     expect(missingSchemaUpgradeColumns(upgraded.$sqlite)).toContain('memories.stale_ack_at');
     closeDatabase(upgraded);
+  });
+
+  it('reports the fingerprint for a complete database and marks an incomplete one', () => {
+    const db = openDatabase(':memory:');
+    expect(databaseSchemaVersion(db.$sqlite)).toBe(schemaDefinitionFingerprint());
+    db.$sqlite.exec('ALTER TABLE memories DROP COLUMN stale_ack_at');
+    expect(databaseSchemaVersion(db.$sqlite)).toBe(`${schemaDefinitionFingerprint()}:incomplete`);
+    closeDatabase(db);
   });
 });

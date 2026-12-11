@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { databaseSchemaVersion } from '@acc/db';
 
 export interface HealthIdentity {
   apiVersion: string;
@@ -29,4 +31,13 @@ export function createContainer(options: { home: string; schemaVersion: string; 
         .digest('hex'),
     },
   };
+}
+
+/** Build the container with the schema version read from the actual database, without migrating it. */
+export function createDatabaseContainer(options: { home: string; appVersion: string; sqlite: DatabaseSync }): ServerContainer {
+  return createContainer({
+    home: options.home,
+    appVersion: options.appVersion,
+    schemaVersion: databaseSchemaVersion(options.sqlite),
+  });
 }
