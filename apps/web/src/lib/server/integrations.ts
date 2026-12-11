@@ -19,6 +19,7 @@ import { homedir } from 'node:os';
 import { readDashboard } from './dashboard';
 import { measureSpeckitRead } from './speckit-read-measurement';
 import { measureTargetsRead } from './targets-read-measurement';
+import { measureMcpRead } from './mcp-read-measurement';
 
 /* Read helpers for the Targets, MCP & Hooks, Spec Kit, Workflow and Agent console pages. Server only. */
 
@@ -302,79 +303,86 @@ function serverBlocks(text: string): Record<string, string> {
 }
 
 export async function readMcpData(): Promise<McpData> {
-  const root = accRoot();
-  const config = loadConfig(path.join(root, 'acc.config.yaml'));
-  const dash = await readDashboard();
-  const enabledTarget = (id: string) => config.targets.some((target) => target.id === id && target.enabled);
-  const adapters: McpAdapterCol[] = [
-    { id: 'cursor', short: 'C', name: 'Cursor', on: false },
-    { id: 'kiro', short: 'K', name: 'Kiro', on: false },
-    { id: 'claude-code', short: 'CC', name: 'Claude', on: false },
-    { id: 'codex', short: 'Cx', name: 'Codex', on: false },
-    { id: 'hermes', short: 'H', name: 'Hermes', on: false },
-  ]
-    .map((adapter) => ({ ...adapter, on: enabledTarget(adapter.id) && adapterInfo(root, `builtin:${adapter.id}`).caps.mcp }))
-    // A column for an adapter that is off is not drawn.
-    .filter((adapter) => adapter.on);
-  const raw = safeRead(path.join(root, 'registry', 'mcp', 'servers.yaml'));
-  const blocks = serverBlocks(raw);
-  const profiles = loadProfiles(root) as Record<string, { mcp?: string[] }>;
-  const lint = lintRegistry(root).map((issue) => ({ file: issue.file, message: issue.message }));
-  const servers: McpServerRow[] = loadMcpServers(root).map((server) => {
-    const block = blocks[server.id] ?? '';
-    const enabled = !/^\s*enabled:\s*false/m.test(block);
-    const env = [...new Set([...block.matchAll(/\$\{env:([A-Za-z0-9_]+)\}/g)].map((match) => match[1] ?? ''))].filter(Boolean);
-    const inProfiles = Object.entries(profiles)
-      .filter(([, profile]) => profile.mcp?.includes(server.id))
-      .map(([name]) => name);
-    const source = server.id === 'acc';
-    return {
-      id: server.id,
-      enabled,
-      transport: server.url ? 'http' : 'stdio',
-      command: server.url ?? [server.command, ...(server.args ?? [])].filter(Boolean).join(' '),
-      env,
-      profiles: source ? ['all'] : inProfiles,
-      scopeUser: /^\s*scope:\s*user/m.test(block),
-      source,
-      delivery: adapters.map((adapter) => enabled && adapter.on),
-      lint: lint.some((issue) => issue.file.includes('mcp') && issue.message.includes(server.id)) ? 'Lint: literal secret' : null,
-    };
-  });
-  const hookDir = path.join(root, 'registry', 'hooks');
-  const hookDrift = dash.events.filter((event) => !event.resolvedAt && /hook/i.test(event.path)).length;
-  const hooks: HookRow[] = safeDir(hookDir)
-    .filter((file) => file.endsWith('.json'))
-    .flatMap((file) => {
-      try {
-        const parsed = JSON.parse(safeRead(path.join(hookDir, file))) as { event: string; command: string } | { event: string; command: string }[];
-        return (Array.isArray(parsed) ? parsed : [parsed]).map((hook) => ({
-          name: file.replace(/\.json$/, ''),
-          command: hook.command,
-          event: hook.event,
-          canonical: CANONICAL[hook.event] ?? hook.event,
-          drift: hookDrift,
-        }));
-      } catch {
-        return [];
-      }
+  return measureMcpRead(async (count) => {
+    const root = accRoot();
+    const config = loadConfig(path.join(root, 'acc.config.yaml'));
+    const dash = await readDashboard();
+    const enabledTarget = (id: string) => config.targets.some((target) => target.id === id && target.enabled);
+    const adapters: McpAdapterCol[] = [
+      { id: 'cursor', short: 'C', name: 'Cursor', on: false },
+      { id: 'kiro', short: 'K', name: 'Kiro', on: false },
+      { id: 'claude-code', short: 'CC', name: 'Claude', on: false },
+      { id: 'codex', short: 'Cx', name: 'Codex', on: false },
+      { id: 'hermes', short: 'H', name: 'Hermes', on: false },
+    ]
+      .map((adapter) => {
+        const enabled = enabledTarget(adapter.id);
+        if (enabled) count.adapterInspections += 1;
+        return { ...adapter, on: enabled && adapterInfo(root, `builtin:${adapter.id}`).caps.mcp };
+      })
+      // A column for an adapter that is off is not drawn.
+      .filter((adapter) => adapter.on);
+    const raw = safeRead(path.join(root, 'registry', 'mcp', 'servers.yaml'));
+    const blocks = serverBlocks(raw);
+    const profiles = loadProfiles(root) as Record<string, { mcp?: string[] }>;
+    const lint = lintRegistry(root).map((issue) => ({ file: issue.file, message: issue.message }));
+    const servers: McpServerRow[] = loadMcpServers(root).map((server) => {
+      const block = blocks[server.id] ?? '';
+      const enabled = !/^\s*enabled:\s*false/m.test(block);
+      const env = [...new Set([...block.matchAll(/\$\{env:([A-Za-z0-9_]+)\}/g)].map((match) => match[1] ?? ''))].filter(Boolean);
+      const inProfiles = Object.entries(profiles)
+        .filter(([, profile]) => profile.mcp?.includes(server.id))
+        .map(([name]) => name);
+      const source = server.id === 'acc';
+      return {
+        id: server.id,
+        enabled,
+        transport: server.url ? 'http' : 'stdio',
+        command: server.url ?? [server.command, ...(server.args ?? [])].filter(Boolean).join(' '),
+        env,
+        profiles: source ? ['all'] : inProfiles,
+        scopeUser: /^\s*scope:\s*user/m.test(block),
+        source,
+        delivery: adapters.map((adapter) => enabled && adapter.on),
+        lint: lint.some((issue) => issue.file.includes('mcp') && issue.message.includes(server.id)) ? 'Lint: literal secret' : null,
+      };
     });
-  const hookAdapters: HookAdapterRow[] = [
-    { id: 'cursor', short: 'C', name: 'Cursor', path: '.cursor/hooks.json' },
-    { id: 'kiro', short: 'K', name: 'Kiro', path: '.kiro/hooks/acc-*.json' },
-    { id: 'claude-code', short: 'CC', name: 'Claude Code', path: '.claude/settings.local.json' },
-    { id: 'codex', short: 'Cx', name: 'Codex', path: '.codex/hooks.json · needs trust' },
-  ]
-    .map((adapter) => ({
-      short: adapter.short,
-      name: adapter.name,
-      path: adapter.path,
-      on: enabledTarget(adapter.id),
-      hooks: hooks.length,
-      drift: dash.events.filter((event) => !event.resolvedAt && event.path.includes(adapter.path.split('/')[0] ?? '#') && /hook/i.test(event.path)).length,
-    }))
-    .filter((adapter) => adapter.on);
-  return { adapters, servers, hooks, hookAdapters, lint };
+    const hookDir = path.join(root, 'registry', 'hooks');
+    const hookDrift = dash.events.filter((event) => !event.resolvedAt && /hook/i.test(event.path)).length;
+    const hooks: HookRow[] = safeDir(hookDir)
+      .filter((file) => file.endsWith('.json'))
+      .flatMap((file) => {
+        try {
+          count.hookFileReads += 1;
+          const parsed = JSON.parse(safeRead(path.join(hookDir, file))) as { event: string; command: string } | { event: string; command: string }[];
+          return (Array.isArray(parsed) ? parsed : [parsed]).map((hook) => ({
+            name: file.replace(/\.json$/, ''),
+            command: hook.command,
+            event: hook.event,
+            canonical: CANONICAL[hook.event] ?? hook.event,
+            drift: hookDrift,
+          }));
+        } catch {
+          return [];
+        }
+      });
+    const hookAdapters: HookAdapterRow[] = [
+      { id: 'cursor', short: 'C', name: 'Cursor', path: '.cursor/hooks.json' },
+      { id: 'kiro', short: 'K', name: 'Kiro', path: '.kiro/hooks/acc-*.json' },
+      { id: 'claude-code', short: 'CC', name: 'Claude Code', path: '.claude/settings.local.json' },
+      { id: 'codex', short: 'Cx', name: 'Codex', path: '.codex/hooks.json · needs trust' },
+    ]
+      .map((adapter) => ({
+        short: adapter.short,
+        name: adapter.name,
+        path: adapter.path,
+        on: enabledTarget(adapter.id),
+        hooks: hooks.length,
+        drift: dash.events.filter((event) => !event.resolvedAt && event.path.includes(adapter.path.split('/')[0] ?? '#') && /hook/i.test(event.path)).length,
+      }))
+      .filter((adapter) => adapter.on);
+    return { adapters, servers, hooks, hookAdapters, lint };
+  });
 }
 
 /* ------------------------------------------------------------- spec files */
