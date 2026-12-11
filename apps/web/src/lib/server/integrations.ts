@@ -99,6 +99,8 @@ export interface ConsoleData {
 export async function readConsoleData(): Promise<ConsoleData> {
   const dash = await readDashboard();
   let prompts: ConsoleData['prompts'] = [];
+  const served = await readViaServer<{ prompts: { id: string; body: string }[] }>((client) => client.api.v1.library.prompts.$get());
+  if (served) return { repos: dash.repos.map((repo) => repo.id), prompts: served.prompts.map((prompt) => ({ id: prompt.id, body: prompt.body.trim() })) };
   try {
     prompts = loadRegistry(accRoot()).prompts.map((prompt) => ({ id: prompt.id, body: prompt.body.trim() }));
   } catch {

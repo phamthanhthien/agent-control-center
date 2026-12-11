@@ -1,6 +1,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { type BudgetThresholds, loadConfig, loadRegistry, loadTools, readToolState, ToolRegistryError, toolEnabled, type ToolDef } from '@acc/core';
+import {
+  type BudgetThresholds,
+  loadConfig,
+  loadHooks,
+  loadMcpServers,
+  loadProfiles,
+  loadRegistry,
+  loadTools,
+  readToolState,
+  ToolRegistryError,
+  toolEnabled,
+  type ToolDef,
+} from '@acc/core';
 import {
   closeDatabase,
   openDatabase,
@@ -139,6 +151,60 @@ export interface LibraryTools {
   error: string | null;
 }
 
+type Registry = ReturnType<typeof loadRegistry>;
+type AccConfig = ReturnType<typeof loadConfig>;
+
+/** The registry and config facts the dashboard shows, without bodies. One read replaces per-page registry scans. */
+export interface CatalogReport {
+  root: string;
+  rulesVersion: string | null;
+  defaultContent: string;
+  defaultDelivery: string;
+  targets: { id: string; use: string; enabled: boolean; options?: Record<string, unknown> }[];
+  rules: { id: string; title: string; activation: string; globs: string[]; scope: string; critical: boolean; locked: boolean }[];
+  skills: { name: string; description: string; invocation: string }[];
+  prompts: { id: string; title: string }[];
+  agents: { name: string; description: string; model: string | null }[];
+  mcp: { id: string; transport: 'http' | 'stdio'; detail: string }[];
+  hooks: { event: string; command: string }[];
+  profiles: string[];
+}
+
+/** Shape the catalog from an already loaded registry and config; MCP servers, hooks and profiles are read here. */
+export function buildCatalogReport(root: string, registry: Registry, config: AccConfig): CatalogReport {
+  return {
+    root,
+    rulesVersion: config.rulesVersion ?? null,
+    defaultContent: config.defaults.contentMode,
+    defaultDelivery: config.defaults.delivery,
+    targets: config.targets.map((target) => ({
+      id: target.id,
+      use: target.use,
+      enabled: target.enabled,
+      ...(target.options ? { options: target.options } : {}),
+    })),
+    rules: registry.rules.map((rule) => ({
+      id: rule.id,
+      title: rule.title,
+      activation: rule.activation,
+      globs: rule.globs ?? [],
+      scope: rule.scope,
+      critical: rule.critical,
+      locked: rule.locked,
+    })),
+    skills: registry.skills.map((skill) => ({ name: skill.name, description: skill.description, invocation: skill.invocation })),
+    prompts: registry.prompts.map((prompt) => ({ id: prompt.id, title: prompt.title })),
+    agents: registry.agents.map((agent) => ({ name: agent.name, description: agent.description, model: agent.model ?? null })),
+    mcp: loadMcpServers(root).map((server) => ({
+      id: server.id,
+      transport: server.url ? ('http' as const) : ('stdio' as const),
+      detail: server.url ?? [server.command, ...(server.args ?? [])].filter(Boolean).join(' '),
+    })),
+    hooks: loadHooks(root).map((hook) => ({ event: hook.event, command: hook.command })),
+    profiles: Object.keys(loadProfiles(root)),
+  };
+}
+
 /** The read side of the server. Each call is one request; nothing is cached yet. */
 export interface ReadServices {
   summary(): Promise<DashboardSnapshot>;
@@ -157,6 +223,8 @@ export interface ReadServices {
   workspaces(workspaceId?: string): Promise<WorkspacesCore | null>;
   /** Rule and skill switches for the Library pages, with a slice of the skills. Null when the host injected no reader. */
   switches(offset: number, limit: number): Promise<object | null>;
+  /** Registry and config summary for the Monitor, Search and Settings pages. Null when the registry cannot be read. */
+  catalog(): Promise<CatalogReport | null>;
   /** Prompts with bodies and placeholder names, plus the enabled targets. Null when the registry cannot be read. */
   libraryPrompts(): Promise<LibraryPrompts | null>;
   /** Subagents with bodies, plus the enabled targets. Null when the registry cannot be read. */
@@ -311,6 +379,13 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       if (!options.switches) return null;
       try {
         return options.switches(offset, limit);
+      } catch {
+        return null;
+      }
+    },
+    async catalog() {
+      try {
+        return buildCatalogReport(options.root, loadRegistry(options.root), loadConfig(path.join(options.root, 'acc.config.yaml')));
       } catch {
         return null;
       }

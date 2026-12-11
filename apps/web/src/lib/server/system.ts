@@ -5,8 +5,7 @@ import { arch, homedir } from 'node:os';
 import path from 'node:path';
 import { headers } from 'next/headers';
 import { acpAutoArchiveDays, acpEnabled, acpMaxHosts, contentStatus, readTelemetryConfig } from '@acc/cli';
-import { loadProfiles } from '@acc/core';
-import { readCatalog } from './catalog';
+import { readCatalogView } from './catalog';
 import { loadHandoffSwitches, type HandoffSwitches } from './handoff';
 import { readDashboard, readLocalMachine, searchEntries, type SearchEntry } from './dashboard';
 
@@ -34,7 +33,7 @@ export async function readSearchData(): Promise<{ docs: SearchDoc[]; entries: Se
   const entries = await searchEntries();
   const docs: SearchDoc[] = [];
   try {
-    const { registry } = readCatalog();
+    const registry = await readCatalogView();
     for (const rule of registry.rules) {
       docs.push({
         kind: 'rule',
@@ -163,7 +162,7 @@ export async function readSettingsData(): Promise<SettingsData> {
   let rulesVersion: string | null = null;
   let spec: string | null = null;
   try {
-    const { root, registry, config } = readCatalog();
+    const { root, ...registry } = await readCatalogView();
     const dir = path.join(root, 'registry');
     if (existsSync(dir)) {
       registryPath = tildify(dir);
@@ -172,7 +171,7 @@ export async function readSettingsData(): Promise<SettingsData> {
         .map((entry) => (entry.name === 'mcp' && existsSync(path.join(dir, 'mcp', 'servers.yaml')) ? 'mcp/servers.yaml' : `${entry.name}/`));
       counts = `${registry.rules.length} rules · ${registry.skills.length} skills · ${registry.prompts.length} prompts`;
     }
-    rulesVersion = config.rulesVersion;
+    rulesVersion = registry.rulesVersion;
     const specFile = path.join(root, 'docs', 'spec-phase0.md');
     if (existsSync(specFile)) {
       const v = /Draft v(\d+\.\d+)/.exec(readFileSync(specFile, 'utf8').slice(0, 2000))?.[1];
@@ -314,17 +313,17 @@ export async function readOnboardingData(): Promise<OnboardingData> {
   let defaults = { profile: '', delivery: 'local', content: 'hybrid' };
   const targets: Record<string, boolean> = {};
   try {
-    const { root, registry: reg, config } = readCatalog();
+    const { root, ...reg } = await readCatalogView();
     const dir = path.join(root, 'registry');
     registry = {
       path: tildify(dir),
       valid: existsSync(dir),
       counts: `${reg.rules.length} rules · ${reg.skills.length} skills · ${reg.prompts.length} prompts · ${reg.agents.length} agents`,
-      version: config.rulesVersion,
+      version: reg.rulesVersion,
     };
-    profiles = Object.keys(loadProfiles(root));
-    defaults = { profile: profiles[0] ?? '', delivery: config.defaults.delivery, content: config.defaults.contentMode };
-    for (const target of config.targets) targets[target.id] = target.enabled;
+    profiles = reg.profiles;
+    defaults = { profile: profiles[0] ?? '', delivery: reg.defaultDelivery, content: reg.defaultContent };
+    for (const target of reg.targets) targets[target.id] = target.enabled;
   } catch {
     /* no registry */
   }

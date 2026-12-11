@@ -205,6 +205,10 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       );
       return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
     })
+    .get('/api/v1/catalog', async (c) => {
+      const data = hooks.reads ? await hooks.reads.catalog() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
     .get('/api/v1/library/prompts', async (c) => {
       const data = hooks.reads ? await hooks.reads.libraryPrompts() : null;
       return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);

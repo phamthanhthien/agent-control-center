@@ -3,8 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { arch, homedir, release, type } from 'node:os';
 import path from 'node:path';
 import { closeDatabase, openDatabase, readWorkspacesCore, type WorkspacesCore } from '@acc/db';
-import { loadHooks, loadMcpServers } from '@acc/core';
-import { readCatalog } from './catalog';
+import { readCatalogView } from './catalog';
 import { readLocalMachine } from './dashboard';
 import { measureMonitorRead } from './monitor-measurement';
 import { readViaServer } from './read-mode';
@@ -183,28 +182,15 @@ async function readMonitorMeasured(count: { connections: number; queries: number
   let mcp: MonitorData['mcp'] = [];
   let hooks: MonitorData['hooks'] = [];
   try {
-    const catalog = readCatalog();
+    const catalog = await readCatalogView();
     root = catalog.root;
-    rulesVersion = catalog.config.rulesVersion;
-    defaultMode = catalog.config.defaults.contentMode;
-    targetsCfg = catalog.config.targets;
-    ruleIdsCritical = new Set(catalog.registry.rules.filter((rule) => rule.critical).map((rule) => rule.id));
-    rules = catalog.registry.rules.map((rule) => ({
-      id: rule.id,
-      title: rule.title,
-      activation: rule.activation,
-      globs: rule.globs ?? [],
-      scope: rule.scope,
-      critical: rule.critical,
-      locked: rule.locked,
-      via: 'file',
-    }));
-    mcp = loadMcpServers(root).map((server) => ({
-      id: server.id,
-      transport: server.url ? 'http' : 'stdio',
-      detail: server.url ?? [server.command, ...(server.args ?? [])].filter(Boolean).join(' '),
-    }));
-    hooks = loadHooks(root).map((hook) => ({ event: hook.event, command: hook.command }));
+    rulesVersion = catalog.rulesVersion;
+    defaultMode = catalog.defaultContent;
+    targetsCfg = catalog.targets;
+    ruleIdsCritical = new Set(catalog.rules.filter((rule) => rule.critical).map((rule) => rule.id));
+    rules = catalog.rules.map((rule) => ({ ...rule, via: 'file' }));
+    mcp = catalog.mcp;
+    hooks = catalog.hooks;
   } catch {
     // no registry reachable: pages show empty states
   }
