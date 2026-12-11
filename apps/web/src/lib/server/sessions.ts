@@ -1,4 +1,5 @@
 import 'server-only';
+import { measureSessionLiveRead } from './session-live-measurement';
 import { measureSessionDetail } from './session-detail-measurement';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -1131,32 +1132,34 @@ export function ingestForLive() {
 
 /** Cheap digest of the whole sessions table for the list stream. Null when there is no database yet. */
 export async function readListWatermark(): Promise<string | null> {
-  return withDb(async (db) => sessionsWatermark(db), null);
+  return measureSessionLiveRead('list.watermark', () => withDb(async (db) => sessionsWatermark(db), null));
 }
 
 /** Row stamp and highest event seq of one session, from a primary-key lookup and an index lookup. Null when it does not exist. */
 export async function readSessionMark(id: string): Promise<({ stamp: string } & SessionLive) | null> {
-  return withLiveDb(async (db) => {
-    const row = await getSession(db, id);
-    if (!row) return null;
-    const status = (['running', 'idle', 'ended', 'error'].includes(row.status) ? row.status : 'ended') as SessionStatus;
-    return {
-      stamp: liveStamp([row]),
-      status,
-      endedAt: row.endedAt,
-      lastEventAt: row.lastEventAt,
-      maxSeq: sessionMaxSeq(db, id),
-      counters: {
-        turns: row.turns,
-        calls: row.toolCalls,
-        fail: row.toolFailures,
-        files: row.fileEdits,
-        mcp: row.mcpCalls,
-        sub: row.subagents,
-        ctx: row.contextPeakPct,
-      },
-    };
-  }, null);
+  return measureSessionLiveRead('session.mark', () =>
+    withLiveDb(async (db) => {
+      const row = await getSession(db, id);
+      if (!row) return null;
+      const status = (['running', 'idle', 'ended', 'error'].includes(row.status) ? row.status : 'ended') as SessionStatus;
+      return {
+        stamp: liveStamp([row]),
+        status,
+        endedAt: row.endedAt,
+        lastEventAt: row.lastEventAt,
+        maxSeq: sessionMaxSeq(db, id),
+        counters: {
+          turns: row.turns,
+          calls: row.toolCalls,
+          fail: row.toolFailures,
+          files: row.fileEdits,
+          mcp: row.mcpCalls,
+          sub: row.subagents,
+          ctx: row.contextPeakPct,
+        },
+      };
+    }, null)
+  );
 }
 
 /**
@@ -1164,19 +1167,23 @@ export async function readSessionMark(id: string): Promise<({ stamp: string } & 
  * content; the content is already redacted when it was recorded, the same as on the page.
  */
 export async function readStreamRows(id: string, after: number, limit = 500): Promise<{ rows: StreamRow[]; last: number }> {
-  return withLiveDb(
-    async (db) => {
-      const events = await listSessionEventsAfter(db, id, after, limit);
-      if (events.length === 0) return { rows: [], last: after };
-      return { rows: await buildStreamRows(db, id, events), last: events[events.length - 1]!.seq };
-    },
-    { rows: [], last: after }
+  return measureSessionLiveRead('session.rows', () =>
+    withLiveDb(
+      async (db) => {
+        const events = await listSessionEventsAfter(db, id, after, limit);
+        if (events.length === 0) return { rows: [], last: after };
+        return { rows: await buildStreamRows(db, id, events), last: events[events.length - 1]!.seq };
+      },
+      { rows: [], last: after }
+    )
   );
 }
 
 /** The current state of these events, for rows the client already has and that may have changed in place (a running tool call). */
 export async function readStreamRowsBySeq(id: string, seqs: number[]): Promise<StreamRow[]> {
-  return withLiveDb(async (db) => buildStreamRows(db, id, await listSessionEventsBySeq(db, id, seqs)), [] as StreamRow[]);
+  return measureSessionLiveRead('session.rows-by-seq', () =>
+    withLiveDb(async (db) => buildStreamRows(db, id, await listSessionEventsBySeq(db, id, seqs)), [] as StreamRow[])
+  );
 }
 
 async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<ReturnType<typeof listSessionEventsAfter>>): Promise<StreamRow[]> {
