@@ -21,10 +21,19 @@ export interface UpdateLike {
   _meta?: { [key: string]: unknown } | null;
 }
 
+/** Longest wait between two saves of a streaming reply to the database. The live view reads the saved text, so this is also its refresh rate. */
+export const PARTIAL_MS = 250;
+
 /** What the mapper writes to. `AcpRecorder` implements it; the tests use a list. */
 export interface Sink {
   reply(text: string, now: number): void;
   thought(text: string, now: number): void;
+  /**
+   * The text of the reply or thought so far, while the agent still streams it. Sent at most once per `partialMs` (250 ms). The final text
+   * still arrives through `reply` / `thought`, which then closes the row the partials opened. Optional: a sink that wants only
+   * finished messages can skip it.
+   */
+  partial?(kind: 'reply' | 'thought', text: string, now: number): void;
   /** A tool call began and has not ended: show it as running. Optional, so a sink that only wants finished calls can skip it. */
   toolStart?(step: Pick<AcpToolStep, 'id' | 'name' | 'kind'>, now: number): void;
   tool(step: AcpToolStep, now: number): void;
@@ -113,8 +122,9 @@ export function outputText(raw: unknown): { text?: string; exitCode?: number } {
 /**
  * Turns the stream of `session/update` notifications of one session into recorder calls.
  *
- * - Message and thought chunks are joined and written when something else happens (another kind of update, or the end of the
- *   turn), so a reply is one row, not one per token.
+ * - Message and thought chunks are joined into one reply row, not one per token. The text so far goes to `sink.partial` at most
+ *   once per `partialMs` (250 ms) (so a viewer sees the reply grow), and the final text is written when something else happens (another
+ *   kind of update, or the end of the turn).
  * - A tool call is written as a running row when it starts, and that row is updated in place when it ends (completed or
  *   failed) with its input, output and diffs. One that never ends is written as failed when the turn ends.
  * - A plan is written as a thought, only when it changed.
@@ -125,11 +135,38 @@ export class UpdateMapper {
   private thought = '';
   private lastPlan = '';
   private readonly calls = new Map<string, Call>();
+  private lastPartial = Number.NEGATIVE_INFINITY;
+  private partialTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly sink: Sink,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly partialMs: number = PARTIAL_MS
   ) {}
+
+  /** Send the text so far, now when the last partial is old enough, else once the window is over. */
+  private streamPartial(): void {
+    if (!this.sink.partial) return;
+    const wait = this.partialMs - (this.now() - this.lastPartial);
+    if (wait <= 0) {
+      this.emitPartial();
+    } else if (!this.partialTimer) {
+      this.partialTimer = setTimeout(() => {
+        this.partialTimer = null;
+        this.emitPartial();
+      }, wait);
+      this.partialTimer.unref?.();
+    }
+  }
+
+  private emitPartial(): void {
+    if (this.partialTimer) clearTimeout(this.partialTimer);
+    this.partialTimer = null;
+    this.lastPartial = this.now();
+    const at = this.lastPartial;
+    if (this.thought) this.sink.partial?.('thought', this.thought, at);
+    if (this.reply) this.sink.partial?.('reply', this.reply, at);
+  }
 
   /** What the policy needs to know about a tool call seen earlier. Kiro's permission request carries only the title and input. */
   info(toolCallId: string, fallback?: { title?: string | null; kind?: string | null; rawInput?: unknown; locations?: { path: string }[] | null }): ToolInfo {
@@ -148,6 +185,9 @@ export class UpdateMapper {
 
   /** Write the buffered message and thought text. */
   flush(): void {
+    if (this.partialTimer) clearTimeout(this.partialTimer);
+    this.partialTimer = null;
+    this.lastPartial = Number.NEGATIVE_INFINITY;
     const at = this.now();
     if (this.thought) {
       this.sink.thought(this.thought, at);
@@ -172,12 +212,14 @@ export class UpdateMapper {
         const text = this.chunkText(update.content);
         if (this.thought) this.flush();
         this.reply += text;
+        this.streamPartial();
         return;
       }
       case 'agent_thought_chunk': {
         const text = this.chunkText(update.content);
         if (this.reply) this.flush();
         this.thought += text;
+        this.streamPartial();
         return;
       }
       case 'tool_call':

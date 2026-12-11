@@ -1,15 +1,16 @@
 // A small ACP agent for the tests of @acc/acp. It speaks the same protocol as kiro-cli and cursor-agent, so the host can be
 // tested without either installed. The prompt text is the script: `write <file>`, `read <file>`, `run <command>`,
 // `fswrite <file>`, `slow <ms>`, `sleep`, `crash`. A prompt that starts with an ACC handoff block carries the script after
-// `Your task:`. `FAKE_PROMPT_LOG=<file>` appends every prompt it receives as one JSON line. `FAKE_MODELS=a,b` offers those models.
+// `Your task:`. `FAKE_PROMPT_LOG=<file>` appends every prompt it receives as one JSON line. `FAKE_MODELS=a,b` offers those models. `FAKE_PID_FILE=<file>` gets the process id; `FAKE_NEW_DELAY_MS=<ms>` delays `session/new`.
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
-import { appendFileSync, writeFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Readable, Writable } from 'node:stream';
 import * as acp from '@agentclientprotocol/sdk';
 
+if (process.env.FAKE_PID_FILE) writeFileSync(process.env.FAKE_PID_FILE, String(process.pid));
 let cwd = process.cwd();
 let counter = 0;
 let cancel = null;
@@ -30,8 +31,9 @@ const app = acp
     authMethods: [],
     agentInfo: { name: 'fake', version: '1' },
   }))
-  .onRequest(acp.methods.agent.session.new, ({ params }) => {
+  .onRequest(acp.methods.agent.session.new, async ({ params }) => {
     cwd = params.cwd;
+    if (process.env.FAKE_NEW_DELAY_MS) await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_NEW_DELAY_MS)));
     if (process.env.FAKE_NO_NEW === '1') throw new acp.RequestError(-32000, 'No provider is configured');
     if (process.env.FAKE_MCP_DUMP) writeFileSync(process.env.FAKE_MCP_DUMP, JSON.stringify(params));
     const sessionId = `fake-${randomUUID()}`;
@@ -97,9 +99,25 @@ const app = acp
     const next = () => `call-${(counter += 1)}`;
 
     if (verb === 'crash') process.exit(3);
+    if (verb === 'hold') {
+      while (!existsSync(process.env.FAKE_RELEASE_FILE)) await new Promise((resolve) => setTimeout(resolve, 25));
+      return { stopReason: 'end_turn' };
+    }
     if (verb === 'slow') {
       await new Promise((resolve) => setTimeout(resolve, Number(arg) || 300));
       await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'slow done' } });
+      return { stopReason: 'end_turn' };
+    }
+    // `stream <chunks> <ms> [tag]`: sends `chunks` message chunks, one every `ms` ms, each as `<tag>c<i> ` (to time the live view).
+    if (verb === 'stream') {
+      const [count, gap] = arg.split(' ').map(Number);
+      const tag = arg.split(' ')[2] ?? '';
+      for (let i = 1; i <= (count || 5); i += 1) {
+        // `FAKE_STREAM_LOG=<file>` records when each chunk was sent, so a test can measure how late it showed up.
+        if (process.env.FAKE_STREAM_LOG) appendFileSync(process.env.FAKE_STREAM_LOG, `${JSON.stringify({ i, at: Date.now() })}\n`);
+        await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `${tag}c${i} ` } });
+        await new Promise((resolve) => setTimeout(resolve, gap || 200));
+      }
       return { stopReason: 'end_turn' };
     }
     if (verb === 'sleep') {

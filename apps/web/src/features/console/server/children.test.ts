@@ -98,6 +98,9 @@ const row = (id: string, patch: Partial<AcpSessionItem>): AcpSessionItem => ({
   kind: 'main',
   parentId: null,
   depth: 0,
+  repo: 'app',
+  branch: null,
+  archivedAt: null,
   ...patch,
 });
 

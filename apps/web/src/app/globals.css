@@ -3,6 +3,9 @@
 @import 'shadcn/tailwind.css';
 
 @source '../../../../packages/ui/src/**/*.{ts,tsx}';
+/* Streamdown (agent replies) ships its Tailwind classes inside dist/*.js. */
+@source '../../node_modules/streamdown/dist/*.js';
+@source '../../node_modules/@streamdown/code/dist/*.js';
 
 /* Tokens come from docs/design/tokens.css (keep 1:1) and the shell extras from
    docs/design/source/shell.css. Component and page classes are defined here. */
@@ -622,4 +625,9 @@ html,
 /* The prerendered shell is English; hide it while the request-time shell (in the cookie's language) streams in. */
 html[data-lang='vi'] [data-locale-fallback] {
   visibility: hidden;
+}
+
+/* Task-list items of a rendered reply show a checkbox instead of a bullet. */
+.acc-md li:has(> input[type='checkbox']) {
+  list-style: none;
 }

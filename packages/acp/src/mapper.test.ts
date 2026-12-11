@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AcpToolStep } from '@acc/db';
-import { UpdateMapper, outputText, type UpdateLike } from './mapper.js';
+import { PARTIAL_MS, UpdateMapper, outputText, type UpdateLike } from './mapper.js';
 
 function setup() {
   const log: string[] = [];
@@ -249,5 +249,72 @@ describe('outputText', () => {
     expect(outputText('{"output":"ok","exit_code":0}')).toEqual({ text: 'exit status: 0\nok', exitCode: 0 });
     expect(outputText('{not json')).toEqual({ text: '{not json' });
     expect(outputText('{"output":"no exit code"}').text).toBe('{"output":"no exit code"}');
+  });
+});
+
+describe('UpdateMapper partial text', () => {
+  function withPartials(partialMs = 80) {
+    const parts: string[] = [];
+    const finals: string[] = [];
+    let clock = 1000;
+    const mapper = new UpdateMapper(
+      {
+        reply: (text) => finals.push(text),
+        thought: (text) => finals.push(`t:${text}`),
+        partial: (kind, text) => parts.push(`${kind}:${text}`),
+        tool: () => {},
+      },
+      () => clock,
+      partialMs
+    );
+    return { mapper, parts, finals, tick: (ms: number) => (clock += ms) };
+  }
+
+  it('sends the text so far at most once per window and the final text once', () => {
+    const { mapper, parts, finals, tick } = withPartials();
+    mapper.update(chunk('a'));
+    expect(parts).toEqual(['reply:a']);
+    tick(10);
+    mapper.update(chunk('b'));
+    expect(parts).toEqual(['reply:a']);
+    tick(100);
+    mapper.update(chunk('c'));
+    expect(parts).toEqual(['reply:a', 'reply:abc']);
+    mapper.endTurn();
+    expect(finals).toEqual(['abc']);
+  });
+
+  it('sends the held text when the window is over', async () => {
+    const { mapper, parts } = withPartials(20);
+    mapper.update(chunk('a'));
+    mapper.update(chunk('b'));
+    expect(parts).toEqual(['reply:a']);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(parts).toEqual(['reply:a', 'reply:ab']);
+  });
+
+  it('saves a streaming reply at most every 250 ms by default', () => {
+    expect(PARTIAL_MS).toBe(250);
+    const parts: string[] = [];
+    let clock = 1000;
+    const mapper = new UpdateMapper({ reply: () => {}, thought: () => {}, partial: (_kind, text) => parts.push(text), tool: () => {} }, () => clock);
+    mapper.update(chunk('a'));
+    for (const piece of ['b', 'c', 'd']) {
+      clock += 60;
+      mapper.update(chunk(piece));
+    }
+    expect(parts).toEqual(['a']);
+    clock += 100;
+    mapper.update(chunk('e'));
+    expect(parts).toEqual(['a', 'abcde']);
+  });
+
+  it('writes the final text once when the turn ends before the window is over', () => {
+    const { mapper, parts, finals } = withPartials(PARTIAL_MS);
+    mapper.update(chunk('a'));
+    mapper.update(chunk('b'));
+    mapper.endTurn();
+    expect(parts).toEqual(['reply:a']);
+    expect(finals).toEqual(['ab']);
   });
 });

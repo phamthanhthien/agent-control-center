@@ -89,12 +89,15 @@ export function SessionDetailView({
   handoff,
   recalls,
   embedded = false,
+  fill = false,
 }: {
   data: SessionDetailData;
   handoff?: HandoffCard;
   recalls?: SessionRecalls;
   /** Shown inside another page (the Agents page) that has its own `h1`: the heading is an `h2` and the back link is left out. */
   embedded?: boolean;
+  /** With `embedded`: the timeline takes the height of its parent and is the only thing that scrolls (the Agents page). */
+  fill?: boolean;
 }) {
   const Heading = embedded ? 'h2' : 'h1';
   const s = useS();
@@ -107,7 +110,8 @@ export function SessionDetailView({
   const [liveInfo, setLiveInfo] = useState<SessionLive | null>(null);
   const [updates, setUpdates] = useState<StreamRow[]>([]);
   const onRows = useCallback((rows: StreamRow[]) => setStreamed((prev) => [...prev, ...rows]), []);
-  const onUpdate = useCallback((row: StreamRow) => setUpdates((prev) => [...prev, row]), []);
+  // A reply that streams sends many updates for one seq; only the newest matters.
+  const onUpdate = useCallback((row: StreamRow) => setUpdates((prev) => [...prev.filter((u) => u.seq !== row.seq), row]), []);
   const since = useMemo(() => data.events.reduce((m, e) => Math.max(m, e.seq), 0), [data.events]);
   const info = liveInfo && liveInfo.maxSeq >= since ? liveInfo : null;
   const status = info?.status ?? data.status;
@@ -115,7 +119,10 @@ export function SessionDetailView({
   // Rows shown as running now, from the page and the stream, so a reconnect asks to hear about their end.
   const open = useMemo(() => {
     const seqs: number[] = [];
-    for (const t of applyStream(data.turns, streamed, since, updates)) for (const e of t.events) if (e.running) seqs.push(e.seq);
+    for (const t of applyStream(data.turns, streamed, since, updates)) {
+      for (const e of t.events) if (e.running) seqs.push(e.seq);
+      for (const seq of Object.keys(t.live ?? {})) seqs.push(Number(seq));
+    }
     return seqs;
   }, [data.turns, streamed, since, updates]);
   const live = useLiveRefresh({
@@ -150,7 +157,7 @@ export function SessionDetailView({
   }, [allTurns, q]);
   const banner = data.content.state === 'off' ? 'c.ban.off' : data.content.expired ? 'c.ban.expired' : data.content.records === 0 ? 'c.ban.none' : null;
   return (
-    <div data-page="session" className={embedded ? 'space-y-4' : 'mx-auto max-w-[1440px] space-y-4'}>
+    <div data-page="session" className={fill ? 'flex h-full min-h-0 flex-col' : embedded ? 'space-y-4' : 'mx-auto max-w-[1440px] space-y-4'}>
       {embedded ? null : (
         <>
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -379,7 +386,12 @@ export function SessionDetailView({
         </>
       )}
 
-      <Card size="flat" render={<section />} className={embedded ? 'rounded-none border-0 bg-transparent' : undefined} aria-labelledby="h-tl">
+      <Card
+        size="flat"
+        render={<section />}
+        className={cn(embedded && 'rounded-none border-0 bg-transparent', fill && 'flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0')}
+        aria-labelledby="h-tl"
+      >
         <div className={cn('flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3', embedded && 'sr-only')}>
           <div>
             <h2 id="h-tl" className="text-[15px] font-semibold">
@@ -402,7 +414,7 @@ export function SessionDetailView({
             </StatusBadge>
           </div>
         </div>
-        <div className={cn('space-y-3 text-[13px]', embedded ? 'py-1' : 'p-4')}>
+        <div className={cn('text-[13px]', fill ? 'flex min-h-0 flex-1 flex-col gap-3 px-4 py-3' : cn('space-y-3', embedded ? 'py-1' : 'p-4'))}>
           {banner ? (
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" role="note">
               <Icon n="lock" />
@@ -425,6 +437,7 @@ export function SessionDetailView({
           {q && turns.length === 0 ? <p className="text-xs text-muted-foreground">{s('c.nomatch')}</p> : null}
           {data.fileEventsOnly ? <L t={S['d.nocall']!} as="p" className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" /> : null}
           <TimelineViewer
+            fill={fill}
             turns={turns}
             count={nTurns}
             total={turns.reduce((n, x) => n + x.events.length, 0)}

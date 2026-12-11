@@ -252,3 +252,55 @@ describe('live stream', () => {
     expect(formatMessage({ event: 'session', data: { stamp: 'x' } })).toBe('event: session\ndata: {"stamp":"x"}\n\n');
   });
 });
+
+describe('live hub with a reply that streams', () => {
+  const turnRow = (seq: number, text: string, running: boolean): StreamRow => ({
+    seq,
+    row: null,
+    turn: { type: 'agent.reply', at: '2026-12-09T05:00:00.000Z', key: 'k', text, running },
+  });
+
+  it('sends the same reply again each time it grew and checks faster while it runs', async () => {
+    let current = turnRow(1, 'a', true);
+    const sent: LiveMessage[] = [];
+    const source: LiveSource = {
+      ingest() {},
+      async listMark() {
+        return null;
+      },
+      async sessionMark(id) {
+        return {
+          stamp: `s-${current.turn?.text}-${current.turn?.running}`,
+          status: 'running',
+          endedAt: null,
+          lastEventAt: '2026-12-09T05:00:00.000Z',
+          maxSeq: 1,
+          counters: { turns: 0, calls: 0, fail: 0, files: 0, mcp: 0, sub: 0, ctx: null },
+          ...(id ? {} : {}),
+        };
+      },
+      async rows(_id, after) {
+        return after >= 1 ? { rows: [], last: after } : { rows: [current], last: 1 };
+      },
+      async rowsBySeq() {
+        return [current];
+      },
+    };
+    const hub = createLiveHub(source, { intervalMs: 1000, fastMs: 20 });
+    const stop = hub.subscribe({ session: 's1', after: 0, send: (m) => sent.push(m) });
+    await new Promise((r) => setTimeout(r, 60));
+    const updates = () => sent.filter((m) => m.event === 'update');
+    expect(sent.filter((m) => m.event === 'event')).toHaveLength(1);
+    expect(updates()).toHaveLength(0);
+    current = turnRow(1, 'ab', true);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(updates()).toHaveLength(1);
+    // Nothing changed: nothing is sent.
+    await new Promise((r) => setTimeout(r, 80));
+    expect(updates()).toHaveLength(1);
+    current = turnRow(1, 'abc', false);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(updates()).toHaveLength(2);
+    stop();
+  });
+});

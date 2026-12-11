@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -375,14 +375,16 @@ describe('the heartbeat', () => {
 
 describe('writing in a shared folder', () => {
   it('lets one writing child at a time work in a folder, in the order they asked', async () => {
-    const s = setup();
+    const release = path.join(mkdtempSync(path.join(tmpdir(), 'acc-release-')), 'release');
+    const s = setup({ FAKE_RELEASE_FILE: release });
     const main = await parent(s);
-    const first = await answer(s, ask(s, main.sessionId, { prompt: 'slow 3000' }));
+    const first = await answer(s, ask(s, main.sessionId, { prompt: 'hold' }));
     const second = await answer(s, ask(s, main.sessionId, { prompt: 'slow 100' }));
     const status = (id: string) => peek(s.dbFile, (db) => getChildSession(db, id))?.status;
     // The second child has started its agent but waits: no turn of its own yet.
     expect(status(second.targetId!)).toBe('queued');
-    expect(['working', 'idle']).toContain(status(first.targetId!));
+    expect(status(first.targetId!)).toBe('working');
+    writeFileSync(release, '');
     await waitFor(() => status(first.targetId!) === 'idle', 'the first child to finish');
     await waitFor(() => status(second.targetId!) === 'idle', 'the second child to finish');
     const turnStart = (id: string) =>
@@ -393,15 +395,17 @@ describe('writing in a shared folder', () => {
   });
 
   it('does not make a read-only child or a child in its own worktree wait', async () => {
-    const s = setup();
+    const release = path.join(mkdtempSync(path.join(tmpdir(), 'acc-release-')), 'release');
+    const s = setup({ FAKE_RELEASE_FILE: release });
     const main = await parent(s);
-    const writer = await answer(s, ask(s, main.sessionId, { prompt: 'slow 4000' }));
+    const writer = await answer(s, ask(s, main.sessionId, { prompt: 'hold' }));
     const reader = await answer(s, ask(s, main.sessionId, { prompt: 'slow 50', readonly: true }));
     const own = await answer(s, ask(s, main.sessionId, { prompt: 'slow 50', workspace: 'worktree' }));
     const status = (id: string) => peek(s.dbFile, (db) => getChildSession(db, id))?.status;
     await waitFor(() => status(reader.targetId!) === 'idle' && status(own.targetId!) === 'idle', 'the free children to finish');
     expect(status(writer.targetId!)).toBe('working');
     expect(peek(s.dbFile, (db) => getChildSession(db, reader.targetId!))?.readonly).toBe(true);
+    writeFileSync(release, '');
   });
 
   it('a read-only child runs on the read-only policy: a write is refused without a card', async () => {
