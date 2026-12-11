@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { IngestResult } from '@acc/db';
 import type { ServerContainer } from './container.js';
+import type { IndexStatus } from './indexer/indexer.js';
 import type { ReadServices } from './reads.js';
 import { securityMiddleware } from './security.js';
 
@@ -108,6 +109,8 @@ export interface AppHooks {
   mcp?: McpServices;
   /** CLI database operations behind /cli/db-op. Unset answers 503. */
   cli?: CliServices;
+  /** File index status shown in /health. Unset reports index: null. */
+  indexStatus?: () => IndexStatus;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
@@ -138,7 +141,9 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         },
       })
     )
-    .get('/api/v1/health', (c) => c.json({ status: 'ok' as const, time: container.now().toISOString(), ...container.health }))
+    .get('/api/v1/health', (c) =>
+      c.json({ status: 'ok' as const, time: container.now().toISOString(), ...container.health, index: hooks.indexStatus?.() ?? null })
+    )
     .get('/api/v1/server/status', (c) => c.json({ status: 'ok' as const, pid: process.pid, startedAt, ...container.health }))
     .get('/api/v1/summary', async (c) => (hooks.reads ? c.json(await hooks.reads.summary()) : c.json({ status: 'unavailable' as const }, 503)))
     .get('/api/v1/shell', async (c) => (hooks.reads ? c.json(await hooks.reads.shell()) : c.json({ status: 'unavailable' as const }, 503)))

@@ -13,7 +13,7 @@ describe('local server client', () => {
       const client = createLocalServerClient(`http://127.0.0.1:${server.port}`, server.token);
       const response = await client.api.v1.health.$get();
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ status: 'ok', time: '2026-01-01T00:00:00.000Z', ...container.health });
+      expect(await response.json()).toEqual({ status: 'ok', time: '2026-01-01T00:00:00.000Z', ...container.health, index: null });
       const wrong = createLocalServerClient(`http://127.0.0.1:${server.port}`, 'wrong');
       expect((await wrong.api.v1.health.$get()).status).toBe(401);
       const origin = `http://127.0.0.1:${server.port}`;

@@ -251,6 +251,8 @@ Description: Chạy server ACC cục bộ (một server cho mỗi ACC home) trê
 - **Mở ở đâu:** Không có (chỉ dùng terminal)
 Chế độ đọc: với `ACC_READ_MODE=server`, dashboard hỏi server đang chạy về tổng quan, shell, báo cáo sức khỏe và palette tìm kiếm (client cục bộ có kiểu, timeout 5 giây) và tự đọc database khi server không trả lời. Mặc định là `direct`; đặt lại để quay về. Server đọc registry từ thư mục nơi chạy `acc server start`.
 
+Chỉ mục tệp: khi chạy, server lập chỉ mục thư mục spool và registry (đường dẫn, thời gian sửa và kích thước; không bao giờ đọc nội dung tệp). Server theo dõi cả hai thư mục, gộp các sự kiện dồn dập trong 200 ms, chỉ kiểm tra các đường dẫn đã đổi, và quét lại toàn bộ mỗi 60 giây cũng như sau mỗi lỗi theo dõi, tràn sự kiện hoặc thư mục mới. Lần quét lỗi giữ bản chụp tốt gần nhất và thử lại với độ trễ tăng dần. Ở chế độ ingest server, tệp spool thay đổi sẽ chạy ngay một lượt spool. `GET /api/v1/health` trả về `index` (`indexing`, `ready`, `stale` hoặc `error`, bộ đếm thay đổi, số mục và trạng thái từng thư mục gốc, hoặc `null` khi không có chỉ mục).
+
 Cùng cờ này chuyển danh sách Sessions và bộ thăm dò live sang `GET /api/v1/sessions` (trang 50 dòng, lọc bằng SQL, KPI, facet), `GET /api/v1/sessions/:id` (một phiên: dòng, số token, stamp) và `GET /api/v1/sessions/stamp`. Sức khỏe hook vẫn đọc từ tiến trình web, còn chi tiết phiên kèm sự kiện vẫn đọc trực tiếp cho đến slice sau.
 
 Luồng live của phiên đọc các dòng timeline mới từ `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (tối đa 1000 dòng mỗi trang; kết quả gồm `rows`, `last` và `more`). Bảng Changes và Run dock vẫn chạy trong tiến trình web vì dùng trình quản lý ACP và run của tiến trình đó.

@@ -34,6 +34,16 @@
       "source": "./src/ingest/ingester.ts",
       "import": "./dist/ingest/ingester.js"
     },
+    "./indexer": {
+      "types": "./src/indexer/indexer.ts",
+      "source": "./src/indexer/indexer.ts",
+      "import": "./dist/indexer/indexer.js"
+    },
+    "./indexer/node": {
+      "types": "./src/indexer/node-fs.ts",
+      "source": "./src/indexer/node-fs.ts",
+      "import": "./dist/indexer/node-fs.js"
+    },
     "./reads": {
       "types": "./src/reads.ts",
       "source": "./src/reads.ts",

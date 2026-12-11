@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { closeDatabase, ingestModeOf, openDatabase } from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
+import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
 import { createReadServices } from '@acc/server/reads';
 import { runServer } from '@acc/server/lifecycle';
 import {
@@ -21,6 +22,7 @@ import {
 } from '@acc/mcp';
 import { accBinPath } from '../accBin.js';
 import { isCliDbOp, runCliDbOp } from './cli-db.js';
+import { spoolDir } from '../hooks/telemetry.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
@@ -77,6 +79,15 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       home,
       appVersion: version,
       idleExitMs: idleExitMinutes * 60_000,
+      // File index of the spool and the registry: watcher plus periodic reconcile, status shown in /health.
+      index: {
+        roots: [
+          { id: 'spool', dir: spoolDir() },
+          { id: 'registry', dir: path.join(resolveAccRoot(process.cwd()), 'registry') },
+        ],
+        fs: nodeIndexFs,
+        watch: nodeIndexWatch,
+      },
       // Read routes (summary, shell, health report, search). The web app calls them in ACC_READ_MODE=server.
       reads: createReadServices({
         home,

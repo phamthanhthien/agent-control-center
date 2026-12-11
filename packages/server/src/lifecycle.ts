@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { withIngestLock, type IngestResult } from '@acc/db';
 import { serve } from '@hono/node-server';
 import { createApp, type CliServices, type McpServices } from './app.js';
+import type { IndexStatus } from './indexer/indexer.js';
 import type { ReadServices } from './reads.js';
 import type { ServerContainer } from './container.js';
+import { createIndexer, type IndexRoot, type Indexer, type IndexFs, type IndexWatch } from './indexer/indexer.js';
 import { createIngester, type Ingester, type SpoolIngest } from './ingest/ingester.js';
 import { acquireServerLock, removeDiscovery, writeDiscovery, type ServerLock } from './discovery.js';
 
@@ -22,6 +24,8 @@ export interface StartOptions {
   mcp?: McpServices;
   /** Handlers of the CLI routes (sync, status and workspace database operations). */
   cli?: CliServices;
+  /** Index status shown in /health. */
+  indexStatus?: () => IndexStatus;
 }
 
 export async function startServer(container: ServerContainer, options: StartOptions = {}) {
@@ -55,6 +59,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     reads: options.reads,
     mcp: options.mcp,
     cli: options.cli,
+    indexStatus: options.indexStatus,
   });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
   await new Promise<void>((resolve, reject) => {
@@ -95,6 +100,8 @@ export interface RunOptions extends Omit<StartOptions, 'onStopped' | 'ingestOnce
   ingest?: SpoolIngest;
   /** Reconcile period in ms (default 15 s). */
   reconcileMs?: number;
+  /** Roots to index (spool, registry). Omit to run without a file index. */
+  index?: { roots: IndexRoot[]; fs: IndexFs; watch?: IndexWatch; reconcileMs?: number; debounceMs?: number };
   appVersion: string;
   /** Run before the server stops listening for good, for example to close the database. */
   cleanup?: () => void;
@@ -110,6 +117,8 @@ export async function runServer(container: ServerContainer, options: RunOptions)
   const finished = new Promise<'shutdown' | 'idle' | 'signal'>((resolve) => (done = resolve));
   let running: Awaited<ReturnType<typeof startServer>> | undefined;
   let ingester: Ingester | undefined;
+  let indexer: Indexer | undefined;
+  let unsubscribeIndex: (() => void) | undefined;
   const onSignal = () => {
     void running?.close().finally(() => done('signal'));
   };
@@ -121,7 +130,12 @@ export async function runServer(container: ServerContainer, options: RunOptions)
         onError: (message) => options.log?.('ingest failed: ' + message),
       });
     }
+    if (options.index) {
+      indexer = createIndexer({ ...options.index, onError: (message) => options.log?.(message) });
+    }
+    const activeIndexer = indexer;
     running = await startServer(container, {
+      indexStatus: activeIndexer ? () => activeIndexer.status() : undefined,
       idleExitMs: options.idleExitMs,
       log: options.log,
       reads: options.reads,
@@ -140,12 +154,24 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       homeId: container.health.homeId,
     });
     ingester?.start();
+    if (indexer) {
+      // A changed spool file asks for a pass now; the timer remains the safety net for missed events.
+      const spoolIngester = ingester;
+      unsubscribeIndex = spoolIngester
+        ? indexer.subscribe((event) => {
+            if (event.root === 'spool') spoolIngester.ingestOnce();
+          })
+        : undefined;
+      void indexer.start();
+    }
     process.once('SIGINT', onSignal);
     process.once('SIGTERM', onSignal);
     return await finished;
   } finally {
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
+    unsubscribeIndex?.();
+    indexer?.stop();
     ingester?.stop();
     await running?.close().catch(() => undefined);
     removeDiscovery(options.home, container.health.instanceId);

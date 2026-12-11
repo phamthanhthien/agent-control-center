@@ -249,6 +249,8 @@ Description: Runs the local ACC server (one per ACC home) on `127.0.0.1`. Nothin
 - **Where to open:** None (terminal only)
 Read mode: with `ACC_READ_MODE=server` the dashboard asks the running server for the overview, shell, health report and search palette (typed local client, 5 s timeout) and reads the database itself when no server answers. The default is `direct`; set it back to roll back. The server reads the registry from the folder where `acc server start` ran.
 
+File index: while it runs, the server indexes the spool folder and the registry (path, modification time and size; file contents are never read). It watches both folders, waits 200 ms to merge bursts of events, checks only the changed paths, and rescans everything every 60 s and after any watcher error, overflow or new directory. A failed scan keeps the last good snapshot and retries with a growing delay. In server ingest mode a changed spool file starts a spool pass at once. `GET /api/v1/health` reports `index` (`indexing`, `ready`, `stale` or `error`, a change counter, entry counts and the state of each root, or `null` when there is no index).
+
 The same flag moves the Sessions list and the live poller to `GET /api/v1/sessions` (page of 50, filters in SQL, KPIs, facets), `GET /api/v1/sessions/:id` (one session: row, token counts, stamp) and `GET /api/v1/sessions/stamp`. Hook health still comes from the web process, and session detail with events stays direct until a later slice.
 
 The live session stream reads new timeline rows from `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (at most 1000 rows per page; the answer holds `rows`, `last` and `more`). The Changes panel and the Run dock stay in the web process, because they use its ACP and run managers.
