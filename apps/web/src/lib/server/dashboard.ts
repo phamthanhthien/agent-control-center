@@ -9,6 +9,7 @@ import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, works
 import { readEnabledTargetIds } from './enabled-agents';
 import { measureDashboardRead } from './dashboard-measurement';
 import { measureRulesScan } from './rules-scan-measurement';
+import { measureSearchRead } from './search-measurement';
 import { recentSessionEntries } from './sessions';
 import { readSidebarUsage, type SidebarUsage } from './usage';
 
@@ -123,71 +124,75 @@ export async function readDashboard(): Promise<DashboardData> {
 }
 
 export async function searchEntries(): Promise<SearchEntry[]> {
-  const data = await readDashboard();
-  const drift = data.repos.reduce((sum, repo) => sum + repo.drift, 0);
-  const pages: SearchEntry[] = [
-    { group: 'k_page', icon: 'home', label: 'nav_overview', href: '/', meta: '' },
-    { group: 'k_page', icon: 'messages', label: 'nav_sessions', href: '/sessions', meta: '' },
-    { group: 'k_page', icon: 'messages', label: 'page_threads', href: '/threads', meta: '' },
-    { group: 'k_page', icon: 'folder', label: 'nav_workspaces', href: '/workspaces', meta: '' },
-    { group: 'k_page', icon: 'gitcompare', label: 'pal_drift', href: '/workspaces#drift', meta: drift ? `${drift} open` : '' },
-    { group: 'k_page', icon: 'book', label: 'pal_rules', href: '/library/rules', meta: '' },
-    { group: 'k_page', icon: 'wand', label: 'pal_skills', href: '/library/skills', meta: '' },
-    { group: 'k_page', icon: 'settings', label: 'pal_health', href: '/settings/health', meta: '' },
-    { group: 'k_page', icon: 'settings', label: 'pal_display', href: '/settings/display', meta: '' },
-    { group: 'k_page', icon: 'laptop', label: 'set_machines', href: '/settings/machines', meta: '' },
-  ];
-  let registry: SearchEntry[] = [];
-  try {
-    const reg = loadRegistry(resolveAccRoot(process.cwd()));
-    registry = [
-      ...reg.rules.map((rule) => ({
-        group: 'k_rule' as const,
-        icon: 'book' as const,
-        label: rule.id,
-        href: `/library/rules/${encodeURIComponent(rule.id)}`,
-        meta: [rule.activation, rule.locked ? 'locked' : '', rule.critical ? 'critical' : ''].filter(Boolean).join(' · '),
-      })),
-      ...reg.skills.map((skill) => ({
-        group: 'k_skill' as const,
-        icon: 'wand' as const,
-        label: skill.name,
-        href: `/library/skills/${encodeURIComponent(skill.name)}`,
-        meta: skill.invocation,
-      })),
-      ...reg.prompts.map((prompt) => ({
-        group: 'k_prompt' as const,
-        icon: 'term' as const,
-        label: prompt.id,
-        href: `/library/prompts#${prompt.id}`,
-        meta: `/acc:${prompt.id}`,
-      })),
-      ...reg.agents.map((agent) => ({
-        group: 'k_agent' as const,
-        icon: 'bot' as const,
-        label: agent.name,
-        href: `/library/agents#${agent.name}`,
-        meta: 'subagent',
-      })),
+  return measureSearchRead(async (count) => {
+    const data = await readDashboard();
+    const drift = data.repos.reduce((sum, repo) => sum + repo.drift, 0);
+    const pages: SearchEntry[] = [
+      { group: 'k_page', icon: 'home', label: 'nav_overview', href: '/', meta: '' },
+      { group: 'k_page', icon: 'messages', label: 'nav_sessions', href: '/sessions', meta: '' },
+      { group: 'k_page', icon: 'messages', label: 'page_threads', href: '/threads', meta: '' },
+      { group: 'k_page', icon: 'folder', label: 'nav_workspaces', href: '/workspaces', meta: '' },
+      { group: 'k_page', icon: 'gitcompare', label: 'pal_drift', href: '/workspaces#drift', meta: drift ? `${drift} open` : '' },
+      { group: 'k_page', icon: 'book', label: 'pal_rules', href: '/library/rules', meta: '' },
+      { group: 'k_page', icon: 'wand', label: 'pal_skills', href: '/library/skills', meta: '' },
+      { group: 'k_page', icon: 'settings', label: 'pal_health', href: '/settings/health', meta: '' },
+      { group: 'k_page', icon: 'settings', label: 'pal_display', href: '/settings/display', meta: '' },
+      { group: 'k_page', icon: 'laptop', label: 'set_machines', href: '/settings/machines', meta: '' },
     ];
-  } catch {
-    registry = [];
-  }
-  const repos = data.repos.map((repo) => ({
-    group: 'k_ws' as const,
-    icon: 'folder' as const,
-    label: repo.id,
-    href: `/workspaces/${encodeURIComponent(repo.id)}`,
-    meta: repo.drift > 0 ? `drift ${repo.drift}` : 'synced',
-  }));
-  const sessions = (await recentSessionEntries(5)).map((session) => ({
-    group: 'k_session' as const,
-    icon: 'messages' as const,
-    label: session.id,
-    href: `/sessions/${encodeURIComponent(session.id)}`,
-    meta: session.tool,
-  }));
-  return [...pages, ...sessions, ...registry, ...repos];
+    let registry: SearchEntry[] = [];
+    try {
+      count.registryAttempts++;
+      const reg = loadRegistry(resolveAccRoot(process.cwd()));
+      registry = [
+        ...reg.rules.map((rule) => ({
+          group: 'k_rule' as const,
+          icon: 'book' as const,
+          label: rule.id,
+          href: `/library/rules/${encodeURIComponent(rule.id)}`,
+          meta: [rule.activation, rule.locked ? 'locked' : '', rule.critical ? 'critical' : ''].filter(Boolean).join(' · '),
+        })),
+        ...reg.skills.map((skill) => ({
+          group: 'k_skill' as const,
+          icon: 'wand' as const,
+          label: skill.name,
+          href: `/library/skills/${encodeURIComponent(skill.name)}`,
+          meta: skill.invocation,
+        })),
+        ...reg.prompts.map((prompt) => ({
+          group: 'k_prompt' as const,
+          icon: 'term' as const,
+          label: prompt.id,
+          href: `/library/prompts#${prompt.id}`,
+          meta: `/acc:${prompt.id}`,
+        })),
+        ...reg.agents.map((agent) => ({
+          group: 'k_agent' as const,
+          icon: 'bot' as const,
+          label: agent.name,
+          href: `/library/agents#${agent.name}`,
+          meta: 'subagent',
+        })),
+      ];
+    } catch {
+      count.registryFailures++;
+      registry = [];
+    }
+    const repos = data.repos.map((repo) => ({
+      group: 'k_ws' as const,
+      icon: 'folder' as const,
+      label: repo.id,
+      href: `/workspaces/${encodeURIComponent(repo.id)}`,
+      meta: repo.drift > 0 ? `drift ${repo.drift}` : 'synced',
+    }));
+    const sessions = (await recentSessionEntries(5)).map((session) => ({
+      group: 'k_session' as const,
+      icon: 'messages' as const,
+      label: session.id,
+      href: `/sessions/${encodeURIComponent(session.id)}`,
+      meta: session.tool,
+    }));
+    return [...pages, ...sessions, ...registry, ...repos];
+  });
 }
 
 function listRules(root: string): { id: string; title: string; activation: string; critical: boolean; locked: boolean }[] {
