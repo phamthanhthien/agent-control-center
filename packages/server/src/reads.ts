@@ -1,12 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { loadConfig, loadRegistry, loadTools, readToolState, ToolRegistryError, toolEnabled, type ToolDef } from '@acc/core';
+import { type BudgetThresholds, loadConfig, loadRegistry, loadTools, readToolState, ToolRegistryError, toolEnabled, type ToolDef } from '@acc/core';
 import {
   closeDatabase,
   openDatabase,
   exportJson,
   exportMarkdown,
   readActiveWorkspaceIds,
+  readBudgetThresholds,
+  readBudgetTrend,
+  readUsageInsights,
   readAllWorkspaceTools,
   readDashboardSnapshot,
   readMemoryDetail,
@@ -23,6 +26,9 @@ import {
   readWorkspacesCore,
   readTelemetryToday,
   type AccDatabase,
+  type BudgetTrendPoint,
+  type UsageInsights,
+  type UsageRange,
   type DashboardSnapshot,
   type MemoryDetailData,
   type MemoryListData,
@@ -110,6 +116,10 @@ export interface LibraryToolRow {
   mcp: { target: string; transport: 'stdio' | 'http'; gateway: boolean } | null;
   workspaces: { id: string; on: boolean }[];
 }
+export interface BudgetTrend {
+  workspaceId: string;
+  trend: Record<string, BudgetTrendPoint[]>;
+}
 export interface MemoryExportBody {
   format: 'json' | 'md';
   body: string;
@@ -154,6 +164,12 @@ export interface ReadServices {
   memorySessionRecalls(sessionId: string): Promise<SessionRecalls | null>;
   /** The memory export body. Forgotten memories are never included. Null when there is no database. */
   memoryExport(format: 'json' | 'md', repo: string | undefined, all: boolean): Promise<MemoryExportBody | null>;
+  /** The Insights tables for a range of local calendar days (also the source of the CSV export). Null when there is no database. */
+  insights(range: UsageRange): Promise<UsageInsights | null>;
+  /** Context budget thresholds (defaults filled in). Null when there is no database. */
+  budgetThresholds(): Promise<BudgetThresholds | null>;
+  /** The 30-day budget snapshot trend of one workspace. Null when there is no database. */
+  budgetTrend(workspaceId: string): Promise<BudgetTrend | null>;
 }
 
 export interface ReadServiceOptions {
@@ -323,6 +339,9 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       }));
       return { tools, workspaceCount: ids.length, error: null };
     },
+    insights: (range) => withDb((db) => readUsageInsights(db, range), null),
+    budgetThresholds: () => withDb((db) => readBudgetThresholds(db), null),
+    budgetTrend: (workspaceId) => withDb((db) => ({ workspaceId, trend: readBudgetTrend(db, workspaceId, now()) }), null),
     memoryList: (params) => viewOf((db, state) => readMemoryList(db, params, state)),
     memoryDetail: (id) => viewOf((db, state) => readMemoryDetail(db, id, state)),
     memoryRepo: (workspace) => viewOf((db, state) => readRepoMemory(db, workspace, state)),

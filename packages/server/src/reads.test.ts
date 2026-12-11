@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addMemory, closeDatabase, openDatabase } from '@acc/db';
+import { addMemory, closeDatabase, openDatabase, saveBudgetSnapshot, setBudgetThreshold } from '@acc/db';
 import { createApp } from './app.js';
 import { createContainer } from './container.js';
 import { createReadServices, parseDoctorLines } from './reads.js';
@@ -42,6 +42,9 @@ describe('read routes', () => {
       'memory/items/m1',
       'memory/repos/a',
       'memory/sessions/s1/recalls',
+      'insights?from=2026-01-01&to=2026-01-31',
+      'budget/thresholds',
+      'budget/trend/a',
     ]) {
       expect((await get(app, route)).status).toBe(401);
       expect((await get(app, route, auth)).status).toBe(503);
@@ -345,5 +348,52 @@ describe('memory routes', () => {
     expect(md.format).toBe('md');
     expect(md.body).toContain('Run pnpm test before pushing');
     expect((await get(app, 'memory/export?repo=../x', auth)).status).toBe(400);
+  });
+});
+
+describe('insights and budget routes', () => {
+  const zero = { rules: 0, skills: 0, mcp: 0, memory: 0, handoff: 0 };
+  const services = () => createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false, now: () => new Date('2026-03-10T12:00:00Z') });
+
+  it('answer 503 for an empty home and 400 for a bad range or workspace id', async () => {
+    const app = createApp(container(), 't', { reads: services() });
+    expect((await get(app, 'insights?from=2026-03-01&to=2026-03-10', auth)).status).toBe(503);
+    expect((await get(app, 'budget/thresholds', auth)).status).toBe(503);
+    expect((await get(app, 'budget/trend/a', auth)).status).toBe(503);
+    expect((await get(app, 'insights', auth)).status).toBe(400);
+    expect((await get(app, 'insights?from=2026-02-31&to=2026-03-10', auth)).status).toBe(400);
+    expect((await get(app, 'insights?from=x&to=y', auth)).status).toBe(400);
+    expect((await get(app, 'budget/trend/a%20b', auth)).status).toBe(400);
+  });
+
+  it('serve the insights tables of a range, the thresholds and the 30-day trend', async () => {
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    try {
+      db.$sqlite
+        .prepare(
+          "INSERT INTO agent_sessions (id, target_id, native_id, workspace_id, machine_id, started_at, last_event_at, status, turns, tool_calls) VALUES ('s1', 'kiro', 's1', 'app', 'm1', '2026-03-09T10:00:00.000Z', '2026-03-09T10:05:00.000Z', 'ended', 3, 1)"
+        )
+        .run();
+      setBudgetThreshold(db, 'rules', 7000);
+      saveBudgetSnapshot(db, 'app', 'kiro', { ...zero, rules: 100, skills: 50 }, new Date('2026-03-09T00:00:00Z'));
+      saveBudgetSnapshot(db, 'app', 'kiro', { ...zero, rules: 120, skills: 50 }, new Date('2026-03-10T00:00:00Z'));
+      saveBudgetSnapshot(db, 'app', 'kiro', { ...zero, rules: 999 }, new Date('2025-12-01T00:00:00Z'));
+    } finally {
+      closeDatabase(db);
+    }
+    const app = createApp(container(), 't', { reads: services() });
+    const insights = (await (await get(app, 'insights?from=2026-03-01&to=2026-03-10', auth)).json()) as { totals: { sessions: number; turns: number } };
+    expect(insights.totals).toMatchObject({ sessions: 1, turns: 3 });
+    const none = (await (await get(app, 'insights?from=2026-02-01&to=2026-02-10', auth)).json()) as { totals: { sessions: number } };
+    expect(none.totals.sessions).toBe(0);
+    const thresholds = (await (await get(app, 'budget/thresholds', auth)).json()) as { rules: number };
+    expect(thresholds.rules).toBe(7000);
+    const trend = (await (await get(app, 'budget/trend/app', auth)).json()) as { workspaceId: string; trend: Record<string, { day: string; total: number }[]> };
+    expect(trend.workspaceId).toBe('app');
+    expect(trend.trend.kiro).toEqual([
+      { day: '2026-03-09', total: 150 },
+      { day: '2026-03-10', total: 170 },
+    ]);
+    expect((await (await get(app, 'budget/trend/other', auth)).json()) as object).toEqual({ workspaceId: 'other', trend: {} });
   });
 });

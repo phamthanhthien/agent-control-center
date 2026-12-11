@@ -15,5 +15,5 @@ export default function SettingsBudgetPage() {
 
 async function SettingsBudgetContent() {
   await connection();
-  return <BudgetSettingsView limits={readThresholds()} defaults={DEFAULT_THRESHOLDS} />;
+  return <BudgetSettingsView limits={await readThresholds()} defaults={DEFAULT_THRESHOLDS} />;
 }

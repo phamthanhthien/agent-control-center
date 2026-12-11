@@ -15,6 +15,7 @@ import {
   type UsageTotals,
 } from '@acc/db';
 import { resolveUsageRange, type UsageRangeChoice, type UsageRangeParams } from '@/lib/usage-range';
+import { readViaServer } from './read-mode';
 import { refreshForRead } from './request-ingest';
 import { measureUsageIngest } from './usage-ingest-measurement';
 import { measureUsageRead, type UsageReadMeasurement } from './usage-read-measurement';
@@ -47,6 +48,14 @@ function safeIngest(): void {
   refreshForRead(() => measureUsageIngest(() => ingestNow({ autoPrune: false })));
 }
 
+/** Only the days of a range choice: the tables carry the range they cover, without the preset. */
+const daysOf = (range: UsageRange): UsageRange => ({ from: range.from, to: range.to });
+
+/** The Insights tables from the local server in server mode; null in direct mode and when the server does not answer. */
+function insightsViaServer(range: UsageRange): Promise<UsageInsights | null> {
+  return readViaServer<UsageInsights>((client) => client.api.v1.insights.$get({ query: { from: range.from, to: range.to } }));
+}
+
 export interface InsightsPageData {
   range: UsageRangeChoice;
   /** `empty`: no database or no session in range. */
@@ -57,14 +66,14 @@ export interface InsightsPageData {
 export async function readInsightsPage(params: UsageRangeParams = {}): Promise<InsightsPageData> {
   const range = resolveUsageRange(params);
   safeIngest();
-  const insights = await withDb('usage.page', (db) => readUsageInsights(db, range), null);
+  const insights = (await insightsViaServer(range)) ?? (await withDb('usage.page', (db) => readUsageInsights(db, daysOf(range)), null));
   return { range, state: insights && insights.totals.sessions > 0 ? 'data' : 'empty', insights };
 }
 
 /** The tables of the CSV export for one range; all zero when there is no database. */
 export async function readInsightsCsv(params: UsageRangeParams): Promise<UsageInsights> {
   const range = resolveUsageRange(params);
-  return withDb('usage.csv', (db) => readUsageInsights(db, range), emptyUsageInsights(range));
+  return (await insightsViaServer(range)) ?? (await withDb('usage.csv', (db) => readUsageInsights(db, daysOf(range)), emptyUsageInsights(daysOf(range))));
 }
 
 export interface SidebarUsage {

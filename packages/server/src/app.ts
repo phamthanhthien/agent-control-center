@@ -13,12 +13,17 @@ export interface AppHooks {
   port?: () => number | undefined;
   /** One locked spool pass for POST /api/v1/ingest/once. Unset answers 503. Returns null when the pass failed or was busy. */
   ingestOnce?: () => IngestResult | null;
-  /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/{switches,prompts,agents,tools} and /memory/*. Unset answers 503. */
+  /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/{switches,prompts,agents,tools}, /memory/*, /insights and /budget/*. Unset answers 503. */
   reads?: ReadServices;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
   log?: (line: string) => void;
+}
+
+/** A real calendar day written `YYYY-MM-DD`. */
+function isDay(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 }
 
 export function createApp(container: ServerContainer, token: string, hooks: AppHooks = {}) {
@@ -100,6 +105,25 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
     })
     .get('/api/v1/library/tools', async (c) => {
       const data = hooks.reads ? await hooks.reads.libraryTools() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/insights', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const from = c.req.query('from') ?? '';
+      const to = c.req.query('to') ?? '';
+      if (!isDay(from) || !isDay(to)) return c.json({ status: 'invalid' as const }, 400);
+      const data = await hooks.reads.insights({ from, to });
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/budget/thresholds', async (c) => {
+      const data = hooks.reads ? await hooks.reads.budgetThresholds() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/budget/trend/:id', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const id = c.req.param('id');
+      if (!/^[A-Za-z0-9._-]{1,100}$/.test(id)) return c.json({ status: 'invalid' as const }, 400);
+      const data = await hooks.reads.budgetTrend(id);
       return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
     })
     .get('/api/v1/memory/list', async (c) => {
