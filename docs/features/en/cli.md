@@ -111,7 +111,7 @@ Description: Shows how many tokens ACC puts into each agent's context for a work
 | `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Shows or edits the limits (0 switches one off) |
 | `acc budget help` | Prints the usage |
 
-- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Context budget](/settings/budget) for the limits
+- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Insights › Budget](/insights/budget) for the limits
 - **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` and `get_skill` serve what is loaded on demand
 - **Settings:** the limits in `acc.db` (`context_budget_settings`); `defaults.contentMode` decides which rules and skills are files at all
 - **Limits:** The workspace is the id, a path, or the current folder. Without a terminal and without `--yes` a change only prints its preview. Locked rules cannot be moved. Token counts are a heuristic (about ±25%).

@@ -1,4 +1,4 @@
----
+﻿---
 title: Agents and ACP chat
 order: 6
 icon: bot
@@ -11,9 +11,9 @@ ACC can open an agent in a repo, take your prompt, show you each step and ask yo
 
 ## Library Agents and the Agents page
 
-Description: Two different things share the name "Agents". The **Library › Agents** page lists the subagent profiles in `registry/agents/`. Today ACC writes one file for them: `.claude/agents/<name>.md` for Claude Code, and only for a workspace that turned it on (see "Role presets" below). Kiro, Codex, Cursor and AGENTS.md get no agent files yet, and the adapter table on that page describes what is planned, not what is written. The **Agents** page (`/console`) is where you run a real agent and chat. It exists only when `experimental.acp` is on.
+Description: Two different things share the name "Agents". The **Library › Agent definitions** page lists the subagent profiles in `registry/agents/`. Today ACC writes one file for them: `.claude/agents/<name>.md` for Claude Code, and only for a workspace that turned it on (see "Role presets" below). Kiro, Codex, Cursor and AGENTS.md get no agent files yet, and the adapter table on that page describes what is planned, not what is written. The **Agents** page (`/console`) is where you run a real agent and chat. It exists only when `experimental.acp` is on.
 
-- **Where to open:** Profiles: [Agents](/library/agents), menu **Library** → **Agents**. Chat: [Agents](/console), the **Agents** item in the sidebar (shown only when `experimental.acp` is on).
+- **Where to open:** Profiles: [Agents](/library/agents), menu **Library** → **Agent definitions**. Chat: [Live chat](/console), the **Live chat** tab of **Sessions** (shown only when `experimental.acp` is on).
 - **CLI / MCP:** `acc agent new <id> [--role <roleType>]` creates a new profile in `registry/agents/`. Everything else about profiles is under `acc agent` (see "Role presets"). Run an agent: `acc run` (see its own section).
 - **Settings:** Adapters are enabled for the whole machine in [AI tools](/settings/ai-tools). The **New agent** button in Library shows `Coming later`.
 - **Limits:** When `experimental.acp` is off, `/console` shows only a layout mockup named **Agent console**, with the note `Later phase`. It runs nothing and records no session.
@@ -33,7 +33,7 @@ Two outputs. **Launch flags:** `acc agent flags worker --tool claude-code` print
 
 ## The experimental.acp switch
 
-Description: The switch that turns on everything that runs agents: the Agents page, the **Agents** sidebar item with its approval badge, the chat actions and the `acc run` command. The state is stored in `<ACC_HOME>/machine.yaml` (key `experimental.acp`). While it is off, every place returns a message that explains how to turn it on.
+Description: The switch that turns on everything that runs agents: the Agents page, the **Live chat** tab of Sessions, the approval badge on the **Sessions** sidebar item, the chat actions and the `acc run` command. The state is stored in `<ACC_HOME>/machine.yaml` (key `experimental.acp`). While it is off, every place returns a message that explains how to turn it on.
 
 - **Where to open:** The **Run agents from the dashboard** switch in [Display](/settings/display) (menu **Settings** → **Display**).
 - **CLI / MCP:** `acc experimental acp on|off|status`.
@@ -176,7 +176,7 @@ What the parent gets back: `get_session_result` returns the child's status, its 
 
 Description: The agent asks for permission before it does anything risky. ACC answers at once for reading, searching and thinking inside the session folder. Everything else becomes a card waiting for you: editing, deleting or moving files, running commands, network access, unknown action types, and any action outside the session folder. A card has three buttons: **Allow once**, **Always allow in this session** and **Reject**. "Always allow" is remembered only for that session, per action type (for commands, per program, so allowing `git` does not unlock `rm`). It is not written to disk and is not passed to the agent as a permanent permission. A card that has been answered is shown collapsed with who decided.
 
-- **Where to open:** The [Agents](/console) page. A badge with the number of pending cards sits next to the **Agents** sidebar item and shows on every page.
+- **Where to open:** The [Agents](/console) page. A badge with the number of pending cards sits next to the **Sessions** sidebar item and shows on every page.
 - **CLI / MCP:** In `acc run` in a terminal: it asks `[y]es once / [a]lways in this session / [N]o`. Enter or Ctrl-D rejects.
 - **Settings:** The browser asks for notification permission once (when you click start or send). When a new card arrives while the tab is hidden, the browser shows an **Approval needed** notification.
 - **Limits:** "Always allow" is refused for actions outside the session folder: those always ask. The badge receives new cards over the SSE stream `/api/acp/stream` (one `EventSource` per tab, the server sends when data changes, checking every 500 ms on local SQLite), so there are no requests when idle. The stream stays open while the tab is hidden so notifications still appear. When the stream drops, the badge polls `/api/acp` every 30 seconds. The pending card list returns at most 50 cards. Card titles and descriptions have secrets masked when written.

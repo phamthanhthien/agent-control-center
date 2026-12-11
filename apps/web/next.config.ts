@@ -33,6 +33,10 @@ const nextConfig: NextConfig = {
       to('/speckit', '/library/speckit/preset'),
       to('/library', '/library/rules'),
       to('/settings', '/settings/health'),
+      // Settings pages that became tabs of the area they tune.
+      to('/settings/memory', '/memory/settings'),
+      to('/settings/budget', '/insights/budget'),
+      to('/settings/speckit', '/library/speckit/defaults'),
     ];
   },
   turbopack: {
