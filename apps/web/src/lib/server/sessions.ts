@@ -105,7 +105,7 @@ const dbFile = () => path.join(home(), 'acc.db');
 const DAY = 86_400_000;
 
 function safeIngest() {
-  // Direct mode ingests here; server mode leaves ingest to the local server and only reads the pending spool status.
+  // Direct mode ingests here; server mode leaves ingest to the local server and does not scan the spool.
   refreshForRead(() => measureSessionIngest(() => ingestNow({ autoPrune: false })));
 }
 

@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
-import { ingestMode, pendingSpool, refreshForRead } from './request-ingest';
+import { ingestMode, refreshForRead } from './request-ingest';
+import { readSessionsPage } from './sessions';
 import { readInsightsPage } from './usage';
 
 const ingestNow = vi.hoisted(() => vi.fn());
@@ -37,18 +38,24 @@ describe('request-path ingest', () => {
     const ingest = vi.fn(() => {
       throw new Error('locked');
     });
-    expect(refreshForRead(ingest, {})).toBeNull();
+    expect(refreshForRead(ingest, {})).toBeUndefined();
     expect(ingest).toHaveBeenCalledTimes(1);
   });
 
-  it('never ingests in server mode and reports the pending spool', () => {
+  it('neither ingests nor scans the spool in server mode', () => {
     mkdirSync(path.join(home, 'spool'));
     writeFileSync(path.join(home, 'spool', 'x.ndjson'), 'abc');
     const ingest = vi.fn();
-    const pending = refreshForRead(ingest, { ACC_HOME: home, ACC_INGEST_MODE: 'server' });
+    expect(refreshForRead(ingest, { ACC_HOME: home, ACC_INGEST_MODE: 'server' })).toBeUndefined();
     expect(ingest).not.toHaveBeenCalled();
-    expect(pending).toMatchObject({ files: 1, bytes: 3 });
-    expect(pendingSpool({ ACC_HOME: home })).toMatchObject({ files: 1 });
+  });
+
+  it('serves the sessions page without ingesting in server mode and ingests in direct mode', async () => {
+    await readSessionsPage();
+    expect(ingestNow).toHaveBeenCalledTimes(1);
+    process.env.ACC_INGEST_MODE = 'server';
+    await readSessionsPage();
+    expect(ingestNow).toHaveBeenCalledTimes(1);
   });
 
   it('gives the same Insights page in both modes for the same database', async () => {
