@@ -1,4 +1,5 @@
 import { chmodSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
@@ -467,6 +468,13 @@ function upgradeColumns(sqlite: DatabaseSync): void {
     const columns = sqlite.prepare(`PRAGMA table_info(${upgrade.table})`).all() as { name: string }[];
     if (!columns.some((column) => column.name === upgrade.column)) sqlite.exec(upgrade.ddl);
   }
+}
+
+/** Identifies the bundled base schema definitions; this does not inspect a database. */
+export function schemaDefinitionFingerprint(): string {
+  return createHash('sha256')
+    .update(JSON.stringify([MIGRATION, MEMORY_DDL, COLUMN_UPGRADES]))
+    .digest('hex');
 }
 
 export type AccDatabase = SqliteRemoteDatabase<typeof schema> & { $sqlite: DatabaseSync };

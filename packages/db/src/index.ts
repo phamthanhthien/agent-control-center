@@ -1,4 +1,4 @@
-export { closeDatabase, openDatabase, type AccDatabase } from './client.js';
+export { closeDatabase, openDatabase, schemaDefinitionFingerprint, type AccDatabase } from './client.js';
 export { plainRow, plainRows, toPlain } from './plain.js';
 export {
   DATA_MIGRATIONS,
