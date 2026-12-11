@@ -1,5 +1,6 @@
 import type { McpServer } from '../config/load.js';
 import type { Candidate, InstallKind } from './discover.js';
+import { trimEndChars } from '../text/linear.js';
 
 /**
  * What an install would do that deserves a second look: commands an MCP server would run, scripts shipped in a skill
@@ -28,7 +29,7 @@ export function emptySafety(): SafetyReport {
 function addUrls(into: Set<string>, text: string): void {
   for (const match of text.matchAll(URL_PATTERN)) {
     if (into.size >= MAX_URLS) return;
-    into.add(match[0].replace(/[.,;:]+$/, ''));
+    into.add(trimEndChars(match[0], '.,;:'));
   }
 }
 

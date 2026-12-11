@@ -1,4 +1,4 @@
-import { ruleAppliesTo, type CanonicalRule, type OutputFile } from '@acc/core';
+import { hasBetween, replaceBetween, ruleAppliesTo, type CanonicalRule, type OutputFile } from '@acc/core';
 
 export const adapterId = 'agents-md' as const;
 const BEGIN = '<!-- acc:begin -->';
@@ -6,9 +6,8 @@ const END = '<!-- acc:end -->';
 
 export function mergeAccRegion(existing: string, inner: string): string {
   const block = `${BEGIN}\n${inner.trim()}\n${END}\n`;
-  const pattern = /<!-- acc:begin -->[\s\S]*?<!-- acc:end -->\n?/;
-  if (pattern.test(existing)) return existing.replace(pattern, block);
-  const base = existing.replace(/\s*$/, '');
+  if (hasBetween(existing, BEGIN, END)) return replaceBetween(existing, BEGIN, END, block, { firstOnly: true, eatNewline: true });
+  const base = existing.trimEnd();
   return `${base}${base ? '\n\n' : ''}${block}`;
 }
 

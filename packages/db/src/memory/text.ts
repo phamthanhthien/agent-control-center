@@ -1,5 +1,6 @@
 import { redactText } from '@acc/hooks-runtime';
 import { MEMORY_TEXT_MAX, MemoryError } from './types.js';
+import { replacePrivateBlocks } from '@acc/core';
 
 /** Lowercase, no diacritics, `đ` as `d`. The same fold is applied to stored text and to queries. */
 export function foldText(value: string): string {
@@ -15,8 +16,6 @@ export function foldText(value: string): string {
 export function tokenize(value: string): string[] {
   return foldText(value).match(/[\p{L}\p{N}]+/gu) ?? [];
 }
-
-const PRIVATE_BLOCK = /<private>[\s\S]*?<\/private>/gi;
 
 /** Cut at the last sentence end, else the last word, within `max` characters. */
 function cutAt(value: string, max: number): string {
@@ -39,7 +38,7 @@ export interface CleanedText {
  * rejected unless `truncate` is set (imports), in which case it is cut at a sentence or word end.
  */
 export function cleanMemoryText(raw: string, options: { truncate?: boolean } = {}): CleanedText {
-  const stripped = redactText(raw.replace(PRIVATE_BLOCK, ' ')).replace(/\s+/g, ' ').trim();
+  const stripped = redactText(replacePrivateBlocks(raw, ' ')).replace(/\s+/g, ' ').trim();
   if (!stripped) throw new MemoryError('invalid', 'The memory text is empty.');
   if (stripped.length <= MEMORY_TEXT_MAX) return { text: stripped, truncated: false };
   if (!options.truncate) {

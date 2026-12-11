@@ -94,16 +94,39 @@ function parseMeta(json: string | null): Record<string, unknown> {
   }
 }
 
+/** Remove each ` 2>&1` together with the whitespace before it. A single scan; `/\s+2>&1/g` is quadratic on long blanks. */
+function dropStderrRedirects(text: string): string {
+  const needle = '2>&1';
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const hit = text.indexOf(needle, at);
+    if (hit < 0) break;
+    let start = hit;
+    while (start > at && /\s/.test(text[start - 1]!)) start -= 1;
+    if (start === hit) {
+      // No whitespace in front: not a match of the old pattern, keep the text.
+      out += text.slice(at, hit + needle.length);
+    } else {
+      out += text.slice(at, start);
+    }
+    at = hit + needle.length;
+  }
+  return out + text.slice(at);
+}
+
 /** Command as compared between runs: no `cd x &&` prefix, no trailing pipes or redirects, one space between words. */
 export function normalizeCommand(command: string): string {
   let text = command.replace(/\r/g, '').trim();
   text = text.replace(/^(?:cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*)+/, '');
-  text = text.replace(/\s+2>&1/g, '').replace(/\s*\|\s*(?:tail|head|tee|grep|cat)\b[^|;&]*$/g, '');
+  text = dropStderrRedirects(text);
+  const pipe = text.lastIndexOf('|');
+  if (pipe >= 0 && /^\s*(?:tail|head|tee|grep|cat)\b[^;&]*$/.test(text.slice(pipe + 1))) text = text.slice(0, pipe).trimEnd();
   return text.replace(/\s+/g, ' ').trim();
 }
 
 const EXIT_STATUS = /^\s*exit status:\s*(-?\d+)/i;
-const EXIT_ANYWHERE = /\bexit(?:ed with)?\s*(?:code|status)\s*[:=]?\s*(-?\d+)\b/i;
+const EXIT_ANYWHERE = /\bexit(?:ed with)?\s*(?:code|status)\s*(?:[:=]\s*)?(-?\d+)\b/i;
 
 /** Exit code printed in a tool output (`exit status: 1` from Kiro, `exit code 2` from others), or null. */
 export function exitCodeOf(output: string | undefined): number | null {

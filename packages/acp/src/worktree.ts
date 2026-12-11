@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { trimTrailingSeparators } from '@acc/core';
 
 /*
  * Git worktrees for agent sessions. Small functions over `git`, run with execFile (no shell, so a branch name or a path is
@@ -231,7 +232,7 @@ export interface ListedWorktree {
 
 /** Key to compare two folder paths: resolved, and lower-cased on Windows where the file system ignores case. */
 export function pathKey(value: string, platform: NodeJS.Platform = process.platform): string {
-  const resolved = (platform === 'win32' ? path.win32 : path.posix).resolve(value).replace(/[\\/]+$/, '');
+  const resolved = trimTrailingSeparators((platform === 'win32' ? path.win32 : path.posix).resolve(value));
   return platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 

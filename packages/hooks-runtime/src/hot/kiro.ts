@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentEventType } from '@acc/core';
-import { argKeys, categoryOf, countLines, exitCodeOf, firstShell, ident, rec, relPath, str, type Json, type ShellMode } from './util.js';
+import { argKeys, categoryOf, countLines, exitCodeOf, firstShell, ident, rec, relPath, str, trimSeparators, type Json, type ShellMode } from './util.js';
 
 /**
  * kiro-cli 2.x names events in camelCase (`postToolUse`, `agentSpawn`), the IDE and CLI V3 in PascalCase (`PostToolUse`,
@@ -75,7 +75,7 @@ export function kiroWriteEdit(input: Json): { path: string; op: 'create' | 'edit
 /** The Kiro write tool accepts `~/dir/file`. Without this it would be stored as a path inside the workspace. */
 export function expandHome(file: string, env: Record<string, string | undefined>): string {
   const home = env.HOME ?? env.USERPROFILE;
-  return home && (file === '~' || file.startsWith('~/')) ? `${home.replace(/[\\/]+$/, '')}${file.slice(1)}` : file;
+  return home && (file === '~' || file.startsWith('~/')) ? `${trimSeparators(home)}${file.slice(1)}` : file;
 }
 
 export function normalizeKiro(rawNative: string, payload: unknown, env: Record<string, string | undefined>): AgentEvent[] {

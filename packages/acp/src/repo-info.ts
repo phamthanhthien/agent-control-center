@@ -37,13 +37,22 @@ export function parseBranchLine(line: string): Pick<RepoInfo, 'branch' | 'upstre
   if (text.startsWith('HEAD (no branch)')) return { branch: null, upstream: null, ahead: null, behind: null };
   const initial = /^No commits yet on (.+)$/.exec(text);
   if (initial) return { branch: initial[1]!, upstream: null, ahead: null, behind: null };
-  const match = /^(.+?)(?:\.\.\.(\S+?))?(?: \[(.+)\])?$/.exec(text);
-  if (!match) return { branch: null, upstream: null, ahead: null, behind: null };
-  const upstream = match[2] ?? null;
-  const detail = match[3] ?? '';
-  if (!upstream) return { branch: match[1]!, upstream: null, ahead: null, behind: null };
+  // `branch...upstream [ahead 1, behind 2]`. Plain string parsing: no backtracking on long input.
+  let head = text;
+  let detail = '';
+  const bracket = text.indexOf(' [');
+  if (bracket > 0 && text.endsWith(']') && text.length - 1 > bracket + 2) {
+    detail = text.slice(bracket + 2, -1);
+    head = text.slice(0, bracket);
+  }
+  const dots = head.indexOf('...');
+  const tail = dots > 0 ? head.slice(dots + 3) : '';
+  const upstream = dots > 0 && tail.length > 0 && !/\s/.test(tail) ? tail : null;
+  const branch = upstream ? head.slice(0, dots) : head;
+  if (!branch) return { branch: null, upstream: null, ahead: null, behind: null };
+  if (!upstream) return { branch, upstream: null, ahead: null, behind: null };
   return {
-    branch: match[1]!,
+    branch,
     upstream,
     ahead: Number(/ahead (\d+)/.exec(detail)?.[1] ?? 0),
     behind: Number(/behind (\d+)/.exec(detail)?.[1] ?? 0),

@@ -26,6 +26,20 @@ export function ident(value: unknown, max = 80): string | undefined {
   return text !== undefined && /^[\w:.@/-]+$/.test(text) ? text : undefined;
 }
 
+/** Remove trailing `/` characters, in linear time (the regex `/\/+$/` backtracks quadratically). */
+export function trimSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  return end === value.length ? value : value.slice(0, end);
+}
+
+/** Remove trailing `/` and `\` characters, in linear time. */
+export function trimSeparators(value: string): string {
+  let end = value.length;
+  while (end > 0 && (value.charCodeAt(end - 1) === 47 || value.charCodeAt(end - 1) === 92)) end -= 1;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 export function toPosix(value: string): string {
   return value.replace(/\\/g, '/');
 }
@@ -36,8 +50,8 @@ function caseFold(value: string): string {
 
 /** Workspace-relative POSIX path. Outside the workspace becomes `<outside>/<sha256 8>`. */
 export function relPath(root: string | undefined, file: string): string {
-  const full = toPosix(file).replace(/\/+$/, '');
-  const base = root ? toPosix(root).replace(/\/+$/, '') : '';
+  const full = trimSlashes(toPosix(file));
+  const base = root ? trimSlashes(toPosix(root)) : '';
   if (base && (caseFold(full) === caseFold(base) || caseFold(full).startsWith(`${caseFold(base)}/`))) {
     return (full.slice(base.length + 1) || '.').slice(0, 400);
   }
