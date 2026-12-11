@@ -15,6 +15,7 @@ import {
   type UsageTotals,
 } from '@acc/db';
 import { resolveUsageRange, type UsageRangeChoice, type UsageRangeParams } from '@/lib/usage-range';
+import { measureUsageIngest } from './usage-ingest-measurement';
 
 /* Read helpers for the Insights page, its CSV export and the sidebar widget. Server only. */
 
@@ -35,7 +36,7 @@ async function withDb<T>(fn: (db: ReturnType<typeof openDatabase>) => T, fallbac
 
 function safeIngest(): void {
   try {
-    ingestNow({ autoPrune: false });
+    measureUsageIngest(() => ingestNow({ autoPrune: false }));
   } catch {
     // The spool may not exist yet, or a CLI run holds the lock. Read what the database has.
   }
