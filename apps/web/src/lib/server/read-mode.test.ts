@@ -10,7 +10,7 @@ import { runServer } from '@acc/server/lifecycle';
 import { createReadServices, type ReadServices } from '@acc/server/reads';
 import { readDashboard, readShellData, searchEntries } from './dashboard';
 import { readHealth } from './health';
-import { readLiveStamp, readSessionsPage } from './sessions';
+import { readLiveStamp, readSessionsPage, readStreamRows } from './sessions';
 import { readMode } from './read-mode';
 
 const saved = { home: process.env.ACC_HOME, root: process.env.ACC_ROOT, mode: process.env.ACC_READ_MODE };
@@ -127,6 +127,27 @@ describe('read mode', () => {
       expect(await readLiveStamp()).toBe(directStamp);
       expect(await readLiveStamp('s3')).toBe(directOne);
       expect(await readLiveStamp('missing')).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('reads timeline rows after a seq from a running server the same as directly', async () => {
+    const db = openDatabase(path.join(home, 'acc.db'));
+    const insert = db.$sqlite.prepare(
+      `INSERT INTO agent_events (id, session_id, seq, ts, type, native, tool) VALUES (?, 's1', ?, ?, 'tool.call', 'n', 'Read')`
+    );
+    for (let i = 1; i <= 6; i++) insert.run(`e${i}`, i, new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString());
+    closeDatabase(db);
+    const direct = await readStreamRows('s1', 2, 3);
+    expect(direct.rows.map((row) => row.seq)).toEqual([3, 4, 5]);
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', reads: realReads() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_READ_MODE = 'server';
+      expect(await readStreamRows('s1', 2, 3)).toEqual(direct);
     } finally {
       await stopServer(home);
       await stopped;

@@ -14,7 +14,6 @@ import {
   getSession,
   listMcpCalls,
   listSessionEvents,
-  listSessionEventsAfter,
   listSessionEventsBySeq,
   listSessionFiles,
   listSessions,
@@ -23,6 +22,15 @@ import {
   openDatabase,
   readFlowAssignments,
   readSessionContent,
+  readSessionEventsPage,
+  buildStreamRows,
+  parseMeta,
+  str,
+  shellName,
+  KIND,
+  timelineEvent,
+  applyCallContent,
+  spreadFileDiffs,
   sessionMaxSeq,
   sessionsWatermark,
   readSessionsPageCore,
@@ -43,7 +51,11 @@ import {
   type SessionsParams,
   type TokenCounts,
   type AccDatabase,
-  type AgentEventRow,
+  type SessionEventsPage,
+  type StreamRow,
+  type StreamTurn,
+  type TimelineEvent,
+  type TimelineKind,
 } from '@acc/db';
 
 import { onlyEnabled } from '@/lib/agents';
@@ -56,6 +68,8 @@ import { measureSessionsPageRead } from './sessions-page-measurement';
 
 /* Read helpers for the Agent sessions, Session detail and Workflow pages. Server only. */
 
+export { timelineEvent };
+export type { StreamRow, StreamTurn, TimelineEvent, TimelineKind, EventContent, ContentFile } from '@acc/db';
 export type { RulesSource, SessionRow, SessionStatus, SessionsFilters, SessionsKpis, SessionsParams, TokenCounts } from '@acc/db';
 
 export type HookRowStatus = 'ok' | 'bad' | 'off';
@@ -349,51 +363,6 @@ async function readSessionsPageMeasured(
 
 /* ------------------------------------------------------------------ detail */
 
-export type TimelineKind = 'tool' | 'mcp' | 'file' | 'shell' | 'sub' | 'compact';
-
-export interface TimelineEvent {
-  seq: number;
-  kind: TimelineKind;
-  at: string;
-  name: string;
-  detail: string;
-  ok: boolean | null;
-  running: boolean;
-  ms: number | null;
-  path: string | null;
-  op: string | null;
-  added: number | null;
-  removed: number | null;
-  locked: boolean;
-  managed: boolean;
-  calls: number | null;
-  files: number | null;
-  pct: number | null;
-  /** Tool use id from the hook payload; null on tools that send none (Kiro). Ties a shell row to its tool call. */
-  useId: string | null;
-  /** Turn key from the hook payload, when the tool sends one. */
-  turn: string | null;
-  /** Session content of the call (already redacted when it was recorded). Null when content is off or not recorded. */
-  content: EventContent | null;
-}
-
-/** PRIVACY: this text comes from `~/.acc/content/` and stays on this machine. It is never sent anywhere. */
-export interface EventContent {
-  input: string | null;
-  output: string | null;
-  command: string | null;
-  files: ContentFile[];
-}
-
-export interface ContentFile {
-  path: string;
-  op: string;
-  added: number;
-  removed: number;
-  diff: string | null;
-  redacted: boolean;
-}
-
 export interface TimelineTurn {
   start: string;
   end: string | null;
@@ -487,32 +456,6 @@ export interface SessionDetailData {
   nowMs: number;
 }
 
-function parseMeta(json: string | null): Record<string, unknown> {
-  if (!json) return {};
-  try {
-    const value: unknown = JSON.parse(json);
-    return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
-const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
-
-/** `git commit` from a shell.exec meta; null when the hook stored no program. */
-const shellName = (meta: Record<string, unknown>): string | null => [str(meta.program), str(meta.sub)].filter(Boolean).join(' ') || null;
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
-const KIND: Record<string, TimelineKind> = {
-  'tool.call': 'tool',
-  'tool.failed': 'tool',
-  'mcp.call': 'mcp',
-  'file.edit': 'file',
-  'shell.exec': 'shell',
-  'subagent.stop': 'sub',
-  'context.compact': 'compact',
-};
-
 function artifactIds(json: unknown): string[] {
   if (typeof json === 'string') {
     try {
@@ -522,84 +465,6 @@ function artifactIds(json: unknown): string[] {
     }
   }
   return Array.isArray(json) ? json.filter((x): x is string => typeof x === 'string') : [];
-}
-
-/** One timeline row from a tool, MCP, file, shell, subagent or compact event. The page and the live stream share it. */
-export function timelineEvent(e: AgentEventRow, meta: Record<string, unknown>): TimelineEvent {
-  const kind = KIND[e.type] as TimelineKind;
-  const sub = meta.subagent && typeof meta.subagent === 'object' ? (meta.subagent as Record<string, unknown>) : {};
-  const name =
-    kind === 'shell'
-      ? (shellName(meta) ?? e.tool ?? 'shell')
-      : kind === 'mcp'
-        ? [str(meta.server), e.tool].filter(Boolean).join('.')
-        : kind === 'sub'
-          ? (str(sub.type) ?? 'subagent')
-          : (e.tool ?? e.type);
-  return {
-    seq: e.seq,
-    kind,
-    at: e.ts,
-    name,
-    detail: kind === 'mcp' ? (e.tool ?? '') : '',
-    ok: e.type === 'tool.failed' ? false : e.ok,
-    // A tool call that an ACP session started and has not finished yet; the end updates the same row.
-    running: e.type === 'tool.call' && e.ok === null && meta.running === true,
-    ms: e.durationMs,
-    path: e.path,
-    op: str(meta.op),
-    added: num(meta.added),
-    removed: num(meta.removed),
-    locked: false,
-    managed: false,
-    calls: num(sub.toolCalls),
-    files: num(sub.files),
-    pct: num(meta.pct),
-    useId: str(meta.useId),
-    turn: str(meta.turn),
-    content: null,
-  };
-}
-
-/** Applies one stored content record (not a prompt or reply) to the call row it belongs to. */
-function applyCallContent(
-  tl: TimelineEvent,
-  record: {
-    input?: string | null;
-    output?: string | null;
-    command?: string | null;
-    files?: { path: string; op: string; added: number; removed: number; diff?: string | null; redacted?: boolean }[];
-  }
-) {
-  const files: ContentFile[] = (record.files ?? []).map((f) => ({
-    path: f.path,
-    op: f.op,
-    added: f.added,
-    removed: f.removed,
-    diff: f.diff ?? null,
-    redacted: f.redacted === true,
-  }));
-  const prev = tl.content;
-  tl.content = {
-    input: record.input ?? prev?.input ?? null,
-    output: record.output ?? prev?.output ?? null,
-    command: record.command ?? prev?.command ?? null,
-    files: [...(prev?.files ?? []), ...files],
-  };
-}
-
-/** The tool call and its file edits share one hook payload: show each diff on its own file row. */
-function spreadFileDiffs(events: TimelineEvent[]) {
-  for (const tl of events) {
-    if (tl.kind === 'file' || !tl.content?.files.length) continue;
-    const rest: ContentFile[] = [];
-    for (const f of tl.content.files) {
-      const row = events.find((x) => x.kind === 'file' && !x.content && x.path && (f.path === x.path || f.path.endsWith(`/${x.path}`)));
-      if (row) row.content = { input: null, output: null, command: null, files: [f] };
-      else rest.push(f);
-    }
-    tl.content.files = rest;
-  }
 }
 
 export async function readSessionDetail(id: string): Promise<SessionDetailData | null> {
@@ -879,21 +744,6 @@ export async function recentSessionEntries(limit = 5): Promise<{ id: string; too
 
 /* ------------------------------------------------------------- live stream */
 
-/** A turn or reply event of the live stream. The client store folds it into its turns the same way the page does. */
-export interface StreamTurn {
-  type: 'turn.start' | 'turn.stop' | 'turn.error' | 'agent.reply' | 'agent.thought';
-  at: string;
-  /** Turn key from the hook payload, when there is one. */
-  key: string | null;
-  /** Prompt, reply or thought text from the stored content (already redacted). Null when content is off. */
-  text: string | null;
-  /** The agent and model of a `turn.start`, for a session with several agents. */
-  agent?: string | null;
-  model?: string | null;
-  /** A reply or thought the agent still writes: `text` is what it has so far, and the same seq is sent again as it grows. */
-  running?: boolean;
-}
-
 /** Puts the text a turn still streams after its finished text, and keeps the finished part apart for the client. */
 function showLive(turn: TimelineTurn): void {
   turn.finalReply = turn.reply;
@@ -904,13 +754,6 @@ function showLive(turn: TimelineTurn): void {
   const replies = parts.filter((v) => v.kind === 'reply' && v.text).map((v) => v.text);
   turn.reply = [turn.reply, ...replies].filter(Boolean).join('\n\n') || null;
   turn.thoughts = [...turn.thoughts, ...parts.filter((v) => v.kind === 'thought' && v.text).map((v) => v.text)];
-}
-
-/** One new event for the live stream: a timeline row, or a turn event in `turn`. */
-export interface StreamRow {
-  seq: number;
-  row: TimelineEvent | null;
-  turn?: StreamTurn;
 }
 
 /** Marks a row that was already sent and changed in place (a running tool call that ended). It replaces the row with that seq. */
@@ -924,8 +767,6 @@ export interface SessionLive {
   maxSeq: number;
   counters: SessionDetailData['counters'];
 }
-
-const STRUCTURAL = new Set(['turn.start', 'turn.stop', 'turn.error', 'agent.reply', 'agent.thought']);
 
 /** Ingests the spool. The stream hub calls it once per tick for all clients. */
 export function ingestForLive() {
@@ -969,74 +810,25 @@ export async function readSessionMark(id: string): Promise<({ stamp: string } & 
  * content; the content is already redacted when it was recorded, the same as on the page.
  */
 export async function readStreamRows(id: string, after: number, limit = 500): Promise<{ rows: StreamRow[]; last: number }> {
-  return measureSessionLiveRead('session.rows', () =>
-    withLiveDb(
+  return measureSessionLiveRead('session.rows', async () => {
+    // Server mode: the local server reads one bounded page of events; direct mode (and a silent server) reads here.
+    const served = await readViaServer<SessionEventsPage>((client) =>
+      client.api.v1.sessions[':id'].events.$get({ param: { id }, query: { after: String(after), limit: String(limit) } } as { param: { id: string } })
+    );
+    if (served) return { rows: served.rows, last: served.last };
+    return withLiveDb(
       async (db) => {
-        const events = await listSessionEventsAfter(db, id, after, limit);
-        if (events.length === 0) return { rows: [], last: after };
-        return { rows: await buildStreamRows(db, id, events), last: events[events.length - 1]!.seq };
+        const page = await readSessionEventsPage(db, home(), id, after, limit);
+        return { rows: page.rows, last: page.last };
       },
       { rows: [], last: after }
-    )
-  );
+    );
+  });
 }
 
 /** The current state of these events, for rows the client already has and that may have changed in place (a running tool call). */
 export async function readStreamRowsBySeq(id: string, seqs: number[]): Promise<StreamRow[]> {
   return measureSessionLiveRead('session.rows-by-seq', () =>
-    withLiveDb(async (db) => buildStreamRows(db, id, await listSessionEventsBySeq(db, id, seqs)), [] as StreamRow[])
+    withLiveDb(async (db) => buildStreamRows(db, home(), id, await listSessionEventsBySeq(db, id, seqs)), [] as StreamRow[])
   );
-}
-
-async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<ReturnType<typeof listSessionEventsAfter>>): Promise<StreamRow[]> {
-  {
-    {
-      const rows: StreamRow[] = [];
-      const tl: TimelineEvent[] = [];
-      const byId = new Map<string, TimelineEvent>();
-      const structural = new Map<string, StreamTurn>();
-      for (const e of events) {
-        if (STRUCTURAL.has(e.type)) {
-          const meta = parseMeta(e.metaJson);
-          const turn: StreamTurn = { type: e.type as StreamTurn['type'], at: e.ts, key: str(meta.turn), text: null };
-          if (e.type === 'turn.start') {
-            turn.agent = e.agentId ?? str(meta.agent);
-            turn.model = str(meta.model);
-          }
-          if ((e.type === 'agent.reply' || e.type === 'agent.thought') && meta.streaming === true) {
-            turn.running = true;
-            turn.text = str(meta.partial);
-          }
-          rows.push({ seq: e.seq, row: null, turn });
-          structural.set(e.id, turn);
-        } else if (KIND[e.type]) {
-          const row = timelineEvent(e, parseMeta(e.metaJson));
-          rows.push({ seq: e.seq, row });
-          tl.push(row);
-          byId.set(e.id, row);
-        }
-      }
-      if (structural.size > 0) {
-        for (const record of readSessionContent(db, home(), id, { eventIds: new Set(structural.keys()) })) {
-          const turn = record.eid ? structural.get(record.eid) : undefined;
-          if (turn && !turn.running && record.text && (record.kind === 'prompt' || record.kind === 'reply' || record.kind === 'thought'))
-            turn.text = turn.text ? `${turn.text}\n\n${record.text}` : record.text;
-        }
-      }
-      if (tl.length > 0) {
-        const ids = new Set(byId.keys());
-        for (const record of readSessionContent(db, home(), id, { eventIds: ids })) {
-          const row = record.eid ? byId.get(record.eid) : undefined;
-          if (row && record.kind !== 'prompt' && record.kind !== 'reply' && record.kind !== 'thought') applyCallContent(row, record);
-        }
-        spreadFileDiffs(tl);
-        const files = await listSessionFiles(db, id);
-        const locked = new Set(files.filter((f) => f.locked).map((f) => f.path));
-        const managed = new Set(files.filter((f) => f.managed).map((f) => f.path));
-        for (const row of tl)
-          if (row.kind === 'file' && row.path) Object.assign(row, { locked: locked.has(row.path), managed: managed.has(row.path) && !locked.has(row.path) });
-      }
-      return rows;
-    }
-  }
 }

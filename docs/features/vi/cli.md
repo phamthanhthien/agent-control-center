@@ -253,6 +253,8 @@ Chế độ đọc: với `ACC_READ_MODE=server`, dashboard hỏi server đang c
 
 Cùng cờ này chuyển danh sách Sessions và bộ thăm dò live sang `GET /api/v1/sessions` (trang 50 dòng, lọc bằng SQL, KPI, facet), `GET /api/v1/sessions/:id` (một phiên: dòng, số token, stamp) và `GET /api/v1/sessions/stamp`. Sức khỏe hook vẫn đọc từ tiến trình web, còn chi tiết phiên kèm sự kiện vẫn đọc trực tiếp cho đến slice sau.
 
+Luồng live của phiên đọc các dòng timeline mới từ `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (tối đa 1000 dòng mỗi trang; kết quả gồm `rows`, `last` và `more`). Bảng Changes và Run dock vẫn chạy trong tiến trình web vì dùng trình quản lý ACP và run của tiến trình đó.
+
 - **CLI / MCP:** `acc server`
 - **Cài đặt:** `--idle-exit <phút>` (mặc định 10, `0` = không tự thoát khi rảnh)
 - **Giới hạn:** Mỗi home một server (`server.lock`). Cổng và token ghi ở `<ACC_HOME>/server.json`, chỉ người dùng của bạn đọc được. Log ở `<ACC_HOME>/logs/server.log`. Yêu cầu phải dùng Host localhost:<port> hoặc 127.0.0.1:<port> cùng bearer token, Origin (nếu có) phải khớp, và nội dung trên 1 MiB trả về 413.

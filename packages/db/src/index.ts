@@ -150,6 +150,25 @@ export {
   type SessionsParams,
   type TokenCounts,
 } from './sessions/page-read.js';
+export {
+  KIND,
+  STREAM_PAGE_LIMIT,
+  applyCallContent,
+  buildStreamRows,
+  parseMeta,
+  readSessionEventsPage,
+  shellName,
+  spreadFileDiffs,
+  str,
+  timelineEvent,
+  type ContentFile,
+  type EventContent,
+  type SessionEventsPage,
+  type StreamRow,
+  type StreamTurn,
+  type TimelineEvent,
+  type TimelineKind,
+} from './sessions/stream-rows.js';
 export { ingestLockPath, ingestModeOf, withIngestLock, INGEST_LOCK_STALE_MS } from './sessions/ingest-lock.js';
 export { backfillSessionFiles, formatBackfill, type FilesBackfillOptions, type FilesBackfillResult } from './sessions/backfillFiles.js';
 export {

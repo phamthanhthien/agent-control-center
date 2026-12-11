@@ -21,7 +21,7 @@ const get = (app: ReturnType<typeof createApp>, route: string, headers: Record<s
 describe('read routes', () => {
   it('answer 503 without read services and 401 without the token', async () => {
     const app = createApp(container(), 't');
-    for (const route of ['summary', 'shell', 'health/report', 'search', 'sessions', 'sessions/stamp', 'sessions/s1']) {
+    for (const route of ['summary', 'shell', 'health/report', 'search', 'sessions', 'sessions/stamp', 'sessions/s1', 'sessions/s1/events']) {
       expect((await get(app, route)).status).toBe(401);
       expect((await get(app, route, auth)).status).toBe(503);
     }
@@ -77,7 +77,7 @@ describe('sessions routes', () => {
 
   it('answer 503 while no database exists', async () => {
     const app = createApp(container(), 't', { reads: services() });
-    for (const route of ['sessions', 'sessions/stamp']) expect((await get(app, route, auth)).status).toBe(503);
+    for (const route of ['sessions', 'sessions/stamp', 'sessions/s1/events']) expect((await get(app, route, auth)).status).toBe(503);
     expect((await get(app, 'sessions/s1', auth)).status).toBe(404);
   });
 
@@ -96,5 +96,21 @@ describe('sessions routes', () => {
     expect((await get(app, 'sessions/nope', auth)).status).toBe(404);
     const stamp = (await (await get(app, 'sessions/stamp', auth)).json()) as { stamp: string };
     expect(stamp.stamp).toMatch(/^60:/);
+  });
+
+  it('serves bounded pages of session events and clamps bad cursors', async () => {
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    const insert = db.$sqlite.prepare(
+      `INSERT INTO agent_events (id, session_id, seq, ts, type, native, tool) VALUES (?, 's1', ?, ?, 'tool.call', 'n', 'Read')`
+    );
+    for (let i = 1; i <= 7; i++) insert.run(`e${i}`, i, NOW.toISOString());
+    closeDatabase(db);
+    const app = createApp(container(), 't', { reads: services() });
+    const page = (await (await get(app, 'sessions/s1/events?after=2&limit=3', auth)).json()) as { rows: { seq: number }[]; last: number; more: boolean };
+    expect(page.rows.map((row) => row.seq)).toEqual([3, 4, 5]);
+    expect(page).toMatchObject({ last: 5, more: true });
+    const bad = (await (await get(app, 'sessions/s1/events?after=-4&limit=abc', auth)).json()) as { rows: unknown[] };
+    expect(bad.rows).toHaveLength(7);
+    expect(await (await get(app, 'sessions/none/events', auth)).json()).toMatchObject({ rows: [], more: false });
   });
 });

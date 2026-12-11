@@ -6,6 +6,7 @@ import {
   openDatabase,
   readDashboardSnapshot,
   readRecentSessionEntries,
+  readSessionEventsPage,
   readSessionSummary,
   readSessionsPageCore,
   sessionsWatermark,
@@ -13,6 +14,7 @@ import {
   readTelemetryToday,
   type AccDatabase,
   type DashboardSnapshot,
+  type SessionEventsPage,
   type SessionSummary,
   type SessionsPageCore,
   type SessionsParams,
@@ -63,6 +65,8 @@ export interface ReadServices {
   sessionsPage(params: SessionsParams): Promise<SessionsPageCore | null>;
   /** One session without its events. Null when the session does not exist. */
   sessionSummary(id: string): Promise<SessionSummary | null>;
+  /** One bounded page of a session's timeline rows after the `after` seq. Null when there is no database yet. */
+  sessionEvents(id: string, after: number, limit: number): Promise<SessionEventsPage | null>;
   /** Digest of the whole sessions table, for the live poller. */
   sessionsStamp(): Promise<{ stamp: string } | null>;
 }
@@ -131,6 +135,7 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
     summary,
     sessionsPage: (params) => withDb((db) => readSessionsPageCore(db, params, now().getTime()), null),
     sessionSummary: (id) => withDb((db) => readSessionSummary(db, id, now().getTime()), null),
+    sessionEvents: (id, after, limit) => withDb((db) => readSessionEventsPage(db, options.home, id, after, limit), null),
     sessionsStamp: () => withDb((db) => ({ stamp: sessionsWatermark(db) }), null),
     async shell() {
       const [data, usage] = await Promise.all([

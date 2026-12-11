@@ -53,6 +53,17 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       const stamp = await hooks.reads.sessionsStamp();
       return stamp ? c.json(stamp) : c.json({ status: 'unavailable' as const }, 503);
     })
+    .get('/api/v1/sessions/:id/events', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const after = Number(c.req.query('after') ?? '0');
+      const limit = Number(c.req.query('limit') ?? '500');
+      const page = await hooks.reads.sessionEvents(
+        c.req.param('id'),
+        Number.isFinite(after) && after >= 0 ? Math.floor(after) : 0,
+        Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 500
+      );
+      return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
+    })
     .get('/api/v1/sessions/:id', async (c) => {
       if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
       const summary = await hooks.reads.sessionSummary(c.req.param('id'));
