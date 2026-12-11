@@ -33,6 +33,8 @@ describe('read routes', () => {
       'workspaces',
       'workspaces/a',
       'library/switches',
+      'library/prompts',
+      'library/agents',
     ]) {
       expect((await get(app, route)).status).toBe(401);
       expect((await get(app, route, auth)).status).toBe(503);
@@ -210,5 +212,42 @@ describe('library switches route', () => {
     });
     const app = createApp(container(), 't', { reads });
     expect((await get(app, 'library/switches', auth)).status).toBe(503);
+  });
+});
+
+describe('library prompts and agents routes', () => {
+  const services = () => createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false });
+
+  it('answer empty lists when the registry has nothing', async () => {
+    const app = createApp(container(), 't', { reads: services() });
+    expect(await (await get(app, 'library/prompts', auth)).json()).toEqual({ prompts: [], enabled: [] });
+    expect(await (await get(app, 'library/agents', auth)).json()).toEqual({ agents: [], enabled: [] });
+  });
+
+  it('serve sorted prompts with placeholders, agents, and enabled targets in display order', async () => {
+    fs.writeFileSync(
+      path.join(dir, 'acc.config.yaml'),
+      'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: team\nsource: { type: local }\ntargets:\n  - { id: kiro, use: builtin:kiro, enabled: true }\n  - { id: cursor, use: builtin:cursor, enabled: true }\n  - { id: codex, use: builtin:codex, enabled: false }\n'
+    );
+    fs.mkdirSync(path.join(dir, 'registry', 'prompts'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'registry', 'agents'), { recursive: true });
+    for (const id of ['zeta', 'alpha']) {
+      fs.writeFileSync(
+        path.join(dir, 'registry', 'prompts', `${id}.md`),
+        `---\nid: ${id}\ntitle: T ${id}\ndescription: D ${id}\n---\nDo {{ topic }} and {{topic}} then {{other}}\n`
+      );
+    }
+    fs.writeFileSync(path.join(dir, 'registry', 'agents', 'helper.md'), '---\nname: helper\ndescription: Helps\ntools: [read]\n---\nHelp.\n');
+    const app = createApp(container(), 't', { reads: services() });
+    const prompts = (await (await get(app, 'library/prompts', auth)).json()) as {
+      prompts: { id: string; args: string[]; body: string; path: string }[];
+      enabled: string[];
+    };
+    expect(prompts.prompts.map((p) => p.id)).toEqual(['alpha', 'zeta']);
+    expect(prompts.prompts[0]?.args).toEqual(['topic', 'other']);
+    expect(prompts.prompts[0]?.path).toBe('registry/prompts/alpha.md');
+    expect(prompts.enabled).toEqual(['cursor', 'kiro']);
+    const agents = (await (await get(app, 'library/agents', auth)).json()) as { agents: { name: string; model: string | null; body: string }[] };
+    expect(agents.agents).toEqual([expect.objectContaining({ name: 'helper', model: null, body: 'Help.' })]);
   });
 });

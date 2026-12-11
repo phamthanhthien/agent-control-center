@@ -13,7 +13,7 @@ export interface AppHooks {
   port?: () => number | undefined;
   /** One locked spool pass for POST /api/v1/ingest/once. Unset answers 503. Returns null when the pass failed or was busy. */
   ingestOnce?: () => IngestResult | null;
-  /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/switches. Unset answers 503. */
+  /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/{switches,prompts,agents}. Unset answers 503. */
   reads?: ReadServices;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
@@ -89,6 +89,14 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         Number.isFinite(limit) && limit >= 0 ? Math.min(Math.floor(limit), 500) : 100
       );
       return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/library/prompts', async (c) => {
+      const data = hooks.reads ? await hooks.reads.libraryPrompts() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/library/agents', async (c) => {
+      const data = hooks.reads ? await hooks.reads.libraryAgents() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
     })
     .post('/api/v1/ingest/once', (c) => {
       if (!hooks.ingestOnce) return c.json({ status: 'unavailable' as const }, 503);

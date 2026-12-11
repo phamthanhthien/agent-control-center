@@ -57,6 +57,31 @@ export interface SearchEntryReport {
   meta: string;
 }
 
+export interface LibraryPromptItem {
+  id: string;
+  title: string;
+  description: string;
+  path: string;
+  body: string;
+  args: string[];
+}
+export interface LibraryAgentItem {
+  name: string;
+  description: string;
+  tools: string[];
+  model: string | null;
+  path: string;
+  body: string;
+}
+export interface LibraryPrompts {
+  prompts: LibraryPromptItem[];
+  enabled: string[];
+}
+export interface LibraryAgents {
+  agents: LibraryAgentItem[];
+  enabled: string[];
+}
+
 /** The read side of the server. Each call is one request; nothing is cached yet. */
 export interface ReadServices {
   summary(): Promise<DashboardSnapshot>;
@@ -75,6 +100,10 @@ export interface ReadServices {
   workspaces(workspaceId?: string): Promise<WorkspacesCore | null>;
   /** Rule and skill switches for the Library pages, with a slice of the skills. Null when the host injected no reader. */
   switches(offset: number, limit: number): Promise<object | null>;
+  /** Prompts with bodies and placeholder names, plus the enabled targets. Null when the registry cannot be read. */
+  libraryPrompts(): Promise<LibraryPrompts | null>;
+  /** Subagents with bodies, plus the enabled targets. Null when the registry cannot be read. */
+  libraryAgents(): Promise<LibraryAgents | null>;
 }
 
 export interface ReadServiceOptions {
@@ -109,6 +138,18 @@ function readLocalMachine(home: string): { machineId: string; hostname: string; 
     hostname: /^hostname:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? machineId,
     platform: /^platform:\s*(\S+)/m.exec(text)?.[1] ?? 'unknown',
   };
+}
+
+const TARGET_ORDER = ['cursor', 'kiro', 'agents-md', 'claude-code', 'codex'];
+
+/** Enabled targets in the fixed display order the Library pages use. */
+function orderedTargets(root: string): string[] {
+  const on = new Set(enabledTargets(root));
+  return TARGET_ORDER.filter((id) => on.has(id));
+}
+
+function relSource(root: string, file: string): string {
+  return (path.isAbsolute(file) ? path.relative(root, file) : file).split(path.sep).join('/');
 }
 
 function enabledTargets(root: string): string[] {
@@ -150,6 +191,42 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       if (!options.switches) return null;
       try {
         return options.switches(offset, limit);
+      } catch {
+        return null;
+      }
+    },
+    async libraryPrompts() {
+      try {
+        const reg = loadRegistry(options.root);
+        const prompts = reg.prompts
+          .map((p) => ({
+            id: p.id,
+            title: p.title,
+            description: p.description,
+            path: relSource(options.root, p.sourcePath),
+            body: p.body.trimEnd(),
+            args: [...new Set([...p.body.matchAll(/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g)].map((m) => m[1] as string))],
+          }))
+          .sort((a, b) => a.id.localeCompare(b.id));
+        return { prompts, enabled: orderedTargets(options.root) };
+      } catch {
+        return null;
+      }
+    },
+    async libraryAgents() {
+      try {
+        const reg = loadRegistry(options.root);
+        const agents = reg.agents
+          .map((a) => ({
+            name: a.name,
+            description: a.description,
+            tools: a.tools,
+            model: a.model ?? null,
+            path: relSource(options.root, a.sourcePath),
+            body: a.body.trimEnd(),
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        return { agents, enabled: orderedTargets(options.root) };
       } catch {
         return null;
       }
