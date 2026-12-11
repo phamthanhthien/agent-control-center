@@ -438,3 +438,11 @@ export {
   type OverviewRunRow,
   type SidebarUsageData,
 } from './registry/overview.js';
+export {
+  readWorkspacesCore,
+  type WorkspaceCoreDrift,
+  type WorkspaceCoreRow,
+  type WorkspaceCoreRun,
+  type WorkspaceCoreTarget,
+  type WorkspacesCore,
+} from './registry/workspaces-read.js';

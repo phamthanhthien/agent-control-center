@@ -11,6 +11,7 @@ import {
   readSessionsPageCore,
   sessionsWatermark,
   readSidebarUsageToday,
+  readWorkspacesCore,
   readTelemetryToday,
   type AccDatabase,
   type DashboardSnapshot,
@@ -19,6 +20,7 @@ import {
   type SessionsPageCore,
   type SessionsParams,
   type SidebarUsageData,
+  type WorkspacesCore,
 } from '@acc/db';
 
 export type HealthLevel = 'ok' | 'warn' | 'fail';
@@ -69,6 +71,8 @@ export interface ReadServices {
   sessionEvents(id: string, after: number, limit: number): Promise<SessionEventsPage | null>;
   /** Digest of the whole sessions table, for the live poller. */
   sessionsStamp(): Promise<{ stamp: string } | null>;
+  /** Workspace rows, runs, drift and per-target counts computed in SQL. With an id, only that workspace's rows. Null when there is no database yet. */
+  workspaces(workspaceId?: string): Promise<WorkspacesCore | null>;
 }
 
 export interface ReadServiceOptions {
@@ -137,6 +141,7 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
     sessionSummary: (id) => withDb((db) => readSessionSummary(db, id, now().getTime()), null),
     sessionEvents: (id, after, limit) => withDb((db) => readSessionEventsPage(db, options.home, id, after, limit), null),
     sessionsStamp: () => withDb((db) => ({ stamp: sessionsWatermark(db) }), null),
+    workspaces: (workspaceId) => withDb((db) => readWorkspacesCore(db, { workspaceId }), null),
     async shell() {
       const [data, usage] = await Promise.all([
         summary(),

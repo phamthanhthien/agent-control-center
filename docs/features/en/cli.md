@@ -253,6 +253,8 @@ The same flag moves the Sessions list and the live poller to `GET /api/v1/sessio
 
 The live session stream reads new timeline rows from `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (at most 1000 rows per page; the answer holds `rows`, `last` and `more`). The Changes panel and the Run dock stay in the web process, because they use its ACP and run managers.
 
+The Workspaces pages read `GET /api/v1/workspaces` and `GET /api/v1/workspaces/:id` (404 for an unknown id). The server counts managed, drifting and skipped files per workspace, files per sync run and drift per target in SQL, and sends only the files that drift right now, so the whole managed-files table is no longer read into the page. The workspace page also sends the browser only the fields it renders. Registry, config and path checks stay in the web process.
+
 - **CLI / MCP:** `acc server`
 - **Settings:** `--idle-exit <minutes>` (default 10, `0` = never exit when idle)
 - **Limits:** One server per home (`server.lock`). Its port and token are written to `<ACC_HOME>/server.json`, readable by your user only. Logs go to `<ACC_HOME>/logs/server.log`. Requests must use Host localhost:<port> or 127.0.0.1:<port> with the bearer token, any Origin must match, and bodies over 1 MiB get 413.

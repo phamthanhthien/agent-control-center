@@ -21,7 +21,18 @@ const get = (app: ReturnType<typeof createApp>, route: string, headers: Record<s
 describe('read routes', () => {
   it('answer 503 without read services and 401 without the token', async () => {
     const app = createApp(container(), 't');
-    for (const route of ['summary', 'shell', 'health/report', 'search', 'sessions', 'sessions/stamp', 'sessions/s1', 'sessions/s1/events']) {
+    for (const route of [
+      'summary',
+      'shell',
+      'health/report',
+      'search',
+      'sessions',
+      'sessions/stamp',
+      'sessions/s1',
+      'sessions/s1/events',
+      'workspaces',
+      'workspaces/a',
+    ]) {
       expect((await get(app, route)).status).toBe(401);
       expect((await get(app, route, auth)).status).toBe(503);
     }
@@ -112,5 +123,42 @@ describe('sessions routes', () => {
     const bad = (await (await get(app, 'sessions/s1/events?after=-4&limit=abc', auth)).json()) as { rows: unknown[] };
     expect(bad.rows).toHaveLength(7);
     expect(await (await get(app, 'sessions/none/events', auth)).json()).toMatchObject({ rows: [], more: false });
+  });
+});
+
+describe('workspaces routes', () => {
+  const services = () => createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false });
+  function seed() {
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    const sql = db.$sqlite;
+    for (const id of ['a', 'b']) {
+      sql.prepare("INSERT INTO workspaces (id, path, delivery, content_mode, updated_at) VALUES (?, ?, 'local', 'hybrid', 't')").run(id, `/w/${id}`);
+      sql
+        .prepare(
+          "INSERT INTO managed_files (workspace_id, path, target_id, sync_run_id, scope, hash, status) VALUES (?, 'x.md', 'kiro', 'r', 'repo', 'h', 'drift')"
+        )
+        .run(id);
+    }
+    closeDatabase(db);
+  }
+
+  it('answer 503 while no database exists', async () => {
+    const app = createApp(container(), 't', { reads: services() });
+    expect((await get(app, 'workspaces', auth)).status).toBe(503);
+    expect((await get(app, 'workspaces/a', auth)).status).toBe(503);
+  });
+
+  it('serve every workspace, one workspace, and 404 for an unknown id', async () => {
+    seed();
+    const app = createApp(container(), 't', { reads: services() });
+    const all = (await (await get(app, 'workspaces', auth)).json()) as { ids: string[]; workspaces: { id: string; drift: number }[]; driftFiles: unknown[] };
+    expect(all.workspaces.map((w) => w.id).sort()).toEqual(['a', 'b']);
+    expect(all.workspaces[0]?.drift).toBe(1);
+    expect(all.driftFiles).toHaveLength(2);
+    const one = (await (await get(app, 'workspaces/b', auth)).json()) as { ids: string[]; workspaces: { id: string }[]; driftFiles: unknown[] };
+    expect(one.ids.sort()).toEqual(['a', 'b']);
+    expect(one.workspaces.map((w) => w.id)).toEqual(['b']);
+    expect(one.driftFiles).toHaveLength(1);
+    expect((await get(app, 'workspaces/nope', auth)).status).toBe(404);
   });
 });

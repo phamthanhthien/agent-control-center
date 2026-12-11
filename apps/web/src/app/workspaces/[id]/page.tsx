@@ -27,7 +27,7 @@ async function Repo({ params, searchParams }: { params: Promise<{ id: string }>;
   const id = decodeURIComponent((await params).id);
   const { tab: tabParam } = await searchParams;
   const tab: RepoTab = REPO_TABS.find((item) => item.id === tabParam)?.id ?? 'rules';
-  const monitor = await readMonitor();
+  const monitor = await readMonitor(id);
   const repo = monitor.repos.find((item) => item.id === id);
   if (!repo) notFound();
   const memory = tab === 'memory' ? readRepoMemory(id) : null;
@@ -36,9 +36,9 @@ async function Repo({ params, searchParams }: { params: Promise<{ id: string }>;
   return (
     <RepoPage
       data={{
-        monitor,
+        monitor: { nowMs: monitor.nowMs, rulesVersion: monitor.rulesVersion, targets: monitor.targets, drift: monitor.drift, driftFiles: monitor.driftFiles },
         repo,
-        repoIds: monitor.repos.map((item) => item.id),
+        repoIds: monitor.repoIds,
         tab,
         switches,
         sessions: sessions.sessions.filter((item) => item.repo === id),

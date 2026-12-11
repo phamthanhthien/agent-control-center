@@ -10,6 +10,7 @@ import { runServer } from '@acc/server/lifecycle';
 import { createReadServices, type ReadServices } from '@acc/server/reads';
 import { readDashboard, readShellData, searchEntries } from './dashboard';
 import { readHealth } from './health';
+import { readMonitor } from './monitor';
 import { readLiveStamp, readSessionsPage, readStreamRows } from './sessions';
 import { readMode } from './read-mode';
 
@@ -148,6 +149,61 @@ describe('read mode', () => {
       await waitForServer(home);
       process.env.ACC_READ_MODE = 'server';
       expect(await readStreamRows('s1', 2, 3)).toEqual(direct);
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('reads workspaces, runs and drift from SQL counts, the same directly and from a running server', async () => {
+    const db = openDatabase(path.join(home, 'acc.db'));
+    const sql = db.$sqlite;
+    sql.prepare("INSERT INTO workspaces (id, path, delivery, content_mode, updated_at) VALUES ('w2', '/tmp/w2', 'files', 'files', 't')").run();
+    sql
+      .prepare(
+        "INSERT INTO sync_runs (id, workspace_id, machine_id, rules_version, content_mode, result, started_at) VALUES ('r1', 'w1', 'm1', '1.0.0', 'files', 'ok', '2026-01-02')"
+      )
+      .run();
+    const file = sql.prepare(
+      "INSERT INTO managed_files (workspace_id, path, target_id, sync_run_id, scope, hash, status) VALUES ('w1', ?, ?, 'r1', 'repo', 'h', ?)"
+    );
+    file.run('a.md', 'kiro', 'managed');
+    file.run('b.md', 'cursor', 'drift');
+    file.run('c.md', 'cursor', 'skipped-existing');
+    sql
+      .prepare(
+        "INSERT INTO drift_events (id, workspace_id, machine_id, path, expected_hash, actual_hash, detected_by) VALUES ('d1', 'w1', 'm1', 'b.md', 'e', 'x', 'detected')"
+      )
+      .run();
+    closeDatabase(db);
+    const strip = <T extends { nowMs: number }>(data: T): T => ({ ...data, nowMs: 0 });
+    const direct = await readMonitor();
+    expect(direct.repoIds.sort()).toEqual(['w1', 'w2']);
+    expect(direct.repos.find((repo) => repo.id === 'w1')).toMatchObject({
+      status: 'drift',
+      drift: 1,
+      managed: 2,
+      skipped: 1,
+      adapters: ['cursor', 'kiro'],
+      lastMachine: 'm1',
+    });
+    expect(direct.runs).toMatchObject([{ id: 'r1', files: 3 }]);
+    expect(direct.driftFiles).toEqual([{ workspaceId: 'w1', path: 'b.md' }]);
+    expect(direct.drift).toMatchObject([{ id: 'd1', targetId: 'cursor' }]);
+    expect(direct.targets.find((target) => target.id === 'cursor')).toMatchObject({ workspaces: 1, drift: 1 });
+    const directOne = await readMonitor('w2');
+    expect(directOne.repos.map((repo) => repo.id)).toEqual(['w2']);
+    expect(directOne.repoIds.sort()).toEqual(['w1', 'w2']);
+    expect(directOne.runs).toEqual([]);
+    expect(directOne.driftFiles).toEqual([]);
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', reads: realReads() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_READ_MODE = 'server';
+      expect(strip(await readMonitor())).toEqual(strip(direct));
+      expect(strip(await readMonitor('w2'))).toEqual(strip(directOne));
+      expect((await readMonitor('missing')).repos).toEqual([]);
     } finally {
       await stopServer(home);
       await stopped;

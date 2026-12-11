@@ -33,8 +33,11 @@ import { WorkspaceToolsCard } from './workspace-tools';
 import { ProjectOnlyBadge, ProjectOnlyControl, usePo, type ProjectOnlyState } from './project-only';
 import type { KeepOption } from '@acc/cli';
 
+/** What the workspace page needs from the monitor read; the other workspaces' files, runs and rules stay on the server. */
+export type RepoMonitor = Pick<MonitorData, 'nowMs' | 'rulesVersion' | 'targets' | 'drift' | 'driftFiles'>;
+
 export interface RepoPageData {
-  monitor: MonitorData;
+  monitor: RepoMonitor;
   repo: MRepo;
   repoIds: string[];
   tab: RepoTab;
