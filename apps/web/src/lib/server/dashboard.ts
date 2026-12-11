@@ -7,6 +7,7 @@ import { acpEnabled, resolveAccRoot } from '@acc/cli';
 import { loadRegistry } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 import { readEnabledTargetIds } from './enabled-agents';
+import { measureDashboardRead } from './dashboard-measurement';
 import { recentSessionEntries } from './sessions';
 import { readSidebarUsage, type SidebarUsage } from './usage';
 
@@ -67,50 +68,57 @@ export interface DashboardData {
 }
 
 export async function readDashboard(): Promise<DashboardData> {
-  const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
-  if (!existsSync(file)) return { repos: [], runs: [], events: [] };
-  const db = openDatabase(file);
-  const repoRows = await db.select().from(workspaces);
-  const files = await db.select().from(managedFiles);
-  const runs = await db.select().from(syncRuns);
-  const events = await db.select().from(driftEvents);
-  closeDatabase(db);
-  const repos = repoRows.map((repo) => {
-    const owned = files.filter((item) => item.workspaceId === repo.id);
-    const latest = runs.filter((run) => run.workspaceId === repo.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  return measureDashboardRead(async (count) => {
+    const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+    if (!existsSync(file)) return { repos: [], runs: [], events: [] };
+    const db = openDatabase(file);
+    count.connections++;
+    count.queries++;
+    const repoRows = await db.select().from(workspaces);
+    count.queries++;
+    const files = await db.select().from(managedFiles);
+    count.queries++;
+    const runs = await db.select().from(syncRuns);
+    count.queries++;
+    const events = await db.select().from(driftEvents);
+    closeDatabase(db);
+    const repos = repoRows.map((repo) => {
+      const owned = files.filter((item) => item.workspaceId === repo.id);
+      const latest = runs.filter((run) => run.workspaceId === repo.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+      return {
+        adapters: [...new Set(owned.map((item) => item.targetId))].sort(),
+        rulesVersion: latest?.rulesVersion ?? null,
+        lastMachine: latest?.machineId ?? null,
+        lastSyncAt: latest?.startedAt ?? null,
+        id: repo.id,
+        path: repo.path,
+        delivery: repo.delivery,
+        contentMode: repo.contentMode,
+        updatedAt: repo.updatedAt,
+        drift: owned.filter((item) => item.status === 'drift').length,
+        managed: owned.filter((item) => item.status === 'managed').length,
+      };
+    });
     return {
-      adapters: [...new Set(owned.map((item) => item.targetId))].sort(),
-      rulesVersion: latest?.rulesVersion ?? null,
-      lastMachine: latest?.machineId ?? null,
-      lastSyncAt: latest?.startedAt ?? null,
-      id: repo.id,
-      path: repo.path,
-      delivery: repo.delivery,
-      contentMode: repo.contentMode,
-      updatedAt: repo.updatedAt,
-      drift: owned.filter((item) => item.status === 'drift').length,
-      managed: owned.filter((item) => item.status === 'managed').length,
+      repos,
+      runs: runs.map((run) => ({
+        id: run.id,
+        workspaceId: run.workspaceId,
+        machineId: run.machineId,
+        rulesVersion: run.rulesVersion,
+        result: run.result,
+        startedAt: run.startedAt,
+        finishedAt: run.finishedAt,
+      })),
+      events: events.map((event) => ({
+        id: event.id,
+        workspaceId: event.workspaceId,
+        path: event.path,
+        detectedBy: event.detectedBy,
+        resolvedAt: event.resolvedAt,
+      })),
     };
   });
-  return {
-    repos,
-    runs: runs.map((run) => ({
-      id: run.id,
-      workspaceId: run.workspaceId,
-      machineId: run.machineId,
-      rulesVersion: run.rulesVersion,
-      result: run.result,
-      startedAt: run.startedAt,
-      finishedAt: run.finishedAt,
-    })),
-    events: events.map((event) => ({
-      id: event.id,
-      workspaceId: event.workspaceId,
-      path: event.path,
-      detectedBy: event.detectedBy,
-      resolvedAt: event.resolvedAt,
-    })),
-  };
 }
 
 export async function searchEntries(): Promise<SearchEntry[]> {
