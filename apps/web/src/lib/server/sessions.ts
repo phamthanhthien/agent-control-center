@@ -36,6 +36,7 @@ import {
 import { onlyEnabled } from '@/lib/agents';
 import type { Stage } from '@/lib/stages';
 import { readEnabledAgents } from './enabled-agents';
+import { refreshForRead } from './request-ingest';
 import { measureSessionIngest } from './session-ingest-measurement';
 import { measureSessionsPageRead } from './sessions-page-measurement';
 
@@ -132,11 +133,8 @@ function daysAgo(iso: string, nowMs: number): number {
 }
 
 function safeIngest() {
-  try {
-    measureSessionIngest(() => ingestNow({ autoPrune: false }));
-  } catch {
-    // The spool may not exist yet, or ingest may be locked by a CLI run. Read what is in the database.
-  }
+  // Direct mode ingests here; server mode leaves ingest to the local server and only reads the pending spool status.
+  refreshForRead(() => measureSessionIngest(() => ingestNow({ autoPrune: false })));
 }
 
 type DbSession = Awaited<ReturnType<typeof listSessions>>[number];

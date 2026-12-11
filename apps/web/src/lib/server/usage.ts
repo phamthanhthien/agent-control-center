@@ -15,6 +15,7 @@ import {
   type UsageTotals,
 } from '@acc/db';
 import { resolveUsageRange, type UsageRangeChoice, type UsageRangeParams } from '@/lib/usage-range';
+import { refreshForRead } from './request-ingest';
 import { measureUsageIngest } from './usage-ingest-measurement';
 import { measureUsageRead, type UsageReadMeasurement } from './usage-read-measurement';
 
@@ -43,11 +44,7 @@ async function withDb<T>(operation: UsageReadMeasurement['operation'], fn: (db: 
 }
 
 function safeIngest(): void {
-  try {
-    measureUsageIngest(() => ingestNow({ autoPrune: false }));
-  } catch {
-    // The spool may not exist yet, or a CLI run holds the lock. Read what the database has.
-  }
+  refreshForRead(() => measureUsageIngest(() => ingestNow({ autoPrune: false })));
 }
 
 export interface InsightsPageData {

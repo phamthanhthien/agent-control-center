@@ -127,6 +127,7 @@ export {
   type IngestOptions,
   type IngestResult,
 } from './sessions/ingest.js';
+export { readPendingSpool, type PendingSpool } from './sessions/pending-spool.js';
 export { backfillSessionFiles, formatBackfill, type FilesBackfillOptions, type FilesBackfillResult } from './sessions/backfillFiles.js';
 export {
   ACP_SOURCE,
