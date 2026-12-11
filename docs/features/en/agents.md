@@ -1,4 +1,4 @@
-﻿---
+---
 title: Agents and ACP chat
 order: 6
 icon: bot
