@@ -8,6 +8,11 @@
       "types": "./src/app.ts",
       "source": "./src/app.ts",
       "import": "./dist/app.js"
+    },
+    "./client": {
+      "types": "./src/client.ts",
+      "source": "./src/client.ts",
+      "import": "./dist/client.js"
     }
   },
   "scripts": {
