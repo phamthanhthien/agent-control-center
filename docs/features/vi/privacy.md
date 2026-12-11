@@ -16,6 +16,7 @@ Thư mục dữ liệu mặc định. Đổi bằng biến `ACC_HOME`. Thư mụ
 | --- | --- |
 | `acc.db` | Cơ sở dữ liệu SQLite: workspace, file được quản lý, lần sync, drift, phiên, memory, công tắc |
 | `machine.yaml` | `machineId`, `accPath`, `telemetry`, `profiles`, `kiroCliAgent`, `experimental` |
+| `roles.yaml` | Role preset: lựa chọn model, effort và chỉ-đọc cho từng vai trò. Không chứa nội dung phiên hay bí mật (vai trò định nghĩa ở đó có thể kèm nội dung prompt riêng) và không rời khỏi máy |
 | `content/` | Nội dung phiên, nén gzip, mỗi phiên một thư mục (`content/<yyyy-mm>/<session-id>/content.ndjson.gz`) |
 | `content-spool/`, `spool/` | Hàng đợi hook ghi tạm trước khi ingest |
 | `content.json` | Danh sách repo đang ghi nội dung, hook đọc file này |

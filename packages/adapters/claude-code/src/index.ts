@@ -1,5 +1,10 @@
 import {
+  claudeAgentName,
+  mergeTiers,
+  renderClaudeAgent,
   ruleAppliesTo,
+  type ResolvedRole,
+  type TierMap,
   type CanonicalRule,
   type CanonicalSkill,
   type HookPolicy,
@@ -41,6 +46,23 @@ export function renderClaudeCode(rules: CanonicalRule[]): OutputFile[] {
     });
   }
   return files;
+}
+
+/**
+ * `.claude/agents/<name>.md` for each role, sorted by file name. Real files with a managed marker (`ownership: 'marker'`):
+ * the sync engine replaces or deletes one only when it can prove ACC wrote it.
+ */
+export function renderClaudeAgents(roles: readonly ResolvedRole[], tiers: TierMap = mergeTiers()): OutputFile[] {
+  return roles
+    .map((role) => ({ file: claudeAgentName(role), role }))
+    .sort((left, right) => (left.file < right.file ? -1 : left.file > right.file ? 1 : 0))
+    .map(({ file, role }) => ({
+      path: `.claude/agents/${file}.md`,
+      scope: 'workspace' as const,
+      targetId: adapterId,
+      ownership: 'marker' as const,
+      content: renderClaudeAgent(role, tiers),
+    }));
 }
 
 export function renderClaudeSkills(skills: CanonicalSkill[]): OutputFile[] {

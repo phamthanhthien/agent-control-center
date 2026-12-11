@@ -123,6 +123,15 @@ Mô tả: trang chỉ đọc với thông tin từ `acc init`. Khối **Paths** 
 - **Cài đặt:** không có; đổi đường dẫn bằng `acc init --registry <path>` (có nút sao chép lệnh).
 - **Giới hạn:** MCP chạy bằng stdio do từng agent khởi động như tiến trình con, không mở cổng. Ô **HTTP port** (3738) bị khoá, ghi nhãn **Later**: HTTP transport không thuộc Phase 1. Dòng **Last call** là chữ cố định "No calls recorded", không đọc dữ liệu thật. Dashboard chỉ phục vụ ở `127.0.0.1`.
 
+## File role preset (`roles.yaml`)
+
+Mô tả: Ghi đè cá nhân của role preset nằm trong `<ACC_HOME>/roles.yaml`, cạnh `acc.db` (mặc định `~/.acc/roles.yaml`), không bao giờ nằm trong repo hay registry. Các khoá: `schemaVersion: 1`; `tiers.<tool>.<fast|balanced|strong>` (id model theo từng tool, đè lên bản dựng sẵn); `roles.<tên>` (ghi đè lớp máy hoặc vai trò mới: `description`, `title`, `roleType`, `model`, `effort`, `readOnly`, `tools`, `disallowedTools`, `advisorModel`, `enabled`, `prompt`, `overrides.<tool>`); `workspaces.<id>.roles.<tên>` (như trên, cho một workspace), `workspaces.<id>.export.claude-code` (`true` để ghi `.claude/agents/`) và `workspaces.<id>.only` (một tập vai trò). Sửa bằng tay hoặc bằng `acc agent set|unset|enable|disable`; các lệnh này giữ chú thích và ghi file với quyền `0600`.
+
+- **Mở ở đâu:** Không có trang. [Library › Agents](/library/agents) cho thấy phía registry.
+- **CLI / MCP:** `acc agent set|unset|enable|disable|list|show`, `acc doctor`, `acc lint`.
+- **Cài đặt:** `ACC_HOME` quyết định vị trí file. Khoá lạ như `env` hay `token` bị từ chối.
+- **Giới hạn:** File không qua kiểm tra bị bỏ qua toàn bộ, không gộp một phần, và được báo bởi `acc agent list`, `acc lint` và `acc doctor`. Không có file nghĩa là không ghi đè gì.
+
 ## About
 
 Mô tả: trang chỉ đọc về bản build và máy. Khối **This machine**: hostname, hệ điều hành, machine id, phiên bản Node, ngày phát hiện (lúc `acc init`). Khối **About**: phiên bản `acc` CLI và web, bộ rule (`rules@x.y.z`, kèm liên kết tới [Versions](/library/versions)) và phím tắt (`⌘K` mở palette, `g` rồi `o` về Overview, `?` xem phím tắt).

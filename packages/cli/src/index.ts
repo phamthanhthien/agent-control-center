@@ -54,6 +54,7 @@ import { workflowCommand } from './commands/workflow.js';
 import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand } from './commands/toolsCommand.js';
 import { loadTools } from '@acc/core';
 import { workspaceCommand } from './commands/workspaceCommand.js';
+import { agentCommand } from './commands/agent-command.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
@@ -189,7 +190,7 @@ Usage:
   acc sync [repo] [--dry-run] [--quiet] [--if-registered] [--tools codegraph,archify] [--skip-tools]
   acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
-  acc restore [repo]
+  acc restore [repo] [--force-agents]
   acc workspace disable|enable <id>
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
@@ -214,7 +215,15 @@ Usage:
   acc skill new <id>
   acc skill on|off|inherit <id> [--workspace <id>]
   acc skill list [--workspace <id>]
-  acc agent new <id>
+  acc agent list [--workspace <id>] [--json]
+  acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]
+  acc agent new <id> [--role <roleType>]
+  acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>|--no-advisor] [--read-only|--no-read-only] [--tool <tool>] [--workspace <id>]
+  acc agent unset <name> [<field>...] [--tool <tool>] [--workspace <id>]
+  acc agent flags <name> --tool <claude-code|kiro|codex|cursor> [--workspace <id>] [--model <m>] [--effort <e>] [--shell posix|powershell|cmd] [--json]
+  acc agent export <name>|--all --tool claude-code [--out <dir>] [--dry-run]
+  acc agent enable|disable [--workspace <id>] [--tool claude-code] [--only <a,b>] [--no-sync]
+  acc agent sync [repo] [--dry-run] [--force-agents]
   acc target list|enable <id>|disable <id>
   acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>
   acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--dry-run]
@@ -343,6 +352,13 @@ export async function run(args: string[]): Promise<void> {
     }
     return;
   }
+  if (command === 'agent' && positional[0] !== 'new') {
+    const output = await agentCommand(rest);
+    if (output.stdout) process.stdout.write(output.stdout);
+    if (output.stderr) process.stderr.write(output.stderr);
+    if (output.code !== 0) process.exitCode = output.code;
+    return;
+  }
   if (command === 'rule' || command === 'skill' || command === 'agent') {
     if (positional[0] !== 'new') {
       process.stderr.write(
@@ -356,7 +372,7 @@ export async function run(args: string[]): Promise<void> {
         ? scaffoldRule(process.cwd(), positional[1] ?? '')
         : command === 'skill'
           ? scaffoldSkill(process.cwd(), positional[1] ?? '')
-          : scaffoldAgent(process.cwd(), positional[1] ?? '');
+          : scaffoldAgent(process.cwd(), positional[1] ?? '', flagValues(parseArgs(rest, ['role']), 'role')[0]);
     const issues = lintAfterScaffold(process.cwd());
     process.stdout.write(`created ${created}\n`);
     if (issues.length === 0) {
@@ -730,6 +746,7 @@ export async function run(args: string[]): Promise<void> {
       if (quiet) return;
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
       for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
+      for (const warning of result.warnings ?? []) process.stdout.write(`  warn ${warning}\n`);
       for (const line of formatToolOutcomes(result)) process.stdout.write(`${line}\n`);
       const followUp = dryRun ? null : speckitFollowUp(result, path.resolve(/*turbopackIgnore: true*/ target), process.cwd());
       if (followUp) process.stdout.write(`${followUp}\n`);
@@ -746,7 +763,7 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'restore') {
-    const result = await restoreRepo(repo);
+    const result = await restoreRepo(repo, { forceAgents: rest.includes('--force-agents') });
     process.stdout.write(`restored ${result.workspaceId} (${result.files.length} files)\n`);
     return;
   }

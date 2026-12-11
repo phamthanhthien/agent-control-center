@@ -340,16 +340,24 @@ Cú pháp gộp: `acc skill on|off|inherit <id> [--workspace <id>]`.
 
 ## `acc agent`
 
-Mô tả: Tạo định nghĩa agent mới trong registry. Xem [Thư viện](./library.md).
+Mô tả: Liệt kê, xem, tạo và đổi role preset (hồ sơ agent có model, mức effort và cờ chỉ-đọc), in cờ khởi chạy của một vai trò cho một tool, và xuất vai trò thành file agent của Claude Code. Xem [Agents](./agents.md) và [Thư viện](./library.md).
 
 | Cú pháp | Chức năng |
 | --- | --- |
-| `acc agent new <id>` | Tạo agent mới rồi lint registry |
+| `acc agent list [--workspace <id>] [--json]` | Mỗi vai trò một dòng: loại, model, effort, chỉ-đọc, bật/tắt và model mỗi tool nhận. Trường đặt ở lớp máy hoặc workspace được đánh dấu. Mã thoát 1 khi `roles.yaml` không hợp lệ |
+| `acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]` | Vai trò đã gộp, lớp của từng trường, và theo từng tool: model, effort, advisor, trạng thái chỉ-đọc, cờ khởi chạy và cảnh báo |
+| `acc agent new <id> [--role <roleType>]` | Tạo agent mới trong registry rồi lint. `--role` điền sẵn model, effort, chỉ-đọc và tool theo loại vai trò |
+| `acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>\|--no-advisor] [--read-only\|--no-read-only] [--tool <tool>] [--workspace <id>]` | Ghi lớp máy của `roles.yaml`, lớp workspace với `--workspace`, hoặc `overrides.<tool>` với `--tool`. Kiểm tra trước và giữ nguyên file khi có lỗi |
+| `acc agent unset <name> [<field>...] [--tool <tool>] [--workspace <id>]` | Xoá các trường được nêu khỏi lớp đó, hoặc cả mục khi không nêu trường nào |
+| `acc agent flags <name> --tool <claude-code\|kiro\|codex\|cursor> [--workspace <id>] [--model <m>] [--effort <e>] [--shell posix\|powershell\|cmd] [--json]` | In các đối số cần thêm vào lệnh của tool, đã trích dẫn cho shell (mặc định `powershell` trên Windows, `posix` nơi khác). Cảnh báo in ra stderr. `--model` và `--effort` thắng mọi lớp đã lưu. `--json` in kết quả đầy đủ |
+| `acc agent export <name>\|--all --tool claude-code [--out <dir>] [--dry-run]` | Không có `--out`: in file agent đã render. Có `--out`: ghi `<dir>/<name>.md`, chỉ thay file mang dấu đánh dấu của ACC |
+| `acc agent enable\|disable [--workspace <id>] [--tool claude-code] [--only <a,b>] [--no-sync]` | Bật hoặc tắt xuất file agent của Claude Code cho một workspace (mặc định: thư mục hiện tại), có thể chỉ một tập vai trò, rồi chạy sync trừ khi có `--no-sync` |
+| `acc agent sync [repo] [--dry-run] [--force-agents]` | Chạy `acc sync` thường cho repo và chỉ in các dòng của file agent. `--force-agents` còn thay cả file đã sửa nhưng vẫn có dấu đánh dấu của ACC |
 
-- **Mở ở đâu:** [Agents](/library/agents)
-- **CLI / MCP:** `acc agent new`
-- **Cài đặt:** `registry/agents/`
-- **Giới hạn:** Chỉ có `new`. Lệnh con khác in `Usage: acc agent new <id>` và thoát mã 1. Nếu lint báo vấn đề, lệnh in từng dòng và thoát mã 1.
+- **Mở ở đâu:** [Agents](/library/agents) (danh sách chỉ đọc)
+- **CLI / MCP:** `acc agent list`, `acc agent show`, `acc agent new`, `acc agent set`, `acc agent unset`, `acc agent flags`, `acc agent export`, `acc agent enable`, `acc agent disable`, `acc agent sync`. `acc restore [repo] [--force-agents]` nhận cùng cờ
+- **Cài đặt:** `registry/agents/` và `<ACC_HOME>/roles.yaml`
+- **Giới hạn:** `acc agent sync` bên dưới là một `acc sync` đầy đủ, một đường xử lý và một bảng hash. `set`, `unset`, `enable` và `disable` chỉ ghi `<ACC_HOME>/roles.yaml` và repo. Lệnh con không biết in cách dùng và thoát mã 1. `acc agent new` thoát mã 1 khi lint báo vấn đề, sau khi in từng dòng. `--shell cmd` từ chối giá trị có `%` hoặc `!`. Kết quả cho Cursor được đánh dấu chưa kiểm thử.
 
 ## `acc target`
 
