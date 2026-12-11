@@ -1,4 +1,5 @@
 import 'server-only';
+import { measureSessionDetail } from './session-detail-measurement';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -799,6 +800,10 @@ function spreadFileDiffs(events: TimelineEvent[]) {
 }
 
 export async function readSessionDetail(id: string): Promise<SessionDetailData | null> {
+  return measureSessionDetail(() => readSessionDetailMeasured(id));
+}
+
+async function readSessionDetailMeasured(id: string): Promise<SessionDetailData | null> {
   const nowMs = Date.now();
   safeIngest();
   return withDb(async (db) => {
