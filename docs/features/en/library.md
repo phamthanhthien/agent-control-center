@@ -68,9 +68,9 @@ Description: a prompt is a file `registry/prompts/<id>.md` (frontmatter `id`, `t
 Description: the page lists subagent profiles in `registry/agents/<name>.md` (frontmatter `name`, `description`, `tools`, `model`). Select a row to see the description, the tool list, the model hint and the prompt content. At the bottom of the page is a table of subagent support for each adapter.
 
 - **Where to open:** [Library › Agents](/library/agents). The **Manage adapters** button opens [Settings › AI tools](/settings/ai-tools).
-- **CLI / MCP:** `acc agent new <id>`. There is no dedicated MCP tool.
+- **CLI / MCP:** `acc agent new <id>` and the other `acc agent` commands (see [Agents](./agents.md)). There is no dedicated MCP tool.
 - **Settings:** turn an adapter on or off with `acc target list|enable <id>|disable <id>` or the AI tools page.
-- **Limits:** no adapter writes agent profiles to files yet. The **Rendered files** box always says `No adapter writes agent profiles yet`. The support table per adapter is a fixed description in the UI. `model` is only a hint. The **New agent** button cannot be used yet.
+- **Limits:** only Claude Code gets agent files, and only for a workspace that ran `acc agent enable`. This page does not show that yet. The **Rendered files** box always says `No adapter writes agent profiles yet`. The support table per adapter is a fixed description in the UI. `model` is only a hint. The **New agent** button cannot be used yet.
 
 ## Tools
 

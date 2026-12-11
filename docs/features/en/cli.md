@@ -338,16 +338,24 @@ Combined syntax: `acc skill on|off|inherit <id> [--workspace <id>]`.
 
 ## `acc agent`
 
-Description: Creates a new agent definition in the registry. See [Library](./library.md).
+Description: Lists, shows, creates and changes role presets (agent profiles with a model, an effort and a read-only flag), prints the launch flags of a role for a tool, and exports roles as Claude Code agent files. See [Agents](./agents.md) and [Library](./library.md).
 
 | Syntax | What it does |
 | --- | --- |
-| `acc agent new <id>` | Creates a new agent, then lints the registry |
+| `acc agent list [--workspace <id>] [--json]` | One row per role: type, model, effort, read-only, enabled, and the model each tool gets. Fields set in the machine or workspace layer are marked. Exit code 1 when `roles.yaml` is invalid |
+| `acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]` | The resolved role, the layer of each field, and per tool the model, effort, advisor, read-only state, launch flags and warnings |
+| `acc agent new <id> [--role <roleType>]` | Creates a new agent in the registry, then lints it. `--role` prefills model, effort, read-only and tools from the role type |
+| `acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>\|--no-advisor] [--read-only\|--no-read-only] [--tool <tool>] [--workspace <id>]` | Writes the machine layer of `roles.yaml`, the workspace layer with `--workspace`, or `overrides.<tool>` with `--tool`. Validates first and keeps the file unchanged on an error |
+| `acc agent unset <name> [<field>...] [--tool <tool>] [--workspace <id>]` | Removes the named fields from that layer, or the whole entry when none is named |
+| `acc agent flags <name> --tool <claude-code\|kiro\|codex\|cursor> [--workspace <id>] [--model <m>] [--effort <e>] [--shell posix\|powershell\|cmd] [--json]` | Prints the arguments to add to the tool's command, quoted for the shell (default `powershell` on Windows, `posix` elsewhere). Warnings go to stderr. `--model` and `--effort` beat every stored layer. `--json` prints the full result |
+| `acc agent export <name>\|--all --tool claude-code [--out <dir>] [--dry-run]` | Without `--out`, prints the rendered agent file(s). With `--out`, writes `<dir>/<name>.md`, replacing only files that carry the ACC marker |
+| `acc agent enable\|disable [--workspace <id>] [--tool claude-code] [--only <a,b>] [--no-sync]` | Turns Claude Code agent export on or off for a workspace (default: the current folder), with an optional subset of roles, then runs the sync unless `--no-sync` |
+| `acc agent sync [repo] [--dry-run] [--force-agents]` | Runs the normal `acc sync` for the repo and prints only the agent file lines. `--force-agents` also replaces an edited file that still has the ACC marker |
 
-- **Where to open:** [Agents](/library/agents)
-- **CLI / MCP:** `acc agent new`
-- **Settings:** `registry/agents/`
-- **Limits:** Only `new` exists. Any other subcommand prints `Usage: acc agent new <id>` and exits with code 1. If lint reports problems, the command prints each one and exits with code 1.
+- **Where to open:** [Agents](/library/agents) (read-only list)
+- **CLI / MCP:** `acc agent list`, `acc agent show`, `acc agent new`, `acc agent set`, `acc agent unset`, `acc agent flags`, `acc agent export`, `acc agent enable`, `acc agent disable`, `acc agent sync`. `acc restore [repo] [--force-agents]` takes the same flag
+- **Settings:** `registry/agents/` and `<ACC_HOME>/roles.yaml`
+- **Limits:** `acc agent sync` is a full `acc sync` underneath, one pipeline and one hash table. `set`, `unset`, `enable` and `disable` write only `<ACC_HOME>/roles.yaml` and the repo. An unknown subcommand prints the usage and exits with code 1. `acc agent new` exits with code 1 when lint reports a problem, after printing each one. `--shell cmd` refuses a value with `%` or `!`. Cursor results are marked untested.
 
 ## `acc target`
 

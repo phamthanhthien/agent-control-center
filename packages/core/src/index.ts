@@ -71,6 +71,63 @@ export {
   unionRuleContent,
 } from './config/links.js';
 export { contentHash, normalizeNewlines } from './config/hash.js';
+export {
+  CANONICAL_TOOLS,
+  EFFORT_LEVELS,
+  LAUNCH_TOOLS,
+  MODEL_TIERS,
+  ROLE_TOOLS,
+  ROLE_TYPES,
+  WINDOWS_DEVICE,
+  advisorRefSchema,
+  effortRefSchema,
+  modelRefSchema,
+  roleLayerSchema,
+  roleNameSchema,
+  rolesFileSchema,
+  type CanonicalTool,
+  type EffortLevel,
+} from './config/role-schema.js';
+export {
+  DEFAULT_TIERS,
+  MANAGED_AGENT_MARKER,
+  ROLE_TYPE_DEFAULTS,
+  agentFileName,
+  buildLaunchFlags,
+  claudeAgentName,
+  claudeExportOn,
+  exportedRoles,
+  formatArgv,
+  hasManagedMarker,
+  mapTools,
+  mergeTiers,
+  renderClaudeAgent,
+  resolveEffort,
+  resolveModel,
+  resolveRole,
+  resolveRoles,
+  type LaunchContext,
+  type LaunchFlags,
+  type LaunchTool,
+  type ResolvedRole,
+  type RoleLayerName,
+  type RoleType,
+  type RoleTool,
+  type RoleWarning,
+  type RolesFile,
+  type RoleLayer,
+  type TierMap,
+} from './config/roles.js';
+export {
+  editRolesFile,
+  loadRoleOverrides,
+  rolesFilePath,
+  setRoleFields,
+  setWorkspaceExport,
+  unsetRoleFields,
+  type EditResult,
+  type RolesLoad,
+} from './config/roles-file.js';
 export { sameLinkTarget, toPosix } from './config/paths.js';
 export { hermesHome } from './config/hermes.js';
 export { splitFrontmatter } from './config/frontmatter.js';

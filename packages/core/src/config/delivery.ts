@@ -24,6 +24,11 @@ export interface OutputFile {
   linkTo?: string;
   linkKind?: 'file' | 'dir';
   linkAbsolute?: boolean;
+  /**
+   * `marker`: ACC may replace or delete this file only when it can prove it wrote it (a stored hash that still matches,
+   * and the managed marker in the file). A file ACC did not write is never overwritten.
+   */
+  ownership?: 'marker';
 }
 
 export interface ManagedRecord {

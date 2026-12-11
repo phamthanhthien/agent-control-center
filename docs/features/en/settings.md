@@ -123,6 +123,15 @@ Description: a read-only page with information from `acc init`. The **Paths** bl
 - **Settings:** none. Change the path with `acc init --registry <path>` (there is a button to copy the command).
 - **Limits:** MCP runs over stdio, started by each agent as a child process, and opens no port. The **HTTP port** field (3738) is locked and labelled **Later**: the HTTP transport is not part of Phase 1. The **Last call** line is fixed text, "No calls recorded", and reads no real data. The dashboard serves only on `127.0.0.1`.
 
+## Role presets file (`roles.yaml`)
+
+Description: Personal overrides of role presets live in `<ACC_HOME>/roles.yaml`, next to `acc.db` (default `~/.acc/roles.yaml`), never in a repo or in the registry. Keys: `schemaVersion: 1`; `tiers.<tool>.<fast|balanced|strong>` (model ids per tool, over the built-in ones); `roles.<name>` (a machine-layer override or a new role: `description`, `title`, `roleType`, `model`, `effort`, `readOnly`, `tools`, `disallowedTools`, `advisorModel`, `enabled`, `prompt`, `overrides.<tool>`); `workspaces.<id>.roles.<name>` (the same, for one workspace), `workspaces.<id>.export.claude-code` (`true` to write `.claude/agents/`) and `workspaces.<id>.only` (a subset of roles). Edit it by hand or with `acc agent set|unset|enable|disable`; those commands keep comments and write the file with mode `0600`.
+
+- **Where to open:** No page. [Library › Agents](/library/agents) shows the registry side.
+- **CLI / MCP:** `acc agent set|unset|enable|disable|list|show`, `acc doctor`, `acc lint`.
+- **Settings:** `ACC_HOME` decides where the file is. Unknown keys such as `env` or `token` are rejected.
+- **Limits:** A file that fails validation is ignored as a whole, not merged in part, and reported by `acc agent list`, `acc lint` and `acc doctor`. A missing file means no overrides.
+
 ## About
 
 Description: a read-only page about the build and the machine. The **This machine** block: hostname, operating system, machine id, Node version, date first seen (at `acc init`). The **About** block: the `acc` CLI and web versions, the rule set (`rules@x.y.z`, with a link to [Versions](/library/versions)) and shortcuts (`⌘K` opens the palette, `g` then `o` goes to Overview, `?` shows the shortcuts).

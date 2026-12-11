@@ -1,4 +1,4 @@
----
+﻿---
 title: Agents and ACP chat
 order: 6
 icon: bot
@@ -11,12 +11,25 @@ ACC can open an agent in a repo, take your prompt, show you each step and ask yo
 
 ## Library Agents and the Agents page
 
-Description: Two different things share the name "Agents". The **Library › Agent definitions** page lists the subagent profiles in `registry/agents/` and shows which adapter file ACC renders each profile to (Kiro: `.kiro/agents/<name>.json`, Claude Code: `.claude/agents/<name>.md`, AGENTS.md: one line per role, Cursor and Codex have no file of their own). The **Agents** page (`/console`) is where you run a real agent and chat. It exists only when `experimental.acp` is on.
+Description: Two different things share the name "Agents". The **Library › Agent definitions** page lists the subagent profiles in `registry/agents/`. Today ACC writes one file for them: `.claude/agents/<name>.md` for Claude Code, and only for a workspace that turned it on (see "Role presets" below). Kiro, Codex, Cursor and AGENTS.md get no agent files yet, and the adapter table on that page describes what is planned, not what is written. The **Agents** page (`/console`) is where you run a real agent and chat. It exists only when `experimental.acp` is on.
 
 - **Where to open:** Profiles: [Agents](/library/agents), menu **Library** → **Agent definitions**. Chat: [Live chat](/console), the **Live chat** tab of **Sessions** (shown only when `experimental.acp` is on).
-- **CLI / MCP:** `acc agent new <id>` creates a new profile in `registry/agents/`. Run an agent: `acc run` (see its own section).
+- **CLI / MCP:** `acc agent new <id> [--role <roleType>]` creates a new profile in `registry/agents/`. Everything else about profiles is under `acc agent` (see "Role presets"). Run an agent: `acc run` (see its own section).
 - **Settings:** Adapters are enabled for the whole machine in [AI tools](/settings/ai-tools). The **New agent** button in Library shows `Coming later`.
 - **Limits:** When `experimental.acp` is off, `/console` shows only a layout mockup named **Agent console**, with the note `Later phase`. It runs nothing and records no session.
+
+## Role presets: model and effort per agent
+
+Description: A role preset is an agent profile that also says which model, how much effort, whether it may write files and which model advises it. ACC ships six: `planner` (strong model, high effort, read-only), `worker` (balanced, medium, may write, strong advisor), `explorer` (fast, low, read-only), `researcher` (fast, medium, read-only, web), `advisor` (strong, high, read-only, called on demand) and `reviewer` (inherits the session). Models are tiers, `fast`, `balanced` and `strong`, or a literal model id. Each tool gets its own spelling of a tier: Claude Code `haiku`, `sonnet`, `opus`; Kiro `claude-haiku-5.5`, `claude-sonnet-5.5`, `claude-opus-5.5`. Codex and Cursor have no built-in ids: set `tiers.codex.balanced` in `roles.yaml` or write a literal id. Effort is `low`, `medium`, `high`, `xhigh` or `max`; Codex has no `max` (ACC sends `xhigh`) and Cursor has neither `xhigh` nor `max` (ACC sends `high`), each with a warning.
+
+Layers, lowest first: the defaults of the role type, the registry file `registry/agents/<name>.md`, your machine layer and then a workspace layer, both in `<ACC_HOME>/roles.yaml`. Each layer overrides field by field; a list replaces the list below it. `acc agent list` marks fields set in the machine or workspace layer, and `acc agent show` names the layer of every field. A role can also be defined in `roles.yaml` alone (it needs a `description`, and `prompt` is its text).
+
+Two outputs. **Launch flags:** `acc agent flags worker --tool claude-code` prints `--model sonnet --effort medium --advisor opus`; for Kiro it prints `--model claude-sonnet-5.5 --effort medium`, for Codex `-m <id> -c model_reasoning_effort="medium"` (and `-s read-only` for a read-only role). Paste them after the tool's own command. Warnings go to stderr. **Claude Code agent files:** `acc agent enable` turns on `.claude/agents/<role>.md` for the current workspace (`acc agent sync` or any `acc sync` writes them). Each file starts with `---`, then a comment line `# Managed by agent-control-center (agent <role>)...`, then the frontmatter Claude Code reads (`name`, `description`, `tools`, `disallowedTools`, `model`, `effort`). ACC replaces or deletes such a file only when its hash still matches what ACC wrote and the marker is still there. A file you wrote, with or without the same name, is never overwritten or deleted: it is reported as `kept-unmanaged`, and a role whose `name` another file already declares is reported as `name-conflict`. A file you edited stays as `kept-modified` and is listed as drift, until you pass `--force-agents` (only for files that still have the marker).
+
+- **Where to open:** [Library › Agents](/library/agents) lists the profiles (read-only). Everything else is on the command line.
+- **CLI / MCP:** `acc agent list`, `show`, `new --role`, `set`, `unset`, `flags`, `export`, `enable`, `disable`, `sync` (see [CLI](./cli.md)). No MCP tool.
+- **Settings:** `<ACC_HOME>/roles.yaml` (see [Settings](./settings.md)). Export is per workspace and off until `acc agent enable`.
+- **Limits:** Agent files exist for Claude Code only. The advisor is a session option of Claude Code (`--advisor`): a subagent file cannot set one, and Kiro, Codex and Cursor have no advisor. Read-only is enforced for Claude Code (`--tools` and `disallowedTools`) and Codex (`-s read-only`), and only advisory for Kiro and Cursor (a warning says so). Shell commands can still write in a read-only role. Cursor flags are untested, and Codex flags come from its documentation, not from a run. Environment variables win over ACC: `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_SUBAGENT_MODEL` with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`, `ANTHROPIC_MODEL` and `ANTHROPIC_DEFAULT_*_MODEL`; ACC only warns. ACC does not read the tool's own settings (`availableModels`), so a model the tool excludes fails when the tool starts. Model ids are checked for syntax, not against what the tool knows. An invalid `roles.yaml` is ignored as a whole and reported by `acc agent list`, `acc lint` and `acc doctor`; `acc sync` then writes and removes no agent files.
 
 ## The experimental.acp switch
 
