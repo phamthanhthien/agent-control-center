@@ -1,4 +1,5 @@
 import { contentHash } from './hash.js';
+import { hasBetween, replaceBetween } from '../text/linear.js';
 import type { HooksFormat } from '../registry/events.js';
 import { mergeHooksFile } from '../registry/hookfiles.js';
 
@@ -36,8 +37,7 @@ export interface ManagedRecord {
 export function updateExcludeBlock(existing: string, paths: string[]): string {
   const unique = [...new Set(paths)].sort();
   const block = [EXCLUDE_BEGIN, ...unique, EXCLUDE_END].join('\n');
-  const pattern = new RegExp(`${EXCLUDE_BEGIN}[\\s\\S]*?${EXCLUDE_END}\\n?`, 'm');
-  const base = existing.replace(pattern, '').replace(/\s*$/, '');
+  const base = replaceBetween(existing, EXCLUDE_BEGIN, EXCLUDE_END, '', { firstOnly: true, eatNewline: true }).trimEnd();
   return `${base}${base ? '\n\n' : ''}${block}\n`;
 }
 
@@ -61,9 +61,8 @@ export function mergeJsonRecords(existing: string, key: string, patch: Record<st
 
 export function mergeMarkedRegion(existing: string, begin: string, end: string, inner: string): string {
   const block = `${begin}\n${inner.trim()}\n${end}\n`;
-  const pattern = new RegExp(`${begin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${end.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n?`, 'm');
-  if (pattern.test(existing)) return existing.replace(pattern, block);
-  const base = existing.replace(/\s*$/, '');
+  if (hasBetween(existing, begin, end)) return replaceBetween(existing, begin, end, block, { firstOnly: true, eatNewline: true });
+  const base = existing.trimEnd();
   return `${base}${base ? '\n\n' : ''}${block}`;
 }
 

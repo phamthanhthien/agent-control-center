@@ -1,6 +1,7 @@
 import { stringify as stringifyYaml } from 'yaml';
 import { splitFrontmatter } from '../config/frontmatter.js';
 import { heuristicEstimator } from '../budget/estimator.js';
+import { trimChars } from '../text/linear.js';
 import { InstallError, type ArchiveFile } from './archive.js';
 
 /**
@@ -51,11 +52,13 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.github', 'dist', 'build', '
 const SKIP_NAMES = /^(readme|changelog|license|contributing|code_of_conduct|security|agents|claude)(\.[a-z]+)?$/i;
 
 export function toKebab(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/\.[a-z]+$/, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  return trimChars(
+    value
+      .toLowerCase()
+      .replace(/\.[a-z]+$/, '')
+      .replace(/[^a-z0-9]+/g, '-'),
+    '-'
+  );
 }
 
 function isText(data: Buffer): boolean {
@@ -69,7 +72,13 @@ function isText(data: Buffer): boolean {
 }
 
 function firstHeading(body: string): string | undefined {
-  return /^#\s+(.+)$/m.exec(body)?.[1]?.trim();
+  for (const line of body.split('\n')) {
+    if (line.length > 1 && line[0] === '#' && (line[1] === ' ' || line[1] === '\t')) {
+      const title = line.slice(2).trim();
+      if (title) return title;
+    }
+  }
+  return undefined;
 }
 
 function firstParagraph(body: string): string {
@@ -242,7 +251,7 @@ export interface Discovery {
 export function discover(input: ArchiveFile[], options: DiscoverOptions = {}): Discovery {
   const loadMode = options.loadMode ?? 'always';
   const limits = options.limits ?? DEFAULT_INSTALL_LIMITS;
-  const prefix = options.subpath ? `${options.subpath.replace(/^\/+|\/+$/g, '')}/` : '';
+  const prefix = options.subpath ? `${trimChars(options.subpath, '/')}/` : '';
   const files = input.filter((file) => (prefix ? file.path.startsWith(prefix) || file.path === prefix.slice(0, -1) : true));
   const notes: string[] = [];
   const candidates: Candidate[] = [];

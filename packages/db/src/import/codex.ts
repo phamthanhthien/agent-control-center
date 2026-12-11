@@ -101,10 +101,10 @@ export function splitPatch(text: string): { path: string; op: 'add' | 'update' |
     current = null;
   };
   for (const line of text.split('\n')) {
-    const head = /^\*\*\* (Add|Update|Delete) File: (.+?)\s*$/.exec(line);
+    const head = /^\*\*\* (Add|Update|Delete) File: (.+)$/.exec(line);
     if (head) {
       flush();
-      current = { path: head[2]!, op: head[1]!.toLowerCase() as 'add' | 'update' | 'delete', lines: [] };
+      current = { path: head[2]!.trimEnd(), op: head[1]!.toLowerCase() as 'add' | 'update' | 'delete', lines: [] };
       continue;
     }
     if (/^\*\*\* (?:End Patch|Begin Patch)/.test(line)) continue;

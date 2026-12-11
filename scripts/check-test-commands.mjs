@@ -31,7 +31,7 @@ const SH_C = /\bsh\s+-c\b/;
 const PWD = /(?:^|[\s`'";|&])pwd(?:$|[\s`'";|&])/;
 const EXIT_N = /\bexit\s+(?!\/b\b)\d+/;
 const CMD_KEY = /\b(?:cmd|command)\s*:/;
-const STRING_LIT = /(`(?:\\.|[^`])*`|'(?:\\.|[^'])*'|"(?:\\.|[^"])*")/g;
+const STRING_LIT = /(`(?:\\.|[^`\\])*`|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")/g;
 const SHELL_VAR = /\$[A-Za-z_][A-Za-z0-9_]*/;
 
 /** Blank out nodeCmd(...) so JS payloads are not scanned as shell. */
@@ -67,7 +67,7 @@ export function stripNodeCmdCalls(line) {
 /** Extract cmd/command string literals from a line (after stripNodeCmdCalls). */
 export function cmdStringLiterals(line) {
   const literals = [];
-  const re = /\b(?:cmd|command)\s*:\s*(`(?:\\.|[^`])*`|'(?:\\.|[^'])*'|"(?:\\.|[^"])*")/g;
+  const re = /\b(?:cmd|command)\s*:\s*(`(?:\\.|[^`\\])*`|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")/g;
   let match;
   while ((match = re.exec(line))) {
     literals.push(match[1].slice(1, -1));

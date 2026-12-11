@@ -622,3 +622,19 @@ describe('bundled acc-hook.mjs', () => {
     expect(times[7]).toBeLessThan(400);
   });
 });
+
+describe('trailing separator trimming', () => {
+  it('relPath and expandHome handle trailing slashes and finish fast on long runs', async () => {
+    const { relPath, trimSeparators, trimSlashes } = await import('./util.js');
+    const { expandHome } = await import('./kiro.js');
+    expect(trimSlashes('/a/b//')).toBe('/a/b');
+    expect(trimSeparators('C:\\a\\/')).toBe('C:\\a');
+    expect(relPath('/repo//', '/repo/src/a.ts')).toBe('src/a.ts');
+    expect(expandHome('~/x', { HOME: '/home/u//' })).toBe('/home/u/x');
+    const started = performance.now();
+    trimSlashes(`${'/'.repeat(200_000)}x`);
+    trimSeparators(`${'\\/'.repeat(200_000)}x`);
+    relPath('/r', `${'/'.repeat(200_000)}x`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});

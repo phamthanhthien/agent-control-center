@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { joinInside } from '../fs/safe-path.js';
 import { parseSpecFeature, type SpecStage } from './stage.js';
 
 /**
@@ -504,7 +505,9 @@ function readText(file: string): string {
 
 /** Everything the spec screen shows, from the repo files and the ACC choices passed in. Reads only. */
 export function readSpecFlow(input: SpecFlowInput): SpecFlow {
-  const dir = path.join(input.repoPath, 'specs', input.featureId);
+  const specsRoot = path.join(input.repoPath, 'specs');
+  // `featureId` comes from the URL: one folder name, never a path.
+  const dir = /^[\w.-]+$/.test(input.featureId) && input.featureId !== '..' ? joinInside(specsRoot, input.featureId) : path.join(specsRoot, '.no-such-feature');
   const feature = parseSpecFeature(dir, input.featureId);
   const spec = readText(path.join(dir, 'spec.md'));
   const tasks = readText(path.join(dir, 'tasks.md'));

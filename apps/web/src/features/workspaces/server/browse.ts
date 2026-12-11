@@ -2,6 +2,7 @@ import 'server-only';
 import { readdirSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { resolvePathInside } from '@acc/core';
 import { repoRootOf } from '@acc/db';
 
 /** Most sub-folders one listing returns. A folder with more says so (`truncated`) instead of freezing the dialog. */
@@ -101,9 +102,16 @@ export function resolveInHome(input: unknown, home: string): { ok: true; path: s
   const text = input.trim();
   const expanded = text === '~' ? home : text.startsWith('~/') || text.startsWith('~\\') ? path.join(home, text.slice(2)) : text;
   if (!path.isAbsolute(expanded)) return { ok: false, code: 'invalid', message: 'Type an absolute path' };
+  // Judged before any disk access: `..` and links that lead out of home are refused here, with the one shared guard.
+  let guarded: string;
+  try {
+    guarded = resolvePathInside(home, expanded);
+  } catch {
+    return { ok: false, code: 'outside-home', message: 'Only folders inside your home folder can be browsed' };
+  }
   let real: string;
   try {
-    real = realpathSync(path.resolve(expanded));
+    real = realpathSync(guarded);
   } catch {
     return { ok: false, code: 'not-found', message: 'This folder does not exist' };
   }

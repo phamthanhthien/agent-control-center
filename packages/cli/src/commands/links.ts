@@ -1,6 +1,6 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { contentHash, linkTargetFor, sameLinkTarget, type OutputFile } from '@acc/core';
+import { contentHash, joinInside, linkTargetFor, sameLinkTarget, type OutputFile } from '@acc/core';
 
 export type LinkOutcome = 'linked' | 'unchanged' | 'copied' | 'kept-modified';
 export type SymlinkFn = (target: string, file: string, type?: 'file' | 'dir' | 'junction') => void;
@@ -21,7 +21,7 @@ export const MANIFEST_PATH = '.acc/manifest.json';
 
 export function readManifest(repo: string): Manifest {
   try {
-    const parsed = JSON.parse(readFileSync(path.join(repo, MANIFEST_PATH), 'utf8')) as Partial<Manifest>;
+    const parsed = JSON.parse(readFileSync(joinInside(repo, MANIFEST_PATH), 'utf8')) as Partial<Manifest>;
     if (parsed.version === 1 && parsed.entries && typeof parsed.entries === 'object')
       return { version: 1, link: parsed.link === 'copy' ? 'copy' : 'auto', entries: parsed.entries };
   } catch {
@@ -44,7 +44,7 @@ export function linkTargetText(file: OutputFile): string {
 export type LinkState = { kind: 'absent' } | { kind: 'link'; target: string; intact: boolean } | { kind: 'file'; content: string } | { kind: 'dir' };
 
 export function inspectLink(repo: string, file: OutputFile): LinkState {
-  const destination = path.join(repo, ...file.path.split('/'));
+  const destination = joinInside(repo, file.path, { linkLeaf: true });
   let stat;
   try {
     stat = lstatSync(destination);
@@ -65,7 +65,7 @@ export function linkHash(file: OutputFile): string {
 }
 
 function sourcePath(repo: string, file: OutputFile): string {
-  return file.linkAbsolute ? (file.linkTo as string) : path.join(repo, ...(file.linkTo as string).split('/'));
+  return file.linkAbsolute ? (file.linkTo as string) : joinInside(repo, file.linkTo as string);
 }
 
 function copyOf(repo: string, file: OutputFile, destination: string): void {
@@ -90,7 +90,7 @@ export function applyLink(
   state: LinkState,
   options: { mode: 'auto' | 'copy'; symlink?: SymlinkFn; replaceable: boolean }
 ): LinkOutcome {
-  const destination = path.join(repo, ...file.path.split('/'));
+  const destination = joinInside(repo, file.path, { linkLeaf: true });
   if (state.kind === 'link' && state.intact) return 'unchanged';
   if ((state.kind === 'file' || state.kind === 'dir') && !options.replaceable) return 'kept-modified';
   if (options.mode === 'copy') {
@@ -116,7 +116,7 @@ export function applyLink(
 
 /** True when a pointer on disk is intact: the right link, or (copy mode) a file with the source content. */
 export function pointerStatus(repo: string, file: { path: string; hash: string }, entry: ManifestEntry | undefined): 'managed' | 'drift' | 'missing' {
-  const destination = path.join(repo, ...file.path.split('/'));
+  const destination = joinInside(repo, file.path, { linkLeaf: true });
   let stat;
   try {
     stat = lstatSync(destination);

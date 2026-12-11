@@ -33,6 +33,7 @@ import {
   skillsForMode,
   hermesHome,
   toolEnabled,
+  joinInside,
   updateExcludeBlock,
   type ArtifactSwitch,
   type CanonicalRule,
@@ -467,17 +468,16 @@ export function skillSwitchedOn(skill: CanonicalSkill, workspaceId: string, swit
 }
 
 export function destinationFor(file: OutputFile, repo: string, home = homedir()): string {
-  const parts = file.path.split('/');
-  if (file.scope === 'workspace') return path.join(repo, ...parts);
+  if (file.scope === 'workspace') return joinInside(repo, file.path, { linkLeaf: true });
   if (file.targetId === 'cursor' && file.path.includes('/rules/')) {
     const id = path.posix.basename(file.path).replace(/\.mdc$/, '');
     return path.join(home, '.cursor', 'skills', `acc-${id}`, 'SKILL.md');
   }
   if (file.targetId === 'codex' && file.path === 'AGENTS.override.md') return path.join(home, '.codex', 'AGENTS.md');
   // Hermes keeps its files in its own home (HERMES_HOME, `%LOCALAPPDATA%\\hermes`), not under the home folder as such.
-  if (file.targetId === 'hermes') return path.join(hermesHome(home === homedir() ? {} : { home }), ...parts);
+  if (file.targetId === 'hermes') return joinInside(hermesHome(home === homedir() ? {} : { home }), file.path, { linkLeaf: true });
   if (file.targetId === 'claude-code' && file.path === '.mcp.json') return path.join(home, '.claude.json');
-  return path.join(home, ...parts);
+  return joinInside(home, file.path, { linkLeaf: true });
 }
 
 /** Make sure the hot-path shim exists at its fixed location and return its path. */
@@ -717,7 +717,7 @@ async function priorHashes(workspaceId: string): Promise<Map<string, string>> {
 /** A real (not linked) folder at `dir`: ACC must not replace it with a link, so skills are linked one by one instead. */
 function realDirExists(repo: string, dir: string): boolean {
   try {
-    const stat = lstatSync(path.join(repo, ...dir.split('/')));
+    const stat = lstatSync(joinInside(repo, dir, { linkLeaf: true }));
     return stat.isDirectory() && !stat.isSymbolicLink();
   } catch {
     return false;
@@ -818,7 +818,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     const direct = new Set(readyTools.filter((def) => def.mcp && !def.mcp.gateway).map((def) => def.id));
     const gone = toolDefs.filter((def) => def.mcp && !direct.has(def.id));
     for (const name of MCP_JSON_FILES) {
-      const file = path.join(repo, ...name.split('/'));
+      const file = joinInside(repo, name, { linkLeaf: true });
       if (!existsSync(file) || lstatSync(file).isSymbolicLink()) continue;
       const pruned = pruneToolServers(readFileSync(file, 'utf8'), gone);
       if (pruned !== null) writeAtomic(file, pruned);
@@ -934,7 +934,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     for (const item of offTarget) {
       // The MCP entries of tools (CodeGraph, ...) are ACC's too: take them out before ACC's own entry, so a file that held
       // nothing else goes away with them. An entry of the owner's with the same name stays (see `pruneToolServers`).
-      const file = path.join(repo, ...item.path.split('/'));
+      const file = joinInside(repo, item.path, { linkLeaf: true });
       if (toolsActive && MCP_JSON_FILES.includes(item.path) && existsSync(file) && !lstatSync(file).isSymbolicLink()) {
         const pruned = pruneToolServers(
           readFileSync(file, 'utf8'),
