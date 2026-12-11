@@ -6,13 +6,14 @@ import { GL } from '@/lib/i18n/shell-dict';
 import { useLocale } from '@/lib/prefs';
 import { useT } from '@/lib/i18n/use-i18n';
 import { Icon } from './icon';
+import { stripTags } from './tip-text';
 
 function useTip(k?: string, raw?: string) {
   const lang = useLocale();
   if (raw !== undefined) return { html: escapeHtml(raw), plain: raw };
   const entry = k ? GL[`tip.${k}`] : undefined;
   const html = entry ? (entry[lang] ?? entry.en) : '';
-  return { html, plain: html.replace(/<[^>]+>/g, '') };
+  return { html, plain: stripTags(html) };
 }
 
 function escapeHtml(s: string) {
