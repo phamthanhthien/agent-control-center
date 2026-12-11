@@ -16,6 +16,7 @@ import {
   type HandoffRow,
   type HandoffStatus,
 } from '@acc/db';
+import { measureHandoffIngest, type HandoffIngestMeasurement } from './handoff-ingest-measurement';
 
 /* Read helpers for the Handoff card, the Threads page and the Privacy switches. Server only. PRIVACY: nothing here leaves the machine. */
 
@@ -68,9 +69,9 @@ function withDb<T>(fn: (db: AccDatabase) => T, fallback: T): T {
   }
 }
 
-function freshen(): void {
+function freshen(operation: HandoffIngestMeasurement['operation']): void {
   try {
-    ingestNow({ autoPrune: false });
+    measureHandoffIngest(operation, () => ingestNow({ autoPrune: false }));
   } catch {
     // The spool may be locked by a CLI run. Read what is stored.
   }
@@ -103,7 +104,7 @@ export function toCard(row: HandoffRow): HandoffCardData {
 
 /** The handoff the session belongs to, for the session page. */
 export function readSessionHandoff(sessionId: string, workspaceId: string): HandoffCard {
-  freshen();
+  freshen('handoff.session');
   return withDb<HandoffCard>(
     (db) => {
       if (!handoffSettings(db, workspaceId).enabled) return { state: 'off', workspace: workspaceId };
@@ -116,7 +117,7 @@ export function readSessionHandoff(sessionId: string, workspaceId: string): Hand
 
 /** The newest thread of a repo, for the repo page. */
 export function readRepoHandoff(workspaceId: string): HandoffCard {
-  freshen();
+  freshen('handoff.repo');
   return withDb<HandoffCard>(
     (db) => {
       if (!handoffSettings(db, workspaceId).enabled) return { state: 'off', workspace: workspaceId };
@@ -134,7 +135,7 @@ export interface ThreadsData {
 
 /** Every thread, newest first. The page puts the open ones (not ended) on top. */
 export function readThreads(): ThreadsData {
-  freshen();
+  freshen('handoff.threads');
   return withDb<ThreadsData>(
     (db) => ({
       nowMs: Date.now(),
