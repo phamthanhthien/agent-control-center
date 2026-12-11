@@ -64,6 +64,7 @@ import {
   writeContentRoots,
 } from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
+import { guardRenderOptions } from '../hooks/guard.js';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
 import { adoptToolData, ensureToolData, MCP_JSON_FILES, planTools, pruneToolServers, purgeToolData, toolDataEmpty } from './toolsSync.js';
 import { defaultRunner, doctorToolLines, installTool, type InstallResult, type Runner } from './tools.js';
@@ -881,17 +882,23 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
         ...render(ruleSet, config.rulesVersion),
         ...(builtin === 'cursor' ? [...renderCursorSkills(perToolSkills), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks, { telemetry })] : []),
         ...(builtin === 'kiro'
-          ? [...renderKiroSkills(perToolSkills), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry, cliAgent: kiroCliAgent() })]
+          ? [
+              ...renderKiroSkills(perToolSkills),
+              ...renderKiroMcp(servers),
+              ...renderKiroHooks(targetHooks, { telemetry, guard: guardRenderOptions(), cliAgent: kiroCliAgent() }),
+            ]
           : []),
         ...(builtin === 'claude-code'
           ? [
               ...renderClaudeSkills(perToolSkills),
               ...renderClaudeMcp(servers),
-              ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry }),
+              ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry, guard: guardRenderOptions() }),
               ...agentFiles,
             ]
           : []),
-        ...(builtin === 'codex' ? [...renderCodexSkills(perToolSkills), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks, { telemetry })] : [])
+        ...(builtin === 'codex'
+          ? [...renderCodexSkills(perToolSkills), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks, { telemetry, guard: guardRenderOptions() })]
+          : [])
       );
     }
     if (!linking) return out;

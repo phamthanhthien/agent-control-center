@@ -414,6 +414,7 @@ Description: Installs, removes and shows the status of the hooks that record age
 | `acc hooks install --target <t>` | Chooses the target: `cursor`, `kiro`, `claude-code`, `codex` (default: `cursor` and `kiro`) |
 | `acc hooks install --scope workspace\|user` | Installs in the repo or in the home folder |
 | `acc hooks install --kiro-agent <name>` | Sets the Kiro CLI agent name to attach the hook to |
+| `acc hooks install --no-loop-guard` | Installs without the stuck loop breaker (see [Hooks](./hooks.md#stuck-loop-breaker)) |
 | `acc hooks install --dry-run` | Prints the plan, writes nothing |
 | `acc hooks uninstall [ws...\|--all] [--target <t>]` | Removes hooks |
 | `acc hooks status [--json]` | Hook state of each workspace |
@@ -424,6 +425,23 @@ Description: Installs, removes and shows the status of the hooks that record age
 - **CLI / MCP:** `acc hooks install`, `acc hooks uninstall`, `acc hooks status`, `acc hooks probe`
 - **Settings:** `--target`, `--scope`, `--kiro-agent`; `acc hooks probe` with no argument prints the state
 - **Limits:** `--scope` accepts only `workspace` or `user`. `--kiro-agent` must be lowercase and must not start with `kirocrew-`. An unknown target reports an error. After you upgrade the package, run `acc hooks install` again. With no subcommand the default is `status`; a wrong subcommand prints `Usage: acc hooks install|uninstall|status|probe` and exits with code 1.
+
+## `acc guard`
+
+Description: Settings of the stuck loop breaker, the one ACC hook that can block a tool call. See [Hooks](./hooks.md#stuck-loop-breaker).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc guard status [--json]` | Shows whether the guard is on, the threshold, the window and how many session state files exist |
+| `acc guard loop on` | Turns the guard on (default) |
+| `acc guard loop off` | Turns the guard off at once. The hook entries stay in the agent config and allow every call |
+| `acc guard loop on --threshold <n> --ttl <minutes>` | Changes the number of identical failures (2 to 10, default 3) and the block window (1 to 120 minutes, default 15) |
+| `acc guard reset` | Deletes every loop state file |
+
+- **Where to open:** [Hooks](/library/hooks)
+- **CLI / MCP:** `acc guard status`, `acc guard loop`, `acc guard reset`
+- **Settings:** `<ACC_HOME>/guard.json`. The environment variable `ACC_LOOP_GUARD=off` turns the guard off for one agent run, and `ACC_LOOP_GUARD_THRESHOLD=<n>` overrides the threshold
+- **Limits:** `--threshold` and `--ttl` must be whole numbers in the ranges above, or the command reports an error and changes nothing. A wrong subcommand prints `Usage: acc guard status [--json] | loop on|off [--threshold n] [--ttl minutes] | reset` and exits with code 1.
 
 ## `acc hook`
 
