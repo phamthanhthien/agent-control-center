@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { readSpeckitInstall, SPECKIT_NOT_SET_UP, type SpeckitInstall } from '@acc/core';
 import { closeDatabase, openDatabase, replaceSpeckitIndex } from '@acc/db';
 import path from 'node:path';
+import { cliDb } from './cli-db.js';
 import { accHome, resolveAccRoot } from './engine.js';
 import { assertManagedRoot } from './guard.js';
 
@@ -95,6 +96,18 @@ export function speckitRepoStatus(repoPath: string, workspaceId = path.basename(
   } finally {
     closeDatabase(db);
   }
+  return describeSpeckit(repo, workspaceId, install);
+}
+
+/** The same status with the index write done by the local server (ACC_CLI_MODE=server), else in this process. */
+export async function speckitRepoStatusVia(repoPath: string, workspaceId = path.basename(path.resolve(repoPath))): Promise<SpeckitRepoStatus> {
+  const repo = path.resolve(repoPath);
+  const install = readSpeckitInstall(repo);
+  await cliDb(accHome(), 'speckitIndex', { workspaceId, install });
+  return describeSpeckit(repo, workspaceId, install);
+}
+
+function describeSpeckit(repo: string, workspaceId: string, install: SpeckitInstall | null): SpeckitRepoStatus {
   if (!install) return { workspaceId, path: repo, install, message: `${workspaceId}: ${SPECKIT_NOT_SET_UP}. Run: acc speckit install ${repo}` };
   const sources = new Map<string, number>();
   for (const skill of install.skills) sources.set(skill.source, (sources.get(skill.source) ?? 0) + 1);

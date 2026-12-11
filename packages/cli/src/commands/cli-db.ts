@@ -34,6 +34,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { accBinPath } from '../accBin.js';
+import { CLI_VIEW_OPS } from './cli-db-views.js';
 
 /*
  * Ownership of the database work of `acc sync`, `acc status` and the `acc workspace` commands.
@@ -267,6 +268,7 @@ export const CLI_DB_OPS = {
     });
     return { plan, result };
   },
+  ...CLI_VIEW_OPS,
 } satisfies Record<string, Op>;
 
 export type CliDbOpName = keyof typeof CLI_DB_OPS;

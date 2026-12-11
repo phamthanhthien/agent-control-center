@@ -18,7 +18,8 @@ import { claudeHooks, renderClaudeHooks } from '@acc/adapters-claude-code';
 import { codexHooks, renderCodexHooks } from '@acc/adapters-codex';
 import { cursorHooks, renderCursorHooks } from '@acc/adapters-cursor';
 import { kiroCliHooks, kiroHooks, renderKiroHooks } from '@acc/adapters-kiro';
-import { openDatabase, listHookHealth, workspaces as workspacesTable } from '@acc/db';
+import { openDatabase, listHookHealth } from '@acc/db';
+import { cliDb } from '../commands/cli-db.js';
 import { accHome, destinationFor, resolveAccRoot, isTracked, kiroCliAgent, writeAtomic, writeCliPointer } from '../commands/engine.js';
 import { hookNode, probeActive, probeFlagPath, setProbe, setTelemetry } from './telemetry.js';
 import { ingestNow } from '../sessions/sessions.js';
@@ -104,17 +105,10 @@ function writeState(state: State): void {
 }
 
 export async function listWorkspaces(): Promise<WorkspaceRef[]> {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return [];
-  const db = openDatabase(file);
-  try {
-    const rows = await db.select().from(workspacesTable);
-    return rows.map((row) => ({ id: row.id, path: row.path, delivery: row.delivery === 'commit' ? 'commit' : 'local' }));
-  } finally {
-    db.$sqlite.close();
-  }
+  const home = accHome();
+  if (!existsSync(path.join(home, 'acc.db'))) return [];
+  return cliDb(home, 'workspaceList');
 }
-
 /** Resolve CLI arguments to registered workspaces: ids or paths, `--all`, or the current directory. */
 export async function selectWorkspaces(args: string[], all: boolean, cwd: string): Promise<WorkspaceRef[]> {
   const known = await listWorkspaces();
@@ -366,24 +360,6 @@ export interface HookStatusRow {
   actions: string[];
 }
 
-/** Last event per workspace and Kiro surface. `hook_health` has no surface column, sessions do. */
-function kiroLastSeen(dbFile: string): Map<string, string> {
-  const seen = new Map<string, string>();
-  if (!existsSync(dbFile)) return seen;
-  const db = openDatabase(dbFile);
-  try {
-    const rows = db.$sqlite
-      .prepare(
-        "SELECT workspace_id AS ws, surface, MAX(last_event_at) AS last FROM agent_sessions WHERE target_id = 'kiro' AND workspace_id IS NOT NULL GROUP BY workspace_id, surface"
-      )
-      .all() as unknown as { ws: string; surface: string; last: string | null }[];
-    for (const row of rows) if (row.last) seen.set(`${row.ws}|${row.surface}`, row.last);
-  } finally {
-    db.$sqlite.close();
-  }
-  return seen;
-}
-
 /** Hermes hooks are user level (one `config.yaml` for every repo), so they are reported on their own, not per workspace. */
 export interface HermesStatusRow extends HermesHooksStatus {
   lastSeenAt: string | null;
@@ -407,16 +383,9 @@ export async function hooksStatus(options: {
   }
   const state = readState();
   const dbFile = path.join(accHome(), 'acc.db');
-  const health = existsSync(dbFile)
-    ? await (async () => {
-        const db = openDatabase(dbFile);
-        try {
-          return await listHookHealth(db);
-        } finally {
-          db.$sqlite.close();
-        }
-      })()
-    : [];
+  // One server call (or one local read) for the hook health rows and the last Kiro event per surface.
+  const stored = existsSync(dbFile) ? await cliDb(accHome(), 'hookHealth') : { health: [], kiroSeen: [] };
+  const health = stored.health;
   const shim = shimPath(accHome());
   let shimState: 'ok' | 'missing' | 'outdated' = existsSync(shim) ? 'ok' : 'missing';
   if (shimState === 'ok') {
@@ -429,7 +398,7 @@ export async function hooksStatus(options: {
     }
   }
   const telemetryOn = existsSync(path.join(accHome(), 'telemetry.on'));
-  const kiroSeen = kiroLastSeen(dbFile);
+  const kiroSeen = new Map<string, string>(stored.kiroSeen);
   const rows: HookStatusRow[] = [];
   for (const workspace of options.workspaces) {
     const targets = new Set<string>(DEFAULT_HOOK_TARGETS);

@@ -37,24 +37,24 @@ function makeSession(end: boolean): string {
 }
 
 describe('acc sessions archive | unarchive | delete', () => {
-  it('archives and restores by id or unique prefix', () => {
+  it('archives and restores by id or unique prefix', async () => {
     const id = makeSession(true);
-    expect(sessionsArchiveCommand('archive', [id.slice(0, 10)])).toBe('archived 1 of 1 sessions');
-    expect(sessionsArchiveCommand('unarchive', [id])).toBe('restored 1 of 1 sessions');
+    expect(await sessionsArchiveCommand('archive', [id.slice(0, 10)])).toBe('archived 1 of 1 sessions');
+    expect(await sessionsArchiveCommand('unarchive', [id])).toBe('restored 1 of 1 sessions');
   });
 
-  it('asks for --yes before it deletes, and keeps a running session', () => {
+  it('asks for --yes before it deletes, and keeps a running session', async () => {
     const ended = makeSession(true);
     const running = makeSession(false);
-    expect(() => sessionsArchiveCommand('delete', [ended])).toThrow(/--yes/);
-    const out = sessionsArchiveCommand('delete', [ended, running, '--yes']);
+    await expect(sessionsArchiveCommand('delete', [ended])).rejects.toThrow(/--yes/);
+    const out = await sessionsArchiveCommand('delete', [ended, running, '--yes']);
     expect(out).toContain('deleted 1 sessions');
     expect(out).toContain(`kept ${running}: it is still running`);
   });
 
-  it('rejects an id nobody has', () => {
+  it('rejects an id nobody has', async () => {
     makeSession(true);
-    expect(() => sessionsArchiveCommand('archive', ['zzzz'])).toThrow(/No Agents-page session/);
+    await expect(sessionsArchiveCommand('archive', ['zzzz'])).rejects.toThrow(/No Agents-page session/);
   });
 });
 
