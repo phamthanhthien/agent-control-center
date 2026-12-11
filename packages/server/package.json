@@ -9,6 +9,11 @@
       "source": "./src/app.ts",
       "import": "./dist/app.js"
     },
+    "./discovery": {
+      "types": "./src/discovery.ts",
+      "source": "./src/discovery.ts",
+      "import": "./dist/discovery.js"
+    },
     "./client": {
       "types": "./src/client.ts",
       "source": "./src/client.ts",
