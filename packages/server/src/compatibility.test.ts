@@ -8,7 +8,15 @@ describe('server compatibility', () => {
     expect(() => assertCompatibleServer(health, health)).not.toThrow();
     for (const field of ['apiVersion', 'schemaVersion', 'appVersion', 'homeId'] as const) {
       expect(() => assertCompatibleServer({ ...health, [field]: 'different' }, health)).toThrow(field);
+      expect(() => assertCompatibleServer({ ...health, [field]: 1 }, health)).toThrow(field);
     }
     expect(() => assertCompatibleServer({ ...health, instanceId: '' }, health)).toThrow('instanceId');
+    expect(() => assertCompatibleServer({ ...health, instanceId: 123 }, health)).toThrow('instanceId');
+  });
+
+  it('rejects malformed health identities', () => {
+    for (const value of [null, [], 'health', 42]) {
+      expect(() => assertCompatibleServer(value, health)).toThrow('Invalid local server health identity');
+    }
   });
 });
