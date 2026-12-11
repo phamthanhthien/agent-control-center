@@ -29,6 +29,11 @@
       "source": "./src/container.ts",
       "import": "./dist/container.js"
     },
+    "./ingest": {
+      "types": "./src/ingest/ingester.ts",
+      "source": "./src/ingest/ingester.ts",
+      "import": "./dist/ingest/ingester.js"
+    },
     "./client": {
       "types": "./src/client.ts",
       "source": "./src/client.ts",
