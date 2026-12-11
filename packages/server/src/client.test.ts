@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLocalServerClient } from './client.js';
+import { connectLocalServer, createLocalServerClient } from './client.js';
 import { createContainer } from './container.js';
 import { startServer } from './lifecycle.js';
 
@@ -14,6 +14,11 @@ describe('local server client', () => {
       expect(await response.json()).toEqual({ status: 'ok', time: '2026-01-01T00:00:00.000Z', ...container.health });
       const wrong = createLocalServerClient(`http://127.0.0.1:${server.port}`, 'wrong');
       expect((await wrong.api.v1.health.$get()).status).toBe(401);
+      const origin = `http://127.0.0.1:${server.port}`;
+      const connected = await connectLocalServer(origin, server.token, container.health);
+      expect((await connected.api.v1.health.$get()).status).toBe(200);
+      await expect(connectLocalServer(origin, 'wrong', container.health)).rejects.toThrow('health check failed (401)');
+      await expect(connectLocalServer(origin, server.token, { ...container.health, schemaVersion: 'other' })).rejects.toThrow('schemaVersion mismatch');
     } finally {
       await server.close();
     }
