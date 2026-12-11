@@ -16,8 +16,9 @@ describe('dashboard proxy checks', () => {
     expect(checkRequest(req({ headers: { origin: 'http://localhost:5173', 'sec-fetch-site': 'same-origin' } }))).toEqual({ ok: true });
   });
 
-  it('allows only the ingest POST', () => {
+  it('allows only the ingest and switch POSTs', () => {
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/ingest/once' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/library/switches' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/server/shutdown' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkRequest(req({ method: 'DELETE', url: '/api/v1/sessions' }))).toMatchObject({ ok: false, status: 405 });
   });

@@ -32,3 +32,41 @@ export type SessionsQuery = Partial<Record<'page' | 'range' | 'repo' | 'tool' | 
 export type SessionsStampResponse = Exclude<InferResponseType<BrowserClient['api']['v1']['sessions']['stamp']['$get'], 200>, { status: 'unavailable' }>;
 export type ShellResponse = InferResponseType<BrowserClient['api']['v1']['shell']['$get'], 200>;
 export type IngestOnceResponse = InferResponseType<BrowserClient['api']['v1']['ingest']['once']['$post'], 200>;
+
+export type {
+  ApplySwitchesReport,
+  HookAdapterRow,
+  HookRow,
+  McpAdapterCol,
+  McpData,
+  McpServerRow,
+  ResolveTable,
+  RuleDetailReport,
+  SkillDetailReport,
+  SkillFileReport,
+  SwitchChangeInput,
+  SwitchChoice,
+  SwitchData,
+  SwitchDataPage,
+  SwitchRule,
+  SwitchSkill,
+} from '@acc/server/dashboard';
+
+type V1 = BrowserClient['api']['v1'];
+/** Memory reads (Memory pages). */
+export type MemoryListResponse = InferResponseType<V1['memory']['list']['$get'], 200>;
+export type MemoryRow = MemoryListResponse['rows'][number];
+export type MemorySettingsResponse = InferResponseType<V1['memory']['settings']['$get'], 200>;
+export type MemoryDetailResponse = InferResponseType<V1['memory']['items'][':id']['$get'], 200>;
+export type RepoMemoryResponse = InferResponseType<V1['memory']['repos'][':id']['$get'], 200>;
+export type SessionRecallsResponse = InferResponseType<V1['memory']['sessions'][':id']['recalls']['$get'], 200>;
+export type MemoryExportResponse = InferResponseType<V1['memory']['export']['$get'], 200>;
+/** Memory list filters as the URL carries them (the keys of `MemoryParams`). */
+export type MemoryQuery = Partial<
+  Record<'tab' | 'repo' | 'scope' | 'type' | 'status' | 'method' | 'tool' | 'pinned' | 'unassigned' | 'since' | 'q' | 'rtag' | 'page', string>
+>;
+/** Library reads. */
+export type LibraryPromptsResponse = InferResponseType<V1['library']['prompts']['$get'], 200>;
+export type LibraryAgentsResponse = InferResponseType<V1['library']['agents']['$get'], 200>;
+export type LibraryToolsResponse = InferResponseType<V1['library']['tools']['$get'], 200>;
+export type LibraryToolRow = LibraryToolsResponse['tools'][number];

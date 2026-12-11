@@ -52,6 +52,8 @@ import {
   type WorkspacesCore,
 } from '@acc/db';
 
+import type { McpData, SwitchDataPage } from './dashboard.js';
+
 export type HealthLevel = 'ok' | 'warn' | 'fail';
 
 export interface HealthCheck {
@@ -155,7 +157,7 @@ export interface ReadServices {
   /** Workspace rows, runs, drift and per-target counts computed in SQL. With an id, only that workspace's rows. Null when there is no database yet. */
   workspaces(workspaceId?: string): Promise<WorkspacesCore | null>;
   /** Rule and skill switches for the Library pages, with a slice of the skills. Null when the host injected no reader. */
-  switches(offset: number, limit: number): Promise<object | null>;
+  switches(offset: number, limit: number): Promise<SwitchDataPage | null>;
   /** Prompts with bodies and placeholder names, plus the enabled targets. Null when the registry cannot be read. */
   libraryPrompts(): Promise<LibraryPrompts | null>;
   /** Subagents with bodies, plus the enabled targets. Null when the registry cannot be read. */
@@ -180,7 +182,7 @@ export interface ReadServices {
   /** Target cards and the workspace matrix (Settings > AI tools). Null when the host injected no reader or it failed. */
   integrationsTargets(): Promise<object | null>;
   /** MCP servers, hooks and lint (Library > MCP and Hooks). Null when the host injected no reader or it failed. */
-  integrationsMcp(): Promise<object | null>;
+  integrationsMcp(): Promise<McpData | null>;
   /** Spec Kit install, constitutions and specs per workspace. Null when the host injected no reader or it failed. */
   speckit(): Promise<object | null>;
   /** Spec Kit extensions in the registry. Null when the host injected no reader or it failed. */
@@ -198,7 +200,7 @@ export interface ReadServices {
 /** Integration page readers. The shaping lives in the CLI package, which this one cannot import; the host injects it. */
 export interface IntegrationReaders {
   targets(dash: DashboardSnapshot): Promise<object>;
-  mcp(dash: DashboardSnapshot): Promise<object>;
+  mcp(dash: DashboardSnapshot): Promise<McpData>;
   speckit(dash: DashboardSnapshot): Promise<object>;
   extensions(): object;
 }
@@ -211,7 +213,7 @@ export interface ReadServiceOptions {
   doctor: () => string[];
   acp: () => boolean;
   /** Library switch data (shaped by the CLI package, which this one cannot import). Called with a skills offset and limit. */
-  switches?: (offset: number, limit: number) => object;
+  switches?: (offset: number, limit: number) => SwitchDataPage;
   integrations?: IntegrationReaders;
   now?: () => Date;
 }
@@ -286,7 +288,7 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
   const empty: DashboardSnapshot = { repos: [], runs: [], events: [] };
   const summary = () => withDb((db) => readDashboardSnapshot(db), empty);
   /** Run an injected integration reader with the current dashboard snapshot; null when absent or failing. */
-  async function integration(read: (readers: IntegrationReaders, dash: DashboardSnapshot) => Promise<object> | object): Promise<object | null> {
+  async function integration<T extends object>(read: (readers: IntegrationReaders, dash: DashboardSnapshot) => Promise<T> | T): Promise<T | null> {
     if (!options.integrations) return null;
     try {
       return await read(options.integrations, await summary());

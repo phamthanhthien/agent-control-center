@@ -1,5 +1,17 @@
 import path from 'node:path';
-import { loadConfig, loadRegistry, speckitDelivery, type ArtifactState, type SpeckitDelivery } from '@acc/core';
+import { loadConfig, loadRegistry, speckitDelivery, type ArtifactState } from '@acc/core';
+import type {
+  ResolveTable,
+  SpeckitRepoState,
+  SpeckitSkillInfo,
+  SwitchChoice,
+  SwitchData,
+  SwitchDataPage,
+  SwitchHistoryItem,
+  SwitchRowBase,
+  SwitchRule,
+  SwitchSkill,
+} from '@acc/server/dashboard';
 import {
   artifactRows,
   loadSwitchCatalog,
@@ -20,83 +32,18 @@ import { resolveAccRoot } from './engine.js';
  * looked up from it, and how a tool receives Spec Kit is stated once per repo instead of once per skill.
  */
 
-export type SwitchChoice = 'on' | 'off' | 'inherit';
-export type ResolveTable = Record<SwitchChoice, Record<SwitchChoice, ArtifactState>>;
-
-export interface SwitchRowBase {
-  kind: 'rule' | 'skill';
-  id: string;
-  title: string;
-  locked: boolean;
-  /** The artifact default (`enabled` frontmatter). */
-  defaultOn: boolean;
-  /** Set for a project rule: the only workspace it can be on in. */
-  projectWorkspace?: string;
-  /** Global choice, or inherit. */
-  global: SwitchChoice;
-  /** Key into `SwitchData.tables`. */
-  tableKey: string;
-  workspaces: { id: string; choice: SwitchChoice }[];
-  description: string;
-  sourcePath: string;
-}
-
-export interface SwitchRule extends SwitchRowBase {
-  /** ACC locked, Shared, or the folder of a repo-specific set (rules that ship with `enabled: false`). */
-  group: { kind: 'locked' } | { kind: 'shared' } | { kind: 'repo'; name: string } | { kind: 'workspace'; id: string };
-  activation: string;
-  globs: string[];
-}
-
-export interface SpeckitSkillInfo {
-  /** `core` or the extension id. */
-  source: string;
-  /** Repos that have the skill, with Spec Kit's version there. How each tool receives it is in `SwitchData.speckit.delivery`. */
-  repos: { id: string; version: string | null }[];
-}
-
-export interface SwitchSkill extends SwitchRowBase {
-  invocation: string;
-  /** Set for a Spec Kit skill. Spec Kit owns the files; the switch only hides ACC's copy and the MCP entry. */
-  speckit?: SpeckitSkillInfo;
-}
-
-export interface SpeckitRepoState {
-  id: string;
-  installed: boolean;
-  version: string | null;
-  integrations: string[];
-  skills: number;
-}
-
-export interface SwitchHistoryItem {
-  id: string;
-  kind: 'rule' | 'skill';
-  at: string;
-  to: 'on' | 'off' | 'inherit';
-  workspaceId: string | null;
-}
-
-export interface SwitchData {
-  workspaces: { id: string; path: string | null }[];
-  rules: SwitchRule[];
-  skills: SwitchSkill[];
-  history: SwitchHistoryItem[];
-  /** Result tables by `tableKey`. */
-  tables: Record<string, ResolveTable>;
-  speckit: {
-    repos: SpeckitRepoState[];
-    extensions: string[];
-    /** Per repo: how each enabled tool receives a Spec Kit skill there. The same for every skill of that repo. */
-    delivery: Record<string, { tool: string; how: SpeckitDelivery }[]>;
-  };
-}
-
-/** A page of `SwitchData` with a slice of the skills. Rules, history and the rest are small and always whole. */
-export interface SwitchDataPage extends SwitchData {
-  skillsTotal: number;
-  skillsOffset: number;
-}
+export type {
+  ResolveTable,
+  SpeckitRepoState,
+  SpeckitSkillInfo,
+  SwitchChoice,
+  SwitchData,
+  SwitchDataPage,
+  SwitchHistoryItem,
+  SwitchRowBase,
+  SwitchRule,
+  SwitchSkill,
+};
 
 export interface SpeckitInput {
   skills: { workspaceId: string; name: string; source: string; version: string | null }[];

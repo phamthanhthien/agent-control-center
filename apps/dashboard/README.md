@@ -4,7 +4,9 @@ Vite + React single-page dashboard for ACC. It replaces `apps/web` (Next.js) pag
 apps run side by side against the same local server (`@acc/server`) and the same `acc.db`. This package is private and
 is not part of the published `@ptthien/acc` package yet.
 
-Migrated so far: **Overview** (`/`) and **Sessions** (`/sessions`). Every other sidebar item opens a placeholder that
+Migrated so far: **Overview** (`/`), **Sessions** (`/sessions`), **Memory** (`/memory`, `/memory/$id`, `/memory/repos/$id`,
+`/memory/sessions/$id`, `/memory/settings`) and **Library** (`/library/rules`, `/library/skills`, `/library/prompts`,
+`/library/agents`, `/library/tools`, `/library/mcp`). Every other sidebar item opens a placeholder that
 links to the same path in the legacy dashboard (`VITE_ACC_LEGACY_WEB_URL`, default `http://127.0.0.1:3456`).
 
 ## Run it
@@ -16,7 +18,7 @@ pnpm --filter @acc/dashboard dev
 
 `vite` (and `vite preview`) proxy `/api/*` to the server. The proxy reads the port and token from
 `<ACC_HOME>/server.json` on each request, adds the bearer token in Node (it never reaches the browser), and forwards only
-GET reads and `POST /api/v1/ingest/once`. Cross-site requests and non-loopback hosts are refused.
+GET reads, `POST /api/v1/ingest/once` and `POST /api/v1/library/switches` (the rule and skill switches). Cross-site requests and non-loopback hosts are refused.
 
 ## Stack
 
@@ -43,7 +45,7 @@ React Router v7 in SPA mode was the alternative. TanStack Router was chosen beca
 src/
   app/          shell, providers, router instance, sidebar items
   routes/       thin TanStack route files (validateSearch + loader prefetch -> feature page)
-  features/     overview/, sessions/, placeholder/: components/, hooks/, lib/, pages/
+  features/     overview/, sessions/, memory/, library/, placeholder/: components/, hooks/, lib/, pages/
   services/     api/<domain>.ts, queries/<domain>/ (query keys + use*Query), mutations/<domain>/
   components/   ui/ (shadcn primitives, kebab-case), common/ (shared PascalCase components)
   configs/      query-client.ts, i18n.ts, app-config.ts, locales/

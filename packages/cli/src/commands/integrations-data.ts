@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { SPEC_STAGES, coreStatus, lintRegistry, loadConfig, loadMcpServers, loadProfiles, observeAgents, parseSpecFeature, specHeadlineAgent } from '@acc/core';
 import { closeDatabase, listSpecSessionFacts, managedFiles, openDatabase, readFlowAssignments, type DashboardSnapshot } from '@acc/db';
+import type { HookAdapterRow, HookRow, McpAdapterCol, McpData, McpServerRow } from '@acc/server/dashboard';
 import { speckitStatus } from './speckit.js';
 
 /*
@@ -235,50 +236,7 @@ export async function readTargetsDataCore(
 
 /* -------------------------------------------------------------------- mcp */
 
-export interface McpAdapterCol {
-  id: string;
-  short: string;
-  name: string;
-  on: boolean;
-}
-
-export interface McpServerRow {
-  id: string;
-  enabled: boolean;
-  transport: 'stdio' | 'http';
-  command: string;
-  env: string[];
-  profiles: string[];
-  scopeUser: boolean;
-  source: boolean;
-  delivery: boolean[];
-  lint: string | null;
-}
-
-export interface HookRow {
-  name: string;
-  command: string;
-  event: string;
-  canonical: string;
-  drift: number;
-}
-
-export interface HookAdapterRow {
-  short: string;
-  name: string;
-  path: string;
-  on: boolean;
-  hooks: number;
-  drift: number;
-}
-
-export interface McpData {
-  adapters: McpAdapterCol[];
-  servers: McpServerRow[];
-  hooks: HookRow[];
-  hookAdapters: HookAdapterRow[];
-  lint: { file: string; message: string }[];
-}
+export type { HookAdapterRow, HookRow, McpAdapterCol, McpData, McpServerRow };
 
 const CANONICAL: Record<string, string> = { sessionStart: 'session.start', preToolUse: 'tool.pre', postToolUse: 'tool.post', stop: 'stop' };
 

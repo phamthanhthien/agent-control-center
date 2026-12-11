@@ -7,8 +7,8 @@ export const NAV: { key: MessageKey; id: string; href: string; icon: IconName; m
   { key: 't.nav_sessions', id: 'sessions', href: '/sessions', icon: 'messages', migrated: true },
   { key: 't.nav_insights', id: 'insights', href: '/insights', icon: 'activity', migrated: false },
   { key: 't.nav_workspaces', id: 'workspaces', href: '/workspaces', icon: 'folder', migrated: false },
-  { key: 't.nav_memory', id: 'memory', href: '/memory', icon: 'db', migrated: false },
-  { key: 't.nav_library', id: 'library', href: '/library/rules', icon: 'book', migrated: false },
+  { key: 't.nav_memory', id: 'memory', href: '/memory', icon: 'db', migrated: true },
+  { key: 't.nav_library', id: 'library', href: '/library/rules', icon: 'book', migrated: true },
   { key: 't.nav_settings', id: 'settings', href: '/settings/health', icon: 'settings', migrated: false },
   { key: 't.nav_docs', id: 'docs', href: '/docs', icon: 'help', migrated: false },
 ];

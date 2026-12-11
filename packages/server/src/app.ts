@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { IngestResult } from '@acc/db';
 import type { ServerContainer } from './container.js';
-import type { DashboardServices } from './dashboard.js';
+import type { DashboardServices, SwitchChangeInput } from './dashboard.js';
 import type { ReadServices } from './reads.js';
 import { securityMiddleware } from './security.js';
 
@@ -60,6 +60,27 @@ export interface AppHooks {
 /** Workspace ids as stored by acc sync (repo folder names). */
 const WORKSPACE_ID = /^[A-Za-z0-9._-]{1,100}$/;
 
+/** Rule ids and skill names are kebab-case file names. */
+const ARTIFACT_ID = /^[a-z0-9][a-z0-9._-]{0,119}$/i;
+
+const SWITCH_BATCH_MAX = 500;
+
+/** A batch of switch changes from a request body, or null when any part is malformed. */
+function parseSwitchBatch(body: unknown): SwitchChangeInput[] | null {
+  if (!Array.isArray(body) || body.length === 0 || body.length > SWITCH_BATCH_MAX) return null;
+  const out: SwitchChangeInput[] = [];
+  for (const item of body as unknown[]) {
+    if (!item || typeof item !== 'object') return null;
+    const v = item as Record<string, unknown>;
+    if (v.kind !== 'rule' && v.kind !== 'skill') return null;
+    if (typeof v.id !== 'string' || !ARTIFACT_ID.test(v.id)) return null;
+    if (v.workspaceId !== null && (typeof v.workspaceId !== 'string' || !WORKSPACE_ID.test(v.workspaceId))) return null;
+    if (v.state !== 'on' && v.state !== 'off' && v.state !== 'inherit') return null;
+    out.push({ kind: v.kind, id: v.id, workspaceId: v.workspaceId, state: v.state });
+  }
+  return out;
+}
+
 /** A real calendar day written `YYYY-MM-DD`. */
 function isDay(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
@@ -94,6 +115,27 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
     .get('/api/v1/hooks/health', async (c) => {
       const data = hooks.dashboard ? await hooks.dashboard.hookHealth() : null;
       return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/library/rules/:id', async (c) => {
+      if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);
+      const id = c.req.param('id');
+      if (!ARTIFACT_ID.test(id)) return c.json({ status: 'invalid' as const }, 400);
+      const data = await hooks.dashboard.ruleDetail(id);
+      return data ? c.json(data) : c.json({ status: 'not-found' as const }, 404);
+    })
+    .get('/api/v1/library/skills/:id', async (c) => {
+      if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);
+      const id = c.req.param('id');
+      if (!ARTIFACT_ID.test(id)) return c.json({ status: 'invalid' as const }, 400);
+      const data = await hooks.dashboard.skillDetail(id);
+      return data ? c.json(data) : c.json({ status: 'not-found' as const }, 404);
+    })
+    .post('/api/v1/library/switches', async (c) => {
+      if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);
+      const changes = parseSwitchBatch(await c.req.json().catch(() => null));
+      if (!changes) return c.json({ status: 'invalid' as const }, 400);
+      const result = await hooks.dashboard.applySwitches(changes);
+      return result.ok ? c.json(result) : c.json({ status: 'rejected' as const, errors: result.errors }, 422);
     })
     .get('/api/v1/sessions', async (c) => {
       if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);

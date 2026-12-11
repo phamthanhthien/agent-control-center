@@ -18,6 +18,12 @@ const overview: OverviewReport = {
   feed: [],
 };
 
+const noLibrary = {
+  ruleDetail: async () => null,
+  skillDetail: async () => null,
+  applySwitches: async () => ({ ok: true as const, applied: 0, syncs: [] }),
+};
+
 describe('dashboard view routes', () => {
   it('answer 503 until the services are injected, and need the token', async () => {
     const app = createApp(container, 'secret');
@@ -28,6 +34,7 @@ describe('dashboard view routes', () => {
 
   it('serve the injected overview and hook health', async () => {
     const dashboard: DashboardServices = {
+      ...noLibrary,
       overview: async () => overview,
       hookHealth: async () => ({
         rows: [{ tool: 'kiro', repo: 'repo-a', surface: 'cli', scope: 'workspace', lastSeenAt: null, p95Ms: null, status: 'bad', todo: 't1', problem: null }],
@@ -42,8 +49,85 @@ describe('dashboard view routes', () => {
   });
 
   it('answer 503 when a reader has nothing', async () => {
-    const app = createApp(container, 'secret', { dashboard: { overview: async () => null, hookHealth: async () => null } });
+    const app = createApp(container, 'secret', { dashboard: { ...noLibrary, overview: async () => null, hookHealth: async () => null } });
     expect((await app.request('http://localhost/api/v1/overview', { headers: auth })).status).toBe(503);
     expect((await app.request('http://localhost/api/v1/hooks/health', { headers: auth })).status).toBe(503);
+  });
+});
+
+describe('library detail and switch routes', () => {
+  const rule = {
+    id: 'security',
+    title: 'Security',
+    description: null,
+    activation: 'always' as const,
+    globs: [],
+    tags: [],
+    scope: 'workspace',
+    critical: false,
+    locked: false,
+    priority: 50,
+    owner: null,
+    since: null,
+    path: 'registry/rules/security.md',
+    editorUrl: 'vscode://file/x',
+    frontmatter: 'id: security',
+    body: 'Do not leak secrets.',
+    applied: ['kiro'],
+  };
+  const json = (body: unknown) => ({ method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('serve a rule and a skill, 404 for an unknown one, 400 for a bad id', async () => {
+    const dashboard: DashboardServices = {
+      ...noLibrary,
+      overview: async () => null,
+      hookHealth: async () => null,
+      ruleDetail: async (id) => (id === 'security' ? rule : null),
+    };
+    const app = createApp(container, 'secret', { dashboard });
+    const ok = await app.request('http://localhost/api/v1/library/rules/security', { headers: auth });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { body: string }).body).toBe('Do not leak secrets.');
+    expect((await app.request('http://localhost/api/v1/library/rules/missing', { headers: auth })).status).toBe(404);
+    expect((await app.request('http://localhost/api/v1/library/skills/missing', { headers: auth })).status).toBe(404);
+    expect((await app.request('http://localhost/api/v1/library/rules/%2e%2e%2fx', { headers: auth })).status).toBe(400);
+  });
+
+  it('answer 503 for the library routes until the services are injected', async () => {
+    const app = createApp(container, 'secret');
+    expect((await app.request('http://localhost/api/v1/library/rules/security', { headers: auth })).status).toBe(503);
+    expect((await app.request('http://localhost/api/v1/library/switches', json([{ kind: 'rule', id: 'a', workspaceId: null, state: 'on' }]))).status).toBe(503);
+  });
+
+  it('validate the switch batch before it reaches the service', async () => {
+    const seen: unknown[] = [];
+    const dashboard: DashboardServices = {
+      ...noLibrary,
+      overview: async () => null,
+      hookHealth: async () => null,
+      applySwitches: async (changes) => {
+        seen.push(changes);
+        return changes[0]?.id === 'locked-rule' ? { ok: false, errors: ['locked'] } : { ok: true, applied: changes.length, syncs: [] };
+      },
+    };
+    const app = createApp(container, 'secret', { dashboard });
+    const url = 'http://localhost/api/v1/library/switches';
+    for (const bad of [
+      [],
+      'x',
+      [{ kind: 'nope', id: 'a', workspaceId: null, state: 'on' }],
+      [{ kind: 'rule', id: '../a', workspaceId: null, state: 'on' }],
+      [{ kind: 'rule', id: 'a', workspaceId: 5, state: 'on' }],
+      [{ kind: 'rule', id: 'a', workspaceId: null, state: 'maybe' }],
+    ]) {
+      expect((await app.request(url, json(bad))).status).toBe(400);
+    }
+    expect(seen).toHaveLength(0);
+    const good = await app.request(url, json([{ kind: 'rule', id: 'a', workspaceId: 'repo-a', state: 'off' }]));
+    expect(good.status).toBe(200);
+    expect(await good.json()).toMatchObject({ ok: true, applied: 1 });
+    const rejected = await app.request(url, json([{ kind: 'rule', id: 'locked-rule', workspaceId: null, state: 'off' }]));
+    expect(rejected.status).toBe(422);
+    expect(await rejected.json()).toEqual({ status: 'rejected', errors: ['locked'] });
   });
 });

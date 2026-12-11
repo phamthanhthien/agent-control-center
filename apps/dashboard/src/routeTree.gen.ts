@@ -11,7 +11,22 @@
 import { Route as rootRouteImport } from './routes/__root';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as SplatRouteImport } from './routes/$';
+import { Route as LibraryRouteRouteImport } from './routes/library/route';
 import { Route as SessionsRouteImport } from './routes/sessions';
+import { Route as LibraryIndexRouteImport } from './routes/library/index';
+import { Route as LibraryAgentsRouteImport } from './routes/library/agents';
+import { Route as LibraryMcpRouteImport } from './routes/library/mcp';
+import { Route as LibraryPromptsRouteImport } from './routes/library/prompts';
+import { Route as LibraryToolsRouteImport } from './routes/library/tools';
+import { Route as MemoryIndexRouteImport } from './routes/memory/index';
+import { Route as MemoryIdRouteImport } from './routes/memory/$id';
+import { Route as MemorySettingsRouteImport } from './routes/memory/settings';
+import { Route as LibraryRulesIndexRouteImport } from './routes/library/rules/index';
+import { Route as LibraryRulesIdRouteImport } from './routes/library/rules/$id';
+import { Route as LibrarySkillsIndexRouteImport } from './routes/library/skills/index';
+import { Route as LibrarySkillsIdRouteImport } from './routes/library/skills/$id';
+import { Route as MemoryReposIdRouteImport } from './routes/memory/repos/$id';
+import { Route as MemorySessionsIdRouteImport } from './routes/memory/sessions/$id';
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -23,40 +38,219 @@ const SplatRoute = SplatRouteImport.update({
   path: '/$',
   getParentRoute: () => rootRouteImport,
 } as any);
+const LibraryRouteRoute = LibraryRouteRouteImport.update({
+  id: '/library',
+  path: '/library',
+  getParentRoute: () => rootRouteImport,
+} as any);
 const SessionsRoute = SessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
   getParentRoute: () => rootRouteImport,
 } as any);
+const LibraryIndexRoute = LibraryIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => LibraryRouteRoute,
+} as any);
+const LibraryAgentsRoute = LibraryAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => LibraryRouteRoute,
+} as any);
+const LibraryMcpRoute = LibraryMcpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => LibraryRouteRoute,
+} as any);
+const LibraryPromptsRoute = LibraryPromptsRouteImport.update({
+  id: '/prompts',
+  path: '/prompts',
+  getParentRoute: () => LibraryRouteRoute,
+} as any);
+const LibraryToolsRoute = LibraryToolsRouteImport.update({
+  id: '/tools',
+  path: '/tools',
+  getParentRoute: () => LibraryRouteRoute,
+} as any);
+const MemoryIndexRoute = MemoryIndexRouteImport.update({
+  id: '/memory/',
+  path: '/memory/',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const MemoryIdRoute = MemoryIdRouteImport.update({
+  id: '/memory/$id',
+  path: '/memory/$id',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const MemorySettingsRoute = MemorySettingsRouteImport.update({
+  id: '/memory/settings',
+  path: '/memory/settings',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LibraryRulesIndexRoute = LibraryRulesIndexRouteImport.update({
+  id: '/rules/',
+  path: '/rules/',
+  getParentRoute: () => LibraryRouteRoute,
+} as any);
+const LibraryRulesIdRoute = LibraryRulesIdRouteImport.update({
+  id: '/rules/$id',
+  path: '/rules/$id',
+  getParentRoute: () => LibraryRouteRoute,
+} as any);
+const LibrarySkillsIndexRoute = LibrarySkillsIndexRouteImport.update({
+  id: '/skills/',
+  path: '/skills/',
+  getParentRoute: () => LibraryRouteRoute,
+} as any);
+const LibrarySkillsIdRoute = LibrarySkillsIdRouteImport.update({
+  id: '/skills/$id',
+  path: '/skills/$id',
+  getParentRoute: () => LibraryRouteRoute,
+} as any);
+const MemoryReposIdRoute = MemoryReposIdRouteImport.update({
+  id: '/memory/repos/$id',
+  path: '/memory/repos/$id',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const MemorySessionsIdRoute = MemorySessionsIdRouteImport.update({
+  id: '/memory/sessions/$id',
+  path: '/memory/sessions/$id',
+  getParentRoute: () => rootRouteImport,
+} as any);
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
+  '/library': typeof LibraryRouteRouteWithChildren;
   '/$': typeof SplatRoute;
   '/sessions': typeof SessionsRoute;
+  '/library/agents': typeof LibraryAgentsRoute;
+  '/library/mcp': typeof LibraryMcpRoute;
+  '/library/prompts': typeof LibraryPromptsRoute;
+  '/library/tools': typeof LibraryToolsRoute;
+  '/memory/$id': typeof MemoryIdRoute;
+  '/memory/settings': typeof MemorySettingsRoute;
+  '/library/': typeof LibraryIndexRoute;
+  '/memory/': typeof MemoryIndexRoute;
+  '/library/rules/$id': typeof LibraryRulesIdRoute;
+  '/library/skills/$id': typeof LibrarySkillsIdRoute;
+  '/memory/repos/$id': typeof MemoryReposIdRoute;
+  '/memory/sessions/$id': typeof MemorySessionsIdRoute;
+  '/library/rules/': typeof LibraryRulesIndexRoute;
+  '/library/skills/': typeof LibrarySkillsIndexRoute;
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute;
   '/$': typeof SplatRoute;
   '/sessions': typeof SessionsRoute;
+  '/library/agents': typeof LibraryAgentsRoute;
+  '/library/mcp': typeof LibraryMcpRoute;
+  '/library/prompts': typeof LibraryPromptsRoute;
+  '/library/tools': typeof LibraryToolsRoute;
+  '/memory/$id': typeof MemoryIdRoute;
+  '/memory/settings': typeof MemorySettingsRoute;
+  '/library': typeof LibraryIndexRoute;
+  '/memory': typeof MemoryIndexRoute;
+  '/library/rules/$id': typeof LibraryRulesIdRoute;
+  '/library/skills/$id': typeof LibrarySkillsIdRoute;
+  '/memory/repos/$id': typeof MemoryReposIdRoute;
+  '/memory/sessions/$id': typeof MemorySessionsIdRoute;
+  '/library/rules': typeof LibraryRulesIndexRoute;
+  '/library/skills': typeof LibrarySkillsIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
+  '/library': typeof LibraryRouteRouteWithChildren;
   '/$': typeof SplatRoute;
   '/sessions': typeof SessionsRoute;
+  '/library/agents': typeof LibraryAgentsRoute;
+  '/library/mcp': typeof LibraryMcpRoute;
+  '/library/prompts': typeof LibraryPromptsRoute;
+  '/library/tools': typeof LibraryToolsRoute;
+  '/memory/$id': typeof MemoryIdRoute;
+  '/memory/settings': typeof MemorySettingsRoute;
+  '/library/': typeof LibraryIndexRoute;
+  '/memory/': typeof MemoryIndexRoute;
+  '/library/rules/$id': typeof LibraryRulesIdRoute;
+  '/library/skills/$id': typeof LibrarySkillsIdRoute;
+  '/memory/repos/$id': typeof MemoryReposIdRoute;
+  '/memory/sessions/$id': typeof MemorySessionsIdRoute;
+  '/library/rules/': typeof LibraryRulesIndexRoute;
+  '/library/skills/': typeof LibrarySkillsIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: '/' | '/$' | '/sessions';
+  fullPaths:
+    | '/'
+    | '/library'
+    | '/$'
+    | '/sessions'
+    | '/library/agents'
+    | '/library/mcp'
+    | '/library/prompts'
+    | '/library/tools'
+    | '/memory/$id'
+    | '/memory/settings'
+    | '/library/'
+    | '/memory/'
+    | '/library/rules/$id'
+    | '/library/skills/$id'
+    | '/memory/repos/$id'
+    | '/memory/sessions/$id'
+    | '/library/rules/'
+    | '/library/skills/';
   fileRoutesByTo: FileRoutesByTo;
-  to: '/' | '/$' | '/sessions';
-  id: '__root__' | '/' | '/$' | '/sessions';
+  to:
+    | '/'
+    | '/$'
+    | '/sessions'
+    | '/library/agents'
+    | '/library/mcp'
+    | '/library/prompts'
+    | '/library/tools'
+    | '/memory/$id'
+    | '/memory/settings'
+    | '/library'
+    | '/memory'
+    | '/library/rules/$id'
+    | '/library/skills/$id'
+    | '/memory/repos/$id'
+    | '/memory/sessions/$id'
+    | '/library/rules'
+    | '/library/skills';
+  id:
+    | '__root__'
+    | '/'
+    | '/library'
+    | '/$'
+    | '/sessions'
+    | '/library/agents'
+    | '/library/mcp'
+    | '/library/prompts'
+    | '/library/tools'
+    | '/memory/$id'
+    | '/memory/settings'
+    | '/library/'
+    | '/memory/'
+    | '/library/rules/$id'
+    | '/library/skills/$id'
+    | '/memory/repos/$id'
+    | '/memory/sessions/$id'
+    | '/library/rules/'
+    | '/library/skills/';
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
+  LibraryRouteRoute: typeof LibraryRouteRouteWithChildren;
   SplatRoute: typeof SplatRoute;
   SessionsRoute: typeof SessionsRoute;
+  MemoryIdRoute: typeof MemoryIdRoute;
+  MemorySettingsRoute: typeof MemorySettingsRoute;
+  MemoryIndexRoute: typeof MemoryIndexRoute;
+  MemoryReposIdRoute: typeof MemoryReposIdRoute;
+  MemorySessionsIdRoute: typeof MemorySessionsIdRoute;
 }
 
 declare module '@tanstack/react-router' {
@@ -75,6 +269,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SplatRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/library': {
+      id: '/library';
+      path: '/library';
+      fullPath: '/library';
+      preLoaderRoute: typeof LibraryRouteRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/sessions': {
       id: '/sessions';
       path: '/sessions';
@@ -82,12 +283,142 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessionsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/library/': {
+      id: '/library/';
+      path: '/';
+      fullPath: '/library/';
+      preLoaderRoute: typeof LibraryIndexRouteImport;
+      parentRoute: typeof LibraryRouteRoute;
+    };
+    '/library/agents': {
+      id: '/library/agents';
+      path: '/agents';
+      fullPath: '/library/agents';
+      preLoaderRoute: typeof LibraryAgentsRouteImport;
+      parentRoute: typeof LibraryRouteRoute;
+    };
+    '/library/mcp': {
+      id: '/library/mcp';
+      path: '/mcp';
+      fullPath: '/library/mcp';
+      preLoaderRoute: typeof LibraryMcpRouteImport;
+      parentRoute: typeof LibraryRouteRoute;
+    };
+    '/library/prompts': {
+      id: '/library/prompts';
+      path: '/prompts';
+      fullPath: '/library/prompts';
+      preLoaderRoute: typeof LibraryPromptsRouteImport;
+      parentRoute: typeof LibraryRouteRoute;
+    };
+    '/library/tools': {
+      id: '/library/tools';
+      path: '/tools';
+      fullPath: '/library/tools';
+      preLoaderRoute: typeof LibraryToolsRouteImport;
+      parentRoute: typeof LibraryRouteRoute;
+    };
+    '/memory/': {
+      id: '/memory/';
+      path: '/memory';
+      fullPath: '/memory/';
+      preLoaderRoute: typeof MemoryIndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/memory/$id': {
+      id: '/memory/$id';
+      path: '/memory/$id';
+      fullPath: '/memory/$id';
+      preLoaderRoute: typeof MemoryIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/memory/settings': {
+      id: '/memory/settings';
+      path: '/memory/settings';
+      fullPath: '/memory/settings';
+      preLoaderRoute: typeof MemorySettingsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/library/rules/': {
+      id: '/library/rules/';
+      path: '/rules';
+      fullPath: '/library/rules/';
+      preLoaderRoute: typeof LibraryRulesIndexRouteImport;
+      parentRoute: typeof LibraryRouteRoute;
+    };
+    '/library/rules/$id': {
+      id: '/library/rules/$id';
+      path: '/rules/$id';
+      fullPath: '/library/rules/$id';
+      preLoaderRoute: typeof LibraryRulesIdRouteImport;
+      parentRoute: typeof LibraryRouteRoute;
+    };
+    '/library/skills/': {
+      id: '/library/skills/';
+      path: '/skills';
+      fullPath: '/library/skills/';
+      preLoaderRoute: typeof LibrarySkillsIndexRouteImport;
+      parentRoute: typeof LibraryRouteRoute;
+    };
+    '/library/skills/$id': {
+      id: '/library/skills/$id';
+      path: '/skills/$id';
+      fullPath: '/library/skills/$id';
+      preLoaderRoute: typeof LibrarySkillsIdRouteImport;
+      parentRoute: typeof LibraryRouteRoute;
+    };
+    '/memory/repos/$id': {
+      id: '/memory/repos/$id';
+      path: '/memory/repos/$id';
+      fullPath: '/memory/repos/$id';
+      preLoaderRoute: typeof MemoryReposIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/memory/sessions/$id': {
+      id: '/memory/sessions/$id';
+      path: '/memory/sessions/$id';
+      fullPath: '/memory/sessions/$id';
+      preLoaderRoute: typeof MemorySessionsIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
   }
 }
 
+interface LibraryRouteRouteChildren {
+  LibraryAgentsRoute: typeof LibraryAgentsRoute;
+  LibraryMcpRoute: typeof LibraryMcpRoute;
+  LibraryPromptsRoute: typeof LibraryPromptsRoute;
+  LibraryToolsRoute: typeof LibraryToolsRoute;
+  LibraryIndexRoute: typeof LibraryIndexRoute;
+  LibraryRulesIdRoute: typeof LibraryRulesIdRoute;
+  LibrarySkillsIdRoute: typeof LibrarySkillsIdRoute;
+  LibraryRulesIndexRoute: typeof LibraryRulesIndexRoute;
+  LibrarySkillsIndexRoute: typeof LibrarySkillsIndexRoute;
+}
+
+const LibraryRouteRouteChildren: LibraryRouteRouteChildren = {
+  LibraryAgentsRoute: LibraryAgentsRoute,
+  LibraryMcpRoute: LibraryMcpRoute,
+  LibraryPromptsRoute: LibraryPromptsRoute,
+  LibraryToolsRoute: LibraryToolsRoute,
+  LibraryIndexRoute: LibraryIndexRoute,
+  LibraryRulesIdRoute: LibraryRulesIdRoute,
+  LibrarySkillsIdRoute: LibrarySkillsIdRoute,
+  LibraryRulesIndexRoute: LibraryRulesIndexRoute,
+  LibrarySkillsIndexRoute: LibrarySkillsIndexRoute,
+};
+
+const LibraryRouteRouteWithChildren = LibraryRouteRoute._addFileChildren(LibraryRouteRouteChildren);
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  LibraryRouteRoute: LibraryRouteRouteWithChildren,
   SplatRoute: SplatRoute,
   SessionsRoute: SessionsRoute,
+  MemoryIdRoute: MemoryIdRoute,
+  MemorySettingsRoute: MemorySettingsRoute,
+  MemoryIndexRoute: MemoryIndexRoute,
+  MemoryReposIdRoute: MemoryReposIdRoute,
+  MemorySessionsIdRoute: MemorySessionsIdRoute,
 };
 export const routeTree = rootRouteImport._addFileChildren(rootRouteChildren)._addFileTypes<FileRouteTypes>();

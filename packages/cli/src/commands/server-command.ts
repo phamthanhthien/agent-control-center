@@ -11,6 +11,7 @@ import { findRepos, freshenLocked, resumeContextTool, saveHandoffTool } from '@a
 import { accBinPath } from '../accBin.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { readHookHealthCore, readOverviewCore } from './dashboard-data.js';
+import { applySwitchesCore, readRuleDetailCore, readSkillDetailCore } from './library-data.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
@@ -90,6 +91,9 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       dashboard: {
         overview: () => readOverviewCore({ home }),
         hookHealth: () => readHookHealthCore(),
+        ruleDetail: async (id) => readRuleDetailCore(id),
+        skillDetail: async (name) => readSkillDetailCore(name),
+        applySwitches: (changes) => applySwitchesCore(changes),
       },
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
