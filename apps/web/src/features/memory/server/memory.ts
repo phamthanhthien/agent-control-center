@@ -63,6 +63,7 @@ import {
 
 import { MEMORY_TABS, type MemoryTab } from '@/features/memory/lib/memory-shared';
 import type { SessionRecalls } from '@/components/common/recall-list';
+import { measureMemoryRead, type MemoryReadMeasurement } from './memory-read-measurement';
 
 /* Read helpers for the Memory pages and the repo Memory tab. Server only. PRIVACY: nothing leaves the machine. */
 
@@ -177,17 +178,24 @@ function accHome(): string {
   return process.env.ACC_HOME ?? path.join(homedir(), '.acc');
 }
 
-function withDb<T>(fn: (db: AccDatabase) => T, fallback: T): T {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return fallback;
-  const db = openDatabase(file);
-  try {
-    return fn(db);
-  } catch {
-    return fallback;
-  } finally {
-    closeDatabase(db);
-  }
+function withDb<T>(operation: MemoryReadMeasurement['operation'], fn: (db: AccDatabase) => T, fallback: T): T {
+  return measureMemoryRead(operation, (state) => {
+    const file = path.join(accHome(), 'acc.db');
+    if (!existsSync(file)) {
+      state.fallback = true;
+      return fallback;
+    }
+    state.connections += 1;
+    const db = openDatabase(file);
+    try {
+      return fn(db);
+    } catch {
+      state.fallback = true;
+      return fallback;
+    } finally {
+      closeDatabase(db);
+    }
+  });
 }
 
 const EMPTY_COUNTS: MemoryCounts = { all: 0, active: 0, pending: 0, archived: 0, superseded: 0, forgotten: 0, review: 0, pairs: 0 };
@@ -277,92 +285,98 @@ export function readMemoryList(params: MemoryParams): MemoryListData {
     promoted: [],
     review: { byId: {}, counts: { keep: 0, merge: 0, rewrite: 0, reject: 0, none: 0 }, unreviewed: 0, usage: [], tag: '' },
   };
-  return withDb((db) => {
-    const filter: MemoryFilter = {
-      workspace: filters.repo || undefined,
-      scope: (filters.scope || undefined) as MemoryScope | undefined,
-      type: (filters.type || undefined) as MemoryType | undefined,
-      method: (filters.method || undefined) as MemoryFilter['method'],
-      tool: filters.tool || undefined,
-      pinned: filters.pinned ? true : undefined,
-      includeUnassigned: filters.unassigned ? true : undefined,
-      since: sinceOf(params.since),
-      q: filters.q || undefined,
-      limit: PAGE_SIZE,
-      offset: (page - 1) * PAGE_SIZE,
-    };
-    let status: MemoryStatus[] = ['active', 'pending'];
-    if (tab === 'archive') status = ['archived', 'superseded', 'forgotten'];
-    if (filters.status) status = [filters.status as MemoryStatus];
-    const list = tab === 'graph' || tab === 'recalls' ? { rows: [], total: 0 } : listMemories(db, { ...filter, status });
-    let rows = list.rows;
-    let total = list.total;
-    let conflicts: ConflictView[] = [];
-    let stale: MemoryRow[] = [];
-    let review: ReviewData = fallback.review;
-    if (tab === 'review') {
-      // Waiting for a person. Pairs and stale memories have their own panels; the table keeps the unconfirmed ones and the deletes an agent asked for.
-      const all = listMemories(db, { ...filter, status: ['active', 'pending'], limit: 500 }).rows;
-      stale = all.filter((row) => row.stale);
-      const waiting = all.filter((row) => (row.status === 'pending' && !row.conflict) || row.deleteProposedAt);
-      const reviews = getReviews(
-        db,
-        waiting.map((row) => row.id)
-      );
-      const counts = { keep: 0, merge: 0, rewrite: 0, reject: 0, none: 0 };
-      for (const row of waiting) counts[reviews.get(row.id)?.tag ?? 'none'] += 1;
-      const rtag = oneOf(params.rtag, ['keep', 'merge', 'rewrite', 'reject', 'none'] as const) ?? '';
-      const shown = rtag ? waiting.filter((row) => (reviews.get(row.id)?.tag ?? 'none') === rtag) : waiting;
-      total = shown.length;
-      rows = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-      const byId: Record<string, ReviewView> = {};
-      for (const row of rows) {
-        const found = reviews.get(row.id);
-        if (found) byId[row.id] = { ...found, targetText: found.targetId ? (getMemory(db, found.targetId)?.text ?? null) : null };
-      }
-      review = {
-        byId,
-        counts,
-        unreviewed: reviewCandidates(db, { workspace: filters.repo || undefined }).length,
-        usage: llmUsage(db),
-        tag: rtag,
+  return withDb(
+    'memory.list',
+    (db) => {
+      const filter: MemoryFilter = {
+        workspace: filters.repo || undefined,
+        scope: (filters.scope || undefined) as MemoryScope | undefined,
+        type: (filters.type || undefined) as MemoryType | undefined,
+        method: (filters.method || undefined) as MemoryFilter['method'],
+        tool: filters.tool || undefined,
+        pinned: filters.pinned ? true : undefined,
+        includeUnassigned: filters.unassigned ? true : undefined,
+        since: sinceOf(params.since),
+        q: filters.q || undefined,
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
       };
-      conflicts = listOpenConflicts(db).filter(
-        (pair) => !filters.repo || pair.newer.originWorkspace === filters.repo || pair.older.originWorkspace === filters.repo
-      );
-    }
-    const tools = (
-      db.$sqlite.prepare('SELECT DISTINCT a.target_id AS tool FROM memory_sources s JOIN agent_sessions a ON a.id = s.session_id ORDER BY 1').all() as {
-        tool: string;
-      }[]
-    ).map((row) => row.tool);
-    return {
-      ...fallback,
-      rows,
-      total,
-      counts: memoryCounts(db, undefined, { includeUnassigned: Boolean(filters.unassigned) }),
-      repos: memoryWorkspaces(db),
-      allRepos: (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id),
-      tools,
-      graph: tab === 'graph' ? graphTab(db, filters.repo || undefined) : null,
-      recalls: tab === 'recalls' ? listRecentRecalls(db, { limit: 100, workspace: filters.repo || undefined }) : [],
-      usage: Object.fromEntries(
-        memoryUsage(
+      let status: MemoryStatus[] = ['active', 'pending'];
+      if (tab === 'archive') status = ['archived', 'superseded', 'forgotten'];
+      if (filters.status) status = [filters.status as MemoryStatus];
+      const list = tab === 'graph' || tab === 'recalls' ? { rows: [], total: 0 } : listMemories(db, { ...filter, status });
+      let rows = list.rows;
+      let total = list.total;
+      let conflicts: ConflictView[] = [];
+      let stale: MemoryRow[] = [];
+      let review: ReviewData = fallback.review;
+      if (tab === 'review') {
+        // Waiting for a person. Pairs and stale memories have their own panels; the table keeps the unconfirmed ones and the deletes an agent asked for.
+        const all = listMemories(db, { ...filter, status: ['active', 'pending'], limit: 500 }).rows;
+        stale = all.filter((row) => row.stale);
+        const waiting = all.filter((row) => (row.status === 'pending' && !row.conflict) || row.deleteProposedAt);
+        const reviews = getReviews(
           db,
-          rows.map((row) => row.id)
-        )
-      ),
-      used: tab === 'recalls' ? usedView(db, filters.repo || undefined) : NO_USED,
-      proposedDeletes: (
-        db.$sqlite.prepare("SELECT COUNT(*) AS n FROM memories WHERE delete_proposed_at IS NOT NULL AND status IN ('active', 'pending')").get() as { n: number }
-      ).n,
-      conflicts,
-      stale,
-      promotions: tab === 'review' ? listPromotionSuggestions(db, { workspace: filters.repo || undefined }) : [],
-      promoted: tab === 'review' ? promotedViews(db, filters.repo || undefined) : [],
-      review,
-    };
-  }, fallback);
+          waiting.map((row) => row.id)
+        );
+        const counts = { keep: 0, merge: 0, rewrite: 0, reject: 0, none: 0 };
+        for (const row of waiting) counts[reviews.get(row.id)?.tag ?? 'none'] += 1;
+        const rtag = oneOf(params.rtag, ['keep', 'merge', 'rewrite', 'reject', 'none'] as const) ?? '';
+        const shown = rtag ? waiting.filter((row) => (reviews.get(row.id)?.tag ?? 'none') === rtag) : waiting;
+        total = shown.length;
+        rows = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+        const byId: Record<string, ReviewView> = {};
+        for (const row of rows) {
+          const found = reviews.get(row.id);
+          if (found) byId[row.id] = { ...found, targetText: found.targetId ? (getMemory(db, found.targetId)?.text ?? null) : null };
+        }
+        review = {
+          byId,
+          counts,
+          unreviewed: reviewCandidates(db, { workspace: filters.repo || undefined }).length,
+          usage: llmUsage(db),
+          tag: rtag,
+        };
+        conflicts = listOpenConflicts(db).filter(
+          (pair) => !filters.repo || pair.newer.originWorkspace === filters.repo || pair.older.originWorkspace === filters.repo
+        );
+      }
+      const tools = (
+        db.$sqlite.prepare('SELECT DISTINCT a.target_id AS tool FROM memory_sources s JOIN agent_sessions a ON a.id = s.session_id ORDER BY 1').all() as {
+          tool: string;
+        }[]
+      ).map((row) => row.tool);
+      return {
+        ...fallback,
+        rows,
+        total,
+        counts: memoryCounts(db, undefined, { includeUnassigned: Boolean(filters.unassigned) }),
+        repos: memoryWorkspaces(db),
+        allRepos: (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id),
+        tools,
+        graph: tab === 'graph' ? graphTab(db, filters.repo || undefined) : null,
+        recalls: tab === 'recalls' ? listRecentRecalls(db, { limit: 100, workspace: filters.repo || undefined }) : [],
+        usage: Object.fromEntries(
+          memoryUsage(
+            db,
+            rows.map((row) => row.id)
+          )
+        ),
+        used: tab === 'recalls' ? usedView(db, filters.repo || undefined) : NO_USED,
+        proposedDeletes: (
+          db.$sqlite.prepare("SELECT COUNT(*) AS n FROM memories WHERE delete_proposed_at IS NOT NULL AND status IN ('active', 'pending')").get() as {
+            n: number;
+          }
+        ).n,
+        conflicts,
+        stale,
+        promotions: tab === 'review' ? listPromotionSuggestions(db, { workspace: filters.repo || undefined }) : [],
+        promoted: tab === 'review' ? promotedViews(db, filters.repo || undefined) : [],
+        review,
+      };
+    },
+    fallback
+  );
 }
 
 export interface VersionView {
@@ -387,25 +401,29 @@ export interface MemoryDetailData extends Omit<MemoryDetail, 'versions'> {
 
 /** One memory with its versions (and diffs), sources, entities, recalls and related memories. */
 export function readMemoryDetail(id: string): MemoryDetailData | null {
-  return withDb<MemoryDetailData | null>((db) => {
-    const detail = getMemoryDetail(db, id);
-    if (!detail) return null;
-    const asc = listVersions(db, detail.memory.id).sort((a, b) => a.version - b.version);
-    const versions: VersionView[] = asc
-      .map((row, index) => ({
-        version: row.version,
-        text: row.text,
-        type: row.type,
-        scope: row.scope,
-        changedBy: row.changedBy,
-        reason: row.reason,
-        createdAt: row.createdAt,
-        diff: index === 0 ? null : diffVersions(db, detail.memory.id, asc[index - 1]!.version, row.version),
-      }))
-      .reverse();
-    const repos = (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id);
-    return { ...detail, nowMs: Date.now(), versions, repos, promotion: getPromotion(db, detail.memory.id) };
-  }, null);
+  return withDb<MemoryDetailData | null>(
+    'memory.detail',
+    (db) => {
+      const detail = getMemoryDetail(db, id);
+      if (!detail) return null;
+      const asc = listVersions(db, detail.memory.id).sort((a, b) => a.version - b.version);
+      const versions: VersionView[] = asc
+        .map((row, index) => ({
+          version: row.version,
+          text: row.text,
+          type: row.type,
+          scope: row.scope,
+          changedBy: row.changedBy,
+          reason: row.reason,
+          createdAt: row.createdAt,
+          diff: index === 0 ? null : diffVersions(db, detail.memory.id, asc[index - 1]!.version, row.version),
+        }))
+        .reverse();
+      const repos = (db.$sqlite.prepare('SELECT id FROM workspaces ORDER BY id').all() as { id: string }[]).map((row) => row.id);
+      return { ...detail, nowMs: Date.now(), versions, repos, promotion: getPromotion(db, detail.memory.id) };
+    },
+    null
+  );
 }
 
 export interface RepoMemoryData {
@@ -437,21 +455,25 @@ export function readRepoMemory(workspace: string): RepoMemoryData {
     recalls: [],
     graph: { nodes: [], links: [], omitted: 0 },
   };
-  return withDb((db) => {
-    const list = listMemories(db, { visibleIn: workspace, status: ['active', 'pending'], limit: 100 });
-    const profile = getProjectProfile(db, workspace);
-    return {
-      ...fallback,
-      settings: memorySettings(db, workspace),
-      profile: profile ? profileText(profile) || null : null,
-      profileManual: profile?.manualSummary ?? null,
-      rows: list.rows,
-      total: list.total,
-      counts: memoryCounts(db, workspace),
-      recalls: listRecentRecalls(db, { limit: 15, workspace }),
-      graph: readGraphMap(db, { workspace }),
-    };
-  }, fallback);
+  return withDb(
+    'memory.repo',
+    (db) => {
+      const list = listMemories(db, { visibleIn: workspace, status: ['active', 'pending'], limit: 100 });
+      const profile = getProjectProfile(db, workspace);
+      return {
+        ...fallback,
+        settings: memorySettings(db, workspace),
+        profile: profile ? profileText(profile) || null : null,
+        profileManual: profile?.manualSummary ?? null,
+        rows: list.rows,
+        total: list.total,
+        counts: memoryCounts(db, workspace),
+        recalls: listRecentRecalls(db, { limit: 15, workspace }),
+        graph: readGraphMap(db, { workspace }),
+      };
+    },
+    fallback
+  );
 }
 
 /* ------------------------------------------------------------------ Settings → Memory */
@@ -499,57 +521,61 @@ export function readMemorySettings(): MemorySettingsData {
     unassigned: [],
     doctor: null,
   };
-  return withDb((db) => {
-    const global = memorySettings(db, '*');
-    const own = new Map(
-      (
-        db.$sqlite.prepare('SELECT workspace_id, llm_provider FROM memory_settings WHERE llm_provider IS NOT NULL').all() as {
-          workspace_id: string;
-          llm_provider: string;
-        }[]
-      ).map((row) => [row.workspace_id, row.llm_provider])
-    );
-    const ownReview = new Map(
-      (
-        db.$sqlite.prepare('SELECT workspace_id, auto_review FROM memory_settings WHERE auto_review IS NOT NULL').all() as {
-          workspace_id: string;
-          auto_review: AutoReviewMode;
-        }[]
-      ).map((row) => [row.workspace_id, row.auto_review])
-    );
-    return {
-      nowMs: Date.now(),
-      global: {
-        enabled: global.enabled,
-        llmProvider: own.get('*') ?? null,
-        dailyLlmLimit: global.dailyLlmLimit,
-        confirmedOnly: global.confirmedOnly,
-        autoReview: global.autoReview,
-        reviewDailyLimit: global.reviewDailyLimit,
-      },
-      repos: listMemorySettings(db).map((row) => ({
-        workspaceId: row.workspaceId,
-        enabled: row.enabled,
-        inject: row.inject,
-        llmProvider: own.get(row.workspaceId) ?? null,
-        dailyLlmLimit: row.dailyLlmLimit,
-        autoReview: ownReview.get(row.workspaceId) ?? null,
-        reviewDailyLimit: row.reviewDailyLimit,
-      })),
-      usage: llmUsage(db),
-      reviewUsage: reviewUsage(db),
-      runs: listExtractRuns(db, { limit: 60 }),
-      waiting: memoryCounts(db).review + memoryCounts(db).pairs,
-      inject: injectUsage(db, accHome()),
-      unassigned: listUnassignedFolders(db),
-      doctor: memoryDoctor(db, { accHome: accHome() }),
-    };
-  }, fallback);
+  return withDb(
+    'memory.settings',
+    (db) => {
+      const global = memorySettings(db, '*');
+      const own = new Map(
+        (
+          db.$sqlite.prepare('SELECT workspace_id, llm_provider FROM memory_settings WHERE llm_provider IS NOT NULL').all() as {
+            workspace_id: string;
+            llm_provider: string;
+          }[]
+        ).map((row) => [row.workspace_id, row.llm_provider])
+      );
+      const ownReview = new Map(
+        (
+          db.$sqlite.prepare('SELECT workspace_id, auto_review FROM memory_settings WHERE auto_review IS NOT NULL').all() as {
+            workspace_id: string;
+            auto_review: AutoReviewMode;
+          }[]
+        ).map((row) => [row.workspace_id, row.auto_review])
+      );
+      return {
+        nowMs: Date.now(),
+        global: {
+          enabled: global.enabled,
+          llmProvider: own.get('*') ?? null,
+          dailyLlmLimit: global.dailyLlmLimit,
+          confirmedOnly: global.confirmedOnly,
+          autoReview: global.autoReview,
+          reviewDailyLimit: global.reviewDailyLimit,
+        },
+        repos: listMemorySettings(db).map((row) => ({
+          workspaceId: row.workspaceId,
+          enabled: row.enabled,
+          inject: row.inject,
+          llmProvider: own.get(row.workspaceId) ?? null,
+          dailyLlmLimit: row.dailyLlmLimit,
+          autoReview: ownReview.get(row.workspaceId) ?? null,
+          reviewDailyLimit: row.reviewDailyLimit,
+        })),
+        usage: llmUsage(db),
+        reviewUsage: reviewUsage(db),
+        runs: listExtractRuns(db, { limit: 60 }),
+        waiting: memoryCounts(db).review + memoryCounts(db).pairs,
+        inject: injectUsage(db, accHome()),
+        unassigned: listUnassignedFolders(db),
+        doctor: memoryDoctor(db, { accHome: accHome() }),
+      };
+    },
+    fallback
+  );
 }
 
 /* ------------------------------------------------------------------ Memory loaded into a session */
 
 /** Memories handed to one session (hook at session start, first prompt, `memory_search`, `resume_context`), newest first. */
 export function readSessionRecalls(sessionId: string): SessionRecalls {
-  return withDb((db) => ({ nowMs: Date.now(), rows: listRecentRecalls(db, { sessionId, limit: 100 }) }), { nowMs: Date.now(), rows: [] });
+  return withDb('memory.recalls', (db) => ({ nowMs: Date.now(), rows: listRecentRecalls(db, { sessionId, limit: 100 }) }), { nowMs: Date.now(), rows: [] });
 }
