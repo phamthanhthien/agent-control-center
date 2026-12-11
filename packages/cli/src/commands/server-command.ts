@@ -10,6 +10,7 @@ import { runServer } from '@acc/server/lifecycle';
 import { accBinPath } from '../accBin.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
+import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
 
@@ -70,6 +71,12 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         doctor: () => doctorReport(resolveAccRoot(process.cwd())),
         acp: acpEnabled,
         switches: (offset, limit) => pageSwitchData(readSwitchDataForServer(process.cwd()), offset, limit),
+        integrations: {
+          targets: (dash) => readTargetsDataCore({ root: resolveAccRoot(process.cwd()), home, dash }),
+          mcp: (dash) => readMcpDataCore({ root: resolveAccRoot(process.cwd()), home, dash }),
+          speckit: (dash) => readSpeckitDataCore({ root: resolveAccRoot(process.cwd()), home, dash }),
+          extensions: () => readSpeckitExtensionsCore(resolveAccRoot(process.cwd())),
+        },
       }),
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,

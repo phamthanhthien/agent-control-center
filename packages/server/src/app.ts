@@ -13,13 +13,16 @@ export interface AppHooks {
   port?: () => number | undefined;
   /** One locked spool pass for POST /api/v1/ingest/once. Unset answers 503. Returns null when the pass failed or was busy. */
   ingestOnce?: () => IngestResult | null;
-  /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/{switches,prompts,agents,tools}, /memory/*, /insights and /budget/*. Unset answers 503. */
+  /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/{switches,prompts,agents,tools}, /memory/*, /insights, /budget/*, /integrations/*, /speckit*, /handoffs/* and /threads. Unset answers 503. */
   reads?: ReadServices;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
   log?: (line: string) => void;
 }
+
+/** Workspace ids as stored by acc sync (repo folder names). */
+const WORKSPACE_ID = /^[A-Za-z0-9._-]{1,100}$/;
 
 /** A real calendar day written `YYYY-MM-DD`. */
 function isDay(value: string): boolean {
@@ -124,6 +127,45 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       const id = c.req.param('id');
       if (!/^[A-Za-z0-9._-]{1,100}$/.test(id)) return c.json({ status: 'invalid' as const }, 400);
       const data = await hooks.reads.budgetTrend(id);
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/integrations/targets', async (c) => {
+      const data = hooks.reads ? await hooks.reads.integrationsTargets() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/integrations/mcp', async (c) => {
+      const data = hooks.reads ? await hooks.reads.integrationsMcp() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/speckit', async (c) => {
+      const data = hooks.reads ? await hooks.reads.speckit() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/speckit/extensions', async (c) => {
+      const data = hooks.reads ? await hooks.reads.speckitExtensions() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/handoffs/switches', async (c) => {
+      const data = hooks.reads ? await hooks.reads.handoffSwitches() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/handoffs/repos/:id/sessions/:session', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const workspace = c.req.param('id');
+      const session = c.req.param('session');
+      if (!WORKSPACE_ID.test(workspace) || session.length === 0 || session.length > 200) return c.json({ status: 'invalid' as const }, 400);
+      const data = await hooks.reads.handoffSession(session, workspace);
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/handoffs/repos/:id', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const id = c.req.param('id');
+      if (!WORKSPACE_ID.test(id)) return c.json({ status: 'invalid' as const }, 400);
+      const data = await hooks.reads.handoffRepo(id);
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/threads', async (c) => {
+      const data = hooks.reads ? await hooks.reads.threads() : null;
       return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
     })
     .get('/api/v1/memory/list', async (c) => {

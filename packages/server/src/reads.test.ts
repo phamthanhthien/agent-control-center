@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addMemory, closeDatabase, openDatabase, saveBudgetSnapshot, setBudgetThreshold } from '@acc/db';
+import { addMemory, closeDatabase, openDatabase, saveBudgetSnapshot, saveNarrative, setBudgetThreshold, setHandoffSetting } from '@acc/db';
 import { createApp } from './app.js';
 import { createContainer } from './container.js';
 import { createReadServices, parseDoctorLines } from './reads.js';
@@ -45,6 +45,14 @@ describe('read routes', () => {
       'insights?from=2026-01-01&to=2026-01-31',
       'budget/thresholds',
       'budget/trend/a',
+      'integrations/targets',
+      'integrations/mcp',
+      'speckit',
+      'speckit/extensions',
+      'handoffs/switches',
+      'handoffs/repos/a',
+      'handoffs/repos/a/sessions/s1',
+      'threads',
     ]) {
       expect((await get(app, route)).status).toBe(401);
       expect((await get(app, route, auth)).status).toBe(503);
@@ -395,5 +403,108 @@ describe('insights and budget routes', () => {
       { day: '2026-03-10', total: 170 },
     ]);
     expect((await (await get(app, 'budget/trend/other', auth)).json()) as object).toEqual({ workspaceId: 'other', trend: {} });
+  });
+});
+
+describe('integrations and speckit routes', () => {
+  it('answer 503 when the host injected no readers or a reader throws', async () => {
+    const plain = createApp(container(), 't', { reads: createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false }) });
+    for (const route of ['integrations/targets', 'integrations/mcp', 'speckit', 'speckit/extensions']) expect((await get(plain, route, auth)).status).toBe(503);
+    const boom = () => {
+      throw new Error('boom');
+    };
+    const failing = createApp(container(), 't', {
+      reads: createReadServices({
+        home: dir,
+        root: dir,
+        doctor: () => [],
+        acp: () => false,
+        integrations: { targets: async () => boom(), mcp: async () => boom(), speckit: async () => boom(), extensions: boom },
+      }),
+    });
+    for (const route of ['integrations/targets', 'integrations/mcp', 'speckit', 'speckit/extensions'])
+      expect((await get(failing, route, auth)).status).toBe(503);
+  });
+
+  it('hand the current dashboard snapshot to each reader and serve its answer', async () => {
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    db.$sqlite
+      .prepare(
+        "INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES ('app', '/x', NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')"
+      )
+      .run();
+    closeDatabase(db);
+    const seen: string[][] = [];
+    const reader = (name: string) => async (dash: { repos: { id: string }[] }) => {
+      seen.push(dash.repos.map((repo) => repo.id));
+      return { name };
+    };
+    const app = createApp(container(), 't', {
+      reads: createReadServices({
+        home: dir,
+        root: dir,
+        doctor: () => [],
+        acp: () => false,
+        integrations: {
+          targets: reader('targets'),
+          mcp: reader('mcp'),
+          speckit: reader('speckit'),
+          extensions: () => [{ id: 'security-review', title: null, files: [] }],
+        },
+      }),
+    });
+    expect(await (await get(app, 'integrations/targets', auth)).json()).toEqual({ name: 'targets' });
+    expect(await (await get(app, 'integrations/mcp', auth)).json()).toEqual({ name: 'mcp' });
+    expect(await (await get(app, 'speckit', auth)).json()).toEqual({ name: 'speckit' });
+    expect(await (await get(app, 'speckit/extensions', auth)).json()).toEqual([{ id: 'security-review', title: null, files: [] }]);
+    expect(seen).toEqual([['app'], ['app'], ['app']]);
+  });
+});
+
+describe('handoff and threads routes', () => {
+  const NOW = new Date('2026-11-02T10:00:00Z');
+  const services = () => createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false, now: () => NOW });
+  function seed() {
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    db.$sqlite
+      .prepare(
+        "INSERT INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES ('app', ?, NULL, 'local', 'hybrid', '2026-11-01T00:00:00Z')"
+      )
+      .run(dir);
+    saveNarrative(db, dir, { workspaceId: 'app', branch: 'feature/x', narrative: { goal: 'Ship it', next: 'Write tests', done: 'Button' }, tool: 'kiro' });
+    closeDatabase(db);
+  }
+
+  it('answer 503 for an empty home and 400 for a bad workspace id', async () => {
+    const app = createApp(container(), 't', { reads: services() });
+    for (const route of ['handoffs/switches', 'handoffs/repos/app', 'handoffs/repos/app/sessions/s1', 'threads'])
+      expect((await get(app, route, auth)).status).toBe(503);
+    expect((await get(app, 'handoffs/repos/a%20b', auth)).status).toBe(400);
+    expect((await get(app, 'handoffs/repos/a%20b/sessions/s1', auth)).status).toBe(400);
+  });
+
+  it('serve the repo card, the session card, threads and switches, and honor a repo that turned handoff off', async () => {
+    seed();
+    const app = createApp(container(), 't', { reads: services() });
+    const repo = (await (await get(app, 'handoffs/repos/app', auth)).json()) as {
+      state: string;
+      nowMs: number;
+      data: { branch: string; goal: string; next: string };
+    };
+    expect(repo).toMatchObject({ state: 'ok', nowMs: NOW.getTime(), data: { branch: 'feature/x', goal: 'Ship it', next: 'Write tests' } });
+    expect(await (await get(app, 'handoffs/repos/app/sessions/unknown', auth)).json()).toEqual({ state: 'none', workspace: 'app' });
+    const threads = (await (await get(app, 'threads', auth)).json()) as { nowMs: number; threads: { branch: string }[] };
+    expect(threads.threads.map((thread) => thread.branch)).toEqual(['feature/x']);
+    expect(await (await get(app, 'handoffs/switches', auth)).json()).toMatchObject({
+      enabled: true,
+      summarizeTool: 'kiro',
+      repos: [{ workspace: 'app', enabled: true }],
+    });
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    setHandoffSetting(db, 'app', 'enabled', 'off');
+    closeDatabase(db);
+    expect(await (await get(app, 'handoffs/repos/app', auth)).json()).toEqual({ state: 'off', workspace: 'app' });
+    expect(await (await get(app, 'handoffs/repos/app/sessions/s1', auth)).json()).toEqual({ state: 'off', workspace: 'app' });
+    expect(((await (await get(app, 'threads', auth)).json()) as { threads: unknown[] }).threads).toEqual([]);
   });
 });

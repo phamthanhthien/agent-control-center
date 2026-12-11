@@ -367,6 +367,17 @@ export {
   type SummarizeTool,
 } from './sessions/handoff.js';
 export {
+  readHandoffSwitchesCore,
+  readRepoHandoffCore,
+  readSessionHandoffCore,
+  readThreadsCore,
+  toCard,
+  type HandoffCard,
+  type HandoffCardData,
+  type HandoffSwitches,
+  type ThreadsData,
+} from './sessions/handoff-views.js';
+export {
   buildSummaryPrompt,
   parseNarrative,
   summarizeHandoff,

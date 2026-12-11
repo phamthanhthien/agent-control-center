@@ -12,6 +12,10 @@ import {
   readUsageInsights,
   readAllWorkspaceTools,
   readDashboardSnapshot,
+  readHandoffSwitchesCore,
+  readRepoHandoffCore,
+  readSessionHandoffCore,
+  readThreadsCore,
   readMemoryDetail,
   readMemoryList,
   readMemorySettings,
@@ -30,6 +34,9 @@ import {
   type UsageInsights,
   type UsageRange,
   type DashboardSnapshot,
+  type HandoffCard,
+  type HandoffSwitches,
+  type ThreadsData,
   type MemoryDetailData,
   type MemoryListData,
   type MemoryParams,
@@ -170,6 +177,30 @@ export interface ReadServices {
   budgetThresholds(): Promise<BudgetThresholds | null>;
   /** The 30-day budget snapshot trend of one workspace. Null when there is no database. */
   budgetTrend(workspaceId: string): Promise<BudgetTrend | null>;
+  /** Target cards and the workspace matrix (Settings > AI tools). Null when the host injected no reader or it failed. */
+  integrationsTargets(): Promise<object | null>;
+  /** MCP servers, hooks and lint (Library > MCP and Hooks). Null when the host injected no reader or it failed. */
+  integrationsMcp(): Promise<object | null>;
+  /** Spec Kit install, constitutions and specs per workspace. Null when the host injected no reader or it failed. */
+  speckit(): Promise<object | null>;
+  /** Spec Kit extensions in the registry. Null when the host injected no reader or it failed. */
+  speckitExtensions(): Promise<object | null>;
+  /** The handoff card of the thread a session belongs to. Null when there is no database. */
+  handoffSession(sessionId: string, workspaceId: string): Promise<HandoffCard | null>;
+  /** The newest thread of a workspace. Null when there is no database. */
+  handoffRepo(workspaceId: string): Promise<HandoffCard | null>;
+  /** Every thread of the workspaces with handoff on, newest first. Null when there is no database. */
+  threads(): Promise<ThreadsData | null>;
+  /** Global and per-workspace handoff switches. Null when there is no database. */
+  handoffSwitches(): Promise<HandoffSwitches | null>;
+}
+
+/** Integration page readers. The shaping lives in the CLI package, which this one cannot import; the host injects it. */
+export interface IntegrationReaders {
+  targets(dash: DashboardSnapshot): Promise<object>;
+  mcp(dash: DashboardSnapshot): Promise<object>;
+  speckit(dash: DashboardSnapshot): Promise<object>;
+  extensions(): object;
 }
 
 export interface ReadServiceOptions {
@@ -181,6 +212,7 @@ export interface ReadServiceOptions {
   acp: () => boolean;
   /** Library switch data (shaped by the CLI package, which this one cannot import). Called with a skills offset and limit. */
   switches?: (offset: number, limit: number) => object;
+  integrations?: IntegrationReaders;
   now?: () => Date;
 }
 
@@ -253,6 +285,15 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
   }
   const empty: DashboardSnapshot = { repos: [], runs: [], events: [] };
   const summary = () => withDb((db) => readDashboardSnapshot(db), empty);
+  /** Run an injected integration reader with the current dashboard snapshot; null when absent or failing. */
+  async function integration(read: (readers: IntegrationReaders, dash: DashboardSnapshot) => Promise<object> | object): Promise<object | null> {
+    if (!options.integrations) return null;
+    try {
+      return await read(options.integrations, await summary());
+    } catch {
+      return null;
+    }
+  }
 
   return {
     summary,
@@ -342,6 +383,14 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
     insights: (range) => withDb((db) => readUsageInsights(db, range), null),
     budgetThresholds: () => withDb((db) => readBudgetThresholds(db), null),
     budgetTrend: (workspaceId) => withDb((db) => ({ workspaceId, trend: readBudgetTrend(db, workspaceId, now()) }), null),
+    integrationsTargets: () => integration((readers, dash) => readers.targets(dash)),
+    integrationsMcp: () => integration((readers, dash) => readers.mcp(dash)),
+    speckit: () => integration((readers, dash) => readers.speckit(dash)),
+    speckitExtensions: () => integration((readers) => readers.extensions()),
+    handoffSession: (sessionId, workspaceId) => withDb((db) => readSessionHandoffCore(db, sessionId, workspaceId, now().getTime()), null),
+    handoffRepo: (workspaceId) => withDb((db) => readRepoHandoffCore(db, workspaceId, now().getTime()), null),
+    threads: () => withDb((db) => readThreadsCore(db, now().getTime()), null),
+    handoffSwitches: () => withDb((db) => readHandoffSwitchesCore(db), null),
     memoryList: (params) => viewOf((db, state) => readMemoryList(db, params, state)),
     memoryDetail: (id) => viewOf((db, state) => readMemoryDetail(db, id, state)),
     memoryRepo: (workspace) => viewOf((db, state) => readRepoMemory(db, workspace, state)),

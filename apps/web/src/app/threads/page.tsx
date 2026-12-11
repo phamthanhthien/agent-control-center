@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { ListFallback } from '@/components/common/page-fallback';
 import { ThreadsView } from '@/features/sessions/components/threads';
-import { readThreads } from '@/lib/server/handoff';
+import { loadThreads } from '@/lib/server/handoff';
 
 export default function ThreadsPage() {
   return (
@@ -14,5 +14,5 @@ export default function ThreadsPage() {
 
 async function Threads() {
   await connection();
-  return <ThreadsView data={readThreads()} />;
+  return <ThreadsView data={await loadThreads()} />;
 }

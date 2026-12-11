@@ -164,6 +164,32 @@ export {
   type SwitchRule,
   type SwitchSkill,
 } from './commands/switch-data.js';
+export {
+  ago,
+  readMcpDataCore,
+  readSpeckitDataCore,
+  readSpeckitExtensionsCore,
+  readTargetsDataCore,
+  type HookAdapterRow,
+  type HookRow,
+  type IntegrationsInput,
+  type MatrixCell,
+  type McpAdapterCol,
+  type McpData,
+  type McpReadCounts,
+  type McpServerRow,
+  type Row,
+  type SpecInfo,
+  type SpeckitConstitution,
+  type SpeckitData,
+  type SpeckitExtension,
+  type SpeckitReadCounts,
+  type SpeckitSpecRow,
+  type SpeckitWorkspace,
+  type TargetCard,
+  type TargetsData,
+  type TargetsReadCounts,
+} from './commands/integrations-data.js';
 export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatus } from './commands/speckit.js';
 export { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath, type ScanResult } from './commands/rulesScan.js';
 export { lintAll } from './commands/commands.js';
