@@ -18,6 +18,7 @@ import { closeDatabase, listSpecSessionFacts, managedFiles, openDatabase, readFl
 import { homedir } from 'node:os';
 import { readDashboard } from './dashboard';
 import { measureSpeckitRead } from './speckit-read-measurement';
+import { measureTargetsRead } from './targets-read-measurement';
 
 /* Read helpers for the Targets, MCP & Hooks, Spec Kit, Workflow and Agent console pages. Server only. */
 
@@ -150,9 +151,10 @@ function adapterInfo(root: string, use: string): { version: string | null; caps:
   return { version, caps };
 }
 
-async function managed() {
+async function managed(count: { databaseConnections: number }) {
   const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
   if (!existsSync(file)) return [];
+  count.databaseConnections += 1;
   const db = openDatabase(file);
   const rows = await db.select().from(managedFiles);
   closeDatabase(db);
@@ -160,78 +162,81 @@ async function managed() {
 }
 
 export async function readTargetsData(): Promise<TargetsData> {
-  const root = accRoot();
-  const config = loadConfig(path.join(root, 'acc.config.yaml'));
-  const dash = await readDashboard();
-  const files = await managed();
-  const repoIds = dash.repos.map((repo) => repo.id);
-  const stat = (targetId: string, workspaceId?: string) => {
-    const owned = files.filter((file) => file.targetId === targetId && (!workspaceId || file.workspaceId === workspaceId));
-    return {
-      total: owned.length,
-      drift: owned.filter((file) => file.status === 'drift').length,
-      skipped: owned.filter((file) => file.status === 'tracked-skipped').length,
-      workspaces: new Set(owned.map((file) => file.workspaceId)).size,
+  return measureTargetsRead(async (count) => {
+    const root = accRoot();
+    const config = loadConfig(path.join(root, 'acc.config.yaml'));
+    const dash = await readDashboard();
+    const files = await managed(count);
+    const repoIds = dash.repos.map((repo) => repo.id);
+    const stat = (targetId: string, workspaceId?: string) => {
+      const owned = files.filter((file) => file.targetId === targetId && (!workspaceId || file.workspaceId === workspaceId));
+      return {
+        total: owned.length,
+        drift: owned.filter((file) => file.status === 'drift').length,
+        skipped: owned.filter((file) => file.status === 'tracked-skipped').length,
+        workspaces: new Set(owned.map((file) => file.workspaceId)).size,
+      };
     };
-  };
-  const cards: TargetCard[] = config.targets.map((target) => {
-    const builtin = target.use.startsWith('builtin:') ? BUILTIN[target.id] : undefined;
-    const info = adapterInfo(root, target.use);
-    const s = stat(target.id);
-    const source = target.use.startsWith('builtin:') ? 'builtin' : target.use.startsWith('.') || target.use.startsWith('/') ? 'file' : 'npm';
-    const meta = [target.id, source, info.version ? `v${info.version}` : ''].filter(Boolean).join(' · ');
-    const tags = [
-      { label: builtin?.rulesLabel ?? 'rules', on: true },
-      { label: 'skills', on: info.caps.skills },
-      ...(builtin?.rulesLabel ? [] : [{ label: 'agents', on: info.caps.agents }]),
-      { label: 'mcp', on: info.caps.mcp },
-      ...(builtin?.rulesLabel ? [] : [{ label: 'hooks', on: info.caps.hooks }]),
-    ];
-    const rows: Row[] = [];
-    const options = (target as { options?: Record<string, unknown> }).options;
-    if (builtin) {
-      if (builtin.key && (target.enabled || builtin.note)) rows.push({ label: 'Spec Kit key', value: builtin.key, mono: true });
-      if (!builtin.key && options && typeof options.mode === 'string') rows.push({ label: 'Options', value: `mode: ${options.mode}`, mono: true });
-      rows.push({ label: 'Workspaces', value: `${s.workspaces} / ${repoIds.length}` });
-      if (target.enabled) rows.push({ label: 'Output', value: builtin.output, mono: true, truncate: true });
-      else if (builtin.note) rows.push({ label: 'Note', value: builtin.note });
-    } else {
-      rows.push({ label: 'Package', value: target.use, mono: true, truncate: true });
-      rows.push({ label: 'Workspaces', value: `${s.workspaces} / ${repoIds.length}` });
-    }
-    return {
-      id: target.id,
-      name: builtin?.name ?? target.id.charAt(0).toUpperCase() + target.id.slice(1),
-      letter: builtin?.letter ?? target.id.charAt(0).toUpperCase(),
-      chart: builtin?.chart ?? null,
-      meta,
-      custom: !builtin,
-      enabled: target.enabled,
-      tags,
-      rows,
-      drift: s.drift,
-      offByDefault: DEFAULT_OFF.has(target.id) && !target.enabled,
-      files: s.total,
-      workspaces: s.workspaces,
+    const cards: TargetCard[] = config.targets.map((target) => {
+      const builtin = target.use.startsWith('builtin:') ? BUILTIN[target.id] : undefined;
+      count.adapterInspections += 1;
+      const info = adapterInfo(root, target.use);
+      const s = stat(target.id);
+      const source = target.use.startsWith('builtin:') ? 'builtin' : target.use.startsWith('.') || target.use.startsWith('/') ? 'file' : 'npm';
+      const meta = [target.id, source, info.version ? `v${info.version}` : ''].filter(Boolean).join(' · ');
+      const tags = [
+        { label: builtin?.rulesLabel ?? 'rules', on: true },
+        { label: 'skills', on: info.caps.skills },
+        ...(builtin?.rulesLabel ? [] : [{ label: 'agents', on: info.caps.agents }]),
+        { label: 'mcp', on: info.caps.mcp },
+        ...(builtin?.rulesLabel ? [] : [{ label: 'hooks', on: info.caps.hooks }]),
+      ];
+      const rows: Row[] = [];
+      const options = (target as { options?: Record<string, unknown> }).options;
+      if (builtin) {
+        if (builtin.key && (target.enabled || builtin.note)) rows.push({ label: 'Spec Kit key', value: builtin.key, mono: true });
+        if (!builtin.key && options && typeof options.mode === 'string') rows.push({ label: 'Options', value: `mode: ${options.mode}`, mono: true });
+        rows.push({ label: 'Workspaces', value: `${s.workspaces} / ${repoIds.length}` });
+        if (target.enabled) rows.push({ label: 'Output', value: builtin.output, mono: true, truncate: true });
+        else if (builtin.note) rows.push({ label: 'Note', value: builtin.note });
+      } else {
+        rows.push({ label: 'Package', value: target.use, mono: true, truncate: true });
+        rows.push({ label: 'Workspaces', value: `${s.workspaces} / ${repoIds.length}` });
+      }
+      return {
+        id: target.id,
+        name: builtin?.name ?? target.id.charAt(0).toUpperCase() + target.id.slice(1),
+        letter: builtin?.letter ?? target.id.charAt(0).toUpperCase(),
+        chart: builtin?.chart ?? null,
+        meta,
+        custom: !builtin,
+        enabled: target.enabled,
+        tags,
+        rows,
+        drift: s.drift,
+        offByDefault: DEFAULT_OFF.has(target.id) && !target.enabled,
+        files: s.total,
+        workspaces: s.workspaces,
+      };
+    });
+    const matrix = {
+      // Only the adapters that are switched on get a column.
+      columns: cards.filter((card) => card.enabled).map((card) => ({ id: card.id, name: card.name })),
+      rows: repoIds.map((id) => ({
+        id,
+        cells: cards
+          .filter((card) => card.enabled)
+          .map((card): MatrixCell => {
+            const s = stat(card.id, id);
+            if (s.drift > 0) return { kind: 'drift', n: s.drift };
+            if (s.skipped > 0 && s.skipped === s.total) return { kind: 'skipped', n: s.skipped };
+            if (s.total > 0) return { kind: 'ok', n: s.total };
+            return { kind: 'off', n: 0 };
+          }),
+      })),
     };
+    return { cards, matrix, totalWorkspaces: repoIds.length };
   });
-  const matrix = {
-    // Only the adapters that are switched on get a column.
-    columns: cards.filter((card) => card.enabled).map((card) => ({ id: card.id, name: card.name })),
-    rows: repoIds.map((id) => ({
-      id,
-      cells: cards
-        .filter((card) => card.enabled)
-        .map((card): MatrixCell => {
-          const s = stat(card.id, id);
-          if (s.drift > 0) return { kind: 'drift', n: s.drift };
-          if (s.skipped > 0 && s.skipped === s.total) return { kind: 'skipped', n: s.skipped };
-          if (s.total > 0) return { kind: 'ok', n: s.total };
-          return { kind: 'off', n: 0 };
-        }),
-    })),
-  };
-  return { cards, matrix, totalWorkspaces: repoIds.length };
 }
 
 /* -------------------------------------------------------------------- mcp */
