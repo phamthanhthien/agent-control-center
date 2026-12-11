@@ -132,7 +132,16 @@ export {
   type ManagedRecord,
   type OutputFile,
 } from './config/delivery.js';
-export type { AgentEvent, AgentEventType, HookEventMapping, HooksCapability, HooksFormat, TelemetryHookOptions, ToolCategory } from './registry/events.js';
+export type {
+  AgentEvent,
+  AgentEventType,
+  GuardHookOptions,
+  HookEventMapping,
+  HooksCapability,
+  HooksFormat,
+  TelemetryHookOptions,
+  ToolCategory,
+} from './registry/events.js';
 export { CONTENT_RETENTION_DAYS, type ContentEdit, type ContentKind, type ContentRecord, type StoredContent } from './registry/content.js';
 export { hooksFileEntryCount, isAccHookCommand, mergeHooksFile, removeAccHooks, type HookKind, type HooksFragment } from './registry/hookfiles.js';
 export * from './speckit/index.js';

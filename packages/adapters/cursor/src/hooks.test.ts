@@ -150,6 +150,55 @@ describe('hook files match the documented formats', () => {
     }
   });
 
+  it('registers the loop guard only when asked, and only the hooks it needs', () => {
+    const without = [
+      JSON.stringify(render(renderClaudeHooks([], 'local', { telemetry }))),
+      JSON.stringify(render(renderCodexHooks([], { telemetry }))),
+      JSON.stringify(JSON.parse(materialize('', renderKiroHooks([], { telemetry, cliAgent: 'acc' }).at(-1)!))),
+    ].join('\n');
+    expect(without).not.toMatch(/preToolUse/i);
+    // Cursor and the Kiro IDE file never get a blocking hook, with the guard on or off.
+    const guard = { loop: true };
+    expect(JSON.stringify(render(renderCursorHooks([], { telemetry })))).not.toMatch(/preToolUse/i);
+    const kiroFiles = renderKiroHooks([], { telemetry, guard, cliAgent: 'acc' });
+    expect(JSON.stringify(JSON.parse(materialize('', kiroFiles[0]!)))).not.toMatch(/preToolUse/i);
+
+    const claude = render(renderClaudeHooks([], 'local', { telemetry, guard })) as {
+      hooks: Record<string, { matcher?: string; hooks: Record<string, unknown>[] }[]>;
+    };
+    expect(claude.hooks.PreToolUse).toHaveLength(1);
+    expect(claude.hooks.PreToolUse![0]).toEqual({
+      matcher: 'Bash|PowerShell|Edit|MultiEdit|Write|NotebookEdit|WebFetch|mcp__.*',
+      hooks: [{ type: 'command', command: 'node', args: [SHIM, 'claude-code', 'PreToolUse'], timeout: 2 }],
+    });
+    // The failure hook is sync with the guard on, so the 3rd failure is on disk before the 4th call.
+    expect(claude.hooks.PostToolUseFailure![0]!.hooks[0]).toMatchObject({ timeout: 2 });
+    expect(claude.hooks.PostToolUseFailure![0]!.hooks[0]).not.toHaveProperty('async');
+    expect(claude.hooks.PostToolUse![0]!.hooks[0]).toMatchObject({ async: true });
+
+    const codex = render(renderCodexHooks([], { telemetry, guard })) as { hooks: Record<string, { matcher?: string; hooks: Record<string, unknown>[] }[]> };
+    expect(codex.hooks.PreToolUse).toEqual([{ matcher: 'Bash', hooks: [{ type: 'command', command: run('codex', 'PreToolUse'), timeout: 2 }] }]);
+
+    const agent = JSON.parse(materialize('', kiroFiles.at(-1)!)) as { hooks: Record<string, Record<string, unknown>[]> };
+    expect(agent.hooks.preToolUse).toEqual([{ command: run('kiro', 'preToolUse'), timeout_ms: 2000 }]);
+  });
+
+  it('never renders a guard hook without the telemetry entries it reads', () => {
+    const guard = { loop: true };
+    expect(renderClaudeHooks([], 'local', { guard })).toEqual([]);
+    expect(renderCodexHooks([], { guard })).toEqual([]);
+    expect(renderKiroHooks([], { guard, cliAgent: 'acc' })).toEqual([]);
+  });
+
+  it("removes the guard entries together with the telemetry entries, and keeps the user's own", () => {
+    const mine = JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo mine' }] }] } });
+    const [file] = renderClaudeHooks([], 'local', { telemetry, guard: { loop: true } });
+    const merged = materialize(mine, file!);
+    expect(JSON.parse(merged).hooks.PreToolUse).toHaveLength(2);
+    const again = materialize(merged, renderClaudeHooks([], 'local', { telemetry })[0]!);
+    expect(JSON.parse(again).hooks.PreToolUse).toEqual(JSON.parse(mine).hooks.PreToolUse);
+  });
+
   it('uses an absolute node path and a PowerShell call operator on Windows', () => {
     const [file] = renderCursorHooks([], { telemetry: { node: 'C:\\nodejs\\node.exe', shim: 'C:\\Users\\t\\.acc\\bin\\acc-hook.mjs' } });
     expect(JSON.parse(file!.content).hooks.stop[0].command).toBe(

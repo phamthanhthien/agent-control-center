@@ -187,6 +187,7 @@ describe('acc hooks install', () => {
     expect(Object.keys(codex.hooks).sort()).toEqual([
       'PostToolUse',
       'PreCompact',
+      'PreToolUse',
       'SessionEnd',
       'SessionStart',
       'Stop',
@@ -194,6 +195,13 @@ describe('acc hooks install', () => {
       'SubagentStop',
       'UserPromptSubmit',
     ]);
+    // The loop guard is the one blocking hook: a short matcher, a 2 s timeout, and the failure hook runs sync.
+    const guardEntry = (claude.hooks.PreToolUse?.[0] ?? {}) as { matcher?: string; hooks?: { timeout?: number; async?: boolean }[] };
+    expect(guardEntry.matcher).toBe('Bash|PowerShell|Edit|MultiEdit|Write|NotebookEdit|WebFetch|mcp__.*');
+    expect(guardEntry.hooks?.[0]).toMatchObject({ timeout: 2 });
+    expect(guardEntry.hooks?.[0]?.async).toBeUndefined();
+    expect((claude.hooks.PostToolUseFailure?.[0]?.hooks[0] as { async?: boolean; timeout?: number }).async).toBeUndefined();
+    expect((codex.hooks.PreToolUse as { matcher?: string }[])[0]?.matcher).toBe('Bash');
     uninstallHooks({ workspaces: [env.workspace] });
     expect(JSON.parse(read(path.join(env.repo, '.claude', 'settings.local.json')))).toEqual(mine);
     expect(existsSync(path.join(env.repo, '.codex', 'hooks.json'))).toBe(false);

@@ -408,6 +408,7 @@ Mô tả: Cài, gỡ và xem trạng thái hook ghi lại session của agent. X
 | `acc hooks install --target <t>` | Chọn target: `cursor`, `kiro`, `claude-code`, `codex` (mặc định `cursor` và `kiro`) |
 | `acc hooks install --scope workspace\|user` | Cài trong repo hoặc trong thư mục home |
 | `acc hooks install --kiro-agent <name>` | Đặt tên agent Kiro CLI để gắn hook |
+| `acc hooks install --no-loop-guard` | Cài không kèm bộ chặn vòng lặp (xem [Hooks](./hooks.md#stuck-loop-breaker)) |
 | `acc hooks install --dry-run` | In kế hoạch, không ghi |
 | `acc hooks uninstall [ws...\|--all] [--target <t>]` | Gỡ hook |
 | `acc hooks status [--json]` | Trạng thái hook từng workspace |
@@ -418,6 +419,23 @@ Mô tả: Cài, gỡ và xem trạng thái hook ghi lại session của agent. X
 - **CLI / MCP:** `acc hooks install`, `acc hooks uninstall`, `acc hooks status`, `acc hooks probe`
 - **Cài đặt:** `--target`, `--scope`, `--kiro-agent`; `acc hooks probe` không có đối số thì in trạng thái
 - **Giới hạn:** `--scope` chỉ nhận `workspace` hoặc `user`. `--kiro-agent` phải là tên thường và không được bắt đầu bằng `kirocrew-`. Target lạ báo lỗi. Sau khi nâng cấp package nên chạy lại `acc hooks install`. Không cho lệnh con thì mặc định là `status`; lệnh con sai in `Usage: acc hooks install|uninstall|status|probe` và thoát mã 1.
+
+## `acc guard`
+
+Mô tả: Cài đặt của bộ chặn vòng lặp, hook duy nhất của ACC có thể chặn một lần gọi tool. Xem [Hooks](./hooks.md#stuck-loop-breaker).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc guard status [--json]` | Cho biết guard đang bật hay tắt, ngưỡng, cửa sổ thời gian và số file trạng thái phiên |
+| `acc guard loop on` | Bật guard (mặc định) |
+| `acc guard loop off` | Tắt guard ngay. Các mục hook vẫn nằm trong cấu hình agent và cho qua mọi lần gọi |
+| `acc guard loop on --threshold <n> --ttl <phút>` | Đổi số lần lỗi giống nhau (2 đến 10, mặc định 3) và cửa sổ chặn (1 đến 120 phút, mặc định 15) |
+| `acc guard reset` | Xóa mọi file trạng thái vòng lặp |
+
+- **Mở ở đâu:** [Hooks](/library/hooks)
+- **CLI / MCP:** `acc guard status`, `acc guard loop`, `acc guard reset`
+- **Cài đặt:** `<ACC_HOME>/guard.json`. Biến môi trường `ACC_LOOP_GUARD=off` tắt guard cho một lần chạy agent, `ACC_LOOP_GUARD_THRESHOLD=<n>` ghi đè ngưỡng
+- **Giới hạn:** `--threshold` và `--ttl` phải là số nguyên trong khoảng trên, nếu không lệnh báo lỗi và không đổi gì. Lệnh con sai in `Usage: acc guard status [--json] | loop on|off [--threshold n] [--ttl minutes] | reset` và thoát mã 1.
 
 ## `acc hook`
 
