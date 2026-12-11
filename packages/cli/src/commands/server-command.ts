@@ -7,6 +7,7 @@ import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
 import { combineGeneration, createDataVersionProbe, createReadCache } from '@acc/server/cache';
+import { createLiveHub, createLiveSource, createLiveStream } from '@acc/server/live';
 import { createReadServices } from '@acc/server/reads';
 import { runServer } from '@acc/server/lifecycle';
 import {
@@ -79,12 +80,15 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
   let indexGeneration = 0;
   const readCache = createReadCache({ generation: combineGeneration({ dataVersion: probe.read, indexGeneration: () => indexGeneration }) });
   try {
+    const hub = createLiveHub(createLiveSource(home));
+    const live = { hub, stream: createLiveStream(hub) };
     const container = createDatabaseContainer({ home, appVersion: version, sqlite: db.$sqlite });
     await runServer(container, {
       home,
       appVersion: version,
       idleExitMs: idleExitMinutes * 60_000,
       cacheStats: () => readCache.stats(),
+      live,
       onIndexChange: (event) => {
         indexGeneration = event.generation;
       },

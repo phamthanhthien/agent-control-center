@@ -106,6 +106,8 @@ export interface AppHooks {
   ingestOnce?: () => IngestResult | null;
   /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/{switches,prompts,agents,tools}, /memory/*, /insights, /budget/*, /integrations/*, /speckit*, /handoffs/* and /threads. Unset answers 503. */
   reads?: ReadServices;
+  /** Server-Sent Events behind GET /live/stream. Unset answers 503. */
+  live?: { handle(request: Request, onBeat?: () => void): Response };
   /** MCP tool services behind /mcp/*. Unset answers 503. */
   mcp?: McpServices;
   /** CLI database operations behind /cli/db-op. Unset answers 503. */
@@ -307,6 +309,7 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       const data = hooks.reads ? await hooks.reads.memorySessionRecalls(c.req.param('id')) : null;
       return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
     })
+    .get('/api/v1/live/stream', (c) => (hooks.live ? hooks.live.handle(c.req.raw, hooks.onActivity) : c.json({ status: 'unavailable' as const }, 503)))
     .post('/api/v1/mcp/resume-context', async (c) => {
       if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
       const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;

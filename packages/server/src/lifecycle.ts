@@ -7,6 +7,8 @@ import type { IndexChangeEvent, IndexStatus } from './indexer/indexer.js';
 import type { ReadServices } from './reads.js';
 import type { ServerContainer } from './container.js';
 import { createIndexer, type IndexRoot, type Indexer, type IndexFs, type IndexWatch } from './indexer/indexer.js';
+import type { LiveHub } from './live/hub.js';
+import type { LiveStream } from './live/stream.js';
 import { createIngester, type Ingester, type SpoolIngest } from './ingest/ingester.js';
 import { acquireServerLock, removeDiscovery, writeDiscovery, type ServerLock } from './discovery.js';
 
@@ -21,6 +23,8 @@ export interface StartOptions {
   ingestOnce?: () => IngestResult | null;
   /** Handlers of the read routes. */
   reads?: ReadServices;
+  /** Live stream behind GET /api/v1/live/stream. */
+  live?: LiveStream;
   /** Handlers of the MCP routes (resume_context, save_handoff, find_repo). */
   mcp?: McpServices;
   /** Handlers of the CLI routes (sync, status and workspace database operations). */
@@ -60,6 +64,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     log: options.log,
     ingestOnce: options.ingestOnce,
     reads: options.reads,
+    live: options.live,
     mcp: options.mcp,
     cli: options.cli,
     indexStatus: options.indexStatus,
@@ -98,7 +103,9 @@ export function lockedIngest(home: string, pass: SpoolIngest): SpoolIngest {
   };
 }
 
-export interface RunOptions extends Omit<StartOptions, 'onStopped' | 'ingestOnce'> {
+export interface RunOptions extends Omit<StartOptions, 'onStopped' | 'ingestOnce' | 'live'> {
+  /** Live stream and its hub: an ingest commit or a spool change makes the hub check the database now. */
+  live?: { stream: LiveStream; hub: LiveHub };
   home: string;
   /** One spool pass. When set, the server owns ingest: a reconcile timer plus the ingest route, under the advisory lock. */
   ingest?: SpoolIngest;
@@ -125,6 +132,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
   let ingester: Ingester | undefined;
   let indexer: Indexer | undefined;
   let unsubscribeIndex: (() => void) | undefined;
+  let unsubscribeLive: (() => void) | undefined;
   const onSignal = () => {
     void running?.close().finally(() => done('signal'));
   };
@@ -146,6 +154,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       idleExitMs: options.idleExitMs,
       log: options.log,
       reads: options.reads,
+      live: options.live?.stream,
       mcp: options.mcp,
       cli: options.cli,
       ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,
@@ -160,6 +169,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       token: running.token,
       homeId: container.health.homeId,
     });
+    if (options.live && ingester) unsubscribeLive = ingester.subscribe(() => options.live?.hub.notify());
     ingester?.start();
     if (indexer) {
       // A changed spool file asks for a pass now; the timer remains the safety net for missed events.
@@ -177,6 +187,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
     unsubscribeIndex?.();
+    unsubscribeLive?.();
     indexer?.stop();
     ingester?.stop();
     await running?.close().catch(() => undefined);

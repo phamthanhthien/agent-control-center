@@ -97,3 +97,10 @@ export async function withServerClient<T>(
     return null;
   }
 }
+
+/** Where the server of this home listens and the credential for it, or null when none is running. For the dashboard's same-origin proxy. */
+export function serverEndpoint(home: string, probe: LockProbe = defaultLockProbe): { url: string; token: string } | null {
+  const info = readDiscovery(home);
+  if (!info || !probe.isAlive(info.pid)) return null;
+  return { url: `http://127.0.0.1:${info.port}`, token: info.token };
+}

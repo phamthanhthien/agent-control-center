@@ -152,7 +152,7 @@ describe('live stream', () => {
     const fake = fakeSource();
     fake.runningSeqs.add(1);
     fake.spool.push(1);
-    fake.source.ingest();
+    fake.source.ingest?.();
     const hub = make(fake.source);
     const abort = new AbortController();
     const response = liveStreamResponse(new Request('http://x/api/live/stream?session=s1&since=1&open=1', { signal: abort.signal }), hub);
@@ -178,7 +178,7 @@ describe('live stream', () => {
   it('resumes from Last-Event-ID: only rows after it are sent', async () => {
     const fake = fakeSource();
     fake.spool.push(1, 2, 3, 4, 5);
-    fake.source.ingest();
+    fake.source.ingest?.();
     const hub = make(fake.source);
     const abort = new AbortController();
     const response = liveStreamResponse(new Request('http://x/api/live/stream?session=s1', { headers: { 'Last-Event-ID': '3' }, signal: abort.signal }), hub);
@@ -191,7 +191,7 @@ describe('live stream', () => {
   it('uses ?since on a first connection and rejects a bad session id', async () => {
     const fake = fakeSource();
     fake.spool.push(1, 2);
-    fake.source.ingest();
+    fake.source.ingest?.();
     const hub = make(fake.source);
     const abort = new AbortController();
     const ok = liveStreamResponse(new Request('http://x/api/live/stream?session=s1&since=1', { signal: abort.signal }), hub);

@@ -166,6 +166,8 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, open, onRow
         // The end of a turn is when the server reads the files the shell changed back from git: show them.
         if (row.turn?.type === 'turn.stop' && session) refreshSoon(LAYOUT_REFRESH_MS);
       });
+      // The server says this client resumed from another server instance: its position may be wrong, so refetch the page.
+      es.addEventListener('resync', () => refreshSoon(LAYOUT_REFRESH_MS));
       es.addEventListener('update', (ev) => {
         updateCb.current?.(JSON.parse((ev as MessageEvent<string>).data) as StreamRow);
       });
@@ -200,21 +202,21 @@ export function useLiveRefresh({ enabled, stamp, session, since = 0, open, onRow
   return active ? state : 'off';
 }
 
-/** Small "Live" chip with a pulsing dot, or "Reconnecting…" while the stream is down. The pulse stops under prefers-reduced-motion. */
+/** Small "Live" chip with a pulsing dot, or "Reconnectingâ€¦" while the stream is down. The pulse stops under prefers-reduced-motion. */
 export function LiveBadge({ state }: { state: LiveState }) {
   const lang = useLocale();
   if (state === 'off') return null;
   if (state === 'reconnecting')
     return (
-      <StatusBadge kind="drift" role="status" title={lang === 'vi' ? 'Mất kết nối, đang thử lại' : 'Connection lost, trying again'}>
-        {lang === 'vi' ? 'Đang kết nối lại…' : 'Reconnecting…'}
+      <StatusBadge kind="drift" role="status" title={lang === 'vi' ? 'Máº¥t káº¿t ná»‘i, Ä‘ang thá»­ láº¡i' : 'Connection lost, trying again'}>
+        {lang === 'vi' ? 'Äang káº¿t ná»‘i láº¡iâ€¦' : 'Reconnectingâ€¦'}
       </StatusBadge>
     );
-  const tip = lang === 'vi' ? 'Tự cập nhật khi có sự kiện mới' : 'Updates by itself when new events arrive';
+  const tip = lang === 'vi' ? 'Tá»± cáº­p nháº­t khi cÃ³ sá»± kiá»‡n má»›i' : 'Updates by itself when new events arrive';
   return (
     <StatusBadge kind="running" role="status" title={tip}>
       <span className="pulse size-1.5 rounded-full bg-running" aria-hidden />
-      {lang === 'vi' ? 'Trực tiếp' : 'Live'}
+      {lang === 'vi' ? 'Trá»±c tiáº¿p' : 'Live'}
     </StatusBadge>
   );
 }

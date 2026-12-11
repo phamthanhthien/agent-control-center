@@ -54,6 +54,16 @@
       "source": "./src/reads.ts",
       "import": "./dist/reads.js"
     },
+    "./live": {
+      "types": "./src/live/index.ts",
+      "source": "./src/live/index.ts",
+      "import": "./dist/live/index.js"
+    },
+    "./live/hub": {
+      "types": "./src/live/hub.ts",
+      "source": "./src/live/hub.ts",
+      "import": "./dist/live/hub.js"
+    },
     "./client": {
       "types": "./src/client.ts",
       "source": "./src/client.ts",
