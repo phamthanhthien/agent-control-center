@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
@@ -43,21 +43,7 @@ import {
   type ProjectOnlySetting,
   sameLinkTarget,
 } from '@acc/core';
-import {
-  closeDatabase,
-  driftEvents,
-  managedFiles,
-  openDatabase,
-  readLoadOverrides,
-  readProjectOnly,
-  readSwitches,
-  readWorkspaceTools,
-  setWorkspaceTools,
-  replaceSpeckitIndex,
-  syncRuns,
-  workspaces,
-  writeContentRoots,
-} from '@acc/db';
+import { closeDatabase, openDatabase, readWorkspaceTools } from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
 import { adoptToolData, ensureToolData, MCP_JSON_FILES, planTools, pruneToolServers, purgeToolData, toolDataEmpty } from './toolsSync.js';
@@ -71,8 +57,8 @@ import { renderHermes } from '@acc/adapters-hermes';
 import { renderCursor, renderCursorHooks, renderCursorMcp, renderCursorSkills } from '@acc/adapters-cursor';
 import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@acc/adapters-kiro';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { and, eq, type InferSelectModel } from 'drizzle-orm';
 import { accBinPath } from '../accBin.js';
+import { cliDb, EMPTY_SNAPSHOT, hasDatabase, type ManagedRow, type SyncCommit, type SyncSnapshot } from './cli-db.js';
 import {
   applyLink,
   inspectLink,
@@ -435,18 +421,6 @@ function withBootstrap(root: string, rules: CanonicalRule[], mode: string): Cano
   return [bootstrap, ...rules.filter((rule) => rule.id !== bootstrap.id)];
 }
 
-/** Switches stored in acc.db. A missing database means no switches; this never creates the file. */
-export function readStoredSwitches(): ArtifactSwitch[] {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return [];
-  const db = openDatabase(file);
-  try {
-    return readSwitches(db);
-  } finally {
-    closeDatabase(db);
-  }
-}
-
 /** `acc mcp serve` gets the workspace it serves, so the MCP tools apply that repo's switches. */
 export function mcpServersFor(servers: McpServer[], workspaceId: string): McpServer[] {
   return servers.map((server) => {
@@ -513,53 +487,33 @@ interface PlannedRemoval {
 }
 
 /** Managed files that only exist because a rule or skill was on before. They are removed unless someone edited them. */
-async function planRemovals(candidates: OutputFile[], workspaceId: string, repo: string): Promise<PlannedRemoval[]> {
-  const file = path.join(accHome(), 'acc.db');
-  if (candidates.length === 0 || !existsSync(file)) return [];
-  const db = openDatabase(file);
-  try {
-    const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
-    const planned: PlannedRemoval[] = [];
-    const manifest = readManifest(repo);
-    for (const candidate of candidates) {
-      const row = rows.find((item) => item.path === candidate.path && item.status === 'managed');
-      if (!row) continue;
-      const destination = destinationFor(candidate, repo);
-      const pointer = manifest.entries[candidate.path];
-      if (pointer?.kind === 'link') {
-        // A link ACC made: judged by where it points, never by following it (the target may be a folder or gone).
-        const stat = lstatSync(destination, { throwIfNoEntry: false });
-        if (!stat || stat.isSymbolicLink()) {
-          const intact = !stat || sameLinkTarget(destination, readlinkSync(destination), pointer.target);
-          planned.push({ file: candidate, destination, hash: row.hash, status: intact ? 'remove' : 'kept-modified' });
-          continue;
-        }
-        // Something else took the link's place: a folder is never ours, a file is judged by its content below.
-        if (stat.isDirectory()) {
-          planned.push({ file: candidate, destination, hash: row.hash, status: 'kept-modified' });
-          continue;
-        }
+function planRemovals(candidates: OutputFile[], rows: ManagedRow[], repo: string): PlannedRemoval[] {
+  if (candidates.length === 0) return [];
+  const planned: PlannedRemoval[] = [];
+  const manifest = readManifest(repo);
+  for (const candidate of candidates) {
+    const row = rows.find((item) => item.path === candidate.path && item.status === 'managed');
+    if (!row) continue;
+    const destination = destinationFor(candidate, repo);
+    const pointer = manifest.entries[candidate.path];
+    if (pointer?.kind === 'link') {
+      // A link ACC made: judged by where it points, never by following it (the target may be a folder or gone).
+      const stat = lstatSync(destination, { throwIfNoEntry: false });
+      if (!stat || stat.isSymbolicLink()) {
+        const intact = !stat || sameLinkTarget(destination, readlinkSync(destination), pointer.target);
+        planned.push({ file: candidate, destination, hash: row.hash, status: intact ? 'remove' : 'kept-modified' });
+        continue;
       }
-      const actual = existsSync(/* turbopackIgnore: true */ destination) ? readFileSync(/* turbopackIgnore: true */ destination, 'utf8') : null;
-      planned.push({ file: candidate, destination, hash: row.hash, status: actual === null || contentHash(actual) === row.hash ? 'remove' : 'kept-modified' });
+      // Something else took the link's place: a folder is never ours, a file is judged by its content below.
+      if (stat.isDirectory()) {
+        planned.push({ file: candidate, destination, hash: row.hash, status: 'kept-modified' });
+        continue;
+      }
     }
-    return planned;
-  } finally {
-    db.$sqlite.close();
+    const actual = existsSync(/* turbopackIgnore: true */ destination) ? readFileSync(/* turbopackIgnore: true */ destination, 'utf8') : null;
+    planned.push({ file: candidate, destination, hash: row.hash, status: actual === null || contentHash(actual) === row.hash ? 'remove' : 'kept-modified' });
   }
-}
-
-/** Managed files that were Spec Kit copies and are not in this render any more. */
-async function staleSpeckitFiles(workspaceId: string, keep: Set<string>, repo: string): Promise<OutputFile[]> {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return [];
-  const db = openDatabase(file);
-  try {
-    const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
-    return staleSpeckitCopies(rows, keep, repo);
-  } finally {
-    db.$sqlite.close();
-  }
+  return planned;
 }
 
 /** Targets ACC writes files for. A row for any other target id (the `.acc/` sources, tool files) is not ours to judge. */
@@ -579,92 +533,34 @@ interface OffTargetFile {
  * render, so without this its rules, MCP entry and hooks would stay in the repo. Paths this render still writes, Spec
  * Kit copies (handled by `staleSpeckitFiles`) and user-level files (shared by every repo) are left alone.
  */
-async function offTargetFiles(
-  workspaceId: string,
+function offTargetFiles(
+  rows: ManagedRow[],
   repo: string,
   enabledIds: Set<string>,
   keep: Set<string>,
   manifest: { entries: Record<string, unknown> }
-): Promise<OffTargetFile[]> {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return [];
-  const db = openDatabase(file);
-  try {
-    const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
-    return rows
-      .filter(
-        (row) =>
-          row.status === 'managed' &&
-          row.scope === 'workspace' &&
-          KNOWN_TARGETS.has(row.targetId) &&
-          !enabledIds.has(row.targetId) &&
-          !keep.has(`workspace:${row.path}`) &&
-          !SPECKIT_COPY_PATH.test(row.path)
-      )
-      .map((row) => {
-        const link = Boolean(manifest.entries[row.path]);
-        return {
-          path: row.path,
-          targetId: row.targetId,
-          hash: row.hash,
-          link,
-          result: link ? ('missing' as CleanResult) : planClean(repo, row.path, row.hash).result,
-        };
-      });
-  } finally {
-    db.$sqlite.close();
-  }
+): OffTargetFile[] {
+  return rows
+    .filter(
+      (row) =>
+        row.status === 'managed' &&
+        row.scope === 'workspace' &&
+        KNOWN_TARGETS.has(row.targetId) &&
+        !enabledIds.has(row.targetId) &&
+        !keep.has(`workspace:${row.path}`) &&
+        !SPECKIT_COPY_PATH.test(row.path)
+    )
+    .map((row) => {
+      const link = Boolean(manifest.entries[row.path]);
+      return {
+        path: row.path,
+        targetId: row.targetId,
+        hash: row.hash,
+        link,
+        result: link ? ('missing' as CleanResult) : planClean(repo, row.path, row.hash).result,
+      };
+    });
 }
-
-/** Id of the registered workspace at this folder when the owner turned it off. */
-function disabledAt(repo: string): string | null {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return null;
-  const db = openDatabase(file);
-  try {
-    const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces WHERE disabled_at IS NOT NULL').all() as { id: string; path: string }[];
-    return rows.find((row) => path.resolve(row.path) === repo)?.id ?? null;
-  } finally {
-    db.$sqlite.close();
-  }
-}
-/** Delivery stored for a registered workspace, or undefined when the repo is not registered yet. */
-function storedDelivery(workspaceId: string): 'local' | 'commit' | undefined {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return undefined;
-  const db = openDatabase(file);
-  try {
-    const row = db.$sqlite.prepare('SELECT delivery FROM workspaces WHERE id = ?').get(workspaceId) as { delivery?: string } | undefined;
-    return row?.delivery === 'commit' || row?.delivery === 'local' ? row.delivery : undefined;
-  } finally {
-    db.$sqlite.close();
-  }
-}
-
-/** Load overrides stored for a workspace. A missing database means none; this never creates the file. */
-function storedLoadOverrides(workspaceId: string): { kind: 'rule' | 'skill'; id: string }[] {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return [];
-  const db = openDatabase(file);
-  try {
-    return readLoadOverrides(db, workspaceId).map((item) => ({ kind: item.kind, id: item.artifactId }));
-  } finally {
-    closeDatabase(db);
-  }
-}
-
-/** Project-only mode stored for a workspace. A missing database or workspace means off; this never creates the file. */
-export function storedProjectOnly(workspaceId: string): ProjectOnlySetting {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return { on: false, keep: [] };
-  const db = openDatabase(file);
-  try {
-    return readProjectOnly(db, workspaceId);
-  } finally {
-    closeDatabase(db);
-  }
-}
-
 export interface SyncOptions {
   dryRun?: boolean;
   accRoot?: string;
@@ -701,19 +597,6 @@ export interface ToolOutcome {
   setup?: string;
 }
 
-/** Hash ACC stored for each managed path of a workspace, read before this sync changes anything. */
-async function priorHashes(workspaceId: string): Promise<Map<string, string>> {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return new Map();
-  const db = openDatabase(file);
-  try {
-    const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
-    return new Map(rows.map((row: InferSelectModel<typeof managedFiles>) => [row.path, row.hash]));
-  } finally {
-    db.$sqlite.close();
-  }
-}
-
 /** A real (not linked) folder at `dir`: ACC must not replace it with a link, so skills are linked one by one instead. */
 function realDirExists(repo: string, dir: string): boolean {
   try {
@@ -724,19 +607,6 @@ function realDirExists(repo: string, dir: string): boolean {
   }
 }
 
-/** Stored tool choices of a workspace, and whether the workspace is registered at all. Never creates the database. */
-function storedToolState(workspaceId: string): { choices: Record<string, boolean>; registered: boolean } {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return { choices: {}, registered: false };
-  const db = openDatabase(file);
-  try {
-    const registered = db.$sqlite.prepare('SELECT 1 AS one FROM workspaces WHERE id = ?').get(workspaceId) !== undefined;
-    return { choices: readWorkspaceTools(db, workspaceId), registered };
-  } finally {
-    closeDatabase(db);
-  }
-}
-
 export async function syncRepo(repoInput: string, options: SyncOptions = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
   const accRoot = options.accRoot ?? resolveAccRoot(repo);
@@ -744,22 +614,25 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const registry = loadRegistry(accRoot);
   const mode = config.defaults.contentMode;
   const workspaceId = path.basename(repo);
-  const off = disabledAt(repo);
+  // One database read for the whole plan (through the local server with ACC_CLI_MODE=server). A missing database means
+  // nothing is stored yet; this never creates the file.
+  const stored: SyncSnapshot = hasDatabase(accHome()) ? await cliDb(accHome(), 'syncRead', { workspaceId, repo }) : EMPTY_SNAPSHOT;
+  const off = stored.disabledId;
   if (off) throw new Error(`${off} is disabled: run acc workspace enable ${off} first`);
-  const switches = readStoredSwitches();
+  const switches = stored.switches;
   const scopedRules = registry.rules.filter((rule) => !rule.workspaceId || rule.workspaceId === workspaceId);
   const allRules = withBootstrap(accRoot, rulesForMode(scopedRules, mode), mode);
   const allSkills = skillsForMode(registry.skills, mode);
   // On-demand loading is per workspace: the artifact stays reachable through the MCP server, but no file is written for it.
   // Locked rules (the bootstrap rule) are never moved.
-  const onDemand = options.loadOverrides ?? storedLoadOverrides(workspaceId);
+  const onDemand = options.loadOverrides ?? stored.loadOverrides;
   const demandRules = new Set(onDemand.filter((item) => item.kind === 'rule').map((item) => item.id));
   const demandSkills = new Set(onDemand.filter((item) => item.kind === 'skill').map((item) => item.id));
   const assumedRules = new Set((options.assumeOff ?? []).filter((item) => item.kind === 'rule').map((item) => item.id));
   const assumedSkills = new Set((options.assumeOff ?? []).filter((item) => item.kind === 'skill').map((item) => item.id));
   // Project-only mode: the global rules and skills (and the global memories, in the MCP server) stay out of this workspace.
   // The same removal path as a switched-off rule takes the files ACC wrote for them away; an edited file stays.
-  const projectOnly = options.projectOnly ?? storedProjectOnly(workspaceId);
+  const projectOnly = options.projectOnly ?? stored.projectOnly;
   const selected = allRules.filter(
     (rule) =>
       ruleSwitchedOn(rule, workspaceId, switches) &&
@@ -778,12 +651,12 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
       !hiddenByProjectOnly({ kind: 'skill', id: skill.name }, projectOnly)
   );
   // An explicit option wins, then what the dashboard or an earlier sync stored for this repo, then the config default.
-  const delivery = options.delivery ?? storedDelivery(workspaceId) ?? config.defaults.delivery;
+  const delivery = options.delivery ?? stored.delivery ?? config.defaults.delivery;
   // Tool layer (registry/tools): which tools are on here, installed on demand. A workspace registered before the hub, with
   // no stored choice, is left alone until the owner enables a tool (`acc tools enable`).
   const skipTools = options.skipTools ?? process.env.ACC_SKIP_TOOLS === '1';
   const toolDefs = skipTools ? [] : loadTools(accRoot);
-  const toolStored = skipTools ? { choices: {}, registered: true } : storedToolState(workspaceId);
+  const toolStored = skipTools ? { choices: {}, registered: true } : { choices: stored.toolChoices, registered: stored.registered };
   const toolsActive =
     !skipTools && toolDefs.length > 0 && (options.tools !== undefined || Object.keys(toolStored.choices).length > 0 || !toolStored.registered);
   const toolChoices: Record<string, boolean> = options.tools
@@ -886,7 +759,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     repo,
     files.map((file) => file.path)
   );
-  const prior = await priorHashes(workspaceId);
+  const prior = new Map(stored.managed.map((row) => [row.path, row.hash]));
   const manifest = readManifest(repo);
   const planned = files.map((file) => {
     const tracked = trackedFiles.has(file.path.replace(/\\/g, '/'));
@@ -918,13 +791,13 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     return { file: { ...file, content }, hash, actual, drifted, status: tracked ? 'tracked-skipped' : 'managed', state: undefined, replaceable: true };
   });
 
-  const stale = await staleSpeckitFiles(workspaceId, new Set(files.map((file) => file.path)), repo);
-  const offRows = await offTargetFiles(workspaceId, repo, new Set(enabledIds), keptPaths, manifest);
+  const stale = staleSpeckitCopies(stored.managed, new Set(files.map((file) => file.path)), repo);
+  const offRows = offTargetFiles(stored.managed, repo, new Set(enabledIds), keptPaths, manifest);
   // Links ACC made (a manifest entry) are judged by where they point, never by reading through them.
   const offLinks = offRows.filter((item) => item.link);
-  const removals = await planRemovals(
+  const removals = planRemovals(
     [...switchedOffFiles, ...stale, ...offLinks.map((item) => ({ path: item.path, scope: 'workspace' as const, targetId: item.targetId, content: '' }))],
-    workspaceId,
+    stored.managed,
     repo
   );
   const removalPaths = new Set(removals.map((item) => item.file.path));
@@ -996,91 +869,35 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
         ])
       );
     }
-    const db = openDatabase(path.join(accHome(), 'acc.db'));
-    const now = new Date().toISOString();
-    const runId = randomUUID();
-    await db
-      .insert(workspaces)
-      .values({
-        id: workspaceId,
-        path: repo,
-        profileId: config.workspaces.find((item) => item.id === workspaceId)?.profile ?? null,
+    // One database write for the whole sync (through the local server with ACC_CLI_MODE=server).
+    await cliDb(accHome(), 'syncCommit', {
+      commit: {
+        workspaceId,
+        repo,
         delivery,
         contentMode: mode,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: workspaces.id,
-        set: { path: repo, contentMode: mode, updatedAt: now },
-      });
-    replaceSpeckitIndex(db, workspaceId, speckit.install);
-    // A new workspace keeps the registry defaults it was started with; an explicit list is the owner's choice.
-    if (toolsActive && (options.tools !== undefined || !toolStored.registered)) setWorkspaceTools(db, workspaceId, toolChoices);
-    // A newly registered workspace records session content by default (owner decision 2, 26/11/2026).
-    try {
-      writeContentRoots(db, accHome());
-    } catch {
-      // Non-fatal: the next ingest rewrites it.
-    }
-    await db.insert(syncRuns).values({
-      id: runId,
-      workspaceId,
-      machineId: machine.machineId,
-      rulesVersion: config.rulesVersion,
-      contentMode: mode,
-      result: 'ok',
-      startedAt: now,
-      finishedAt: now,
-    });
-    for (const item of planned.filter((entry) => entry.drifted)) {
-      await db.insert(driftEvents).values({
-        id: randomUUID(),
-        workspaceId,
+        profileId: config.workspaces.find((item) => item.id === workspaceId)?.profile ?? null,
+        speckitInstall: speckit.install,
+        // A new workspace keeps the registry defaults it was started with; an explicit list is the owner's choice.
+        tools: toolsActive && (options.tools !== undefined || !toolStored.registered) ? toolChoices : null,
         machineId: machine.machineId,
-        path: item.file.path,
-        expectedHash: item.hash,
-        actualHash: item.actual,
-        detectedBy: 'detected',
-        resolvedAt: null,
-      });
-      if (item.status === 'managed') {
-        await db.insert(driftEvents).values({
-          id: randomUUID(),
-          workspaceId,
-          machineId: machine.machineId,
-          path: item.file.path,
-          expectedHash: item.hash,
-          actualHash: item.actual,
-          detectedBy: 'restored',
-          resolvedAt: now,
-        });
-      }
-    }
-    for (const item of planned) {
-      await db
-        .insert(managedFiles)
-        .values({
-          workspaceId,
+        rulesVersion: config.rulesVersion,
+        planned: planned.map((item) => ({
           path: item.file.path,
           targetId: item.file.targetId,
-          syncRunId: runId,
           scope: item.file.scope,
           hash: item.hash,
-          status: item.status === 'kept-modified' ? 'drift' : item.status,
-        })
-        .onConflictDoUpdate({
-          target: [managedFiles.workspaceId, managedFiles.path],
-          set: { hash: item.hash, status: item.status === 'kept-modified' ? 'drift' : item.status, syncRunId: runId, targetId: item.file.targetId },
-        });
-    }
-    for (const item of removals.filter((entry) => entry.status === 'remove')) {
-      await db.delete(managedFiles).where(and(eq(managedFiles.workspaceId, workspaceId), eq(managedFiles.path, item.file.path)));
-    }
-    // A hand-edited file stays on disk and keeps its row, so the next sync reports it again.
-    for (const item of offTarget.filter((entry) => entry.result !== 'kept-modified')) {
-      await db.delete(managedFiles).where(and(eq(managedFiles.workspaceId, workspaceId), eq(managedFiles.path, item.path)));
-    }
-    db.$sqlite.close();
+          actual: item.actual,
+          drifted: item.drifted,
+          status: item.status,
+        })),
+        // A hand-edited file stays on disk and keeps its row, so the next sync reports it again.
+        dropPaths: [
+          ...removals.filter((entry) => entry.status === 'remove').map((item) => item.file.path),
+          ...offTarget.filter((entry) => entry.result !== 'kept-modified').map((item) => item.path),
+        ],
+      } satisfies SyncCommit,
+    });
     for (const def of toolDefs.filter((item) => toolsActive && !toolChoices[item.id] && options.purgeToolData?.includes(item.id))) purgeToolData(repo, def);
     // Build what a tool needs once (CodeGraph's index) into its `.acc/` data folder, through the link. Failure is reported, not fatal.
     for (const def of readyTools.filter((item) => item.setup.length > 0 && toolDataEmpty(repo, item))) {
@@ -1160,11 +977,9 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
 export async function statusRepo(repoInput: string): Promise<{ path: string; status: string; hash: string }[]> {
   const repo = path.resolve(repoInput);
   const workspaceId = path.basename(repo);
-  const db = openDatabase(path.join(accHome(), 'acc.db'));
-  const rows = await db.select().from(managedFiles).where(eq(managedFiles.workspaceId, workspaceId));
-  db.$sqlite.close();
+  const rows = await cliDb(accHome(), 'managedRows', { workspaceId });
   const manifest = readManifest(repo);
-  return rows.map((row: InferSelectModel<typeof managedFiles>) => {
+  return rows.map((row) => {
     if (manifest.entries[row.path])
       return { path: row.path, status: row.status === 'tracked-skipped' ? row.status : pointerStatus(repo, row, manifest.entries[row.path]), hash: row.hash };
     const full = path.join(repo, row.path);

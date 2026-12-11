@@ -13,7 +13,8 @@ import {
   type MergePlan,
   type MergeResult,
 } from '@acc/db';
-import { deleteWorkspace, type DeleteResult } from './workspace.js';
+import { cliDb } from './cli-db.js';
+import { deleteWorkspace, deleteWorkspaceVia, type DeleteResult } from './workspace.js';
 import { accHome } from './engine.js';
 
 /*
@@ -96,6 +97,20 @@ export function applyMerge(request: MergeRequest): MergeOutcome {
   return { plan, result, removed };
 }
 
+export async function readMergePlanVia(from: string, to: string): Promise<MergePlan> {
+  if (!existsSync(dbFile())) throw new Error('No acc.db yet. Run acc init first.');
+  return cliDb(accHome(), 'mergePlan', { from, to });
+}
+
+/** `applyMerge` with its database steps through `cliDb`. */
+export async function applyMergeVia(request: MergeRequest): Promise<MergeOutcome> {
+  if (!existsSync(dbFile())) throw new Error('No acc.db yet. Run acc init first.');
+  const { plan, result } = await cliDb(accHome(), 'mergeApply', {
+    request: { from: request.from, to: request.to, categories: request.categories, useSource: request.useSource, disableSource: request.disableSource },
+  });
+  const removed = request.removeSource ? await deleteWorkspaceVia(request.from) : null;
+  return { plan, result, removed };
+}
 export function formatPlan(plan: MergePlan, picked?: MergeCategory[]): string {
   const lines = [`merge ${plan.from} (${plan.fromPath}) into ${plan.to} (${plan.toPath})`];
   for (const category of plan.categories) {

@@ -3,8 +3,8 @@ import type { KeepItem, ProjectOnlySetting } from '@acc/core';
 import { flagValues, parseArgs, type ParsedArgs } from '../args.js';
 import { applyProjectOnly, parseKeepTokens, previewProjectOnly, readWorkspaceProjectOnly } from '../project-only/service.js';
 import { askYesNo } from './toolsCommand.js';
-import { applyMerge, formatOutcome, formatPlan, parseCategories, parseConflictKeys, readMergePlan } from './workspace-merge.js';
-import { deleteWorkspace, deletedWorkspaces, readWorkspace, restoreDeletedWorkspace, setDisabled } from './workspace.js';
+import { applyMergeVia, formatOutcome, formatPlan, parseCategories, parseConflictKeys, readMergePlanVia } from './workspace-merge.js';
+import { deleteWorkspaceVia, deletedWorkspaces, readWorkspaceVia, restoreDeletedWorkspaceVia, setDisabledVia } from './workspace.js';
 
 export const WORKSPACE_USAGE = `Usage:
   acc workspace disable <id>     stop syncing this repo; its files stay
@@ -35,7 +35,7 @@ async function setCommand(raw: string[], yes: boolean): Promise<string> {
   const parsed = parseArgs(raw, ['project-only', 'keep']);
   const id = parsed.positional[1];
   if (!id) return WORKSPACE_USAGE;
-  if (!readWorkspace(id)) throw new Error(`Unknown workspace: ${id}. Register it first with acc sync <repo>.`);
+  if (!(await readWorkspaceVia(id))) throw new Error(`Unknown workspace: ${id}. Register it first with acc sync <repo>.`);
   const current = readWorkspaceProjectOnly(id);
   const modeFlag = parsed.flags['project-only'];
   const mode = Array.isArray(modeFlag) ? modeFlag[0] : undefined;
@@ -69,18 +69,18 @@ export async function workspaceCommand(args: string[], options: { yes: boolean; 
   }
   if (!id || !['disable', 'enable', 'delete', 'undelete'].includes(sub ?? '')) return WORKSPACE_USAGE;
   if (sub === 'undelete') {
-    const entry = restoreDeletedWorkspace(id);
+    const entry = await restoreDeletedWorkspaceVia(id);
     return `undeleted ${entry.id} (${entry.sessions} sessions, ${entry.memories} memories). Run: acc sync ${entry.path}\n`;
   }
-  const row = readWorkspace(id);
+  const row = await readWorkspaceVia(id);
   if (!row) throw new Error(`Unknown workspace: ${id}. See acc workspace deleted for deleted ones.`);
   if (sub === 'disable' || sub === 'enable') {
-    setDisabled(id, sub === 'disable');
+    await setDisabledVia(id, sub === 'disable');
     return sub === 'disable' ? `disabled ${id}: acc sync skips it, its files stay\n` : `enabled ${id}\n`;
   }
   if (!options.yes)
     return `This removes the files ACC wrote into ${row.path}, takes ${id} out of the hook files and hides its data for ${TRASH_DAYS} days.\nRun again with --yes to delete.\n`;
-  const result = deleteWorkspace(id);
+  const result = await deleteWorkspaceVia(id);
   const lines = [`deleted ${id}${result.repoFound ? '' : ' (repo folder not found, nothing on disk to clean)'}`];
   for (const file of result.files) lines.push(`  ${file.result} ${file.path}`);
   if (result.hooks > 0) lines.push(`  hooks: ${result.hooks} hook file entries updated`);
@@ -90,7 +90,7 @@ export async function workspaceCommand(args: string[], options: { yes: boolean; 
   return `${lines.join('\n')}\n`;
 }
 
-function mergeCommand(args: string[], options: { yes: boolean; flags?: ParsedArgs['flags'] }): string {
+async function mergeCommand(args: string[], options: { yes: boolean; flags?: ParsedArgs['flags'] }): Promise<string> {
   const flags = options.flags ?? {};
   const [from, to] = args;
   if (!from || !to) return WORKSPACE_USAGE;
@@ -101,10 +101,17 @@ function mergeCommand(args: string[], options: { yes: boolean; flags?: ParsedArg
   const json = flags.json === true;
   const removeSource = flags['remove-source'] === true;
   if (flags['dry-run'] === true) {
-    const plan = readMergePlan(from, to);
+    const plan = await readMergePlanVia(from, to);
     return json ? `${JSON.stringify({ dryRun: true, plan }, null, 2)}\n` : `${formatPlan(plan, categories)}dry run: nothing changed\n`;
   }
   if (removeSource && !options.yes) throw new Error(`--remove-source deletes ${from} (30 days in the trash). Add --yes to confirm.`);
-  const outcome = applyMerge({ from, to, ...(categories ? { categories } : {}), useSource, disableSource: flags['keep-source'] !== true, removeSource });
+  const outcome = await applyMergeVia({
+    from,
+    to,
+    ...(categories ? { categories } : {}),
+    useSource,
+    disableSource: flags['keep-source'] !== true,
+    removeSource,
+  });
   return json ? `${JSON.stringify({ dryRun: false, ...outcome }, null, 2)}\n` : formatOutcome(outcome);
 }

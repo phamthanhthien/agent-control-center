@@ -20,6 +20,7 @@ import {
   saveHandoffTool,
 } from '@acc/mcp';
 import { accBinPath } from '../accBin.js';
+import { isCliDbOp, runCliDbOp } from './cli-db.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
@@ -103,6 +104,8 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         // The server owns the database: the tools' plain reads and writes run here, not in the agent's MCP process.
         dbOp: async (op, args) => (isDbOp(op) ? { result: runDbOp(op, args, home) ?? null } : null),
       },
+      // The sync, status and workspace commands: their database steps run here when the CLI is in ACC_CLI_MODE=server.
+      cli: { dbOp: async (op, args) => (isCliDbOp(op) ? { result: (await runCliDbOp(op, args, home)) ?? null } : null) },
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
     });

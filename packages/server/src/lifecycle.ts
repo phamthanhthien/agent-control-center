@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { withIngestLock, type IngestResult } from '@acc/db';
 import { serve } from '@hono/node-server';
-import { createApp, type McpServices } from './app.js';
+import { createApp, type CliServices, type McpServices } from './app.js';
 import type { ReadServices } from './reads.js';
 import type { ServerContainer } from './container.js';
 import { createIngester, type Ingester, type SpoolIngest } from './ingest/ingester.js';
@@ -20,6 +20,8 @@ export interface StartOptions {
   reads?: ReadServices;
   /** Handlers of the MCP routes (resume_context, save_handoff, find_repo). */
   mcp?: McpServices;
+  /** Handlers of the CLI routes (sync, status and workspace database operations). */
+  cli?: CliServices;
 }
 
 export async function startServer(container: ServerContainer, options: StartOptions = {}) {
@@ -52,6 +54,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     ingestOnce: options.ingestOnce,
     reads: options.reads,
     mcp: options.mcp,
+    cli: options.cli,
   });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
   await new Promise<void>((resolve, reject) => {
@@ -123,6 +126,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       log: options.log,
       reads: options.reads,
       mcp: options.mcp,
+      cli: options.cli,
       ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,
       onStopped: (reason) => done(reason),
     });

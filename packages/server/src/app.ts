@@ -26,6 +26,12 @@ export interface McpServices {
   dbOp(op: string, args: Record<string, unknown>): Promise<{ result: unknown } | null>;
 }
 
+/** Named database operations of the acc CLI (sync, status, workspace commands). */
+export interface CliServices {
+  /** One named operation. Null when the name is not one. */
+  dbOp(op: string, args: Record<string, unknown>): Promise<{ result: unknown } | null>;
+}
+
 export interface McpTelemetryRow {
   tool: string;
   argKeys: string[];
@@ -100,6 +106,8 @@ export interface AppHooks {
   reads?: ReadServices;
   /** MCP tool services behind /mcp/*. Unset answers 503. */
   mcp?: McpServices;
+  /** CLI database operations behind /cli/db-op. Unset answers 503. */
+  cli?: CliServices;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
@@ -367,6 +375,14 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       const args = body?.args ?? {};
       if (!body || typeof body.op !== 'string' || !args || typeof args !== 'object' || Array.isArray(args)) return c.json({ status: 'invalid' as const }, 400);
       const answer = await hooks.mcp.dbOp(body.op, args as Record<string, unknown>);
+      return answer ? c.json(answer) : c.json({ status: 'invalid' as const }, 400);
+    })
+    .post('/api/v1/cli/db-op', async (c) => {
+      if (!hooks.cli) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+      const args = body?.args ?? {};
+      if (!body || typeof body.op !== 'string' || !args || typeof args !== 'object' || Array.isArray(args)) return c.json({ status: 'invalid' as const }, 400);
+      const answer = await hooks.cli.dbOp(body.op, args as Record<string, unknown>);
       return answer ? c.json(answer) : c.json({ status: 'invalid' as const }, 400);
     })
     .post('/api/v1/ingest/once', (c) => {

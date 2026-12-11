@@ -18,7 +18,7 @@ export {
 } from './tools.js';
 export { artifactIdsOf, recordCall } from './telemetry.js';
 export { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
-export { configureMcpServer, mcpModeOf, callServer, type McpMode } from './via-server.js';
+export { configureMcpServer, mcpModeOf, callServer, type McpMode, type ViaServerOptions } from './via-server.js';
 export { callRow, recordCallRow, type CallRow } from './telemetry.js';
 export { DB_OPS, isDbOp, runDbOp, mcpDb, type DbOpName } from './db-ops.js';
 export { findRepos } from './repoCatalog.js';
