@@ -17,6 +17,7 @@ import {
 import { closeDatabase, listSpecSessionFacts, managedFiles, openDatabase, readFlowAssignments } from '@acc/db';
 import { homedir } from 'node:os';
 import { readDashboard } from './dashboard';
+import { measureSpeckitRead } from './speckit-read-measurement';
 
 /* Read helpers for the Targets, MCP & Hooks, Spec Kit, Workflow and Agent console pages. Server only. */
 
@@ -432,9 +433,14 @@ function analyzeSpec(wsPath: string, name: string): SpecInfo {
   };
 }
 
-function listSpecs(wsPath: string): SpecInfo[] {
+function listSpecs(wsPath: string, count: { specDirectories: number }): SpecInfo[] {
+  count.specDirectories += 1;
   return safeDir(path.join(wsPath, 'specs'))
-    .filter((name) => /^\d{3}-/.test(name) && safeDir(path.join(wsPath, 'specs', name)).length > 0)
+    .filter((name) => {
+      if (!/^\d{3}-/.test(name)) return false;
+      count.specDirectories += 1;
+      return safeDir(path.join(wsPath, 'specs', name)).length > 0;
+    })
     .map((name) => analyzeSpec(wsPath, name))
     .sort((a, b) => b.name.localeCompare(a.name));
 }
@@ -557,61 +563,70 @@ function specFactsByWorkspace(items: { id: string; features: string[] }[]): Map<
 }
 
 export async function readSpeckitData(): Promise<SpeckitData> {
-  const status = speckitStatus(process.cwd());
-  const dash = await readDashboard();
-  const now = Date.now();
-  const workspaces: SpeckitWorkspace[] = dash.repos.map((repo) => {
-    const exists = existsSync(repo.path);
-    const installed = exists && existsSync(path.join(repo.path, '.specify'));
+  return measureSpeckitRead(async (count) => {
+    const status = speckitStatus(process.cwd());
+    const dash = await readDashboard();
+    const now = Date.now();
+    count.workspaces = dash.repos.length;
+    const workspaces: SpeckitWorkspace[] = dash.repos.map((repo) => {
+      const exists = existsSync(repo.path);
+      const installed = exists && existsSync(path.join(repo.path, '.specify'));
+      return {
+        id: repo.id,
+        pathMissing: !exists,
+        installed,
+        integrations: installed ? integrationsOf(repo.path) : [],
+        preset: installed ? presetOf(repo.path) : null,
+      };
+    });
+    const found = dash.repos.map((repo) => ({ id: repo.id, c: existsSync(repo.path) ? constitutionOf(repo.path) : null }));
+    const versions = found.flatMap((item) => (item.c?.version ? [item.c.version] : []));
+    const latest = versions.sort(cmpVersion).at(-1) ?? null;
+    const constitutions: SpeckitConstitution[] = found.map(({ id, c }) => ({
+      id,
+      version: c?.version ?? null,
+      amended: c ? ago(c.mtime, now) : null,
+      status: !c ? 'none' : c.version && latest && cmpVersion(c.version, latest) < 0 ? 'behind' : 'present',
+      latest,
+    }));
+    const specsByRepo = new Map(dash.repos.map((repo) => [repo.id, existsSync(repo.path) ? listSpecs(repo.path, count) : []]));
+    const facts = specFactsByWorkspace(dash.repos.map((repo) => ({ id: repo.id, features: (specsByRepo.get(repo.id) ?? []).map((spec) => spec.name) })));
+    const specs: SpeckitSpecRow[] = dash.repos.flatMap((repo) =>
+      (specsByRepo.get(repo.id) ?? []).map((spec) => {
+        const known = facts.get(repo.id);
+        const observed = observeAgents({
+          featureId: spec.name,
+          stage: undefined,
+          hasClarifications: false,
+          hasConvergence: false,
+          sessions: known?.facts ?? [],
+        });
+        const headline = specHeadlineAgent(known?.assignments.get(spec.name) ?? {}, known?.facts ?? [], observed.sessionIds);
+        return {
+          workspace: repo.id,
+          name: spec.name,
+          phases: spec.phases,
+          done: spec.done,
+          total: spec.total,
+          updated: ago(spec.mtime, now),
+          agents: observed.flow,
+          agent: headline ? { id: headline.agent, source: headline.source } : null,
+          skipClarify: spec.skipClarify,
+        };
+      })
+    );
     return {
-      id: repo.id,
-      pathMissing: !exists,
-      installed,
-      integrations: installed ? integrationsOf(repo.path) : [],
-      preset: installed ? presetOf(repo.path) : null,
+      specifyVersion: status.specifyVersion,
+      presetName: path.basename(status.presetPath),
+      presetFiles: status.presetFiles.length,
+      integrationsInUse: [...new Set(workspaces.flatMap((ws) => ws.integrations))],
+      integrationTotal: INTEGRATION_KEYS.length,
+      workspaces,
+      constitutions,
+      specs,
+      repoIds: dash.repos.map((repo) => repo.id),
     };
   });
-  const found = dash.repos.map((repo) => ({ id: repo.id, c: existsSync(repo.path) ? constitutionOf(repo.path) : null }));
-  const versions = found.flatMap((item) => (item.c?.version ? [item.c.version] : []));
-  const latest = versions.sort(cmpVersion).at(-1) ?? null;
-  const constitutions: SpeckitConstitution[] = found.map(({ id, c }) => ({
-    id,
-    version: c?.version ?? null,
-    amended: c ? ago(c.mtime, now) : null,
-    status: !c ? 'none' : c.version && latest && cmpVersion(c.version, latest) < 0 ? 'behind' : 'present',
-    latest,
-  }));
-  const specsByRepo = new Map(dash.repos.map((repo) => [repo.id, existsSync(repo.path) ? listSpecs(repo.path) : []]));
-  const facts = specFactsByWorkspace(dash.repos.map((repo) => ({ id: repo.id, features: (specsByRepo.get(repo.id) ?? []).map((spec) => spec.name) })));
-  const specs: SpeckitSpecRow[] = dash.repos.flatMap((repo) =>
-    (specsByRepo.get(repo.id) ?? []).map((spec) => {
-      const known = facts.get(repo.id);
-      const observed = observeAgents({ featureId: spec.name, stage: undefined, hasClarifications: false, hasConvergence: false, sessions: known?.facts ?? [] });
-      const headline = specHeadlineAgent(known?.assignments.get(spec.name) ?? {}, known?.facts ?? [], observed.sessionIds);
-      return {
-        workspace: repo.id,
-        name: spec.name,
-        phases: spec.phases,
-        done: spec.done,
-        total: spec.total,
-        updated: ago(spec.mtime, now),
-        agents: observed.flow,
-        agent: headline ? { id: headline.agent, source: headline.source } : null,
-        skipClarify: spec.skipClarify,
-      };
-    })
-  );
-  return {
-    specifyVersion: status.specifyVersion,
-    presetName: path.basename(status.presetPath),
-    presetFiles: status.presetFiles.length,
-    integrationsInUse: [...new Set(workspaces.flatMap((ws) => ws.integrations))],
-    integrationTotal: INTEGRATION_KEYS.length,
-    workspaces,
-    constitutions,
-    specs,
-    repoIds: dash.repos.map((repo) => repo.id),
-  };
 }
 
 /* ---------------------------------------------------------------- console */
