@@ -108,6 +108,8 @@ export interface AppHooks {
   reads?: ReadServices;
   /** Server-Sent Events behind GET /live/stream. Unset answers 503. */
   live?: { handle(request: Request, onBeat?: () => void): Response };
+  /** Server-Sent Events behind GET /acp/approvals/stream. Unset answers 503. */
+  approvals?: { handle(request: Request, onBeat?: () => void): Response };
   /** MCP tool services behind /mcp/*. Unset answers 503. */
   mcp?: McpServices;
   /** CLI database operations behind /cli/db-op. Unset answers 503. */
@@ -310,6 +312,9 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
     })
     .get('/api/v1/live/stream', (c) => (hooks.live ? hooks.live.handle(c.req.raw, hooks.onActivity) : c.json({ status: 'unavailable' as const }, 503)))
+    .get('/api/v1/acp/approvals/stream', (c) =>
+      hooks.approvals ? hooks.approvals.handle(c.req.raw, hooks.onActivity) : c.json({ status: 'unavailable' as const }, 503)
+    )
     .post('/api/v1/mcp/resume-context', async (c) => {
       if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
       const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;

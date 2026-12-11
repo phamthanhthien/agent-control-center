@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { proxyLiveStream, rejectForeignOrigin } from './proxy';
+import { proxyApprovalsStream, proxyLiveStream, rejectForeignOrigin } from './proxy';
 
 vi.mock('server-only', () => ({}));
 
@@ -97,6 +97,31 @@ describe('live stream proxy', () => {
     const broken = await upstream(500);
     expect(await proxyLiveStream(request(), { env: serverMode, endpoint: () => ({ url: broken.url, token: 'secret' }) })).toBeNull();
     expect(await proxyLiveStream(request(), { env: serverMode, endpoint: () => ({ url: 'http://127.0.0.1:1', token: 'secret' }) })).toBeNull();
+  });
+});
+
+describe('approvals stream proxy', () => {
+  it('proxies the approvals-only stream to the server route with the credential and no browser parameters', async () => {
+    const up = await upstream();
+    const response = await proxyApprovalsStream(new Request('http://localhost:3456/api/acp/stream?token=leak', { headers: { cookie: 'x=1' } }), {
+      env: serverMode,
+      endpoint: () => ({ url: up.url, token: 'secret' }),
+    });
+    const reader = response!.body!.getReader();
+    await reader.read();
+    expect(up.requests[0].url).toBe('/api/v1/acp/approvals/stream');
+    expect(up.requests[0].headers.authorization).toBe('Bearer secret');
+    expect(up.requests[0].headers.cookie).toBeUndefined();
+    await reader.cancel();
+  });
+
+  it('leaves per-session streams, direct mode and a missing server to the dashboard hub', async () => {
+    const up = await upstream();
+    const endpoint = () => ({ url: up.url, token: 'secret' });
+    expect(await proxyApprovalsStream(new Request('http://localhost:3456/api/acp/stream?session=s1'), { env: serverMode, endpoint })).toBeNull();
+    expect(await proxyApprovalsStream(new Request('http://localhost:3456/api/acp/stream'), { env: {}, endpoint })).toBeNull();
+    expect(await proxyApprovalsStream(new Request('http://localhost:3456/api/acp/stream'), { env: serverMode, endpoint: () => null })).toBeNull();
+    expect(up.requests).toHaveLength(0);
   });
 });
 

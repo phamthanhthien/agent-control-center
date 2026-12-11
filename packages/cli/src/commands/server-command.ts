@@ -7,6 +7,7 @@ import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
 import { combineGeneration, createDataVersionProbe, createReadCache } from '@acc/server/cache';
+import { createApprovalsSource, createApprovalsStream } from '@acc/server/acp';
 import { createLiveHub, createLiveSource, createLiveStream } from '@acc/server/live';
 import { createReadServices } from '@acc/server/reads';
 import { runServer } from '@acc/server/lifecycle';
@@ -89,6 +90,7 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       idleExitMs: idleExitMinutes * 60_000,
       cacheStats: () => readCache.stats(),
       live,
+      approvals: createApprovalsStream(createApprovalsSource(home, acpEnabled)),
       onIndexChange: (event) => {
         indexGeneration = event.generation;
       },

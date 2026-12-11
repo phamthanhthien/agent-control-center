@@ -13,6 +13,8 @@ import { createIngester, type Ingester, type SpoolIngest } from './ingest/ingest
 import { acquireServerLock, removeDiscovery, writeDiscovery, type ServerLock } from './discovery.js';
 
 export interface StartOptions {
+  /** Approval cards stream behind GET /acp/approvals/stream. */
+  approvals?: { handle(request: Request, onBeat?: () => void): Response };
   /** Exit after this many ms without an authenticated request. 0 or undefined disables idle exit. */
   idleExitMs?: number;
   /** Called once when the server stops itself (shutdown request or idle exit), after the socket closed. */
@@ -65,6 +67,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     ingestOnce: options.ingestOnce,
     reads: options.reads,
     live: options.live,
+    approvals: options.approvals,
     mcp: options.mcp,
     cli: options.cli,
     indexStatus: options.indexStatus,
@@ -155,6 +158,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       log: options.log,
       reads: options.reads,
       live: options.live?.stream,
+      approvals: options.approvals,
       mcp: options.mcp,
       cli: options.cli,
       ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,

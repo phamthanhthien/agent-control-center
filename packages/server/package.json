@@ -64,6 +64,11 @@
       "source": "./src/live/hub.ts",
       "import": "./dist/live/hub.js"
     },
+    "./acp": {
+      "types": "./src/acp/approvals.ts",
+      "source": "./src/acp/approvals.ts",
+      "import": "./dist/acp/approvals.js"
+    },
     "./client": {
       "types": "./src/client.ts",
       "source": "./src/client.ts",

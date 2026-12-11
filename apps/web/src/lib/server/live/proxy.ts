@@ -36,14 +36,27 @@ export function rejectForeignOrigin(request: Request): Response | null {
  * serves the stream from its own hub) when the mode is direct, the server does not answer or it refuses.
  * Closing the browser stream, or aborting the request, closes the upstream request, which frees the server's subscription.
  */
-export async function proxyLiveStream(request: Request, options: LiveProxyOptions = {}): Promise<Response | null> {
+export function proxyLiveStream(request: Request, options: LiveProxyOptions = {}): Promise<Response | null> {
+  return proxyStream(request, '/api/v1/live/stream', FORWARDED, options);
+}
+
+/**
+ * Same proxy for the ACP approvals badge (GET /api/acp/stream without ?session). Per-session card and host state stay in this
+ * process, which runs the agents, so a request that names sessions is not proxied.
+ */
+export function proxyApprovalsStream(request: Request, options: LiveProxyOptions = {}): Promise<Response | null> {
+  if (new URL(request.url).searchParams.get('session')) return Promise.resolve(null);
+  return proxyStream(request, '/api/v1/acp/approvals/stream', [], options);
+}
+
+async function proxyStream(request: Request, upstreamPath: string, forwarded: readonly string[], options: LiveProxyOptions): Promise<Response | null> {
   const env = options.env ?? process.env;
   if (readMode(env) !== 'server') return null;
   const target = (options.endpoint ?? (() => serverEndpoint(accHomeOf(env))))();
   if (!target) return null;
   const incoming = new URL(request.url);
-  const url = new URL('/api/v1/live/stream', target.url);
-  for (const key of FORWARDED) {
+  const url = new URL(upstreamPath, target.url);
+  for (const key of forwarded) {
     const value = incoming.searchParams.get(key);
     if (value !== null) url.searchParams.set(key, value);
   }
