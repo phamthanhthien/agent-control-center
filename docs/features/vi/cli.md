@@ -251,6 +251,8 @@ Description: Chạy server ACC cục bộ (một server cho mỗi ACC home) trê
 - **Mở ở đâu:** Không có (chỉ dùng terminal)
 Chế độ đọc: với `ACC_READ_MODE=server`, dashboard hỏi server đang chạy về tổng quan, shell, báo cáo sức khỏe và palette tìm kiếm (client cục bộ có kiểu, timeout 5 giây) và tự đọc database khi server không trả lời. Mặc định là `direct`; đặt lại để quay về. Server đọc registry từ thư mục nơi chạy `acc server start`.
 
+Cùng cờ này chuyển danh sách Sessions và bộ thăm dò live sang `GET /api/v1/sessions` (trang 50 dòng, lọc bằng SQL, KPI, facet), `GET /api/v1/sessions/:id` (một phiên: dòng, số token, stamp) và `GET /api/v1/sessions/stamp`. Sức khỏe hook vẫn đọc từ tiến trình web, còn chi tiết phiên kèm sự kiện vẫn đọc trực tiếp cho đến slice sau.
+
 - **CLI / MCP:** `acc server`
 - **Cài đặt:** `--idle-exit <phút>` (mặc định 10, `0` = không tự thoát khi rảnh)
 - **Giới hạn:** Mỗi home một server (`server.lock`). Cổng và token ghi ở `<ACC_HOME>/server.json`, chỉ người dùng của bạn đọc được. Log ở `<ACC_HOME>/logs/server.log`. Yêu cầu phải dùng Host localhost:<port> hoặc 127.0.0.1:<port> cùng bearer token, Origin (nếu có) phải khớp, và nội dung trên 1 MiB trả về 413.

@@ -249,6 +249,8 @@ Description: Runs the local ACC server (one per ACC home) on `127.0.0.1`. Nothin
 - **Where to open:** None (terminal only)
 Read mode: with `ACC_READ_MODE=server` the dashboard asks the running server for the overview, shell, health report and search palette (typed local client, 5 s timeout) and reads the database itself when no server answers. The default is `direct`; set it back to roll back. The server reads the registry from the folder where `acc server start` ran.
 
+The same flag moves the Sessions list and the live poller to `GET /api/v1/sessions` (page of 50, filters in SQL, KPIs, facets), `GET /api/v1/sessions/:id` (one session: row, token counts, stamp) and `GET /api/v1/sessions/stamp`. Hook health still comes from the web process, and session detail with events stays direct until a later slice.
+
 - **CLI / MCP:** `acc server`
 - **Settings:** `--idle-exit <minutes>` (default 10, `0` = never exit when idle)
 - **Limits:** One server per home (`server.lock`). Its port and token are written to `<ACC_HOME>/server.json`, readable by your user only. Logs go to `<ACC_HOME>/logs/server.log`. Requests must use Host localhost:<port> or 127.0.0.1:<port> with the bearer token, any Origin must match, and bodies over 1 MiB get 413.

@@ -13,7 +13,7 @@ export interface AppHooks {
   port?: () => number | undefined;
   /** One locked spool pass for POST /api/v1/ingest/once. Unset answers 503. Returns null when the pass failed or was busy. */
   ingestOnce?: () => IngestResult | null;
-  /** Read services behind /summary, /shell, /health/report and /search. Unset answers 503. */
+  /** Read services behind /summary, /shell, /health/report, /search and /sessions*. Unset answers 503. */
   reads?: ReadServices;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
@@ -43,6 +43,21 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
     .get('/api/v1/shell', async (c) => (hooks.reads ? c.json(await hooks.reads.shell()) : c.json({ status: 'unavailable' as const }, 503)))
     .get('/api/v1/health/report', async (c) => (hooks.reads ? c.json(await hooks.reads.health()) : c.json({ status: 'unavailable' as const }, 503)))
     .get('/api/v1/search', async (c) => (hooks.reads ? c.json(await hooks.reads.search()) : c.json({ status: 'unavailable' as const }, 503)))
+    .get('/api/v1/sessions', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const page = await hooks.reads.sessionsPage(c.req.query());
+      return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/sessions/stamp', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const stamp = await hooks.reads.sessionsStamp();
+      return stamp ? c.json(stamp) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/sessions/:id', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const summary = await hooks.reads.sessionSummary(c.req.param('id'));
+      return summary ? c.json(summary) : c.json({ status: 'not-found' as const }, 404);
+    })
     .post('/api/v1/ingest/once', (c) => {
       if (!hooks.ingestOnce) return c.json({ status: 'unavailable' as const }, 503);
       const result = hooks.ingestOnce();

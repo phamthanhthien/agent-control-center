@@ -10,6 +10,7 @@ import { runServer } from '@acc/server/lifecycle';
 import { createReadServices, type ReadServices } from '@acc/server/reads';
 import { readDashboard, readShellData, searchEntries } from './dashboard';
 import { readHealth } from './health';
+import { readLiveStamp, readSessionsPage } from './sessions';
 import { readMode } from './read-mode';
 
 const saved = { home: process.env.ACC_HOME, root: process.env.ACC_ROOT, mode: process.env.ACC_READ_MODE };
@@ -95,6 +96,37 @@ describe('read mode', () => {
       expect((await readDashboard()).repos.map((repo) => repo.id)).toEqual(['from-server']);
       process.env.ACC_READ_MODE = 'direct';
       expect((await readDashboard()).repos.map((repo) => repo.id)).toEqual(['w1']);
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('serves the Sessions page and the live stamps from a running server, same as the direct read', async () => {
+    const db = openDatabase(path.join(home, 'acc.db'));
+    const insert = db.$sqlite.prepare(
+      `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, started_at, last_event_at, status, turns, tool_calls)
+       VALUES (?, 'kiro', ?, 0, 'cli', 'w1', 'm1', 'me', ?, ?, 'ended', 1, 2)`
+    );
+    for (let i = 0; i < 55; i++) {
+      const at = new Date(Date.now() - i * 60_000).toISOString();
+      insert.run(`s${i}`, `s${i}`, at, at);
+    }
+    closeDatabase(db);
+    const direct = await readSessionsPage({ page: '2' });
+    const directStamp = await readLiveStamp();
+    const directOne = await readLiveStamp('s3');
+    expect(direct.sessions).toHaveLength(5);
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', reads: realReads() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_READ_MODE = 'server';
+      const served = await readSessionsPage({ page: '2' });
+      expect({ ...served, nowMs: 0 }).toEqual({ ...direct, nowMs: 0 });
+      expect(await readLiveStamp()).toBe(directStamp);
+      expect(await readLiveStamp('s3')).toBe(directOne);
+      expect(await readLiveStamp('missing')).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;

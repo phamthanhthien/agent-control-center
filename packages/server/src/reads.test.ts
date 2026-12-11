@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { closeDatabase, openDatabase } from '@acc/db';
 import { createApp } from './app.js';
 import { createContainer } from './container.js';
 import { createReadServices, parseDoctorLines } from './reads.js';
@@ -20,7 +21,7 @@ const get = (app: ReturnType<typeof createApp>, route: string, headers: Record<s
 describe('read routes', () => {
   it('answer 503 without read services and 401 without the token', async () => {
     const app = createApp(container(), 't');
-    for (const route of ['summary', 'shell', 'health/report', 'search']) {
+    for (const route of ['summary', 'shell', 'health/report', 'search', 'sessions', 'sessions/stamp', 'sessions/s1']) {
       expect((await get(app, route)).status).toBe(401);
       expect((await get(app, route, auth)).status).toBe(503);
     }
@@ -55,5 +56,45 @@ describe('read routes', () => {
       { level: 'ok', text: 'a' },
       { level: 'warn', text: 'odd' },
     ]);
+  });
+});
+
+describe('sessions routes', () => {
+  const NOW = new Date(2026, 10, 30, 12, 0, 0);
+  const services = () => createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false, now: () => NOW });
+  function seed(count: number) {
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    const insert = db.$sqlite.prepare(
+      `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, started_at, last_event_at, status, turns, tool_calls)
+       VALUES (?, 'kiro', ?, 0, 'cli', 'app', 'm1', 'me', ?, ?, 'ended', 1, 2)`
+    );
+    for (let i = 0; i < count; i++) {
+      const at = new Date(NOW.getTime() - i * 60_000).toISOString();
+      insert.run(`s${i}`, `s${i}`, at, at);
+    }
+    closeDatabase(db);
+  }
+
+  it('answer 503 while no database exists', async () => {
+    const app = createApp(container(), 't', { reads: services() });
+    for (const route of ['sessions', 'sessions/stamp']) expect((await get(app, route, auth)).status).toBe(503);
+    expect((await get(app, 'sessions/s1', auth)).status).toBe(404);
+  });
+
+  it('serve the first page of 50, the next page and a session summary', async () => {
+    seed(60);
+    const app = createApp(container(), 't', { reads: services() });
+    const first = (await (await get(app, 'sessions', auth)).json()) as { total: number; rows: { id: string }[]; page: number; pageSize: number };
+    expect(first).toMatchObject({ total: 60, page: 1, pageSize: 50 });
+    expect(first.rows).toHaveLength(50);
+    const second = (await (await get(app, 'sessions?page=2&repo=app', auth)).json()) as { rows: unknown[]; page: number };
+    expect(second.page).toBe(2);
+    expect(second.rows).toHaveLength(10);
+    const summary = (await (await get(app, 'sessions/s3', auth)).json()) as { row: { id: string; turns: number }; stamp: string };
+    expect(summary.row).toMatchObject({ id: 's3', turns: 1 });
+    expect(summary.stamp).toMatch(/^1-/);
+    expect((await get(app, 'sessions/nope', auth)).status).toBe(404);
+    const stamp = (await (await get(app, 'sessions/stamp', auth)).json()) as { stamp: string };
+    expect(stamp.stamp).toMatch(/^60:/);
   });
 });

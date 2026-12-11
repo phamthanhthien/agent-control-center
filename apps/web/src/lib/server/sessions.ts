@@ -1,7 +1,6 @@
 import 'server-only';
 import { measureSessionLiveRead } from './session-live-measurement';
 import { measureSessionDetail } from './session-detail-measurement';
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -10,7 +9,6 @@ import { observeAgents, specHeadlineAgent } from '@acc/core';
 import {
   closeDatabase,
   contentExpired,
-  countSessions,
   contentStateOf,
   getParentSession,
   getSession,
@@ -25,71 +23,40 @@ import {
   openDatabase,
   readFlowAssignments,
   readSessionContent,
-  sessionFacets,
   sessionMaxSeq,
   sessionsWatermark,
+  readSessionsPageCore,
+  daysAgo,
+  liveStamp,
+  tokenCounts,
+  tokenTotal,
+  toSessionRow as toRow,
+  SESSIONS_PAGE_SIZE,
+  SESSION_RANGES,
+  sessionsFilters,
+  type RulesSource,
+  type SessionRow,
+  type SessionStatus,
+  type SessionsFilters,
+  type SessionsKpis,
+  type SessionsPageCore,
+  type SessionsParams,
+  type TokenCounts,
   type AccDatabase,
   type AgentEventRow,
-  type SessionFilter,
 } from '@acc/db';
 
 import { onlyEnabled } from '@/lib/agents';
 import type { Stage } from '@/lib/stages';
 import { readEnabledAgents } from './enabled-agents';
+import { readViaServer } from './read-mode';
 import { refreshForRead } from './request-ingest';
 import { measureSessionIngest } from './session-ingest-measurement';
 import { measureSessionsPageRead } from './sessions-page-measurement';
 
 /* Read helpers for the Agent sessions, Session detail and Workflow pages. Server only. */
 
-export type RulesSource = 'mcp' | 'mcp_est' | 'files' | 'none';
-export type SessionStatus = 'running' | 'idle' | 'ended' | 'error';
-
-/** Token usage of one session as the agent's own history reports it. A field is null when the source holds none. */
-export interface TokenCounts {
-  input: number | null;
-  output: number | null;
-  cacheRead: number | null;
-  cacheWrite: number | null;
-  reasoning: number | null;
-}
-
-export interface SessionRow {
-  id: string;
-  /** Imported sub-agent run: its label (agent type, nickname). Null for a top-level session. */
-  subagent: string | null;
-  /** Input + output + cache tokens, or null when the source holds no usage. */
-  tokens: number | null;
-  tool: string;
-  repo: string;
-  inferred: boolean;
-  /** Read from the agent's own chat history by `acc sessions import`, not captured by hooks. */
-  imported: boolean;
-  /** Folder an imported session ran in. The repo column shows it when the session belongs to no registered workspace. */
-  originPath: string | null;
-  surface: string;
-  startedAt: string;
-  endedAt: string | null;
-  lastEventAt: string;
-  durationMs: number;
-  /** Calendar days between the local day of the last activity and today (0 = today). Range filters and the Today KPI use it. */
-  d: number;
-  /** Calendar days between the local day of the start and today. Differs from `d` for a chat that went on across days. */
-  startD: number;
-  /** Chat title copied from the agent's own session file (Kiro) or imported; null when unknown. */
-  title: string | null;
-  status: SessionStatus;
-  mode: string | null;
-  model: string | null;
-  turns: number;
-  calls: number;
-  fail: number;
-  files: number;
-  rules: RulesSource;
-  locked: number;
-  /** Spec Kit feature the session worked on (`005-account-address`), when known. */
-  feature: string | null;
-}
+export type { RulesSource, SessionRow, SessionStatus, SessionsFilters, SessionsKpis, SessionsParams, TokenCounts } from '@acc/db';
 
 export type HookRowStatus = 'ok' | 'bad' | 'off';
 
@@ -123,31 +90,17 @@ const home = () => process.env.ACC_HOME ?? path.join(homedir(), '.acc');
 const dbFile = () => path.join(home(), 'acc.db');
 const DAY = 86_400_000;
 
-function localDay(ms: number): number {
-  const d = new Date(ms);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-function daysAgo(iso: string, nowMs: number): number {
-  return Math.max(0, Math.round((localDay(nowMs) - localDay(new Date(iso).getTime())) / DAY));
-}
-
 function safeIngest() {
   // Direct mode ingests here; server mode leaves ingest to the local server and only reads the pending spool status.
   refreshForRead(() => measureSessionIngest(() => ingestNow({ autoPrune: false })));
 }
 
+/** Query of GET /api/v1/sessions: the filter text the page was asked with, nothing else. */
+function pageQuery(params: SessionsParams): Record<string, string> {
+  return Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
 type DbSession = Awaited<ReturnType<typeof listSessions>>[number];
-
-function tokenCounts(s: DbSession): TokenCounts {
-  return { input: s.tokensInput, output: s.tokensOutput, cacheRead: s.tokensCacheRead, cacheWrite: s.tokensCacheWrite, reasoning: s.tokensReasoning };
-}
-
-/** The four counts that never overlap (reasoning is part of the output). Null when none is known. */
-function tokenTotal(t: TokenCounts): number | null {
-  const parts = [t.input, t.output, t.cacheRead, t.cacheWrite];
-  return parts.every((value) => value === null) ? null : parts.reduce<number>((sum, value) => sum + (value ?? 0), 0);
-}
 
 function sumCounts(rows: TokenCounts[]): TokenCounts {
   const add = (pick: (t: TokenCounts) => number | null): number | null => {
@@ -163,67 +116,6 @@ function sumCounts(rows: TokenCounts[]): TokenCounts {
   };
 }
 
-function toRow(s: DbSession, nowMs: number): SessionRow {
-  const end = new Date(s.endedAt ?? s.lastEventAt).getTime();
-  const start = new Date(s.startedAt).getTime();
-  return {
-    id: s.id,
-    subagent: s.subagentLabel,
-    tokens: tokenTotal(tokenCounts(s)),
-    tool: s.targetId,
-    repo: s.workspaceId,
-    inferred: s.inferred,
-    imported: s.source === 'import',
-    originPath: s.originPath,
-    surface: s.surface,
-    startedAt: s.startedAt,
-    endedAt: s.endedAt,
-    lastEventAt: s.lastEventAt,
-    durationMs: Math.max(0, end - start),
-    d: daysAgo(s.lastEventAt, nowMs),
-    startD: daysAgo(s.startedAt, nowMs),
-    title: s.title,
-    status: (['running', 'idle', 'ended', 'error'].includes(s.status) ? s.status : 'ended') as SessionStatus,
-    mode: s.mode,
-    model: s.model,
-    turns: s.turns,
-    calls: s.toolCalls,
-    fail: s.toolFailures,
-    files: s.fileEdits,
-    rules: (['mcp', 'mcp_est', 'files', 'none'].includes(s.rulesSource) ? s.rulesSource : 'none') as RulesSource,
-    locked: s.lockedEdits,
-    feature: s.specFeature,
-  };
-}
-
-type StampRow = Pick<
-  DbSession,
-  'id' | 'status' | 'title' | 'model' | 'lastEventAt' | 'endedAt' | 'turns' | 'toolCalls' | 'fileEdits' | 'mcpCalls' | 'subagents' | 'toolFailures'
->;
-
-/** Short digest of everything on a session row that the pages show and that moves while a session runs. */
-export function liveStamp(rows: StampRow[]): string {
-  const text = rows
-    .map((r) =>
-      [
-        r.id,
-        r.status,
-        r.title ?? '',
-        r.model ?? '',
-        r.lastEventAt,
-        r.endedAt ?? '',
-        r.turns,
-        r.toolCalls,
-        r.toolFailures,
-        r.fileEdits,
-        r.mcpCalls,
-        r.subagents,
-      ].join(':')
-    )
-    .join('|');
-  return `${rows.length}-${createHash('sha1').update(text).digest('hex').slice(0, 12)}`;
-}
-
 const LIST_SINCE_DAYS = 180;
 const LIST_LIMIT = 1000;
 
@@ -233,6 +125,10 @@ const LIST_LIMIT = 1000;
  */
 export async function readLiveStamp(id?: string): Promise<string | null> {
   safeIngest();
+  const served = await readViaServer<{ stamp: string }>((client) =>
+    id ? client.api.v1.sessions[':id'].$get({ param: { id } }) : client.api.v1.sessions.stamp.$get()
+  );
+  if (served) return served.stamp;
   return withDb(async (db) => {
     if (id) {
       const row = await getSession(db, id);
@@ -359,45 +255,7 @@ export async function readSessions(): Promise<SessionsData> {
 
 /* ------------------------------------------------------- paginated list */
 
-/** Rows per page of the Sessions list. Same size as the Memory list. */
-export const SESSIONS_PAGE_SIZE = 50;
-/** Most rows read to count today's sessions for the KPI strip. They stay on the server; only the four numbers go to the page. */
-const KPI_LIMIT = 5000;
-export const SESSION_RANGES = [0, 7, 30, 180] as const;
-
-/** Query string of `/sessions`. Every value is optional text; `sessionsParams` turns it into `SessionsFilters`. */
-export interface SessionsParams {
-  page?: string;
-  range?: string;
-  repo?: string;
-  tool?: string;
-  feature?: string;
-  status?: string;
-  norules?: string;
-  locked?: string;
-  /** `1` lists imported sub-agent runs too. */
-  sub?: string;
-}
-
-export interface SessionsFilters {
-  range: number;
-  repo: string;
-  tool: string;
-  feature: string;
-  status: string;
-  noRules: boolean;
-  locked: boolean;
-  /** Imported sub-agent runs are listed too. */
-  subagents: boolean;
-}
-
-export interface SessionsKpis {
-  today: number;
-  running: number;
-  withRules: number;
-  locked: number;
-  failures: number;
-}
+export { SESSIONS_PAGE_SIZE, SESSION_RANGES, liveStamp, sessionsFilters };
 
 export interface SessionsPageData {
   nowMs: number;
@@ -418,42 +276,6 @@ export interface SessionsPageData {
   health: HookHealthRow[];
 }
 
-const STATUS_VALUES = ['running', 'idle', 'ended', 'error'];
-
-export function sessionsFilters(params: SessionsParams): SessionsFilters {
-  const range = Number(params.range ?? 30);
-  return {
-    range: (SESSION_RANGES as readonly number[]).includes(range) ? range : 30,
-    repo: (params.repo ?? '').slice(0, 200),
-    tool: (params.tool ?? '').slice(0, 100),
-    feature: (params.feature ?? '').slice(0, 200),
-    status: STATUS_VALUES.includes(params.status ?? '') ? (params.status as string) : '',
-    noRules: params.norules === '1',
-    locked: params.locked === '1',
-    subagents: params.sub === '1',
-  };
-}
-
-/** Start of the local day `days` days ago. A range keeps the sessions whose last activity falls on or after it. */
-function rangeStart(nowMs: number, days: number): Date {
-  const d = new Date(nowMs);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - days);
-}
-
-function sessionFilter(f: SessionsFilters, nowMs: number): SessionFilter {
-  return {
-    since: rangeStart(nowMs, f.range),
-    pinLive: true,
-    workspaceId: f.repo || undefined,
-    targetId: f.tool || undefined,
-    specFeature: f.feature || undefined,
-    status: f.status || undefined,
-    noRules: f.noRules || undefined,
-    locked: f.locked || undefined,
-    includeSubagents: f.subagents || undefined,
-  };
-}
-
 const NO_KPIS: SessionsKpis = { today: 0, running: 0, withRules: 0, locked: 0, failures: 0 };
 
 /**
@@ -471,7 +293,6 @@ async function readSessionsPageMeasured(
   const nowMs = Date.now();
   safeIngest();
   const filters = sessionsFilters(params);
-  const requested = Math.max(1, Math.floor(Number(params.page)) || 1);
   const empty: SessionsPageData = {
     nowMs,
     stamp: '',
@@ -488,29 +309,12 @@ async function readSessionsPageMeasured(
     health: [],
   };
   const [found, health] = await Promise.all([
-    stage('databaseMs', () =>
-      withDb(async (db) => {
-        const everything = { since: rangeStart(nowMs, LIST_SINCE_DAYS), pinLive: true } satisfies SessionFilter;
-        const filter = sessionFilter(filters, nowMs);
-        const [any, total, facets, todayRows] = await Promise.all([
-          countSessions(db, everything),
-          countSessions(db, filter),
-          sessionFacets(db, everything),
-          listSessions(db, { since: rangeStart(nowMs, 0), pinLive: true, limit: KPI_LIMIT }),
-        ]);
-        const page = Math.min(requested, Math.max(1, Math.ceil(total / SESSIONS_PAGE_SIZE)));
-        const rows = await listSessions(db, { ...filter, limit: SESSIONS_PAGE_SIZE, offset: (page - 1) * SESSIONS_PAGE_SIZE });
-        const today = todayRows.map((row) => toRow(row, nowMs)).filter((x) => x.status === 'running' || x.status === 'idle' || x.d === 0);
-        const kpis: SessionsKpis = {
-          today: today.length,
-          running: today.filter((x) => x.status === 'running').length,
-          withRules: today.filter((x) => x.rules === 'mcp' || x.rules === 'mcp_est').length,
-          locked: today.filter((x) => x.locked > 0).length,
-          failures: today.reduce((sum, x) => sum + x.fail, 0),
-        };
-        return { any, total, page, rows, facets, kpis, stamp: sessionsWatermark(db) };
-      }, null)
-    ),
+    stage('databaseMs', async () => {
+      // Server mode: the local server reads its database and answers with the page; direct mode (and a silent server) reads here.
+      const served = await readViaServer<SessionsPageCore>((client) => client.api.v1.sessions.$get({ query: pageQuery(params) }));
+      if (served) return served;
+      return withDb((db) => readSessionsPageCore(db, params, nowMs), null);
+    }),
     stage('healthMs', readHealth),
   ]);
   if (!found)
@@ -530,7 +334,7 @@ async function readSessionsPageMeasured(
     nowMs,
     stamp: found.stamp,
     state,
-    sessions: found.rows.map((row) => toRow(row, nowMs)),
+    sessions: found.rows,
     total: found.total,
     page: found.page,
     pageSize: SESSIONS_PAGE_SIZE,
