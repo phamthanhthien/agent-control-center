@@ -13,7 +13,7 @@ import {
   type RunRequester,
   type SmartRun,
 } from '@acc/db';
-import { isInside } from '../pathGuard.js';
+import { PathOutsideError, isInside, resolveInside } from '../pathGuard.js';
 import { failureBlock } from './block.js';
 import { timeoutOf, type RunCommand } from './detect.js';
 import { isAlive, killCommand, killCommandSync, spawnGroup, type GroupRun } from './group.js';
@@ -99,8 +99,13 @@ export class RunManager {
 
   /** Start a command. Throws when its folder leaves the session folder or no port is free. */
   async start(input: StartRun): Promise<SmartRun> {
-    const folder = path.resolve(input.cwd, input.command.cwd);
-    if (!isInside(input.cwd, folder)) throw new Error(`The folder of "${input.command.id}" is outside the session folder`);
+    let folder: string;
+    try {
+      folder = resolveInside(input.cwd, input.command.cwd);
+    } catch (error) {
+      if (error instanceof PathOutsideError) throw new Error(`The folder of "${input.command.id}" is outside the session folder`);
+      throw error;
+    }
     const id = newRunId(this.now());
     let port: number | null = null;
     if (input.command.port) {
@@ -108,7 +113,7 @@ export class RunManager {
       this.reserved.add(port);
     }
     try {
-      const dir = path.join(this.runsDir, input.sessionId);
+      const dir = resolveInside(this.runsDir, input.sessionId);
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const logPath = path.join(dir, `${id}.log`);
       const fd = openSync(logPath, 'a', 0o600);

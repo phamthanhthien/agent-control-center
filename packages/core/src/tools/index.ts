@@ -3,6 +3,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { kebabId } from '../config/schema.js';
+import { joinInside } from '../fs/safe-path.js';
 
 /** One entry of `registry/tools/<id>.yaml`: a third-party tool ACC can set up in a repo. */
 export const toolSchema = z
@@ -88,7 +89,7 @@ export function toolEnabled(tool: Pick<ToolDef, 'id' | 'default'>, stored: Recor
 
 /** Folder of the vendored skill a registry tool ships. */
 export function vendoredSkillDir(root: string, source: string): string {
-  return path.join(root, 'registry', 'tools', 'vendor', source);
+  return joinInside(path.join(root, 'registry', 'tools', 'vendor'), source);
 }
 
 /** The MCP entry a tool adds to a repo's MCP files. Privacy flags go after the registry args; `command` is resolved by the caller. */

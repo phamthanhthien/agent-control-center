@@ -300,6 +300,14 @@ describe('readSpecFlow', () => {
     expect(flow.nextRequired).toBe('converge');
   });
 
+  it('reads no feature for a feature id that is a path', () => {
+    feature();
+    write('outside/spec.md', '# Feature Specification: Secret\n');
+    for (const featureId of ['../outside', '..', '001-login/..', '/etc', 'a/b', '']) {
+      expect(readSpecFlow({ ...base, featureId, repoPath: repo, sessions: [] }).feature).toBeNull();
+    }
+  });
+
   it('has no feature and no next step when the folder is missing', () => {
     const flow = readSpecFlow({ ...base, repoPath: repo, sessions: [] });
     expect(flow.feature).toBeNull();

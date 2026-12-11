@@ -216,3 +216,11 @@ export {
   trimTrailingSlashes,
   type ReplaceBetweenOptions,
 } from './text/linear.js';
+export {
+  PathEscapeError,
+  isInside as isPathInside,
+  joinInside,
+  resolveInside as resolvePathInside,
+  type InsideOptions,
+  type PathPlatform,
+} from './fs/safe-path.js';
