@@ -9,12 +9,15 @@ export interface StartOptions {
   idleExitMs?: number;
   /** Called once when the server stops itself (shutdown request or idle exit), after the socket closed. */
   onStopped?: (reason: 'shutdown' | 'idle') => void;
+  /** Redacted one-line request log sink (method, path, status). */
+  log?: (line: string) => void;
 }
 
 export async function startServer(container: ServerContainer, options: StartOptions = {}) {
   const token = randomBytes(32).toString('base64url');
   let idleTimer: NodeJS.Timeout | undefined;
   let closing: Promise<void> | undefined;
+  const bound: { port?: number } = {};
   const close = () => {
     clearTimeout(idleTimer);
     closing ??= new Promise<void>((resolve, reject) => {
@@ -32,7 +35,12 @@ export async function startServer(container: ServerContainer, options: StartOpti
     idleTimer = setTimeout(() => stop('idle'), options.idleExitMs);
     idleTimer.unref();
   };
-  const app = createApp(container, token, { onActivity: armIdle, onShutdown: () => stop('shutdown') });
+  const app = createApp(container, token, {
+    onActivity: armIdle,
+    onShutdown: () => stop('shutdown'),
+    port: () => bound.port,
+    log: options.log,
+  });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
   await new Promise<void>((resolve, reject) => {
     server.once('listening', resolve);
@@ -40,6 +48,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
   });
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Server did not bind to TCP');
+  bound.port = address.port;
   armIdle();
   return { port: address.port, token, close };
 }

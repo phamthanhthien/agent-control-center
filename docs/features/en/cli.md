@@ -249,7 +249,7 @@ Description: Runs the local ACC server (one per ACC home) on `127.0.0.1`. Nothin
 - **Where to open:** None (terminal only)
 - **CLI / MCP:** `acc server`
 - **Settings:** `--idle-exit <minutes>` (default 10, `0` = never exit when idle)
-- **Limits:** One server per home (`server.lock`). Its port and token are written to `<ACC_HOME>/server.json`, readable by your user only. Logs go to `<ACC_HOME>/logs/server.log`.
+- **Limits:** One server per home (`server.lock`). Its port and token are written to `<ACC_HOME>/server.json`, readable by your user only. Logs go to `<ACC_HOME>/logs/server.log`. Requests must use Host localhost:<port> or 127.0.0.1:<port> with the bearer token, any Origin must match, and bodies over 1 MiB get 413.
 ## `acc mcp`
 
 Description: Runs the ACC MCP server over stdio, or lists the MCP servers in the registry. See [MCP](./mcp.md).
