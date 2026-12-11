@@ -1,8 +1,8 @@
-name: CI
+﻿name: CI
 
 on:
   push:
-    branches: [main, 'feat/**', 'fix/**', 'ci/**']
+    branches: [main, develop, 'feat/**', 'fix/**', 'ci/**']
   pull_request:
   workflow_dispatch:
 

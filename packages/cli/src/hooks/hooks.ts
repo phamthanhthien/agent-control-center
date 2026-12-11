@@ -20,6 +20,7 @@ import { cursorHooks, renderCursorHooks } from '@acc/adapters-cursor';
 import { kiroCliHooks, kiroHooks, renderKiroHooks } from '@acc/adapters-kiro';
 import { openDatabase, listHookHealth, workspaces as workspacesTable } from '@acc/db';
 import { accHome, destinationFor, resolveAccRoot, isTracked, kiroCliAgent, writeAtomic, writeCliPointer } from '../commands/engine.js';
+import { guardRenderOptions } from './guard.js';
 import { hookNode, probeActive, probeFlagPath, setProbe, setTelemetry } from './telemetry.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { hermesHooksInstalled, readHermesHooksStatus, HERMES_HOOKS_NOTES, type HermesHooksStatus } from './hermesHooks.js';
@@ -158,11 +159,11 @@ function render(target: HookTarget, workspace: WorkspaceRef, scope: 'workspace' 
     case 'cursor':
       return renderCursorHooks(hooks, { telemetry, scope });
     case 'kiro':
-      return renderKiroHooks(hooks, { telemetry, scope, cliAgent });
+      return renderKiroHooks(hooks, { telemetry, guard: guardRenderOptions(), scope, cliAgent });
     case 'claude-code':
-      return renderClaudeHooks(hooks, workspace.delivery, { telemetry, scope });
+      return renderClaudeHooks(hooks, workspace.delivery, { telemetry, guard: guardRenderOptions(), scope });
     case 'codex':
-      return renderCodexHooks(hooks, { telemetry, scope });
+      return renderCodexHooks(hooks, { telemetry, guard: guardRenderOptions(), scope });
   }
 }
 
@@ -628,5 +629,15 @@ export function describePlan(result: InstallResult): string {
     if (item.reason) lines.push(`  note: ${item.reason}`);
   }
   if (result.items.length === 0) lines.push('nothing to install');
+  // The loop guard is the one ACC hook that can block a tool call: say so, per target, and how to remove it.
+  if (guardRenderOptions().loop) {
+    const targets = new Set(
+      result.items.filter((item) => item.file.content.includes('PreToolUse') || item.file.content.includes('preToolUse')).map((item) => item.target)
+    );
+    for (const target of targets)
+      lines.push(
+        `  loop guard: ${target} gets a PreToolUse hook that blocks the 4th identical call after 3 identical failures. Remove it with acc guard loop off or acc hooks install --no-loop-guard`
+      );
+  }
   return lines.join('\n');
 }

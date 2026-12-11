@@ -91,7 +91,7 @@ Mô tả: ba khối kiểm soát ACC ghi gì trên máy này. Không gì rời k
 
 Mô tả: cách ACC biến phiên thành trí nhớ. Trang gồm các khối: **Memory status** (cùng số liệu với `acc memory doctor`), **LLM extraction** (CLI đọc phiên, số lần gọi mỗi tool mỗi ngày, tự duyệt, hạn mức duyệt, **Only inject confirmed memories**, mức dùng hôm nay và liên kết tới mục đang chờ ở tab **To review**), bảng **Per repo**, thẻ **Hybrid search**, thẻ **Session-start block** (dung lượng tổng, bàn giao, hồ sơ, trí nhớ theo repo), **Imported sessions in unknown folders** và **Extraction log**.
 
-- **Mở ở đâu:** [Settings → Memory](/settings/memory).
+- **Mở ở đâu:** [Memory → Settings](/memory/settings).
 - **CLI / MCP:** `acc memory doctor`, `acc memory llm kiro|cursor|off [--repo <id> | --all]`, `acc memory auto-review off|tag|apply|inherit [--repo <id> | --all] [--limit n]`, `acc memory confirmed-only on|off`, `acc memory on|off`, `acc memory vectors on|off|status`, `acc memory unassigned`, `acc memory runs`. Chi tiết từng lệnh: [Trí nhớ dài hạn](./memory.md).
 - **Cài đặt:** mọi điều khiển ghi vào bảng `memory_settings` trong `acc.db`: dòng `*` cho toàn cục, dòng theo repo cho từng repo. Ô số lần gọi nhận số nguyên từ 0 đến 500. Hàng **Same as all repos** trong bảng Per repo xoá giá trị riêng của repo.
 - **Giới hạn:** hạn mức rút trích theo ngày chỉ chỉnh được ở đây, không có lệnh CLI. Khối **Session-start block** trống nếu chưa repo nào bật `acc memory inject on`.
@@ -100,7 +100,7 @@ Mô tả: cách ACC biến phiên thành trí nhớ. Trang gồm các khối: **
 
 Mô tả: công tắc mặc định của sáu bước lõi của Spec Kit: `specify`, `clarify`, `plan`, `tasks`, `implement`, `converge`. Thứ tự cố định. Một spec có thể tự bật hoặc tắt bước ở màn hình riêng của nó, và giữ lựa chọn đó khi bạn đổi mặc định ở đây.
 
-- **Mở ở đâu:** [Settings → Spec Kit flow](/settings/speckit).
+- **Mở ở đâu:** [Library → Spec Kit → Defaults](/library/speckit/defaults).
 - **CLI / MCP:** không có công tắc tương ứng. `acc speckit status [repo] [--all]` và `acc speckit install [repo]` là việc khác; `acc workflow status [workspace] [--json]` xem trạng thái các spec.
 - **Cài đặt:** mỗi công tắc ghi mặc định `on` hoặc `off` của bước vào `acc.db`. Bước chưa lưu mặc định bật.
 - **Giới hạn:** đây là mặc định của ACC, không ghi vào Spec Kit, `.specify/` hay `specs/`. Phần mở rộng (extensions) bật sẵn trừ khi bạn tắt trên từng spec.
@@ -109,7 +109,7 @@ Mô tả: công tắc mặc định của sáu bước lõi của Spec Kit: `spe
 
 Mô tả: Các giới hạn đứng sau thanh và cảnh báo của tab **Context budget** ở mọi workspace, tính bằng token ước tính cho mỗi agent: rule luôn bật (mặc định 5.000), mô tả skill và rule (3.000), tổng (15.000) và số skill nhiều nhất một bundle được đưa cho một agent (10). Thanh chuyển sang cảnh báo từ 80% giới hạn và sang đỏ khi vượt. Giới hạn 0 là tắt kiểm tra đó. Bấm **Save limits**; **Back to defaults** xoá các giá trị đã lưu.
 
-- **Mở ở đâu:** [Context budget](/settings/budget).
+- **Mở ở đâu:** [Insights › Budget](/insights/budget).
 - **CLI / MCP:** `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]`.
 - **Cài đặt:** Giới hạn lưu trong `acc.db` (bảng `context_budget_settings`) và áp dụng cho mọi workspace.
 - **Giới hạn:** Giới hạn là số nguyên từ 0 đến 10.000.000. Đổi giới hạn thì ngân sách được tính lại lần tới khi mở tab của workspace.

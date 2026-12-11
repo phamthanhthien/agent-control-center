@@ -76,7 +76,7 @@ function refresh(id?: string): void {
   revalidatePath('/memory');
   if (id) revalidatePath(`/memory/${id}`);
   revalidatePath('/workspaces', 'layout');
-  revalidatePath('/settings/memory');
+  revalidatePath('/memory/settings');
 }
 
 async function guard(work: () => ActionResult | Promise<ActionResult>, fallback: string): Promise<ActionResult> {
@@ -380,7 +380,7 @@ export async function setMemoryLlmAction(workspace: string, provider: 'auto' | '
     const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
     const value = z.enum(['auto', 'kiro', 'cursor', 'off']).parse(provider);
     withDb((db) => setMemorySetting(db, target, 'llm_provider', value === 'auto' ? null : value));
-    revalidatePath('/settings/memory');
+    revalidatePath('/memory/settings');
     return {
       ok: true,
       message: `Extraction for ${target === '*' ? 'every repo' : target}: ${value === 'auto' ? 'the tool of each session' : value === 'off' ? 'rules only' : value}.`,
@@ -394,7 +394,7 @@ export async function setMemoryLimitAction(workspace: string, limit: number | nu
     const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
     const value = limit === null ? null : z.number().int().min(0).max(500).parse(limit);
     withDb((db) => setMemorySetting(db, target, 'daily_llm_limit', value));
-    revalidatePath('/settings/memory');
+    revalidatePath('/memory/settings');
     return { ok: true, message: value === null ? 'Back to the default limit.' : `Up to ${value} LLM calls per tool per day.` };
   }, 'Could not change the limit');
 }
@@ -405,7 +405,7 @@ export async function setAutoReviewAction(workspace: string, mode: 'inherit' | A
     const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
     const value = z.enum(['inherit', 'off', 'tag', 'apply']).parse(mode);
     withDb((db) => setMemorySetting(db, target, 'auto_review', value === 'inherit' ? null : value));
-    revalidatePath('/settings/memory');
+    revalidatePath('/memory/settings');
     const where = target === '*' ? 'every repo' : target;
     const text: Record<typeof value, string> = {
       inherit: 'follows the setting for all repos',
@@ -423,7 +423,7 @@ export async function setReviewLimitAction(workspace: string, limit: number | nu
     const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
     const value = limit === null ? null : z.number().int().min(0).max(500).parse(limit);
     withDb((db) => setMemorySetting(db, target, 'review_daily_limit', value));
-    revalidatePath('/settings/memory');
+    revalidatePath('/memory/settings');
     return { ok: true, message: value === null ? 'Back to the default review limit.' : `Up to ${value} automatic review calls per tool per day.` };
   }, 'Could not change the limit');
 }
@@ -512,7 +512,7 @@ export async function reviewStepAction(input: z.input<typeof reviewSchema>): Pro
       return { total, step, usage: llmUsage(db) };
     });
     revalidatePath('/memory');
-    revalidatePath('/settings/memory');
+    revalidatePath('/memory/settings');
     const { step } = result;
     const base = { total: result.total, usage: result.usage, remaining: step.remaining };
     if (step.status === 'ok')

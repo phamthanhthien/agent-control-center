@@ -13,14 +13,14 @@ ACC có thể mở một agent trong một repo, nhận prompt của bạn, cho 
 
 Mô tả: Hai thứ cùng tên "Agents" khác nhau. Trang **Library › Agents** liệt kê hồ sơ subagent trong `registry/agents/` và cho biết ACC render từng hồ sơ ra file nào của adapter nào (Kiro: `.kiro/agents/<name>.json`, Claude Code: `.claude/agents/<name>.md`, AGENTS.md: một dòng mỗi vai trò, Cursor và Codex không có file riêng). Trang **Agents** (`/console`) là nơi chạy agent thật và chat, chỉ có khi bật `experimental.acp`.
 
-- **Mở ở đâu:** Hồ sơ: [Agents](/library/agents), menu **Library** → **Agents**. Chat: [Agents](/console), mục **Agents** ở thanh bên (chỉ hiện khi `experimental.acp` bật).
+- **Mở ở đâu:** Hồ sơ: [Agents](/library/agents), menu **Library** → **Định nghĩa agent**. Chat: [Chat trực tiếp](/console), tab **Chat trực tiếp** của **Sessions** (chỉ hiện khi `experimental.acp` bật).
 - **CLI / MCP:** `acc agent new <id>` tạo hồ sơ mới trong `registry/agents/`. Chạy agent: `acc run` (xem mục riêng).
 - **Cài đặt:** Adapter bật cho cả máy ở [AI tools](/settings/ai-tools). Nút **New agent** ở Library ghi `Coming later`.
 - **Giới hạn:** Khi `experimental.acp` tắt, `/console` chỉ hiện bản mockup bố cục tên **Agent console**, có ghi chú `Later phase`: không chạy gì và không ghi phiên.
 
 ## Công tắc experimental.acp
 
-Mô tả: Công tắc bật toàn bộ phần chạy agent: trang Agents, mục **Agents** ở thanh bên cùng huy hiệu duyệt, các thao tác của trang chat và lệnh `acc run`. Trạng thái nằm trong `<ACC_HOME>/machine.yaml` (khoá `experimental.acp`). Chưa bật thì mọi nơi trả thông báo hướng dẫn bật.
+Mô tả: Công tắc bật toàn bộ phần chạy agent: trang Agents, tab **Chat trực tiếp** của Sessions, huy hiệu duyệt ở mục **Sessions** trên thanh bên, các thao tác của trang chat và lệnh `acc run`. Trạng thái nằm trong `<ACC_HOME>/machine.yaml` (khoá `experimental.acp`). Chưa bật thì mọi nơi trả thông báo hướng dẫn bật.
 
 - **Mở ở đâu:** Công tắc **Run agents from the dashboard** ở [Display](/settings/display) (menu **Settings** → **Display**).
 - **CLI / MCP:** `acc experimental acp on|off|status`.
@@ -163,7 +163,7 @@ Phiên cha nhận lại gì: `get_session_result` trả về trạng thái của
 
 Mô tả: Agent hỏi quyền trước khi làm việc rủi ro. ACC trả lời ngay cho thao tác đọc, tìm kiếm và suy nghĩ trong thư mục của phiên. Mọi thứ khác thành một thẻ chờ bạn: sửa, xoá, di chuyển file, chạy lệnh, truy cập mạng, loại hành động không rõ, và mọi thao tác ngoài thư mục phiên. Thẻ có ba nút: **Allow once**, **Always allow in this session** và **Reject**. "Luôn cho phép" chỉ nhớ trong phiên đó, theo loại hành động (với lệnh thì theo từng chương trình, nên cho phép `git` không mở khoá `rm`), không ghi ra đĩa và không chuyển cho agent làm quyền vĩnh viễn. Thẻ đã trả lời hiện gọn kèm người quyết định.
 
-- **Mở ở đâu:** Trang [Agents](/console). Huy hiệu số thẻ đang chờ nằm cạnh mục **Agents** ở thanh bên và có ở mọi trang.
+- **Mở ở đâu:** Trang [Agents](/console). Huy hiệu số thẻ đang chờ nằm cạnh mục **Sessions** ở thanh bên và có ở mọi trang.
 - **CLI / MCP:** Trong `acc run` chạy ở terminal: hỏi `[y]es once / [a]lways in this session / [N]o`, Enter hoặc Ctrl-D là từ chối.
 - **Cài đặt:** Trình duyệt hỏi quyền thông báo một lần (khi bấm bắt đầu hoặc gửi). Khi có thẻ mới mà tab đang ẩn, trình duyệt hiện thông báo **Approval needed**.
 - **Giới hạn:** "Luôn cho phép" bị từ chối với thao tác ngoài thư mục phiên: các thao tác đó luôn hỏi. Huy hiệu nhận thẻ mới qua luồng SSE `/api/acp/stream` (một `EventSource` cho mỗi tab, máy chủ gửi khi dữ liệu đổi, kiểm tra 500 ms trên SQLite cục bộ), nên lúc rảnh không có request nào; luồng vẫn mở khi tab ẩn để thông báo vẫn hiện. Khi luồng mất, huy hiệu hỏi `/api/acp` mỗi 30 giây. Danh sách thẻ chờ lấy tối đa 50 thẻ. Tiêu đề và mô tả thẻ được che secret khi ghi.
