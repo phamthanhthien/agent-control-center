@@ -16,6 +16,7 @@ function fake(): { services: McpServices; calls: unknown[] } {
       memorySave: async (input) => (calls.push(['mem-save', input]), { saved: true, id: 'mem-1' }),
       memoryForget: async (input) => (calls.push(['forget', input]), { forgotten: true }),
       recordTelemetry: async (row) => (calls.push(['telemetry', row]), undefined),
+      dbOp: async (op, args) => (calls.push(['db-op', op, args]), op === 'known' ? { result: { ok: args } } : null),
     },
   };
 }
@@ -122,5 +123,17 @@ describe('MCP routes', () => {
     expect(calls).toEqual([]);
     expect(await (await post(app, '/api/v1/mcp/telemetry', row)).json()).toEqual({ recorded: true });
     expect(calls).toEqual([['telemetry', row]]);
+  });
+
+  it('runs a named database operation and refuses bad bodies and unknown names', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { mcp: services });
+    expect((await post(createApp(container, 'secret'), '/api/v1/mcp/db-op', { op: 'known' })).status).toBe(503);
+    for (const body of ['x', {}, { op: 5 }, { op: 'known', args: [] }, { op: 'known', args: 'a' }, { op: 'unknown' }]) {
+      expect((await post(app, '/api/v1/mcp/db-op', body)).status).toBe(400);
+    }
+    expect(await (await post(app, '/api/v1/mcp/db-op', { op: 'known', args: { id: 'a' } })).json()).toEqual({ result: { ok: { id: 'a' } } });
+    expect(await (await post(app, '/api/v1/mcp/db-op', { op: 'known' })).json()).toEqual({ result: { ok: {} } });
+    expect(calls.at(-1)).toEqual(['db-op', 'known', {}]);
   });
 });

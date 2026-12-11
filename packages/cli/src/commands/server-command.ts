@@ -7,7 +7,18 @@ import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { createReadServices } from '@acc/server/reads';
 import { runServer } from '@acc/server/lifecycle';
-import { findRepos, freshenLocked, memoryForgetTool, memorySaveTool, memorySearchTool, recordCallRow, resumeContextTool, saveHandoffTool } from '@acc/mcp';
+import {
+  findRepos,
+  freshenLocked,
+  isDbOp,
+  runDbOp,
+  memoryForgetTool,
+  memorySaveTool,
+  memorySearchTool,
+  recordCallRow,
+  resumeContextTool,
+  saveHandoffTool,
+} from '@acc/mcp';
 import { accBinPath } from '../accBin.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
@@ -89,6 +100,8 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         memorySave: ({ scope, args, client }) => memorySaveTool(scope, args, new Set<string>(), client, { freshen: freshenLocked }),
         memoryForget: async ({ scope, args, created }) => memoryForgetTool(scope, args, new Set(created)),
         recordTelemetry: async (row) => recordCallRow(row),
+        // The server owns the database: the tools' plain reads and writes run here, not in the agent's MCP process.
+        dbOp: async (op, args) => (isDbOp(op) ? { result: runDbOp(op, args, home) ?? null } : null),
       },
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,

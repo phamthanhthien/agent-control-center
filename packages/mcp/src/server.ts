@@ -21,7 +21,7 @@ import {
   syncStatus,
   workflowStatus,
 } from './tools.js';
-import { callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
+import { callGatewayTool, gatewayToolsVia, searchGatewayTools } from './gateway.js';
 import { findReposVia, memoryForgetVia, memorySaveVia, memorySearchVia, recordCallVia, resumeContextVia, saveHandoffVia } from './via-server.js';
 import { childToolEnv, getSessionResultTool, listChildSessionsTool, sendToSessionTool, startSessionTool } from './children.js';
 import { mcpRunManager, readRunOutputTool, runCommandTool, runToolEnv } from './runs.js';
@@ -206,7 +206,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         'Search the tools of large MCP servers that ACC serves for this repo (for example Figma). Words are matched against server, tool name and description. Then call one with acc_call_tool.',
       inputSchema: { query: z.string() },
     },
-    async (args, ctx) => text(await searchGatewayTools(gatewayTools(root, ctx.scope.workspaceId), String(args.query ?? '')))
+    async (args, ctx) => text(await searchGatewayTools(await gatewayToolsVia(root, ctx.scope.workspaceId), String(args.query ?? '')))
   );
   tool(
     'acc_call_tool',
@@ -217,7 +217,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     async (args, ctx) =>
       text(
         await callGatewayTool(
-          gatewayTools(root, ctx.scope.workspaceId),
+          await gatewayToolsVia(root, ctx.scope.workspaceId),
           String(args.server),
           String(args.tool),
           args.args as Record<string, unknown> | undefined

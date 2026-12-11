@@ -13,10 +13,10 @@ import {
   getAcpPermission,
   getResumableAcpSession,
   getSessionChangeContext,
-  openDatabase,
   type AccDatabase,
   type AcpPermissionRow,
 } from '@acc/db';
+import { openAcpDatabase } from './acp-database.js';
 import { UpdateMapper, type UpdateLike } from './mapper.js';
 import { readModelOption, type ModelOption } from './models.js';
 import { PathOutsideError, resolveInside } from './pathGuard.js';
@@ -308,7 +308,7 @@ export class AcpHost {
       }
     };
     let created: { sessionId: string; modes?: acp.NewSessionResponse['modes']; models?: unknown; configOptions?: unknown };
-    const db = openDatabase(this.options.dbFile);
+    const db = openAcpDatabase(this.options.dbFile);
     const resumeId = this.options.resume?.sessionId;
     const reuseId = this.options.reuse?.sessionId;
     if (this.options.join) {

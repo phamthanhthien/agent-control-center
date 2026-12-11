@@ -8,13 +8,13 @@ import {
   finishSessionRequest,
   getAcpPermission,
   getChildSession,
-  openDatabase,
   ulid,
   writeBrokerBeat,
   type AccDatabase,
   type SessionRequest,
   type StartPayload,
 } from '@acc/db';
+import { openAcpDatabase } from './acp-database.js';
 import type { HostOptions, HostState } from './host.js';
 import { isAgentId } from './registry.js';
 import { pathKey } from './worktree.js';
@@ -120,7 +120,7 @@ export class ChildBroker {
   start(): void {
     if (this.running) return;
     this.running = true;
-    this.db = openDatabase(this.options.dbFile);
+    this.db = openAcpDatabase(this.options.dbFile);
     this.options.manager.onStopped((id) => this.sessionStopped(id));
     this.heartbeat = setInterval(() => this.beat(), Math.min(this.pollMs, 1000));
     this.heartbeat.unref();

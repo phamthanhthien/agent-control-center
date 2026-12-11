@@ -9,6 +9,9 @@ import { createContainer } from '@acc/server/container';
 import { stopServer, waitForServer } from '@acc/server/control';
 import { runServer } from '@acc/server/lifecycle';
 import { findRepos } from './repoCatalog.js';
+import { isDbOp, mcpDb, runDbOp } from './db-ops.js';
+import { childToolEnv, listChildSessionsTool } from './children.js';
+import { gatewayToolsVia } from './gateway.js';
 import { freshenLocked, resumeContextTool, saveHandoffTool } from './tools.js';
 import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
 import { callRow, recordCallRow } from './telemetry.js';
@@ -46,6 +49,7 @@ const served: McpServices = {
   memorySave: async () => ({ saved: true, id: 'mem-served', via: 'server' }),
   memoryForget: async (input) => ({ forgotten: input.created.includes(input.args.id ?? ''), via: 'server' }),
   recordTelemetry: async () => undefined,
+  dbOp: async (op, args) => (isDbOp(op) ? { result: runDbOp(op, args, home) ?? null } : null),
 };
 
 function boot(mcp?: McpServices) {
@@ -229,5 +233,62 @@ describe('MCP hot calls: served and direct answers match on a real database', ()
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
     }
+  });
+});
+
+describe('run_command, child session and gateway database work through the local server', () => {
+  const seedSession = (id: string) => {
+    const db = openDatabase(path.join(home, 'acc.db'));
+    db.$sqlite
+      .prepare(
+        `INSERT INTO agent_sessions (id, target_id, workspace_id, machine_id, started_at, last_event_at, status, source, origin_path, ended_at, depth)
+         VALUES (?, 'kiro', 'app', 'm', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'running', 'acp', '/work', NULL, 0)`
+      )
+      .run(id);
+    closeDatabase(db);
+  };
+
+  it('runs the operation inside the server in server mode and in this process otherwise', async () => {
+    seedSession('s1');
+    const seen: string[] = [];
+    const stopped = boot({ ...served, dbOp: async (op, args) => (seen.push(op), served.dbOp(op, args)) });
+    await waitForServer(home);
+    const direct = await mcpDb(home, 'sessionById', { id: 's1' }, { mode: 'direct' });
+    const via = await mcpDb(home, 'sessionById', { id: 's1' }, { mode: 'server' });
+    expect(direct).toEqual({ id: 's1', cwd: '/work', depth: 0 });
+    expect(via).toEqual(direct);
+    expect(seen).toEqual(['sessionById']);
+    // A null answer is a real answer, not a reason to ask twice.
+    expect(await mcpDb(home, 'getPermission', { id: 'nope' }, { mode: 'server' })).toBeNull();
+    expect(seen).toEqual(['sessionById', 'getPermission']);
+    await stopServer(home);
+    await stopped;
+  });
+
+  it('gives the same child tool answer through the server as in this process, and falls back without a server', async () => {
+    seedSession('s1');
+    const env = { ...childToolEnv(), accHome: home, sessionId: 's1' };
+    const direct = await listChildSessionsTool(env);
+    const stopped = boot(served);
+    await waitForServer(home);
+    process.env.ACC_MCP_MODE = 'server';
+    try {
+      expect(await listChildSessionsTool(env)).toEqual(direct);
+      await stopServer(home);
+      await stopped;
+      expect(await listChildSessionsTool(env)).toEqual(direct);
+    } finally {
+      delete process.env.ACC_MCP_MODE;
+    }
+  });
+
+  it('reads the gateway tool switches through the server', async () => {
+    const stopped = boot(served);
+    await waitForServer(home);
+    const switches = await mcpDb(home, 'workspaceTools', { workspaceId: 'app' }, { mode: 'server' });
+    expect(switches).toEqual({});
+    expect(await gatewayToolsVia(home, undefined)).toEqual([]);
+    await stopServer(home);
+    await stopped;
   });
 });

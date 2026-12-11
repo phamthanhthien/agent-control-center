@@ -22,6 +22,8 @@ export interface McpServices {
   memoryForget(input: { scope: McpScope; args: { id?: string }; created: string[] }): Promise<unknown>;
   /** One mcp_calls row (argument names and artifact ids only). */
   recordTelemetry(row: McpTelemetryRow): Promise<unknown>;
+  /** One named database operation of run_command, the child session tools or the gateway. Null when the name is not one. */
+  dbOp(op: string, args: Record<string, unknown>): Promise<{ result: unknown } | null>;
 }
 
 export interface McpTelemetryRow {
@@ -358,6 +360,14 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       if (!row) return c.json({ status: 'invalid' as const }, 400);
       await hooks.mcp.recordTelemetry(row);
       return c.json({ recorded: true });
+    })
+    .post('/api/v1/mcp/db-op', async (c) => {
+      if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+      const args = body?.args ?? {};
+      if (!body || typeof body.op !== 'string' || !args || typeof args !== 'object' || Array.isArray(args)) return c.json({ status: 'invalid' as const }, 400);
+      const answer = await hooks.mcp.dbOp(body.op, args as Record<string, unknown>);
+      return answer ? c.json(answer) : c.json({ status: 'invalid' as const }, 400);
     })
     .post('/api/v1/ingest/once', (c) => {
       if (!hooks.ingestOnce) return c.json({ status: 'unavailable' as const }, 503);
