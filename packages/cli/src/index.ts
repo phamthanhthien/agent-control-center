@@ -29,6 +29,7 @@ import {
 } from './commands/switches.js';
 import { archifyCommand } from './archify/command.js';
 import { dashboardCommand } from './commands/dashboard.js';
+import { serverCommand } from './commands/server-command.js';
 import { experimentalCommand, runCommand } from './acp/run.js';
 import { syncUser } from './commands/userInstall.js';
 import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './commands/engine.js';
@@ -203,6 +204,7 @@ Usage:
   acc doctor
   acc lint
   acc dashboard [--port 3456] [--no-open]
+  acc server start|stop|status|run   the local ACC server (acc server help)
   acc mcp serve [--workspace <id>]
   acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
   acc experimental acp on|off|status
@@ -756,6 +758,10 @@ export async function run(args: string[]): Promise<void> {
     for (const issue of issues) process.stdout.write(`${issue.severity === 'warn' ? 'warn ' : ''}${issue.file}: ${issue.message}\n`);
     if (errors.length === 0) process.stdout.write('ok registry\n');
     else process.exitCode = 1;
+    return;
+  }
+  if (command === 'server') {
+    await serverCommand(rest);
     return;
   }
   if (command === 'dashboard') {

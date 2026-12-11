@@ -36,6 +36,7 @@
     "@acc/db": "workspace:*",
     "@acc/hooks-runtime": "workspace:*",
     "@acc/mcp": "workspace:*",
+    "@acc/server": "workspace:*",
     "drizzle-orm": "catalog:",
     "yaml": "^2.8.2"
   },

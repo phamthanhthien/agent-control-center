@@ -14,6 +14,21 @@
       "source": "./src/discovery.ts",
       "import": "./dist/discovery.js"
     },
+    "./lifecycle": {
+      "types": "./src/lifecycle.ts",
+      "source": "./src/lifecycle.ts",
+      "import": "./dist/lifecycle.js"
+    },
+    "./control": {
+      "types": "./src/control.ts",
+      "source": "./src/control.ts",
+      "import": "./dist/control.js"
+    },
+    "./container": {
+      "types": "./src/container.ts",
+      "source": "./src/container.ts",
+      "import": "./dist/container.js"
+    },
     "./client": {
       "types": "./src/client.ts",
       "source": "./src/client.ts",

@@ -234,6 +234,22 @@ Description: Opens the web dashboard on `127.0.0.1`. See [Install](./install.md)
 - **Settings:** `--port`, `--no-open`, `--registry`
 - **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. The server runs from the `dashboard/` folder of the npm package; in a clone use `pnpm --filter @acc/web dev`. An unknown option reports the error `Unknown option for acc dashboard`.
 
+## `acc server`
+
+Description: Runs the local ACC server (one per ACC home) on `127.0.0.1`. Nothing uses it yet; the dashboard, CLI and MCP still read the database directly.
+
+| Syntax | What it does |
+| --- | --- |
+| `acc server start` | Starts the server in the background and waits until it answers |
+| `acc server stop` | Stops it through its authenticated shutdown endpoint |
+| `acc server status` | Shows pid, port and start time; exit code 3 when it is not running |
+| `acc server run` | Runs it in the foreground (what `start` launches) |
+| `acc server help` | Prints the help |
+
+- **Where to open:** None (terminal only)
+- **CLI / MCP:** `acc server`
+- **Settings:** `--idle-exit <minutes>` (default 10, `0` = never exit when idle)
+- **Limits:** One server per home (`server.lock`). Its port and token are written to `<ACC_HOME>/server.json`, readable by your user only. Logs go to `<ACC_HOME>/logs/server.log`.
 ## `acc mcp`
 
 Description: Runs the ACC MCP server over stdio, or lists the MCP servers in the registry. See [MCP](./mcp.md).

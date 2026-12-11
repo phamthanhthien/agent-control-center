@@ -236,6 +236,22 @@ Mô tả: Mở dashboard web ở `127.0.0.1`. Xem [Cài đặt](./install.md).
 - **Cài đặt:** `--port`, `--no-open`, `--registry`
 - **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Server chạy từ thư mục `dashboard/` của package npm; trong bản clone dùng `pnpm --filter @acc/web dev`. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
 
+## `acc server`
+
+Description: Chạy server ACC cục bộ (một server cho mỗi ACC home) trên `127.0.0.1`. Hiện chưa có phần nào dùng nó; dashboard, CLI và MCP vẫn đọc trực tiếp database.
+
+| Cú pháp | Tác dụng |
+| --- | --- |
+| `acc server start` | Chạy server nền và chờ đến khi nó phản hồi |
+| `acc server stop` | Dừng server qua endpoint tắt đã xác thực |
+| `acc server status` | Hiện pid, cổng và giờ khởi động; mã thoát 3 khi không chạy |
+| `acc server run` | Chạy ở foreground (lệnh mà `start` khởi chạy) |
+| `acc server help` | In trợ giúp |
+
+- **Mở ở đâu:** Không có (chỉ dùng terminal)
+- **CLI / MCP:** `acc server`
+- **Cài đặt:** `--idle-exit <phút>` (mặc định 10, `0` = không tự thoát khi rảnh)
+- **Giới hạn:** Mỗi home một server (`server.lock`). Cổng và token ghi ở `<ACC_HOME>/server.json`, chỉ người dùng của bạn đọc được. Log ở `<ACC_HOME>/logs/server.log`.
 ## `acc mcp`
 
 Mô tả: Chạy MCP server của ACC qua stdio hoặc liệt kê server MCP trong registry. Xem [MCP](./mcp.md).
