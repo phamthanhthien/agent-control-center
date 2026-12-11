@@ -8,6 +8,7 @@ import { loadRegistry } from '@acc/core';
 import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
 import { readEnabledTargetIds } from './enabled-agents';
 import { measureDashboardRead } from './dashboard-measurement';
+import { measureRulesScan } from './rules-scan-measurement';
 import { recentSessionEntries } from './sessions';
 import { readSidebarUsage, type SidebarUsage } from './usage';
 
@@ -190,25 +191,29 @@ export async function searchEntries(): Promise<SearchEntry[]> {
 }
 
 function listRules(root: string): { id: string; title: string; activation: string; critical: boolean; locked: boolean }[] {
-  const dir = path.join(root, 'registry', 'rules');
-  if (!existsSync(dir)) return [];
-  const files: string[] = [];
-  const walk = (current: string) => {
-    for (const entry of readdirSync(current)) {
-      const full = path.join(current, entry);
-      if (statSync(full).isDirectory()) walk(full);
-      else if (entry.endsWith('.md')) files.push(full);
-    }
-  };
-  walk(dir);
-  return files.flatMap((file) => {
-    const text = readFileSync(file, 'utf8');
-    const id = /^id:\s*(\S+)/m.exec(text)?.[1];
-    const title = /^title:\s*(.+)$/m.exec(text)?.[1]?.trim();
-    const activation = /^activation:\s*(\S+)/m.exec(text)?.[1] ?? 'always';
-    const critical = /^critical:\s*true/m.test(text);
-    const locked = /^locked:\s*true/m.test(text);
-    return id && title ? [{ id, title, activation, critical, locked }] : [];
+  return measureRulesScan((count) => {
+    const dir = path.join(root, 'registry', 'rules');
+    if (!existsSync(dir)) return [];
+    const files: string[] = [];
+    const walk = (current: string) => {
+      count.directories++;
+      for (const entry of readdirSync(current)) {
+        const full = path.join(current, entry);
+        if (statSync(full).isDirectory()) walk(full);
+        else if (entry.endsWith('.md')) files.push(full);
+      }
+    };
+    walk(dir);
+    return files.flatMap((file) => {
+      count.filesRead++;
+      const text = readFileSync(file, 'utf8');
+      const id = /^id:\s*(\S+)/m.exec(text)?.[1];
+      const title = /^title:\s*(.+)$/m.exec(text)?.[1]?.trim();
+      const activation = /^activation:\s*(\S+)/m.exec(text)?.[1] ?? 'always';
+      const critical = /^critical:\s*true/m.test(text);
+      const locked = /^locked:\s*true/m.test(text);
+      return id && title ? [{ id, title, activation, critical, locked }] : [];
+    });
   });
 }
 
