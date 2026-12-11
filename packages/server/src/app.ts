@@ -21,7 +21,7 @@ export function createApp(container: ServerContainer, token: string) {
       }
       await next();
     })
-    .get('/api/v1/health', (c) => c.json({ status: 'ok' as const, time: container.now().toISOString() }));
+    .get('/api/v1/health', (c) => c.json({ status: 'ok' as const, time: container.now().toISOString(), ...container.health }));
 }
 
 export type AppType = ReturnType<typeof createApp>;
