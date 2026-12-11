@@ -7,6 +7,7 @@ import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { createReadServices } from '@acc/server/reads';
 import { runServer } from '@acc/server/lifecycle';
+import { findRepos, freshenLocked, resumeContextTool, saveHandoffTool } from '@acc/mcp';
 import { accBinPath } from '../accBin.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
@@ -78,6 +79,12 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
           extensions: () => readSpeckitExtensionsCore(resolveAccRoot(process.cwd())),
         },
       }),
+      // MCP hot calls (resume_context, save_handoff, find_repo). The server never asks itself to ingest: it runs the locked pass.
+      mcp: {
+        resumeContext: ({ cwd, scope, branch, spec, client }) => resumeContextTool(cwd, scope, { branch, spec }, client, { freshen: freshenLocked }),
+        saveHandoff: ({ cwd, scope, args, client }) => saveHandoffTool(cwd, scope, args, client, { freshen: freshenLocked }),
+        findRepos: async (query) => findRepos(query),
+      },
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
     });

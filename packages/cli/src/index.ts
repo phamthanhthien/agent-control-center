@@ -30,6 +30,7 @@ import {
 import { archifyCommand } from './archify/command.js';
 import { dashboardCommand } from './commands/dashboard.js';
 import { serverCommand } from './commands/server-command.js';
+import { accBinPath } from './accBin.js';
 import { experimentalCommand, runCommand } from './acp/run.js';
 import { syncUser } from './commands/userInstall.js';
 import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './commands/engine.js';
@@ -821,7 +822,8 @@ export async function run(args: string[]): Promise<void> {
       return;
     }
     if (sub === 'serve') {
-      const { serveStdio } = await import('@acc/mcp');
+      const { configureMcpServer, serveStdio } = await import('@acc/mcp');
+      configureMcpServer({ accBin: accBinPath() });
       // Agents start this process in the workspace, which is rarely the ACC checkout: fall back to the path saved by `acc init`.
       const workspace = flagValues(parseArgs(rest, ['workspace']), 'workspace')[0];
       await serveStdio(resolveAccRoot(process.cwd()), workspace ? { workspaceId: workspace } : {});

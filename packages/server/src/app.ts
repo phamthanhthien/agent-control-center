@@ -4,6 +4,37 @@ import type { ServerContainer } from './container.js';
 import type { ReadServices } from './reads.js';
 import { securityMiddleware } from './security.js';
 
+/** Repo scope the MCP process worked out for its caller (mirrors Scope in @acc/mcp). */
+export interface McpScope {
+  workspaceId?: string;
+  global?: boolean;
+  off?: boolean;
+}
+
+/** The hot MCP calls the server answers: resume_context, save_handoff and find_repo. Results are the tool results as JSON. */
+export interface McpServices {
+  resumeContext(input: { cwd: string; scope: McpScope; branch?: string; spec?: string; client?: string }): Promise<unknown>;
+  saveHandoff(input: { cwd: string; scope: McpScope; args: Record<string, string>; client?: string }): Promise<unknown>;
+  findRepos(query?: string): Promise<unknown>;
+}
+
+const HANDOFF_FIELDS = ['goal', 'done', 'decisions', 'next', 'notes'] as const;
+
+function optionalString(value: unknown): string | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  return typeof value === 'string' ? value : null;
+}
+
+function parseScope(value: unknown): McpScope | null {
+  if (value === undefined) return {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const workspaceId = optionalString(v.workspaceId);
+  if (workspaceId === null) return null;
+  for (const flag of [v.global, v.off]) if (flag !== undefined && typeof flag !== 'boolean') return null;
+  return { ...(workspaceId ? { workspaceId } : {}), ...(v.global ? { global: true } : {}), ...(v.off ? { off: true } : {}) };
+}
+
 export interface AppHooks {
   /** Called for every authenticated request except status polls; drives idle exit. */
   onActivity?: () => void;
@@ -15,6 +46,8 @@ export interface AppHooks {
   ingestOnce?: () => IngestResult | null;
   /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/{switches,prompts,agents,tools}, /memory/*, /insights, /budget/*, /integrations/*, /speckit*, /handoffs/* and /threads. Unset answers 503. */
   reads?: ReadServices;
+  /** MCP tool services behind /mcp/*. Unset answers 503. */
+  mcp?: McpServices;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
@@ -196,6 +229,38 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       const data = hooks.reads ? await hooks.reads.memorySessionRecalls(c.req.param('id')) : null;
       return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
     })
+    .post('/api/v1/mcp/resume-context', async (c) => {
+      if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+      const scope = parseScope(body?.scope);
+      const branch = optionalString(body?.branch);
+      const spec = optionalString(body?.spec);
+      const client = optionalString(body?.client);
+      if (!body || typeof body.cwd !== 'string' || !body.cwd || !scope || branch === null || spec === null || client === null) {
+        return c.json({ status: 'invalid' as const }, 400);
+      }
+      return c.json(await hooks.mcp.resumeContext({ cwd: body.cwd, scope, branch, spec, client }));
+    })
+    .post('/api/v1/mcp/save-handoff', async (c) => {
+      if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+      const scope = parseScope(body?.scope);
+      const client = optionalString(body?.client);
+      const raw = body?.args;
+      if (!body || typeof body.cwd !== 'string' || !body.cwd || !scope || client === null || !raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return c.json({ status: 'invalid' as const }, 400);
+      }
+      const args: Record<string, string> = {};
+      for (const field of HANDOFF_FIELDS) {
+        const value = optionalString((raw as Record<string, unknown>)[field]);
+        if (value === null) return c.json({ status: 'invalid' as const }, 400);
+        if (value !== undefined) args[field] = value;
+      }
+      return c.json(await hooks.mcp.saveHandoff({ cwd: body.cwd, scope, args, client }));
+    })
+    .get('/api/v1/mcp/repos', async (c) =>
+      hooks.mcp ? c.json(await hooks.mcp.findRepos(c.req.query('query'))) : c.json({ status: 'unavailable' as const }, 503)
+    )
     .post('/api/v1/ingest/once', (c) => {
       if (!hooks.ingestOnce) return c.json({ status: 'unavailable' as const }, 503);
       const result = hooks.ingestOnce();
