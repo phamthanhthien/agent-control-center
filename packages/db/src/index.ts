@@ -376,6 +376,30 @@ export {
 } from './sessions/handoffSummarize.js';
 export { handoffSessions, handoffSettings as handoffSettingsTable, handoffs } from './schema.js';
 export * from './memory/index.js';
+export {
+  PAGE_SIZE as MEMORY_PAGE_SIZE,
+  readMemoryDetail,
+  readMemoryList,
+  readMemorySettings,
+  readRepoMemory,
+  readSessionRecalls,
+  type GraphRepoSummary,
+  type GraphTabData,
+  type MemoryDetailData,
+  type MemoryListData,
+  type MemoryParams,
+  type MemoryRepoSetting,
+  type MemoryTab as MemoryViewTab,
+  type MemorySettingsData,
+  type PromotedView,
+  type RepoMemoryData,
+  type ReviewData,
+  type ReviewView,
+  type SessionRecalls,
+  type UsedByAgentsData,
+  type VersionView,
+  type ViewState,
+} from './memory/views.js';
 export * from './import/index.js';
 export {
   memories,

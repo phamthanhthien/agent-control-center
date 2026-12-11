@@ -13,7 +13,7 @@ export interface AppHooks {
   port?: () => number | undefined;
   /** One locked spool pass for POST /api/v1/ingest/once. Unset answers 503. Returns null when the pass failed or was busy. */
   ingestOnce?: () => IngestResult | null;
-  /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/{switches,prompts,agents,tools}. Unset answers 503. */
+  /** Read services behind /summary, /shell, /health/report, /search, /sessions*, /workspaces* and /library/{switches,prompts,agents,tools} and /memory/*. Unset answers 503. */
   reads?: ReadServices;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
@@ -100,6 +100,34 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
     })
     .get('/api/v1/library/tools', async (c) => {
       const data = hooks.reads ? await hooks.reads.libraryTools() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/memory/list', async (c) => {
+      const data = hooks.reads ? await hooks.reads.memoryList(c.req.query()) : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/memory/settings', async (c) => {
+      const data = hooks.reads ? await hooks.reads.memorySettings() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/memory/export', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const repo = c.req.query('repo') || undefined;
+      if (repo && !/^[A-Za-z0-9._-]{1,100}$/.test(repo)) return c.json({ status: 'invalid' as const }, 400);
+      const data = await hooks.reads.memoryExport(c.req.query('format') === 'md' ? 'md' : 'json', repo, c.req.query('all') === '1');
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/memory/items/:id', async (c) => {
+      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+      const data = await hooks.reads.memoryDetail(c.req.param('id'));
+      return data ? c.json(data) : c.json({ status: 'not-found' as const }, 404);
+    })
+    .get('/api/v1/memory/repos/:id', async (c) => {
+      const data = hooks.reads ? await hooks.reads.memoryRepo(c.req.param('id')) : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/memory/sessions/:id/recalls', async (c) => {
+      const data = hooks.reads ? await hooks.reads.memorySessionRecalls(c.req.param('id')) : null;
       return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
     })
     .post('/api/v1/ingest/once', (c) => {

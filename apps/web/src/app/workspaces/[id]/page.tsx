@@ -30,7 +30,7 @@ async function Repo({ params, searchParams }: { params: Promise<{ id: string }>;
   const monitor = await readMonitor(id);
   const repo = monitor.repos.find((item) => item.id === id);
   if (!repo) notFound();
-  const memory = tab === 'memory' ? readRepoMemory(id) : null;
+  const memory = tab === 'memory' ? await readRepoMemory(id) : null;
   const budget = tab === 'budget' ? await readRepoBudget(id) : null;
   const [switches, sessions, workflow] = await Promise.all([readSwitchData(), readSessions(), tab === 'speckit' ? readWorkflowPage(id) : null]);
   return (

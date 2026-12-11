@@ -20,5 +20,5 @@ async function SessionContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const data = await readSessionDetail(decodeURIComponent(id));
   if (!data) notFound();
-  return <SessionDetailView data={data} handoff={readSessionHandoff(data.id, data.repo)} recalls={readSessionRecalls(data.id)} />;
+  return <SessionDetailView data={data} handoff={readSessionHandoff(data.id, data.repo)} recalls={await readSessionRecalls(data.id)} />;
 }

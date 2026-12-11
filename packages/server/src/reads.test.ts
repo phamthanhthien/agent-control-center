@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { closeDatabase, openDatabase } from '@acc/db';
+import { addMemory, closeDatabase, openDatabase } from '@acc/db';
 import { createApp } from './app.js';
 import { createContainer } from './container.js';
 import { createReadServices, parseDoctorLines } from './reads.js';
@@ -35,6 +35,13 @@ describe('read routes', () => {
       'library/switches',
       'library/prompts',
       'library/agents',
+      'library/tools',
+      'memory/list',
+      'memory/settings',
+      'memory/export',
+      'memory/items/m1',
+      'memory/repos/a',
+      'memory/sessions/s1/recalls',
     ]) {
       expect((await get(app, route)).status).toBe(401);
       expect((await get(app, route, auth)).status).toBe(503);
@@ -285,5 +292,58 @@ describe('library tools route', () => {
     const bad = (await (await get(app, 'library/tools', auth)).json()) as { tools: object[]; error: string | null };
     expect(bad.tools).toEqual([]);
     expect(bad.error).toContain('bad.yaml');
+  });
+});
+
+describe('memory routes', () => {
+  const services = () => createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false });
+  const seed = () => {
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    try {
+      const first = addMemory(db, { text: 'Run pnpm test before pushing', type: 'convention', scope: 'global', method: 'user' });
+      addMemory(db, { text: 'Hydration fix for Apollo', type: 'fix', scope: 'repo', workspace: 'eshop', method: 'user' });
+      return first.memory.id;
+    } finally {
+      closeDatabase(db);
+    }
+  };
+
+  it('answer 503 for an empty home (no database) and 404 for an unknown memory', async () => {
+    const app = createApp(container(), 't', { reads: services() });
+    expect((await get(app, 'memory/list', auth)).status).toBe(503);
+    expect((await get(app, 'memory/settings', auth)).status).toBe(503);
+    expect((await get(app, 'memory/export', auth)).status).toBe(503);
+    expect((await get(app, 'memory/items/nope', auth)).status).toBe(404);
+  });
+
+  it('list one page with the URL filters, and show detail, repo, settings and recalls', async () => {
+    const id = seed();
+    const app = createApp(container(), 't', { reads: services() });
+    const list = (await (await get(app, 'memory/list', auth)).json()) as { rows: { id: string }[]; total: number; pageSize: number; tab: string };
+    expect(list).toMatchObject({ total: 2, pageSize: 50, tab: 'all' });
+    const repoOnly = (await (await get(app, 'memory/list?scope=repo&tab=bogus', auth)).json()) as { rows: { text: string }[]; tab: string };
+    expect(repoOnly.tab).toBe('all');
+    expect(repoOnly.rows.map((row) => row.text)).toEqual(['Hydration fix for Apollo']);
+    const detail = (await (await get(app, `memory/items/${id}`, auth)).json()) as { memory: { text: string }; versions: unknown[] };
+    expect(detail.memory.text).toBe('Run pnpm test before pushing');
+    expect(detail.versions).toHaveLength(1);
+    const repo = (await (await get(app, 'memory/repos/eshop', auth)).json()) as { workspace: string; total: number };
+    expect(repo).toMatchObject({ workspace: 'eshop', total: 2 });
+    const settings = (await (await get(app, 'memory/settings', auth)).json()) as { global: { enabled: boolean } };
+    expect(settings.global.enabled).toBe(true);
+    const recalls = (await (await get(app, 'memory/sessions/s1/recalls', auth)).json()) as { rows: unknown[] };
+    expect(recalls.rows).toEqual([]);
+  });
+
+  it('export json or markdown, filter by repo, and reject a bad repo id', async () => {
+    seed();
+    const app = createApp(container(), 't', { reads: services() });
+    const json = (await (await get(app, 'memory/export?format=json&repo=eshop', auth)).json()) as { format: string; body: string };
+    expect(json.format).toBe('json');
+    expect(JSON.parse(json.body).memories.map((m: { text: string }) => m.text)).toEqual(['Hydration fix for Apollo']);
+    const md = (await (await get(app, 'memory/export?format=md', auth)).json()) as { format: string; body: string };
+    expect(md.format).toBe('md');
+    expect(md.body).toContain('Run pnpm test before pushing');
+    expect((await get(app, 'memory/export?repo=../x', auth)).status).toBe(400);
   });
 });

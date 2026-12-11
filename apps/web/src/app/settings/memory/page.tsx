@@ -14,5 +14,5 @@ export default function SettingsMemoryPage() {
 
 async function SettingsMemoryContent() {
   await connection();
-  return <MemorySettingsView data={readMemorySettings()} />;
+  return <MemorySettingsView data={await readMemorySettings()} />;
 }

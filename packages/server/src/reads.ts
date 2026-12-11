@@ -4,9 +4,16 @@ import { loadConfig, loadRegistry, loadTools, readToolState, ToolRegistryError, 
 import {
   closeDatabase,
   openDatabase,
+  exportJson,
+  exportMarkdown,
   readActiveWorkspaceIds,
   readAllWorkspaceTools,
   readDashboardSnapshot,
+  readMemoryDetail,
+  readMemoryList,
+  readMemorySettings,
+  readRepoMemory,
+  readSessionRecalls,
   readRecentSessionEntries,
   readSessionEventsPage,
   readSessionSummary,
@@ -17,11 +24,18 @@ import {
   readTelemetryToday,
   type AccDatabase,
   type DashboardSnapshot,
+  type MemoryDetailData,
+  type MemoryListData,
+  type MemoryParams,
+  type MemorySettingsData,
+  type RepoMemoryData,
+  type SessionRecalls,
   type SessionEventsPage,
   type SessionSummary,
   type SessionsPageCore,
   type SessionsParams,
   type SidebarUsageData,
+  type ViewState,
   type WorkspacesCore,
 } from '@acc/db';
 
@@ -96,6 +110,11 @@ export interface LibraryToolRow {
   mcp: { target: string; transport: 'stdio' | 'http'; gateway: boolean } | null;
   workspaces: { id: string; on: boolean }[];
 }
+export interface MemoryExportBody {
+  format: 'json' | 'md';
+  body: string;
+}
+
 export interface LibraryTools {
   tools: LibraryToolRow[];
   workspaceCount: number;
@@ -126,6 +145,15 @@ export interface ReadServices {
   libraryAgents(): Promise<LibraryAgents | null>;
   /** Tool registry rows with machine state and per-workspace switches. A registry file that fails validation becomes error. */
   libraryTools(): Promise<LibraryTools | null>;
+  /** One tab of memories with the URL filters (page size 50). Null when the database cannot be read. */
+  memoryList(params: MemoryParams): Promise<MemoryListData | null>;
+  /** One memory with versions, sources and related memories. Null when missing or unreadable. */
+  memoryDetail(id: string): Promise<MemoryDetailData | null>;
+  memoryRepo(workspace: string): Promise<RepoMemoryData | null>;
+  memorySettings(): Promise<MemorySettingsData | null>;
+  memorySessionRecalls(sessionId: string): Promise<SessionRecalls | null>;
+  /** The memory export body. Forgotten memories are never included. Null when there is no database. */
+  memoryExport(format: 'json' | 'md', repo: string | undefined, all: boolean): Promise<MemoryExportBody | null>;
 }
 
 export interface ReadServiceOptions {
@@ -198,6 +226,14 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
     } finally {
       closeDatabase(db);
     }
+  }
+  /** A memory view read: null when the database is missing or the query failed (the view answered its empty value). */
+  function viewOf<T>(read: (db: AccDatabase, state: ViewState) => T): Promise<T | null> {
+    return withDb((db) => {
+      const state: ViewState = { fallback: false };
+      const result = read(db, state);
+      return state.fallback ? null : result;
+    }, null);
   }
   const empty: DashboardSnapshot = { repos: [], runs: [], events: [] };
   const summary = () => withDb((db) => readDashboardSnapshot(db), empty);
@@ -287,6 +323,17 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       }));
       return { tools, workspaceCount: ids.length, error: null };
     },
+    memoryList: (params) => viewOf((db, state) => readMemoryList(db, params, state)),
+    memoryDetail: (id) => viewOf((db, state) => readMemoryDetail(db, id, state)),
+    memoryRepo: (workspace) => viewOf((db, state) => readRepoMemory(db, workspace, state)),
+    memorySettings: () => viewOf((db, state) => readMemorySettings(db, options.home, state)),
+    memorySessionRecalls: (sessionId) => viewOf((db, state) => readSessionRecalls(db, sessionId, state)),
+    memoryExport: (format, repo, all) =>
+      withDb((db) => {
+        const filter = { workspace: repo, includeInactive: all };
+        const body = format === 'json' ? `${JSON.stringify(exportJson(db, filter), null, 2)}\n` : exportMarkdown(db, filter);
+        return { format, body };
+      }, null),
     async shell() {
       const [data, usage] = await Promise.all([
         summary(),
