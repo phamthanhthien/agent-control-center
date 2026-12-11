@@ -1,3 +1,4 @@
+import type { IngestResult } from '@acc/db';
 import { readDiscovery, defaultLockProbe, type DiscoveryInfo, type LockProbe } from './discovery.js';
 
 export type ServerState = { running: false; reason: 'not-started' | 'stale' } | { running: true; info: DiscoveryInfo; status: Record<string, unknown> };
@@ -53,4 +54,21 @@ export async function waitForServer(home: string, timeoutMs = 15_000): Promise<E
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error('Server did not become ready in time');
+}
+
+/**
+ * Ask the running server of this home to run one spool pass now. Returns the result, or null when no server answers
+ * (not started, stale, busy, refused or too slow), so the caller falls back to ingesting itself.
+ */
+export async function requestServerIngest(home: string, options: { probe?: LockProbe; timeoutMs?: number } = {}): Promise<IngestResult | null> {
+  const info = readDiscovery(home);
+  if (!info || !(options.probe ?? defaultLockProbe).isAlive(info.pid)) return null;
+  try {
+    const response = await call(info, '/api/v1/ingest/once', 'POST', options.timeoutMs ?? 30_000);
+    if (!response.ok) return null;
+    const body = (await response.json()) as { ran?: boolean; result?: IngestResult | null };
+    return body.ran && body.result ? body.result : null;
+  } catch {
+    return null;
+  }
 }

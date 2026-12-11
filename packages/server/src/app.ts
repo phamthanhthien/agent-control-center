@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { IngestResult } from '@acc/db';
 import type { ServerContainer } from './container.js';
 import { securityMiddleware } from './security.js';
 
@@ -9,6 +10,8 @@ export interface AppHooks {
   onShutdown?: () => void;
   /** Actual bound port for the exact Host allow-list. Unset means bare loopback names (in-process tests). */
   port?: () => number | undefined;
+  /** One locked spool pass for POST /api/v1/ingest/once. Unset answers 503. Returns null when the pass failed or was busy. */
+  ingestOnce?: () => IngestResult | null;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
@@ -33,6 +36,11 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
     )
     .get('/api/v1/health', (c) => c.json({ status: 'ok' as const, time: container.now().toISOString(), ...container.health }))
     .get('/api/v1/server/status', (c) => c.json({ status: 'ok' as const, pid: process.pid, startedAt, ...container.health }))
+    .post('/api/v1/ingest/once', (c) => {
+      if (!hooks.ingestOnce) return c.json({ status: 'unavailable' as const }, 503);
+      const result = hooks.ingestOnce();
+      return c.json({ status: 'ok' as const, ran: result !== null, result });
+    })
     .post('/api/v1/server/shutdown', (c) => {
       // Shutdown is an authenticated request, not a signal, so it behaves the same on Windows and POSIX.
       setImmediate(() => hooks.onShutdown?.());

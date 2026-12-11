@@ -2,11 +2,12 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeDatabase, openDatabase } from '@acc/db';
+import { closeDatabase, ingestModeOf, openDatabase } from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { runServer } from '@acc/server/lifecycle';
 import { accBinPath } from '../accBin.js';
+import { ingestNow } from '../sessions/sessions.js';
 import { accHome, ensureAccHome } from './engine.js';
 
 export const DEFAULT_IDLE_EXIT_MINUTES = 10;
@@ -55,7 +56,13 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
   const version = appVersion();
   try {
     const container = createDatabaseContainer({ home, appVersion: version, sqlite: db.$sqlite });
-    await runServer(container, { home, appVersion: version, idleExitMs: idleExitMinutes * 60_000 });
+    await runServer(container, {
+      home,
+      appVersion: version,
+      idleExitMs: idleExitMinutes * 60_000,
+      // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
+      ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
+    });
   } finally {
     closeDatabase(db);
   }

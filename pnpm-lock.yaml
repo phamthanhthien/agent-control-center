@@ -581,6 +581,9 @@ importers:
       '@acc/hooks-runtime':
         specifier: workspace:*
         version: link:../hooks-runtime
+      '@acc/server':
+        specifier: workspace:*
+        version: link:../server
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@3.25.76)

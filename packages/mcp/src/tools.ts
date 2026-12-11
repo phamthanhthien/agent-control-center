@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
+import { requestServerIngest } from '@acc/server/control';
 import { execFileSync } from 'node:child_process';
 import {
   classifyDisk,
@@ -23,7 +24,9 @@ import {
   closeDatabase,
   ingestContent,
   ingestRecallSpool,
+  ingestModeOf,
   ingestSpool,
+  withIngestLock,
   getHandoff,
   getProjectProfile,
   latestActiveSession,
@@ -478,16 +481,26 @@ function threadOf(db: ReturnType<typeof openDatabase>, cwd: string, scope: Scope
 }
 
 /** The hooks may have spooled events the dashboard or the periodic agent has not ingested yet. Best effort. */
-export function freshen(db: ReturnType<typeof openDatabase>): void {
+export async function freshen(db: ReturnType<typeof openDatabase>): Promise<void> {
   try {
     const home = accHomeDir();
-    const machine = /^machineId:\s*(\S+)/m.exec(readFileSync(path.join(home, 'machine.yaml'), 'utf8'))?.[1] ?? 'local';
-    ingestSpool(db, { spoolDir: path.join(home, 'spool'), machineId: machine, autoPrune: false, stateDir: home });
-    ingestContent(db, { accHome: home, machineId: machine });
-    ingestRecallSpool(db, home, { machineId: machine });
+    // Server mode: the local server runs the spool pass. Without an answer, ingest here under the advisory lock.
+    if (ingestModeOf() === 'server') {
+      if (await requestServerIngest(home)) return;
+      withIngestLock(home, () => ingestHere(db, home));
+      return;
+    }
+    ingestHere(db, home);
   } catch {
     // Reading a slightly older brief is better than failing.
   }
+}
+
+function ingestHere(db: ReturnType<typeof openDatabase>, home: string): void {
+  const machine = /^machineId:\s*(\S+)/m.exec(readFileSync(path.join(home, 'machine.yaml'), 'utf8'))?.[1] ?? 'local';
+  ingestSpool(db, { spoolDir: path.join(home, 'spool'), machineId: machine, autoPrune: false, stateDir: home });
+  ingestContent(db, { accHome: home, machineId: machine });
+  ingestRecallSpool(db, home, { machineId: machine });
 }
 
 export function toolOf(client: string | undefined): { tool?: string; surface?: string } {
@@ -504,7 +517,7 @@ export function toolOf(client: string | undefined): { tool?: string; surface?: s
  * `resume_context`: the handoff of the current repo and branch plus what happened since the agent last wrote it, the project
  * profile and the best memories for the thread (the same ranker as the session-start block). Empty when handoff is off.
  */
-export function resumeContextTool(cwd: string, scope: Scope, args: { branch?: string; spec?: string } = {}, client?: string) {
+export async function resumeContextTool(cwd: string, scope: Scope, args: { branch?: string; spec?: string } = {}, client?: string) {
   if (scope.off) return { found: false, reason: 'ACC is off for this repo.' };
   if (scope.global && !scope.workspaceId) return { found: false, reason: 'No git repository here, so there is no repo handoff.' };
   const file = accDbFile();
@@ -513,7 +526,7 @@ export function resumeContextTool(cwd: string, scope: Scope, args: { branch?: st
   try {
     const thread = threadOf(db, cwd, scope, args.branch);
     if ('error' in thread) return { found: false, reason: thread.error };
-    freshen(db);
+    await freshen(db);
     const handoff = resumeContext(db, accHomeDir(), { workspaceId: thread.workspaceId, branch: thread.branch, spec: args.spec });
     return { ...handoff, ...memoryContext(db, thread, client) };
   } finally {
@@ -566,7 +579,7 @@ export interface SaveHandoffArgs {
 }
 
 /** `save_handoff`: the agent's own words for goal, done, decisions and next. The thread is the repo and branch the server runs in. */
-export function saveHandoffTool(cwd: string, scope: Scope, args: SaveHandoffArgs, client?: string) {
+export async function saveHandoffTool(cwd: string, scope: Scope, args: SaveHandoffArgs, client?: string) {
   if (scope.off) return { saved: false, reason: 'ACC is off for this repo.' };
   if (scope.global && !scope.workspaceId) return { saved: false, reason: 'No git repository here, so there is no repo handoff to save.' };
   const file = accDbFile();
@@ -575,7 +588,7 @@ export function saveHandoffTool(cwd: string, scope: Scope, args: SaveHandoffArgs
   try {
     const thread = threadOf(db, cwd, scope);
     if ('error' in thread) return { saved: false, reason: thread.error };
-    freshen(db);
+    await freshen(db);
     const row = saveNarrative(db, accHomeDir(), { ...thread, narrative: { ...args }, ...toolOf(client) });
     if (!row) return { saved: false, reason: 'handoff is off for this workspace' };
     return { saved: true, workspace: row.workspaceId, branch: row.branch, updatedAt: row.updatedAt };

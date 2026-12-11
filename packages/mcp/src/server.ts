@@ -127,7 +127,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         'Handoff of the current repo and git branch: goal, what was done, decisions, next step, changed files, failed commands and whether the last session was cut off, plus the project profile and the memories that fit this work. Call it first in a new session, before doing anything.',
       inputSchema: { branch: z.string().optional(), spec: z.string().optional() },
     },
-    async (args, ctx) => text(resumeContextTool(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(await resumeContextTool(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
   );
   tool(
     'save_handoff',
@@ -142,7 +142,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         notes: z.string().optional(),
       },
     },
-    async (args, ctx) => text(saveHandoffTool(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(await saveHandoffTool(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
   );
   // Ids of the memories this connection saved: the only ones memory_forget may remove outright.
   const savedByAgent = new Set<string>();
@@ -173,7 +173,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         entities: z.array(z.string()).optional(),
       },
     },
-    async (args, ctx) => text(memorySaveTool(ctx.scope, args, savedByAgent, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(await memorySaveTool(ctx.scope, args, savedByAgent, server.server.getClientVersion()?.name))
   );
   tool(
     'memory_forget',

@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
+import { withIngestLock, type IngestResult } from '@acc/db';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import type { ServerContainer } from './container.js';
+import { createIngester, type Ingester, type SpoolIngest } from './ingest/ingester.js';
 import { acquireServerLock, removeDiscovery, writeDiscovery, type ServerLock } from './discovery.js';
 
 export interface StartOptions {
@@ -11,6 +13,8 @@ export interface StartOptions {
   onStopped?: (reason: 'shutdown' | 'idle') => void;
   /** Redacted one-line request log sink (method, path, status). */
   log?: (line: string) => void;
+  /** Handler of POST /api/v1/ingest/once. */
+  ingestOnce?: () => IngestResult | null;
 }
 
 export async function startServer(container: ServerContainer, options: StartOptions = {}) {
@@ -40,6 +44,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     onShutdown: () => stop('shutdown'),
     port: () => bound.port,
     log: options.log,
+    ingestOnce: options.ingestOnce,
   });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
   await new Promise<void>((resolve, reject) => {
@@ -53,8 +58,33 @@ export async function startServer(container: ServerContainer, options: StartOpti
   return { port: address.port, token, close };
 }
 
-export interface RunOptions extends Omit<StartOptions, 'onStopped'> {
+const emptyResult = (): IngestResult => ({
+  files: 0,
+  events: 0,
+  sessions: 0,
+  duplicates: 0,
+  malformed: 0,
+  droppedUnregistered: 0,
+  ignoredGhosts: 0,
+  spoolOverflow: false,
+  matchedMcpCalls: 0,
+  pruned: null,
+});
+
+/** One pass under the advisory lock; when another process holds it, the pass is skipped and reports nothing new. */
+export function lockedIngest(home: string, pass: SpoolIngest): SpoolIngest {
+  return () => {
+    const outcome = withIngestLock(home, pass);
+    return outcome.ran ? outcome.value : emptyResult();
+  };
+}
+
+export interface RunOptions extends Omit<StartOptions, 'onStopped' | 'ingestOnce'> {
   home: string;
+  /** One spool pass. When set, the server owns ingest: a reconcile timer plus the ingest route, under the advisory lock. */
+  ingest?: SpoolIngest;
+  /** Reconcile period in ms (default 15 s). */
+  reconcileMs?: number;
   appVersion: string;
   /** Run before the server stops listening for good, for example to close the database. */
   cleanup?: () => void;
@@ -69,11 +99,24 @@ export async function runServer(container: ServerContainer, options: RunOptions)
   let done: (reason: 'shutdown' | 'idle' | 'signal') => void = () => undefined;
   const finished = new Promise<'shutdown' | 'idle' | 'signal'>((resolve) => (done = resolve));
   let running: Awaited<ReturnType<typeof startServer>> | undefined;
+  let ingester: Ingester | undefined;
   const onSignal = () => {
     void running?.close().finally(() => done('signal'));
   };
   try {
-    running = await startServer(container, { idleExitMs: options.idleExitMs, onStopped: (reason) => done(reason) });
+    if (options.ingest) {
+      ingester = createIngester({
+        ingest: lockedIngest(options.home, options.ingest),
+        intervalMs: options.reconcileMs,
+        onError: (message) => options.log?.('ingest failed: ' + message),
+      });
+    }
+    running = await startServer(container, {
+      idleExitMs: options.idleExitMs,
+      log: options.log,
+      ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,
+      onStopped: (reason) => done(reason),
+    });
     writeDiscovery(options.home, {
       port: running.port,
       pid: process.pid,
@@ -83,12 +126,14 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       token: running.token,
       homeId: container.health.homeId,
     });
+    ingester?.start();
     process.once('SIGINT', onSignal);
     process.once('SIGTERM', onSignal);
     return await finished;
   } finally {
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
+    ingester?.stop();
     await running?.close().catch(() => undefined);
     removeDiscovery(options.home, container.health.instanceId);
     options.cleanup?.();

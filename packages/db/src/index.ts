@@ -128,6 +128,7 @@ export {
   type IngestResult,
 } from './sessions/ingest.js';
 export { readPendingSpool, type PendingSpool } from './sessions/pending-spool.js';
+export { ingestLockPath, ingestModeOf, withIngestLock, INGEST_LOCK_STALE_MS } from './sessions/ingest-lock.js';
 export { backfillSessionFiles, formatBackfill, type FilesBackfillOptions, type FilesBackfillResult } from './sessions/backfillFiles.js';
 export {
   ACP_SOURCE,
