@@ -17,6 +17,7 @@ import {
   type HandoffStatus,
 } from '@acc/db';
 import { measureHandoffIngest, type HandoffIngestMeasurement } from './handoff-ingest-measurement';
+import { measureHandoffRead, type HandoffReadMeasurement } from './handoff-read-measurement';
 
 /* Read helpers for the Handoff card, the Threads page and the Privacy switches. Server only. PRIVACY: nothing here leaves the machine. */
 
@@ -56,17 +57,24 @@ function accHome(): string {
   return process.env.ACC_HOME ?? path.join(homedir(), '.acc');
 }
 
-function withDb<T>(fn: (db: AccDatabase) => T, fallback: T): T {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return fallback;
-  const db = openDatabase(file);
-  try {
-    return fn(db);
-  } catch {
-    return fallback;
-  } finally {
-    closeDatabase(db);
-  }
+function withDb<T>(operation: HandoffReadMeasurement['operation'], fn: (db: AccDatabase) => T, fallback: T): T {
+  return measureHandoffRead(operation, (state) => {
+    const file = path.join(accHome(), 'acc.db');
+    if (!existsSync(file)) {
+      state.fallback = true;
+      return fallback;
+    }
+    state.connections++;
+    const db = openDatabase(file);
+    try {
+      return fn(db);
+    } catch {
+      state.fallback = true;
+      return fallback;
+    } finally {
+      closeDatabase(db);
+    }
+  });
 }
 
 function freshen(operation: HandoffIngestMeasurement['operation']): void {
@@ -106,6 +114,7 @@ export function toCard(row: HandoffRow): HandoffCardData {
 export function readSessionHandoff(sessionId: string, workspaceId: string): HandoffCard {
   freshen('handoff.session');
   return withDb<HandoffCard>(
+    'handoff.session',
     (db) => {
       if (!handoffSettings(db, workspaceId).enabled) return { state: 'off', workspace: workspaceId };
       const row = handoffOfSession(db, sessionId);
@@ -119,6 +128,7 @@ export function readSessionHandoff(sessionId: string, workspaceId: string): Hand
 export function readRepoHandoff(workspaceId: string): HandoffCard {
   freshen('handoff.repo');
   return withDb<HandoffCard>(
+    'handoff.repo',
     (db) => {
       if (!handoffSettings(db, workspaceId).enabled) return { state: 'off', workspace: workspaceId };
       const row = listHandoffs(db, { workspaceId })[0];
@@ -137,6 +147,7 @@ export interface ThreadsData {
 export function readThreads(): ThreadsData {
   freshen('handoff.threads');
   return withDb<ThreadsData>(
+    'handoff.threads',
     (db) => ({
       nowMs: Date.now(),
       threads: listHandoffs(db)
@@ -158,6 +169,7 @@ export interface HandoffSwitches {
 
 export function readHandoffSwitches(): HandoffSwitches {
   return withDb<HandoffSwitches>(
+    'handoff.switches',
     (db) => {
       const rows = listHandoffSettings(db);
       const global = rows[0]?.global;
