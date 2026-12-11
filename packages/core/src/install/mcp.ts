@@ -1,4 +1,5 @@
 import type { McpServer } from '../config/load.js';
+import { trimChars } from '../text/linear.js';
 
 /**
  * MCP server input: an `npx ...` command or MCP JSON. Parsed and validated, never executed.
@@ -37,10 +38,7 @@ export function splitCommand(command: string): string[] | null {
 export function serverIdFromPackage(spec: string): string {
   const withoutVersion = spec.replace(/(?<!^)@[^/]*$/, '');
   const base = withoutVersion.split('/').pop() ?? withoutVersion;
-  const id = base
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  const id = trimChars(base.toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-');
   return id || 'mcp-server';
 }
 

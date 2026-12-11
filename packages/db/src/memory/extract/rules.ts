@@ -1,4 +1,4 @@
-import type { ProjectProfileAuto } from '@acc/core';
+import { replacePrivateBlocks, type ProjectProfileAuto } from '@acc/core';
 import { MEMORY_TEXT_MAX, type MemoryMethod, type MemoryScope, type MemoryType } from '../types.js';
 import type { Action, SessionSlice } from './slice.js';
 
@@ -102,7 +102,6 @@ function fixCandidate(slice: SessionSlice, failed: Extract<Action, { kind: 'shel
 
 const REMEMBER =
   /(?:^|[\n.!?]\s*)(?:(?:ok|okay|ừ|vâng|nhé|also|and|please|hãy|xin|nhớ|thế|vậy)[,\s]+){0,2}(?:ghi\s*nhớ|ghi\s*nho|nhớ\s+rằng|nho\s+rang|remember(?:\s+that)?|note\s+that|lưu\s+ý\s+rằng)\s*[:,\-–]?\s*(.{6,})/giu;
-const PRIVATE = /<private>[\s\S]*?<\/private>/gi;
 
 const TYPE_HINTS: [RegExp, MemoryType][] = [
   [/(?<![\p{L}\p{N}])(?:fix(?:ed)?|bug|sửa|lỗi|workaround)(?![\p{L}\p{N}])/iu, 'fix'],
@@ -125,7 +124,7 @@ export function detectExplicit(slice: SessionSlice): Candidate[] {
   const seen = new Set<string>();
   for (const action of slice.actions) {
     if (action.kind !== 'prompt') continue;
-    const prompt = action.text.replace(PRIVATE, ' ');
+    const prompt = replacePrivateBlocks(action.text, ' ');
     REMEMBER.lastIndex = 0;
     for (const match of prompt.matchAll(REMEMBER)) {
       const line = (match[1] ?? '').split(/\n/)[0] ?? '';

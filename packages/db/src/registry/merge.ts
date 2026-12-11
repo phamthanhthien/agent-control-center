@@ -5,6 +5,7 @@ import { writeMemoryInjectFiles } from '../memory/inject.js';
 import { findDuplicate, inTransaction, linkMemoryEntities, mergeMemories, reindexMemory } from '../memory/store.js';
 import { writeContentRoots } from '../sessions/content.js';
 import { writeHandoffFiles } from '../sessions/handoff.js';
+import { trimTrailingSeparators, trimTrailingSlashes } from '@acc/core';
 
 /*
  * Merge one workspace into another. A repo that was moved or cloned again is registered twice: the old row keeps the
@@ -133,7 +134,7 @@ function hostIgnoresCase(): boolean {
  * Windows paths and on Windows and macOS hosts. The rest keeps the separator style of the target. Anything else is returned as is.
  */
 export function rewriteWorkspacePath(value: string, from: string, to: string, caseInsensitive?: boolean): string {
-  const head = from.replace(/\\/g, '/').replace(/\/+$/, '');
+  const head = trimTrailingSlashes(from.replace(/\\/g, '/'));
   if (!head) return value;
   const ignoreCase = caseInsensitive ?? (WINDOWS_PATH.test(from) || hostIgnoresCase());
   const fold = (text: string): string => (ignoreCase ? text.toLowerCase() : text);
@@ -143,7 +144,7 @@ export function rewriteWorkspacePath(value: string, from: string, to: string, ca
   if (folded !== base && !folded.startsWith(`${base}/`)) return value;
   const sep = to.includes('\\') && !to.includes('/') ? '\\' : '/';
   const rest = slashed.slice(head.length).replace(/\//g, sep);
-  return `${to.replace(/[\\/]+$/, '')}${rest}`;
+  return `${trimTrailingSeparators(to)}${rest}`;
 }
 
 /* ------------------------------------------------------------------ plan */

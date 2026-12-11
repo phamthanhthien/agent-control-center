@@ -7,7 +7,7 @@ import type { Locale } from '@/lib/i18n/locale';
 import { docHits, type DocPage } from '@/features/docs/server/docs';
 
 const link = (page: DocPage | undefined): PagerLink | null =>
-  page ? { href: page.slug === 'index' ? '/docs' : `/docs/${page.slug}`, title: page.title } : null;
+  page ? { href: page.slug === 'index' ? '/docs' : `/docs/${encodeURIComponent(page.slug)}`, title: page.title } : null;
 
 /** One markdown page (`locale` is the language asked for; the page may be in Vietnamese when it has no English file): search box, the rendered body, the pager and the table of contents of its headings. */
 export function DocPageView({ pages, slug, locale }: { pages: DocPage[]; slug: string; locale: Locale }) {

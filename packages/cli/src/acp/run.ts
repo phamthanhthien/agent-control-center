@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { loadMcpServers } from '@acc/core';
+import { loadMcpServers, trimTrailingSlashes } from '@acc/core';
 import { AGENT_IDS, AcpHost, isAgentId, type Decision, type HostOptions, type McpStdio } from '@acc/acp';
 import { closeDatabase, ensureWorkspace, isGitRepo, openDatabase, repoRootOf, type AcpPermissionRow } from '@acc/db';
 import { flagValues, parseArgs } from '../args.js';
@@ -12,7 +12,7 @@ export const OFF_MESSAGE = 'ACP sessions are off. Turn on experimental.acp in th
 
 /** Where the dashboard listens, for the "approve it here" line. `ACC_WEB_URL` overrides it. */
 export function dashboardUrl(env: NodeJS.ProcessEnv = process.env): string {
-  return (env.ACC_WEB_URL ?? 'http://127.0.0.1:3456').replace(/\/+$/, '');
+  return trimTrailingSlashes(env.ACC_WEB_URL ?? 'http://127.0.0.1:3456');
 }
 
 /** True when something answers on the dashboard URL within a second. */
@@ -27,7 +27,7 @@ export async function dashboardUp(url = dashboardUrl()): Promise<boolean> {
 
 /** The link that opens one session on the Agents page. */
 export function sessionLink(sessionId: string, url = dashboardUrl()): string {
-  return `${url.replace(/\/+$/, '')}/console?session=${encodeURIComponent(sessionId)}`;
+  return `${trimTrailingSlashes(url)}/console?session=${encodeURIComponent(sessionId)}`;
 }
 
 /**

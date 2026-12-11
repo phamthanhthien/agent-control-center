@@ -1,6 +1,6 @@
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { readToolState, toolMcpArgs, toolMcpCommand, type McpServer, type OutputFile, type ToolDef } from '@acc/core';
+import { joinInside, readToolState, toolMcpArgs, toolMcpCommand, type McpServer, type OutputFile, type ToolDef } from '@acc/core';
 import { toolSkillsDir } from './tools.js';
 
 /** What the enabled tools add to one repo's sync: MCP entries, skill links and per-repo data links. Pure apart from reading the install state. */
@@ -101,8 +101,8 @@ export function adoptToolData(repo: string, defs: ToolDef[]): string[] {
   for (const def of defs) {
     for (const data of def.data) {
       if (!data.link) continue;
-      const from = path.join(repo, ...data.link.split('/'));
-      const to = path.join(repo, ...data.path.split('/'));
+      const from = joinInside(repo, data.link, { linkLeaf: true });
+      const to = joinInside(repo, data.path, { linkLeaf: true });
       if (!isRealDir(from)) continue;
       const empty = (() => {
         try {
@@ -123,15 +123,20 @@ export function adoptToolData(repo: string, defs: ToolDef[]): string[] {
 
 /** Create the data folders of the enabled tools. */
 export function ensureToolData(repo: string, plan: ToolPlan): void {
-  for (const dir of plan.dataDirs) mkdirSync(path.join(repo, ...dir.split('/')), { recursive: true });
+  for (const dir of plan.dataDirs) mkdirSync(joinInside(repo, dir, { linkLeaf: true }), { recursive: true });
 }
 
 /** Delete the `cleanup` paths of a tool (data such as `.acc/codegraph`). Never leaves the repo. */
 export function purgeToolData(repo: string, def: ToolDef): string[] {
   const removed: string[] = [];
   for (const item of def.cleanup) {
-    const target = path.join(repo, ...item.split('/'));
-    if (!target.startsWith(`${repo}${path.sep}`)) continue;
+    let target: string;
+    try {
+      target = joinInside(repo, item, { linkLeaf: true });
+    } catch {
+      continue;
+    }
+    if (target === path.resolve(repo)) continue;
     rmSync(target, { recursive: true, force: true });
     removed.push(item);
   }
@@ -142,7 +147,7 @@ export function purgeToolData(repo: string, def: ToolDef): string[] {
 export function toolDataEmpty(repo: string, def: ToolDef): boolean {
   return def.data.every((data) => {
     try {
-      return readdirSync(path.join(repo, ...data.path.split('/'))).length === 0;
+      return readdirSync(joinInside(repo, data.path, { linkLeaf: true })).length === 0;
     } catch {
       return true;
     }

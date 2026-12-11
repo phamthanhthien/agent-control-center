@@ -76,8 +76,47 @@ function stripFrontmatter(source: string): string {
   return source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
 }
 
-function stripManagedBlocks(source: string): string {
-  return source.replace(/<!--\s*acc:begin\s*-->[\s\S]*?<!--\s*acc:end\s*-->/g, '').replace(/<!--[\s\S]*?-->/g, '');
+/** One pass: drop `<!-- acc:begin -->` ... `<!-- acc:end -->` regions and every other HTML comment. Linear. */
+function stripCommentsOnce(source: string): string {
+  let out = '';
+  let at = 0;
+  // Once a search for an end marker fails, no later begin marker can have one either.
+  let endMissing = false;
+  for (;;) {
+    const open = source.indexOf('<!--', at);
+    if (open < 0) break;
+    const close = source.indexOf('-->', open + 4);
+    if (close < 0) break;
+    out += source.slice(at, open);
+    at = close + 3;
+    if (endMissing || source.slice(open + 4, close).trim() !== 'acc:begin') continue;
+    // Skip to the end marker when there is one; otherwise only the begin marker is dropped.
+    let scan = at;
+    for (;;) {
+      const next = source.indexOf('<!--', scan);
+      const nextClose = next < 0 ? -1 : source.indexOf('-->', next + 4);
+      if (nextClose < 0) {
+        endMissing = true;
+        break;
+      }
+      if (source.slice(next + 4, nextClose).trim() === 'acc:end') {
+        at = nextClose + 3;
+        break;
+      }
+      scan = nextClose + 3;
+    }
+  }
+  return out + source.slice(at);
+}
+
+/** Repeats until nothing changes, so `<!<!-- x -->-- y -->` cannot rebuild a comment from the leftovers. */
+export function stripManagedBlocks(source: string): string {
+  let current = source;
+  for (;;) {
+    const next = stripCommentsOnce(current);
+    if (next === current) return current;
+    current = next;
+  }
 }
 
 function tidyItem(raw: string): string {

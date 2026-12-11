@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
-import type { ContentEdit, ContentRecord } from '@acc/core';
+import { replacePrivateBlocks, trimTrailingSlashes, type ContentEdit, type ContentRecord } from '@acc/core';
 import { capText, firstShell, isSensitivePath, redactJson, redactText } from '@acc/hooks-runtime';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
@@ -37,10 +37,9 @@ const openTurnsOf = (id: string): Set<AcpRecorder> => {
   if (!set) OPEN_TURNS.set(id, (set = new Set()));
   return set;
 };
-const PRIVATE_BLOCK = /<private>[\s\S]*?<\/private>/gi;
 
 function clean(text: string, cap?: number): string {
-  return capText(redactText(text.replace(PRIVATE_BLOCK, '[private block removed]')), cap);
+  return capText(redactText(replacePrivateBlocks(text, '[private block removed]')), cap);
 }
 
 /** One finished tool call of the agent, in the shape the recorder needs. */
@@ -92,7 +91,7 @@ function countLines(text: string | undefined): number {
 
 function relative(file: string, root: string): string {
   const posix = file.replace(/\\/g, '/');
-  const base = root.replace(/\\/g, '/').replace(/\/+$/, '');
+  const base = trimTrailingSlashes(root.replace(/\\/g, '/'));
   if (base && (posix === base || posix.startsWith(`${base}/`))) return posix.slice(base.length).replace(/^\//, '') || posix;
   return posix.startsWith('/') || /^[A-Za-z]:\//.test(posix) ? `<outside>/${path.posix.basename(posix)}` : posix;
 }

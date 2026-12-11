@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, cpSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { libraryDir, type McpServer } from '@acc/core';
+import { joinInside, libraryDir, resolvePathInside, type McpServer } from '@acc/core';
 import type { InstallKind, LoadMode } from '@acc/core';
 
 /*
@@ -160,6 +160,11 @@ export function libraryTrashDir(home: string): string {
   return path.join(home, 'library-trash');
 }
 
+/** The folder of one trash entry. `id` comes from a request or a directory listing, so it must stay inside the trash. */
+function trashEntryDir(home: string, id: string): string {
+  return resolvePathInside(libraryTrashDir(home), id);
+}
+
 function stamp(now: Date): string {
   return now.toISOString().replace(/[-:.]/g, '').replace('T', '-').slice(0, 18);
 }
@@ -167,7 +172,7 @@ function stamp(now: Date): string {
 /** Moves the files of an item and its ledger entry into the trash. Returns the trash id. */
 export function moveToTrash(home: string, entry: LedgerEntry, reason: TrashItem['reason'], now: Date = new Date()): string {
   const id = `${stamp(now)}-${entry.kind}-${entry.id}`;
-  const dir = path.join(libraryTrashDir(home), id);
+  const dir = trashEntryDir(home, id);
   mkdirSync(path.join(dir, 'payload'), { recursive: true });
   const record: TrashRecord = { entry, deletedAt: now.toISOString(), reason };
   if (entry.kind === 'mcp') {
@@ -178,9 +183,9 @@ export function moveToTrash(home: string, entry: LedgerEntry, reason: TrashItem[
     writeInstalledServers(home, servers);
   } else {
     for (const relative of itemPaths(entry.kind, entry.id)) {
-      const from = path.join(libraryOf(home), relative);
+      const from = joinInside(libraryOf(home), relative);
       if (!existsSync(from)) continue;
-      const to = path.join(dir, 'payload', relative);
+      const to = joinInside(path.join(dir, 'payload'), relative);
       mkdirSync(path.dirname(to), { recursive: true });
       cpSync(from, to, { recursive: true });
       rmSync(from, { recursive: true, force: true });
@@ -193,7 +198,7 @@ export function moveToTrash(home: string, entry: LedgerEntry, reason: TrashItem[
 
 function readRecord(home: string, id: string): TrashRecord | null {
   try {
-    return JSON.parse(readFileSync(path.join(libraryTrashDir(home), id, 'record.json'), 'utf8')) as TrashRecord;
+    return JSON.parse(readFileSync(path.join(trashEntryDir(home, id), 'record.json'), 'utf8')) as TrashRecord;
   } catch {
     return null;
   }
@@ -241,15 +246,15 @@ export function restoreFromTrash(home: string, id: string, now: Date = new Date(
     writeInstalledServers(home, { ...readInstalledServers(home), [entry.id]: record.server });
   } else {
     for (const relative of itemPaths(entry.kind, entry.id)) {
-      const from = path.join(libraryTrashDir(home), id, 'payload', relative);
+      const from = joinInside(path.join(trashEntryDir(home, id), 'payload'), relative);
       if (!existsSync(from)) continue;
-      const to = path.join(libraryOf(home), relative);
+      const to = joinInside(libraryOf(home), relative);
       mkdirSync(path.dirname(to), { recursive: true });
       cpSync(from, to, { recursive: true });
     }
   }
   upsertLedger(home, entry);
-  rmSync(path.join(libraryTrashDir(home), id), { recursive: true, force: true });
+  rmSync(trashEntryDir(home, id), { recursive: true, force: true });
   return entry;
 }
 
@@ -258,7 +263,7 @@ export function purgeLibraryTrash(home: string, now: Date = new Date(), all = fa
   const gone: string[] = [];
   for (const item of listLibraryTrash(home)) {
     if (all || Date.parse(item.purgeAfter) <= now.getTime()) {
-      rmSync(path.join(libraryTrashDir(home), item.id), { recursive: true, force: true });
+      rmSync(trashEntryDir(home, item.id), { recursive: true, force: true });
       gone.push(item.id);
     }
   }

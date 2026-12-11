@@ -5,6 +5,7 @@ import path from 'node:path';
 import { redactText } from '@acc/hooks-runtime';
 import { MEMORY_TEXT_MAX, MEMORY_TYPES, type MemoryScope, type MemoryType } from '../types.js';
 import type { SessionSlice } from './slice.js';
+import { replacePrivateBlocks } from '@acc/core';
 
 /*
  * LLM tier. The CLI of the tool that made the session reads a short, redacted excerpt and
@@ -20,7 +21,6 @@ export const MAX_ITEMS = 8;
 export const LLM_CONFIDENCE_CAP = 0.7;
 export const LLM_TIMEOUT_MS = 180_000;
 
-const PRIVATE = /<private>[\s\S]*?<\/private>/gi;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 /** Terminal colour and cursor codes. Built from the escape character so the pattern holds no control character. */
 export const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g');
@@ -28,7 +28,7 @@ export const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 
 /** Redact a text before it leaves for an LLM: secrets, emails, the home folder, `<private>` blocks. */
 export function scrub(value: string): string {
   const home = homedir();
-  let text = value.replace(PRIVATE, ' [private omitted] ');
+  let text = replacePrivateBlocks(value, ' [private omitted] ');
   if (home.length > 3) text = text.split(home).join('~');
   return redactText(text).replace(EMAIL, '[email]');
 }
