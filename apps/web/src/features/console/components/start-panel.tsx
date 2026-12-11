@@ -8,7 +8,6 @@ import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
 import { Switch } from '@acc/ui/components/switch';
-import { Textarea } from '@acc/ui/components/textarea';
 import { cn } from '@acc/ui/lib/utils';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
@@ -16,7 +15,6 @@ import { R } from '@/components/common/redact';
 import { Clock } from '@/components/common/sessions-common';
 import { askNotificationPermissionOnce } from '@/components/layout/agent-approvals';
 import { branchSuffix, defaultBranchName } from '@/features/console/lib/branch-name';
-import { formatModelLabel } from '@/features/console/lib/model-label';
 import { mergeModels } from '@/features/console/lib/model-list';
 import { GLOBAL_WORKSPACE, isGlobal, resolveStartTarget } from '@/features/console/lib/start-target';
 import { loadAgentModels, loadRepoDetails, startAgentSession } from '@/features/console/server/actions';
@@ -24,7 +22,9 @@ import type { AgentsPageData } from '@/features/console/server/agents';
 import type { RepoDetails } from '@/features/console/server/repos';
 import { useLocalSetting } from '@/lib/local-setting';
 import { useV } from '@/lib/i18n/use-i18n';
+import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from '@/components/ui/prompt-input';
 import { AgentIcon } from './agent-select';
+import { ModelEffortPicker } from './model-effort-picker';
 import { RepoCombobox } from './repo-combobox';
 
 type Mode = 'current' | 'worktree' | 'existing';
@@ -92,21 +92,6 @@ function Tile({
     >
       {children}
     </button>
-  );
-}
-
-/** A model as the picker shows it: a readable name and small tags for its settings, with the exact id on hover. */
-function ModelOptionLabel({ id }: { id: string }) {
-  const label = formatModelLabel(id);
-  return (
-    <span className="flex min-w-0 items-center gap-1.5" title={id} data-model-option={id}>
-      <span className="truncate">{label.name}</span>
-      {label.tags.map((tag) => (
-        <span key={tag} className="shrink-0 rounded bg-muted px-1 py-px text-[10px] leading-4 text-muted-foreground">
-          {tag}
-        </span>
-      ))}
-    </span>
   );
 }
 
@@ -410,59 +395,54 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
             {data.agents.length === 0 ? <p className="text-xs text-muted-foreground">{v('acp_no_agents')}</p> : null}
             {chosen?.problem ? <p className="text-xs whitespace-pre-wrap text-destructive">{chosen.problem}</p> : null}
             {chosen?.untested && !chosen.problem ? <p className="text-xs text-muted-foreground">{v('acp_untested_hint')}</p> : null}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
-              <div className="flex items-center gap-2">
-                <Label htmlFor="acp-start-model" className="text-xs font-normal text-muted-foreground">
-                  {v('acp_model_pick')}
-                </Label>
-                <FormSelect
-                  id="acp-start-model"
-                  value={modelValue}
-                  onValueChange={setModel}
-                  size="sm"
-                  allowEmpty
-                  emptyLabel={v('acp_model_default')}
-                  triggerClassName="w-60 max-w-full"
-                  // The list is as wide as its longest name, not as the trigger, so no name is cut.
-                  className="w-auto max-w-[min(36rem,calc(100vw-2rem))] min-w-(--anchor-width)"
-                  options={models.map((m) => ({ value: m, label: <ModelOptionLabel id={m} /> }))}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={!probeAgent || loadingModels}
-                  aria-label={v('acp_models_refresh')}
-                  title={v('acp_models_refresh')}
-                  data-models-refresh
-                  onClick={() => setRefresh((old) => ({ agent, n: old.agent === agent ? old.n + 1 : 1 }))}
-                >
-                  <RefreshCwIcon className={cn(loadingModels && 'animate-spin')} />
-                </Button>
-                {loadingModels ? (
-                  <span className="text-xs text-muted-foreground" role="status" data-models-loading>
-                    {v('acp_models_loading')}
-                  </span>
-                ) : null}
-              </div>
-              <Label htmlFor="acp-start-ro" className="flex items-center gap-2 text-xs font-normal text-muted-foreground" title={v('acp_readonly_hint')}>
-                <Switch id="acp-start-ro" checked={readOnly} onCheckedChange={(on) => choose({ readOnly: on === true })} />
-                {v('acp_mode_readonly')}
-              </Label>
-            </div>
           </Section>
 
           <Section title={v('acp_first_prompt')} id="s-prompt">
-            <Textarea
-              id="acp-first"
-              rows={4}
-              aria-labelledby="s-prompt"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              className="max-h-48 overflow-y-auto p-2.5 text-[13px]"
-            />
+            <PromptInput data-start-composer>
+              <PromptInputTextarea
+                id="acp-first"
+                rows={3}
+                aria-labelledby="s-prompt"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                className="max-h-48 min-h-20"
+              />
+              <PromptInputFooter>
+                <PromptInputTools>
+                  <Label
+                    htmlFor="acp-start-ro"
+                    className="flex h-7 items-center gap-2 rounded-full px-2 text-[12px] font-normal text-muted-foreground"
+                    title={v('acp_readonly_hint')}
+                  >
+                    <Switch id="acp-start-ro" checked={readOnly} onCheckedChange={(on) => choose({ readOnly: on === true })} />
+                    {v('acp_mode_readonly')}
+                  </Label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="rounded-full"
+                    disabled={!probeAgent || loadingModels}
+                    aria-label={v('acp_models_refresh')}
+                    title={v('acp_models_refresh')}
+                    data-models-refresh
+                    onClick={() => setRefresh((old) => ({ agent, n: old.agent === agent ? old.n + 1 : 1 }))}
+                  >
+                    <RefreshCwIcon className={cn(loadingModels && 'animate-spin')} />
+                  </Button>
+                  {loadingModels ? (
+                    <span className="text-[11px] text-muted-foreground" role="status" data-models-loading>
+                      {v('acp_models_loading')}
+                    </span>
+                  ) : null}
+                </PromptInputTools>
+                <PromptInputTools className="ml-auto">
+                  <ModelEffortPicker models={models} value={modelValue} onChange={setModel} defaultLabel={v('acp_model_default')} disabled={!probeAgent} />
+                  <PromptInputSubmit type="submit" disabled={pending || !ready} aria-label={v('acp_start')} title={v('acp_start')} data-start-send />
+                </PromptInputTools>
+              </PromptInputFooter>
+            </PromptInput>
           </Section>
-
           {error ? (
             <p className="text-xs whitespace-pre-wrap text-destructive" role="alert">
               {error}

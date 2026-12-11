@@ -658,6 +658,8 @@ export const V = {
   /* Multi-agent session: who answers each message */
   acp_agent_pick: { en: 'Agent', vi: 'Agent' },
   acp_model_pick: { en: 'Model', vi: 'Model' },
+  acp_effort: { en: 'Effort', vi: 'Mức suy nghĩ' },
+  acp_effort_pick: { en: 'Reasoning effort', vi: 'Mức suy nghĩ của model' },
   acp_models_loading: { en: 'Loading models…', vi: 'Đang tải danh sách model…' },
   acp_models_refresh: { en: 'Refresh the model list', vi: 'Tải lại danh sách model' },
   acp_model_default: { en: 'Default model', vi: 'Model mặc định' },
