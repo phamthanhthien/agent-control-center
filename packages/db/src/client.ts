@@ -470,6 +470,19 @@ function upgradeColumns(sqlite: DatabaseSync): void {
   }
 }
 
+/** Report missing incremental columns without modifying the database. */
+export function missingSchemaUpgradeColumns(sqlite: DatabaseSync): string[] {
+  const tables = new Map<string, Set<string>>();
+  return COLUMN_UPGRADES.filter(({ table, column }) => {
+    let columns = tables.get(table);
+    if (!columns) {
+      columns = new Set((sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((row) => row.name));
+      tables.set(table, columns);
+    }
+    return !columns.has(column);
+  }).map(({ table, column }) => `${table}.${column}`);
+}
+
 /** Identifies the bundled base schema definitions; this does not inspect a database. */
 export function schemaDefinitionFingerprint(): string {
   return createHash('sha256')
