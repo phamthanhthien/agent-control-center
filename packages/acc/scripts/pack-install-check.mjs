@@ -138,6 +138,24 @@ record('doctor: hook script matches this CLI', doctor.stdout.includes('ok hook s
 step('acc sessions', ...acc('sessions'));
 step('acc memory doctor', ...acc('memory', 'doctor'));
 
+// 4b. The local server from the install: start it detached, ask /api/v1/health with the token from server.json, stop it.
+// It uses the temp ACC_HOME, so it never touches a real server.
+const serverStart = step('acc server start', ...acc('server', 'start', '--idle-exit', '2'), { includes: ['ACC server started'] });
+if (serverStart.status === 0) {
+  try {
+    const info = JSON.parse(readFileSync(path.join(accHome, 'server.json'), 'utf8'));
+    const res = await fetch(`http://127.0.0.1:${info.port}/api/v1/health`, { headers: { authorization: `Bearer ${info.token}` } });
+    const health = await res.json().catch(() => ({}));
+    record('server /api/v1/health answers ok with the token', res.status === 200 && health.status === 'ok', JSON.stringify(health));
+    const anonymous = await fetch(`http://127.0.0.1:${info.port}/api/v1/health`);
+    record('server /api/v1/health refuses a request without the token', anonymous.status === 401, `status ${anonymous.status}`);
+  } catch (error) {
+    record('server /api/v1/health answers ok with the token', false, String(error));
+  }
+  step('acc server status', ...acc('server', 'status'), { includes: ['running pid='] });
+}
+step('acc server stop', ...acc('server', 'stop'));
+step('acc server status after stop', ...acc('server', 'status'), { status: 3, includes: ['not running'] });
 // 5. --registry / ACC_REGISTRY point at another folder.
 const custom = path.join(work, 'custom registry');
 cpSync(path.join(installed, 'pack'), custom, { recursive: true });
