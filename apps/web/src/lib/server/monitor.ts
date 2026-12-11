@@ -6,6 +6,7 @@ import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, works
 import { loadHooks, loadMcpServers } from '@acc/core';
 import { readCatalog } from './catalog';
 import { readLocalMachine } from './dashboard';
+import { measureMonitorRead } from './monitor-measurement';
 
 export type RepoStatus = 'drift' | 'synced' | 'running' | 'error' | 'disabled';
 export type DriftFlag = 'bootstrap' | 'critical' | 'mcp' | 'generated';
@@ -151,6 +152,10 @@ const ADAPTER_DIR: Record<string, string> = {
 };
 
 export async function readMonitor(): Promise<MonitorData> {
+  return measureMonitorRead(readMonitorMeasured);
+}
+
+async function readMonitorMeasured(count: { connections: number; queries: number }): Promise<MonitorData> {
   const nowMs = Date.now();
   const file = path.join(home(), 'acc.db');
   let wsRows: (typeof workspaces.$inferSelect)[] = [];
@@ -158,10 +163,15 @@ export async function readMonitor(): Promise<MonitorData> {
   let fileRows: (typeof managedFiles.$inferSelect)[] = [];
   let driftRows: (typeof driftEvents.$inferSelect)[] = [];
   if (existsSync(file)) {
+    count.connections++;
     const db = openDatabase(file);
+    count.queries++;
     wsRows = await db.select().from(workspaces);
+    count.queries++;
     runRows = await db.select().from(syncRuns);
+    count.queries++;
     fileRows = await db.select().from(managedFiles);
+    count.queries++;
     driftRows = await db.select().from(driftEvents);
     closeDatabase(db);
   }
