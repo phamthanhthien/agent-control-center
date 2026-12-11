@@ -7,7 +7,7 @@ import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { createReadServices } from '@acc/server/reads';
 import { runServer } from '@acc/server/lifecycle';
-import { findRepos, freshenLocked, resumeContextTool, saveHandoffTool } from '@acc/mcp';
+import { findRepos, freshenLocked, memoryForgetTool, memorySaveTool, memorySearchTool, recordCallRow, resumeContextTool, saveHandoffTool } from '@acc/mcp';
 import { accBinPath } from '../accBin.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
@@ -84,6 +84,11 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         resumeContext: ({ cwd, scope, branch, spec, client }) => resumeContextTool(cwd, scope, { branch, spec }, client, { freshen: freshenLocked }),
         saveHandoff: ({ cwd, scope, args, client }) => saveHandoffTool(cwd, scope, args, client, { freshen: freshenLocked }),
         findRepos: async (query) => findRepos(query),
+        memorySearch: ({ scope, args, client }) => memorySearchTool(scope, args, client, { freshen: freshenLocked }),
+        // The calling connection tracks its own saved ids; the server only needs them to judge a later forget.
+        memorySave: ({ scope, args, client }) => memorySaveTool(scope, args, new Set<string>(), client, { freshen: freshenLocked }),
+        memoryForget: async ({ scope, args, created }) => memoryForgetTool(scope, args, new Set(created)),
+        recordTelemetry: async (row) => recordCallRow(row),
       },
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,

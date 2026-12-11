@@ -263,6 +263,8 @@ Thư viện cho các tiến trình khác: `@acc/server-client` (`connectServer`)
 
 Đường nóng của MCP: với `ACC_MCP_MODE=server`, các tool MCP `resume_context`, `save_handoff` và `find_repo` hỏi server của ACC home (POST /api/v1/mcp/resume-context, POST /api/v1/mcp/save-handoff, GET /api/v1/mcp/repos). Khi chưa có server, `acc mcp serve` khởi động một server khi cần và chờ tối đa 5 giây. Khi không gọi được server, server quá cũ hoặc trả lỗi, tool trả lời từ chính tiến trình của nó như trước. Server tự chạy lượt đọc spool dưới ingest lock trước khi đọc hoặc ghi handoff. Mặc định là `direct`.
 
+Cùng cờ này áp dụng cho các tool memory và telemetry: `memory_search`, `memory_save` và `memory_forget` (POST /api/v1/mcp/memory/search, /save và /forget) cùng dòng `mcp_calls` của mỗi lần gọi tool (POST /api/v1/mcp/telemetry, chỉ gửi khi công tắc telemetry bật và không chờ kết quả). Kết nối MCP giữ các id nó đã lưu và gửi kèm khi forget, nên chỉ những memory đó bị xoá hẳn. Khi có lỗi, lời gọi chạy trong tiến trình MCP như trước.
+
 Các trang Workspaces đọc `GET /api/v1/workspaces` và `GET /api/v1/workspaces/:id` (404 nếu id không có). Server đếm bằng SQL số file managed, drift và skipped theo workspace, số file theo lần sync và drift theo target, và chỉ gửi các file đang drift, nên không còn đọc cả bảng managed-files vào trang. Trang workspace cũng chỉ gửi cho trình duyệt các trường nó hiển thị. Việc kiểm tra registry, config và đường dẫn vẫn nằm ở tiến trình web.
 
 - **CLI / MCP:** `acc server`

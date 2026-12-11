@@ -21,7 +21,7 @@ import {
   searchMemoriesHybrid,
   type MemoryType,
 } from '@acc/db';
-import { accHomeDir, freshen, toolOf, type Scope } from './tools.js';
+import { accHomeDir, freshen, toolOf, type HandoffToolOptions, type Scope } from './tools.js';
 
 /*
  * MCP tools of the memory layer. They answer from ~/.acc/acc.db and never throw: a missing
@@ -53,7 +53,7 @@ export interface MemorySearchArgs {
 }
 
 /** `memory_search`: what ACC remembers about a topic, for the repo the agent works in plus everything global. */
-export async function memorySearchTool(scope: Scope, args: MemorySearchArgs, client?: string) {
+export async function memorySearchTool(scope: Scope, args: MemorySearchArgs, client?: string, options: HandoffToolOptions = {}) {
   const reason = unavailable(scope);
   if (reason) return { memories: [], reason };
   const query = String(args.query ?? '').trim();
@@ -77,7 +77,7 @@ export async function memorySearchTool(scope: Scope, args: MemorySearchArgs, cli
     // The server does not know which session it serves: the log names the latest running session of this client's tool in the repo.
     let sessionId: string | null = null;
     if (workspace) {
-      await freshen(db);
+      await (options.freshen ?? freshen)(db);
       sessionId = latestActiveSession(db, workspace, toolOf(client).tool)?.sessionId ?? null;
     }
     recordRecalls(
@@ -120,7 +120,7 @@ export interface MemorySaveArgs {
  * something already known is folded into it. `created` collects the ids this connection made, so `memory_forget` knows
  * which ones the agent may remove itself.
  */
-export async function memorySaveTool(scope: Scope, args: MemorySaveArgs, created: Set<string>, client?: string) {
+export async function memorySaveTool(scope: Scope, args: MemorySaveArgs, created: Set<string>, client?: string, options: HandoffToolOptions = {}) {
   const reason = unavailable(scope);
   if (reason) return { saved: false, reason };
   const db = openDatabase(accDbFile());
@@ -132,7 +132,7 @@ export async function memorySaveTool(scope: Scope, args: MemorySaveArgs, created
     const memoryScope =
       workspace && readProjectOnly(db, workspace).on ? 'repo' : wanted === 'repo' && !workspace ? 'global' : (wanted ?? (workspace ? 'repo' : 'global'));
     // The server does not know which session it serves: the source is the latest running session of this client's tool in the repo.
-    if (workspace) await freshen(db);
+    if (workspace) await (options.freshen ?? freshen)(db);
     const session = workspace ? latestActiveSession(db, workspace, toolOf(client).tool) : null;
     const result = addMemoryChecked(db, {
       text: String(args.text ?? ''),

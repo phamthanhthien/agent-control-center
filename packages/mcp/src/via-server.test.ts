@@ -10,7 +10,19 @@ import { stopServer, waitForServer } from '@acc/server/control';
 import { runServer } from '@acc/server/lifecycle';
 import { findRepos } from './repoCatalog.js';
 import { freshenLocked, resumeContextTool, saveHandoffTool } from './tools.js';
-import { callServer, findReposVia, mcpModeOf, resumeContextVia, saveHandoffVia } from './via-server.js';
+import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
+import { callRow, recordCallRow } from './telemetry.js';
+import {
+  callServer,
+  findReposVia,
+  mcpModeOf,
+  memoryForgetVia,
+  memorySaveVia,
+  memorySearchVia,
+  recordCallVia,
+  resumeContextVia,
+  saveHandoffVia,
+} from './via-server.js';
 
 let home: string;
 const previousHome = process.env.ACC_HOME;
@@ -30,6 +42,10 @@ const served: McpServices = {
   resumeContext: async (input) => ({ found: true, via: 'server', cwd: input.cwd, branch: input.branch, scope: input.scope, client: input.client }),
   saveHandoff: async (input) => ({ saved: true, via: 'server', args: input.args }),
   findRepos: async (query) => ({ repos: [{ id: `served-${query ?? 'all'}` }] }),
+  memorySearch: async (input) => ({ memories: [], via: 'server', args: input.args }),
+  memorySave: async () => ({ saved: true, id: 'mem-served', via: 'server' }),
+  memoryForget: async (input) => ({ forgotten: input.created.includes(input.args.id ?? ''), via: 'server' }),
+  recordTelemetry: async () => undefined,
 };
 
 function boot(mcp?: McpServices) {
@@ -111,6 +127,68 @@ describe('MCP hot calls through the local server', () => {
   });
 });
 
+describe('MCP memory and telemetry through the local server', () => {
+  const options = { mode: 'server' as const };
+
+  it('serves memory_search, memory_save and memory_forget and tracks saved ids on the caller', async () => {
+    const stopped = boot(served);
+    await waitForServer(home);
+    const created = new Set<string>();
+    expect(await memorySearchVia({}, { query: 'q', limit: 2 }, 'kiro-cli', options)).toEqual({ memories: [], via: 'server', args: { query: 'q', limit: 2 } });
+    expect(await memorySaveVia({}, { text: 'a fact' }, created, 'kiro-cli', options)).toMatchObject({ saved: true, id: 'mem-served' });
+    expect([...created]).toEqual(['mem-served']);
+    expect(await memoryForgetVia({}, { id: 'mem-served' }, created, options)).toEqual({ forgotten: true, via: 'server' });
+    expect(await memoryForgetVia({}, { id: 'other' }, created, options)).toEqual({ forgotten: false, via: 'server' });
+    await stopServer(home);
+    await stopped;
+  });
+
+  it('answers memory calls directly when no server answers', async () => {
+    const created = new Set<string>();
+    const reason = 'ACC database not found. Run acc init.';
+    expect(await memorySearchVia({}, { query: 'q' }, undefined, options)).toEqual({ memories: [], reason });
+    expect(await memorySaveVia({}, { text: 't' }, created, undefined, options)).toEqual({ saved: false, reason });
+    expect(await memoryForgetVia({}, { id: 'x' }, created, options)).toEqual({ forgotten: false, reason });
+  });
+
+  it('sends a telemetry row to the server only while the telemetry switch is on', async () => {
+    const rows: unknown[] = [];
+    const stopped = boot({ ...served, recordTelemetry: async (row) => void rows.push(row) });
+    await waitForServer(home);
+    const call = { tool: 'get_rules', args: { path: 'a.ts' }, result: { rules: [{ id: 'r1' }] }, clientName: 'kiro-cli', cwd: '/repo', durationMs: 3, ts: 7 };
+    await recordCallVia(call, options);
+    expect(rows).toEqual([]);
+    fs.writeFileSync(path.join(home, 'telemetry.on'), '');
+    await recordCallVia(call, options);
+    expect(rows).toEqual([callRow(call)]);
+    expect(rows).toEqual([{ ...callRow(call), argKeys: ['path'], artifactIds: ['r1'], clientVersion: undefined }]);
+    await stopServer(home);
+    await stopped;
+  });
+
+  it('writes the telemetry row itself when no server answers, and the server path writes the same row', async () => {
+    fs.writeFileSync(path.join(home, 'telemetry.on'), '');
+    closeDatabase(openDatabase(path.join(home, 'acc.db')));
+    const count = (): number => {
+      const db = openDatabase(path.join(home, 'acc.db'));
+      try {
+        return (db.$sqlite.prepare('SELECT COUNT(*) AS n FROM mcp_calls').get() as { n: number }).n;
+      } finally {
+        closeDatabase(db);
+      }
+    };
+    const call = { tool: 'get_rules', args: {}, result: null, cwd: '/nowhere', durationMs: 1, ts: Date.now() };
+    await recordCallVia(call, options);
+    expect(count()).toBe(1);
+    const stopped = boot({ ...served, recordTelemetry: async (row) => recordCallRow(row) });
+    await waitForServer(home);
+    await recordCallVia(call, options);
+    expect(count()).toBe(2);
+    await stopServer(home);
+    await stopped;
+  });
+});
+
 describe('MCP hot calls: served and direct answers match on a real database', () => {
   it('save_handoff through the server, then resume_context and find_repo served equal direct', async () => {
     const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'acc-mcp-via-repo-')));
@@ -127,6 +205,10 @@ describe('MCP hot calls: served and direct answers match on a real database', ()
         resumeContext: ({ cwd, scope, branch, spec, client }) => resumeContextTool(cwd, scope, { branch, spec }, client, { freshen: freshenLocked }),
         saveHandoff: ({ cwd, scope, args, client }) => saveHandoffTool(cwd, scope, args, client, { freshen: freshenLocked }),
         findRepos: async (query) => findRepos(query),
+        memorySearch: ({ scope, args, client }) => memorySearchTool(scope, args, client, { freshen: freshenLocked }),
+        memorySave: ({ scope, args, client }) => memorySaveTool(scope, args, new Set<string>(), client, { freshen: freshenLocked }),
+        memoryForget: async ({ scope, args, created }) => memoryForgetTool(scope, args, new Set(created)),
+        recordTelemetry: async (row) => recordCallRow(row),
       };
       const stopped = boot(real);
       await waitForServer(home);

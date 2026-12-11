@@ -261,6 +261,8 @@ Library for other processes: `@acc/server-client` (`connectServer`) finds the se
 
 MCP hot path: with `ACC_MCP_MODE=server`, the MCP tools `resume_context`, `save_handoff` and `find_repo` ask the server of the ACC home (POST /api/v1/mcp/resume-context, POST /api/v1/mcp/save-handoff, GET /api/v1/mcp/repos). When no server runs, `acc mcp serve` starts one on demand and waits up to 5 s. When the server cannot be reached, is too old or answers with an error, the tool answers from its own process as before. The server runs the spool pass itself under the ingest lock before a handoff read or write. The default is `direct`.
 
+The same flag covers the memory tools and telemetry: `memory_search`, `memory_save` and `memory_forget` (POST /api/v1/mcp/memory/search, /save and /forget) and the `mcp_calls` row of every tool call (POST /api/v1/mcp/telemetry, sent only while the telemetry switch is on, without waiting for it). The MCP connection keeps the ids it saved and sends them with a forget, so only those are removed outright. On any failure the call runs in the MCP process as before.
+
 The Workspaces pages read `GET /api/v1/workspaces` and `GET /api/v1/workspaces/:id` (404 for an unknown id). The server counts managed, drifting and skipped files per workspace, files per sync run and drift per target in SQL, and sends only the files that drift right now, so the whole managed-files table is no longer read into the page. The workspace page also sends the browser only the fields it renders. Registry, config and path checks stay in the web process.
 
 - **CLI / MCP:** `acc server`

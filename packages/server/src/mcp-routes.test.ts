@@ -12,6 +12,10 @@ function fake(): { services: McpServices; calls: unknown[] } {
       resumeContext: async (input) => (calls.push(['resume', input]), { found: false, reason: 'fake' }),
       saveHandoff: async (input) => (calls.push(['save', input]), { saved: true }),
       findRepos: async (query) => (calls.push(['repos', query]), { repos: [] }),
+      memorySearch: async (input) => (calls.push(['search', input]), { memories: [] }),
+      memorySave: async (input) => (calls.push(['mem-save', input]), { saved: true, id: 'mem-1' }),
+      memoryForget: async (input) => (calls.push(['forget', input]), { forgotten: true }),
+      recordTelemetry: async (row) => (calls.push(['telemetry', row]), undefined),
     },
   };
 }
@@ -73,5 +77,50 @@ describe('MCP routes', () => {
     const response = await app.request('http://localhost/api/v1/mcp/repos?query=web', { headers: { host: 'localhost', authorization: 'Bearer secret' } });
     expect(await response.json()).toEqual({ repos: [] });
     expect(calls).toEqual([['repos', 'web']]);
+  });
+
+  it('validates and forwards memory_search, memory_save and memory_forget', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { mcp: services });
+    expect(
+      await (
+        await post(app, '/api/v1/mcp/memory/search', {
+          scope: { workspaceId: 'r' },
+          args: { query: 'q', limit: 3, includePending: true, junk: 1 },
+          client: 'c',
+        })
+      ).json()
+    ).toEqual({ memories: [] });
+    expect(await (await post(app, '/api/v1/mcp/memory/save', { scope: {}, args: { text: 't', type: 'fix', entities: ['a'], junk: 1 } })).json()).toEqual({
+      saved: true,
+      id: 'mem-1',
+    });
+    expect(await (await post(app, '/api/v1/mcp/memory/forget', { scope: {}, args: { id: 'mem-1' }, created: ['mem-1'] })).json()).toEqual({ forgotten: true });
+    expect(calls).toEqual([
+      ['search', { scope: { workspaceId: 'r' }, args: { query: 'q', limit: 3, includePending: true }, client: 'c' }],
+      ['mem-save', { scope: {}, args: { text: 't', type: 'fix', entities: ['a'] }, client: undefined }],
+      ['forget', { scope: {}, args: { id: 'mem-1' }, created: ['mem-1'] }],
+    ]);
+  });
+
+  it('rejects malformed memory and telemetry bodies with 400', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { mcp: services });
+    for (const body of ['x', { args: { query: 5 } }, { args: { limit: 'a' } }, { args: { includePending: 'yes' } }]) {
+      expect((await post(app, '/api/v1/mcp/memory/search', body)).status).toBe(400);
+    }
+    for (const body of ['x', { args: { text: 5 } }, { args: { entities: 'a' } }, { args: [] }]) {
+      expect((await post(app, '/api/v1/mcp/memory/save', body)).status).toBe(400);
+    }
+    for (const body of ['x', { args: { id: 5 } }, { created: 'a' }, { created: [1] }]) {
+      expect((await post(app, '/api/v1/mcp/memory/forget', body)).status).toBe(400);
+    }
+    const row = { tool: 'get_rules', argKeys: ['path'], artifactIds: [], cwd: '/r', durationMs: 4, ts: 1 };
+    for (const body of ['x', {}, { ...row, tool: '' }, { ...row, argKeys: 'path' }, { ...row, durationMs: 'a' }, { ...row, ts: null }]) {
+      expect((await post(app, '/api/v1/mcp/telemetry', body)).status).toBe(400);
+    }
+    expect(calls).toEqual([]);
+    expect(await (await post(app, '/api/v1/mcp/telemetry', row)).json()).toEqual({ recorded: true });
+    expect(calls).toEqual([['telemetry', row]]);
   });
 });

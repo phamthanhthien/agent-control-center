@@ -16,6 +16,56 @@ export interface McpServices {
   resumeContext(input: { cwd: string; scope: McpScope; branch?: string; spec?: string; client?: string }): Promise<unknown>;
   saveHandoff(input: { cwd: string; scope: McpScope; args: Record<string, string>; client?: string }): Promise<unknown>;
   findRepos(query?: string): Promise<unknown>;
+  memorySearch(input: { scope: McpScope; args: Record<string, unknown>; client?: string }): Promise<unknown>;
+  memorySave(input: { scope: McpScope; args: Record<string, unknown>; client?: string }): Promise<unknown>;
+  /** created lists the memory ids the calling MCP connection saved: the only ones it may forget outright. */
+  memoryForget(input: { scope: McpScope; args: { id?: string }; created: string[] }): Promise<unknown>;
+  /** One mcp_calls row (argument names and artifact ids only). */
+  recordTelemetry(row: McpTelemetryRow): Promise<unknown>;
+}
+
+export interface McpTelemetryRow {
+  tool: string;
+  argKeys: string[];
+  artifactIds: string[];
+  clientName?: string;
+  clientVersion?: string;
+  cwd: string;
+  durationMs: number;
+  ts: number;
+}
+
+const MEMORY_SEARCH_FIELDS = ['query', 'repo', 'type'] as const;
+const MEMORY_SAVE_FIELDS = ['text', 'type', 'scope'] as const;
+
+/** Keeps only the named string fields of an object; null when one of them has another type. */
+function pickStrings(raw: unknown, fields: readonly string[]): Record<string, unknown> | null {
+  if (raw === undefined) return {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: Record<string, unknown> = {};
+  for (const field of fields) {
+    const value = optionalString((raw as Record<string, unknown>)[field]);
+    if (value === null) return null;
+    if (value !== undefined) out[field] = value;
+  }
+  return out;
+}
+
+function stringList(value: unknown, max: number): string[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > max || value.some((item) => typeof item !== 'string')) return null;
+  return value as string[];
+}
+
+function parseTelemetry(body: Record<string, unknown> | null): McpTelemetryRow | null {
+  if (!body || typeof body.tool !== 'string' || !body.tool || typeof body.cwd !== 'string') return null;
+  const argKeys = stringList(body.argKeys, 100);
+  const artifactIds = stringList(body.artifactIds, 100);
+  const clientName = optionalString(body.clientName);
+  const clientVersion = optionalString(body.clientVersion);
+  if (!argKeys || !artifactIds || clientName === null || clientVersion === null) return null;
+  if (typeof body.durationMs !== 'number' || typeof body.ts !== 'number' || !Number.isFinite(body.durationMs) || !Number.isFinite(body.ts)) return null;
+  return { tool: body.tool, argKeys, artifactIds, clientName, clientVersion, cwd: body.cwd, durationMs: body.durationMs, ts: body.ts };
 }
 
 const HANDOFF_FIELDS = ['goal', 'done', 'decisions', 'next', 'notes'] as const;
@@ -261,6 +311,54 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
     .get('/api/v1/mcp/repos', async (c) =>
       hooks.mcp ? c.json(await hooks.mcp.findRepos(c.req.query('query'))) : c.json({ status: 'unavailable' as const }, 503)
     )
+    .post('/api/v1/mcp/memory/search', async (c) => {
+      if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+      const scope = parseScope(body?.scope);
+      const client = optionalString(body?.client);
+      const args = pickStrings(body?.args, MEMORY_SEARCH_FIELDS);
+      const raw = (body?.args ?? {}) as Record<string, unknown>;
+      if (
+        !body ||
+        !scope ||
+        client === null ||
+        !args ||
+        (raw.limit !== undefined && typeof raw.limit !== 'number') ||
+        (raw.includePending !== undefined && typeof raw.includePending !== 'boolean')
+      ) {
+        return c.json({ status: 'invalid' as const }, 400);
+      }
+      if (raw.limit !== undefined) args.limit = raw.limit;
+      if (raw.includePending !== undefined) args.includePending = raw.includePending;
+      return c.json(await hooks.mcp.memorySearch({ scope, args, client }));
+    })
+    .post('/api/v1/mcp/memory/save', async (c) => {
+      if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+      const scope = parseScope(body?.scope);
+      const client = optionalString(body?.client);
+      const args = pickStrings(body?.args, MEMORY_SAVE_FIELDS);
+      const entities = stringList((body?.args as Record<string, unknown> | undefined)?.entities, 50);
+      if (!body || !scope || client === null || !args || !entities) return c.json({ status: 'invalid' as const }, 400);
+      if (entities.length) args.entities = entities;
+      return c.json(await hooks.mcp.memorySave({ scope, args, client }));
+    })
+    .post('/api/v1/mcp/memory/forget', async (c) => {
+      if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+      const scope = parseScope(body?.scope);
+      const args = pickStrings(body?.args, ['id']);
+      const created = stringList(body?.created, 1000);
+      if (!body || !scope || !args || !created) return c.json({ status: 'invalid' as const }, 400);
+      return c.json(await hooks.mcp.memoryForget({ scope, args: args as { id?: string }, created }));
+    })
+    .post('/api/v1/mcp/telemetry', async (c) => {
+      if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
+      const row = parseTelemetry((await c.req.json().catch(() => null)) as Record<string, unknown> | null);
+      if (!row) return c.json({ status: 'invalid' as const }, 400);
+      await hooks.mcp.recordTelemetry(row);
+      return c.json({ recorded: true });
+    })
     .post('/api/v1/ingest/once', (c) => {
       if (!hooks.ingestOnce) return c.json({ status: 'unavailable' as const }, 503);
       const result = hooks.ingestOnce();
