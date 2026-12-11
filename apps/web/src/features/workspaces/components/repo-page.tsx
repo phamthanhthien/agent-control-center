@@ -17,14 +17,14 @@ import { useStaging, type Choice } from '@/components/common/staging';
 import { restoreWorkspace, syncWorkspace } from '@/lib/server/actions';
 import { openDrift as openDriftEvents } from '@/lib/drift';
 import type { MonitorData, MRepo } from '@/lib/server/monitor';
-import type { SwitchData, SwitchRule, SwitchSkill } from '@/lib/server/switches';
+import type { SwitchData } from '@/lib/server/switches';
 import type { HandoffCard } from '@/lib/server/handoff';
 import type { HookHealthRow, SessionRow, WorkflowFeature } from '@/lib/server/sessions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { HandoffCardView } from '@/components/common/handoff-card';
 import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, deliveryLabel, modeLabel } from '@/components/common/repo-common';
 import { RulesChip, StatusChip as SessionStatusChip, ToolCell } from '@/components/common/sessions-common';
-import { DecidedBy, ResultChip, LockIcon, storedChoice, useChoice, useResult, type SwitchItem } from '@/components/common/switch-parts';
+import { DecidedBy, ResultChip, LockIcon, storedChoice, switchItemOf, useChoice, useResult, type SwitchItem } from '@/components/common/switch-parts';
 import { Segmented } from '@/components/common/segmented';
 import { Progress } from '@acc/ui/components/progress';
 import { Card } from '@acc/ui/components/card';
@@ -160,32 +160,15 @@ function SyncedAgo({ iso, nowMs }: { iso: string; nowMs: number }) {
 
 type Show = 'all' | 'on' | 'set';
 
-function itemOf(entry: SwitchRule | SwitchSkill): SwitchItem {
-  return {
-    kind: entry.kind,
-    id: entry.id,
-    title: entry.title,
-    description: entry.description,
-    locked: entry.locked,
-    defaultOn: entry.defaultOn,
-    global: entry.global,
-    table: entry.table,
-    workspaces: entry.workspaces.map((w) => ({ id: w.id, choice: w.choice })),
-    sourcePath: entry.sourcePath,
-    ...(entry.projectWorkspace ? { projectWorkspace: entry.projectWorkspace } : {}),
-    ...('speckit' in entry && entry.speckit ? { speckit: entry.speckit } : {}),
-  };
-}
-
 function RulesTab({ data }: { data: RepoPageData }) {
   const v = useV();
   const { staged } = useStaging();
   const [show, setShow] = useState<Show>('all');
   const repoId = data.repo.id;
   // This repo's own project rules and Spec Kit skills only: another repo's are never on here.
-  const rows = [...data.switches.rules.map(itemOf), ...data.switches.skills.map(itemOf)].filter(
-    (item) => (!item.projectWorkspace || item.projectWorkspace === repoId) && (!item.speckit || item.speckit.repos.some((repo) => repo.id === repoId))
-  );
+  const rows = [...data.switches.rules, ...data.switches.skills]
+    .map((entry) => switchItemOf(data.switches, entry))
+    .filter((item) => (!item.projectWorkspace || item.projectWorkspace === repoId) && (!item.speckit || item.speckit.repos.some((repo) => repo.id === repoId)));
   const kit = data.switches.speckit.repos.find((repo) => repo.id === repoId);
   // Counts follow the stored state; the pending bar already shows what is staged.
   const results = rows.map((item) => item.table[item.global][storedChoice(item, repoId)]);

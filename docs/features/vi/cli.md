@@ -255,6 +255,8 @@ Cùng cờ này chuyển danh sách Sessions và bộ thăm dò live sang `GET /
 
 Luồng live của phiên đọc các dòng timeline mới từ `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (tối đa 1000 dòng mỗi trang; kết quả gồm `rows`, `last` và `more`). Bảng Changes và Run dock vẫn chạy trong tiến trình web vì dùng trình quản lý ACP và run của tiến trình đó.
 
+Danh sách công tắc Library (rules, skills và dữ liệu sau trang Overview và trang repo) lấy từ GET /api/v1/library/switches?offset=<n>&limit=<n> (skills được phân trang, tối đa 500 mỗi trang; rules, lịch sử và trạng thái Spec Kit luôn đầy đủ). Dữ liệu gọn hơn ở cả hai chế độ: bảng kết quả 3x3 chỉ gửi một lần cho mỗi loại artifact thay vì mỗi dòng, kết quả theo repo được tra từ bảng đó, và cách mỗi tool nhận Spec Kit chỉ gửi một lần cho mỗi repo. Nội dung skill không nằm trong danh sách này; trang chi tiết đọc theo yêu cầu.
+
 Các trang Workspaces đọc `GET /api/v1/workspaces` và `GET /api/v1/workspaces/:id` (404 nếu id không có). Server đếm bằng SQL số file managed, drift và skipped theo workspace, số file theo lần sync và drift theo target, và chỉ gửi các file đang drift, nên không còn đọc cả bảng managed-files vào trang. Trang workspace cũng chỉ gửi cho trình duyệt các trường nó hiển thị. Việc kiểm tra registry, config và đường dẫn vẫn nằm ở tiến trình web.
 
 - **CLI / MCP:** `acc server`

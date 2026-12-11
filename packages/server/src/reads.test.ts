@@ -32,6 +32,7 @@ describe('read routes', () => {
       'sessions/s1/events',
       'workspaces',
       'workspaces/a',
+      'library/switches',
     ]) {
       expect((await get(app, route)).status).toBe(401);
       expect((await get(app, route, auth)).status).toBe(503);
@@ -160,5 +161,54 @@ describe('workspaces routes', () => {
     expect(one.workspaces.map((w) => w.id)).toEqual(['b']);
     expect(one.driftFiles).toHaveLength(1);
     expect((await get(app, 'workspaces/nope', auth)).status).toBe(404);
+  });
+});
+
+describe('library switches route', () => {
+  const page = (offset: number, limit: number) => ({ offset, limit, skills: ['a', 'b', 'c'].slice(offset, offset + limit) });
+
+  it('answers 503 when the host injected no reader', async () => {
+    const reads = createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false });
+    const app = createApp(container(), 't', { reads });
+    expect((await get(app, 'library/switches', auth)).status).toBe(503);
+  });
+
+  it('passes offset and limit through, caps the limit at 500 and ignores junk', async () => {
+    const calls: [number, number][] = [];
+    const reads = createReadServices({
+      home: dir,
+      root: dir,
+      doctor: () => [],
+      acp: () => false,
+      switches: (offset, limit) => {
+        calls.push([offset, limit]);
+        return page(offset, limit);
+      },
+    });
+    const app = createApp(container(), 't', { reads });
+    expect(await (await get(app, 'library/switches?offset=1&limit=1', auth)).json()).toEqual({ offset: 1, limit: 1, skills: ['b'] });
+    await get(app, 'library/switches?limit=99999', auth);
+    await get(app, 'library/switches?offset=-3&limit=abc', auth);
+    await get(app, 'library/switches', auth);
+    expect(calls).toEqual([
+      [1, 1],
+      [0, 500],
+      [0, 100],
+      [0, 100],
+    ]);
+  });
+
+  it('answers 503 when the reader throws', async () => {
+    const reads = createReadServices({
+      home: dir,
+      root: dir,
+      doctor: () => [],
+      acp: () => false,
+      switches: () => {
+        throw new Error('boom');
+      },
+    });
+    const app = createApp(container(), 't', { reads });
+    expect((await get(app, 'library/switches', auth)).status).toBe(503);
   });
 });

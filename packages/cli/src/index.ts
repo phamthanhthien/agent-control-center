@@ -145,6 +145,25 @@ export {
   type WorkspaceSync,
 } from './commands/switches.js';
 export { listTargets, setTargetEnabled, type TargetState } from './commands/targets.js';
+export {
+  lookupResult,
+  pageSwitchData,
+  readSwitchDataCore,
+  readSwitchDataForServer,
+  shapeSwitchData,
+  tableKeyOf,
+  type ResolveTable,
+  type SpeckitInput,
+  type SpeckitRepoState,
+  type SpeckitSkillInfo,
+  type SwitchChoice,
+  type SwitchData,
+  type SwitchDataPage,
+  type SwitchHistoryItem,
+  type SwitchRowBase,
+  type SwitchRule,
+  type SwitchSkill,
+} from './commands/switch-data.js';
 export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatus } from './commands/speckit.js';
 export { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath, type ScanResult } from './commands/rulesScan.js';
 export { lintAll } from './commands/commands.js';

@@ -73,6 +73,8 @@ export interface ReadServices {
   sessionsStamp(): Promise<{ stamp: string } | null>;
   /** Workspace rows, runs, drift and per-target counts computed in SQL. With an id, only that workspace's rows. Null when there is no database yet. */
   workspaces(workspaceId?: string): Promise<WorkspacesCore | null>;
+  /** Rule and skill switches for the Library pages, with a slice of the skills. Null when the host injected no reader. */
+  switches(offset: number, limit: number): Promise<object | null>;
 }
 
 export interface ReadServiceOptions {
@@ -82,6 +84,8 @@ export interface ReadServiceOptions {
   /** `acc doctor` lines for the root; each is `ok|warn|fail <text>`. */
   doctor: () => string[];
   acp: () => boolean;
+  /** Library switch data (shaped by the CLI package, which this one cannot import). Called with a skills offset and limit. */
+  switches?: (offset: number, limit: number) => object;
   now?: () => Date;
 }
 
@@ -142,6 +146,14 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
     sessionEvents: (id, after, limit) => withDb((db) => readSessionEventsPage(db, options.home, id, after, limit), null),
     sessionsStamp: () => withDb((db) => ({ stamp: sessionsWatermark(db) }), null),
     workspaces: (workspaceId) => withDb((db) => readWorkspacesCore(db, { workspaceId }), null),
+    async switches(offset, limit) {
+      if (!options.switches) return null;
+      try {
+        return options.switches(offset, limit);
+      } catch {
+        return null;
+      }
+    },
     async shell() {
       const [data, usage] = await Promise.all([
         summary(),

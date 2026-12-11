@@ -253,6 +253,8 @@ The same flag moves the Sessions list and the live poller to `GET /api/v1/sessio
 
 The live session stream reads new timeline rows from `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (at most 1000 rows per page; the answer holds `rows`, `last` and `more`). The Changes panel and the Run dock stay in the web process, because they use its ACP and run managers.
 
+The Library switch lists (rules, skills, and the data behind the Overview and repo pages) come from GET /api/v1/library/switches?offset=<n>&limit=<n> (skills are paged, at most 500 per page; rules, history and the Spec Kit state are always whole). The data is slimmer in both modes: the 3x3 result table is sent once per kind of artifact instead of once per row, per-repo results are looked up from it, and how each tool receives Spec Kit is sent once per repo. Skill bodies are not in this list; the detail page reads them on demand.
+
 The Workspaces pages read `GET /api/v1/workspaces` and `GET /api/v1/workspaces/:id` (404 for an unknown id). The server counts managed, drifting and skipped files per workspace, files per sync run and drift per target in SQL, and sends only the files that drift right now, so the whole managed-files table is no longer read into the page. The workspace page also sends the browser only the fields it renders. Registry, config and path checks stay in the web process.
 
 - **CLI / MCP:** `acc server`

@@ -10,6 +10,7 @@ import { runServer } from '@acc/server/lifecycle';
 import { accBinPath } from '../accBin.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
+import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
 
 export const DEFAULT_IDLE_EXIT_MINUTES = 10;
@@ -63,7 +64,13 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       appVersion: version,
       idleExitMs: idleExitMinutes * 60_000,
       // Read routes (summary, shell, health report, search). The web app calls them in ACC_READ_MODE=server.
-      reads: createReadServices({ home, root: resolveAccRoot(process.cwd()), doctor: () => doctorReport(resolveAccRoot(process.cwd())), acp: acpEnabled }),
+      reads: createReadServices({
+        home,
+        root: resolveAccRoot(process.cwd()),
+        doctor: () => doctorReport(resolveAccRoot(process.cwd())),
+        acp: acpEnabled,
+        switches: (offset, limit) => pageSwitchData(readSwitchDataForServer(process.cwd()), offset, limit),
+      }),
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
     });

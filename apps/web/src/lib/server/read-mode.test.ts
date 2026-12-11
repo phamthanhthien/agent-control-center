@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { acpEnabled, doctorReport } from '@acc/cli';
+import { acpEnabled, doctorReport, pageSwitchData, readSwitchDataForServer } from '@acc/cli';
 import { closeDatabase, openDatabase, workspaces } from '@acc/db';
 import { createContainer } from '@acc/server/container';
 import { stopServer, waitForServer } from '@acc/server/control';
@@ -13,6 +13,7 @@ import { readHealth } from './health';
 import { readMonitor } from './monitor';
 import { readLiveStamp, readSessionsPage, readStreamRows } from './sessions';
 import { readMode } from './read-mode';
+import { readSwitchData } from './switches';
 
 const saved = { home: process.env.ACC_HOME, root: process.env.ACC_ROOT, mode: process.env.ACC_READ_MODE };
 const BASE = 'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: team\nsource: { type: local }\n';
@@ -49,7 +50,14 @@ afterEach(() => {
   }
 });
 
-const realReads = (): ReadServices => createReadServices({ home, root, doctor: () => doctorReport(root), acp: acpEnabled });
+const realReads = (): ReadServices =>
+  createReadServices({
+    home,
+    root,
+    doctor: () => doctorReport(root),
+    acp: acpEnabled,
+    switches: (offset, limit) => pageSwitchData(readSwitchDataForServer(root), offset, limit),
+  });
 
 describe('read mode', () => {
   it('defaults to direct and only the exact value server turns it on', () => {
@@ -204,6 +212,21 @@ describe('read mode', () => {
       expect(strip(await readMonitor())).toEqual(strip(direct));
       expect(strip(await readMonitor('w2'))).toEqual(strip(directOne));
       expect((await readMonitor('missing')).repos).toEqual([]);
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('serves the switch data in pages that join to the direct read (parity)', async () => {
+    const direct = await readSwitchData();
+    expect(direct.workspaces.map((item) => item.id)).toEqual(['w1']);
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', reads: realReads() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_READ_MODE = 'server';
+      expect(await readSwitchData()).toEqual(direct);
     } finally {
       await stopServer(home);
       await stopped;
