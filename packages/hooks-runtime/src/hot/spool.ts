@@ -87,7 +87,7 @@ export function readContentRoots(home: string): string[] {
   }
 }
 
-function foldPath(value: string): string {
+export function foldPath(value: string): string {
   const posix = trimSlashes(value.replace(/\\/g, '/'));
   return process.platform === 'win32' || process.platform === 'darwin' ? posix.toLowerCase() : posix;
 }
