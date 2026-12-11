@@ -43,6 +43,11 @@
       "types": "./src/client.ts",
       "source": "./src/client.ts",
       "import": "./dist/client.js"
+    },
+    "./dashboard": {
+      "types": "./src/dashboard.ts",
+      "source": "./src/dashboard.ts",
+      "import": "./dist/dashboard.js"
     }
   },
   "scripts": {

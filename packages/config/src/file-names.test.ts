@@ -1,7 +1,7 @@
 import { Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs without type declarations
-import { fileNamesConfig, isAllowedFileName, LEGACY_FILE_NAMES } from '../eslint-file-names.mjs';
+import { dashboardFileNamesConfig, fileNamesConfig, isAllowedDashboardFileName, isAllowedFileName, LEGACY_FILE_NAMES } from '../eslint-file-names.mjs';
 
 const lint = (filename: string): string[] => {
   const linter = new Linter({ configType: 'flat' });
@@ -50,5 +50,42 @@ describe('kebab-case file names', () => {
       expect(existsSync(resolve(root, path)), `${path} no longer exists, remove it from the list`).toBe(true);
       expect(isAllowedFileName(path.slice(path.lastIndexOf('/') + 1)), `${path} is kebab-case now`).toBe(false);
     }
+  });
+});
+
+describe('apps/dashboard file names', () => {
+  it.each([
+    'src/features/sessions/pages/SessionsPage.tsx',
+    'src/components/common/StatCard.tsx',
+    'src/components/ui/data-table.tsx',
+    'src/services/queries/sessions/useSessionsQuery.ts',
+    'src/services/queries/sessions/query-keys.ts',
+    'src/services/mutations/ingest/useIngestOnceMutation.ts',
+    'src/hooks/useI18n.tsx',
+    'src/features/sessions/hooks/useSessionsNav.ts',
+    'src/configs/query-client.ts',
+    'src/routes/__root.tsx',
+    'src/routes/$.tsx',
+    'src/routes/sessions.tsx',
+    'src/lib/format.test.ts',
+    'src/vite-env.d.ts',
+    'vite.config.ts',
+  ])('allows %s', (rel) => expect(isAllowedDashboardFileName(rel)).toBe(true));
+
+  it.each([
+    'src/components/ui/DataTable.tsx',
+    'src/components/common/statCard.tsx',
+    'src/lib/formatHelpers.ts',
+    'src/lib/useThing.ts',
+    'src/configs/QueryClient.ts',
+    'src/routes/Sessions.tsx',
+    'src/components/common/StatCard.Test.tsx',
+  ])('rejects %s', (rel) => expect(isAllowedDashboardFileName(rel)).toBe(false));
+
+  it('replaces the kebab-case rule inside apps/dashboard', () => {
+    const linter = new Linter({ configType: 'flat' });
+    const run = (filename: string) => linter.verify('export const x = 1;\n', [fileNamesConfig, dashboardFileNamesConfig], { filename }).map((m) => m.ruleId);
+    expect(run('apps/dashboard/src/components/common/StatCard.tsx')).toEqual([]);
+    expect(run('apps/dashboard/src/components/ui/StatCard.tsx')).toEqual(['acc-files/dashboard-case']);
   });
 });

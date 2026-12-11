@@ -9,7 +9,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['packages/**/*.test.ts', 'apps/web/src/**/*.test.ts'],
+    include: ['packages/**/*.test.ts', 'apps/web/src/**/*.test.ts', 'apps/dashboard/src/**/*.test.ts', 'apps/dashboard/vite-plugins/**/*.test.ts'],
     environment: 'node',
     setupFiles: ['./vitest.setup.ts'],
     // syncRepo and the CLI memory tests do real file and SQLite I/O and pass 5 s under a full parallel run.

@@ -1,0 +1,413 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+/* Shared shadcn/ui primitives (base-ui) live in packages/ui. */
+@source '../../../../packages/ui/src/**/*.{ts,tsx}';
+
+/*
+ * Theme tokens copied 1:1 from apps/web/src/app/globals.css (itself docs/design/tokens.css), so both dashboards look
+ * the same during the migration. Only the font stack differs: Geist is bundled locally instead of next/font.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-synced: var(--synced);
+  --color-drift: var(--drift);
+  --color-error: var(--error);
+  --color-disabled: var(--disabled);
+  --color-running: var(--running);
+  --color-diff-add: var(--diff-add);
+  --color-diff-del: var(--diff-del);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-heading: var(--font-sans);
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --ease-out-expo: var(--ease-out);
+  --animate-pulse-dot: pulse-dot 1.6s var(--ease-in-out) infinite;
+
+  /* Spacing: +~2–4px vs Tailwind defaults (page/section/filter/cell/control density).
+     Does not override --spacing-8 so h-8 / w-8 control sizes stay put. */
+  --spacing-2\.5: 0.6875rem; /* 11px ← 10px */
+  --spacing-3: 0.875rem; /* 14px ← 12px */
+  --spacing-3\.5: 1rem; /* 16px ← 14px */
+  --spacing-4: 1.125rem; /* 18px ← 16px */
+  --spacing-5: 1.375rem; /* 22px ← 20px */
+  --spacing-6: 1.625rem; /* 26px ← 24px */
+}
+
+:root {
+  /* ---- Light ---- */
+  --background: oklch(0.984 0.003 247.9); /* #f8fafc */
+  --foreground: oklch(0.208 0.042 265.8); /* #0f172a */
+  --card: oklch(1 0 0); /* #ffffff */
+  --card-foreground: oklch(0.208 0.042 265.8); /* #0f172a */
+  --popover: oklch(1 0 0); /* #ffffff */
+  --popover-foreground: oklch(0.208 0.042 265.8); /* #0f172a */
+  --primary: oklch(0.379 0.146 265.5); /* #1e3a8a deep navy */
+  --primary-foreground: oklch(0.984 0.003 247.9); /* #f8fafc */
+  --secondary: oklch(0.968 0.007 247.9); /* #f1f5f9 */
+  --secondary-foreground: oklch(0.279 0.041 260); /* #1e293b */
+  --muted: oklch(0.968 0.007 247.9); /* #f1f5f9 */
+  --muted-foreground: oklch(0.446 0.043 257.3); /* #475569 */
+  --accent: oklch(0.932 0.032 255.6); /* #dbeafe */
+  --accent-foreground: oklch(0.379 0.146 265.5); /* #1e3a8a */
+  --destructive: oklch(0.505 0.213 27.5); /* #b91c1c */
+  --destructive-foreground: oklch(0.984 0.003 247.9);
+  --border: oklch(0.929 0.013 255.5); /* #e2e8f0 */
+  --input: oklch(0.62 0.04 257); /* ~#7a889f, 3:1 on white */
+  --ring: oklch(0.379 0.146 265.5 / 55%); /* primary */
+
+  /* Status semantics (text/icon color; backgrounds use the same var at 12% alpha) */
+  --synced: oklch(0.508 0.118 165.6); /* #047857 cool green */
+  --drift: oklch(0.518 0.253 323.9); /* #a21caf magenta (no amber/brown) */
+  --error: oklch(0.505 0.213 27.5); /* #b91c1c */
+  --disabled: oklch(0.5 0.04 257); /* ~#5b6b82 cool gray */
+  --running: oklch(0.49 0.1 223.1); /* darker cyan, 4.5:1 on its 12% tint */
+
+  /* Diff */
+  --diff-add: oklch(0.508 0.118 165.6);
+  --diff-del: oklch(0.505 0.213 27.5);
+
+  /* Charts (categorical; adjacent series differ in hue and lightness; no Earth hues) */
+  --chart-1: oklch(0.379 0.146 265.5); /* navy (= primary) */
+  --chart-2: oklch(0.609 0.126 221.7); /* #0891b2 cyan */
+  --chart-3: oklch(0.596 0.145 163.2); /* #059669 emerald */
+  --chart-4: oklch(0.554 0.046 257.4); /* #64748b silver-gray */
+  --chart-5: oklch(0.591 0.293 322.9); /* #c026d3 fuchsia */
+
+  /* Sidebar */
+  --sidebar: oklch(0.968 0.007 247.9); /* #f1f5f9 */
+  --sidebar-foreground: oklch(0.372 0.044 257.3); /* #334155 */
+  --sidebar-primary: oklch(0.379 0.146 265.5); /* #1e3a8a */
+  --sidebar-primary-foreground: oklch(0.984 0.003 247.9);
+  --sidebar-accent: oklch(0.932 0.032 255.6); /* #dbeafe */
+  --sidebar-accent-foreground: oklch(0.379 0.146 265.5);
+  --sidebar-border: oklch(0.929 0.013 255.5); /* #e2e8f0 */
+  --sidebar-ring: oklch(0.379 0.146 265.5 / 55%);
+
+  /* Layout spacing (semantic aliases; mirrored in @theme --spacing-* above) */
+  --acc-space-page: 1.625rem; /* main pad / p-6 · was 1.5rem */
+  --acc-space-section: 1.125rem; /* section/card stack · was 1rem */
+  --acc-space-filter: 0.875rem; /* filter/toolbar gaps · was 0.75rem */
+  --acc-space-cell-x: 0.875rem; /* table cell x-pad · was 0.75rem */
+  --acc-space-control-x: 0.875rem; /* button/input x-pad · was 0.75rem / 0.625rem */
+
+  /* Shape + elevation */
+  --radius: 0.5rem; /* 8px base; sm=4, md=6, lg=8, xl=12 */
+  --shadow-sm: 0 1px 2px oklch(0.208 0.042 265.8 / 6%);
+  --shadow-md: 0 4px 12px -2px oklch(0.208 0.042 265.8 / 10%), 0 2px 4px -2px oklch(0.208 0.042 265.8 / 6%);
+  --shadow-lg: 0 12px 32px -8px oklch(0.208 0.042 265.8 / 18%);
+
+  /* Motion */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Fonts: bundled locally by @fontsource-variable (src/main.tsx), no network request. */
+  --font-sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.dark {
+  /* ---- Dark ---- */
+  --background: oklch(0.129 0.042 264.7); /* #020617 near-black navy */
+  --foreground: oklch(0.968 0.007 247.9); /* #f1f5f9 silver */
+  --card: oklch(0.208 0.042 265.8); /* #0f172a navy */
+  --card-foreground: oklch(0.968 0.007 247.9);
+  --popover: oklch(0.279 0.041 260); /* #1e293b */
+  --popover-foreground: oklch(0.968 0.007 247.9);
+  --primary: oklch(0.707 0.165 254.6); /* #60a5fa */
+  --primary-foreground: oklch(0.129 0.042 264.7); /* #020617 */
+  --secondary: oklch(0.279 0.041 260); /* #1e293b */
+  --secondary-foreground: oklch(0.968 0.007 247.9);
+  --muted: oklch(0.279 0.041 260); /* #1e293b */
+  --muted-foreground: oklch(0.704 0.04 256.8); /* #94a3b8 */
+  --accent: oklch(0.3 0.08 262); /* ~#1c2f5f deep blue */
+  --accent-foreground: oklch(0.968 0.007 247.9);
+  --destructive: oklch(0.704 0.191 22.2); /* #f87171 */
+  --destructive-foreground: oklch(0.129 0.042 264.7);
+  --border: oklch(0.279 0.041 260); /* #1e293b */
+  --input: oklch(0.554 0.046 257.4); /* #64748b, 3:1+ on card */
+  --ring: oklch(0.707 0.165 254.6 / 60%); /* primary */
+
+  --synced: oklch(0.765 0.177 163.2); /* #34d399 */
+  --drift: oklch(0.74 0.238 322.2); /* #e879f9 */
+  --error: oklch(0.704 0.191 22.2); /* #f87171 */
+  --disabled: oklch(0.704 0.04 256.8); /* #94a3b8 */
+  --running: oklch(0.789 0.154 211.5); /* #22d3ee cyan */
+
+  --diff-add: oklch(0.765 0.177 163.2);
+  --diff-del: oklch(0.704 0.191 22.2);
+
+  --chart-1: oklch(0.707 0.165 254.6); /* #60a5fa */
+  --chart-2: oklch(0.789 0.154 211.5); /* #22d3ee */
+  --chart-3: oklch(0.765 0.177 163.2); /* #34d399 */
+  --chart-4: oklch(0.869 0.022 252.9); /* #cbd5e1 silver */
+  --chart-5: oklch(0.74 0.238 322.2); /* #e879f9 */
+
+  --sidebar: oklch(0.208 0.042 265.8); /* #0f172a */
+  --sidebar-foreground: oklch(0.869 0.022 252.9); /* #cbd5e1 */
+  --sidebar-primary: oklch(0.707 0.165 254.6); /* #60a5fa */
+  --sidebar-primary-foreground: oklch(0.129 0.042 264.7);
+  --sidebar-accent: oklch(0.3 0.08 262);
+  --sidebar-accent-foreground: oklch(0.968 0.007 247.9);
+  --sidebar-border: oklch(0.279 0.041 260); /* #1e293b */
+  --sidebar-ring: oklch(0.707 0.165 254.6 / 60%);
+
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 40%);
+  --shadow-md: 0 4px 12px -2px oklch(0 0 0 / 50%), 0 0 0 1px oklch(1 0 0 / 4%);
+  --shadow-lg: 0 16px 40px -8px oklch(0 0 0 / 65%), 0 0 0 1px oklch(1 0 0 / 6%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    /* Scroll stays inside #main, not the window (compact shell, design-system.md §4) */
+    height: 100%;
+    overflow: hidden;
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  code,
+  pre,
+  kbd,
+  .mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Shared component classes used on every page. */
+@layer components {
+  .i {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+  }
+  .tag {
+    @apply inline-flex items-center gap-1 rounded-sm border bg-muted px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-muted-foreground;
+  }
+  .kbd {
+    @apply rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground;
+  }
+  .lbl {
+    @apply text-[11px] font-medium tracking-wider text-muted-foreground uppercase;
+  }
+  .tab {
+    @apply inline-flex h-9 items-center gap-1.5 border-b-2 border-transparent px-1 text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
+  }
+  .tab[aria-selected='true'] {
+    @apply border-primary font-medium text-foreground;
+  }
+
+  .fchip {
+    @apply inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-xs text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
+  }
+  .fchip[aria-pressed='true'] {
+    @apply border-solid border-primary/40 bg-primary/10 text-primary;
+  }
+}
+
+/* Running pulse (replaces spin under reduced motion) */
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.pulse {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+/* Theme / language / option toggles in the top bar and settings */
+[data-theme][aria-pressed='true'],
+[data-pref][aria-pressed='true'] {
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0/0.15);
+}
+.langb {
+  display: grid;
+  height: 28px;
+  min-width: 32px;
+  place-items: center;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  cursor: pointer;
+}
+.langb:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.langb[aria-current='true'] {
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0/0.15);
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Tooltip trigger chrome (Tip component). */
+.tip-wrap {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 0.25rem;
+}
+.tip-t:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.tip-t {
+  cursor: help;
+}
+
+/* Density preference (Settings → Appearance) */
+html[data-density='compact'] [data-slot='table-cell'] {
+  height: 2rem;
+}
+html[data-density='compact'] [data-slot='table-head'] {
+  height: 1.75rem;
+}
+
+/* Redact names: explicit marks (data-r) are blurred. Free text is masked by shell.js (repo-•••). */
+html.redact [data-r] {
+  filter: blur(5px);
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * Page scroll lives on #main (body is overflow:hidden). Reserve the classic
+ * scrollbar lane so expanding content does not shove the shell left by 3–15px.
+ * Overlay scrollbars (macOS default) ignore the gutter; do not also set this on
+ * html/body or nested pane scrollers or a double gutter appears.
+ */
+#main {
+  scrollbar-gutter: stable;
+}
+
+/* Thin scrollbars, mapped to ACC tokens. Light + dark via --primary. */
+html,
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--primary) 45%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--primary) 45%, transparent);
+  border-radius: 4px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.scrollbar-thin {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--primary) 45%, transparent) transparent;
+}
+.scrollbar-thin::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--primary) 45%, transparent);
+  border-radius: 4px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+.scrollbar-thin::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ---- Gap fills from design-system/acc/MASTER.md §4 (UI UX Pro Max checklist) ---- */
+/* Tailwind v4 resets buttons to cursor: default. Clickable controls show a pointer; disabled ones keep not-allowed. */
+@layer base {
+  button:not(:disabled):not([aria-disabled='true']),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  [role='switch']:not([aria-disabled='true']),
+  [role='option'],
+  summary,
+  label:has(> input:not(:disabled)),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+  /* Fallback focus ring for controls that have no focus-visible style of their own (e.g. removable .tag chips). */
+  :where(button, [role='button'], [role='tab'], summary, [tabindex]:not([tabindex='-1'])):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}

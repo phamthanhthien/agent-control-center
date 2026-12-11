@@ -8,6 +8,11 @@
       "types": "./src/index.ts",
       "source": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./src/browser.ts",
+      "source": "./src/browser.ts",
+      "import": "./dist/browser.js"
     }
   },
   "scripts": {
@@ -16,7 +21,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@acc/server": "workspace:*"
+    "@acc/server": "workspace:*",
+    "hono": "^4.9.0"
   },
   "devDependencies": {
     "@acc/config": "workspace:*",

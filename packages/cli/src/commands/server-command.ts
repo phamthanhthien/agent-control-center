@@ -10,6 +10,7 @@ import { runServer } from '@acc/server/lifecycle';
 import { findRepos, freshenLocked, resumeContextTool, saveHandoffTool } from '@acc/mcp';
 import { accBinPath } from '../accBin.js';
 import { ingestNow } from '../sessions/sessions.js';
+import { readHookHealthCore, readOverviewCore } from './dashboard-data.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
@@ -84,6 +85,11 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         resumeContext: ({ cwd, scope, branch, spec, client }) => resumeContextTool(cwd, scope, { branch, spec }, client, { freshen: freshenLocked }),
         saveHandoff: ({ cwd, scope, args, client }) => saveHandoffTool(cwd, scope, args, client, { freshen: freshenLocked }),
         findRepos: async (query) => findRepos(query),
+      },
+      // Dashboard view routes (apps/dashboard): the Overview reduced on the server, and hook health for Sessions.
+      dashboard: {
+        overview: () => readOverviewCore({ home }),
+        hookHealth: () => readHookHealthCore(),
       },
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,

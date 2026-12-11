@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { IngestResult } from '@acc/db';
 import type { ServerContainer } from './container.js';
+import type { DashboardServices } from './dashboard.js';
 import type { ReadServices } from './reads.js';
 import { securityMiddleware } from './security.js';
 
@@ -48,6 +49,8 @@ export interface AppHooks {
   reads?: ReadServices;
   /** MCP tool services behind /mcp/*. Unset answers 503. */
   mcp?: McpServices;
+  /** Dashboard view readers behind /overview and /hooks/health. Unset answers 503. */
+  dashboard?: DashboardServices;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
@@ -84,6 +87,14 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
     .get('/api/v1/shell', async (c) => (hooks.reads ? c.json(await hooks.reads.shell()) : c.json({ status: 'unavailable' as const }, 503)))
     .get('/api/v1/health/report', async (c) => (hooks.reads ? c.json(await hooks.reads.health()) : c.json({ status: 'unavailable' as const }, 503)))
     .get('/api/v1/search', async (c) => (hooks.reads ? c.json(await hooks.reads.search()) : c.json({ status: 'unavailable' as const }, 503)))
+    .get('/api/v1/overview', async (c) => {
+      const data = hooks.dashboard ? await hooks.dashboard.overview() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .get('/api/v1/hooks/health', async (c) => {
+      const data = hooks.dashboard ? await hooks.dashboard.hookHealth() : null;
+      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
     .get('/api/v1/sessions', async (c) => {
       if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
       const page = await hooks.reads.sessionsPage(c.req.query());
