@@ -34,6 +34,7 @@ import {
 import { onlyEnabled } from '@/lib/agents';
 import type { Stage } from '@/lib/stages';
 import { readEnabledAgents } from './enabled-agents';
+import { measureSessionIngest } from './session-ingest-measurement';
 
 /* Read helpers for the Agent sessions, Session detail and Workflow pages. Server only. */
 
@@ -129,7 +130,7 @@ function daysAgo(iso: string, nowMs: number): number {
 
 function safeIngest() {
   try {
-    ingestNow({ autoPrune: false });
+    measureSessionIngest(() => ingestNow({ autoPrune: false }));
   } catch {
     // The spool may not exist yet, or ingest may be locked by a CLI run. Read what is in the database.
   }
