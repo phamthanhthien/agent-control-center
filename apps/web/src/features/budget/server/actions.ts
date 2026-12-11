@@ -8,6 +8,7 @@ import { applyBudgetChange, budgetReport, previewBudgetChange, type BudgetPrevie
 import { THRESHOLD_KEYS, type BudgetThresholds } from '@acc/core';
 import { closeDatabase, openDatabase, resetBudgetThresholds, setBudgetThreshold } from '@acc/db';
 import { assertLocalRequest } from '@/lib/server/local';
+import { writeViaServer } from '@/lib/server/write-mode';
 
 const idSchema = z.string().regex(/^[\w.@-]{1,120}$/);
 const changeSchema = z.object({
@@ -70,17 +71,30 @@ const limitsSchema = z.object({
   bundleSkills: z.number().int().min(0).max(10_000_000),
 });
 
-/** Save the limits (Settings › Context budget). */
+function saveLimitsDirect(limits: BudgetThresholds): void {
+  const db = openDatabase(dbPath());
+  try {
+    for (const key of THRESHOLD_KEYS) setBudgetThreshold(db, key, limits[key]);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+function resetLimitsDirect(): void {
+  const db = openDatabase(dbPath());
+  try {
+    resetBudgetThresholds(db);
+  } finally {
+    closeDatabase(db);
+  }
+}
+
+/** Save the limits (Settings, Context budget). Goes through the local server in ACC_WRITE_MODE=server, else writes directly. */
 export async function saveBudgetLimitsAction(limits: BudgetThresholds): Promise<ActionOutcome> {
   try {
     await assertLocalRequest();
     const parsed = limitsSchema.parse(limits);
-    const db = openDatabase(dbPath());
-    try {
-      for (const key of THRESHOLD_KEYS) setBudgetThreshold(db, key, parsed[key]);
-    } finally {
-      closeDatabase(db);
-    }
+    if (!(await writeViaServer((client) => client.api.v1.budget.thresholds.$put({ json: parsed })))) saveLimitsDirect(parsed);
     revalidatePath('/settings/budget');
     revalidatePath('/workspaces');
     return { ok: true };
@@ -93,12 +107,7 @@ export async function saveBudgetLimitsAction(limits: BudgetThresholds): Promise<
 export async function resetBudgetLimitsAction(): Promise<ActionOutcome> {
   try {
     await assertLocalRequest();
-    const db = openDatabase(dbPath());
-    try {
-      resetBudgetThresholds(db);
-    } finally {
-      closeDatabase(db);
-    }
+    if (!(await writeViaServer((client) => client.api.v1.budget.thresholds.$delete()))) resetLimitsDirect();
     revalidatePath('/settings/budget');
     return { ok: true };
   } catch (error) {

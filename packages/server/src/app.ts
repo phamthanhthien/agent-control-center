@@ -34,6 +34,14 @@ export interface CliServices {
   dbOp(op: string, args: Record<string, unknown>): Promise<{ result: unknown } | null>;
 }
 
+/** Mutations the server owns (phase 4c). Each family is added here as it moves. */
+export interface WriteServices {
+  /** Save the four context budget limits. */
+  saveBudgetLimits(limits: Record<'rules' | 'skills' | 'total' | 'bundleSkills', number>): Promise<void>;
+  /** Put the context budget limits back to the defaults. */
+  resetBudgetLimits(): Promise<void>;
+}
+
 export interface McpTelemetryRow {
   tool: string;
   argKeys: string[];
@@ -43,6 +51,20 @@ export interface McpTelemetryRow {
   cwd: string;
   durationMs: number;
   ts: number;
+}
+
+const BUDGET_LIMIT_KEYS = ['rules', 'skills', 'total', 'bundleSkills'] as const;
+
+/** The four limits as whole numbers from 0 to 10000000, or null when the body is anything else. */
+function parseBudgetLimits(raw: unknown): Record<(typeof BUDGET_LIMIT_KEYS)[number], number> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {} as Record<(typeof BUDGET_LIMIT_KEYS)[number], number>;
+  for (const key of BUDGET_LIMIT_KEYS) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 10_000_000) return null;
+    out[key] = value;
+  }
+  return out;
 }
 
 const MEMORY_SEARCH_FIELDS = ['query', 'repo', 'type'] as const;
@@ -114,6 +136,8 @@ export interface AppHooks {
   mcp?: McpServices;
   /** CLI database operations behind /cli/db-op. Unset answers 503. */
   cli?: CliServices;
+  /** Mutation services behind PUT and DELETE /budget/thresholds. Unset answers 503. */
+  writes?: WriteServices;
   /** File index status shown in /health. Unset reports index: null. */
   indexStatus?: () => IndexStatus;
   /** Read cache counters shown in /health. Unset leaves the field out. */
@@ -236,6 +260,19 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
     .get('/api/v1/budget/thresholds', async (c) => {
       const data = hooks.reads ? await hooks.reads.budgetThresholds() : null;
       return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+    })
+    .put('/api/v1/budget/thresholds', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+      const limits = parseBudgetLimits(body);
+      if (!limits) return c.json({ status: 'invalid' as const }, 400);
+      await hooks.writes.saveBudgetLimits(limits);
+      return c.json({ status: 'ok' as const });
+    })
+    .delete('/api/v1/budget/thresholds', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      await hooks.writes.resetBudgetLimits();
+      return c.json({ status: 'ok' as const });
     })
     .get('/api/v1/budget/trend/:id', async (c) => {
       if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);

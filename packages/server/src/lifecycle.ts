@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { withIngestLock, type IngestResult } from '@acc/db';
 import { serve } from '@hono/node-server';
-import { createApp, type CliServices, type McpServices } from './app.js';
+import { createApp, type CliServices, type McpServices, type WriteServices } from './app.js';
 import type { ReadCacheStats } from './cache.js';
 import type { IndexChangeEvent, IndexStatus } from './indexer/indexer.js';
 import type { ReadServices } from './reads.js';
@@ -31,6 +31,8 @@ export interface StartOptions {
   mcp?: McpServices;
   /** Handlers of the CLI routes (sync, status and workspace database operations). */
   cli?: CliServices;
+  /** Handlers of the mutation routes (budget limits). */
+  writes?: WriteServices;
   /** Index status shown in /health. */
   indexStatus?: () => IndexStatus;
   /** Read cache counters shown in /health. */
@@ -70,6 +72,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     approvals: options.approvals,
     mcp: options.mcp,
     cli: options.cli,
+    writes: options.writes,
     indexStatus: options.indexStatus,
     cacheStats: options.cacheStats,
   });
@@ -161,6 +164,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       approvals: options.approvals,
       mcp: options.mcp,
       cli: options.cli,
+      writes: options.writes,
       ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,
       onStopped: (reason) => done(reason),
     });

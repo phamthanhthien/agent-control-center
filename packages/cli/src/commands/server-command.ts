@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeDatabase, ingestModeOf, openDatabase } from '@acc/db';
+import { THRESHOLD_KEYS } from '@acc/core';
+import { closeDatabase, ingestModeOf, openDatabase, resetBudgetThresholds, setBudgetThreshold } from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
@@ -133,6 +134,25 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       },
       // The sync, status and workspace commands: their database steps run here when the CLI is in ACC_CLI_MODE=server.
       cli: { dbOp: async (op, args) => (isCliDbOp(op) ? { result: (await runCliDbOp(op, args, home)) ?? null } : null) },
+      // Mutations the dashboard sends in ACC_WRITE_MODE=server (budget limits first).
+      writes: {
+        saveBudgetLimits: async (limits) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            for (const key of THRESHOLD_KEYS) setBudgetThreshold(write, key, limits[key]);
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        resetBudgetLimits: async () => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            resetBudgetThresholds(write);
+          } finally {
+            closeDatabase(write);
+          }
+        },
+      },
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
     });
