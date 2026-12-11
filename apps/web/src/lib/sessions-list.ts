@@ -30,3 +30,40 @@ export function compactTokens(n: number): string {
   }
   return `${String(shown)}${UNITS[unit]}`;
 }
+
+/** Columns the list can be ordered by (`?sort=`). Same keys as `SESSION_SORT_KEYS` of @acc/db. */
+export const SESSIONS_SORT_KEYS = ['started', 'duration', 'turns', 'calls', 'files', 'tokens'] as const;
+export type SessionsSortKey = (typeof SESSIONS_SORT_KEYS)[number];
+export interface SessionsSort {
+  key: SessionsSortKey;
+  desc: boolean;
+}
+
+/** `?sort=tokens&dir=asc` → `{ key: 'tokens', desc: false }`. No or an unknown key → null (live first, newest first). */
+export function sessionsSort(sort: string | undefined, dir: string | undefined): SessionsSort | null {
+  if (!sort || !(SESSIONS_SORT_KEYS as readonly string[]).includes(sort)) return null;
+  return { key: sort as SessionsSortKey, desc: dir !== 'asc' };
+}
+
+/** Exact length for the hover of the Duration cell: 45s, 14m 32s, 2h 04m 12s. */
+export function fullDuration(ms: number): string {
+  const total = Math.max(0, Math.round((Number.isFinite(ms) ? ms : 0) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (h > 0) return `${h}h ${pad(m)}m ${pad(s)}s`;
+  if (m > 0) return `${m}m ${pad(s)}s`;
+  return `${s}s`;
+}
+
+/** The table's sorting state (one column at most) for a list sort. */
+export function sortingOf(sort: SessionsSort | null): { id: string; desc: boolean }[] {
+  return sort ? [{ id: sort.key, desc: sort.desc }] : [];
+}
+
+/** The list sort for a table sorting state; a column the server cannot order by is ignored. */
+export function sortOf(sorting: readonly { id: string; desc: boolean }[]): SessionsSort | null {
+  const first = sorting[0];
+  return first ? sessionsSort(first.id, first.desc ? 'desc' : 'asc') : null;
+}

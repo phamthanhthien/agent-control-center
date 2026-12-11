@@ -32,7 +32,7 @@ import {
 } from '@acc/db';
 
 import { onlyEnabled } from '@/lib/agents';
-import { SESSIONS_PAGE_SIZE, sessionsPageSize } from '@/lib/sessions-list';
+import { SESSIONS_PAGE_SIZE, sessionsPageSize, sessionsSort, type SessionsSort } from '@/lib/sessions-list';
 import type { Stage } from '@/lib/stages';
 import { readEnabledAgents } from './enabled-agents';
 
@@ -380,6 +380,10 @@ export interface SessionsParams {
   locked?: string;
   /** `1` lists imported sub-agent runs too. */
   sub?: string;
+  /** Column to order by: started, duration, turns, calls, files or tokens. Without it live sessions come first. */
+  sort?: string;
+  /** `asc` or `desc` (default) for `sort`. */
+  dir?: string;
 }
 
 export interface SessionsFilters {
@@ -414,6 +418,8 @@ export interface SessionsPageData {
   page: number;
   pageSize: number;
   filters: SessionsFilters;
+  /** Order the user picked, or null for live first and newest activity. It is not a filter: clearing filters keeps it. */
+  sort: SessionsSort | null;
   kpis: SessionsKpis;
   repos: string[];
   tools: string[];
@@ -469,6 +475,7 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
   const filters = sessionsFilters(params);
   const requested = Math.max(1, Math.floor(Number(params.page)) || 1);
   const pageSize = sessionsPageSize(params.size);
+  const sort = sessionsSort(params.sort, params.dir);
   const empty: SessionsPageData = {
     nowMs,
     stamp: '',
@@ -478,6 +485,7 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
     page: 1,
     pageSize,
     filters,
+    sort,
     kpis: NO_KPIS,
     repos: [],
     tools: [],
@@ -495,7 +503,7 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
         listSessions(db, { since: rangeStart(nowMs, 0), pinLive: true, limit: KPI_LIMIT }),
       ]);
       const page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)));
-      const rows = await listSessions(db, { ...filter, limit: pageSize, offset: (page - 1) * pageSize });
+      const rows = await listSessions(db, { ...filter, sort: sort ?? undefined, limit: pageSize, offset: (page - 1) * pageSize });
       const today = todayRows.map((row) => toRow(row, nowMs)).filter((x) => x.status === 'running' || x.status === 'idle' || x.d === 0);
       const kpis: SessionsKpis = {
         today: today.length,
@@ -530,6 +538,7 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
     page: found.page,
     pageSize,
     filters,
+    sort,
     kpis: found.kpis,
     repos: [...new Set([...health.map((row) => row.repo), ...found.facets.repos])].sort(),
     tools: found.facets.tools,

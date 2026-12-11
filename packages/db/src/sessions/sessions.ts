@@ -31,8 +31,51 @@ export interface SessionFilter {
   includeSubagents?: boolean;
   /** Only sessions that worked on this Spec Kit feature (`005-account-address`). */
   specFeature?: string;
+  /**
+   * Order by this column instead of the last activity. Ties keep the last activity, newest first. Live sessions are
+   * not listed first when a sort is set, so the order is the one the user asked for.
+   */
+  sort?: SessionSort;
   limit?: number;
   offset?: number;
+}
+
+/** Columns the session list can be ordered by. */
+export const SESSION_SORT_KEYS = ['started', 'duration', 'turns', 'calls', 'files', 'tokens'] as const;
+export type SessionSortKey = (typeof SESSION_SORT_KEYS)[number];
+export interface SessionSort {
+  key: SessionSortKey;
+  desc: boolean;
+}
+
+/** Input + output + cache tokens, NULL when the session holds no usage at all (same sum as the list shows). */
+const TOKENS_SQL = sql`CASE WHEN ${agentSessions.tokensInput} IS NULL AND ${agentSessions.tokensOutput} IS NULL AND ${agentSessions.tokensCacheRead} IS NULL AND ${agentSessions.tokensCacheWrite} IS NULL THEN NULL ELSE coalesce(${agentSessions.tokensInput}, 0) + coalesce(${agentSessions.tokensOutput}, 0) + coalesce(${agentSessions.tokensCacheRead}, 0) + coalesce(${agentSessions.tokensCacheWrite}, 0) END`;
+
+function sortColumn(key: SessionSortKey): SQL {
+  switch (key) {
+    case 'started':
+      return sql`${agentSessions.startedAt}`;
+    case 'duration':
+      return sql`(julianday(coalesce(${agentSessions.endedAt}, ${agentSessions.lastEventAt})) - julianday(${agentSessions.startedAt}))`;
+    case 'turns':
+      return sql`${agentSessions.turns}`;
+    case 'calls':
+      return sql`${agentSessions.toolCalls}`;
+    case 'files':
+      return sql`${agentSessions.fileEdits}`;
+    case 'tokens':
+      return TOKENS_SQL;
+  }
+}
+
+/** ORDER BY of `listSessions`: the requested column (sessions without a value last), else live first and newest activity. */
+function sessionOrder(filter: SessionFilter): SQL[] {
+  const recent = [desc(agentSessions.lastEventAt), desc(agentSessions.startedAt)];
+  if (filter.sort && (SESSION_SORT_KEYS as readonly string[]).includes(filter.sort.key)) {
+    const column = sortColumn(filter.sort.key);
+    return [sql`CASE WHEN ${column} IS NULL THEN 1 ELSE 0 END`, filter.sort.desc ? desc(column) : asc(column), ...recent];
+  }
+  return [...(filter.pinLive ? [sql`CASE WHEN ${agentSessions.status} IN ('running', 'idle') THEN 0 ELSE 1 END`] : []), ...recent];
 }
 
 /** Statuses of a session that is still in use. */
@@ -64,11 +107,7 @@ export async function listSessions(db: AccDatabase, filter: SessionFilter = {}):
     .select()
     .from(agentSessions)
     .where(sessionWhere(filter))
-    .orderBy(
-      ...(filter.pinLive ? [sql`CASE WHEN ${agentSessions.status} IN ('running', 'idle') THEN 0 ELSE 1 END`] : []),
-      desc(agentSessions.lastEventAt),
-      desc(agentSessions.startedAt)
-    )
+    .orderBy(...sessionOrder(filter))
     .limit(filter.limit ?? 200)
     .offset(filter.offset ?? 0);
 }

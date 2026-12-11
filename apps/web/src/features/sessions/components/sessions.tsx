@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Icon } from '@/components/common/icon';
 import { Badge } from '@acc/ui/components/badge';
@@ -20,7 +20,19 @@ import { Label } from '@acc/ui/components/label';
 import { HintLine, L, useV } from '@/lib/i18n/use-i18n';
 import { R, useRedact } from '@/components/common/redact';
 import { S } from '@/lib/i18n/sessions';
-import { SESSIONS_PAGE_SIZE, SESSIONS_PAGE_SIZES, compactTokens } from '@/lib/sessions-list';
+import { SESSIONS_PAGE_SIZE, SESSIONS_PAGE_SIZES, compactTokens, fullDuration, sortOf, sortingOf, type SessionsSort } from '@/lib/sessions-list';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
+import { HoverText } from '@/components/common/hover-text';
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTablePager,
+  DataTableViewOptions,
+  type ColumnVisibility,
+  type DataTableColumnDef,
+  type DataTableFeatures,
+} from '@/components/ui/data-table';
+import type { Column, Table as TanTable } from '@tanstack/react-table';
 import type { HookHealthRow, HookRowStatus, SessionRow, SessionsKpis, SessionsPageData } from '@/lib/server/sessions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@acc/ui/components/collapsible';
@@ -29,26 +41,6 @@ import { DayClock, RulesChip, StatusChip, ToolCell, fmtDur, toolInfo, useS, useS
 import { useEnabledAgents } from '@/components/layout/enabled-agents';
 
 const STATUSES = ['running', 'idle', 'ended', 'error'] as const;
-
-/**
- * Column widths of the session list (fixed table layout) and the breakpoints they show from. The sums leave the Session
- * column at least ~190px next to a 16rem sidebar, so the table never scrolls sideways from 1024px up.
- */
-const COL = {
-  session: '',
-  repo: 'w-[120px]',
-  start: 'hidden w-[120px] sm:table-cell md:hidden lg:table-cell',
-  dur: 'hidden w-[72px] lg:table-cell',
-  mode: 'hidden w-[180px] 2xl:table-cell',
-  turns: 'hidden w-[52px] xl:table-cell',
-  calls: 'hidden w-[64px] xl:table-cell',
-  files: 'hidden w-[48px] xl:table-cell',
-  rules: 'hidden w-[100px] lg:table-cell',
-  locked: 'hidden w-[76px] xl:table-cell',
-  status: 'w-[112px]',
-} as const;
-/** Tighter horizontal padding than the shared table cell, so the narrow number columns fit their content. */
-const PAD = 'px-2.5';
 
 /** Filters live in the query string so the server can filter and page the whole list. A new filter goes back to page 1. */
 function useListNav() {
@@ -67,16 +59,34 @@ function useListNav() {
       next.delete('page');
       go(next);
     },
+    /** A new order starts again at page 1; no sort goes back to live first and newest activity. */
+    setSort(sort: SessionsSort | null) {
+      const next = new URLSearchParams(search.toString());
+      if (sort) {
+        next.set('sort', sort.key);
+        if (sort.desc) next.delete('dir');
+        else next.set('dir', 'asc');
+      } else {
+        next.delete('sort');
+        next.delete('dir');
+      }
+      next.delete('page');
+      go(next);
+    },
     setPage(page: number) {
       const next = new URLSearchParams(search.toString());
       if (page <= 1) next.delete('page');
       else next.set('page', String(page));
       go(next);
     },
-    /** Drops every filter and the page; the chosen page size stays. */
+    /** Drops every filter and the page; the chosen page size and order stay. */
     clear() {
-      const size = search.get('size');
-      go(new URLSearchParams(size ? { size } : {}));
+      const keep = new URLSearchParams();
+      for (const key of ['size', 'sort', 'dir']) {
+        const value = search.get(key);
+        if (value) keep.set(key, value);
+      }
+      go(keep);
     },
   };
 }
@@ -259,23 +269,6 @@ function HealthTable({ rows, nowMs }: { rows: HookHealthRow[]; nowMs: number }) 
   );
 }
 
-function Pager({ page, total, pageSize, onPage }: { page: number; total: number; pageSize: number; onPage: (page: number) => void }) {
-  const s = useS();
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  if (pages <= 1) return null;
-  return (
-    <nav className="flex items-center gap-2" aria-label={s('s.pg.label')}>
-      <Button type="button" size="compact" variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-        {s('s.pg.prev')}
-      </Button>
-      <span className="whitespace-nowrap tabular-nums">{s('s.pg.of', { p: page, n: pages })}</span>
-      <Button type="button" size="compact" variant="secondary" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-        {s('s.pg.next')}
-      </Button>
-    </nav>
-  );
-}
-
 function PageSize({ value, onChange }: { value: number; onChange: (size: number) => void }) {
   const s = useS();
   return (
@@ -298,19 +291,65 @@ function PageSize({ value, onChange }: { value: number; onChange: (size: number)
   );
 }
 
-/** Two-line Session cell: tool, source pills and compact tokens on one line; the prompt preview on the next. */
-function SessionCell({ x }: { x: SessionRow }) {
+/** Columns that narrow screens hide. The details icon of a row lists their values while one of them is not on screen. */
+const DETAIL_COLUMNS = ['started', 'duration', 'mode', 'turns', 'calls', 'files', 'rules', 'locked'] as const;
+
+function DayAt({ iso, d }: { iso: string; d: number }) {
+  return (
+    <span suppressHydrationWarning>
+      <DayClock iso={iso} d={d} />
+    </span>
+  );
+}
+
+/** Everything a row knows, for the details icon: what the hidden columns would show, in full. */
+function SessionDetails({ x }: { x: SessionRow }) {
+  const s = useS();
+  const lines: [string, ReactNode][] = [
+    [s('s.c.mode'), [x.mode, x.model].filter(Boolean).join(' · ') || '—'],
+    [s('s.c.start'), <DayAt key="start" iso={x.startedAt} d={x.startD} />],
+    [s('s.lastat', { x: '' }).trim(), <DayAt key="last" iso={x.lastEventAt} d={x.d} />],
+    [s('s.c.dur'), x.status === 'running' ? s('s.dur.live', { x: fullDuration(x.durationMs) }) : fullDuration(x.durationMs)],
+    [s('s.c.turns'), x.turns.toLocaleString('en-US')],
+    [s('s.c.calls'), x.fail ? `${x.calls.toLocaleString('en-US')} (${s('s.fail.n', { n: x.fail })})` : x.calls.toLocaleString('en-US')],
+    [s('s.c.files'), x.files.toLocaleString('en-US')],
+    [s('s.c.tokens'), x.tokens === null ? s('s.notokens') : x.tokens.toLocaleString('en-US')],
+    [s('s.c.rules'), s(`s.rules.${x.rules}`)],
+    [s('s.c.locked'), x.locked ? s('s.lockedn', { n: x.locked }) : '—'],
+  ];
+  return (
+    <span className="block">
+      <span className="mb-1 block font-semibold">{s('s.details')}</span>
+      <span className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+        {lines.map(([k, v]) => (
+          <Fragment key={k}>
+            <span className="text-muted-foreground">{k}</span>
+            <span className="min-w-0 font-medium break-words tabular-nums">{v}</span>
+          </Fragment>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Two-line Session cell: tool, source pills, compact tokens and the details icon on one line; the prompt preview on
+ * the next. The preview shows its full text on hover; the details icon shows every value of the row.
+ */
+function SessionCell({ x, table }: { x: SessionRow; table: TanTable<DataTableFeatures, SessionRow> }) {
   const s = useS();
   const mask = useRedact();
   const [label, icon] = toolInfo(x.tool);
-  const meta = [x.mode, x.model].filter(Boolean).join(' · ');
+  const shown = (id: string) => table.getColumn(id)?.getIsVisible() ?? false;
+  // A column switched off in the Columns menu is hidden at every width; the others only below their breakpoint.
+  const userHid = DETAIL_COLUMNS.some((id) => !shown(id));
+  const tokensCol = shown('tokens');
   return (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
         <Link
           className="flex min-w-0 items-center gap-1.5 rounded-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           href={`/sessions/${encodeURIComponent(x.id)}`}
-          title={meta || undefined}
         >
           <Icon n={icon} className="text-muted-foreground" />
           <span className="truncate">{label}</span>
@@ -331,52 +370,281 @@ function SessionCell({ x }: { x: SessionRow }) {
           </Badge>
         ) : null}
         {x.subagent ? (
-          <Badge variant="tag" size="sm" title={x.subagent}>
+          <HoverText always tip={x.subagent} className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'w-auto shrink-0')}>
             {s('s.sub')}
-          </Badge>
+          </HoverText>
         ) : null}
-        {x.tokens !== null ? (
-          <span
-            className="mono ml-auto shrink-0 pl-1 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums"
-            title={s('s.tokens', { n: x.tokens.toLocaleString('en-US') })}
-          >
-            {s('s.tok.short', { n: compactTokens(x.tokens) })}
-          </span>
-        ) : null}
+        <span className="ml-auto flex shrink-0 items-center gap-1 pl-1">
+          {x.tokens !== null ? (
+            <HoverText
+              always
+              tip={s('s.tokens', { n: x.tokens.toLocaleString('en-US') })}
+              className={cn('mono text-[11px] whitespace-nowrap text-muted-foreground tabular-nums', tokensCol && '2xl:hidden')}
+            >
+              {s('s.tok.short', { n: compactTokens(x.tokens) })}
+            </HoverText>
+          ) : null}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={s('s.details')}
+                  data-no-row-click
+                  className={cn(
+                    'grid size-5 cursor-help place-items-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    !userHid && '2xl:hidden'
+                  )}
+                />
+              }
+            >
+              <Icon n="info" className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent side="right" align="start" className="max-w-[22rem]">
+              <SessionDetails x={x} />
+            </TooltipContent>
+          </Tooltip>
+        </span>
       </span>
       {x.title ? (
-        <span className="mt-0.5 block truncate text-xs text-muted-foreground" title={mask(x.title)}>
+        <HoverText tip={mask(x.title)} className="mt-0.5 text-xs text-muted-foreground">
           <R>{x.title}</R>
-        </span>
+        </HoverText>
       ) : null}
     </>
   );
 }
 
-/** One-line start; a chat that went on across days gets a small marker, and both times on hover. */
+/** One-line start; a chat that went on across days gets a small marker. The hover shows the start and last activity. */
 function StartedCell({ x }: { x: SessionRow }) {
   const s = useS();
-  const day = (d: number) => (d === 0 ? s('s.today') : d === 1 ? s('s.yday') : s('s.dago', { n: d }));
-  const clock = (iso: string) => {
-    const t = new Date(iso);
-    return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-  };
   const spans = x.startD !== x.d;
-  const title = [s('s.started', { x: `${day(x.startD)} ${clock(x.startedAt)}` }), s('s.lastat', { x: `${day(x.d)} ${clock(x.lastEventAt)}` })].join('\n');
+  const tip = (
+    <>
+      {s('s.started', { x: '' }).trim()} <DayAt iso={x.startedAt} d={x.startD} />
+      {'\n'}
+      {s('s.lastat', { x: '' }).trim()} <DayAt iso={x.lastEventAt} d={x.d} />
+    </>
+  );
   return (
-    <span className="flex min-w-0 items-center gap-1" title={title} suppressHydrationWarning>
-      <span className="truncate">
-        <DayClock iso={x.startedAt} d={x.startD} />
+    <HoverText always tip={tip}>
+      <span className="flex min-w-0 items-center gap-1" suppressHydrationWarning>
+        <span className="truncate">
+          <DayClock iso={x.startedAt} d={x.startD} />
+        </span>
+        {spans ? (
+          <>
+            <Icon n="history" className="size-3 shrink-0 text-running" />
+            <span className="sr-only">
+              {s('s.last')} <DayClock iso={x.lastEventAt} d={x.d} />
+            </span>
+          </>
+        ) : null}
       </span>
-      {spans ? (
-        <>
-          <Icon n="history" className="size-3 shrink-0 text-running" />
-          <span className="sr-only">
-            {s('s.last')} <DayClock iso={x.lastEventAt} d={x.d} />
-          </span>
-        </>
-      ) : null}
+    </HoverText>
+  );
+}
+
+function RepoCell({ x }: { x: SessionRow }) {
+  const mask = useRedact();
+  if (x.originPath && x.repo === 'unassigned')
+    return (
+      <HoverText always tip={mask(x.originPath)}>
+        <R kind="repo">{x.originPath.split('/').filter(Boolean).pop() ?? x.originPath}</R>
+      </HoverText>
+    );
+  return (
+    <HoverText tip={<R kind="repo">{x.repo}</R>}>
+      <R kind="repo">{x.repo}</R>
+    </HoverText>
+  );
+}
+
+/** Sortable header with the short label on screen and the full name on hover and for screen readers. */
+function SortHead({ column, k, full }: { column: Column<DataTableFeatures, SessionRow, unknown>; k: string; full?: string }) {
+  const s = useS();
+  return (
+    <DataTableColumnHeader column={column} title={full ? s(full) : undefined} sortLabel={s('s.sort.by', { c: s(full ?? k) })}>
+      <L t={S[k]!} />
+    </DataTableColumnHeader>
+  );
+}
+
+function Head({ k, full, tip }: { k: string; full?: string; tip?: string }) {
+  const s = useS();
+  return (
+    <span className="inline-flex min-w-0 items-center" title={full ? s(full) : undefined}>
+      <L t={S[k]!} className="truncate" />
+      {tip ? <Tip k={tip} /> : null}
     </span>
+  );
+}
+
+/** Tighter horizontal padding than the shared table cell, so the narrow number columns fit their content. */
+const PAD = 'px-2.5';
+
+/**
+ * Columns of the session list (fixed table layout) with the breakpoints they show from. At the default columns and a
+ * 16rem sidebar the Session column keeps about 150px at 1024px and 185px or more from 1280px, so the table never
+ * scrolls sideways. Duration and the number columns are wide enough for their header and its sort arrow.
+ */
+const SESSION_COLUMNS: DataTableColumnDef<SessionRow>[] = [
+  {
+    id: 'session',
+    enableHiding: false,
+    enableSorting: false,
+    header: () => <Head k="s.c.session" />,
+    cell: ({ row, table }) => <SessionCell x={row.original} table={table} />,
+    meta: { className: PAD, cellClassName: 'h-auto py-2' },
+  },
+  {
+    id: 'repo',
+    enableSorting: false,
+    header: () => <Head k="s.c.repo" />,
+    cell: ({ row }) => <RepoCell x={row.original} />,
+    meta: { className: cn(PAD, 'w-[120px]'), cellClassName: 'mono text-xs' },
+  },
+  {
+    id: 'started',
+    accessorFn: (x) => x.startedAt,
+    sortDescFirst: true,
+    header: ({ column }) => <SortHead column={column} k="s.c.start" />,
+    cell: ({ row }) => <StartedCell x={row.original} />,
+    meta: { className: cn(PAD, 'hidden w-[112px] sm:table-cell md:hidden lg:table-cell'), cellClassName: 'text-xs whitespace-nowrap text-muted-foreground' },
+  },
+  {
+    id: 'duration',
+    accessorFn: (x) => x.durationMs,
+    sortDescFirst: true,
+    header: ({ column }) => <SortHead column={column} k="s.c.dur" />,
+    cell: ({ row }) => {
+      const x = row.original;
+      return <DurationCell x={x} />;
+    },
+    meta: { className: cn(PAD, 'hidden w-[96px] lg:table-cell'), cellClassName: 'mono text-xs whitespace-nowrap tabular-nums' },
+  },
+  {
+    id: 'mode',
+    enableSorting: false,
+    header: () => <Head k="s.c.mode" />,
+    cell: ({ row }) => {
+      const text = [row.original.mode, row.original.model].filter(Boolean).join(' · ') || '—';
+      return <HoverText tip={text}>{text}</HoverText>;
+    },
+    meta: { className: cn(PAD, 'hidden w-[180px] 2xl:table-cell'), cellClassName: 'mono text-xs text-muted-foreground' },
+  },
+  {
+    id: 'turns',
+    accessorFn: (x) => x.turns,
+    sortDescFirst: true,
+    header: ({ column }) => <SortHead column={column} k="s.c.turns" />,
+    cell: ({ row }) => row.original.turns,
+    meta: { className: cn(PAD, 'hidden w-[72px] xl:table-cell'), cellClassName: 'mono text-xs tabular-nums', align: 'right' },
+  },
+  {
+    id: 'calls',
+    accessorFn: (x) => x.calls,
+    sortDescFirst: true,
+    header: ({ column }) => <SortHead column={column} k="s.c.calls.short" full="s.c.calls" />,
+    cell: ({ row }) => <CallsCell x={row.original} />,
+    meta: { className: cn(PAD, 'hidden w-[76px] xl:table-cell'), cellClassName: 'mono text-xs whitespace-nowrap tabular-nums', align: 'right' },
+  },
+  {
+    id: 'files',
+    accessorFn: (x) => x.files,
+    sortDescFirst: true,
+    header: ({ column }) => <SortHead column={column} k="s.c.files.short" full="s.c.files" />,
+    cell: ({ row }) => row.original.files,
+    meta: { className: cn(PAD, 'hidden w-[72px] xl:table-cell'), cellClassName: 'mono text-xs tabular-nums', align: 'right' },
+  },
+  {
+    id: 'tokens',
+    accessorFn: (x) => x.tokens,
+    sortDescFirst: true,
+    header: ({ column }) => <SortHead column={column} k="s.c.tokens" />,
+    cell: ({ row }) => <TokensCell x={row.original} />,
+    meta: { className: cn(PAD, 'hidden w-[84px] 2xl:table-cell'), cellClassName: 'mono text-xs whitespace-nowrap tabular-nums', align: 'right' },
+  },
+  {
+    id: 'rules',
+    enableSorting: false,
+    header: () => <Head k="s.c.rules" tip="rules_source" />,
+    cell: ({ row }) => <RulesChip source={row.original.rules} short />,
+    meta: { className: cn(PAD, 'hidden w-[112px] lg:table-cell') },
+  },
+  {
+    id: 'locked',
+    enableSorting: false,
+    header: () => <Head k="s.c.locked.short" full="s.c.locked" tip="locked_edit" />,
+    cell: ({ row }) => <LockedCell x={row.original} />,
+    meta: { className: cn(PAD, 'hidden w-[80px] min-[1400px]:table-cell') },
+  },
+  {
+    id: 'status',
+    enableHiding: false,
+    enableSorting: false,
+    header: () => <Head k="s.c.status" />,
+    cell: ({ row }) => <StatusChip status={row.original.status} />,
+    meta: { className: cn(PAD, 'w-[112px]') },
+  },
+];
+
+/** Tokens is off by default: the Session cell already shows the compact count, and the width goes to the prompt. */
+const SESSION_COLUMN_DEFAULTS: ColumnVisibility = { tokens: false };
+const SESSION_COLUMNS_KEY = 'acc-sessions-columns';
+const COLUMN_LABEL: Record<string, string> = {
+  repo: 's.c.repo',
+  started: 's.c.start',
+  duration: 's.c.dur',
+  mode: 's.c.mode',
+  turns: 's.c.turns',
+  calls: 's.c.calls',
+  files: 's.c.files',
+  tokens: 's.c.tokens',
+  rules: 's.c.rules',
+  locked: 's.c.locked',
+};
+
+function DurationCell({ x }: { x: SessionRow }) {
+  const s = useS();
+  const full = fullDuration(x.durationMs);
+  return (
+    <HoverText always tip={x.status === 'running' ? s('s.dur.live', { x: full }) : full}>
+      {fmtDur(x.durationMs)}
+      {x.status === 'running' ? '…' : ''}
+    </HoverText>
+  );
+}
+
+function CallsCell({ x }: { x: SessionRow }) {
+  const s = useS();
+  if (!x.fail) return <>{x.calls}</>;
+  return (
+    <HoverText always tip={`${s('s.c.calls')}: ${x.calls.toLocaleString('en-US')}, ${s('s.fail.n', { n: x.fail })}`}>
+      {x.calls} <span className="text-error">({x.fail})</span>
+    </HoverText>
+  );
+}
+
+function TokensCell({ x }: { x: SessionRow }) {
+  const s = useS();
+  if (x.tokens === null) return <span className="text-muted-foreground">—</span>;
+  return (
+    <HoverText always tip={s('s.tokens', { n: x.tokens.toLocaleString('en-US') })}>
+      {compactTokens(x.tokens)}
+    </HoverText>
+  );
+}
+
+function LockedCell({ x }: { x: SessionRow }) {
+  const s = useS();
+  if (!x.locked) return <span className="text-muted-foreground">—</span>;
+  return (
+    <StatusBadge kind="error" tip="locked_edit">
+      <Icon n="lock" />
+      <span className="tabular-nums">{x.locked}</span>
+      <span className="sr-only">{s('s.lockedn', { n: x.locked })}</span>
+    </StatusBadge>
   );
 }
 
@@ -385,13 +653,13 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
   const v = useV();
   const rich = useSRich();
   const router = useRouter();
-  const mask = useRedact();
-  const { setParam, setPage, clear: clearParams } = useListNav();
+  const { setParam, setPage, setSort, clear: clearParams } = useListNav();
   // New sessions and status changes show up without a reload while the tab is visible.
   const live = useLiveRefresh({ enabled: true, stamp: data.stamp });
   const { state, sessions, health } = data;
   const { range, repo, tool, feature, status, noRules, locked, subagents } = data.filters;
   const rows = sessions;
+  const sorting = useMemo(() => sortingOf(data.sort), [data.sort]);
   const features = data.features;
   const bad = health.filter((h) => h.status === 'bad');
   const first = bad[0];
@@ -531,168 +799,90 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
         <div className="space-y-4">
           <Kpis kpis={data.kpis} />
           <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-list">
-            <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-              <h2 id="h-list" className="mr-auto flex items-baseline gap-2 text-[15px] font-semibold">
-                <L t={S['s.list']!} />
-                <span className="mono text-xs font-medium text-muted-foreground tabular-nums">{data.total.toLocaleString('en-US')}</span>
-              </h2>
-              {sel('f-repo', s('s.f.repo'), repo, 'repo', [['', s('s.all.repo')], ...data.repos.map((r): [string, string] => [r, r])])}
-              {sel('f-tool', s('s.f.tool'), tool, 'tool', [['', s('s.all.tool')], ...tools.map((k): [string, string] => [k, toolInfo(k)[0]])])}
-              {sel('f-range', s('s.f.range'), String(range), 'range', [
-                ['0', s('s.r.today')],
-                ['7', s('s.r.7')],
-                ['30', s('s.r.30')],
-                ['180', s('s.r.180')],
-              ])}
-              {sel('f-status', s('s.f.status'), status, 'status', [['', s('s.all.status')], ...STATUSES.map((k): [string, string] => [k, s(`s.st.${k}`)])])}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 border-t bg-muted/40 px-4 py-2">
-              <span className="mr-1 text-xs text-muted-foreground">{s('s.f.more')}</span>
-              {toggle(noRules, 'norules', 'alert', 's.f.norules')}
-              {toggle(locked, 'locked', 'lock', 's.f.locked')}
-              {toggle(subagents, 'sub', 'gitbranch', 's.f.sub')}
-              {features.length || feature
-                ? sel(
-                    'f-feature',
-                    v('se_feature'),
-                    feature,
-                    'feature',
-                    [['', v('se_feature_all')], ...[...new Set([...features, ...(feature ? [feature] : [])])].map((f): [string, string] => [f, f])],
-                    'sm'
-                  )
-                : null}
-              {filtered ? (
-                <Button type="button" variant="ghost" size="compact" className="ml-auto" onClick={clearParams}>
-                  <Icon n="x" />
-                  {s('s.f.reset')}
-                </Button>
-              ) : null}
-            </div>
-            <Table className="table-fixed">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className={cn(PAD, COL.session)}>
-                    <L t={S['s.c.session']!} />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.repo)}>
-                    <L t={S['s.c.repo']!} />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.start)}>
-                    <L t={S['s.c.start']!} />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.dur)}>
-                    <L t={S['s.c.dur']!} />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.mode)}>
-                    <L t={S['s.c.mode']!} />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.turns, 'text-right')}>
-                    <L t={S['s.c.turns']!} />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.calls, 'text-right')} title={s('s.c.calls')}>
-                    <L t={S['s.c.calls.short']!} />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.files, 'text-right')} title={s('s.c.files')}>
-                    <L t={S['s.c.files.short']!} />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.rules)}>
-                    <L t={S['s.c.rules']!} />
-                    <Tip k="rules_source" />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.locked)} title={s('s.c.locked')}>
-                    <L t={S['s.c.locked.short']!} />
-                    <Tip k="locked_edit" />
-                  </TableHead>
-                  <TableHead className={cn(PAD, COL.status)}>
-                    <L t={S['s.c.status']!} />
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((x) => (
-                  <TableRow
-                    key={x.id}
-                    className="cursor-pointer hover:bg-accent/50"
-                    onClick={(e) => {
-                      if (!(e.target as HTMLElement).closest('a')) router.push(`/sessions/${encodeURIComponent(x.id)}`);
-                    }}
-                  >
-                    <TableCell className={cn(PAD, 'h-auto py-2')}>
-                      <SessionCell x={x} />
-                    </TableCell>
-                    <TableCell className={cn(PAD, 'mono truncate text-xs')}>
-                      {x.originPath && x.repo === 'unassigned' ? (
-                        <span title={mask(x.originPath)}>
-                          <R kind="repo">{x.originPath.split('/').filter(Boolean).pop() ?? x.originPath}</R>
-                        </span>
-                      ) : (
-                        <span title={mask(x.repo)}>
-                          <R kind="repo">{x.repo}</R>
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className={cn(PAD, COL.start, 'text-xs whitespace-nowrap text-muted-foreground')}>
-                      <StartedCell x={x} />
-                    </TableCell>
-                    <TableCell className={cn(PAD, COL.dur, 'mono text-xs whitespace-nowrap tabular-nums')}>
-                      {fmtDur(x.durationMs)}
-                      {x.status === 'running' ? '…' : ''}
-                    </TableCell>
-                    <TableCell className={cn(PAD, COL.mode, 'mono truncate text-xs text-muted-foreground')}>
-                      {[x.mode, x.model].filter(Boolean).join(' · ') || '—'}
-                    </TableCell>
-                    <TableCell className={cn(PAD, COL.turns, 'mono text-right text-xs tabular-nums')}>{x.turns}</TableCell>
-                    <TableCell className={cn(PAD, COL.calls, 'mono text-right text-xs whitespace-nowrap tabular-nums')}>
-                      {x.calls}
-                      {x.fail ? (
-                        <>
-                          {' '}
-                          <span className="text-error" title={`${x.fail} failed`}>
-                            ({x.fail})
-                          </span>
-                        </>
+            <DataTable
+              columns={SESSION_COLUMNS}
+              data={rows}
+              getRowId={(x) => x.id}
+              columnVisibility={{ storageKey: SESSION_COLUMNS_KEY, defaults: SESSION_COLUMN_DEFAULTS }}
+              sorting={{ state: sorting, onChange: (next) => setSort(sortOf(next)), manual: true }}
+              pagination={{ mode: 'server', pageIndex: data.page - 1, pageSize: data.pageSize, rowCount: data.total, onPageChange: (i) => setPage(i + 1) }}
+              onRowClick={(x) => router.push(`/sessions/${encodeURIComponent(x.id)}`)}
+              rowClassName="hover:bg-accent/50"
+              empty={
+                <>
+                  <L t={S['s.none']!} />{' '}
+                  <Button type="button" variant="link" size="xs" className="px-0 underline" onClick={clearParams}>
+                    <L t={S['s.f.clear']!} />
+                  </Button>
+                </>
+              }
+              toolbar={(table) => (
+                <>
+                  <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+                    <h2 id="h-list" className="mr-auto flex items-baseline gap-2 text-[15px] font-semibold">
+                      <L t={S['s.list']!} />
+                      <span className="mono text-xs font-medium text-muted-foreground tabular-nums">{data.total.toLocaleString('en-US')}</span>
+                    </h2>
+                    {sel('f-repo', s('s.f.repo'), repo, 'repo', [['', s('s.all.repo')], ...data.repos.map((r): [string, string] => [r, r])])}
+                    {sel('f-tool', s('s.f.tool'), tool, 'tool', [['', s('s.all.tool')], ...tools.map((k): [string, string] => [k, toolInfo(k)[0]])])}
+                    {sel('f-range', s('s.f.range'), String(range), 'range', [
+                      ['0', s('s.r.today')],
+                      ['7', s('s.r.7')],
+                      ['30', s('s.r.30')],
+                      ['180', s('s.r.180')],
+                    ])}
+                    {sel('f-status', s('s.f.status'), status, 'status', [
+                      ['', s('s.all.status')],
+                      ...STATUSES.map((k): [string, string] => [k, s(`s.st.${k}`)]),
+                    ])}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 border-t bg-muted/40 px-4 py-2">
+                    <span className="mr-1 text-xs text-muted-foreground">{s('s.f.more')}</span>
+                    {toggle(noRules, 'norules', 'alert', 's.f.norules')}
+                    {toggle(locked, 'locked', 'lock', 's.f.locked')}
+                    {toggle(subagents, 'sub', 'gitbranch', 's.f.sub')}
+                    {features.length || feature
+                      ? sel(
+                          'f-feature',
+                          v('se_feature'),
+                          feature,
+                          'feature',
+                          [['', v('se_feature_all')], ...[...new Set([...features, ...(feature ? [feature] : [])])].map((f): [string, string] => [f, f])],
+                          'sm'
+                        )
+                      : null}
+                    <span className="ml-auto flex items-center gap-1.5">
+                      {filtered ? (
+                        <Button type="button" variant="ghost" size="compact" onClick={clearParams}>
+                          <Icon n="x" />
+                          {s('s.f.reset')}
+                        </Button>
                       ) : null}
-                    </TableCell>
-                    <TableCell className={cn(PAD, COL.files, 'mono text-right text-xs tabular-nums')}>{x.files}</TableCell>
-                    <TableCell className={cn(PAD, COL.rules)}>
-                      <RulesChip source={x.rules} short />
-                    </TableCell>
-                    <TableCell className={cn(PAD, COL.locked)}>
-                      {x.locked ? (
-                        <StatusBadge kind="error" tip="locked_edit">
-                          <Icon n="lock" />
-                          <span className="tabular-nums">{x.locked}</span>
-                          <span className="sr-only">{s('s.lockedn', { n: x.locked })}</span>
-                        </StatusBadge>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className={cn(PAD, COL.status)}>
-                      <StatusChip status={x.status} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            {rows.length === 0 ? (
-              <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">
-                <L t={S['s.none']!} />{' '}
-                <Button type="button" variant="link" size="xs" className="px-0 underline" onClick={clearParams}>
-                  <L t={S['s.f.clear']!} />
-                </Button>
-              </div>
-            ) : null}
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4 py-2 text-xs text-muted-foreground">
-              <span className="tabular-nums">{s('s.show', { a: rows.length, b: data.total })}</span>
-              <Pager page={data.page} total={data.total} pageSize={data.pageSize} onPage={setPage} />
-              <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                {data.total > SESSIONS_PAGE_SIZES[0] || data.pageSize !== SESSIONS_PAGE_SIZE ? (
-                  <PageSize value={data.pageSize} onChange={(n) => setParam('size', String(n))} />
-                ) : null}
-                <L t={S['s.foot']!} />
-              </span>
-            </div>
+                      <DataTableViewOptions
+                        table={table}
+                        label={s('s.cols')}
+                        title={s('s.cols.t')}
+                        resetLabel={s('s.cols.reset')}
+                        hint={s('s.cols.hint')}
+                        columnLabel={(c) => s(COLUMN_LABEL[c.id] ?? c.id)}
+                      />
+                    </span>
+                  </div>
+                </>
+              )}
+              footer={(table) => (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4 py-2 text-xs text-muted-foreground">
+                  <span className="tabular-nums">{s('s.show', { a: rows.length, b: data.total })}</span>
+                  <DataTablePager table={table} label={s('s.pg.label')} prev={s('s.pg.prev')} next={s('s.pg.next')} pageOf={(p, n) => s('s.pg.of', { p, n })} />
+                  <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    {data.total > SESSIONS_PAGE_SIZES[0] || data.pageSize !== SESSIONS_PAGE_SIZE ? (
+                      <PageSize value={data.pageSize} onChange={(n) => setParam('size', String(n))} />
+                    ) : null}
+                    <L t={S['s.foot']!} />
+                  </span>
+                </div>
+              )}
+            />
           </Card>
         </div>
       ) : null}

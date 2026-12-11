@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { SESSIONS_PAGE_SIZE, SESSIONS_PAGE_SIZES, compactTokens, sessionsPageSize } from './sessions-list';
+import { SESSION_SORT_KEYS } from '@acc/db';
+import {
+  SESSIONS_PAGE_SIZE,
+  SESSIONS_PAGE_SIZES,
+  SESSIONS_SORT_KEYS,
+  compactTokens,
+  fullDuration,
+  sessionsPageSize,
+  sessionsSort,
+  sortOf,
+  sortingOf,
+} from './sessions-list';
 
 describe('compactTokens', () => {
   it('keeps small counts as they are', () => {
@@ -46,5 +57,47 @@ describe('sessionsPageSize', () => {
     expect(sessionsPageSize('10')).toBe(25);
     expect(sessionsPageSize('1000')).toBe(25);
     expect(sessionsPageSize('abc')).toBe(25);
+  });
+});
+
+describe('sessionsSort', () => {
+  it('offers the same columns the database can order by', () => {
+    expect([...SESSIONS_SORT_KEYS]).toEqual([...SESSION_SORT_KEYS]);
+  });
+
+  it('reads ?sort= and ?dir=, descending by default', () => {
+    expect(sessionsSort('tokens', undefined)).toEqual({ key: 'tokens', desc: true });
+    expect(sessionsSort('duration', 'asc')).toEqual({ key: 'duration', desc: false });
+    expect(sessionsSort('started', 'desc')).toEqual({ key: 'started', desc: true });
+    expect(sessionsSort('turns', 'sideways')).toEqual({ key: 'turns', desc: true });
+  });
+
+  it('ignores a missing or unknown column', () => {
+    expect(sessionsSort(undefined, 'asc')).toBeNull();
+    expect(sessionsSort('', undefined)).toBeNull();
+    expect(sessionsSort('repo', 'asc')).toBeNull();
+    expect(sessionsSort('status; DROP TABLE x', undefined)).toBeNull();
+  });
+
+  it('round-trips through the table sorting state', () => {
+    expect(sortingOf(null)).toEqual([]);
+    expect(sortingOf({ key: 'calls', desc: false })).toEqual([{ id: 'calls', desc: false }]);
+    expect(sortOf([{ id: 'files', desc: true }])).toEqual({ key: 'files', desc: true });
+    expect(sortOf([])).toBeNull();
+    expect(sortOf([{ id: 'mode', desc: true }])).toBeNull();
+  });
+});
+
+describe('fullDuration', () => {
+  it('shows seconds, minutes and hours in full', () => {
+    expect(fullDuration(0)).toBe('0s');
+    expect(fullDuration(45_000)).toBe('45s');
+    expect(fullDuration(14 * 60_000 + 32_000)).toBe('14m 32s');
+    expect(fullDuration(2 * 3_600_000 + 4 * 60_000 + 12_000)).toBe('2h 04m 12s');
+  });
+
+  it('treats bad input as zero', () => {
+    expect(fullDuration(-5)).toBe('0s');
+    expect(fullDuration(Number.NaN)).toBe('0s');
   });
 });
