@@ -98,6 +98,7 @@ export interface ChildBrokerOptions {
 export class ChildBroker {
   private db: AccDatabase | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
   private running = false;
   private ticking = false;
   private readonly pollMs: number;
@@ -121,6 +122,8 @@ export class ChildBroker {
     this.running = true;
     this.db = openDatabase(this.options.dbFile);
     this.options.manager.onStopped((id) => this.sessionStopped(id));
+    this.heartbeat = setInterval(() => this.beat(), Math.min(this.pollMs, 1000));
+    this.heartbeat.unref();
     this.schedule(0);
   }
 
@@ -128,8 +131,24 @@ export class ChildBroker {
     this.running = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = null;
     if (this.db) closeDatabase(this.db);
     this.db = null;
+  }
+
+  private beat(): void {
+    if (!this.db) return;
+    try {
+      writeBrokerBeat(this.db, {
+        beatAt: this.now(),
+        maxHosts: this.limits().maxHosts,
+        liveHosts: this.options.manager.liveHostCount(),
+        pid: this.options.pid ?? process.pid,
+      });
+    } catch {
+      // A later heartbeat can retry if the database is temporarily unavailable.
+    }
   }
 
   private schedule(ms: number): void {
@@ -146,12 +165,7 @@ export class ChildBroker {
     if (!db || this.ticking) return;
     this.ticking = true;
     try {
-      writeBrokerBeat(db, {
-        beatAt: this.now(),
-        maxHosts: this.limits().maxHosts,
-        liveHosts: this.options.manager.liveHostCount(),
-        pid: this.options.pid ?? process.pid,
-      });
+      this.beat();
       for (const request of claimSessionRequests(db, this.now())) {
         try {
           await this.handle(db, request);

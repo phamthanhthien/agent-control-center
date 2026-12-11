@@ -28,7 +28,7 @@ async function ConsoleContent({ searchParams }: { searchParams: Promise<{ sessio
   const detail = session && data.state ? await readSessionDetail(session) : null;
   return (
     <AgentsView data={data} selected={session ?? null}>
-      {detail ? <SessionDetailView data={detail} embedded /> : null}
+      {detail ? <SessionDetailView data={detail} embedded fill /> : null}
     </AgentsView>
   );
 }

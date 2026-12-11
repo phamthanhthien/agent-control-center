@@ -216,6 +216,8 @@ export class AcpRecorder {
   private turn = 0;
   private openTurn = false;
   private readonly started = new Map<string, { eventId: string; seq: number }>();
+  /** The last partial text of an open reply or thought, so an ended turn can still store it. */
+  private readonly lastText = new Map<'reply' | 'thought', string>();
 
   private constructor(
     readonly db: AccDatabase,
@@ -472,13 +474,56 @@ export class AcpRecorder {
   }
 
   reply(text: string, now = Date.now()): void {
-    if (!text.trim()) return;
-    this.write([{ type: 'agent.reply', meta: { turn: this.turnKey }, content: { kind: 'reply', text: clean(text) } }], now);
+    this.message('reply', text, now);
   }
 
   thought(text: string, now = Date.now()): void {
+    this.message('thought', text, now);
+  }
+
+  /**
+   * The reply or thought text so far, while the agent still streams it. The first call writes the event; later calls update it in
+   * place (its `partial` meta grows), so a viewer of the live stream sees the text grow. The final `reply()` / `thought()` closes the
+   * event and stores the content once, so the content file does not grow with every chunk.
+   */
+  partial(kind: 'reply' | 'thought', text: string, now = Date.now()): void {
     if (!text.trim()) return;
-    this.write([{ type: 'agent.thought', meta: { turn: this.turnKey }, content: { kind: 'thought', text: clean(text) } }], now);
+    const key = `stream:${kind}`;
+    const open = this.started.get(key);
+    const meta = { turn: this.turnKey, streaming: true, partial: clean(text) };
+    const type = kind === 'reply' ? 'agent.reply' : 'agent.thought';
+    this.lastText.set(kind, text);
+    this.write([open ? { type, meta, update: { id: open.eventId, seq: open.seq } } : { type, meta, register: key }], now);
+  }
+
+  private message(kind: 'reply' | 'thought', text: string, now: number): void {
+    const key = `stream:${kind}`;
+    const open = this.started.get(key);
+    this.started.delete(key);
+    this.lastText.delete(kind);
+    if (!text.trim()) {
+      // The row a partial opened must not stay open.
+      if (open)
+        this.write(
+          [{ type: kind === 'reply' ? 'agent.reply' : 'agent.thought', meta: { turn: this.turnKey }, update: { id: open.eventId, seq: open.seq } }],
+          now
+        );
+      return;
+    }
+    const item: Pending = {
+      type: kind === 'reply' ? 'agent.reply' : 'agent.thought',
+      meta: { turn: this.turnKey },
+      content: { kind, text: clean(text) },
+      ...(open ? { update: { id: open.eventId, seq: open.seq } } : {}),
+    };
+    this.write([item], now);
+  }
+
+  /** Closes the reply and thought events that are still open (the turn ended or the agent died before the final text arrived). */
+  private closeStreams(now: number): void {
+    for (const kind of ['thought', 'reply'] as const) {
+      if (this.started.has(`stream:${kind}`)) this.message(kind, this.lastText.get(kind) ?? '', now);
+    }
   }
 
   /** A tool call began: show it as running. `tool()` with the same id updates this row when the call ends. */
@@ -501,6 +546,7 @@ export class AcpRecorder {
 
   /** The agent finished the turn (`end_turn`, `cancelled`, `max_tokens` ...). The session waits for the next prompt. */
   stop(reason: string, now = Date.now()): void {
+    this.closeStreams(now);
     if (!this.openTurn) return;
     this.openTurn = false;
     this.closeTurnRegistry();
@@ -527,6 +573,7 @@ export class AcpRecorder {
 
   /** The turn failed. Marks the session `error` until the next prompt. */
   error(message: string, now = Date.now()): void {
+    this.closeStreams(now);
     this.openTurn = false;
     this.closeTurnRegistry();
     this.write([{ type: 'turn.error', meta: { turn: this.turnKey, failure: clean(message, 500) } }], now, {
@@ -536,6 +583,7 @@ export class AcpRecorder {
 
   /** The session is over (Stop, server shutdown, the agent process exited). */
   end(reason: string, now = Date.now(), status: 'ended' | 'error' = 'ended'): void {
+    this.closeStreams(now);
     if (this.openTurn) {
       this.openTurn = false;
       this.write([{ type: 'turn.stop', meta: { turn: this.turnKey, reason } }], now);
@@ -550,6 +598,7 @@ export class AcpRecorder {
    * the session itself is not ended.
    */
   leave(reason: string, now = Date.now()): void {
+    this.closeStreams(now);
     if (this.openTurn) {
       this.openTurn = false;
       this.closeTurnRegistry();

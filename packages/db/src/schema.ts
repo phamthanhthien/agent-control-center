@@ -130,6 +130,8 @@ export const agentSessions = sqliteTable(
     kind: text('kind').notNull().default('main'),
     /** Nested sessions: how many parents the session has. A main session is 0, a child of a main session 1. */
     depth: integer('depth').notNull().default(0),
+    /** When the person archived an ACP session: the Agents list hides it, the Sessions page and Insights still show it. Null: not archived. */
+    archivedAt: text('archived_at'),
   },
   (t) => [uniqueIndex('agent_sessions_native').on(t.targetId, t.machineId, t.nativeId), index('agent_sessions_ws_started').on(t.workspaceId, t.startedAt)]
 );
