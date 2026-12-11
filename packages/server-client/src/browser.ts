@@ -32,3 +32,16 @@ export type SessionsQuery = Partial<Record<'page' | 'range' | 'repo' | 'tool' | 
 export type SessionsStampResponse = Exclude<InferResponseType<BrowserClient['api']['v1']['sessions']['stamp']['$get'], 200>, { status: 'unavailable' }>;
 export type ShellResponse = InferResponseType<BrowserClient['api']['v1']['shell']['$get'], 200>;
 export type IngestOnceResponse = InferResponseType<BrowserClient['api']['v1']['ingest']['once']['$post'], 200>;
+
+/* Read responses of the Workspaces, Specs, Insights and Settings pages (200 bodies, inferred from the server's routes). */
+type V1 = BrowserClient['api']['v1'];
+export type WorkspacesResponse = InferResponseType<V1['workspaces']['$get'], 200>;
+export type WorkspaceRow = WorkspacesResponse['workspaces'][number];
+export type InsightsResponse = InferResponseType<V1['insights']['$get'], 200>;
+export type BudgetThresholdsResponse = InferResponseType<V1['budget']['thresholds']['$get'], 200>;
+export type BudgetTrendResponse = InferResponseType<V1['budget']['trend'][':id']['$get'], 200>;
+export type ThreadsResponse = InferResponseType<V1['threads']['$get'], 200>;
+export type ThreadRow = ThreadsResponse['threads'][number];
+export type HandoffSwitchesResponse = InferResponseType<V1['handoffs']['switches']['$get'], 200>;
+export type RepoHandoffResponse = InferResponseType<V1['handoffs']['repos'][':id']['$get'], 200>;
+export type HealthReportResponse = InferResponseType<V1['health']['report']['$get'], 200>;

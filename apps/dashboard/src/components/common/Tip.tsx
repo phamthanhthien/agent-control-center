@@ -18,9 +18,30 @@ function useTip(k?: string) {
  * Tooltip from the glossary (apps/web `Tip`). Without children it renders the small (i) button; with children the
  * element itself is the trigger.
  */
-export function Tip({ k, children, as = 'span', className }: { k?: string; children?: ReactNode; as?: 'span' | 'b' | 'p'; className?: string }) {
+export function Tip({
+  k,
+  raw,
+  children,
+  as = 'span',
+  className,
+}: {
+  k?: string;
+  raw?: string;
+  children?: ReactNode;
+  as?: 'span' | 'b' | 'p';
+  className?: string;
+}) {
   const { t } = useI18n();
   const tip = useTip(k);
+  // `raw` is plain text that is not in the glossary (for example a computed sentence).
+  if (raw && children) {
+    return (
+      <Tooltip>
+        <TooltipTrigger render={<span className={`${className ?? ''} tip-t`.trim()} tabIndex={0} />}>{children}</TooltipTrigger>
+        <TooltipContent>{raw}</TooltipContent>
+      </Tooltip>
+    );
+  }
   if (!tip) {
     if (!children) return null;
     const Tag = as;

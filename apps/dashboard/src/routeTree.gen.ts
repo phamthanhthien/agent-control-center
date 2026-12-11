@@ -11,7 +11,24 @@
 import { Route as rootRouteImport } from './routes/__root';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as SplatRouteImport } from './routes/$';
+import { Route as InsightsRouteImport } from './routes/insights';
 import { Route as SessionsRouteImport } from './routes/sessions';
+import { Route as SettingsRouteRouteImport } from './routes/settings/route';
+import { Route as ThreadsRouteImport } from './routes/threads';
+import { Route as LibraryHooksRouteImport } from './routes/library.hooks';
+import { Route as LibraryMcpRouteImport } from './routes/library.mcp';
+import { Route as SettingsIndexRouteImport } from './routes/settings/index';
+import { Route as SettingsSplatRouteImport } from './routes/settings/$';
+import { Route as SettingsAiToolsRouteImport } from './routes/settings/ai-tools';
+import { Route as SettingsBudgetRouteImport } from './routes/settings/budget';
+import { Route as SettingsDisplayRouteImport } from './routes/settings/display';
+import { Route as SettingsHandoffRouteImport } from './routes/settings/handoff';
+import { Route as SettingsHealthRouteImport } from './routes/settings/health';
+import { Route as WorkspacesIndexRouteImport } from './routes/workspaces/index';
+import { Route as WorkspacesIdRouteImport } from './routes/workspaces/$id';
+import { Route as LibrarySpeckitIndexRouteImport } from './routes/library.speckit.index';
+import { Route as LibrarySpeckitExtensionsRouteImport } from './routes/library.speckit.extensions';
+import { Route as LibrarySpeckitPresetRouteImport } from './routes/library.speckit.preset';
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -23,40 +40,245 @@ const SplatRoute = SplatRouteImport.update({
   path: '/$',
   getParentRoute: () => rootRouteImport,
 } as any);
+const InsightsRoute = InsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => rootRouteImport,
+} as any);
 const SessionsRoute = SessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
   getParentRoute: () => rootRouteImport,
 } as any);
+const SettingsRouteRoute = SettingsRouteRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ThreadsRoute = ThreadsRouteImport.update({
+  id: '/threads',
+  path: '/threads',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LibraryHooksRoute = LibraryHooksRouteImport.update({
+  id: '/library/hooks',
+  path: '/library/hooks',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LibraryMcpRoute = LibraryMcpRouteImport.update({
+  id: '/library/mcp',
+  path: '/library/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
+const SettingsSplatRoute = SettingsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
+const SettingsAiToolsRoute = SettingsAiToolsRouteImport.update({
+  id: '/ai-tools',
+  path: '/ai-tools',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
+const SettingsBudgetRoute = SettingsBudgetRouteImport.update({
+  id: '/budget',
+  path: '/budget',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
+const SettingsDisplayRoute = SettingsDisplayRouteImport.update({
+  id: '/display',
+  path: '/display',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
+const SettingsHandoffRoute = SettingsHandoffRouteImport.update({
+  id: '/handoff',
+  path: '/handoff',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
+const SettingsHealthRoute = SettingsHealthRouteImport.update({
+  id: '/health',
+  path: '/health',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
+const WorkspacesIndexRoute = WorkspacesIndexRouteImport.update({
+  id: '/workspaces/',
+  path: '/workspaces/',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const WorkspacesIdRoute = WorkspacesIdRouteImport.update({
+  id: '/workspaces/$id',
+  path: '/workspaces/$id',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LibrarySpeckitIndexRoute = LibrarySpeckitIndexRouteImport.update({
+  id: '/library/speckit/',
+  path: '/library/speckit/',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LibrarySpeckitExtensionsRoute = LibrarySpeckitExtensionsRouteImport.update({
+  id: '/library/speckit/extensions',
+  path: '/library/speckit/extensions',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LibrarySpeckitPresetRoute = LibrarySpeckitPresetRouteImport.update({
+  id: '/library/speckit/preset',
+  path: '/library/speckit/preset',
+  getParentRoute: () => rootRouteImport,
+} as any);
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
+  '/settings': typeof SettingsRouteRouteWithChildren;
   '/$': typeof SplatRoute;
+  '/insights': typeof InsightsRoute;
   '/sessions': typeof SessionsRoute;
+  '/threads': typeof ThreadsRoute;
+  '/library/hooks': typeof LibraryHooksRoute;
+  '/library/mcp': typeof LibraryMcpRoute;
+  '/settings/$': typeof SettingsSplatRoute;
+  '/settings/ai-tools': typeof SettingsAiToolsRoute;
+  '/settings/budget': typeof SettingsBudgetRoute;
+  '/settings/display': typeof SettingsDisplayRoute;
+  '/settings/handoff': typeof SettingsHandoffRoute;
+  '/settings/health': typeof SettingsHealthRoute;
+  '/workspaces/$id': typeof WorkspacesIdRoute;
+  '/settings/': typeof SettingsIndexRoute;
+  '/workspaces/': typeof WorkspacesIndexRoute;
+  '/library/speckit/extensions': typeof LibrarySpeckitExtensionsRoute;
+  '/library/speckit/preset': typeof LibrarySpeckitPresetRoute;
+  '/library/speckit/': typeof LibrarySpeckitIndexRoute;
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute;
   '/$': typeof SplatRoute;
+  '/insights': typeof InsightsRoute;
   '/sessions': typeof SessionsRoute;
+  '/threads': typeof ThreadsRoute;
+  '/library/hooks': typeof LibraryHooksRoute;
+  '/library/mcp': typeof LibraryMcpRoute;
+  '/settings/$': typeof SettingsSplatRoute;
+  '/settings/ai-tools': typeof SettingsAiToolsRoute;
+  '/settings/budget': typeof SettingsBudgetRoute;
+  '/settings/display': typeof SettingsDisplayRoute;
+  '/settings/handoff': typeof SettingsHandoffRoute;
+  '/settings/health': typeof SettingsHealthRoute;
+  '/workspaces/$id': typeof WorkspacesIdRoute;
+  '/settings': typeof SettingsIndexRoute;
+  '/workspaces': typeof WorkspacesIndexRoute;
+  '/library/speckit/extensions': typeof LibrarySpeckitExtensionsRoute;
+  '/library/speckit/preset': typeof LibrarySpeckitPresetRoute;
+  '/library/speckit': typeof LibrarySpeckitIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
+  '/settings': typeof SettingsRouteRouteWithChildren;
   '/$': typeof SplatRoute;
+  '/insights': typeof InsightsRoute;
   '/sessions': typeof SessionsRoute;
+  '/threads': typeof ThreadsRoute;
+  '/library/hooks': typeof LibraryHooksRoute;
+  '/library/mcp': typeof LibraryMcpRoute;
+  '/settings/$': typeof SettingsSplatRoute;
+  '/settings/ai-tools': typeof SettingsAiToolsRoute;
+  '/settings/budget': typeof SettingsBudgetRoute;
+  '/settings/display': typeof SettingsDisplayRoute;
+  '/settings/handoff': typeof SettingsHandoffRoute;
+  '/settings/health': typeof SettingsHealthRoute;
+  '/workspaces/$id': typeof WorkspacesIdRoute;
+  '/settings/': typeof SettingsIndexRoute;
+  '/workspaces/': typeof WorkspacesIndexRoute;
+  '/library/speckit/extensions': typeof LibrarySpeckitExtensionsRoute;
+  '/library/speckit/preset': typeof LibrarySpeckitPresetRoute;
+  '/library/speckit/': typeof LibrarySpeckitIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: '/' | '/$' | '/sessions';
+  fullPaths:
+    | '/'
+    | '/settings'
+    | '/$'
+    | '/insights'
+    | '/sessions'
+    | '/threads'
+    | '/library/hooks'
+    | '/library/mcp'
+    | '/settings/$'
+    | '/settings/ai-tools'
+    | '/settings/budget'
+    | '/settings/display'
+    | '/settings/handoff'
+    | '/settings/health'
+    | '/workspaces/$id'
+    | '/settings/'
+    | '/workspaces/'
+    | '/library/speckit/extensions'
+    | '/library/speckit/preset'
+    | '/library/speckit/';
   fileRoutesByTo: FileRoutesByTo;
-  to: '/' | '/$' | '/sessions';
-  id: '__root__' | '/' | '/$' | '/sessions';
+  to:
+    | '/'
+    | '/$'
+    | '/insights'
+    | '/sessions'
+    | '/threads'
+    | '/library/hooks'
+    | '/library/mcp'
+    | '/settings/$'
+    | '/settings/ai-tools'
+    | '/settings/budget'
+    | '/settings/display'
+    | '/settings/handoff'
+    | '/settings/health'
+    | '/workspaces/$id'
+    | '/settings'
+    | '/workspaces'
+    | '/library/speckit/extensions'
+    | '/library/speckit/preset'
+    | '/library/speckit';
+  id:
+    | '__root__'
+    | '/'
+    | '/settings'
+    | '/$'
+    | '/insights'
+    | '/sessions'
+    | '/threads'
+    | '/library/hooks'
+    | '/library/mcp'
+    | '/settings/$'
+    | '/settings/ai-tools'
+    | '/settings/budget'
+    | '/settings/display'
+    | '/settings/handoff'
+    | '/settings/health'
+    | '/workspaces/$id'
+    | '/settings/'
+    | '/workspaces/'
+    | '/library/speckit/extensions'
+    | '/library/speckit/preset'
+    | '/library/speckit/';
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
+  SettingsRouteRoute: typeof SettingsRouteRouteWithChildren;
   SplatRoute: typeof SplatRoute;
+  InsightsRoute: typeof InsightsRoute;
   SessionsRoute: typeof SessionsRoute;
+  ThreadsRoute: typeof ThreadsRoute;
+  LibraryHooksRoute: typeof LibraryHooksRoute;
+  LibraryMcpRoute: typeof LibraryMcpRoute;
+  WorkspacesIdRoute: typeof WorkspacesIdRoute;
+  WorkspacesIndexRoute: typeof WorkspacesIndexRoute;
+  LibrarySpeckitExtensionsRoute: typeof LibrarySpeckitExtensionsRoute;
+  LibrarySpeckitPresetRoute: typeof LibrarySpeckitPresetRoute;
+  LibrarySpeckitIndexRoute: typeof LibrarySpeckitIndexRoute;
 }
 
 declare module '@tanstack/react-router' {
@@ -75,6 +297,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SplatRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/insights': {
+      id: '/insights';
+      path: '/insights';
+      fullPath: '/insights';
+      preLoaderRoute: typeof InsightsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/sessions': {
       id: '/sessions';
       path: '/sessions';
@@ -82,12 +311,156 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessionsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/settings': {
+      id: '/settings';
+      path: '/settings';
+      fullPath: '/settings';
+      preLoaderRoute: typeof SettingsRouteRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/threads': {
+      id: '/threads';
+      path: '/threads';
+      fullPath: '/threads';
+      preLoaderRoute: typeof ThreadsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/library/hooks': {
+      id: '/library/hooks';
+      path: '/library/hooks';
+      fullPath: '/library/hooks';
+      preLoaderRoute: typeof LibraryHooksRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/library/mcp': {
+      id: '/library/mcp';
+      path: '/library/mcp';
+      fullPath: '/library/mcp';
+      preLoaderRoute: typeof LibraryMcpRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/settings/': {
+      id: '/settings/';
+      path: '/';
+      fullPath: '/settings/';
+      preLoaderRoute: typeof SettingsIndexRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
+    '/settings/$': {
+      id: '/settings/$';
+      path: '/$';
+      fullPath: '/settings/$';
+      preLoaderRoute: typeof SettingsSplatRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
+    '/settings/ai-tools': {
+      id: '/settings/ai-tools';
+      path: '/ai-tools';
+      fullPath: '/settings/ai-tools';
+      preLoaderRoute: typeof SettingsAiToolsRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
+    '/settings/budget': {
+      id: '/settings/budget';
+      path: '/budget';
+      fullPath: '/settings/budget';
+      preLoaderRoute: typeof SettingsBudgetRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
+    '/settings/display': {
+      id: '/settings/display';
+      path: '/display';
+      fullPath: '/settings/display';
+      preLoaderRoute: typeof SettingsDisplayRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
+    '/settings/handoff': {
+      id: '/settings/handoff';
+      path: '/handoff';
+      fullPath: '/settings/handoff';
+      preLoaderRoute: typeof SettingsHandoffRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
+    '/settings/health': {
+      id: '/settings/health';
+      path: '/health';
+      fullPath: '/settings/health';
+      preLoaderRoute: typeof SettingsHealthRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
+    '/workspaces/': {
+      id: '/workspaces/';
+      path: '/workspaces';
+      fullPath: '/workspaces/';
+      preLoaderRoute: typeof WorkspacesIndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/workspaces/$id': {
+      id: '/workspaces/$id';
+      path: '/workspaces/$id';
+      fullPath: '/workspaces/$id';
+      preLoaderRoute: typeof WorkspacesIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/library/speckit/': {
+      id: '/library/speckit/';
+      path: '/library/speckit';
+      fullPath: '/library/speckit/';
+      preLoaderRoute: typeof LibrarySpeckitIndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/library/speckit/extensions': {
+      id: '/library/speckit/extensions';
+      path: '/library/speckit/extensions';
+      fullPath: '/library/speckit/extensions';
+      preLoaderRoute: typeof LibrarySpeckitExtensionsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/library/speckit/preset': {
+      id: '/library/speckit/preset';
+      path: '/library/speckit/preset';
+      fullPath: '/library/speckit/preset';
+      preLoaderRoute: typeof LibrarySpeckitPresetRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
   }
 }
 
+interface SettingsRouteRouteChildren {
+  SettingsSplatRoute: typeof SettingsSplatRoute;
+  SettingsAiToolsRoute: typeof SettingsAiToolsRoute;
+  SettingsBudgetRoute: typeof SettingsBudgetRoute;
+  SettingsDisplayRoute: typeof SettingsDisplayRoute;
+  SettingsHandoffRoute: typeof SettingsHandoffRoute;
+  SettingsHealthRoute: typeof SettingsHealthRoute;
+  SettingsIndexRoute: typeof SettingsIndexRoute;
+}
+
+const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
+  SettingsSplatRoute: SettingsSplatRoute,
+  SettingsAiToolsRoute: SettingsAiToolsRoute,
+  SettingsBudgetRoute: SettingsBudgetRoute,
+  SettingsDisplayRoute: SettingsDisplayRoute,
+  SettingsHandoffRoute: SettingsHandoffRoute,
+  SettingsHealthRoute: SettingsHealthRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+};
+
+const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(SettingsRouteRouteChildren);
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SettingsRouteRoute: SettingsRouteRouteWithChildren,
   SplatRoute: SplatRoute,
+  InsightsRoute: InsightsRoute,
   SessionsRoute: SessionsRoute,
+  ThreadsRoute: ThreadsRoute,
+  LibraryHooksRoute: LibraryHooksRoute,
+  LibraryMcpRoute: LibraryMcpRoute,
+  WorkspacesIdRoute: WorkspacesIdRoute,
+  WorkspacesIndexRoute: WorkspacesIndexRoute,
+  LibrarySpeckitExtensionsRoute: LibrarySpeckitExtensionsRoute,
+  LibrarySpeckitPresetRoute: LibrarySpeckitPresetRoute,
+  LibrarySpeckitIndexRoute: LibrarySpeckitIndexRoute,
 };
 export const routeTree = rootRouteImport._addFileChildren(rootRouteChildren)._addFileTypes<FileRouteTypes>();
