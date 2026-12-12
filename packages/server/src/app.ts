@@ -277,6 +277,7 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         const data = await hooks.reads.handoffRepo(id);
         return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
       })
+      .get('/api/v1/docs', async (c) => (hooks.reads ? c.json(await hooks.reads.docs()) : c.json({ status: 'unavailable' as const }, 503)))
       .get('/api/v1/threads', async (c) => {
         const data = hooks.reads ? await hooks.reads.threads() : null;
         return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);

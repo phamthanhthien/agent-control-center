@@ -53,6 +53,7 @@ describe('read routes', () => {
       'handoffs/repos/a',
       'handoffs/repos/a/sessions/s1',
       'threads',
+      'docs',
     ]) {
       expect((await get(app, route)).status).toBe(401);
       expect((await get(app, route, auth)).status).toBe(503);
@@ -506,5 +507,21 @@ describe('handoff and threads routes', () => {
     expect(await (await get(app, 'handoffs/repos/app', auth)).json()).toEqual({ state: 'off', workspace: 'app' });
     expect(await (await get(app, 'handoffs/repos/app/sessions/s1', auth)).json()).toEqual({ state: 'off', workspace: 'app' });
     expect(((await (await get(app, 'threads', auth)).json()) as { threads: unknown[] }).threads).toEqual([]);
+  });
+});
+
+describe('docs route', () => {
+  it('serves the markdown of both languages from docs/features under the registry root', async () => {
+    fs.mkdirSync(path.join(dir, 'docs', 'features', 'vi'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs', 'features', 'en'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs', 'features', 'vi', 'index.md'), '# Xin chao\n');
+    fs.writeFileSync(path.join(dir, 'docs', 'features', 'en', 'index.md'), '# Hello\n');
+    const app = createApp(container(), 't', { reads: createReadServices({ home: dir, root: dir, doctor: () => [], acp: () => false }) });
+    expect(await (await get(app, 'docs', auth)).json()).toEqual({
+      files: [
+        { slug: 'index', locale: 'vi', raw: '# Xin chao\n' },
+        { slug: 'index', locale: 'en', raw: '# Hello\n' },
+      ],
+    });
   });
 });

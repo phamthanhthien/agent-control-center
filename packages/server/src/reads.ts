@@ -55,6 +55,7 @@ import {
 } from '@acc/db';
 
 import type { McpData, SwitchDataPage } from './dashboard.js';
+import { findDocsDir, readDocFiles, type DocFile } from './docs-files.js';
 
 export type HealthLevel = 'ok' | 'warn' | 'fail';
 
@@ -179,6 +180,8 @@ export interface ReadServices {
   memoryExport(format: 'json' | 'md', repo: string | undefined, all: boolean): Promise<MemoryExportBody | null>;
   /** The Insights tables for a range of local calendar days (also the source of the CSV export). Null when there is no database. */
   insights(range: UsageRange): Promise<UsageInsights | null>;
+  /** The markdown files of docs/features in both languages (the Docs pages parse them). Empty when the repo has none. */
+  docs(): Promise<{ files: DocFile[] }>;
   /** Context budget thresholds (defaults filled in). Null when there is no database. */
   budgetThresholds(): Promise<BudgetThresholds | null>;
   /** The 30-day budget snapshot trend of one workspace. Null when there is no database. */
@@ -388,6 +391,7 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       return { tools, workspaceCount: ids.length, error: null };
     },
     insights: (range) => withDb((db) => readUsageInsights(db, range), null),
+    docs: async () => ({ files: readDocFiles(findDocsDir([options.root, process.cwd()])) }),
     budgetThresholds: () => withDb((db) => readBudgetThresholds(db), null),
     budgetTrend: (workspaceId) => withDb((db) => ({ workspaceId, trend: readBudgetTrend(db, workspaceId, now()) }), null),
     integrationsTargets: () => integration((readers, dash) => readers.targets(dash)),
