@@ -1,4 +1,4 @@
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { ErrorState } from '@/components/common/ErrorState';
 import { Icon } from '@/components/common/Icon';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -60,7 +60,7 @@ export function InsightsPage() {
       {header}
       {rangeBar}
       {empty || !insights ? (
-        <EmptyState icon="activity" title={t('i.empty.t')} text={t('i.empty.d')} cli="acc sessions list" />
+        <EmptyPanel icon="activity" title={t('i.empty.t')} text={t('i.empty.d')} cli="acc sessions list" />
       ) : (
         <>
           <InsightsKpis totals={insights.totals} />

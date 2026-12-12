@@ -1,43 +1,26 @@
-import { useState, type ComponentProps } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { useI18n } from '@/hooks/useI18n';
-import { Icon } from './Icon';
+import { MorphStateIcon } from './MorphStateIcon';
+import { useT } from '@/hooks/useT';
 
-/** Copies `text` to the clipboard and shows a check for a moment. `label` is the accessible name (and the text when `children` is empty). */
-export function CopyButton({
-  text,
-  label,
-  children,
-  variant = 'ghost',
-  size = 'icon',
-  className,
-}: {
-  text: string;
-  label: string;
-  children?: React.ReactNode;
-  variant?: ComponentProps<typeof Button>['variant'];
-  size?: ComponentProps<typeof Button>['size'];
-  className?: string;
-}) {
-  const { t } = useI18n();
+export function CopyButton({ text, className }: { text: string; className?: string }) {
+  const t = useT();
   const [done, setDone] = useState(false);
   return (
     <Button
       type="button"
-      variant={variant}
-      size={size}
+      variant="ghost"
+      size="xs"
       className={className}
-      aria-label={label}
-      title={done ? t('d.h.copied') : label}
+      aria-label={t('copy')}
       onClick={() => {
         void navigator.clipboard?.writeText(text).then(() => {
           setDone(true);
-          setTimeout(() => setDone(false), 1500);
+          setTimeout(() => setDone(false), 1200);
         });
       }}
     >
-      <Icon n={done ? 'check' : 'copy'} />
-      {children}
+      <MorphStateIcon off="copy" on="tick" state={done} />
     </Button>
   );
 }

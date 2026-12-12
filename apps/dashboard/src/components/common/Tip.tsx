@@ -1,22 +1,28 @@
-import type { ElementType, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { translate } from '@/configs/i18n';
-import { useI18n } from '@/hooks/useI18n';
-import { stripTags } from '@/lib/format';
+import { GL } from '@/lib/i18n/shell-dict';
+import { useLocale } from '@/hooks/usePrefs';
+import { useT } from '@/hooks/useT';
 import { Icon } from './Icon';
+import { stripTags } from './tip-text';
 
-/** Glossary tip (`tip.<k>` in the dictionary). Static dictionary HTML only. */
-function useTip(k?: string) {
-  const { locale } = useI18n();
-  const key = k ? `tip.${k}` : '';
-  const html = key ? translate(locale, key) : '';
-  return html && html !== key ? { html, plain: stripTags(html) } : null;
+function useTip(k?: string, raw?: string) {
+  const lang = useLocale();
+  if (raw !== undefined) return { html: escapeHtml(raw), plain: raw };
+  const entry = k ? GL[`tip.${k}`] : undefined;
+  const html = entry ? (entry[lang] ?? entry.en) : '';
+  return { html, plain: stripTags(html) };
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
 }
 
 /**
- * Tooltip from the glossary (apps/web `Tip`). Without children it renders the small (i) button; with children the
- * element itself is the trigger.
+ * Tooltip from the glossary (shell.js `tips()`).
+ * - No children: renders the ⓘ button (`<span data-tip="k"></span>`).
+ * - With children: the element itself is the trigger (`<span class="chip" data-tip="k">…</span>`).
+ * `raw` = literal text (`data-tip-raw`).
  */
 export function Tip({
   k,
@@ -24,28 +30,25 @@ export function Tip({
   children,
   as = 'span',
   className,
+  href,
 }: {
   k?: string;
   raw?: string;
-  children?: ReactNode;
-  as?: 'span' | 'b' | 'p';
+  children?: React.ReactNode;
+  as?: 'span' | 'a' | 'button' | 'p' | 'b' | 'code' | 'td' | 'div';
   className?: string;
+  href?: string;
 }) {
-  const { t } = useI18n();
-  const tip = useTip(k);
-  // `raw` is plain text that is not in the glossary (for example a computed sentence).
-  if (raw && children) {
-    return (
-      <Tooltip>
-        <TooltipTrigger render={<span className={`${className ?? ''} tip-t`.trim()} tabIndex={0} />}>{children}</TooltipTrigger>
-        <TooltipContent>{raw}</TooltipContent>
-      </Tooltip>
-    );
-  }
-  if (!tip) {
+  const t = useT();
+  const tip = useTip(k, raw);
+  if (!tip.html) {
     if (!children) return null;
-    const Tag = as;
-    return <Tag className={className}>{children}</Tag>;
+    const As = as;
+    return (
+      <As className={className} href={href}>
+        {children}
+      </As>
+    );
   }
   const content = <TooltipContent dangerouslySetInnerHTML={{ __html: tip.html }} />;
   if (!children) {
@@ -58,7 +61,7 @@ export function Tip({
                 type="button"
                 variant="ghost"
                 className="size-[18px] cursor-help rounded-full p-0 text-muted-foreground hover:bg-transparent hover:text-foreground [&_svg]:size-3.5"
-                aria-label={`${t('t.info')}: ${tip.plain.split(/[:·]/)[0] ?? ''}`}
+                aria-label={`${t('info')}: ${tip.plain.split(/[:·]/)[0] ?? ''}`}
               />
             }
           >
@@ -69,11 +72,34 @@ export function Tip({
       </span>
     );
   }
-  const El = as as ElementType;
+  const focusable = as === 'a' || as === 'button';
+  const El = as as unknown as React.ElementType;
   return (
     <Tooltip>
-      <TooltipTrigger render={<El className={`${className ?? ''} tip-t`.trim()} tabIndex={0} />}>{children}</TooltipTrigger>
+      <TooltipTrigger
+        render={
+          <El href={href} className={`${className ?? ''} tip-t`.trim()} tabIndex={focusable ? undefined : 0} {...(as === 'button' ? { type: 'button' } : {})} />
+        }
+      >
+        {children}
+      </TooltipTrigger>
       {content}
+    </Tooltip>
+  );
+}
+
+/**
+ * A button that is its own tooltip trigger. Use it instead of a `Tip` inside a `Button`: the extra span a `Tip` adds
+ * sits inside the button's flex row and pushes the icon and label off-centre. Extra props (a dialog trigger passes its
+ * handlers and ref this way) land on the button.
+ */
+export function TipButton({ k, raw, children, ...props }: { k?: string; raw?: string } & React.ComponentProps<typeof Button>) {
+  const tip = useTip(k, raw);
+  if (!tip.html) return <Button {...props}>{children}</Button>;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button {...props} />}>{children}</TooltipTrigger>
+      <TooltipContent dangerouslySetInnerHTML={{ __html: tip.html }} />
     </Tooltip>
   );
 }

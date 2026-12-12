@@ -2,13 +2,13 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
-/* Shared shadcn/ui primitives (base-ui) live in packages/ui. */
 @source '../../../../packages/ui/src/**/*.{ts,tsx}';
+/* Streamdown (agent replies) ships its Tailwind classes inside dist/*.js. */
+@source '../../node_modules/streamdown/dist/*.js';
+@source '../../node_modules/@streamdown/code/dist/*.js';
 
-/*
- * Theme tokens copied 1:1 from apps/web/src/app/globals.css (itself docs/design/tokens.css), so both dashboards look
- * the same during the migration. Only the font stack differs: Geist is bundled locally instead of next/font.
- */
+/* A 1:1 copy of apps/web/src/app/globals.css. Tokens come from docs/design/tokens.css (keep 1:1) and the shell extras from
+   docs/design/source/shell.css. Component and page classes are defined here. Only the font stack differs (see --font-sans). */
 
 @custom-variant dark (&:is(.dark *));
 
@@ -147,7 +147,7 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
-  /* Fonts: bundled locally by @fontsource-variable (src/main.tsx), no network request. */
+  /* Fonts: Geist bundled locally by @fontsource-variable (src/main.tsx), no font or CDN request (apps/web wires next/font). */
   --font-sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
@@ -240,17 +240,71 @@
   .tab {
     @apply inline-flex h-9 items-center gap-1.5 border-b-2 border-transparent px-1 text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
   }
-  .tab[aria-selected='true'] {
+  .tab[aria-selected='true'],
+  .tab[aria-current='page'] {
     @apply border-primary font-medium text-foreground;
   }
 
+  /* Classes used by a single page or feature. */
   .fchip {
     @apply inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-xs text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
   }
   .fchip[aria-pressed='true'] {
     @apply border-solid border-primary/40 bg-primary/10 text-primary;
   }
+  .ev {
+    @apply relative flex gap-3 px-4 py-2.5 text-[13px] hover:bg-accent/40;
+  }
+  .mode {
+    @apply inline-flex items-center gap-1 rounded-sm border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-primary;
+  }
+  .env {
+    @apply inline-flex items-center rounded-sm border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary;
+  }
+  .dv {
+    @apply inline-flex size-5 items-center justify-center rounded-sm text-[10px] font-semibold;
+  }
+  .dv-on {
+    @apply bg-primary/15 text-primary;
+  }
+  .dv-off {
+    @apply border border-dashed text-muted-foreground;
+  }
+  .tag-on {
+    @apply border-primary/30 bg-primary/10 text-primary;
+  }
+  .dl-add {
+    background: color-mix(in oklab, var(--diff-add) 13%, transparent);
+  }
+  .dl-add > .g {
+    color: var(--diff-add);
+  }
+  .dl-del {
+    background: color-mix(in oklab, var(--diff-del) 13%, transparent);
+  }
+  .dl-del > .g {
+    color: var(--diff-del);
+  }
+  .w-add {
+    background: color-mix(in oklab, var(--diff-add) 30%, transparent);
+    border-radius: 2px;
+  }
+  .w-del {
+    background: color-mix(in oklab, var(--diff-del) 30%, transparent);
+    border-radius: 2px;
+  }
+
+  /* Page-scoped overrides: <div data-page="..."> on the route root. */
+  [data-page='mcp'] [data-slot='table-cell'] {
+    @apply h-11 align-middle;
+  }
+  [data-page='workspaces'] [data-slot='table-head'] {
+    @apply whitespace-nowrap;
+  }
 }
+
+/* ---- docs/design/source/shell.css (verbatim) ---- */
+/* Shared extras for all pages (not covered by tokens.css). Loaded after Tailwind's inline styles. */
 
 /* Running pulse (replaces spin under reduced motion) */
 @keyframes pulse-dot {
@@ -326,6 +380,53 @@ html.redact [data-r] {
   user-select: none;
 }
 
+/* Static "open overlay" frame */
+.overlay-frame {
+  position: relative;
+  border-radius: 12px;
+  background: color-mix(in oklab, black 50%, transparent);
+  padding: 2.5rem 1rem;
+  display: grid;
+  place-items: start center;
+}
+.overlay-frame > .panel {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-lg, 0 10px 30px rgb(0 0 0/0.35));
+  overflow: hidden;
+}
+
+/* Diff lines (shared by rule-detail, states) */
+.dl {
+  display: flex;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+.dl > .n {
+  width: 2.5rem;
+  flex: none;
+  padding-right: 0.5rem;
+  text-align: right;
+  color: var(--muted-foreground);
+  opacity: 0.7;
+  user-select: none;
+}
+.dl > .g {
+  width: 1.25rem;
+  flex: none;
+  text-align: center;
+  user-select: none;
+}
+.dl > .t {
+  min-width: 0;
+  flex: 1;
+  white-space: pre;
+  padding-right: 0.75rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -392,6 +493,72 @@ html,
   background: transparent;
 }
 
+/* ---- page-level styles ---- */
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+.caret {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  vertical-align: -2px;
+  background: var(--running);
+  animation: blink 1s steps(1) infinite;
+}
+/* onboarding.html */
+.opt {
+  display: flex;
+  cursor: pointer;
+  align-items: flex-start;
+  gap: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.7rem 0.8rem;
+  font-size: 13px;
+}
+.opt:has(input:checked),
+.opt:has([data-checked]) {
+  border-color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+}
+.opt:has(input:focus-visible),
+.opt:has([data-checked]:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* search.html */
+[data-page='search'] mark {
+  background: color-mix(in oklab, var(--primary) 28%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+/* speckit.html */
+.ph {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--disabled);
+}
+.ph.d {
+  background: var(--synced);
+  border-color: var(--synced);
+}
+.ph.r {
+  border-color: var(--running);
+  background: color-mix(in oklab, var(--running) 40%, transparent);
+}
+/* workflow.html */
+.step[aria-pressed='true'] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.step.running {
+  border-color: color-mix(in oklab, var(--running) 55%, transparent);
+}
 /* ---- Gap fills from design-system/acc/MASTER.md §4 (UI UX Pro Max checklist) ---- */
 /* Tailwind v4 resets buttons to cursor: default. Clickable controls show a pointer; disabled ones keep not-allowed. */
 @layer base {
@@ -410,4 +577,58 @@ html,
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+}
+
+/* Shiki tokens in timeline code blocks carry both theme colors; pick the one for the current theme. */
+.acc-shiki span {
+  color: var(--shiki-light);
+}
+.dark .acc-shiki span {
+  color: var(--shiki-dark);
+}
+/* react-diff-view mapped to ACC tokens (session content diffs). */
+.acc-diff {
+  --diff-background-color: transparent;
+  --diff-text-color: var(--foreground);
+  --diff-font-family: var(--font-mono, ui-monospace, monospace);
+  --diff-selection-background-color: color-mix(in oklab, var(--primary) 20%, transparent);
+  --diff-gutter-insert-background-color: color-mix(in oklab, var(--diff-add) 22%, transparent);
+  --diff-gutter-insert-text-color: var(--diff-add);
+  --diff-gutter-delete-background-color: color-mix(in oklab, var(--diff-del) 22%, transparent);
+  --diff-gutter-delete-text-color: var(--diff-del);
+  --diff-code-insert-background-color: color-mix(in oklab, var(--diff-add) 13%, transparent);
+  --diff-code-insert-text-color: var(--foreground);
+  --diff-code-delete-background-color: color-mix(in oklab, var(--diff-del) 13%, transparent);
+  --diff-code-delete-text-color: var(--foreground);
+  --diff-omit-gutter-line-color: var(--muted-foreground);
+}
+.acc-diff .diff-gutter {
+  color: var(--muted-foreground);
+}
+/* Colour tokens of the Changes panel diff: the colour of the current theme, from the two Shiki variables of each piece. */
+.acc-shiki-tok {
+  color: var(--shiki-light);
+}
+.dark .acc-shiki-tok {
+  color: var(--shiki-dark);
+}
+/* The folded stretch between two hunks of the Changes panel. */
+.acc-diff-changes .acc-diff-gap {
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
+  color: var(--muted-foreground);
+}
+.acc-diff-changes .acc-diff-gap .diff-decoration-content {
+  padding: 2px 10px;
+  font-family: var(--font-sans, inherit);
+  font-size: 11px;
+}
+
+/* The prerendered shell is English; hide it while the request-time shell (in the cookie's language) streams in. */
+html[data-lang='vi'] [data-locale-fallback] {
+  visibility: hidden;
+}
+
+/* Task-list items of a rendered reply show a checkbox instead of a bullet. */
+.acc-md li:has(> input[type='checkbox']) {
+  list-style: none;
 }

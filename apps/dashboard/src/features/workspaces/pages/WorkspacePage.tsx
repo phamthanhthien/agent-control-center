@@ -1,150 +1,86 @@
-import { Link, getRouteApi } from '@tanstack/react-router';
-import { Ago } from '@/components/common/Ago';
-import { EmptyState } from '@/components/common/EmptyState';
+import { getRouteApi } from '@tanstack/react-router';
 import { ErrorState } from '@/components/common/ErrorState';
-import { FormSelect } from '@/components/common/FormSelect';
-import { Icon } from '@/components/common/Icon';
-import { PageSkeleton } from '@/components/common/PageSkeleton';
-import { R } from '@/components/common/Redact';
-import { CopyButton } from '@/components/common/CopyButton';
-import { RepoStatusChip } from '@/components/common/RepoStatusChip';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Tag } from '@/components/ui/tag';
-import { LEGACY_WEB_URL } from '@/configs/app-config';
-import { HandoffCardView } from '@/features/handoffs/components/HandoffCardView';
-import { useI18n } from '@/hooks/useI18n';
-import { DOT } from '@/lib/glyphs';
+import { DetailFallback } from '@/components/common/PageFallback';
+import { ComingSoonPage } from '@/features/placeholder/pages/ComingSoonPage';
 import { ApiError } from '@/services/api/client';
 import { useRepoHandoffQuery } from '@/services/queries/handoffs/useRepoHandoffQuery';
+import { useTargetsQuery } from '@/services/queries/integrations/useTargetsQuery';
+import { useSwitchesQuery } from '@/services/queries/library/useSwitchesQuery';
+import { useRepoMemoryQuery } from '@/services/queries/memory/useRepoMemoryQuery';
+import { useHookHealthQuery } from '@/services/queries/sessions/useHookHealthQuery';
+import { useSessionsQuery } from '@/services/queries/sessions/useSessionsQuery';
+import { useSpeckitQuery } from '@/services/queries/speckit/useSpeckitQuery';
 import { useWorkspaceQuery } from '@/services/queries/workspaces/useWorkspaceQuery';
-import { useWorkspacesQuery } from '@/services/queries/workspaces/useWorkspacesQuery';
+import { RepoMemoryTab } from '@/features/memory/components/RepoMemory';
+import { currentStage } from '@/features/speckit/lib/speckit';
+import type { SwitchData, WorkflowFeature } from '@/services/api/types';
 import { BudgetTab } from '../components/BudgetTab';
-import { RepoDriftTab } from '../components/RepoDriftTab';
-import { RunsTab } from '../components/RunsTab';
-import { SpeckitTab } from '../components/SpeckitTab';
-import { REPO_TABS, type RepoTab } from '../lib/workspaces-search';
-import { deliveryLabel, modeLabel, openDrift, toRepos } from '../lib/workspaces-state';
+import { RepoPage } from '../components/RepoPage';
+import { REPO_TABS, type RepoTab } from '../components/repo-tabs';
+import { toMonitor } from '../lib/monitor';
 
 const route = getRouteApi('/workspaces/$id');
 
-const TAB_LABEL = { runs: 'd.ws.tab_runs', drift: 'v.ws_tab_drift', budget: 'v.ws_tab_budget', speckit: 'v.ws_tab_speckit' } as const;
+/** Skills one request reads; the server caps it at 500. */
+const SKILLS = 500;
 
-/** One workspace: its status, handoff card, and tabs for sync runs, drift, context budget and Spec Kit (apps/web `/workspaces/[id]`). */
+/** One workspace (apps/web app/workspaces/[id]/page.tsx): the workspace, its switches, sessions, handoff and the tab in the URL, shown by the apps/web view. */
 export function WorkspacePage() {
-  const { t } = useI18n();
   const { id } = route.useParams();
-  const { tab = 'runs' } = route.useSearch();
-  const navigate = route.useNavigate();
-  const query = useWorkspaceQuery(id);
-  const all = useWorkspacesQuery();
+  const { tab: tabParam } = route.useSearch();
+  const tab: RepoTab = REPO_TABS.find((item) => item.id === tabParam)?.id ?? 'rules';
+  const workspace = useWorkspaceQuery(id);
+  const targets = useTargetsQuery();
   const handoff = useRepoHandoffQuery(id);
-  if (query.isPending) return <PageSkeleton cards={0} rows={5} />;
-  if (query.isError) {
-    if (query.error instanceof ApiError && query.error.status === 404)
-      return (
-        <EmptyState icon="folder" title={t('d.ws.missing_title')} text={t('d.ws.missing_text', { r: id })} cli="acc workspace list">
-          <Button variant="secondary" render={<Link to="/workspaces" />} nativeButton={false}>
-            {t('m.ws.h1')}
-          </Button>
-        </EmptyState>
-      );
-    return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  const switches = useSwitchesQuery(0, SKILLS);
+  const sessions = useSessionsQuery({ repo: id, range: '0' });
+  const health = useHookHealthQuery();
+  const memory = useRepoMemoryQuery(id, tab === 'memory');
+  const speckit = useSpeckitQuery(tab === 'speckit');
+  if (workspace.isPending || switches.isPending || sessions.isPending) return <DetailFallback />;
+  if (workspace.isError) {
+    // apps/web answers notFound() for an unknown workspace.
+    if (workspace.error instanceof ApiError && workspace.error.status === 404) return <ComingSoonPage />;
+    return <ErrorState error={workspace.error} onRetry={() => void workspace.refetch()} />;
   }
-  const core = query.data;
-  const repo = toRepos(core)[0];
-  if (!repo) return <ErrorState error={new Error(t('d.ws.missing_title'))} />;
-  const open = openDrift(core, id);
-  const nowMs = query.dataUpdatedAt;
-  const counts: Partial<Record<RepoTab, number>> = { drift: open.length };
+  const monitor = toMonitor(
+    workspace.data,
+    workspace.dataUpdatedAt,
+    (targets.data?.cards ?? []).map((card) => ({ id: card.id, enabled: card.enabled }))
+  );
+  const repo = monitor.repos.find((item) => item.id === id);
+  if (!repo) return <ComingSoonPage />;
+  if (switches.isError || sessions.isError)
+    return <ErrorState error={switches.error ?? sessions.error} onRetry={() => void (switches.isError ? switches.refetch() : sessions.refetch())} />;
+  const features: WorkflowFeature[] = (speckit.data?.specs ?? [])
+    .filter((spec) => spec.workspace === id)
+    .map((spec) => ({
+      id: spec.name,
+      name: spec.name,
+      stage: currentStage(spec.phases),
+      tasksDone: spec.done,
+      tasksTotal: spec.total,
+      skipClarify: spec.skipClarify,
+      agent: spec.agent,
+      sessions: [],
+    }));
   return (
-    <div data-page="repo" className="mx-auto max-w-6xl pb-10">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <Label className="sr-only" htmlFor="repo-switcher">
-              {t('v.ws_switcher')}
-            </Label>
-            <FormSelect
-              id="repo-switcher"
-              value={id}
-              onValueChange={(next) => void navigate({ to: '/workspaces/$id', params: { id: next }, search: { tab } })}
-              options={(all.data?.ids ?? [id]).map((value) => ({ value, label: value }))}
-            />
-            <RepoStatusChip status={repo.status} drift={repo.drift} />
-            {repo.projectOnly ? <Tag>{t('d.ws.project_only')}</Tag> : null}
-          </div>
-          <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] text-muted-foreground">
-            <span className="mono">
-              <R>{repo.path}</R>
-            </span>
-            <span>
-              {deliveryLabel(repo.delivery)} {DOT} {modeLabel(repo.contentMode)}
-            </span>
-            <span>
-              {repo.lastSyncAt ? (
-                <>
-                  {t('v.ws_synced')} <Ago iso={repo.lastSyncAt} nowMs={nowMs} />
-                </>
-              ) : (
-                t('v.ws_never')
-              )}
-              {repo.rulesVersion ? (
-                <span className="mono">
-                  {' '}
-                  {DOT} rules@{repo.rulesVersion}
-                </span>
-              ) : null}
-            </span>
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <CopyButton text={`acc sync ${id}`} label={t('d.ws.copy_sync', { r: id })} variant="secondary" size="default">
-            <Icon n="refresh" />
-            {t('v.ws_sync')}
-          </CopyButton>
-        </div>
-      </div>
-
-      {handoff.data ? (
-        <div className="mt-4">
-          <HandoffCardView card={handoff.data} />
-        </div>
-      ) : null}
-
-      <div className="mt-5 flex gap-6 border-b" role="tablist" aria-label={id}>
-        {REPO_TABS.map((item) => (
-          <Link
-            key={item}
-            role="tab"
-            className="tab"
-            to="/workspaces/$id"
-            params={{ id }}
-            search={{ tab: item }}
-            resetScroll={false}
-            aria-selected={item === tab}
-          >
-            {t(TAB_LABEL[item])}
-            {counts[item] ? <Tag>{counts[item]}</Tag> : null}
-          </Link>
-        ))}
-        <Link className="tab ml-auto" to="/sessions" search={{ repo: id }}>
-          {t('v.ws_tab_sessions')}
-          <Icon n="ext" />
-        </Link>
-      </div>
-      <section className="pt-5" role="tabpanel">
-        {tab === 'runs' ? <RunsTab runs={core.runs} nowMs={nowMs} /> : null}
-        {tab === 'drift' ? <RepoDriftTab id={id} open={open} /> : null}
-        {tab === 'budget' ? <BudgetTab id={id} /> : null}
-        {tab === 'speckit' ? <SpeckitTab id={id} /> : null}
-      </section>
-      <p className="mt-6 text-xs text-muted-foreground">
-        {t('d.ws.rules_legacy')}{' '}
-        <a className="text-primary hover:underline" href={`${LEGACY_WEB_URL}/workspaces/${encodeURIComponent(id)}`}>
-          {t('d.soon.open')}
-        </a>
-      </p>
-    </div>
+    <RepoPage
+      data={{
+        monitor: { nowMs: monitor.nowMs, rulesVersion: monitor.rulesVersion, targets: monitor.targets, drift: monitor.drift, driftFiles: monitor.driftFiles },
+        repo,
+        repoIds: monitor.repoIds,
+        tab,
+        switches: switches.data as SwitchData,
+        sessions: sessions.data.rows.filter((item) => item.repo === id),
+        health: health.data?.rows ?? [],
+        features,
+        handoff: handoff.data ?? null,
+        memory: memory.data ? { total: memory.data.counts.all, tab: <RepoMemoryTab data={memory.data} /> } : null,
+        // The project-only picker has no read route yet: the mode is on or off, with nothing kept.
+        projectOnly: { setting: { on: repo.projectOnly, keep: [] }, options: [] },
+        budget: tab === 'budget' ? <BudgetTab id={id} /> : null,
+      }}
+    />
   );
 }

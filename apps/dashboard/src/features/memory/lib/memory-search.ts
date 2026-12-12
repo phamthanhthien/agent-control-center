@@ -6,7 +6,7 @@ import type { MemoryQuery } from '@acc/server-client/browser';
  * apps/web. A bad value falls back to its default instead of failing the route.
  */
 
-export const MEMORY_TABS = ['all', 'review', 'archive', 'recalls'] as const;
+export const MEMORY_TABS = ['all', 'review', 'archive', 'graph', 'recalls'] as const;
 export type MemoryTab = (typeof MEMORY_TABS)[number];
 export const MEMORY_TYPES = ['decision', 'fix', 'convention', 'lesson', 'fact'] as const;
 export const MEMORY_SCOPES = ['global', 'repo'] as const;
@@ -27,6 +27,8 @@ export const memorySearchSchema = z.object({
   pinned: z.literal(1).optional().catch(undefined),
   since: text(10),
   q: text(200),
+  unassigned: text(10),
+  rtag: text(20),
   page: z.number().int().min(1).optional().catch(undefined),
 });
 
@@ -42,35 +44,4 @@ export function toMemoryQuery(search: MemorySearch): MemoryQuery {
     query[key] = String(value);
   }
   return query;
-}
-
-/** The URL after one filter change: a new filter goes back to page 1. An empty value removes the filter. */
-export function withMemoryFilter(search: MemorySearch, key: MemoryFilterKey, value: string | number | null): MemorySearch {
-  const next: Record<string, unknown> = { ...search };
-  delete next.page;
-  if (value === null || value === '') delete next[key];
-  else next[key] = key === 'pinned' ? Number(value) : value;
-  return memorySearchSchema.parse(next);
-}
-
-/** The URL after switching tab: the tab replaces the page, and filters that do not apply to it stay. */
-export function withMemoryTab(search: MemorySearch, tab: MemoryTab): MemorySearch {
-  const next: Record<string, unknown> = { ...search };
-  delete next.page;
-  if (tab === 'all') delete next.tab;
-  else next.tab = tab;
-  return memorySearchSchema.parse(next);
-}
-
-/** The URL for another page; page 1 is left out. */
-export function withMemoryPage(search: MemorySearch, page: number): MemorySearch {
-  const next = { ...search };
-  if (page <= 1) delete next.page;
-  else next.page = page;
-  return next;
-}
-
-/** Filters set in the URL (tab and page are not filters). */
-export function activeMemoryFilters(search: MemorySearch): number {
-  return Object.entries(search).filter(([key, value]) => key !== 'tab' && key !== 'page' && value !== undefined && value !== '').length;
 }

@@ -1,4 +1,4 @@
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { ErrorState } from '@/components/common/ErrorState';
 import { Icon } from '@/components/common/Icon';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
@@ -28,7 +28,7 @@ export function HandoffSettingsPage() {
   if (query.isPending) return <PageSkeleton cards={0} rows={4} />;
   const noDatabase = query.isError && query.error instanceof ApiError && query.error.code === 'unavailable';
   if (query.isError && !noDatabase) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
-  if (!query.data) return <EmptyState icon="db" title={t('d.ws.nodb_title')} text={t('d.ws.nodb_text')} cli="acc handoff on" />;
+  if (!query.data) return <EmptyPanel icon="db" title={t('d.ws.nodb_title')} text={t('d.ws.nodb_text')} cli="acc handoff on" />;
   const { enabled, inject, summarizeTool, repos } = query.data;
   return (
     <div data-page="settings-handoff" className="max-w-4xl space-y-4">

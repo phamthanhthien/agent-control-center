@@ -2,4 +2,5 @@
 export const shellKeys = {
   all: ['shell'] as const,
   report: () => [...shellKeys.all, 'report'] as const,
+  search: () => [...shellKeys.all, 'search'] as const,
 };

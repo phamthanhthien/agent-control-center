@@ -4,6 +4,26 @@
  * The shaping lives in the CLI package, which this one cannot import; the host injects it as DashboardServices.
  */
 
+/* Row types of other dashboard reads, re-exported (types only) so browser code gets them through @acc/server-client/browser. */
+export type {
+  ContentState,
+  DebugEvent,
+  HandoffCard,
+  HandoffCardData,
+  HandoffStatus,
+  RulesSource,
+  SessionDetailData,
+  SessionFile,
+  SessionRow,
+  SessionStatus,
+  SessionsFilters,
+  SessionsKpis,
+  SidebarUsageData,
+  ThreadsData,
+  TimelineTurn,
+  TokenCounts,
+} from '@acc/db';
+
 export type OverviewRepoStatus = 'drift' | 'synced' | 'running' | 'error' | 'disabled';
 export type BudgetLevel = 'ok' | 'warn' | 'over';
 
@@ -91,6 +111,26 @@ export interface RuleDetailReport {
   body: string;
   /** Enabled targets this rule is rendered for. */
   applied: string[];
+  /** The folder the rule file is in (its group on the Rules list). */
+  group: string;
+  rulesVersion: string;
+  /** What each adapter would write for the rule (preview only). */
+  outputs: Record<'cursor' | 'kiro' | 'claude' | 'codex' | 'agents', { path: string; note: string; content: string }>;
+  /** One row per target: how it is rendered and where the output goes. */
+  targetRows: {
+    id: string;
+    enabled: boolean;
+    renderedAs: string;
+    renderedMono: string;
+    output: string;
+    outputMono: boolean;
+  }[];
+  /** Per workspace: how the rule gets there (file or MCP) and the sync state. */
+  workspaces: { id: string; via: 'file' | 'mcp' | null; status: 'drift' | 'synced' | 'error' | 'none'; drift: number }[];
+  receiving: number;
+  checks: { ok: boolean; text: string; mono?: string; after?: string }[];
+  /** The last commits that touched the rule file. */
+  history: { hash: string; ago: string; subject: string; added: number | null; removed: number | null }[];
 }
 
 export interface SkillFileReport {
@@ -111,6 +151,13 @@ export interface SkillDetailReport {
   body: string;
   files: SkillFileReport[];
   totalBytes: number;
+  group: string;
+  rulesVersion: string;
+  /** The folder of the skill on disk. */
+  folder: string;
+  /** How each target receives the skill: a file it is written to, or the MCP tool. */
+  delivery: { id: string; enabled: boolean; kind: 'file' | 'mcp'; where: string }[];
+  usage: { calls: number; lastUsed: string | null };
 }
 
 export interface SwitchChangeInput {

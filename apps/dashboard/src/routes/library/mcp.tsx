@@ -6,5 +6,5 @@ import { mcpQueryOptions } from '@/services/queries/library/useMcpQuery';
 export const Route = createFileRoute('/library/mcp')({
   loader: ({ context }) => context.queryClient.ensureQueryData(mcpQueryOptions()).catch(() => undefined),
   pendingComponent: () => <PageSkeleton cards={0} rows={6} />,
-  component: McpPage,
+  component: () => <McpPage section="mcp" />,
 });

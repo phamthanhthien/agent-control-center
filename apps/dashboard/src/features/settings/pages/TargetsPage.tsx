@@ -1,4 +1,4 @@
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { ErrorState } from '@/components/common/ErrorState';
 import { Icon } from '@/components/common/Icon';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
@@ -138,7 +138,7 @@ export function TargetsPage() {
       />
       <p className="text-[13px] text-muted-foreground">{t('d.hint.tg.page')}</p>
       {cards.length === 0 ? (
-        <EmptyState icon="plug" title={t('d.set.targets_none')} text={t('d.set.targets_none_text')} cli="acc target add <id>" />
+        <EmptyPanel icon="plug" title={t('d.set.targets_none')} text={t('d.set.targets_none_text')} cli="acc target add <id>" />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {cards.map((card) => (

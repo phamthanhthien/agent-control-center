@@ -180,6 +180,11 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         );
         return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
       })
+      .get('/api/v1/sessions/:id/detail', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const detail = await hooks.reads.sessionDetail(c.req.param('id'));
+        return detail ? c.json(detail) : c.json({ status: 'not-found' as const }, 404);
+      })
       .get('/api/v1/sessions/:id', async (c) => {
         if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
         const summary = await hooks.reads.sessionSummary(c.req.param('id'));
@@ -272,6 +277,7 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         const data = await hooks.reads.handoffRepo(id);
         return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
       })
+      .get('/api/v1/docs', async (c) => (hooks.reads ? c.json(await hooks.reads.docs()) : c.json({ status: 'unavailable' as const }, 503)))
       .get('/api/v1/threads', async (c) => {
         const data = hooks.reads ? await hooks.reads.threads() : null;
         return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);

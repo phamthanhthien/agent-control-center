@@ -22,10 +22,13 @@ describe('dashboard copy', () => {
     for (const [key, text] of [...Object.entries(en), ...Object.entries(vi)]) expect(text, key).not.toBe('');
   });
 
+  // Only the files that read this copy. Components ported 1:1 from apps/web read its dictionaries (src/lib/i18n) instead.
   it('has every literal key the source code uses', () => {
     const missing: string[] = [];
     for (const file of sources(SRC)) {
-      for (const match of readFileSync(file, 'utf8').matchAll(/'((?:v|s|m|t|d|tip|i|b)\.[A-Za-z0-9_.]+)'/g)) {
+      const text = readFileSync(file, 'utf8');
+      if (!/from '@\/(hooks\/useI18n|configs\/i18n)'|from '\.\/i18n'/.test(text)) continue;
+      for (const match of text.matchAll(/'((?:v|s|m|t|d|tip|i|b)\.[A-Za-z0-9_.]+)'/g)) {
         const key = match[1] as string;
         if (!(key in en)) missing.push(`${path.relative(SRC, file)}: ${key}`);
       }

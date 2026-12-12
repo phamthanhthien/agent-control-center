@@ -1,5 +1,5 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { usePrefs } from '@/hooks/usePrefs';
+import { createContext, useContext, useMemo } from 'react';
+import { usePrefsState } from '@/hooks/usePrefs';
 
 type Names = { mask: (s: string) => string };
 
@@ -7,11 +7,8 @@ function escape(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-const REPO_MASK = 'repo-•••';
-const MACHINE_MASK = 'machine-•••';
-
 function build(workspaces: string[], machines: string[]): Names {
-  const pairs = [...workspaces.map((n) => [n, REPO_MASK] as const), ...machines.map((n) => [n, MACHINE_MASK] as const)]
+  const pairs = [...workspaces.map((n) => [n, 'repo-•••'] as const), ...machines.map((n) => [n, 'machine-•••'] as const)]
     .filter(([n]) => n.length > 2)
     .sort((a, b) => b[0].length - a[0].length);
   const map = new Map(pairs);
@@ -21,17 +18,27 @@ function build(workspaces: string[], machines: string[]): Names {
 
 const NamesContext = createContext<Names>(build([], []));
 
-/** Registered workspace and machine names, so <R> masks exactly the names this machine has. */
-export function RedactNamesProvider({ workspaces, machines, children }: { workspaces: string[]; machines: string[]; children: ReactNode }) {
+/** Registered workspace and machine names (from acc.db), so <R> masks exactly the names this machine has. */
+export function RedactNamesProvider({ workspaces, machines, children }: { workspaces: string[]; machines: string[]; children: React.ReactNode }) {
   const value = useMemo(() => build(workspaces, machines), [workspaces, machines]);
   return <NamesContext.Provider value={value}>{children}</NamesContext.Provider>;
 }
 
-/** Text that may hold a workspace or machine name; masked when "Redact names" is on (apps/web `R`). */
+/** Mask names in a string (for attributes such as title or aria-label). Returns the input when redact is off. */
+export function useRedact() {
+  const [{ redact }] = usePrefsState();
+  const names = useContext(NamesContext);
+  return (s: string) => (redact ? names.mask(s) : s);
+}
+
+/**
+ * Text that may contain a workspace, repo or machine name (shell.js redactApply). Masked when "Redact names" is on.
+ * Reads prefs through useSyncExternalStore, so the server HTML and the hydration pass match; masking applies after.
+ */
 export function R({ children, kind }: { children: string; kind?: 'repo' | 'machine' }) {
-  const { redact } = usePrefs();
+  const [{ redact }] = usePrefsState();
   const names = useContext(NamesContext);
   if (!redact) return <>{children}</>;
-  if (kind) return <>{kind === 'repo' ? REPO_MASK : MACHINE_MASK}</>;
+  if (kind) return <>{kind === 'repo' ? 'repo-•••' : 'machine-•••'}</>;
   return <>{names.mask(children)}</>;
 }
