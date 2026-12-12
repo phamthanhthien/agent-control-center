@@ -1,16 +1,20 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronsUpDownIcon } from 'lucide-react';
+import { ChevronsUpDownIcon, GlobeIcon } from 'lucide-react';
 import { Button } from '@acc/ui/components/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@acc/ui/components/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@acc/ui/components/popover';
 import { Icon } from '@/components/common/icon';
 import { R } from '@/components/common/redact';
+import { GLOBAL_WORKSPACE, isGlobal } from '@/features/console/lib/start-target';
 import type { WorkspaceOption } from '@/features/console/server/agents';
 import { useV } from '@/lib/i18n/use-i18n';
 
-/** A searchable list of the registered repositories: name, short path, current branch and the number of uncommitted files. */
+/**
+ * A searchable list of the registered repositories: name, short path, current branch and the number of uncommitted files. The first
+ * row, Global, starts a session with no repository.
+ */
 export function RepoCombobox({
   id,
   workspaces,
@@ -39,7 +43,15 @@ export function RepoCombobox({
           />
         }
       >
-        {current ? (
+        {isGlobal(value) ? (
+          <span className="flex min-w-0 flex-col">
+            <span className="flex items-center gap-1.5 truncate text-[13px] font-medium">
+              <GlobeIcon className="size-3.5 shrink-0" />
+              {v('acp_global')}
+            </span>
+            <span className="truncate text-[11px] text-muted-foreground">~/.acc/scratch</span>
+          </span>
+        ) : current ? (
           <span className="flex min-w-0 flex-col">
             <span className="mono truncate text-[13px] font-medium">
               <R kind="repo">{current.id}</R>
@@ -56,6 +68,25 @@ export function RepoCombobox({
           <CommandInput placeholder={v('acp_repo_search')} />
           <CommandList className="max-h-72">
             <CommandEmpty>{v('acp_repo_none')}</CommandEmpty>
+            <CommandGroup>
+              <CommandItem
+                value={`global no repo ${v('acp_global')}`}
+                data-checked={isGlobal(value)}
+                data-repo-row={GLOBAL_WORKSPACE}
+                onSelect={() => {
+                  onChange(GLOBAL_WORKSPACE);
+                  setOpen(false);
+                }}
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-center gap-1.5 truncate text-[13px] font-medium">
+                    <GlobeIcon className="size-3.5 shrink-0" />
+                    {v('acp_global')}
+                  </span>
+                  <span className="line-clamp-2 text-[11px] text-muted-foreground">{v('acp_global_hint')}</span>
+                </span>
+              </CommandItem>
+            </CommandGroup>
             <CommandGroup>
               {workspaces.map((w) => (
                 <CommandItem

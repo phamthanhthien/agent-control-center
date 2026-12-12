@@ -463,7 +463,7 @@ export function AgentsView({ data, selected, tabs, children }: { data: AgentsPag
                     {state.permissions.length > 0 || state.children.length > 0 ? (
                       <div className="max-h-[40%] shrink-0 space-y-2 overflow-y-auto border-t px-4 py-2">
                         {state.permissions.length > 0 ? (
-                          <ul className="space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
+                          <ul className="mx-auto w-full max-w-3xl space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
                             {state.permissions.map((card) => (
                               <PermissionCard key={card.id} card={card} busy={pending} onAnswer={(id, decision) => run(() => answerPermission(id, decision))} />
                             ))}

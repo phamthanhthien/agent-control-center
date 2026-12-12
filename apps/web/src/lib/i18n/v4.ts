@@ -676,6 +676,8 @@ export const V = {
   /* Multi-agent session: who answers each message */
   acp_agent_pick: { en: 'Agent', vi: 'Agent' },
   acp_model_pick: { en: 'Model', vi: 'Model' },
+  acp_effort: { en: 'Effort', vi: 'Mức suy nghĩ' },
+  acp_effort_pick: { en: 'Reasoning effort', vi: 'Mức suy nghĩ của model' },
   acp_models_loading: { en: 'Loading models…', vi: 'Đang tải danh sách model…' },
   acp_models_refresh: { en: 'Refresh the model list', vi: 'Tải lại danh sách model' },
   acp_model_default: { en: 'Default model', vi: 'Model mặc định' },
@@ -923,6 +925,16 @@ export const V = {
     vi: '{agent} sẽ làm việc trong worktree mới của {repo}, trên nhánh {branch}, từ {base}.',
   },
   acp_sum_in: { en: '{agent} will work in {path} on {branch}.', vi: '{agent} sẽ làm việc trong {path}, nhánh {branch}.' },
+  acp_sum_global: {
+    en: '{agent} will run globally, with ACC MCP access across all registered repos.',
+    vi: '{agent} sẽ chạy toàn cục, dùng ACC MCP để truy cập mọi repo đã đăng ký.',
+  },
+  acp_global: { en: 'Global (no repo)', vi: 'Toàn cục (không repo)' },
+  acp_global_short: { en: 'Global', vi: 'Toàn cục' },
+  acp_global_hint: {
+    en: 'No repository or workspace. The agent works in ~/.acc/scratch and reaches every registered repo through ACC MCP (find_repo, memory, sessions, rules, skills).',
+    vi: 'Không cần repo hay workspace. Agent làm việc trong ~/.acc/scratch và truy cập mọi repo đã đăng ký qua ACC MCP (find_repo, memory, sessions, rules, skills).',
+  },
   acp_start_key: { en: '⌘ Enter to start', vi: '⌘ Enter để bắt đầu' },
   acp_recent: { en: 'Recent sessions', vi: 'Phiên gần đây' },
   acp_frequent: { en: 'Frequent repositories', vi: 'Repo hay dùng' },

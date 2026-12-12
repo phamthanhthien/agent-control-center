@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useMemo } from 'react';
 import { usePrefs } from '@/lib/prefs';
+import { isGlobal } from '@/lib/global-workspace';
+import { useV } from '@/lib/i18n/use-i18n';
 
 type Names = { mask: (s: string) => string };
 
@@ -33,6 +35,12 @@ export function useRedact() {
   return (s: string) => (redact ? names.mask(s) : s);
 }
 
+/** The name of the Global "repository", in the reader's language. */
+function GlobalName() {
+  const v = useV();
+  return <>{v('acp_global_short')}</>;
+}
+
 /**
  * Text that may contain a workspace, repo or machine name (shell.js redactApply). Masked when "Redact names" is on.
  * Reads prefs through useSyncExternalStore, so the server HTML and the hydration pass match; masking applies after.
@@ -40,6 +48,8 @@ export function useRedact() {
 export function R({ children, kind }: { children: string; kind?: 'repo' | 'machine' }) {
   const [{ redact }] = usePrefs();
   const names = useContext(NamesContext);
+  // A Global session has no repository: its id is never a name to hide, and it reads as "Global".
+  if (kind === 'repo' && isGlobal(children)) return <GlobalName />;
   if (!redact) return <>{children}</>;
   if (kind) return <>{kind === 'repo' ? 'repo-•••' : 'machine-•••'}</>;
   return <>{names.mask(children)}</>;
