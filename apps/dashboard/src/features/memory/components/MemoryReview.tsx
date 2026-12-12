@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Tag } from '@/components/ui/tag';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/common/Icon';
+import { MorphStateIcon } from '@/components/common/MorphStateIcon';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Ago } from '@/components/common/RepoCommon';
 import { memoryBulkAction, resolveConflictAction } from '@/features/memory/lib/actions';
@@ -64,7 +65,7 @@ function Side({ label, memory, nowMs }: { label: string; memory: MemoryRow; nowM
         <span className="lbl">{label}</span>
         <TypeTag type={memory.type} />
         <StatusBadge kind={memory.status === 'pending' ? 'drift' : 'synced'}>
-          <Icon n={memory.status === 'pending' ? 'alert' : 'check'} />
+          <MorphStateIcon off="check" on="alert" state={memory.status === 'pending'} />
           {memory.status === 'pending' ? t('unconfirmed') : t('active')}
         </StatusBadge>
       </div>

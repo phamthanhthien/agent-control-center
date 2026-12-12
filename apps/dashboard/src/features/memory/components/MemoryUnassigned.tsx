@@ -1,7 +1,8 @@
 import { Button } from '@/components/ui/button';
 import { Tag } from '@/components/ui/tag';
 import { Card } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/common/DataTable';
+import { useCallback, useMemo } from 'react';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
 import type { UnassignedFolder } from '@/services/api/types';
 import { Icon } from '@/components/common/Icon';
 import { Ago } from '@/components/common/RepoCommon';
@@ -35,9 +36,10 @@ const T = {
 
 type TKey = keyof typeof T;
 
+/** Panel copy in the current language. Stable per language, so table columns can memoize on it. */
 function useT() {
   const lang = useLocale();
-  return (key: TKey) => T[key][lang] ?? T[key].en;
+  return useCallback((key: TKey) => T[key][lang] ?? T[key].en, [lang]);
 }
 
 export function UnassignedPanel({ folders, nowMs }: { folders: UnassignedFolder[]; nowMs: number }) {
@@ -45,6 +47,83 @@ export function UnassignedPanel({ folders, nowMs }: { folders: UnassignedFolder[
   const mask = useRedact();
   const runner = useRunner();
   const total = folders.reduce((sum, item) => sum + item.sessions, 0);
+  const columns = useMemo<DataTableColumnDef<UnassignedFolder>[]>(
+    () => [
+      {
+        id: 'folder',
+        accessorFn: (item) => item.folder ?? undefined,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('folder')}</DataTableColumnHeader>,
+        cell: ({ row }) => {
+          const item = row.original;
+          return item.folder ? (
+            <>
+              <span className="mono text-xs break-all">{mask(item.folder)}</span>
+              {item.exists && item.root && item.root !== item.folder ? (
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {t('root')}: <span className="mono">{mask(item.root)}</span>
+                </span>
+              ) : null}
+              {!item.exists ? <span className="mt-0.5 block text-xs text-muted-foreground">{t('gone')}</span> : null}
+            </>
+          ) : (
+            <span className="text-xs text-muted-foreground">{t('noFolder')}</span>
+          );
+        },
+        meta: { label: t('folder'), cellClassName: 'h-auto py-2' },
+      },
+      {
+        id: 'sessions',
+        accessorFn: (item) => item.sessions,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('sessions')}</DataTableColumnHeader>,
+        cell: ({ row }) => row.original.sessions,
+        meta: { label: t('sessions'), cellClassName: 'mono text-xs', align: 'right' },
+      },
+      {
+        id: 'readable',
+        accessorFn: (item) => item.extractable,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('readable')}</DataTableColumnHeader>,
+        cell: ({ row }) => row.original.extractable,
+        meta: { label: t('readable'), cellClassName: 'mono text-xs', align: 'right' },
+      },
+      {
+        id: 'last',
+        accessorFn: (item) => item.lastAt ?? undefined,
+        sortDescFirst: true,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('last')}</DataTableColumnHeader>,
+        cell: ({ row }) => <Ago iso={row.original.lastAt} nowMs={nowMs} />,
+        meta: { label: t('last'), cellClassName: 'whitespace-nowrap text-muted-foreground' },
+      },
+      {
+        id: 'register',
+        enableSorting: false,
+        enableHiding: false,
+        header: '',
+        cell: ({ row }) => {
+          const item = row.original;
+          return item.folder && item.exists ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              disabled={runner.pending}
+              onClick={() => {
+                const target = item.root ?? item.folder!;
+                if (window.confirm(t('confirm').replace('{folder}', mask(target)).replace('{n}', String(item.sessions))))
+                  runner.run(() => registerUnassignedAction(target));
+              }}
+            >
+              <Icon n="plus" />
+              {t('register')}
+            </Button>
+          ) : null;
+        },
+        meta: { align: 'right' },
+      },
+    ],
+    [t, mask, runner, nowMs]
+  );
   return (
     <Card size="flat" render={<section />} aria-labelledby="h-mem-unassigned">
       <div className="border-b px-4 py-3">
@@ -57,61 +136,7 @@ export function UnassignedPanel({ folders, nowMs }: { folders: UnassignedFolder[
         <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{t('none')}</p>
       ) : (
         <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('folder')}</TableHead>
-                <TableHead className="text-right">{t('sessions')}</TableHead>
-                <TableHead className="text-right">{t('readable')}</TableHead>
-                <TableHead>{t('last')}</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {folders.map((item) => (
-                <TableRow key={item.folder ?? '(none)'}>
-                  <TableCell className="h-auto py-2">
-                    {item.folder ? (
-                      <>
-                        <span className="mono text-xs break-all">{mask(item.folder)}</span>
-                        {item.exists && item.root && item.root !== item.folder ? (
-                          <span className="mt-0.5 block text-xs text-muted-foreground">
-                            {t('root')}: <span className="mono">{mask(item.root)}</span>
-                          </span>
-                        ) : null}
-                        {!item.exists ? <span className="mt-0.5 block text-xs text-muted-foreground">{t('gone')}</span> : null}
-                      </>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">{t('noFolder')}</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="mono text-right text-xs">{item.sessions}</TableCell>
-                  <TableCell className="mono text-right text-xs">{item.extractable}</TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">
-                    <Ago iso={item.lastAt} nowMs={nowMs} />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {item.folder && item.exists ? (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="compact"
-                        disabled={runner.pending}
-                        onClick={() => {
-                          const target = item.root ?? item.folder!;
-                          if (window.confirm(t('confirm').replace('{folder}', mask(target)).replace('{n}', String(item.sessions))))
-                            runner.run(() => registerUnassignedAction(target));
-                        }}
-                      >
-                        <Icon n="plus" />
-                        {t('register')}
-                      </Button>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable columns={columns} data={folders} getRowId={(item) => item.folder ?? '(none)'} layout="auto" density="compact" />
         </div>
       )}
       {runner.message ? (

@@ -1,6 +1,6 @@
 import { AppLink as Link } from '@/components/common/AppLink';
 import { usePathname, useAppRouter as useRouter, useSearchParams } from '@/hooks/useAppRouter';
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
@@ -9,9 +9,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card } from '@/components/ui/card';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/DataTable';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
+import { HoverText } from '@/components/common/HoverText';
+import { SectionMotion, TabIndicator } from '@/components/common/SectionMotion';
 import { FormSelect } from '@/components/common/FormSelect';
 import { Icon } from '@/components/common/Icon';
+import { MorphStateIcon } from '@/components/common/MorphStateIcon';
 import { R } from '@/components/common/Redact';
 import { addMemoryAction, memoryBulkAction, purgeMemoryAction, type BulkOp } from '@/features/memory/lib/actions';
 import type { GraphTabData, MemoryListData } from '@/services/api/types';
@@ -100,9 +103,10 @@ const T = {
 
 type TKey = keyof typeof T;
 
+/** Page copy in the current language. Stable per language, so table columns can memoize on it. */
 function useT() {
   const lang = useLocale();
-  return (k: TKey) => T[k][lang] ?? T[k].en;
+  return useCallback((k: TKey) => T[k][lang] ?? T[k].en, [lang]);
 }
 
 const STATUSES = ['active', 'pending', 'archived', 'superseded', 'forgotten'] as const;
@@ -116,15 +120,17 @@ export function MemoryTabRow({ active, count }: { active: MemoryTab | 'settings'
       {MEMORY_TABS.map((tab) => {
         const n = count?.(tab);
         return (
-          <Link key={tab} role="tab" className="tab" href={`/memory?tab=${tab}`} aria-selected={tab === active} scroll={false}>
+          <Link key={tab} role="tab" className="tab" data-motion="" href={`/memory?tab=${tab}`} aria-selected={tab === active} scroll={false}>
             {m(TAB_LABEL[tab])}
             {n ? <Tag>{n}</Tag> : null}
+            {tab === active ? <TabIndicator layoutId="memory-tabs" /> : null}
           </Link>
         );
       })}
-      <Link role="tab" className="tab" href="/memory/settings" aria-selected={active === 'settings'} scroll={false}>
+      <Link role="tab" className="tab" data-motion="" href="/memory/settings" aria-selected={active === 'settings'} scroll={false}>
         <Icon n="settings" />
         {v('tab_settings')}
+        {active === 'settings' ? <TabIndicator layoutId="memory-tabs" /> : null}
       </Link>
     </div>
   );
@@ -318,9 +324,6 @@ function AddForm({ data, onDone }: { data: MemoryListData; onDone: () => void })
   );
 }
 
-/** Sticky header cell: stays under the toolbar while the table body scrolls inside its card. */
-const STICKY = 'sticky top-0 z-10';
-
 /** Memory text clamped to two lines; the full text is the tooltip and the link opens the detail page. */
 function MemoryTextCell({ id, text }: { id: string; text: string }) {
   const [{ redact }] = usePrefsState();
@@ -333,20 +336,13 @@ function MemoryTextCell({ id, text }: { id: string; text: string }) {
   );
 }
 
+type MemoryListRow = MemoryListData['rows'][number];
+
 function MemoryTable({ data }: { data: MemoryListData }) {
   const t = useT();
   const m = useMT();
   const runner = useRunner();
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const ids = data.rows.map((row) => row.id);
-  const all = ids.length > 0 && ids.every((id) => picked.has(id));
-  const toggle = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   const bulk = (op: BulkOp, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     runner.run(
@@ -355,6 +351,91 @@ function MemoryTable({ data }: { data: MemoryListData }) {
     );
   };
   const archived = data.tab === 'archive';
+  const { usage, nowMs } = data;
+  const columns = useMemo<DataTableColumnDef<MemoryListRow>[]>(
+    () => [
+      {
+        id: 'type',
+        accessorFn: (row) => row.type,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{m('type')}</DataTableColumnHeader>,
+        cell: ({ row }) => <TypeTag type={row.original.type} />,
+        meta: { label: m('type'), className: 'w-[6.5rem]', cellClassName: 'h-12' },
+      },
+      {
+        id: 'text',
+        enableSorting: false,
+        header: m('text'),
+        cell: ({ row }) => (
+          <div className="flex items-center gap-2">
+            <MemoryTextCell id={row.original.id} text={row.original.text} />
+            <span className="flex shrink-0 items-center gap-1 max-xl:hidden">
+              <StateChips memory={row.original} max={1} />
+            </span>
+            <span className="flex shrink-0 items-center gap-1 xl:hidden">
+              <StateChips memory={row.original} max={1} iconOnly />
+            </span>
+          </div>
+        ),
+        meta: { label: m('text'), cellClassName: 'h-12 py-1' },
+      },
+      {
+        id: 'where',
+        enableSorting: false,
+        header: m('where'),
+        cell: ({ row }) => <ScopeCell memory={row.original} compact />,
+        meta: { label: m('where'), className: 'w-[6.5rem] max-xl:hidden', cellClassName: 'h-12' },
+      },
+      {
+        id: 'confidence',
+        accessorFn: (row) => row.confidence,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{m('confidence')}</DataTableColumnHeader>,
+        cell: ({ row }) => row.original.confidence.toFixed(2),
+        meta: { label: m('confidence'), className: 'w-[5.25rem]', cellClassName: 'mono h-12 text-xs tabular-nums', align: 'right' },
+      },
+      {
+        id: 'seen',
+        enableSorting: false,
+        header: () => (
+          <>
+            {m('seen')} / {t('recalled')}
+          </>
+        ),
+        cell: ({ row }) => <SeenRecalledCell seen={row.original.count} usage={usage[row.original.id]} nowMs={nowMs} />,
+        meta: { label: m('seen'), className: 'w-32', cellClassName: 'h-12', align: 'right' },
+      },
+      {
+        id: 'updated',
+        accessorFn: (row) => row.updatedAt,
+        sortDescFirst: true,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{m('updated')}</DataTableColumnHeader>,
+        cell: ({ row }) => <Ago iso={row.original.updatedAt} nowMs={nowMs} />,
+        meta: {
+          label: m('updated'),
+          className: 'w-[5.75rem]',
+          cellClassName: 'h-12 text-xs whitespace-nowrap text-muted-foreground tabular-nums',
+          align: 'right',
+        },
+      },
+      {
+        id: 'actions',
+        enableSorting: false,
+        enableHiding: false,
+        header: () => <span className="sr-only">{t('actions')}</span>,
+        cell: ({ row }) => <MemoryActions memory={row.original} runner={runner} compact reveal />,
+        meta: { label: t('actions'), className: 'w-[4.5rem]', cellClassName: 'h-12 px-2', align: 'right' },
+      },
+    ],
+    [t, m, runner, usage, nowMs]
+  );
+  const selection = useMemo(
+    () => ({
+      selected: picked,
+      onChange: setPicked,
+      rowLabel: (row: MemoryListRow) => `${t('select')} ${row.id.slice(0, 8)}`,
+      allLabel: t('selectAll'),
+    }),
+    [picked, t]
+  );
   return (
     <Card size="flat" className="overflow-hidden">
       {picked.size > 0 ? (
@@ -398,76 +479,20 @@ function MemoryTable({ data }: { data: MemoryListData }) {
           <RunnerMessage runner={runner} />
         </div>
       ) : null}
-      <Table className="table-fixed" containerClassName="max-h-[min(72vh,56rem)] overflow-y-auto">
-        <colgroup>
-          <col className="w-9" />
-          <col className="w-[6.5rem]" />
-          <col />
-          <col className="w-[6.5rem] max-xl:hidden" />
-          <col className="w-[5.25rem]" />
-          <col className="w-32" />
-          <col className="w-[5.75rem]" />
-          <col className="w-[4.5rem]" />
-        </colgroup>
-        <TableHeader>
-          <TableRow>
-            <TableHead className={`${STICKY} w-9`}>
-              <Checkbox aria-label={t('selectAll')} checked={all} onCheckedChange={() => setPicked(all ? new Set() : new Set(ids))} />
-            </TableHead>
-            <TableHead className={STICKY}>{m('type')}</TableHead>
-            <TableHead className={STICKY}>{m('text')}</TableHead>
-            <TableHead className={`${STICKY} max-xl:hidden`}>{m('where')}</TableHead>
-            <TableHead className={`${STICKY} text-right`}>{m('confidence')}</TableHead>
-            <TableHead className={`${STICKY} text-right`}>
-              {m('seen')} / {t('recalled')}
-            </TableHead>
-            <TableHead className={`${STICKY} text-right`}>{m('updated')}</TableHead>
-            <TableHead className={STICKY}>
-              <span className="sr-only">{t('actions')}</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.rows.map((row) => (
-            <TableRow key={row.id} className={`group/row h-12 ${picked.has(row.id) ? 'bg-accent/40' : ''}`}>
-              <TableCell className="h-12 w-9">
-                <Checkbox aria-label={`${t('select')} ${row.id.slice(0, 8)}`} checked={picked.has(row.id)} onCheckedChange={() => toggle(row.id)} />
-              </TableCell>
-              <TableCell className="h-12">
-                <TypeTag type={row.type} />
-              </TableCell>
-              <TableCell className="h-12 py-1">
-                <div className="flex items-center gap-2">
-                  <MemoryTextCell id={row.id} text={row.text} />
-                  <span className="flex shrink-0 items-center gap-1 max-xl:hidden">
-                    <StateChips memory={row} max={1} />
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1 xl:hidden">
-                    <StateChips memory={row} max={1} iconOnly />
-                  </span>
-                </div>
-              </TableCell>
-              <TableCell className="h-12 max-xl:hidden">
-                <ScopeCell memory={row} compact />
-              </TableCell>
-              <TableCell className="mono h-12 text-right text-xs tabular-nums">{row.confidence.toFixed(2)}</TableCell>
-              <TableCell className="h-12 text-right">
-                <SeenRecalledCell seen={row.count} usage={data.usage[row.id]} nowMs={data.nowMs} />
-              </TableCell>
-              <TableCell className="h-12 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                <Ago iso={row.updatedAt} nowMs={data.nowMs} />
-              </TableCell>
-              <TableCell className="h-12 px-2 text-right">
-                <MemoryActions memory={row} runner={runner} compact reveal />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      {/* The header stays under the toolbar while the body scrolls inside its card. */}
+      <DataTable
+        columns={columns}
+        data={data.rows}
+        getRowId={(row) => row.id}
+        selection={selection}
+        density="compact"
+        stickyHeader
+        containerClassName="max-h-[min(72vh,56rem)] overflow-y-auto"
+        rowClassName="group/row h-12"
+      />
     </Card>
   );
 }
-
 function Pager({ data }: { data: MemoryListData }) {
   const t = useT();
   const pathname = usePathname();
@@ -502,49 +527,61 @@ function Pager({ data }: { data: MemoryListData }) {
   );
 }
 
+type GraphRepoRow = GraphTabData['repos'][number];
+
 function GraphTab({ graph, repo }: { graph: GraphTabData | null; repo: string }) {
   const t = useT();
+  const repoColumns = useMemo<DataTableColumnDef<GraphRepoRow>[]>(
+    () => [
+      {
+        id: 'repo',
+        accessorFn: (row) => row.workspace,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('repo')}</DataTableColumnHeader>,
+        cell: ({ row }) => (
+          <Link className="hover:underline" href={`/workspaces/${encodeURIComponent(row.original.workspace)}?tab=memory`}>
+            <R kind="repo">{row.original.workspace}</R>
+          </Link>
+        ),
+        meta: { label: t('repo'), cellClassName: 'mono align-top text-xs' },
+      },
+      {
+        id: 'entities',
+        enableSorting: false,
+        header: t('entities'),
+        cell: ({ row }) =>
+          Object.entries(row.original.kinds)
+            .map(([kind, n]) => `${n} ${kind}`)
+            .join(' · '),
+        meta: { label: t('entities'), cellClassName: 'h-auto py-2 align-top text-xs text-muted-foreground' },
+      },
+      {
+        id: 'profile',
+        enableSorting: false,
+        header: t('profile'),
+        cell: ({ row }) => (
+          <>
+            {row.original.profile ? (
+              <pre className="mono max-w-[48rem] text-xs whitespace-pre-wrap">
+                <MemoryText>{row.original.profile}</MemoryText>
+              </pre>
+            ) : (
+              '—'
+            )}
+            {row.original.manual ? <Tag className="mt-1">{t('manual')}</Tag> : null}
+          </>
+        ),
+        meta: { label: t('profile'), cellClassName: 'h-auto py-2 align-top' },
+      },
+    ],
+    [t]
+  );
   return (
     <div className="space-y-4">
       <GraphPanel map={graph?.map ?? { nodes: [], links: [], omitted: 0 }} repos={graph?.repos.map((row) => row.workspace) ?? []} repo={repo} scan urlRepo />
       {!graph || graph.repos.length === 0 ? null : (
         <>
           <Card size="flat">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('repo')}</TableHead>
-                  <TableHead>{t('entities')}</TableHead>
-                  <TableHead>{t('profile')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {graph.repos.map((row) => (
-                  <TableRow key={row.workspace}>
-                    <TableCell className="mono align-top text-xs">
-                      <Link className="hover:underline" href={`/workspaces/${encodeURIComponent(row.workspace)}?tab=memory`}>
-                        <R kind="repo">{row.workspace}</R>
-                      </Link>
-                    </TableCell>
-                    <TableCell className="h-auto py-2 align-top text-xs text-muted-foreground">
-                      {Object.entries(row.kinds)
-                        .map(([kind, n]) => `${n} ${kind}`)
-                        .join(' · ')}
-                    </TableCell>
-                    <TableCell className="h-auto py-2 align-top">
-                      {row.profile ? (
-                        <pre className="mono max-w-[48rem] text-xs whitespace-pre-wrap">
-                          <MemoryText>{row.profile}</MemoryText>
-                        </pre>
-                      ) : (
-                        '—'
-                      )}
-                      {row.manual ? <Tag className="mt-1">{t('manual')}</Tag> : null}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable columns={repoColumns} data={graph.repos} getRowId={(row) => row.workspace} layout="auto" density="compact" />
           </Card>
           {graph.links.length > 0 ? (
             <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="g-shared">
@@ -577,6 +614,63 @@ function GraphTab({ graph, repo }: { graph: GraphTabData | null; repo: string })
 
 export function RecallTable({ rows, nowMs }: { rows: RecallLogRow[]; nowMs: number }) {
   const t = useT();
+  const columns = useMemo<DataTableColumnDef<RecallLogRow>[]>(
+    () => [
+      {
+        id: 'when',
+        accessorFn: (row) => row.createdAt,
+        sortDescFirst: true,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('when')}</DataTableColumnHeader>,
+        cell: ({ row }) => <Ago iso={row.original.createdAt} nowMs={nowMs} />,
+        meta: { label: t('when'), className: 'w-[5.5rem]', cellClassName: 'h-12 text-xs whitespace-nowrap text-muted-foreground tabular-nums' },
+      },
+      {
+        id: 'path',
+        accessorFn: (row) => row.path,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('path')}</DataTableColumnHeader>,
+        cell: ({ row }) => <HoverText tip={row.original.path}>{row.original.path}</HoverText>,
+        meta: { label: t('path'), className: 'w-[8.5rem] max-lg:w-[7rem]', cellClassName: 'mono h-12 text-xs' },
+      },
+      {
+        id: 'rank',
+        accessorFn: (row) => row.rank ?? undefined,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('rank')}</DataTableColumnHeader>,
+        cell: ({ row }) => row.original.rank ?? '—',
+        meta: { label: t('rank'), className: 'w-12', cellClassName: 'mono h-12 text-xs tabular-nums', align: 'right' },
+      },
+      {
+        id: 'score',
+        accessorFn: (row) => row.score ?? undefined,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('score')}</DataTableColumnHeader>,
+        cell: ({ row }) => (row.original.score === null ? '—' : row.original.score.toFixed(2)),
+        meta: { label: t('score'), className: 'w-[5.25rem]', cellClassName: 'mono h-12 text-xs tabular-nums', align: 'right' },
+      },
+      {
+        id: 'session',
+        enableSorting: false,
+        header: t('session'),
+        cell: ({ row }) =>
+          row.original.sessionId ? (
+            <Link className="hover:underline" href={`/sessions/${encodeURIComponent(row.original.sessionId)}`}>
+              {row.original.sessionId.slice(0, 8)}
+            </Link>
+          ) : (
+            '—'
+          ),
+        meta: { label: t('session'), className: 'w-[5.5rem]', cellClassName: 'mono h-12 text-xs' },
+      },
+      {
+        id: 'memory',
+        enableSorting: false,
+        header: 'Memory',
+        cell: ({ row }) => <MemoryTextCell id={row.original.memoryId} text={row.original.text} />,
+        meta: { label: 'Memory', cellClassName: 'h-12 py-1' },
+      },
+    ],
+    [t, nowMs]
+  );
   if (rows.length === 0)
     return (
       <Card size="flat" render={<p />} className="px-4 py-6 text-center text-[13px] text-muted-foreground">
@@ -585,56 +679,18 @@ export function RecallTable({ rows, nowMs }: { rows: RecallLogRow[]; nowMs: numb
     );
   return (
     <Card size="flat">
-      <Table className="table-fixed" containerClassName="max-h-[min(72vh,56rem)] overflow-y-auto">
-        <colgroup>
-          <col className="w-[5.5rem]" />
-          <col className="w-[8.5rem] max-lg:w-[7rem]" />
-          <col className="w-12" />
-          <col className="w-[5.25rem]" />
-          <col className="w-[5.5rem]" />
-          <col />
-        </colgroup>
-        <TableHeader>
-          <TableRow>
-            <TableHead className={STICKY}>{t('when')}</TableHead>
-            <TableHead className={STICKY}>{t('path')}</TableHead>
-            <TableHead className={`${STICKY} text-right`}>{t('rank')}</TableHead>
-            <TableHead className={`${STICKY} text-right`}>{t('score')}</TableHead>
-            <TableHead className={STICKY}>{t('session')}</TableHead>
-            <TableHead className={STICKY}>Memory</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.id} className="h-12">
-              <TableCell className="h-12 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                <Ago iso={row.createdAt} nowMs={nowMs} />
-              </TableCell>
-              <TableCell className="mono h-12 truncate text-xs" title={row.path}>
-                {row.path}
-              </TableCell>
-              <TableCell className="mono h-12 text-right text-xs tabular-nums">{row.rank ?? '—'}</TableCell>
-              <TableCell className="mono h-12 text-right text-xs tabular-nums">{row.score === null ? '—' : row.score.toFixed(2)}</TableCell>
-              <TableCell className="mono h-12 text-xs">
-                {row.sessionId ? (
-                  <Link className="hover:underline" href={`/sessions/${encodeURIComponent(row.sessionId)}`}>
-                    {row.sessionId.slice(0, 8)}
-                  </Link>
-                ) : (
-                  '—'
-                )}
-              </TableCell>
-              <TableCell className="h-12 py-1">
-                <MemoryTextCell id={row.memoryId} text={row.text} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable
+        columns={columns}
+        data={rows}
+        getRowId={(row) => String(row.id)}
+        density="compact"
+        stickyHeader
+        containerClassName="max-h-[min(72vh,56rem)] overflow-y-auto"
+        rowClassName="h-12"
+      />
     </Card>
   );
 }
-
 export function MemoryView({ data }: { data: MemoryListData }) {
   const t = useT();
   const m = useMT();
@@ -645,7 +701,7 @@ export function MemoryView({ data }: { data: MemoryListData }) {
   const listTab = data.tab !== 'graph' && data.tab !== 'recalls';
   return (
     <div data-page="memory" className="mx-auto max-w-[1440px] space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <SectionMotion index={0} className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">{m('title')}</h1>
           <p className="max-w-3xl text-[13px] text-muted-foreground">{m('hint')}</p>
@@ -656,11 +712,11 @@ export function MemoryView({ data }: { data: MemoryListData }) {
             {t('tools')}
           </Button>
           <Button type="button" variant="default" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-            <Icon n="plus" />
+            <MorphStateIcon off="plus" on="minus" state={adding} />
             {t('add')}
           </Button>
         </div>
-      </div>
+      </SectionMotion>
       {/* `contents` keeps the root out of the space-y rhythm; each panel carries its own bottom gap and animates it. */}
       <Collapsible open={adding} onOpenChange={setAdding} className="contents">
         <CollapsibleContent>
@@ -677,8 +733,10 @@ export function MemoryView({ data }: { data: MemoryListData }) {
           </div>
         </CollapsibleContent>
       </Collapsible>
-      <MemoryTabRow active={data.tab} count={(tab) => tabCount(tab, data)} />
-      <section className="space-y-3" role="tabpanel">
+      <SectionMotion index={1}>
+        <MemoryTabRow active={data.tab} count={(tab) => tabCount(tab, data)} />
+      </SectionMotion>
+      <SectionMotion as="section" index={2} className="space-y-3" role="tabpanel">
         {data.tab === 'graph' ? <GraphTab graph={data.graph} repo={data.filters.repo} /> : null}
         {data.tab === 'recalls' ? (
           <>
@@ -731,7 +789,7 @@ export function MemoryView({ data }: { data: MemoryListData }) {
             ) : null}
           </>
         ) : null}
-      </section>
+      </SectionMotion>
     </div>
   );
 }
