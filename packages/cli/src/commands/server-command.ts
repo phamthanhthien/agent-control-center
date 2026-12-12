@@ -58,6 +58,7 @@ import { addWorkspace } from '../workspace-add/add.js';
 import { checkUpdates, trashPurge, trashRestore, uninstall } from '../install/service.js';
 import { applyWorkspaceTools } from './toolsCommand.js';
 import { deleteWorkspace } from './workspace.js';
+import { applyMerge } from './workspace-merge.js';
 
 export const DEFAULT_IDLE_EXIT_MINUTES = 10;
 
@@ -272,6 +273,25 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
             return deleteSessions(write, home, ids);
           } finally {
             closeDatabase(write);
+          }
+        },
+        mergeWorkspace: async (input) => {
+          try {
+            const outcome = applyMerge(input);
+            return {
+              ok: true as const,
+              summary: {
+                moved: outcome.result.moved,
+                folded: outcome.result.folded.memories,
+                rewritten: outcome.result.rewritten.paths,
+                backup: outcome.result.backup,
+                disabledSource: outcome.result.disabledSource,
+                removed: outcome.removed !== null,
+                purgeAfter: outcome.removed?.trash.purgeAfter ?? null,
+              },
+            };
+          } catch (error) {
+            return { ok: false as const, message: error instanceof Error ? error.message : 'Could not merge the workspaces' };
           }
         },
         deleteWorkspace: async (id) => {

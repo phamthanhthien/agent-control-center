@@ -28,6 +28,23 @@ function fake(): { services: WriteServices; calls: unknown[] } {
         calls.push(['delete', ids]),
         { deleted: ids.filter((id) => id !== 'live1'), refused: ids.includes('live1') ? [{ id: 'live1', reason: 'live' as const }] : [] }
       ),
+      mergeWorkspace: async (input) => (
+        calls.push(['merge', input]),
+        input.from === 'missing'
+          ? { ok: false as const, message: 'Unknown workspace: missing' }
+          : {
+              ok: true as const,
+              summary: {
+                moved: { memories: 2 },
+                folded: 1,
+                rewritten: 4,
+                backup: null,
+                disabledSource: input.disableSource,
+                removed: input.removeSource,
+                purgeAfter: null,
+              },
+            }
+      ),
       deleteWorkspace: async (id) => (
         calls.push(['delete-workspace', id]),
         id === 'missing'
@@ -711,5 +728,54 @@ describe('library route', () => {
     expect(guarded.status).toBe(403);
     expect(calls).toEqual([]);
     expect((await postJson(createApp(container, 'secret', {}), url, { op: 'purge-trash' })).status).toBe(503);
+  });
+});
+
+describe('workspace merge route', () => {
+  const url = '/api/v1/workspaces/merge';
+  const body = { from: 'old-1', to: 'new-1', categories: ['memories', 'sessions'], useSource: ['profile'], disableSource: true, removeSource: false };
+
+  it('refuses malformed bodies before touching any data', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const bad: unknown[] = [
+      null,
+      [],
+      { ...body, from: 'a b' },
+      { ...body, to: undefined },
+      { ...body, categories: ['everything'] },
+      { ...body, categories: 'memories' },
+      { ...body, categories: Array.from({ length: 9 }, () => 'memories') },
+      { ...body, useSource: ['nope'] },
+      { ...body, disableSource: 'yes' },
+      { ...body, removeSource: undefined },
+    ];
+    for (const next of bad) expect((await postJson(app, url, next)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('merges and reports the summary or the failure', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const ok = await postJson(app, url, body);
+    expect(await ok.json()).toEqual({
+      status: 'ok',
+      summary: { moved: { memories: 2 }, folded: 1, rewritten: 4, backup: null, disabledSource: true, removed: false, purgeAfter: null },
+    });
+    expect(await (await postJson(app, url, { ...body, from: 'missing' })).json()).toEqual({ status: 'failed', message: 'Unknown workspace: missing' });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toEqual(['merge', body]);
+  });
+
+  it('refuses a forged Host and answers 503 without write services', async () => {
+    const { services, calls } = fake();
+    const guarded = await createApp(container, 'secret', { writes: services }).request('http://localhost' + url, {
+      method: 'POST',
+      headers: { host: 'evil.example', authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(guarded.status).toBe(403);
+    expect(calls).toEqual([]);
+    expect((await postJson(createApp(container, 'secret', {}), url, body)).status).toBe(503);
   });
 });

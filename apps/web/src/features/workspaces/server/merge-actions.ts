@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { MERGE_CATEGORIES, MERGE_CONFLICT_KEYS, type MergePlan } from '@acc/db';
 import { applyMerge, listMergeTargets, mergeBackupFolder, readMergePlan, type MergeTarget } from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
+import { writeViaServerJson } from '@/lib/server/write-mode';
 
 const idSchema = z.string().regex(/^[\w.@-]{1,120}$/);
 
@@ -66,6 +67,14 @@ export async function mergeWorkspaceAction(input: MergeInput): Promise<{ ok: tru
     await assertLocalRequest();
     const parsed = mergeSchema.parse(input);
     if (parsed.categories.length === 0 && !parsed.removeSource) return { ok: false, message: 'Pick at least one category' };
+    const served = await writeViaServerJson<{ status: string; summary?: MergeSummary; message?: string }>((client) =>
+      client.api.v1.workspaces.merge.$post({ json: parsed })
+    );
+    if (served?.status === 'failed') return { ok: false, message: served.message ?? 'Could not merge the workspaces' };
+    if (served?.status === 'ok' && served.summary) {
+      refresh(parsed.from, parsed.to);
+      return { ok: true, summary: served.summary };
+    }
     const outcome = applyMerge({
       from: parsed.from,
       to: parsed.to,

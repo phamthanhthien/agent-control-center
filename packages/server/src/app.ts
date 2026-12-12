@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import {
   MEMORY_TYPES,
+  MERGE_CATEGORIES,
+  MERGE_CONFLICT_KEYS,
   type IngestResult,
   type MemoryItemOp,
   type MemoryMaintenanceOp,
@@ -72,6 +74,8 @@ export interface WriteServices {
   saveWorkspaceTools(id: string, tools: string[], purge: string[]): Promise<WorkspaceToolsResult>;
   /** Store project-only mode and its kept items for a workspace and sync it. Failures come back as ok:false. */
   applyProjectOnly(id: string, next: ProjectOnlyChange): Promise<ProjectOnlyResult>;
+  /** Back up the database, then merge one workspace into another like `acc workspace merge`. Failures come back as ok:false. */
+  mergeWorkspace(input: WorkspaceMergeInput): Promise<WorkspaceMergeOutcome>;
   /** Register a repository and sync it like `acc sync <repo>`. The outcome (success or a typed failure) is passed on as is. */
   addWorkspace(input: WorkspaceAddInput): Promise<WorkspaceAddOutcome>;
   /** Store one Settings choice: a handoff switch, the handoff summary tool or a Spec Kit step default. */
@@ -93,6 +97,29 @@ export interface SessionDeleteResult {
 }
 
 /** What a workspace delete did: files cleaned, files kept because they were edited by hand, and the trash purge date. */
+/** What a workspace merge is asked to do. Categories and conflict keys are the ones @acc/db knows. */
+export interface WorkspaceMergeInput {
+  from: string;
+  to: string;
+  categories: (typeof MERGE_CATEGORIES)[number][];
+  useSource: (typeof MERGE_CONFLICT_KEYS)[number][];
+  disableSource: boolean;
+  removeSource: boolean;
+}
+
+/** What a merge did, in the numbers the dialog shows. */
+export interface WorkspaceMergeSummary {
+  moved: Record<string, number>;
+  folded: number;
+  rewritten: number;
+  backup: string | null;
+  disabledSource: boolean;
+  removed: boolean;
+  purgeAfter: string | null;
+}
+
+export type WorkspaceMergeOutcome = { ok: true; summary: WorkspaceMergeSummary } | { ok: false; message: string };
+
 export type WorkspaceDeleteResult = { ok: true; removed: number; kept: number; purgeAfter: string } | { ok: false; message: string };
 
 /** The project-only mode a workspace is switched to, and the library items that stay available. */
@@ -251,6 +278,19 @@ const AGENT_ID = /^[a-z0-9-]{1,60}$/;
 const SESSION_ID = /^[\w-]{1,64}$/;
 const LIBRARY_KEY = /^(skill|rule|prompt|mcp):[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TRASH_ID = /^[0-9a-z-]{1,200}$/;
+
+/** A workspace merge request, or null when any field is not allowed. Mirrors the dashboard action checks. */
+function parseMerge(raw: unknown): WorkspaceMergeInput | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  if (typeof body.from !== 'string' || !WRITE_ID.test(body.from) || typeof body.to !== 'string' || !WRITE_ID.test(body.to)) return null;
+  const list = <T extends string>(value: unknown, allowed: readonly T[]): T[] | null =>
+    Array.isArray(value) && value.length <= allowed.length && value.every((item): item is T => allowed.includes(item as T)) ? (value as T[]) : null;
+  const categories = list(body.categories, MERGE_CATEGORIES);
+  const useSource = list(body.useSource, MERGE_CONFLICT_KEYS);
+  if (!categories || !useSource || typeof body.disableSource !== 'boolean' || typeof body.removeSource !== 'boolean') return null;
+  return { from: body.from, to: body.to, categories, useSource, disableSource: body.disableSource, removeSource: body.removeSource };
+}
 
 /** A Library change, or null when the op or any field is not allowed. Mirrors the dashboard action checks. */
 function parseLibrary(raw: unknown): LibraryChange | null {
@@ -640,6 +680,13 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       return result.ok
         ? c.json({ status: 'ok' as const, removed: result.removed, kept: result.kept, purgeAfter: result.purgeAfter })
         : c.json({ status: 'failed' as const, message: result.message });
+    })
+    .post('/api/v1/workspaces/merge', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const input = parseMerge(await c.req.json().catch(() => null));
+      if (!input) return c.json({ status: 'invalid' as const }, 400);
+      const done = await hooks.writes.mergeWorkspace(input);
+      return done.ok ? c.json({ status: 'ok' as const, summary: done.summary }) : c.json({ status: 'failed' as const, message: done.message });
     })
     .post('/api/v1/workspaces/add', async (c) => {
       if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);

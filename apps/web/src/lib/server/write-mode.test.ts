@@ -119,6 +119,13 @@ function realWrites() {
       });
       return result;
     },
+    mergeWorkspace: async (input: Parameters<WriteServices['mergeWorkspace']>[0]) =>
+      input.from === 'gone'
+        ? { ok: false as const, message: 'Unknown workspace: gone' }
+        : {
+            ok: true as const,
+            summary: { moved: { memories: 3 }, folded: 0, rewritten: 1, backup: null, disabledSource: input.disableSource, removed: false, purgeAfter: null },
+          },
     deleteWorkspace: async (id: string) =>
       id === 'gone'
         ? { ok: false as const, message: 'Unknown workspace: gone' }
@@ -495,6 +502,31 @@ describe('write mode', () => {
       expect(await call({ op: 'uninstall', key: 'skill:gone' })).toEqual({ status: 'failed', message: 'skill:gone is not installed' });
       delete process.env.ACC_WRITE_MODE;
       expect(await call({ op: 'purge-trash' })).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('merges workspaces through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      const merge = (from: string) =>
+        writeViaServerJson<Record<string, unknown>>((client) =>
+          client.api.v1.workspaces.merge.$post({
+            json: { from, to: 'new-1', categories: ['memories'], useSource: [], disableSource: true, removeSource: false },
+          })
+        );
+      expect(await merge('old-1')).toEqual({
+        status: 'ok',
+        summary: { moved: { memories: 3 }, folded: 0, rewritten: 1, backup: null, disabledSource: true, removed: false, purgeAfter: null },
+      });
+      expect(await merge('gone')).toEqual({ status: 'failed', message: 'Unknown workspace: gone' });
+      delete process.env.ACC_WRITE_MODE;
+      expect(await merge('old-1')).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;
