@@ -1,12 +1,13 @@
 import { AppLink as Link } from '@/components/common/AppLink';
 import { usePathname } from '@/hooks/useAppRouter';
 import { Suspense, useCallback, useState } from 'react';
-import { PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NavTooltipContent, Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { PageTransition } from './PageTransition';
 import { Icon } from '@/components/common/Icon';
+import { MorphIcon } from '@/components/common/MorphIcon';
+import { NavPill } from '@/components/common/SectionMotion';
 import { useT } from '@/hooks/useT';
 import { SUBNAV_COOKIE } from './subnav-cookie';
 import { SUB_TABS, type SubGroup, type SubItem } from './nav';
@@ -75,9 +76,10 @@ export function isSubItemActive(rest: string, slug: string): boolean {
 
 // Open and closed share one duration and curve; only width (and opacity of the text) animates.
 const MOTION = 'duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none';
-// Same rules as `.subi` in globals.css, written as utilities so the row layout lives next to the markup.
+// Same rules as `.subi` in globals.css, written as utilities so the row layout lives next to the markup. The active
+// background is a `NavPill` that slides between items.
 const ITEM =
-  'flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-foreground/80 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground';
+  'relative isolate flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-foreground/80 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground';
 // Collapsed, a row is only as wide as the rail, so its tooltip opens next to the icon like the sidebar's.
 const ROW_WIDTH = cn('transition-[width] group-data-[open=false]/subnav:w-9', MOTION);
 const FADE = cn('transition-opacity group-data-[open=false]/subnav:opacity-0', MOTION);
@@ -119,6 +121,7 @@ function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Om
                         <Link className={cn(ITEM, ROW_WIDTH)} href={item.href} aria-label={label(item)} aria-current={active(item.slug) ? 'page' : undefined} />
                       }
                     >
+                      {active(item.slug) ? <NavPill layoutId={`subnav-pill:${title}`} /> : null}
                       <Icon n={item.icon} className="shrink-0 opacity-70" />
                       <span className={cn('min-w-0 flex-1 truncate', FADE)}>{label(item)}</span>
                       {count != null ? <span className={cn('text-xs text-muted-foreground', FADE)}>{count}</span> : null}
@@ -141,7 +144,7 @@ function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Om
         aria-expanded={open}
         onClick={toggle}
       >
-        {open ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
+        <MorphIcon n={open ? 'panelclose' : 'panelopen'} />
       </Button>
     </div>
   );
