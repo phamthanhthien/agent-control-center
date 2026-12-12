@@ -111,7 +111,7 @@ Description: Shows how many tokens ACC puts into each agent's context for a work
 | `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Shows or edits the limits (0 switches one off) |
 | `acc budget help` | Prints the usage |
 
-- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Context budget](/settings/budget) for the limits
+- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Insights › Budget](/insights/budget) for the limits
 - **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` and `get_skill` serve what is loaded on demand
 - **Settings:** the limits in `acc.db` (`context_budget_settings`); `defaults.contentMode` decides which rules and skills are files at all
 - **Limits:** The workspace is the id, a path, or the current folder. Without a terminal and without `--yes` a change only prints its preview. Locked rules cannot be moved. Token counts are a heuristic (about ±25%).
@@ -372,16 +372,24 @@ Combined syntax: `acc skill on|off|inherit <id> [--workspace <id>]`.
 
 ## `acc agent`
 
-Description: Creates a new agent definition in the registry. See [Library](./library.md).
+Description: Lists, shows, creates and changes role presets (agent profiles with a model, an effort and a read-only flag), prints the launch flags of a role for a tool, and exports roles as Claude Code agent files. See [Agents](./agents.md) and [Library](./library.md).
 
 | Syntax | What it does |
 | --- | --- |
-| `acc agent new <id>` | Creates a new agent, then lints the registry |
+| `acc agent list [--workspace <id>] [--json]` | One row per role: type, model, effort, read-only, enabled, and the model each tool gets. Fields set in the machine or workspace layer are marked. Exit code 1 when `roles.yaml` is invalid |
+| `acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]` | The resolved role, the layer of each field, and per tool the model, effort, advisor, read-only state, launch flags and warnings |
+| `acc agent new <id> [--role <roleType>]` | Creates a new agent in the registry, then lints it. `--role` prefills model, effort, read-only and tools from the role type |
+| `acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>\|--no-advisor] [--read-only\|--no-read-only] [--tool <tool>] [--workspace <id>]` | Writes the machine layer of `roles.yaml`, the workspace layer with `--workspace`, or `overrides.<tool>` with `--tool`. Validates first and keeps the file unchanged on an error |
+| `acc agent unset <name> [<field>...] [--tool <tool>] [--workspace <id>]` | Removes the named fields from that layer, or the whole entry when none is named |
+| `acc agent flags <name> --tool <claude-code\|kiro\|codex\|cursor> [--workspace <id>] [--model <m>] [--effort <e>] [--shell posix\|powershell\|cmd] [--json]` | Prints the arguments to add to the tool's command, quoted for the shell (default `powershell` on Windows, `posix` elsewhere). Warnings go to stderr. `--model` and `--effort` beat every stored layer. `--json` prints the full result |
+| `acc agent export <name>\|--all --tool claude-code [--out <dir>] [--dry-run]` | Without `--out`, prints the rendered agent file(s). With `--out`, writes `<dir>/<name>.md`, replacing only files that carry the ACC marker |
+| `acc agent enable\|disable [--workspace <id>] [--tool claude-code] [--only <a,b>] [--no-sync]` | Turns Claude Code agent export on or off for a workspace (default: the current folder), with an optional subset of roles, then runs the sync unless `--no-sync` |
+| `acc agent sync [repo] [--dry-run] [--force-agents]` | Runs the normal `acc sync` for the repo and prints only the agent file lines. `--force-agents` also replaces an edited file that still has the ACC marker |
 
-- **Where to open:** [Agents](/library/agents)
-- **CLI / MCP:** `acc agent new`
-- **Settings:** `registry/agents/`
-- **Limits:** Only `new` exists. Any other subcommand prints `Usage: acc agent new <id>` and exits with code 1. If lint reports problems, the command prints each one and exits with code 1.
+- **Where to open:** [Agents](/library/agents) (read-only list)
+- **CLI / MCP:** `acc agent list`, `acc agent show`, `acc agent new`, `acc agent set`, `acc agent unset`, `acc agent flags`, `acc agent export`, `acc agent enable`, `acc agent disable`, `acc agent sync`. `acc restore [repo] [--force-agents]` takes the same flag
+- **Settings:** `registry/agents/` and `<ACC_HOME>/roles.yaml`
+- **Limits:** `acc agent sync` is a full `acc sync` underneath, one pipeline and one hash table. `set`, `unset`, `enable` and `disable` write only `<ACC_HOME>/roles.yaml` and the repo. An unknown subcommand prints the usage and exits with code 1. `acc agent new` exits with code 1 when lint reports a problem, after printing each one. `--shell cmd` refuses a value with `%` or `!`. Cursor results are marked untested.
 
 ## `acc target`
 
@@ -440,6 +448,7 @@ Description: Installs, removes and shows the status of the hooks that record age
 | `acc hooks install --target <t>` | Chooses the target: `cursor`, `kiro`, `claude-code`, `codex` (default: `cursor` and `kiro`) |
 | `acc hooks install --scope workspace\|user` | Installs in the repo or in the home folder |
 | `acc hooks install --kiro-agent <name>` | Sets the Kiro CLI agent name to attach the hook to |
+| `acc hooks install --no-loop-guard` | Installs without the stuck loop breaker (see [Hooks](./hooks.md#stuck-loop-breaker)) |
 | `acc hooks install --dry-run` | Prints the plan, writes nothing |
 | `acc hooks uninstall [ws...\|--all] [--target <t>]` | Removes hooks |
 | `acc hooks status [--json]` | Hook state of each workspace |
@@ -450,6 +459,23 @@ Description: Installs, removes and shows the status of the hooks that record age
 - **CLI / MCP:** `acc hooks install`, `acc hooks uninstall`, `acc hooks status`, `acc hooks probe`
 - **Settings:** `--target`, `--scope`, `--kiro-agent`; `acc hooks probe` with no argument prints the state
 - **Limits:** `--scope` accepts only `workspace` or `user`. `--kiro-agent` must be lowercase and must not start with `kirocrew-`. An unknown target reports an error. After you upgrade the package, run `acc hooks install` again. With no subcommand the default is `status`; a wrong subcommand prints `Usage: acc hooks install|uninstall|status|probe` and exits with code 1.
+
+## `acc guard`
+
+Description: Settings of the stuck loop breaker, the one ACC hook that can block a tool call. See [Hooks](./hooks.md#stuck-loop-breaker).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc guard status [--json]` | Shows whether the guard is on, the threshold, the window and how many session state files exist |
+| `acc guard loop on` | Turns the guard on (default) |
+| `acc guard loop off` | Turns the guard off at once. The hook entries stay in the agent config and allow every call |
+| `acc guard loop on --threshold <n> --ttl <minutes>` | Changes the number of identical failures (2 to 10, default 3) and the block window (1 to 120 minutes, default 15) |
+| `acc guard reset` | Deletes every loop state file |
+
+- **Where to open:** [Hooks](/library/hooks)
+- **CLI / MCP:** `acc guard status`, `acc guard loop`, `acc guard reset`
+- **Settings:** `<ACC_HOME>/guard.json`. The environment variable `ACC_LOOP_GUARD=off` turns the guard off for one agent run, and `ACC_LOOP_GUARD_THRESHOLD=<n>` overrides the threshold
+- **Limits:** `--threshold` and `--ttl` must be whole numbers in the ranges above, or the command reports an error and changes nothing. A wrong subcommand prints `Usage: acc guard status [--json] | loop on|off [--threshold n] [--ttl minutes] | reset` and exits with code 1.
 
 ## `acc hook`
 

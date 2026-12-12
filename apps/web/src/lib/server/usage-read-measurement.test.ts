@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const { exists, open, close, insights, summary } = vi.hoisted(() => ({ exists: vi.fn(), open: vi.fn(), close: vi.fn(), insights: vi.fn(), summary: vi.fn() }));
-vi.mock('node:fs', () => ({ existsSync: exists }));
+vi.mock('node:fs', async (importOriginal) => ({ ...(await importOriginal<typeof import('node:fs')>()), existsSync: exists }));
 vi.mock('@acc/cli', () => ({ ingestNow: vi.fn() }));
 vi.mock('@acc/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@acc/db')>()),

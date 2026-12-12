@@ -20,6 +20,7 @@
     "@animate-ui/react": "^2.4.6",
     "@base-ui/react": "^1.9.0",
     "@streamdown/code": "^2.0.1",
+    "@tanstack/react-table": "^9.3.1",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",

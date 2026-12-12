@@ -39,7 +39,6 @@ import {
   tokenCounts,
   tokenTotal,
   toSessionRow as toRow,
-  SESSIONS_PAGE_SIZE,
   SESSION_RANGES,
   sessionsFilters,
   type RulesSource,
@@ -59,6 +58,7 @@ import {
 } from '@acc/db';
 
 import { onlyEnabled } from '@/lib/agents';
+import { SESSIONS_PAGE_SIZE, sessionsPageSize, sessionsSort, type SessionsSort } from '@/lib/sessions-list';
 import type { Stage } from '@/lib/stages';
 import { readEnabledAgents } from './enabled-agents';
 import { readViaServer } from './read-mode';
@@ -203,7 +203,7 @@ async function withLiveDb<T>(fn: (db: AccDatabase) => Promise<T>, fallback: T): 
   }
 }
 
-/** Hook health rows for the table, from `acc hooks status` (spec §10). */
+/** Hook health rows for the table, from `acc hooks status` (spec Â§10). */
 async function readHealth(): Promise<HookHealthRow[]> {
   try {
     const status = await hooksStatus({ workspaces: await listWorkspaces() });
@@ -216,7 +216,7 @@ async function readHealth(): Promise<HookHealthRow[]> {
             {
               tool: 'hermes',
               // Hermes has one config for every repo, so its hooks are not listed per repo.
-              repo: '—',
+              repo: 'â€”',
               surface: null,
               scope: hermes.installed ? 'user' : null,
               lastSeenAt: hermes.lastSeenAt,
@@ -283,6 +283,8 @@ export interface SessionsPageData {
   page: number;
   pageSize: number;
   filters: SessionsFilters;
+  /** Order the user picked, or null for live first and newest activity. It is not a filter: clearing filters keeps it. */
+  sort: SessionsSort | null;
   kpis: SessionsKpis;
   repos: string[];
   tools: string[];
@@ -307,6 +309,8 @@ async function readSessionsPageMeasured(
   const nowMs = Date.now();
   safeIngest();
   const filters = sessionsFilters(params);
+  const pageSize = sessionsPageSize(params.size);
+  const sort = sessionsSort(params.sort, params.dir);
   const empty: SessionsPageData = {
     nowMs,
     stamp: '',
@@ -314,8 +318,9 @@ async function readSessionsPageMeasured(
     sessions: [],
     total: 0,
     page: 1,
-    pageSize: SESSIONS_PAGE_SIZE,
+    pageSize,
     filters,
+    sort,
     kpis: NO_KPIS,
     repos: [],
     tools: [],
@@ -351,8 +356,9 @@ async function readSessionsPageMeasured(
     sessions: found.rows,
     total: found.total,
     page: found.page,
-    pageSize: SESSIONS_PAGE_SIZE,
+    pageSize,
     filters,
+    sort,
     kpis: found.kpis,
     repos: [...new Set([...health.map((row) => row.repo), ...found.facets.repos])].sort(),
     tools: found.facets.tools,
@@ -737,7 +743,7 @@ export async function readWorkflowPage(wsParam?: string): Promise<WorkflowPageDa
   return { nowMs, repos, repo, features };
 }
 
-/** Recent sessions for the ⌘K palette (shell.js PAL `k_session`). */
+/** Recent sessions for the âŒ˜K palette (shell.js PAL `k_session`). */
 export async function recentSessionEntries(limit = 5): Promise<{ id: string; tool: string }[]> {
   return withDb(async (db) => (await listSessions(db, { limit })).map((s) => ({ id: s.id, tool: s.targetId })), [] as { id: string; tool: string }[]);
 }

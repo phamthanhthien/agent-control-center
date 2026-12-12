@@ -69,7 +69,7 @@ Mô tả: Tab **Context budget** cho biết ACC đưa bao nhiêu token vào cont
 
 - **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **Context budget** (`?tab=budget`). Bảng ở [Overview](/) có cột **Context** là tổng của agent nặng nhất, đọc từ bộ nhớ đệm.
 - **CLI / MCP:** `acc budget [workspace]`, `acc budget on-demand|restore|disable <rule|skill> <id>`, `acc budget thresholds` (xem [CLI](./cli.md)). MCP `get_rules` trả đủ nội dung của rule nạp theo yêu cầu.
-- **Cài đặt:** Giới hạn nằm ở [Context budget](/settings/budget). Bộ ước lượng là heuristic sai lệch khoảng 25%, không phải tokenizer thật.
+- **Cài đặt:** Giới hạn nằm ở [Insights › Budget](/insights/budget). Bộ ước lượng là heuristic sai lệch khoảng 25%, không phải tokenizer thật.
 - **Giới hạn:** Con số dùng để so sánh các mục, không phải hoá đơn. Rule bị khoá (rule bootstrap) không chuyển hay tắt được. Skill chỉ được tính ở content mode `files` (ở `hybrid` skill được phục vụ qua MCP). **Never used** cần bật telemetry: một lần gọi `get_rules` tính là dùng mọi rule nó liệt kê, nên chỉ chính xác với skill. Tổng ở Overview chỉ hiện sau khi ngân sách đã được tính một lần (dashboard tính ngầm, từng workspace một).
 
 ## Công cụ của workspace
@@ -114,7 +114,7 @@ Mô tả: Liệt kê feature Spec Kit tìm thấy trong repo: id, giai đoạn (
 
 - **Mở ở đâu:** [Workspaces](/workspaces) → chọn repo → tab **Spec Kit** (`?tab=speckit`). Nếu repo chưa cài Spec Kit, tab Rules hiện lệnh cài.
 - **CLI / MCP:** `acc speckit status [repo] [--all]`, `acc speckit install [repo]`, `acc workflow status [workspace] [--json]`. MCP: `get_workflow`.
-- **Cài đặt:** Bật công cụ Spec Kit cho repo ở thẻ **Workspace tools** (mặc định tắt). Luồng làm việc: [Spec Kit flow](/settings/speckit).
+- **Cài đặt:** Bật công cụ Spec Kit cho repo ở thẻ **Workspace tools** (mặc định tắt). Luồng làm việc: [Spec Kit defaults](/library/speckit/defaults).
 - **Giới hạn:** Không có feature nào thì tab báo `No Spec Kit features found in this repo.`. `acc speckit install` cần `uv`.
 
 ## Tắt và bật lại workspace

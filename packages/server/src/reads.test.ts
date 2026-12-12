@@ -113,14 +113,14 @@ describe('sessions routes', () => {
     expect((await get(app, 'sessions/s1', auth)).status).toBe(404);
   });
 
-  it('serve the first page of 50, the next page and a session summary', async () => {
+  it('serve the first page of 25, the next page and a session summary', async () => {
     seed(60);
     const app = createApp(container(), 't', { reads: services() });
     const first = (await (await get(app, 'sessions', auth)).json()) as { total: number; rows: { id: string }[]; page: number; pageSize: number };
-    expect(first).toMatchObject({ total: 60, page: 1, pageSize: 50 });
-    expect(first.rows).toHaveLength(50);
-    const second = (await (await get(app, 'sessions?page=2&repo=app', auth)).json()) as { rows: unknown[]; page: number };
-    expect(second.page).toBe(2);
+    expect(first).toMatchObject({ total: 60, page: 1, pageSize: 25 });
+    expect(first.rows).toHaveLength(25);
+    const second = (await (await get(app, 'sessions?page=3&repo=app', auth)).json()) as { rows: unknown[]; page: number };
+    expect(second.page).toBe(3);
     expect(second.rows).toHaveLength(10);
     const summary = (await (await get(app, 'sessions/s3', auth)).json()) as { row: { id: string; turns: number }; stamp: string };
     expect(summary.row).toMatchObject({ id: 's3', turns: 1 });

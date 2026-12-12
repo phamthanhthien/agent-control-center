@@ -130,6 +130,9 @@ export {
 export { readPendingSpool, type PendingSpool } from './sessions/pending-spool.js';
 export {
   SESSIONS_PAGE_SIZE,
+  SESSIONS_PAGE_SIZES,
+  sessionsPageSize,
+  sessionsSort,
   SESSION_RANGES,
   daysAgo,
   liveStamp,
@@ -317,6 +320,7 @@ export {
   listSessionEventsBySeq,
   listSessionFiles,
   listSessions,
+  SESSION_SORT_KEYS,
   sessionFacets,
   sessionKpis,
   sessionMaxSeq,
@@ -325,6 +329,8 @@ export {
   type SessionFacets,
   type SessionFilter,
   type SessionKpis,
+  type SessionSort,
+  type SessionSortKey,
 } from './sessions/sessions.js';
 export {
   HANDOFF_DIR,

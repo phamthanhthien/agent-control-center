@@ -28,16 +28,16 @@ function insert(db: AccDatabase, id: string, last: Date, extra: { status?: strin
 }
 
 describe('readSessionsPageCore', () => {
-  it('pages 50 rows, clamps the page and counts across pages', async () => {
+  it('pages 25 rows, clamps the page and counts across pages', async () => {
     const db = setup();
     for (let i = 0; i < 120; i++) insert(db, `s${String(i).padStart(3, '0')}`, new Date(NOW - i * 60_000));
     const first = await readSessionsPageCore(db, {}, NOW);
     expect(first).toMatchObject({ any: 120, total: 120, page: 1, pageSize: SESSIONS_PAGE_SIZE });
-    expect(first.rows).toHaveLength(50);
+    expect(first.rows).toHaveLength(25);
     expect(first.rows[0]?.id).toBe('s000');
-    const third = await readSessionsPageCore(db, { page: '3' }, NOW);
-    expect(third.rows).toHaveLength(20);
-    expect((await readSessionsPageCore(db, { page: '99' }, NOW)).page).toBe(3);
+    const fifth = await readSessionsPageCore(db, { page: '5' }, NOW);
+    expect(fifth.rows).toHaveLength(20);
+    expect((await readSessionsPageCore(db, { page: '99' }, NOW)).page).toBe(5);
     expect((await readSessionsPageCore(db, { page: 'x' }, NOW)).page).toBe(1);
     closeDatabase(db);
   });

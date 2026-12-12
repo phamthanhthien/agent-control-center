@@ -8,7 +8,9 @@ import {
   sessionsWatermark,
   type AgentSessionRow,
   type SessionFacets,
+  SESSION_SORT_KEYS,
   type SessionFilter,
+  type SessionSort,
 } from './sessions.js';
 
 /* Shared reads behind the Sessions list and the session summary. The web app (direct mode) and the local server call the
@@ -37,6 +39,8 @@ export interface SessionRow {
   inferred: boolean;
   /** Read from the agent's own chat history by `acc sessions import`, not captured by hooks. */
   imported: boolean;
+  /** Started from the ACC console (ACP), not captured by hooks. */
+  acp: boolean;
   /** Folder an imported session ran in. The repo column shows it when the session belongs to no registered workspace. */
   originPath: string | null;
   surface: string;
@@ -96,6 +100,7 @@ export function toSessionRow(s: AgentSessionRow, nowMs: number): SessionRow {
     repo: s.workspaceId,
     inferred: s.inferred,
     imported: s.source === 'import',
+    acp: s.source === 'acp',
     originPath: s.originPath,
     surface: s.surface,
     startedAt: s.startedAt,
@@ -148,8 +153,9 @@ export function liveStamp(rows: StampRow[]): string {
 
 /* ------------------------------------------------------- paginated list */
 
-/** Rows per page of the Sessions list. Same size as the Memory list. */
-export const SESSIONS_PAGE_SIZE = 50;
+/** Rows per page the Sessions list offers. The first one is the default. */
+export const SESSIONS_PAGE_SIZES = [25, 50, 100] as const;
+export const SESSIONS_PAGE_SIZE = SESSIONS_PAGE_SIZES[0];
 /** Most rows read to count today's sessions for the KPI strip. They stay in the reader; only the five numbers leave. */
 const KPI_LIMIT = 5000;
 const LIST_SINCE_DAYS = 180;
@@ -159,6 +165,8 @@ const STATUS_VALUES = ['running', 'idle', 'ended', 'error'];
 /** Query string of `/sessions`. Every value is optional text; `sessionsFilters` turns it into `SessionsFilters`. */
 export interface SessionsParams {
   page?: string;
+  /** Rows per page: 25 (default), 50 or 100. */
+  size?: string;
   range?: string;
   repo?: string;
   tool?: string;
@@ -168,6 +176,10 @@ export interface SessionsParams {
   locked?: string;
   /** `1` lists imported sub-agent runs too. */
   sub?: string;
+  /** Column to order by: started, duration, turns, calls, files or tokens. Without it live sessions come first. */
+  sort?: string;
+  /** `asc` or `desc` (default) for `sort`. */
+  dir?: string;
 }
 
 export interface SessionsFilters {
@@ -188,6 +200,18 @@ export interface SessionsKpis {
   withRules: number;
   locked: number;
   failures: number;
+}
+
+/** `?size=` → rows per page. Anything not offered falls back to the default. */
+export function sessionsPageSize(param: string | undefined): number {
+  const n = Number(param);
+  return (SESSIONS_PAGE_SIZES as readonly number[]).includes(n) ? n : SESSIONS_PAGE_SIZE;
+}
+
+/** `?sort=tokens&dir=asc` → `{ key: 'tokens', desc: false }`. No or an unknown key → null (live first, newest first). */
+export function sessionsSort(sort: string | undefined, dir: string | undefined): SessionSort | null {
+  if (!sort || !(SESSION_SORT_KEYS as readonly string[]).includes(sort)) return null;
+  return { key: sort as SessionSort['key'], desc: dir !== 'asc' };
 }
 
 export function sessionsFilters(params: SessionsParams): SessionsFilters {
@@ -233,6 +257,8 @@ export interface SessionsPageCore {
   total: number;
   page: number;
   pageSize: number;
+  /** Order the user picked, or null for live first and newest activity. */
+  sort: SessionSort | null;
   /** Only the rows of the current page. */
   rows: SessionRow[];
   facets: SessionFacets;
@@ -248,6 +274,8 @@ export interface SessionsPageCore {
 export async function readSessionsPageCore(db: AccDatabase, params: SessionsParams, nowMs: number): Promise<SessionsPageCore> {
   const filters = sessionsFilters(params);
   const requested = Math.max(1, Math.floor(Number(params.page)) || 1);
+  const pageSize = sessionsPageSize(params.size);
+  const sort = sessionsSort(params.sort, params.dir);
   const everything = { since: rangeStart(nowMs, LIST_SINCE_DAYS), pinLive: true } satisfies SessionFilter;
   const filter = sessionFilter(filters, nowMs);
   const [any, total, facets, todayRows] = await Promise.all([
@@ -256,8 +284,8 @@ export async function readSessionsPageCore(db: AccDatabase, params: SessionsPara
     sessionFacets(db, everything),
     listSessions(db, { since: rangeStart(nowMs, 0), pinLive: true, limit: KPI_LIMIT }),
   ]);
-  const page = Math.min(requested, Math.max(1, Math.ceil(total / SESSIONS_PAGE_SIZE)));
-  const rows = await listSessions(db, { ...filter, limit: SESSIONS_PAGE_SIZE, offset: (page - 1) * SESSIONS_PAGE_SIZE });
+  const page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)));
+  const rows = await listSessions(db, { ...filter, sort: sort ?? undefined, limit: pageSize, offset: (page - 1) * pageSize });
   const today = todayRows.map((row) => toSessionRow(row, nowMs)).filter((x) => x.status === 'running' || x.status === 'idle' || x.d === 0);
   const kpis: SessionsKpis = {
     today: today.length,
@@ -271,7 +299,8 @@ export async function readSessionsPageCore(db: AccDatabase, params: SessionsPara
     any,
     total,
     page,
-    pageSize: SESSIONS_PAGE_SIZE,
+    pageSize,
+    sort,
     rows: rows.map((row) => toSessionRow(row, nowMs)),
     facets,
     kpis,

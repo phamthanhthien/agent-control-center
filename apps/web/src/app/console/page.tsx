@@ -1,6 +1,8 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { DetailFallback } from '@/components/common/page-fallback';
+import { sessionTabs } from '@/components/layout/nav';
+import { PageTabs } from '@/components/layout/page-tabs';
 import { AgentsView } from '@/features/console/components/agents-view';
 import { ConsoleView } from '@/features/console/components/console-view';
 import { readAgentsPage } from '@/features/console/server/agents';
@@ -27,7 +29,7 @@ async function ConsoleContent({ searchParams }: { searchParams: Promise<{ sessio
   if (!data.enabled) return <ConsoleView data={await readConsoleData()} />;
   const detail = session && data.state ? await readSessionDetail(session) : null;
   return (
-    <AgentsView data={data} selected={session ?? null}>
+    <AgentsView data={data} selected={session ?? null} tabs={<PageTabs tabs={sessionTabs(true)} className="mb-4 shrink-0" />}>
       {detail ? <SessionDetailView data={detail} embedded fill /> : null}
     </AgentsView>
   );

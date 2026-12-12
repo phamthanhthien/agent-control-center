@@ -52,7 +52,7 @@ Mô tả: ACC ghi `.kiro/hooks/acc-telemetry.json` (ghi nhận) và `.kiro/hooks
 - **Mở ở đâu:** Hook health ở [Sessions](/sessions), nhãn `IDE`.
 - **CLI / MCP:** `acc hooks install --target kiro`, `acc sessions import --from kiro-ide`.
 - **Cài đặt:** Hook chỉ chạy trong workspace mà Kiro đã tin cậy.
-- **Giới hạn:** Không đăng ký `PreToolUse`, `PreTaskExec` (chúng chặn được thao tác) và `SubagentStop` (IDE không nhận tên trigger này). Trang chi tiết phiên báo rằng phiên Kiro IDE không gửi event tool, nên chủ yếu có event file.
+- **Giới hạn:** Không đăng ký `PreToolUse`, `PreTaskExec` (chúng chặn được thao tác; bộ chặn vòng lặp dùng kiro-cli thay thế) và `SubagentStop` (IDE không nhận tên trigger này). Trang chi tiết phiên báo rằng phiên Kiro IDE không gửi event tool, nên chủ yếu có event file.
 
 ## Kiro CLI
 
@@ -80,6 +80,15 @@ Mô tả: ACC ghi `.codex/hooks.json` cùng cấu trúc ba cấp như Claude, `c
 - **CLI / MCP:** `acc hooks install --target codex`.
 - **Cài đặt:** Mặc định tắt: phải truyền `--target codex`.
 - **Giới hạn:** Codex cần bạn tin cậy hook một lần: chạy `/hooks` trong Codex và tin cậy project (tin cậy tính theo hash, đổi script thì phải tin cậy lại). Không đăng ký `PostModelRequest` (token) và các event quyền. Không có lệnh nhập lịch sử chat, và hook không in bản bàn giao.
+
+## Stuck loop breaker
+
+Mô tả: Hook duy nhất của ACC có thể chặn một lần gọi tool. Khi agent gọi cùng một tool với cùng đầu vào và nhận cùng một lỗi 3 lần liên tiếp trong một phiên, ACC từ chối lần thứ 4 giống hệt và bảo agent đổi cách làm. `acc hooks install` thêm hook `PreToolUse` cho Claude Code (tool shell, sửa file, ghi file, web fetch và MCP), Codex (chỉ `Bash`) và kiro-cli (`preToolUse`, mã thoát 2 là chặn). Hook đọc các lần lỗi mà hook telemetry ghi lại, nên được cài cùng chúng. Hook luôn cho qua khi có sự cố: lỗi bất kỳ, file trạng thái thiếu hoặc hỏng, đĩa chậm hay quá thời gian (250 ms) đều cho gọi tiếp. ACC chỉ giữ hash, tên tool, số đếm và thời gian trong `<ACC_HOME>/guard/loop/`, không giữ lệnh, đầu vào hay nội dung lỗi, và thông báo chặn không lặp lại chúng. Chuỗi lỗi được xóa khi cùng lệnh đó chạy thành công, khi một lần sửa file thành công, khi bạn nhắn tin tiếp, khi lệnh hoặc lỗi khác đi, hoặc sau 15 phút.
+
+- **Mở ở đâu:** Các mục hook hiện trong `acc hooks status`. Cài đặt xem bằng `acc guard status`.
+- **CLI / MCP:** `acc hooks install --no-loop-guard`, `acc guard status`, `acc guard loop on|off`, `acc guard reset`
+- **Cài đặt:** `<ACC_HOME>/guard.json` (`loop.enabled`, `loop.threshold`, `loop.ttlMinutes`, `loop.disabledRoots`). `ACC_LOOP_GUARD=off` và `ACC_LOOP_GUARD_THRESHOLD=<n>` ghi đè cho một lần chạy. `guard.json` không đọc được thì guard tắt.
+- **Giới hạn:** Không áp dụng cho Kiro IDE và Hermes: IDE chặn khi mã thoát khác 0 bất kỳ, nên đường dẫn node cũ sẽ chặn mọi lần gọi, còn Hermes chưa được kiểm chứng. Cursor chưa được đăng ký vì chưa rõ câu trả lời `allow` có bỏ qua bước duyệt của Cursor hay không. Khi guard bật, Claude Code chạy hook lỗi ở chế độ đồng bộ. Hai lần lỗi giống hệt trong 2 giây chỉ tính một (hook có thể được đăng ký hai lần). Claude Code và Codex sẽ hỏi bạn tin tưởng lại hook khi hook đổi. Các phiên bản ACC trước không đăng ký hook nào có thể chặn.
 
 ## Hermes Agent
 

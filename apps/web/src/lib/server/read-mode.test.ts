@@ -122,7 +122,7 @@ describe('read mode', () => {
       insert.run(`s${i}`, `s${i}`, at, at);
     }
     closeDatabase(db);
-    const direct = await readSessionsPage({ page: '2' });
+    const direct = await readSessionsPage({ page: '2', size: '50' });
     const directStamp = await readLiveStamp();
     const directOne = await readLiveStamp('s3');
     expect(direct.sessions).toHaveLength(5);
@@ -131,7 +131,7 @@ describe('read mode', () => {
     try {
       await waitForServer(home);
       process.env.ACC_READ_MODE = 'server';
-      const served = await readSessionsPage({ page: '2' });
+      const served = await readSessionsPage({ page: '2', size: '50' });
       expect({ ...served, nowMs: 0 }).toEqual({ ...direct, nowMs: 0 });
       expect(await readLiveStamp()).toBe(directStamp);
       expect(await readLiveStamp('s3')).toBe(directOne);
