@@ -52,9 +52,10 @@ describe('server lifecycle', () => {
   });
 
   it('exits after the idle period and ignores status polls', async () => {
-    const stopped = runServer(createContainer({ home, ...identity }), { home, appVersion: 'test-app', idleExitMs: 400 });
+    // Give readiness polling time to observe the server even on a busy Windows runner.
+    const stopped = runServer(createContainer({ home, ...identity }), { home, appVersion: 'test-app', idleExitMs: 3000 });
     await waitForServer(home);
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 35; i += 1) {
       await serverStatus(home);
       await sleep(100);
     }
