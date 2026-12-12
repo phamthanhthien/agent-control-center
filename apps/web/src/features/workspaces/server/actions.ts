@@ -13,6 +13,7 @@ import {
   type WorkspaceToolRow,
 } from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
+import { writeViaServer } from '@/lib/server/write-mode';
 import { addWorkspace, readAddOptions, readRegistered, type AddOptions, type AddResult } from './add';
 import { listFolder, type BrowseResult } from './browse';
 
@@ -73,7 +74,9 @@ export async function setWorkspaceEnabledAction(id: string, enabled: boolean): P
   try {
     await assertLocalRequest();
     const workspaceId = idSchema.parse(id);
-    setDisabled(workspaceId, enabled !== true);
+    if (!(await writeViaServer((client) => client.api.v1.workspaces.enabled.$put({ json: { id: workspaceId, enabled: enabled === true } })))) {
+      setDisabled(workspaceId, enabled !== true);
+    }
     refresh(workspaceId);
     return { ok: true, message: enabled ? `Enabled ${workspaceId}` : `Disabled ${workspaceId}` };
   } catch (error) {

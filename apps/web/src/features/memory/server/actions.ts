@@ -44,6 +44,7 @@ import {
 } from '@acc/db';
 import { resolveAccRoot } from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
+import { writeViaServer } from '@/lib/server/write-mode';
 import type { ActionResult } from '@/lib/server/actions';
 
 /* Memory actions of the dashboard. Every one checks the request is local, validates its input, and writes only to ~/.acc/acc.db. */
@@ -313,9 +314,11 @@ export async function setProfileAction(workspace: string, text: string | null): 
 
 /** Memory switches of one repo (`*` is every repo). */
 export async function setMemorySwitchAction(workspace: string, key: 'enabled' | 'inject', on: boolean): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
-    withDb((db) => setMemorySetting(db, target, key, on ? 'on' : 'off'));
+    if (!(await writeViaServer((client) => client.api.v1.memory.switch.$put({ json: { workspace: target, key, on } })))) {
+      withDb((db) => setMemorySetting(db, target, key, on ? 'on' : 'off'));
+    }
     refresh();
     return { ok: true, message: `Memory ${key === 'inject' ? 'inject ' : ''}is ${on ? 'on' : 'off'} for ${target === '*' ? 'every repo' : target}.` };
   }, 'Could not change the switch');
@@ -323,11 +326,11 @@ export async function setMemorySwitchAction(workspace: string, key: 'enabled' | 
 
 /** "Only inject confirmed memories": one switch for every repo. Rewrites the session-start blocks right away. */
 export async function setConfirmedOnlyAction(on: boolean): Promise<ActionResult> {
-  return guard(() => {
-    withDb((db) => {
-      setMemorySetting(db, '*', 'confirmed_only', on ? 'on' : 'off');
-      refreshMemoryInject(db, process.env.ACC_HOME ?? path.join(homedir(), '.acc'));
-    });
+  return guard(async () => {
+    if (!(await writeViaServer((client) => client.api.v1.memory.switch.$put({ json: { workspace: '*', key: 'confirmed_only', on } })))) {
+      withDb((db) => setMemorySetting(db, '*', 'confirmed_only', on ? 'on' : 'off'));
+    }
+    withDb((db) => refreshMemoryInject(db, process.env.ACC_HOME ?? path.join(homedir(), '.acc')));
     refresh();
     return {
       ok: true,
@@ -340,8 +343,10 @@ export async function setConfirmedOnlyAction(on: boolean): Promise<ActionResult>
 
 /** Hybrid (vector) search switch. Global. */
 export async function setVectorsAction(on: boolean): Promise<ActionResult> {
-  return guard(() => {
-    withDb((db) => setMemorySetting(db, '*', 'vectors', on ? 'on' : 'off'));
+  return guard(async () => {
+    if (!(await writeViaServer((client) => client.api.v1.memory.switch.$put({ json: { workspace: '*', key: 'vectors', on } })))) {
+      withDb((db) => setMemorySetting(db, '*', 'vectors', on ? 'on' : 'off'));
+    }
     refresh();
     return { ok: true, message: on ? 'Hybrid search is on. Memories are embedded in the background.' : 'Hybrid search is off. Search uses words only.' };
   }, 'Could not change the switch');

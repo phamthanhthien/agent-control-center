@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THRESHOLD_KEYS } from '@acc/core';
-import { closeDatabase, ingestModeOf, openDatabase, resetBudgetThresholds, setBudgetThreshold } from '@acc/db';
+import { closeDatabase, ingestModeOf, openDatabase, resetBudgetThresholds, setBudgetThreshold, setMemorySetting, setWorkspaceDisabled } from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
@@ -148,6 +148,26 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
           const write = openDatabase(path.join(home, 'acc.db'));
           try {
             resetBudgetThresholds(write);
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        setMemorySwitch: async (workspace, key, on) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            setMemorySetting(write, workspace, key, on ? 'on' : 'off');
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        setWorkspaceEnabled: async (id, enabled) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            setWorkspaceDisabled(write, id, !enabled);
+            return true;
+          } catch (error) {
+            if (error instanceof Error && error.message.startsWith('Unknown workspace')) return false;
+            throw error;
           } finally {
             closeDatabase(write);
           }

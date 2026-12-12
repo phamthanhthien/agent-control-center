@@ -40,6 +40,25 @@ export interface WriteServices {
   saveBudgetLimits(limits: Record<'rules' | 'skills' | 'total' | 'bundleSkills', number>): Promise<void>;
   /** Put the context budget limits back to the defaults. */
   resetBudgetLimits(): Promise<void>;
+  /** Set one memory switch of a repo (`*` is every repo). */
+  setMemorySwitch(workspace: string, key: MemorySwitchKey, on: boolean): Promise<void>;
+  /** Turn a workspace off or on. False when the workspace does not exist. */
+  setWorkspaceEnabled(id: string, enabled: boolean): Promise<boolean>;
+}
+
+export const MEMORY_SWITCH_KEYS = ['enabled', 'inject', 'confirmed_only', 'vectors'] as const;
+export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
+
+const WRITE_ID = /^[\w.@-]{1,120}$/;
+
+/** A memory switch body, or null when it is anything else. */
+function parseMemorySwitch(raw: unknown): { workspace: string; key: MemorySwitchKey; on: boolean } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { workspace, key, on } = raw as Record<string, unknown>;
+  if (typeof workspace !== 'string' || !(workspace === '*' || WRITE_ID.test(workspace))) return null;
+  if (typeof key !== 'string' || !(MEMORY_SWITCH_KEYS as readonly string[]).includes(key)) return null;
+  if (typeof on !== 'boolean') return null;
+  return { workspace, key: key as MemorySwitchKey, on };
 }
 
 export interface McpTelemetryRow {
@@ -273,6 +292,20 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
       await hooks.writes.resetBudgetLimits();
       return c.json({ status: 'ok' as const });
+    })
+    .put('/api/v1/memory/switch', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const change = parseMemorySwitch(await c.req.json().catch(() => null));
+      if (!change) return c.json({ status: 'invalid' as const }, 400);
+      await hooks.writes.setMemorySwitch(change.workspace, change.key, change.on);
+      return c.json({ status: 'ok' as const });
+    })
+    .put('/api/v1/workspaces/enabled', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as { id?: unknown; enabled?: unknown } | null;
+      const id = body?.id;
+      if (typeof id !== 'string' || !WRITE_ID.test(id) || typeof body?.enabled !== 'boolean') return c.json({ status: 'invalid' as const }, 400);
+      return (await hooks.writes.setWorkspaceEnabled(id, body.enabled)) ? c.json({ status: 'ok' as const }) : c.json({ status: 'unknown' as const }, 404);
     })
     .get('/api/v1/budget/trend/:id', async (c) => {
       if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
