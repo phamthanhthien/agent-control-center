@@ -12,10 +12,15 @@ import { Route as rootRouteImport } from './routes/__root';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as SplatRouteImport } from './routes/$';
 import { Route as ConsoleRouteImport } from './routes/console';
+import { Route as DocsRouteRouteImport } from './routes/docs/route';
 import { Route as InsightsRouteImport } from './routes/insights';
 import { Route as LibraryRouteRouteImport } from './routes/library/route';
+import { Route as SearchRouteImport } from './routes/search';
 import { Route as SettingsRouteRouteImport } from './routes/settings/route';
+import { Route as StatesRouteImport } from './routes/states';
 import { Route as ThreadsRouteImport } from './routes/threads';
+import { Route as DocsIndexRouteImport } from './routes/docs/index';
+import { Route as DocsSlugRouteImport } from './routes/docs/$slug';
 import { Route as LibraryIndexRouteImport } from './routes/library/index';
 import { Route as LibraryAgentsRouteImport } from './routes/library/agents';
 import { Route as LibraryHooksRouteImport } from './routes/library.hooks';
@@ -61,6 +66,11 @@ const ConsoleRoute = ConsoleRouteImport.update({
   path: '/console',
   getParentRoute: () => rootRouteImport,
 } as any);
+const DocsRouteRoute = DocsRouteRouteImport.update({
+  id: '/docs',
+  path: '/docs',
+  getParentRoute: () => rootRouteImport,
+} as any);
 const InsightsRoute = InsightsRouteImport.update({
   id: '/insights',
   path: '/insights',
@@ -71,15 +81,35 @@ const LibraryRouteRoute = LibraryRouteRouteImport.update({
   path: '/library',
   getParentRoute: () => rootRouteImport,
 } as any);
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any);
 const SettingsRouteRoute = SettingsRouteRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const StatesRoute = StatesRouteImport.update({
+  id: '/states',
+  path: '/states',
   getParentRoute: () => rootRouteImport,
 } as any);
 const ThreadsRoute = ThreadsRouteImport.update({
   id: '/threads',
   path: '/threads',
   getParentRoute: () => rootRouteImport,
+} as any);
+const DocsIndexRoute = DocsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DocsRouteRoute,
+} as any);
+const DocsSlugRoute = DocsSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => DocsRouteRoute,
 } as any);
 const LibraryIndexRoute = LibraryIndexRouteImport.update({
   id: '/',
@@ -229,12 +259,16 @@ const MemorySessionsIdRoute = MemorySessionsIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
+  '/docs': typeof DocsRouteRouteWithChildren;
   '/library': typeof LibraryRouteRouteWithChildren;
   '/settings': typeof SettingsRouteRouteWithChildren;
   '/$': typeof SplatRoute;
   '/console': typeof ConsoleRoute;
   '/insights': typeof InsightsRoute;
+  '/search': typeof SearchRoute;
+  '/states': typeof StatesRoute;
   '/threads': typeof ThreadsRoute;
+  '/docs/$slug': typeof DocsSlugRoute;
   '/library/agents': typeof LibraryAgentsRoute;
   '/library/hooks': typeof LibraryHooksRoute;
   '/library/mcp': typeof LibraryMcpRoute;
@@ -250,6 +284,7 @@ export interface FileRoutesByFullPath {
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
   '/workspaces/$id': typeof WorkspacesIdRoute;
+  '/docs/': typeof DocsIndexRoute;
   '/library/': typeof LibraryIndexRoute;
   '/memory/': typeof MemoryIndexRoute;
   '/sessions/': typeof SessionsIndexRoute;
@@ -270,7 +305,10 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute;
   '/console': typeof ConsoleRoute;
   '/insights': typeof InsightsRoute;
+  '/search': typeof SearchRoute;
+  '/states': typeof StatesRoute;
   '/threads': typeof ThreadsRoute;
+  '/docs/$slug': typeof DocsSlugRoute;
   '/library/agents': typeof LibraryAgentsRoute;
   '/library/hooks': typeof LibraryHooksRoute;
   '/library/mcp': typeof LibraryMcpRoute;
@@ -286,6 +324,7 @@ export interface FileRoutesByTo {
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
   '/workspaces/$id': typeof WorkspacesIdRoute;
+  '/docs': typeof DocsIndexRoute;
   '/library': typeof LibraryIndexRoute;
   '/memory': typeof MemoryIndexRoute;
   '/sessions': typeof SessionsIndexRoute;
@@ -304,12 +343,16 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
+  '/docs': typeof DocsRouteRouteWithChildren;
   '/library': typeof LibraryRouteRouteWithChildren;
   '/settings': typeof SettingsRouteRouteWithChildren;
   '/$': typeof SplatRoute;
   '/console': typeof ConsoleRoute;
   '/insights': typeof InsightsRoute;
+  '/search': typeof SearchRoute;
+  '/states': typeof StatesRoute;
   '/threads': typeof ThreadsRoute;
+  '/docs/$slug': typeof DocsSlugRoute;
   '/library/agents': typeof LibraryAgentsRoute;
   '/library/hooks': typeof LibraryHooksRoute;
   '/library/mcp': typeof LibraryMcpRoute;
@@ -325,6 +368,7 @@ export interface FileRoutesById {
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
   '/workspaces/$id': typeof WorkspacesIdRoute;
+  '/docs/': typeof DocsIndexRoute;
   '/library/': typeof LibraryIndexRoute;
   '/memory/': typeof MemoryIndexRoute;
   '/sessions/': typeof SessionsIndexRoute;
@@ -344,12 +388,16 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | '/'
+    | '/docs'
     | '/library'
     | '/settings'
     | '/$'
     | '/console'
     | '/insights'
+    | '/search'
+    | '/states'
     | '/threads'
+    | '/docs/$slug'
     | '/library/agents'
     | '/library/hooks'
     | '/library/mcp'
@@ -365,6 +413,7 @@ export interface FileRouteTypes {
     | '/settings/handoff'
     | '/settings/health'
     | '/workspaces/$id'
+    | '/docs/'
     | '/library/'
     | '/memory/'
     | '/sessions/'
@@ -385,7 +434,10 @@ export interface FileRouteTypes {
     | '/$'
     | '/console'
     | '/insights'
+    | '/search'
+    | '/states'
     | '/threads'
+    | '/docs/$slug'
     | '/library/agents'
     | '/library/hooks'
     | '/library/mcp'
@@ -401,6 +453,7 @@ export interface FileRouteTypes {
     | '/settings/handoff'
     | '/settings/health'
     | '/workspaces/$id'
+    | '/docs'
     | '/library'
     | '/memory'
     | '/sessions'
@@ -418,12 +471,16 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/docs'
     | '/library'
     | '/settings'
     | '/$'
     | '/console'
     | '/insights'
+    | '/search'
+    | '/states'
     | '/threads'
+    | '/docs/$slug'
     | '/library/agents'
     | '/library/hooks'
     | '/library/mcp'
@@ -439,6 +496,7 @@ export interface FileRouteTypes {
     | '/settings/handoff'
     | '/settings/health'
     | '/workspaces/$id'
+    | '/docs/'
     | '/library/'
     | '/memory/'
     | '/sessions/'
@@ -457,11 +515,14 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
+  DocsRouteRoute: typeof DocsRouteRouteWithChildren;
   LibraryRouteRoute: typeof LibraryRouteRouteWithChildren;
   SettingsRouteRoute: typeof SettingsRouteRouteWithChildren;
   SplatRoute: typeof SplatRoute;
   ConsoleRoute: typeof ConsoleRoute;
   InsightsRoute: typeof InsightsRoute;
+  SearchRoute: typeof SearchRoute;
+  StatesRoute: typeof StatesRoute;
   ThreadsRoute: typeof ThreadsRoute;
   MemoryIdRoute: typeof MemoryIdRoute;
   MemorySettingsRoute: typeof MemorySettingsRoute;
@@ -497,6 +558,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConsoleRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/docs': {
+      id: '/docs';
+      path: '/docs';
+      fullPath: '/docs';
+      preLoaderRoute: typeof DocsRouteRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/insights': {
       id: '/insights';
       path: '/insights';
@@ -511,11 +579,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryRouteRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/search': {
+      id: '/search';
+      path: '/search';
+      fullPath: '/search';
+      preLoaderRoute: typeof SearchRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/settings': {
       id: '/settings';
       path: '/settings';
       fullPath: '/settings';
       preLoaderRoute: typeof SettingsRouteRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/states': {
+      id: '/states';
+      path: '/states';
+      fullPath: '/states';
+      preLoaderRoute: typeof StatesRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/threads': {
@@ -524,6 +606,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/threads';
       preLoaderRoute: typeof ThreadsRouteImport;
       parentRoute: typeof rootRouteImport;
+    };
+    '/docs/': {
+      id: '/docs/';
+      path: '/';
+      fullPath: '/docs/';
+      preLoaderRoute: typeof DocsIndexRouteImport;
+      parentRoute: typeof DocsRouteRoute;
+    };
+    '/docs/$slug': {
+      id: '/docs/$slug';
+      path: '/$slug';
+      fullPath: '/docs/$slug';
+      preLoaderRoute: typeof DocsSlugRouteImport;
+      parentRoute: typeof DocsRouteRoute;
     };
     '/library/': {
       id: '/library/';
@@ -731,6 +827,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface DocsRouteRouteChildren {
+  DocsSlugRoute: typeof DocsSlugRoute;
+  DocsIndexRoute: typeof DocsIndexRoute;
+}
+
+const DocsRouteRouteChildren: DocsRouteRouteChildren = {
+  DocsSlugRoute: DocsSlugRoute,
+  DocsIndexRoute: DocsIndexRoute,
+};
+
+const DocsRouteRouteWithChildren = DocsRouteRoute._addFileChildren(DocsRouteRouteChildren);
+
 interface LibraryRouteRouteChildren {
   LibraryAgentsRoute: typeof LibraryAgentsRoute;
   LibraryHooksRoute: typeof LibraryHooksRoute;
@@ -789,11 +897,14 @@ const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(Setti
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DocsRouteRoute: DocsRouteRouteWithChildren,
   LibraryRouteRoute: LibraryRouteRouteWithChildren,
   SettingsRouteRoute: SettingsRouteRouteWithChildren,
   SplatRoute: SplatRoute,
   ConsoleRoute: ConsoleRoute,
   InsightsRoute: InsightsRoute,
+  SearchRoute: SearchRoute,
+  StatesRoute: StatesRoute,
   ThreadsRoute: ThreadsRoute,
   MemoryIdRoute: MemoryIdRoute,
   MemorySettingsRoute: MemorySettingsRoute,
