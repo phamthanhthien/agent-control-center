@@ -1,5 +1,6 @@
 import type { InsightsResponse } from '@acc/server-client/browser';
 import type { ReactNode } from 'react';
+import { Stagger, StaggerItem } from '@/components/common/SectionMotion';
 import { Card } from '@/components/ui/card';
 import { useI18n } from '@/hooks/useI18n';
 import { DASH } from '@/lib/glyphs';
@@ -8,11 +9,13 @@ import { percent } from '../lib/insights-format';
 
 function Kpi({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <Card size="flat" className="p-4">
-      <p className="lbl">{label}</p>
-      <p className="mono mt-1 text-2xl font-semibold">{value}</p>
-      <p className="mt-0.5 min-h-4 text-xs text-muted-foreground">{sub}</p>
-    </Card>
+    <StaggerItem>
+      <Card size="flat" className="h-full p-4">
+        <p className="lbl">{label}</p>
+        <p className="mono mt-1 text-2xl font-semibold">{value}</p>
+        <p className="mt-0.5 min-h-4 text-xs text-muted-foreground">{sub}</p>
+      </Card>
+    </StaggerItem>
   );
 }
 
@@ -21,7 +24,7 @@ export function InsightsKpis({ totals }: { totals: InsightsResponse['totals'] })
   const { t } = useI18n();
   const tokens = formatTokens(totals.tokens);
   return (
-    <div className={`grid gap-3 sm:grid-cols-2 ${totals.cost ? 'xl:grid-cols-6' : 'xl:grid-cols-5'}`} aria-label={t('d.in.summary')}>
+    <Stagger className={`grid gap-3 sm:grid-cols-2 ${totals.cost ? 'xl:grid-cols-6' : 'xl:grid-cols-5'}`} aria-label={t('d.in.summary')}>
       <Kpi label={t('i.k.sessions')} value={totals.sessions} />
       <Kpi label={t('i.k.turns')} value={totals.turns} />
       <Kpi label={t('i.k.tools')} value={totals.toolCalls} sub={totals.failureRate === null ? undefined : t('i.k.fail', { x: percent(totals.failureRate) })} />
@@ -40,6 +43,6 @@ export function InsightsKpis({ totals }: { totals: InsightsResponse['totals'] })
               })
         }
       />
-    </div>
+    </Stagger>
   );
 }
