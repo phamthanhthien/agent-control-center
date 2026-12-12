@@ -13,7 +13,7 @@ import {
   type WorkspaceToolRow,
 } from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
-import { writeViaServer } from '@/lib/server/write-mode';
+import { writeViaServer, writeViaServerJson } from '@/lib/server/write-mode';
 import { addWorkspace, readAddOptions, readRegistered, type AddOptions, type AddResult } from './add';
 import { listFolder, type BrowseResult } from './browse';
 
@@ -89,13 +89,25 @@ export async function deleteWorkspaceAction(id: string): Promise<{ ok: boolean; 
   try {
     await assertLocalRequest();
     const workspaceId = idSchema.parse(id);
-    const result = deleteWorkspace(workspaceId);
+    const served = await writeViaServerJson<{ status: string; removed?: number; kept?: number; purgeAfter?: string; message?: string }>((client) =>
+      client.api.v1.workspaces.delete.$post({ json: { id: workspaceId } })
+    );
+    if (served?.status === 'failed') return { ok: false, message: served.message ?? 'Could not delete the workspace' };
+    let removed: number;
+    let kept: number;
+    let purgeAfter: string;
+    if (served?.status === 'ok' && typeof served.removed === 'number' && typeof served.kept === 'number' && typeof served.purgeAfter === 'string') {
+      ({ removed, kept, purgeAfter } = { removed: served.removed, kept: served.kept, purgeAfter: served.purgeAfter });
+    } else {
+      const result = deleteWorkspace(workspaceId);
+      removed = result.files.filter((file) => file.result === 'deleted' || file.result === 'cleaned').length;
+      kept = result.files.filter((file) => file.result === 'kept-modified').length;
+      purgeAfter = result.trash.purgeAfter;
+    }
     refresh(workspaceId);
-    const removed = result.files.filter((file) => file.result === 'deleted' || file.result === 'cleaned').length;
-    const kept = result.files.filter((file) => file.result === 'kept-modified').length;
     return {
       ok: true,
-      message: `Deleted ${workspaceId}: ${removed} files cleaned${kept ? `, ${kept} edited by hand kept` : ''}. Data hidden until ${result.trash.purgeAfter.slice(0, 10)}.`,
+      message: `Deleted ${workspaceId}: ${removed} files cleaned${kept ? `, ${kept} edited by hand kept` : ''}. Data hidden until ${purgeAfter.slice(0, 10)}.`,
     };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not delete the workspace' };
@@ -127,14 +139,21 @@ export async function saveWorkspaceToolsAction(
     await assertLocalRequest();
     const workspaceId = idSchema.parse(id);
     const parsed = toolsSchema.parse(input);
-    const result = await applyWorkspaceTools(workspaceId, parsed.tools, parsed.purge);
-    refresh(workspaceId);
-    return {
-      ok: true,
-      messages: (result.tools ?? []).flatMap((tool) =>
+    const served = await writeViaServerJson<{ status: string; messages?: string[]; message?: string }>((client) =>
+      client.api.v1.workspaces.tools.$post({ json: { id: workspaceId, tools: parsed.tools, purge: parsed.purge } })
+    );
+    if (served?.status === 'failed') return { ok: false, message: served.message ?? 'Could not change the tools' };
+    let messages: string[];
+    if (served?.status === 'ok' && Array.isArray(served.messages)) {
+      messages = served.messages;
+    } else {
+      const result = await applyWorkspaceTools(workspaceId, parsed.tools, parsed.purge);
+      messages = (result.tools ?? []).flatMap((tool) =>
         tool.install && tool.install.status !== 'present' ? [tool.install.message] : tool.setup ? [tool.setup] : []
-      ),
-    };
+      );
+    }
+    refresh(workspaceId);
+    return { ok: true, messages };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the tools' };
   }

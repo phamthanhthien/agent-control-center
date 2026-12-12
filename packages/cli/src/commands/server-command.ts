@@ -53,6 +53,8 @@ import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js'
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
+import { applyWorkspaceTools } from './toolsCommand.js';
+import { deleteWorkspace } from './workspace.js';
 
 export const DEFAULT_IDLE_EXIT_MINUTES = 10;
 
@@ -250,6 +252,32 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
             return deleteSessions(write, home, ids);
           } finally {
             closeDatabase(write);
+          }
+        },
+        deleteWorkspace: async (id) => {
+          try {
+            const result = deleteWorkspace(id);
+            return {
+              ok: true as const,
+              removed: result.files.filter((file) => file.result === 'deleted' || file.result === 'cleaned').length,
+              kept: result.files.filter((file) => file.result === 'kept-modified').length,
+              purgeAfter: result.trash.purgeAfter,
+            };
+          } catch (error) {
+            return { ok: false as const, message: error instanceof Error ? error.message : 'Could not delete the workspace' };
+          }
+        },
+        saveWorkspaceTools: async (id, tools, purge) => {
+          try {
+            const result = await applyWorkspaceTools(id, tools, purge);
+            return {
+              ok: true as const,
+              messages: (result.tools ?? []).flatMap((tool) =>
+                tool.install && tool.install.status !== 'present' ? [tool.install.message] : tool.setup ? [tool.setup] : []
+              ),
+            };
+          } catch (error) {
+            return { ok: false as const, message: error instanceof Error ? error.message : 'Could not change the tools' };
           }
         },
         setWorkspaceEnabled: async (id, enabled) => {

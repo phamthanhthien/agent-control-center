@@ -28,6 +28,16 @@ function fake(): { services: WriteServices; calls: unknown[] } {
         calls.push(['delete', ids]),
         { deleted: ids.filter((id) => id !== 'live1'), refused: ids.includes('live1') ? [{ id: 'live1', reason: 'live' as const }] : [] }
       ),
+      deleteWorkspace: async (id) => (
+        calls.push(['delete-workspace', id]),
+        id === 'missing'
+          ? { ok: false as const, message: 'Unknown workspace: missing' }
+          : { ok: true as const, removed: 3, kept: 1, purgeAfter: '2027-01-11T00:00:00.000Z' }
+      ),
+      saveWorkspaceTools: async (id, tools, purge) => (
+        calls.push(['workspace-tools', id, tools, purge]),
+        id === 'missing' ? { ok: false as const, message: 'Unknown workspace: missing' } : { ok: true as const, messages: ['Installed cursor'] }
+      ),
       memoryMaintenance: async (change) => (
         calls.push(['maintenance', change]),
         'id' in change && change.id === 'MISSING1'
@@ -475,5 +485,72 @@ describe('session delete route', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok', deleted: ['s1'], refused: [{ id: 'live1', reason: 'live' }] });
     expect(calls).toEqual([['delete', ['s1', 'live1']]]);
+  });
+});
+
+describe('workspace delete and tools routes', () => {
+  const del = '/api/v1/workspaces/delete';
+  const tools = '/api/v1/workspaces/tools';
+
+  it('answer 503 without services, 401 without the token and 403 for a foreign Origin or Host', async () => {
+    expect((await postJson(createApp(container, 'secret'), del, { id: 'a' })).status).toBe(503);
+    expect((await postJson(createApp(container, 'secret'), tools, { id: 'a', tools: [], purge: [] })).status).toBe(503);
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    for (const [url, body] of [
+      [del, { id: 'a' }],
+      [tools, { id: 'a', tools: ['cursor'], purge: [] }],
+    ] as const) {
+      expect((await postJson(app, url, body, { authorization: 'Bearer wrong' })).status).toBe(401);
+      expect((await postJson(app, url, body, { origin: 'http://evil.example' })).status).toBe(403);
+      expect((await postJson(app, url, body, { host: 'evil.example' })).status).toBe(403);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('refuse malformed bodies before touching any repo', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    for (const body of [null, {}, { id: 1 }, { id: '../x' }, { id: '' }]) expect((await postJson(app, del, body)).status).toBe(400);
+    const bad: unknown[] = [
+      null,
+      { id: 'a' },
+      { id: 'a', tools: 'cursor', purge: [] },
+      { id: 'a', tools: ['Cursor'], purge: [] },
+      { id: 'a', tools: [], purge: ['a b'] },
+      { id: 'a', tools: Array.from({ length: 51 }, () => 'x'), purge: [] },
+      { id: '../x', tools: [], purge: [] },
+    ];
+    for (const body of bad) expect((await postJson(app, tools, body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('delete a workspace and report the counts or the failure', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const ok = await postJson(app, del, { id: 'repo-1' });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ status: 'ok', removed: 3, kept: 1, purgeAfter: '2027-01-11T00:00:00.000Z' });
+    const missing = await postJson(app, del, { id: 'missing' });
+    expect(missing.status).toBe(200);
+    expect(await missing.json()).toEqual({ status: 'failed', message: 'Unknown workspace: missing' });
+    expect(calls).toEqual([
+      ['delete-workspace', 'repo-1'],
+      ['delete-workspace', 'missing'],
+    ]);
+  });
+
+  it('save tools and purge lists and report the messages or the failure', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const ok = await postJson(app, tools, { id: 'repo-1', tools: ['cursor', 'kiro'], purge: ['codex'] });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ status: 'ok', messages: ['Installed cursor'] });
+    const missing = await postJson(app, tools, { id: 'missing', tools: [], purge: [] });
+    expect(await missing.json()).toEqual({ status: 'failed', message: 'Unknown workspace: missing' });
+    expect(calls).toEqual([
+      ['workspace-tools', 'repo-1', ['cursor', 'kiro'], ['codex']],
+      ['workspace-tools', 'missing', [], []],
+    ]);
   });
 });

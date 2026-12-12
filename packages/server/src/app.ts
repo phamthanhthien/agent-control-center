@@ -66,16 +66,25 @@ export interface WriteServices {
   archiveSessions(op: 'archive' | 'unarchive', ids: string[]): Promise<number>;
   /** Delete ended Agents-page sessions and their rows and files. Sessions that are live, unknown or keep a worktree come back as refused. */
   deleteSessions(ids: string[]): Promise<SessionDeleteResult>;
+  /** Remove ACC's files from a repo and move the workspace data to the trash. Unknown workspaces and failures come back as ok:false. */
+  deleteWorkspace(id: string): Promise<WorkspaceDeleteResult>;
+  /** Switch tools on or off for a workspace and sync it. Data is deleted only for the ids in purge. */
+  saveWorkspaceTools(id: string, tools: string[], purge: string[]): Promise<WorkspaceToolsResult>;
   /** Store one Settings choice: a handoff switch, the handoff summary tool or a Spec Kit step default. */
   saveSetting(change: SettingChange): Promise<void>;
 }
 
-/** What a session delete did. 
-eason mirrors DeleteResult in @acc/db. */
+/** What a session delete did. Reasons mirror DeleteResult in @acc/db. */
 export interface SessionDeleteResult {
   deleted: string[];
   refused: { id: string; reason: 'live' | 'worktree' | 'unknown' }[];
 }
+
+/** What a workspace delete did: files cleaned, files kept because they were edited by hand, and the trash purge date. */
+export type WorkspaceDeleteResult = { ok: true; removed: number; kept: number; purgeAfter: string } | { ok: false; message: string };
+
+/** What saving a workspace's tools did: the install and setup messages worth showing. */
+export type WorkspaceToolsResult = { ok: true; messages: string[] } | { ok: false; message: string };
 
 /** The Spec Kit steps whose default can change (mirrors FLOW_CORE_STEPS in @acc/core). */
 export const FLOW_DEFAULT_STEPS = ['specify', 'clarify', 'plan', 'tasks', 'implement', 'converge'] as const;
@@ -202,6 +211,7 @@ export const MEMORY_SWITCH_KEYS = ['enabled', 'inject', 'confirmed_only', 'vecto
 export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
 
 const WRITE_ID = /^[\w.@-]{1,120}$/;
+const TOOL_ID = /^[a-z0-9-]{1,60}$/;
 const FEATURE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const AGENT_ID = /^[a-z0-9-]{1,60}$/;
 const SESSION_ID = /^[\w-]{1,64}$/;
@@ -565,6 +575,26 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       const id = body?.id;
       if (typeof id !== 'string' || !WRITE_ID.test(id) || typeof body?.enabled !== 'boolean') return c.json({ status: 'invalid' as const }, 400);
       return (await hooks.writes.setWorkspaceEnabled(id, body.enabled)) ? c.json({ status: 'ok' as const }) : c.json({ status: 'unknown' as const }, 404);
+    })
+    .post('/api/v1/workspaces/delete', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as { id?: unknown } | null;
+      const id = body?.id;
+      if (typeof id !== 'string' || !WRITE_ID.test(id)) return c.json({ status: 'invalid' as const }, 400);
+      const result = await hooks.writes.deleteWorkspace(id);
+      return result.ok
+        ? c.json({ status: 'ok' as const, removed: result.removed, kept: result.kept, purgeAfter: result.purgeAfter })
+        : c.json({ status: 'failed' as const, message: result.message });
+    })
+    .post('/api/v1/workspaces/tools', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as { id?: unknown; tools?: unknown; purge?: unknown } | null;
+      const id = body?.id;
+      const list = (value: unknown): value is string[] =>
+        Array.isArray(value) && value.length <= 50 && value.every((item) => typeof item === 'string' && TOOL_ID.test(item));
+      if (typeof id !== 'string' || !WRITE_ID.test(id) || !list(body?.tools) || !list(body?.purge)) return c.json({ status: 'invalid' as const }, 400);
+      const result = await hooks.writes.saveWorkspaceTools(id, body.tools, body.purge);
+      return result.ok ? c.json({ status: 'ok' as const, messages: result.messages }) : c.json({ status: 'failed' as const, message: result.message });
     })
     .get('/api/v1/budget/trend/:id', async (c) => {
       if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);

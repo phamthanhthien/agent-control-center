@@ -119,6 +119,12 @@ function realWrites() {
       });
       return result;
     },
+    deleteWorkspace: async (id: string) =>
+      id === 'gone'
+        ? { ok: false as const, message: 'Unknown workspace: gone' }
+        : { ok: true as const, removed: 2, kept: 0, purgeAfter: '2027-01-11T00:00:00.000Z' },
+    saveWorkspaceTools: async (id: string, tools: string[]) =>
+      id === 'gone' ? { ok: false as const, message: 'Unknown workspace: gone' } : { ok: true as const, messages: tools.map((tool) => `Installed ${tool}`) },
     memoryMaintenance: async (change: Parameters<WriteServices['memoryMaintenance']>[0]) => {
       const db = openDatabase(path.join(home, 'acc.db'));
       try {
@@ -401,6 +407,27 @@ describe('write mode', () => {
       const remove = (ids: unknown) => writeViaServerJson<Record<string, unknown>>((client) => client.api.v1.sessions.delete.$post({ json: { ids } } as never));
       expect(await remove(['no-such-session'])).toEqual({ status: 'ok', deleted: [], refused: [{ id: 'no-such-session', reason: 'unknown' }] });
       expect(await remove([])).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('deletes a workspace and saves its tools through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      const remove = (id: string) => writeViaServerJson<Record<string, unknown>>((client) => client.api.v1.workspaces.delete.$post({ json: { id } }));
+      const save = (id: string, tools: string[]) =>
+        writeViaServerJson<Record<string, unknown>>((client) => client.api.v1.workspaces.tools.$post({ json: { id, tools, purge: [] } }));
+      expect(await remove('repo-1')).toEqual({ status: 'ok', removed: 2, kept: 0, purgeAfter: '2027-01-11T00:00:00.000Z' });
+      expect(await remove('gone')).toEqual({ status: 'failed', message: 'Unknown workspace: gone' });
+      expect(await save('repo-1', ['cursor'])).toEqual({ status: 'ok', messages: ['Installed cursor'] });
+      expect(await save('gone', [])).toEqual({ status: 'failed', message: 'Unknown workspace: gone' });
+      delete process.env.ACC_WRITE_MODE;
+      expect(await remove('repo-1')).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;
