@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { CodeCopy } from '@/components/common/CodeCopy';
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { Icon } from '@/components/common/Icon';
 import { R } from '@/components/common/Redact';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -91,7 +91,7 @@ export function DriftPanel({ open, rulesVersion, repoCount }: { open: Drift[]; r
           </div>
         </Card>
       ) : (
-        <EmptyState
+        <EmptyPanel
           icon="check"
           title={repoCount === 1 ? t('d.ws.nodrift_one') : t('d.ws.nodrift_n', { n: repoCount })}
           text={t('d.ws.nodrift_text', { v: rulesVersion ?? DASH })}

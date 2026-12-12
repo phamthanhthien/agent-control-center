@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { CopyButton } from '@/components/common/CopyButton';
+import { CopyLabelButton } from '@/components/common/CopyLabelButton';
 import type { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/useI18n';
 
@@ -17,8 +17,8 @@ export function ResumeButton({
 }) {
   const { t } = useI18n();
   return (
-    <CopyButton text={prompt} label={t('d.h.copy')} variant={variant} size={size} className={className}>
+    <CopyLabelButton text={prompt} label={t('d.h.copy')} variant={variant} size={size} className={className}>
       {t('d.h.copy')}
-    </CopyButton>
+    </CopyLabelButton>
   );
 }

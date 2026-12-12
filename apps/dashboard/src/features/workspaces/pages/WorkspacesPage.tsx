@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { ErrorState } from '@/components/common/ErrorState';
 import { Icon } from '@/components/common/Icon';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -89,11 +89,11 @@ export function WorkspacesPage() {
         }
       />
       {noDatabase ? (
-        <EmptyState icon="db" title={t('d.ws.nodb_title')} text={t('d.ws.nodb_text')} cli="acc sync --all">
+        <EmptyPanel icon="db" title={t('d.ws.nodb_title')} text={t('d.ws.nodb_text')} cli="acc sync --all">
           <Button variant="secondary" render={<Link to="/" />} nativeButton={false}>
             {t('t.nav_overview')}
           </Button>
-        </EmptyState>
+        </EmptyPanel>
       ) : tab === 'repos' ? (
         <ReposPanel repos={repos} nowMs={nowMs} enabled={enabled} search={search} setFilter={setFilter} clear={clear} />
       ) : (

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon } from '@/components/common/Icon';
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { FormSelect } from '@/components/common/FormSelect';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -102,7 +102,7 @@ export function ReposPanel({
         />
       </div>
       {repos.length === 0 ? (
-        <EmptyState
+        <EmptyPanel
           icon="folder"
           title={t('d.ws.none_title')}
           text={t('d.ws.none_text')}

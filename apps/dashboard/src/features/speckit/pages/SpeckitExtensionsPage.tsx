@@ -1,4 +1,4 @@
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { ErrorState } from '@/components/common/ErrorState';
 import { PageHeader } from '@/components/common/PageHeader';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
@@ -29,7 +29,7 @@ export function SpeckitExtensionsPage() {
       />
       <SpeckitTabs current="extensions" />
       {items.length === 0 ? (
-        <EmptyState icon="layers" title={t('d.sk.ext_none')} text={t('d.sk.ext_none_text')} />
+        <EmptyPanel icon="layers" title={t('d.sk.ext_none')} text={t('d.sk.ext_none_text')} />
       ) : (
         <Card size="flat" className="overflow-hidden">
           <Table>

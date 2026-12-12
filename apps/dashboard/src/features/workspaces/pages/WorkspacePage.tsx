@@ -1,12 +1,12 @@
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { Ago } from '@/components/common/Ago';
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { ErrorState } from '@/components/common/ErrorState';
 import { FormSelect } from '@/components/common/FormSelect';
 import { Icon } from '@/components/common/Icon';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { R } from '@/components/common/Redact';
-import { CopyButton } from '@/components/common/CopyButton';
+import { CopyLabelButton } from '@/components/common/CopyLabelButton';
 import { RepoStatusChip } from '@/components/common/RepoStatusChip';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -43,11 +43,11 @@ export function WorkspacePage() {
   if (query.isError) {
     if (query.error instanceof ApiError && query.error.status === 404)
       return (
-        <EmptyState icon="folder" title={t('d.ws.missing_title')} text={t('d.ws.missing_text', { r: id })} cli="acc workspace list">
+        <EmptyPanel icon="folder" title={t('d.ws.missing_title')} text={t('d.ws.missing_text', { r: id })} cli="acc workspace list">
           <Button variant="secondary" render={<Link to="/workspaces" />} nativeButton={false}>
             {t('m.ws.h1')}
           </Button>
-        </EmptyState>
+        </EmptyPanel>
       );
     return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   }
@@ -99,10 +99,10 @@ export function WorkspacePage() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <CopyButton text={`acc sync ${id}`} label={t('d.ws.copy_sync', { r: id })} variant="secondary" size="default">
+          <CopyLabelButton text={`acc sync ${id}`} label={t('d.ws.copy_sync', { r: id })} variant="secondary" size="default">
             <Icon n="refresh" />
             {t('v.ws_sync')}
-          </CopyButton>
+          </CopyLabelButton>
         </div>
       </div>
 

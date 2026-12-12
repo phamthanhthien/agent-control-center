@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { Ago } from '@/components/common/Ago';
-import { CopyButton } from '@/components/common/CopyButton';
+import { CopyLabelButton } from '@/components/common/CopyLabelButton';
 import { Icon } from '@/components/common/Icon';
 import { R } from '@/components/common/Redact';
 import { RepoStatusChip } from '@/components/common/RepoStatusChip';
@@ -87,7 +87,7 @@ export function ReposTable({ repos, nowMs, enabled }: { repos: Repo[]; nowMs: nu
               </TableCell>
               <TableCell className="py-2 text-right">
                 <div className="inline-flex items-center justify-end gap-1">
-                  <CopyButton text={`acc sync ${repo.id}`} label={t('d.ws.copy_sync', { r: repo.id })} />
+                  <CopyLabelButton text={`acc sync ${repo.id}`} label={t('d.ws.copy_sync', { r: repo.id })} />
                   <Button
                     variant="secondary"
                     render={<Link to="/workspaces/$id" params={{ id: repo.id }} />}

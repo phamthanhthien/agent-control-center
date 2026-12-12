@@ -2,13 +2,16 @@ import { z } from 'zod';
 import type { SessionsQuery } from '@acc/server-client/browser';
 
 /*
- * The Sessions URL (?page=&range=&repo=&tool=&feature=&status=&norules=1&locked=1&sub=1), the same parameters as
+ * The Sessions URL (?page=&size=&sort=&dir=&range=&repo=&tool=&feature=&status=&norules=1&locked=1&sub=1), the same parameters as
  * apps/web. A bad value falls back to its default instead of failing the route.
  */
 
 export const SESSION_RANGES = [0, 7, 30, 180] as const;
 export const DEFAULT_RANGE = 30;
 export const SESSION_STATUSES = ['running', 'idle', 'ended', 'error'] as const;
+/** Rows per page and sortable columns, as apps/web lib/sessions-list.ts. */
+export const SESSION_PAGE_SIZES = [25, 50, 100] as const;
+export const SESSION_SORT_KEYS = ['started', 'duration', 'turns', 'calls', 'files', 'tokens'] as const;
 
 /** The router parses `?repo=123` as a number; text filters accept both and keep text. */
 const text = (max: number) => z.union([z.string(), z.number()]).transform(String).pipe(z.string().max(max)).optional().catch(undefined);
@@ -16,6 +19,12 @@ const flag = z.literal(1).optional().catch(undefined);
 
 export const sessionsSearchSchema = z.object({
   page: z.number().int().min(1).optional().catch(undefined),
+  size: z
+    .union([z.literal(25), z.literal(50), z.literal(100)])
+    .optional()
+    .catch(undefined),
+  sort: z.enum(SESSION_SORT_KEYS).optional().catch(undefined),
+  dir: z.literal('asc').optional().catch(undefined),
   range: z
     .union([z.literal(0), z.literal(7), z.literal(30), z.literal(180)])
     .optional()

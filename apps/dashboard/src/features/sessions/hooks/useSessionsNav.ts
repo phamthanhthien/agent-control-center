@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import { withFilter, withPage, type SessionsSearch, type SessionsSearchKey } from '../lib/sessions-search';
 
-const route = getRouteApi('/sessions');
+const route = getRouteApi('/sessions/');
 
 /** Filters and the page live in the URL; changing one replaces the history entry and keeps the scroll position. */
 export function useSessionsNav() {

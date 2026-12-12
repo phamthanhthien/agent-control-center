@@ -1,5 +1,5 @@
 import { ErrorState } from '@/components/common/ErrorState';
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { PageHeader } from '@/components/common/PageHeader';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { Icon } from '@/components/common/Icon';
@@ -51,7 +51,7 @@ export function SpeckitPage() {
           </div>
         </div>
         {data.specs.length === 0 ? (
-          <EmptyState
+          <EmptyPanel
             icon="layers"
             title={t('d.sk.specs_none')}
             text={t('d.sk.specs_none_text')}

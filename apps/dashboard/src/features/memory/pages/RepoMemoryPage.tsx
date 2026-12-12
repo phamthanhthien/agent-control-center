@@ -4,7 +4,7 @@ import { Icon } from '@/components/common/Icon';
 import { PageHeader } from '@/components/common/PageHeader';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { R } from '@/components/common/Redact';
-import { StatCard } from '@/components/common/StatCard';
+import { StatLinkCard } from '@/components/common/StatLinkCard';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -45,20 +45,20 @@ export function RepoMemoryPage() {
         }
       />
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
+        <StatLinkCard
           label={t('d.mem.status.active')}
           value={data.counts.active}
           sub={t('d.mem.repo.active_h')}
           link={<Link to="/memory" search={{ repo: data.workspace }} />}
         />
-        <StatCard
+        <StatLinkCard
           label={t('d.mem.status.pending')}
           value={data.counts.pending}
           sub={t('d.mem.repo.pending_h')}
           link={<Link to="/memory" search={{ repo: data.workspace, tab: 'review' }} />}
           tone={data.counts.pending > 0 ? 'text-drift' : undefined}
         />
-        <StatCard
+        <StatLinkCard
           label={t('d.mem.tab.review')}
           value={data.counts.review}
           sub={t('d.mem.repo.review_h')}

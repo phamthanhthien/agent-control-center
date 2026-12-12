@@ -1,4 +1,4 @@
-import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { ErrorState } from '@/components/common/ErrorState';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -32,7 +32,7 @@ export function SpeckitTab({ id }: { id: string }) {
         ) : null}
       </p>
       {specs.length === 0 ? (
-        <EmptyState icon="layers" title={t('v.ws_speckit_none')} className="py-8" />
+        <EmptyPanel icon="layers" title={t('v.ws_speckit_none')} className="py-8" />
       ) : (
         <Card size="flat" className="overflow-hidden">
           <SpecsTable specs={specs} showWorkspace={false} />
