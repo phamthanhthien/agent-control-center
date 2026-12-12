@@ -14,7 +14,6 @@ import { Route as SplatRouteImport } from './routes/$';
 import { Route as ConsoleRouteImport } from './routes/console';
 import { Route as InsightsRouteImport } from './routes/insights';
 import { Route as LibraryRouteRouteImport } from './routes/library/route';
-import { Route as SessionsRouteImport } from './routes/sessions';
 import { Route as SettingsRouteRouteImport } from './routes/settings/route';
 import { Route as ThreadsRouteImport } from './routes/threads';
 import { Route as LibraryIndexRouteImport } from './routes/library/index';
@@ -26,6 +25,8 @@ import { Route as LibraryToolsRouteImport } from './routes/library/tools';
 import { Route as MemoryIndexRouteImport } from './routes/memory/index';
 import { Route as MemoryIdRouteImport } from './routes/memory/$id';
 import { Route as MemorySettingsRouteImport } from './routes/memory/settings';
+import { Route as SessionsIndexRouteImport } from './routes/sessions/index';
+import { Route as SessionsIdRouteImport } from './routes/sessions/$id';
 import { Route as SettingsIndexRouteImport } from './routes/settings/index';
 import { Route as SettingsSplatRouteImport } from './routes/settings/$';
 import { Route as SettingsAiToolsRouteImport } from './routes/settings/ai-tools';
@@ -68,11 +69,6 @@ const InsightsRoute = InsightsRouteImport.update({
 const LibraryRouteRoute = LibraryRouteRouteImport.update({
   id: '/library',
   path: '/library',
-  getParentRoute: () => rootRouteImport,
-} as any);
-const SessionsRoute = SessionsRouteImport.update({
-  id: '/sessions',
-  path: '/sessions',
   getParentRoute: () => rootRouteImport,
 } as any);
 const SettingsRouteRoute = SettingsRouteRouteImport.update({
@@ -128,6 +124,16 @@ const MemoryIdRoute = MemoryIdRouteImport.update({
 const MemorySettingsRoute = MemorySettingsRouteImport.update({
   id: '/memory/settings',
   path: '/memory/settings',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const SessionsIndexRoute = SessionsIndexRouteImport.update({
+  id: '/sessions/',
+  path: '/sessions/',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const SessionsIdRoute = SessionsIdRouteImport.update({
+  id: '/sessions/$id',
+  path: '/sessions/$id',
   getParentRoute: () => rootRouteImport,
 } as any);
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
@@ -228,7 +234,6 @@ export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute;
   '/console': typeof ConsoleRoute;
   '/insights': typeof InsightsRoute;
-  '/sessions': typeof SessionsRoute;
   '/threads': typeof ThreadsRoute;
   '/library/agents': typeof LibraryAgentsRoute;
   '/library/hooks': typeof LibraryHooksRoute;
@@ -237,6 +242,7 @@ export interface FileRoutesByFullPath {
   '/library/tools': typeof LibraryToolsRoute;
   '/memory/$id': typeof MemoryIdRoute;
   '/memory/settings': typeof MemorySettingsRoute;
+  '/sessions/$id': typeof SessionsIdRoute;
   '/settings/$': typeof SettingsSplatRoute;
   '/settings/ai-tools': typeof SettingsAiToolsRoute;
   '/settings/budget': typeof SettingsBudgetRoute;
@@ -246,6 +252,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$id': typeof WorkspacesIdRoute;
   '/library/': typeof LibraryIndexRoute;
   '/memory/': typeof MemoryIndexRoute;
+  '/sessions/': typeof SessionsIndexRoute;
   '/settings/': typeof SettingsIndexRoute;
   '/workspaces/': typeof WorkspacesIndexRoute;
   '/library/rules/$id': typeof LibraryRulesIdRoute;
@@ -263,7 +270,6 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute;
   '/console': typeof ConsoleRoute;
   '/insights': typeof InsightsRoute;
-  '/sessions': typeof SessionsRoute;
   '/threads': typeof ThreadsRoute;
   '/library/agents': typeof LibraryAgentsRoute;
   '/library/hooks': typeof LibraryHooksRoute;
@@ -272,6 +278,7 @@ export interface FileRoutesByTo {
   '/library/tools': typeof LibraryToolsRoute;
   '/memory/$id': typeof MemoryIdRoute;
   '/memory/settings': typeof MemorySettingsRoute;
+  '/sessions/$id': typeof SessionsIdRoute;
   '/settings/$': typeof SettingsSplatRoute;
   '/settings/ai-tools': typeof SettingsAiToolsRoute;
   '/settings/budget': typeof SettingsBudgetRoute;
@@ -281,6 +288,7 @@ export interface FileRoutesByTo {
   '/workspaces/$id': typeof WorkspacesIdRoute;
   '/library': typeof LibraryIndexRoute;
   '/memory': typeof MemoryIndexRoute;
+  '/sessions': typeof SessionsIndexRoute;
   '/settings': typeof SettingsIndexRoute;
   '/workspaces': typeof WorkspacesIndexRoute;
   '/library/rules/$id': typeof LibraryRulesIdRoute;
@@ -301,7 +309,6 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute;
   '/console': typeof ConsoleRoute;
   '/insights': typeof InsightsRoute;
-  '/sessions': typeof SessionsRoute;
   '/threads': typeof ThreadsRoute;
   '/library/agents': typeof LibraryAgentsRoute;
   '/library/hooks': typeof LibraryHooksRoute;
@@ -310,6 +317,7 @@ export interface FileRoutesById {
   '/library/tools': typeof LibraryToolsRoute;
   '/memory/$id': typeof MemoryIdRoute;
   '/memory/settings': typeof MemorySettingsRoute;
+  '/sessions/$id': typeof SessionsIdRoute;
   '/settings/$': typeof SettingsSplatRoute;
   '/settings/ai-tools': typeof SettingsAiToolsRoute;
   '/settings/budget': typeof SettingsBudgetRoute;
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/workspaces/$id': typeof WorkspacesIdRoute;
   '/library/': typeof LibraryIndexRoute;
   '/memory/': typeof MemoryIndexRoute;
+  '/sessions/': typeof SessionsIndexRoute;
   '/settings/': typeof SettingsIndexRoute;
   '/workspaces/': typeof WorkspacesIndexRoute;
   '/library/rules/$id': typeof LibraryRulesIdRoute;
@@ -340,7 +349,6 @@ export interface FileRouteTypes {
     | '/$'
     | '/console'
     | '/insights'
-    | '/sessions'
     | '/threads'
     | '/library/agents'
     | '/library/hooks'
@@ -349,6 +357,7 @@ export interface FileRouteTypes {
     | '/library/tools'
     | '/memory/$id'
     | '/memory/settings'
+    | '/sessions/$id'
     | '/settings/$'
     | '/settings/ai-tools'
     | '/settings/budget'
@@ -358,6 +367,7 @@ export interface FileRouteTypes {
     | '/workspaces/$id'
     | '/library/'
     | '/memory/'
+    | '/sessions/'
     | '/settings/'
     | '/workspaces/'
     | '/library/rules/$id'
@@ -375,7 +385,6 @@ export interface FileRouteTypes {
     | '/$'
     | '/console'
     | '/insights'
-    | '/sessions'
     | '/threads'
     | '/library/agents'
     | '/library/hooks'
@@ -384,6 +393,7 @@ export interface FileRouteTypes {
     | '/library/tools'
     | '/memory/$id'
     | '/memory/settings'
+    | '/sessions/$id'
     | '/settings/$'
     | '/settings/ai-tools'
     | '/settings/budget'
@@ -393,6 +403,7 @@ export interface FileRouteTypes {
     | '/workspaces/$id'
     | '/library'
     | '/memory'
+    | '/sessions'
     | '/settings'
     | '/workspaces'
     | '/library/rules/$id'
@@ -412,7 +423,6 @@ export interface FileRouteTypes {
     | '/$'
     | '/console'
     | '/insights'
-    | '/sessions'
     | '/threads'
     | '/library/agents'
     | '/library/hooks'
@@ -421,6 +431,7 @@ export interface FileRouteTypes {
     | '/library/tools'
     | '/memory/$id'
     | '/memory/settings'
+    | '/sessions/$id'
     | '/settings/$'
     | '/settings/ai-tools'
     | '/settings/budget'
@@ -430,6 +441,7 @@ export interface FileRouteTypes {
     | '/workspaces/$id'
     | '/library/'
     | '/memory/'
+    | '/sessions/'
     | '/settings/'
     | '/workspaces/'
     | '/library/rules/$id'
@@ -450,12 +462,13 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute;
   ConsoleRoute: typeof ConsoleRoute;
   InsightsRoute: typeof InsightsRoute;
-  SessionsRoute: typeof SessionsRoute;
   ThreadsRoute: typeof ThreadsRoute;
   MemoryIdRoute: typeof MemoryIdRoute;
   MemorySettingsRoute: typeof MemorySettingsRoute;
+  SessionsIdRoute: typeof SessionsIdRoute;
   WorkspacesIdRoute: typeof WorkspacesIdRoute;
   MemoryIndexRoute: typeof MemoryIndexRoute;
+  SessionsIndexRoute: typeof SessionsIndexRoute;
   WorkspacesIndexRoute: typeof WorkspacesIndexRoute;
   MemoryReposIdRoute: typeof MemoryReposIdRoute;
   MemorySessionsIdRoute: typeof MemorySessionsIdRoute;
@@ -496,13 +509,6 @@ declare module '@tanstack/react-router' {
       path: '/library';
       fullPath: '/library';
       preLoaderRoute: typeof LibraryRouteRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/sessions': {
-      id: '/sessions';
-      path: '/sessions';
-      fullPath: '/sessions';
-      preLoaderRoute: typeof SessionsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/settings': {
@@ -580,6 +586,20 @@ declare module '@tanstack/react-router' {
       path: '/memory/settings';
       fullPath: '/memory/settings';
       preLoaderRoute: typeof MemorySettingsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/sessions/': {
+      id: '/sessions/';
+      path: '/sessions';
+      fullPath: '/sessions/';
+      preLoaderRoute: typeof SessionsIndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/sessions/$id': {
+      id: '/sessions/$id';
+      path: '/sessions/$id';
+      fullPath: '/sessions/$id';
+      preLoaderRoute: typeof SessionsIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/settings/': {
@@ -774,12 +794,13 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   ConsoleRoute: ConsoleRoute,
   InsightsRoute: InsightsRoute,
-  SessionsRoute: SessionsRoute,
   ThreadsRoute: ThreadsRoute,
   MemoryIdRoute: MemoryIdRoute,
   MemorySettingsRoute: MemorySettingsRoute,
+  SessionsIdRoute: SessionsIdRoute,
   WorkspacesIdRoute: WorkspacesIdRoute,
   MemoryIndexRoute: MemoryIndexRoute,
+  SessionsIndexRoute: SessionsIndexRoute,
   WorkspacesIndexRoute: WorkspacesIndexRoute,
   MemoryReposIdRoute: MemoryReposIdRoute,
   MemorySessionsIdRoute: MemorySessionsIdRoute,
