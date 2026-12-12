@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Confirm } from './Confirm';
 import { CopyButton } from './CopyButton';
 import { Icon } from './Icon';
+import { MorphStateIcon } from './MorphStateIcon';
 import { useV } from '@/hooks/useT';
 import { useApplySwitchesMutation } from '@/services/mutations/library/useApplySwitchesMutation';
 import type { ActionResult } from '@/services/api/types';
@@ -164,7 +165,7 @@ function PendingBar({
           role="status"
           className="pointer-events-auto flex max-w-xl items-start gap-2 rounded-xl border bg-popover px-4 py-3 text-[13px] text-popover-foreground shadow-lg"
         >
-          <Icon n={result.ok ? 'check' : 'alert'} className={result.ok ? 'mt-0.5 text-synced' : 'mt-0.5 text-error'} />
+          <MorphStateIcon off="alert" on="check" state={result.ok} className={result.ok ? 'mt-0.5 text-synced' : 'mt-0.5 text-error'} />
           <div className="min-w-0">
             <p>{result.ok ? `${v('pb_saved')}. ${result.message}` : `${v('pb_failed')}: ${result.message}`}</p>
             {result.syncs

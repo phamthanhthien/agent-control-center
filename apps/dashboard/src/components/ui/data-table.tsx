@@ -8,7 +8,7 @@
  * Pass `layout="auto"` for small tables whose columns size to their content.
  */
 
-import { useCallback, useMemo, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react';
+import { Fragment, useCallback, useMemo, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react';
 import { Columns3 } from 'lucide-react';
 import {
   columnVisibilityFeature,
@@ -48,7 +48,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { MorphIcon } from '@/components/common/MorphIcon';
 import { readColumnVisibility, writeColumnVisibility, type ColumnVisibility } from '@/lib/data-table';
 
-export type { ColumnVisibility };
+export type { ColumnVisibility, RowData };
 
 /** Per-column layout and labels. */
 export interface DataTableColumnMeta {
@@ -133,6 +133,13 @@ export interface DataTableProps<TData extends RowData> {
   /** Click on a row outside its links and buttons. */
   onRowClick?: (row: TData) => void;
   rowClassName?: string | ((row: TData) => string | undefined);
+  /**
+   * A row that is a label across every column (a group header such as ACC / Shared / a repo): return its content and
+   * the row renders one cell spanning the table instead of its column cells. Return null for an ordinary row.
+   */
+  fullRow?: (row: TData) => ReactNode;
+  /** Content under a row, spanning every column (an expanded detail). Return null while the row is closed. */
+  renderSubRow?: (row: TData) => ReactNode;
   /** Extra attributes of a row (`data-row`, `aria-current`). */
   rowProps?: (row: TData) => HTMLAttributes<HTMLTableRowElement> & Record<`data-${string}`, string | undefined>;
   /** `fixed` (default) keeps the column widths of the meta; `auto` sizes them to the content. */
@@ -257,6 +264,8 @@ export function DataTable<TData extends RowData>({
   footer,
   onRowClick,
   rowClassName,
+  fullRow,
+  renderSubRow,
   rowProps,
   layout = 'fixed',
   density = 'comfortable',
@@ -371,34 +380,57 @@ export function DataTable<TData extends RowData>({
             : rows.map((row) => {
                 const selected = selection ? row.getIsSelected() : false;
                 const extra = rowProps?.(row.original);
+                const label = fullRow?.(row.original);
+                if (label != null && label !== false)
+                  return (
+                    <TableRow
+                      key={row.id}
+                      {...extra}
+                      className={cn('hover:bg-transparent', typeof rowClassName === 'function' ? rowClassName(row.original) : rowClassName, extra?.className)}
+                    >
+                      <TableCell colSpan={leaves.length} className={pad}>
+                        {label}
+                      </TableCell>
+                    </TableRow>
+                  );
+                const sub = renderSubRow?.(row.original);
                 return (
-                  <TableRow
-                    key={row.id}
-                    {...extra}
-                    data-state={selected ? 'selected' : undefined}
-                    className={cn(
-                      onRowClick && 'cursor-pointer',
-                      selection && 'data-[state=selected]:bg-accent/40',
-                      typeof rowClassName === 'function' ? rowClassName(row.original) : rowClassName,
-                      extra?.className
-                    )}
-                    onClick={
-                      onRowClick
-                        ? (e) => {
-                            if (!(e.target as HTMLElement).closest(INTERACTIVE)) onRowClick(row.original);
-                          }
-                        : extra?.onClick
-                    }
-                  >
-                    {row.getVisibleCells().map((cell) => {
-                      const meta = cell.column.columnDef.meta;
-                      return (
-                        <TableCell key={cell.id} className={cn(pad, meta?.className, meta?.cellClassName, ALIGN[meta?.align ?? 'left'])}>
-                          <table.FlexRender cell={cell} />
+                  <Fragment key={row.id}>
+                    <TableRow
+                      key={row.id}
+                      {...extra}
+                      data-state={selected ? 'selected' : undefined}
+                      className={cn(
+                        onRowClick && 'cursor-pointer',
+                        selection && 'data-[state=selected]:bg-accent/40',
+                        typeof rowClassName === 'function' ? rowClassName(row.original) : rowClassName,
+                        extra?.className
+                      )}
+                      onClick={
+                        onRowClick
+                          ? (e) => {
+                              if (!(e.target as HTMLElement).closest(INTERACTIVE)) onRowClick(row.original);
+                            }
+                          : extra?.onClick
+                      }
+                    >
+                      {row.getVisibleCells().map((cell) => {
+                        const meta = cell.column.columnDef.meta;
+                        return (
+                          <TableCell key={cell.id} className={cn(pad, meta?.className, meta?.cellClassName, ALIGN[meta?.align ?? 'left'])}>
+                            <table.FlexRender cell={cell} />
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                    {sub != null && sub !== false ? (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={leaves.length} className="h-auto p-0 whitespace-normal">
+                          {sub}
                         </TableCell>
-                      );
-                    })}
-                  </TableRow>
+                      </TableRow>
+                    ) : null}
+                  </Fragment>
                 );
               })}
         </TableBody>

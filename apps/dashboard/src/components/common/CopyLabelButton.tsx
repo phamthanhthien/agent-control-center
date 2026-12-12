@@ -1,9 +1,9 @@
 import { useState, type ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/useI18n';
-import { Icon } from './Icon';
+import { MorphStateIcon } from './MorphStateIcon';
 
-/** A text button that copies `text` (the labelled variant the non-ported dashboard pages use). Copies `text` to the clipboard and shows a check for a moment. `label` is the accessible name (and the text when `children` is empty). */
+/** A text button that copies `text` (the labelled variant the non-ported dashboard pages use). Copies `text` to the clipboard and morphs its icon into a check for a moment. `label` is the accessible name (and the text when `children` is empty). */
 export function CopyLabelButton({
   text,
   label,
@@ -36,7 +36,7 @@ export function CopyLabelButton({
         });
       }}
     >
-      <Icon n={done ? 'check' : 'copy'} />
+      <MorphStateIcon off="copy" on="check" state={done} />
       {children}
     </Button>
   );
