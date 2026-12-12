@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig } from 'vite';
 import { accServerProxy } from './vite-plugins/acc-server-proxy.ts';
 
-const port = Number(process.env.ACC_DASHBOARD_PORT ?? 5173);
+const port = Number(process.env.ACC_DASHBOARD_PORT ?? 3456);
 
 export default defineConfig({
   plugins: [

@@ -116,7 +116,7 @@ export async function dashboardCommand(args: string[], options: DashboardOptions
   if (!dist) {
     process.stderr.write(
       `The dashboard is not part of this install (no ${DASHBOARD_DIR}/ folder next to dist/).\n` +
-        'From a clone of the repository run:\n  pnpm install\n  pnpm --filter @acc/dashboard build\n  acc dashboard\nor, for development with hot reload:\n  pnpm --filter @acc/dashboard dev      (http://127.0.0.1:5173)\n'
+        'From a clone of the repository run:\n  pnpm install\n  pnpm --filter @acc/dashboard build\n  acc dashboard\nor, for development with hot reload:\n  pnpm --filter @acc/dashboard dev      (http://127.0.0.1:3456)\n'
     );
     process.exitCode = 1;
     return;
