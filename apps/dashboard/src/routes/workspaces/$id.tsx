@@ -6,7 +6,7 @@ import { repoHandoffQueryOptions } from '@/services/queries/handoffs/useRepoHand
 import { workspaceQueryOptions } from '@/services/queries/workspaces/useWorkspaceQuery';
 
 export const Route = createFileRoute('/workspaces/$id')({
-  // The tab lives in the URL (?tab=runs|drift|budget|speckit), validated here.
+  // The tab lives in the URL (?tab=rules|tools|drift|sessions|memory|budget|speckit), validated here.
   validateSearch: repoSearchSchema,
   loader: ({ context, params }) =>
     Promise.all([

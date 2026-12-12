@@ -9,6 +9,7 @@ export const repoMemoryQueryOptions = (id: string) =>
     meta: { ignoreError: true },
   });
 
-export function useRepoMemoryQuery(id: string) {
-  return useQuery(repoMemoryQueryOptions(id));
+/** `enabled` keeps the read for when the data is needed (the Memory tab of a workspace). */
+export function useRepoMemoryQuery(id: string, enabled = true) {
+  return useQuery({ ...repoMemoryQueryOptions(id), enabled });
 }

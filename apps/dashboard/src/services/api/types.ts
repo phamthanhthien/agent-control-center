@@ -4,6 +4,10 @@ import type {
   SwitchData,
   OverviewRepoStatus,
   SearchResponse,
+  MemoryDetailResponse,
+  MemoryListResponse,
+  MemorySettingsResponse,
+  RepoMemoryResponse,
   SessionRecallsResponse,
   SessionRow,
   SessionsFilters,
@@ -94,4 +98,36 @@ export interface SessionLive {
   lastEventAt: string;
   maxSeq: number;
   counters: SessionDetailData['counters'];
+}
+
+/* Memory: the shapes of apps/web (features/memory/server/memory.ts) as the memory read routes answer them. */
+export type MemoryListData = MemoryListResponse;
+export type MemoryDetailData = MemoryDetailResponse;
+export type MemorySettingsData = MemorySettingsResponse;
+export type RepoMemoryData = RepoMemoryResponse;
+export type MemoryRow = MemoryListResponse['rows'][number];
+export type GraphTabData = NonNullable<MemoryListResponse['graph']>;
+export type GraphMap = GraphTabData['map'];
+export type GraphNode = GraphMap['nodes'][number];
+export type GraphRepoSummary = GraphTabData['repos'][number];
+export type UsedByAgentsData = MemoryListResponse['used'];
+export type ConflictView = MemoryListResponse['conflicts'][number];
+export type PromotionSuggestion = MemoryListResponse['promotions'][number];
+export type PromotedView = MemoryListResponse['promoted'][number];
+export type ReviewData = MemoryListResponse['review'];
+export type ReviewView = ReviewData['byId'][string];
+export type VersionView = MemoryDetailResponse['versions'][number];
+export type MemoryRepoSetting = MemorySettingsResponse['repos'][number];
+export type MemoryDoctor = NonNullable<MemorySettingsResponse['doctor']>;
+export type UnassignedFolder = MemorySettingsResponse['unassigned'][number];
+/** One Spec Kit feature of a workspace with the sessions that worked on it (apps/web lib/server/sessions.ts). */
+export interface WorkflowFeature {
+  id: string;
+  name: string;
+  stage: string;
+  tasksDone: number;
+  tasksTotal: number;
+  skipClarify: boolean;
+  agent: { id: string; source: 'assigned' | 'session' } | null;
+  sessions: { id: string; tool: string; startedAt: string; d: number; status: SessionStatus }[];
 }

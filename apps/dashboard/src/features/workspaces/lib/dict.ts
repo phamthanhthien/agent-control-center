@@ -1,0 +1,228 @@
+import type { Text } from '@/hooks/useT';
+
+/**
+ * Copy of the Add workspace dialog. `{name}` is replaced with a real value and `{name|fallback}` falls back when the value
+ * is missing (same scheme as the confirm dialogs, see `fillConfirm` in `@/components/common/confirm`).
+ */
+export const ADD_DICT = {
+  'add.btn': { en: 'Add workspace', vi: 'Thêm workspace' },
+  'add.title': { en: 'Add workspace', vi: 'Thêm workspace' },
+  'add.sub': {
+    en: 'Pick a git repo on this machine. ACC registers it, then writes the rules for it, the same as acc sync does.',
+    vi: 'Chọn một git repo trên máy này. ACC đăng ký repo rồi ghi rules vào đó, giống lệnh acc sync.',
+  },
+  'add.folder': { en: 'Folder', vi: 'Thư mục' },
+  'add.path': { en: 'Path', vi: 'Đường dẫn' },
+  'add.path.ph': { en: '~/work/my-repo', vi: '~/work/my-repo' },
+  'add.go': { en: 'Open', vi: 'Mở' },
+  'add.crumbs': { en: 'Folder path', vi: 'Đường dẫn thư mục' },
+  'add.up': { en: 'Up one folder', vi: 'Lên một cấp' },
+  'add.hidden': { en: 'Show hidden folders', vi: 'Hiện thư mục ẩn' },
+  'add.loading': { en: 'Reading the folder…', vi: 'Đang đọc thư mục…' },
+  'add.none': { en: 'No sub-folders here.', vi: 'Không có thư mục con.' },
+  'add.more': { en: 'Only the first {n} folders are shown. Type the path to go further.', vi: 'Chỉ hiện {n} thư mục đầu tiên. Gõ đường dẫn để đi tiếp.' },
+  'add.limit': { en: 'You can browse only inside your home folder.', vi: 'Chỉ duyệt được trong thư mục home của bạn.' },
+  'add.tag.repo': { en: 'git repo', vi: 'git repo' },
+  'add.tag.reg': { en: 'added', vi: 'đã thêm' },
+  'add.pick': { en: 'Will add', vi: 'Sẽ thêm' },
+  'add.id': { en: 'Workspace id', vi: 'Workspace id' },
+  'add.idHint': { en: 'The name of the repo folder.', vi: 'Tên thư mục của repo.' },
+  'add.root': { en: 'Repo root', vi: 'Thư mục gốc repo' },
+  'add.inside': { en: 'This folder is inside a repo, so the repo root is used.', vi: 'Thư mục này nằm trong một repo nên dùng thư mục gốc của repo.' },
+  'add.opts': { en: 'Options', vi: 'Tuỳ chọn' },
+  'add.adapters': { en: 'Adapters', vi: 'Adapter' },
+  'add.adapters.h': {
+    en: 'Every enabled adapter is written for each repo. They are set for the whole machine, not per repo.',
+    vi: 'Mọi adapter đang bật đều được ghi cho từng repo. Chúng được đặt cho cả máy, không đặt riêng từng repo.',
+  },
+  'add.adapters.link': { en: 'Change in AI tools', vi: 'Đổi trong AI tools' },
+  'add.on': { en: 'on', vi: 'bật' },
+  'add.off': { en: 'off', vi: 'tắt' },
+  'add.tools': { en: 'Tools', vi: 'Công cụ' },
+  'add.tools.h': {
+    en: 'Installed at the pinned version when first enabled, kept in ~/.acc/tools. You can change this later in the workspace settings.',
+    vi: 'Cài đúng phiên bản đã ghim khi bật lần đầu, lưu trong ~/.acc/tools. Có thể đổi sau trong cài đặt workspace.',
+  },
+  'add.tools.note': { en: 'Tools: {message}', vi: 'Công cụ: {message}' },
+  'add.delivery': { en: 'Delivery', vi: 'Delivery' },
+  'add.delivery.local': { en: 'local: files stay out of git', vi: 'local: file không vào git' },
+  'add.delivery.commit': { en: 'commit: files are meant to be committed', vi: 'commit: file dành để commit' },
+  'add.profile': { en: 'Profile', vi: 'Profile' },
+  'add.profile.none': { en: 'No profile', vi: 'Không dùng profile' },
+  'add.cancel': { en: 'Cancel', vi: 'Huỷ' },
+  'add.submit': { en: 'Add and sync', vi: 'Thêm và sync' },
+  'add.working': { en: 'Adding and syncing…', vi: 'Đang thêm và sync…' },
+  'add.done': { en: 'Done', vi: 'Xong' },
+  'add.ok.title': { en: 'Added {id}', vi: 'Đã thêm {id}' },
+  'add.ok.body': {
+    en: 'Synced: {written} written, {skipped} skipped because git already tracks them, {errors} errors.',
+    vi: 'Đã sync: ghi {written} file, bỏ qua {skipped} file vì git đang theo dõi, {errors} lỗi.',
+  },
+  'add.ok.open': { en: 'Open workspace', vi: 'Mở workspace' },
+  'add.empty.title': { en: 'No workspaces yet', vi: 'Chưa có workspace nào' },
+  'add.empty.text': {
+    en: 'Add the first repo that should receive rules. ACC registers it and syncs it at once.',
+    vi: 'Thêm repo đầu tiên cần nhận rules. ACC đăng ký và sync ngay.',
+  },
+  // Why a folder cannot be added.
+  'add.p.not-git': {
+    en: 'This folder is not in a git repository. Pick a repo, or run git init in it first.',
+    vi: 'Thư mục này không nằm trong git repo. Hãy chọn một repo, hoặc chạy git init trước.',
+  },
+  'add.p.outside-home': {
+    en: 'The repository is outside your home folder, so it cannot be added here.',
+    vi: 'Repo nằm ngoài thư mục home nên không thêm được ở đây.',
+  },
+  'add.p.bad-id': {
+    en: 'The folder name "{id}" cannot be a workspace id. Rename the folder using letters, digits, dot, dash or underscore.',
+    vi: 'Tên thư mục "{id}" không dùng được làm workspace id. Hãy đổi tên bằng chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.',
+  },
+  'add.p.registered': { en: 'This repo is already a workspace ({other}).', vi: 'Repo này đã là một workspace ({other}).' },
+  'add.p.id-taken': {
+    en: 'The id "{id}" is already used by another workspace at {path}. Rename one of the folders.',
+    vi: 'Id "{id}" đã được workspace khác dùng tại {path}. Hãy đổi tên một trong hai thư mục.',
+  },
+  'add.p.bad-profile': { en: 'This profile is not configured.', vi: 'Profile này chưa được cấu hình.' },
+  'add.p.invalid-path': { en: 'This is not a valid folder path.', vi: 'Đường dẫn thư mục không hợp lệ.' },
+  'add.p.sync-failed': { en: 'The repo was not added: {message}', vi: 'Chưa thêm được repo: {message}' },
+  // Why a folder cannot be listed.
+  'add.e.invalid': { en: 'Type an absolute path, or start with ~.', vi: 'Hãy gõ đường dẫn tuyệt đối, hoặc bắt đầu bằng ~.' },
+  'add.e.not-found': { en: 'This folder does not exist.', vi: 'Thư mục này không tồn tại.' },
+  'add.e.not-dir': { en: 'This is a file, not a folder.', vi: 'Đây là file, không phải thư mục.' },
+  'add.e.outside-home': { en: 'Only folders inside your home folder can be browsed.', vi: 'Chỉ duyệt được thư mục trong thư mục home.' },
+  'add.e.load': { en: 'Could not read the options: {message}', vi: 'Không đọc được các tuỳ chọn: {message}' },
+} satisfies Record<string, Text>;
+
+export type AddKey = keyof typeof ADD_DICT;
+
+/** Copy of the tool switches in the workspace page. */
+export const TOOLS_DICT = {
+  'tools.title': { en: 'Workspace tools', vi: 'Công cụ của workspace' },
+  'tools.hint': {
+    en: 'Tools from registry/tools. Switching one off removes its MCP entry, skills and links from this repo. Saving syncs the repo.',
+    vi: 'Công cụ trong registry/tools. Tắt một công cụ sẽ gỡ MCP entry, skill và link của nó khỏi repo này. Lưu sẽ sync repo.',
+  },
+  'tools.pinned': { en: 'pinned {v}', vi: 'ghim {v}' },
+  'tools.installed': { en: 'installed {v}', vi: 'đã cài {v}' },
+  'tools.missing': { en: 'not installed yet', vi: 'chưa cài' },
+  'tools.purge': { en: 'Also delete its data in this repo ({what})', vi: 'Xoá luôn dữ liệu của nó trong repo này ({what})' },
+  'tools.save': { en: 'Save and sync', vi: 'Lưu và sync' },
+  'tools.saving': { en: 'Saving…', vi: 'Đang lưu…' },
+  'tools.saved': { en: 'Saved and synced.', vi: 'Đã lưu và sync.' },
+  'tools.load': { en: 'Could not read the tools: {message}', vi: 'Không đọc được danh sách công cụ: {message}' },
+} satisfies Record<string, Text>;
+
+export type ToolsKey = keyof typeof TOOLS_DICT;
+
+/** Copy of the Merge into... dialog. Same `{name}` placeholders as the other dictionaries here. */
+export const MERGE_DICT = {
+  'merge.btn': { en: 'Merge into…', vi: 'Gộp vào…' },
+  'merge.btn.aria': { en: 'Merge {r} into another workspace', vi: 'Gộp {r} vào workspace khác' },
+  'merge.title': { en: 'Merge {r} into another workspace', vi: 'Gộp {r} vào workspace khác' },
+  'merge.sub': {
+    en: 'Use this when a repo was moved or cloned again and shows up twice. Pick the new workspace, then choose which data comes along.',
+    vi: 'Dùng khi repo đã được di chuyển hoặc clone lại và hiện hai lần. Chọn workspace mới, rồi chọn dữ liệu nào được chuyển sang.',
+  },
+  'merge.step.target': { en: 'Target', vi: 'Đích' },
+  'merge.step.data': { en: 'Data', vi: 'Dữ liệu' },
+  'merge.step.confirm': { en: 'Confirm', vi: 'Xác nhận' },
+  'merge.step.result': { en: 'Result', vi: 'Kết quả' },
+  'merge.target.label': { en: 'Merge into', vi: 'Gộp vào' },
+  'merge.target.suggest.remote': { en: 'same git remote', vi: 'cùng git remote' },
+  'merge.target.suggest.name': { en: 'same repo name', vi: 'cùng tên repo' },
+  'merge.target.missing': { en: 'path not found', vi: 'không thấy đường dẫn' },
+  'merge.target.disabled': { en: 'disabled', vi: 'đã tắt' },
+  'merge.target.none': {
+    en: 'There is no other workspace to merge into. Add the new repo first.',
+    vi: 'Chưa có workspace nào khác để gộp vào. Hãy thêm repo mới trước.',
+  },
+  'merge.loading': { en: 'Reading…', vi: 'Đang đọc…' },
+  'merge.load.fail': { en: 'Could not read: {message}', vi: 'Không đọc được: {message}' },
+  'merge.paths': { en: '{from} → {to}', vi: '{from} → {to}' },
+  'merge.data.h': { en: 'Data to move', vi: 'Dữ liệu cần chuyển' },
+  'merge.data.all': { en: 'Select all', vi: 'Chọn tất cả' },
+  'merge.data.none': { en: 'Select none', vi: 'Bỏ chọn tất cả' },
+  'merge.data.rows': { en: '{n} to move', vi: '{n} mục sẽ chuyển' },
+  'merge.data.empty': { en: 'nothing to move', vi: 'không có gì để chuyển' },
+  'merge.cat.memories': { en: 'Memories', vi: 'Memories' },
+  'merge.cat.memories.h': {
+    en: 'Repo memories with their versions and sources, and the memory settings. Duplicates are folded into the stronger copy; pending stays pending.',
+    vi: 'Memory của repo cùng version và nguồn, và cài đặt memory. Bản trùng được gộp vào bản mạnh hơn; memory pending vẫn pending.',
+  },
+  'merge.cat.profile': { en: 'Profile and content settings', vi: 'Profile và cài đặt content' },
+  'merge.cat.profile.h': { en: 'The project profile and the content switch.', vi: 'Hồ sơ dự án và công tắc content.' },
+  'merge.cat.handoffs': { en: 'Handoffs', vi: 'Handoffs' },
+  'merge.cat.handoffs.h': { en: 'Threads per branch, cleared marks and the handoff settings.', vi: 'Thread theo nhánh, dấu đã xoá và cài đặt handoff.' },
+  'merge.cat.sessions': { en: 'Session history', vi: 'Lịch sử session' },
+  'merge.cat.sessions.h': {
+    en: 'Sessions with their events, files and saved chats. Stored paths are rewritten to the new folder.',
+    vi: 'Session cùng event, file và chat đã lưu. Đường dẫn đã lưu được viết lại sang thư mục mới.',
+  },
+  'merge.cat.drift': { en: 'Drift history', vi: 'Lịch sử drift' },
+  'merge.cat.drift.h': { en: 'Drift events that were detected or restored.', vi: 'Các sự kiện drift đã phát hiện hoặc đã khôi phục.' },
+  'merge.cat.history': { en: 'Sync and MCP history', vi: 'Lịch sử sync và MCP' },
+  'merge.cat.history.h': { en: 'Sync runs and MCP calls for this repo.', vi: 'Các lần sync và lệnh gọi MCP của repo.' },
+  'merge.cat.switches': { en: 'Rule, skill and tool choices', vi: 'Lựa chọn rule, skill và tool' },
+  'merge.cat.switches.h': {
+    en: 'On/off switches, tools and load overrides. The target override wins when both have one; the budget is recomputed.',
+    vi: 'Công tắc bật/tắt đặt riêng cho repo và các công cụ đã chọn.',
+  },
+  'merge.cat.speckit': { en: 'Spec Kit settings', vi: 'Cài đặt Spec Kit' },
+  'merge.cat.speckit.h': { en: 'Features and flow choices per spec.', vi: 'Feature và lựa chọn flow của từng spec.' },
+  'merge.conflict.h': { en: 'Both workspaces already have this', vi: 'Cả hai workspace đã có mục này' },
+  'merge.conflict.target': { en: 'Keep the target’s', vi: 'Giữ của workspace đích' },
+  'merge.conflict.source': { en: 'Take the old one’s', vi: 'Lấy của workspace cũ' },
+  'merge.conflict.profile': { en: 'Project profile', vi: 'Hồ sơ dự án' },
+  'merge.conflict.content': { en: 'Content switch', vi: 'Công tắc content' },
+  'merge.conflict.memory-settings': { en: 'Memory settings', vi: 'Cài đặt memory' },
+  'merge.conflict.handoff-settings': { en: 'Handoff settings', vi: 'Cài đặt handoff' },
+  'merge.conflict.tools': { en: 'Tool choices ({n} the same)', vi: 'Lựa chọn tool ({n} mục trùng)' },
+  'merge.conflict.switches': { en: 'Rule and skill switches ({n} the same)', vi: 'Công tắc rule và skill ({n} mục trùng)' },
+  'merge.conflict.spec-flow': { en: 'Spec Kit choices ({n} the same)', vi: 'Lựa chọn Spec Kit ({n} mục trùng)' },
+  'merge.stays': {
+    en: 'Stays on the old workspace (describes files at the old path; a sync and a scan of the new repo rebuild it): {what}',
+    vi: 'Ở lại workspace cũ (mô tả file ở đường dẫn cũ; sync và scan repo mới sẽ dựng lại): {what}',
+  },
+  'merge.after.h': { en: 'Afterwards', vi: 'Sau khi gộp' },
+  'merge.after.keep': { en: 'Leave the old workspace as it is', vi: 'Để nguyên workspace cũ' },
+  'merge.after.disable': { en: 'Turn the old workspace off (recommended)', vi: 'Tắt workspace cũ (khuyến nghị)' },
+  'merge.after.remove': { en: 'Delete the old workspace', vi: 'Xoá workspace cũ' },
+  'merge.after.remove.h': {
+    en: 'Its remaining data goes to the trash for 30 days. ACC files in the old folder are cleaned if the folder still exists.',
+    vi: 'Dữ liệu còn lại của nó vào thùng rác 30 ngày. File ACC trong thư mục cũ được dọn nếu thư mục còn tồn tại.',
+  },
+  'merge.back': { en: 'Back', vi: 'Quay lại' },
+  'merge.next': { en: 'Review', vi: 'Xem lại' },
+  'merge.cancel': { en: 'Cancel', vi: 'Huỷ' },
+  'merge.close': { en: 'Close', vi: 'Đóng' },
+  'merge.confirm.h': { en: 'Ready to merge', vi: 'Sẵn sàng gộp' },
+  'merge.confirm.body': {
+    en: 'ACC will copy the database to {folder} first, then move the data below in one step. If anything fails, nothing changes.',
+    vi: 'ACC sẽ sao chép database vào {folder} trước, rồi chuyển dữ liệu bên dưới trong một bước. Nếu có lỗi thì không có gì thay đổi.',
+  },
+  'merge.confirm.backup': { en: 'Backup folder', vi: 'Thư mục sao lưu' },
+  'merge.confirm.moves': { en: '{label}: {n}', vi: '{label}: {n}' },
+  'merge.confirm.none': { en: 'No category is selected.', vi: 'Chưa chọn nhóm dữ liệu nào.' },
+  'merge.confirm.remove': { en: 'I understand that {r} will be deleted', vi: 'Tôi hiểu rằng {r} sẽ bị xoá' },
+  'merge.go': { en: 'Merge', vi: 'Gộp' },
+  'merge.go.remove': { en: 'Merge and delete {r}', vi: 'Gộp và xoá {r}' },
+  'merge.running': { en: 'Backing up and merging…', vi: 'Đang sao lưu và gộp…' },
+  'merge.running.sub': { en: 'Keep this window open. This takes a few seconds.', vi: 'Giữ cửa sổ này mở. Việc này mất vài giây.' },
+  'merge.ok.title': { en: 'Merged {from} into {to}', vi: 'Đã gộp {from} vào {to}' },
+  'merge.ok.backup': { en: 'Backup: {file}', vi: 'Bản sao lưu: {file}' },
+  'merge.ok.nobackup': { en: 'There was nothing to move, so no backup was made.', vi: 'Không có gì để chuyển nên không tạo bản sao lưu.' },
+  'merge.ok.folded': { en: '{n} memories already existed and were folded into the stronger copy.', vi: '{n} memory đã có sẵn và được gộp vào bản mạnh hơn.' },
+  'merge.ok.paths': { en: '{n} stored paths were rewritten to the new folder.', vi: '{n} đường dẫn đã lưu được viết lại sang thư mục mới.' },
+  'merge.ok.disabled': {
+    en: '{r} is turned off. You can turn it on again from the Workspaces list.',
+    vi: '{r} đã được tắt. Bạn có thể bật lại từ danh sách Workspaces.',
+  },
+  'merge.ok.removed': { en: '{r} was deleted. Its data stays in the trash until {date}.', vi: '{r} đã bị xoá. Dữ liệu của nó nằm trong thùng rác đến {date}.' },
+  'merge.ok.next': {
+    en: 'Next: run acc sync on the new repo, then acc rules scan {to}.',
+    vi: 'Tiếp theo: chạy acc sync cho repo mới, rồi acc rules scan {to}.',
+  },
+  'merge.fail': { en: 'The merge failed and nothing was changed: {message}', vi: 'Gộp không thành công và chưa có gì thay đổi: {message}' },
+} satisfies Record<string, Text>;
+
+export type MergeKey = keyof typeof MERGE_DICT;

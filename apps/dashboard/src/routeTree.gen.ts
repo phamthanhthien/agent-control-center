@@ -43,8 +43,6 @@ import { Route as LibrarySkillsIdRouteImport } from './routes/library/skills/$id
 import { Route as LibrarySpeckitIndexRouteImport } from './routes/library.speckit.index';
 import { Route as LibrarySpeckitExtensionsRouteImport } from './routes/library.speckit.extensions';
 import { Route as LibrarySpeckitPresetRouteImport } from './routes/library.speckit.preset';
-import { Route as MemoryReposIdRouteImport } from './routes/memory/repos/$id';
-import { Route as MemorySessionsIdRouteImport } from './routes/memory/sessions/$id';
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -216,16 +214,6 @@ const LibrarySpeckitPresetRoute = LibrarySpeckitPresetRouteImport.update({
   path: '/speckit/preset',
   getParentRoute: () => LibraryRouteRoute,
 } as any);
-const MemoryReposIdRoute = MemoryReposIdRouteImport.update({
-  id: '/memory/repos/$id',
-  path: '/memory/repos/$id',
-  getParentRoute: () => rootRouteImport,
-} as any);
-const MemorySessionsIdRoute = MemorySessionsIdRouteImport.update({
-  id: '/memory/sessions/$id',
-  path: '/memory/sessions/$id',
-  getParentRoute: () => rootRouteImport,
-} as any);
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
@@ -259,8 +247,6 @@ export interface FileRoutesByFullPath {
   '/library/skills/$id': typeof LibrarySkillsIdRoute;
   '/library/speckit/extensions': typeof LibrarySpeckitExtensionsRoute;
   '/library/speckit/preset': typeof LibrarySpeckitPresetRoute;
-  '/memory/repos/$id': typeof MemoryReposIdRoute;
-  '/memory/sessions/$id': typeof MemorySessionsIdRoute;
   '/library/rules/': typeof LibraryRulesIndexRoute;
   '/library/skills/': typeof LibrarySkillsIndexRoute;
   '/library/speckit/': typeof LibrarySpeckitIndexRoute;
@@ -295,8 +281,6 @@ export interface FileRoutesByTo {
   '/library/skills/$id': typeof LibrarySkillsIdRoute;
   '/library/speckit/extensions': typeof LibrarySpeckitExtensionsRoute;
   '/library/speckit/preset': typeof LibrarySpeckitPresetRoute;
-  '/memory/repos/$id': typeof MemoryReposIdRoute;
-  '/memory/sessions/$id': typeof MemorySessionsIdRoute;
   '/library/rules': typeof LibraryRulesIndexRoute;
   '/library/skills': typeof LibrarySkillsIndexRoute;
   '/library/speckit': typeof LibrarySpeckitIndexRoute;
@@ -334,8 +318,6 @@ export interface FileRoutesById {
   '/library/skills/$id': typeof LibrarySkillsIdRoute;
   '/library/speckit/extensions': typeof LibrarySpeckitExtensionsRoute;
   '/library/speckit/preset': typeof LibrarySpeckitPresetRoute;
-  '/memory/repos/$id': typeof MemoryReposIdRoute;
-  '/memory/sessions/$id': typeof MemorySessionsIdRoute;
   '/library/rules/': typeof LibraryRulesIndexRoute;
   '/library/skills/': typeof LibrarySkillsIndexRoute;
   '/library/speckit/': typeof LibrarySpeckitIndexRoute;
@@ -374,8 +356,6 @@ export interface FileRouteTypes {
     | '/library/skills/$id'
     | '/library/speckit/extensions'
     | '/library/speckit/preset'
-    | '/memory/repos/$id'
-    | '/memory/sessions/$id'
     | '/library/rules/'
     | '/library/skills/'
     | '/library/speckit/';
@@ -410,8 +390,6 @@ export interface FileRouteTypes {
     | '/library/skills/$id'
     | '/library/speckit/extensions'
     | '/library/speckit/preset'
-    | '/memory/repos/$id'
-    | '/memory/sessions/$id'
     | '/library/rules'
     | '/library/skills'
     | '/library/speckit';
@@ -448,8 +426,6 @@ export interface FileRouteTypes {
     | '/library/skills/$id'
     | '/library/speckit/extensions'
     | '/library/speckit/preset'
-    | '/memory/repos/$id'
-    | '/memory/sessions/$id'
     | '/library/rules/'
     | '/library/skills/'
     | '/library/speckit/';
@@ -470,8 +446,6 @@ export interface RootRouteChildren {
   MemoryIndexRoute: typeof MemoryIndexRoute;
   SessionsIndexRoute: typeof SessionsIndexRoute;
   WorkspacesIndexRoute: typeof WorkspacesIndexRoute;
-  MemoryReposIdRoute: typeof MemoryReposIdRoute;
-  MemorySessionsIdRoute: typeof MemorySessionsIdRoute;
 }
 
 declare module '@tanstack/react-router' {
@@ -714,20 +688,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibrarySpeckitPresetRouteImport;
       parentRoute: typeof LibraryRouteRoute;
     };
-    '/memory/repos/$id': {
-      id: '/memory/repos/$id';
-      path: '/memory/repos/$id';
-      fullPath: '/memory/repos/$id';
-      preLoaderRoute: typeof MemoryReposIdRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/memory/sessions/$id': {
-      id: '/memory/sessions/$id';
-      path: '/memory/sessions/$id';
-      fullPath: '/memory/sessions/$id';
-      preLoaderRoute: typeof MemorySessionsIdRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
   }
 }
 
@@ -802,7 +762,5 @@ const rootRouteChildren: RootRouteChildren = {
   MemoryIndexRoute: MemoryIndexRoute,
   SessionsIndexRoute: SessionsIndexRoute,
   WorkspacesIndexRoute: WorkspacesIndexRoute,
-  MemoryReposIdRoute: MemoryReposIdRoute,
-  MemorySessionsIdRoute: MemorySessionsIdRoute,
 };
 export const routeTree = rootRouteImport._addFileChildren(rootRouteChildren)._addFileTypes<FileRouteTypes>();
