@@ -26,7 +26,7 @@ pnpm build
 pnpm exec acc init
 pnpm exec acc sync .
 pnpm exec acc mcp serve
-pnpm --filter @acc/web dev
+pnpm --filter @acc/dashboard dev
 ```
 
 - **Where to open:** none
@@ -83,12 +83,12 @@ Agents run the MCP server with their own PATH, which often has no `acc`. So ACC 
 - **Limits:** A repo MCP file already tracked by git is not written. When node changes (nvm) or the package moves, the old command breaks. The session-start hook repairs the user-level entry automatically; repo files need `acc sync`. Details are on the troubleshooting page
 
 ## Open the dashboard
-`acc dashboard` runs the dashboard from the packaged copy, listens on `127.0.0.1` and opens the browser. Sync and restore actions only accept requests to `127.0.0.1`.
+`acc dashboard` serves the dashboard (a static Vite SPA, no external network requests) from the packaged copy, listens on `127.0.0.1` and opens the browser. Sync and restore actions only accept requests to `127.0.0.1`.
 
 - **Where to open:** the browser at `http://127.0.0.1:3456`
-- **CLI / MCP:** `acc dashboard [--port 3456] [--no-open]`; from a clone use `pnpm --filter @acc/web dev`
-- **Settings:** `--port` takes an integer from 1 to 65535. The default is 3456, the same port as `next dev`
-- **Limits:** It does not change the port when the port is taken. The dashboard binds only `127.0.0.1`. It needs an install that has a `dashboard/` folder; in a clone the command prints instructions to run `pnpm --filter @acc/web dev` instead of opening the dashboard
+- **CLI / MCP:** `acc dashboard [--port 3456] [--no-open]`; from a clone run `pnpm --filter @acc/dashboard build` and then `acc dashboard`, or `pnpm --filter @acc/dashboard dev` for hot reload
+- **Settings:** `--port` takes an integer from 1 to 65535. The default is 3456
+- **Limits:** It does not change the port when the port is taken. The dashboard binds only `127.0.0.1`. It needs an install that has a `dashboard/` folder; in a clone without `apps/dashboard/dist` the command prints instructions to build it instead of opening the dashboard. `apps/dashboard` is the default UI; `apps/web` stays in the repository as a legacy reference only
 
 ## Install the dashboard as an app
 The dashboard has a web app manifest, so the browser can install it as its own window without an address bar. There is no service worker: the app still needs the dashboard to be running.

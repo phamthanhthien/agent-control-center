@@ -29,6 +29,8 @@ import {
 } from './commands/switches.js';
 import { archifyCommand } from './archify/command.js';
 import { dashboardCommand } from './commands/dashboard.js';
+import { serverCommand } from './commands/server-command.js';
+import { accBinPath } from './accBin.js';
 import { experimentalCommand, runCommand } from './acp/run.js';
 import { syncUser } from './commands/userInstall.js';
 import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './commands/engine.js';
@@ -146,6 +148,51 @@ export {
   type WorkspaceSync,
 } from './commands/switches.js';
 export { listTargets, setTargetEnabled, type TargetState } from './commands/targets.js';
+export {
+  lookupResult,
+  pageSwitchData,
+  readSwitchDataCore,
+  readSwitchDataForServer,
+  shapeSwitchData,
+  tableKeyOf,
+  type ResolveTable,
+  type SpeckitInput,
+  type SpeckitRepoState,
+  type SpeckitSkillInfo,
+  type SwitchChoice,
+  type SwitchData,
+  type SwitchDataPage,
+  type SwitchHistoryItem,
+  type SwitchRowBase,
+  type SwitchRule,
+  type SwitchSkill,
+} from './commands/switch-data.js';
+export {
+  ago,
+  readMcpDataCore,
+  readSpeckitDataCore,
+  readSpeckitExtensionsCore,
+  readTargetsDataCore,
+  type HookAdapterRow,
+  type HookRow,
+  type IntegrationsInput,
+  type MatrixCell,
+  type McpAdapterCol,
+  type McpData,
+  type McpReadCounts,
+  type McpServerRow,
+  type Row,
+  type SpecInfo,
+  type SpeckitConstitution,
+  type SpeckitData,
+  type SpeckitExtension,
+  type SpeckitReadCounts,
+  type SpeckitSpecRow,
+  type SpeckitWorkspace,
+  type TargetCard,
+  type TargetsData,
+  type TargetsReadCounts,
+} from './commands/integrations-data.js';
 export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatus } from './commands/speckit.js';
 export { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath, type ScanResult } from './commands/rulesScan.js';
 export { lintAll } from './commands/commands.js';
@@ -205,6 +252,7 @@ Usage:
   acc doctor
   acc lint
   acc dashboard [--port 3456] [--no-open]
+  acc server start|stop|status|run   the local ACC server (acc server help)
   acc mcp serve [--workspace <id>]
   acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
   acc experimental acp on|off|status
@@ -808,6 +856,10 @@ export async function run(args: string[]): Promise<void> {
     else process.exitCode = 1;
     return;
   }
+  if (command === 'server') {
+    await serverCommand(rest);
+    return;
+  }
   if (command === 'dashboard') {
     await dashboardCommand(rest);
     return;
@@ -820,7 +872,8 @@ export async function run(args: string[]): Promise<void> {
       return;
     }
     if (sub === 'serve') {
-      const { serveStdio } = await import('@acc/mcp');
+      const { configureMcpServer, serveStdio } = await import('@acc/mcp');
+      configureMcpServer({ accBin: accBinPath() });
       // Agents start this process in the workspace, which is rarely the ACC checkout: fall back to the path saved by `acc init`.
       const workspace = flagValues(parseArgs(rest, ['workspace']), 'workspace')[0];
       await serveStdio(resolveAccRoot(process.cwd()), workspace ? { workspaceId: workspace } : {});

@@ -232,8 +232,42 @@ Description: Opens the web dashboard on `127.0.0.1`. See [Install](./install.md)
 - **Where to open:** [Overview](/)
 - **CLI / MCP:** `acc dashboard`
 - **Settings:** `--port`, `--no-open`, `--registry`
-- **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. The server runs from the `dashboard/` folder of the npm package; in a clone use `pnpm --filter @acc/web dev`. An unknown option reports the error `Unknown option for acc dashboard`.
+- **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. It serves the built Vite SPA (`apps/dashboard`) from the `dashboard/` folder of the npm package and starts the local server if it is not running; in a clone run `pnpm --filter @acc/dashboard build` first. `apps/web` (Next.js) stays in the repository as a legacy reference and is not part of the package. An unknown option reports the error `Unknown option for acc dashboard`.
 
+## `acc server`
+
+Description: Runs the local ACC server (one per ACC home) on `127.0.0.1`. Nothing uses it yet; the dashboard, CLI and MCP still read the database directly.
+
+| Syntax | What it does |
+| --- | --- |
+| `acc server start` | Starts the server in the background and waits until it answers |
+| `acc server stop` | Stops it through its authenticated shutdown endpoint |
+| `acc server status` | Shows pid, port and start time; exit code 3 when it is not running |
+| `acc server run` | Runs it in the foreground (what `start` launches) |
+| `acc server help` | Prints the help |
+
+- **Where to open:** None (terminal only)
+Read mode: with `ACC_READ_MODE=server` the dashboard asks the running server for the overview, shell, health report and search palette (typed local client, 5 s timeout) and reads the database itself when no server answers. The default is `direct`; set it back to roll back. The server reads the registry from the folder where `acc server start` ran.
+
+The same flag moves the Sessions list and the live poller to `GET /api/v1/sessions` (page of 50, filters in SQL, KPIs, facets), `GET /api/v1/sessions/:id` (one session: row, token counts, stamp) and `GET /api/v1/sessions/stamp`. Hook health still comes from the web process, and session detail with events stays direct until a later slice.
+
+The live session stream reads new timeline rows from `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (at most 1000 rows per page; the answer holds `rows`, `last` and `more`). The Changes panel and the Run dock stay in the web process, because they use its ACP and run managers.
+
+The Library switch lists (rules, skills, and the data behind the Overview and repo pages) come from GET /api/v1/library/switches?offset=<n>&limit=<n> (skills are paged, at most 500 per page; rules, history and the Spec Kit state are always whole). The data is slimmer in both modes: the 3x3 result table is sent once per kind of artifact instead of once per row, per-repo results are looked up from it, and how each tool receives Spec Kit is sent once per repo. Skill bodies are not in this list; the detail page reads them on demand.
+
+The Library Prompts, Agents and Tools pages come from GET /api/v1/library/prompts, /library/agents and /library/tools (bodies, placeholder names, enabled targets in display order, and tool state with per-workspace switches). Rule detail and skill detail stay in the web process for now; skill bodies are already read on demand by the detail page. The Memory pages (list with the URL filters at 50 per page, memory detail, repo Memory tab, Memory settings, the Memory loaded list of a session) and the export download come from GET /api/v1/memory/list, /memory/items/:id, /memory/repos/:id, /memory/settings, /memory/sessions/:id/recalls and /memory/export; the shaping is shared in @acc/db, so both paths return the same data. Memory writes stay in the web process. The Insights page and its CSV export come from GET /api/v1/insights?from=&to= (one range of local days), and the Budget settings and a workspace's Budget trend from GET /api/v1/budget/thresholds and /budget/trend/:id; the trend shaping is shared in @acc/db. The system settings page, onboarding tool detection and the budget report itself stay in the web process (they need the request host, the web package version and the sync plan). Settings > AI tools comes from GET /api/v1/integrations/targets, Library > MCP and Hooks from /integrations/mcp, the Spec Kit preset page from /speckit and its extensions from /speckit/extensions; the shaping is shared in @acc/cli. Threads come from GET /api/v1/threads, the Handoff card of a workspace and of a session from /handoffs/repos/:id and /handoffs/repos/:id/sessions/:session, and the handoff switches in Settings from /handoffs/switches; the shaping is shared in @acc/db. The web process still moves the spool into the database before a handoff read, as it does in direct mode. The Agent console stays in the web process.
+
+The Vite dashboard (apps/dashboard) also reads one rule from GET /api/v1/library/rules/:id (settings, raw frontmatter and body, the enabled targets it is rendered for) and one skill from GET /api/v1/library/skills/:id (body and file list, read when its page or preview opens). It writes rule and skill switches with POST /api/v1/library/switches, a JSON array of up to 500 `{ kind, id, workspaceId, state }` changes. The server validates the whole batch, writes it in one transaction and syncs the workspaces it touched, as the web action does; a rejected batch answers 422 with `errors` and changes nothing. The dashboard dev proxy forwards only this POST and `POST /api/v1/ingest/once`.
+
+Library for other processes: `@acc/server-client` (`connectServer`) finds the server of an ACC home from `server.json`, checks the token and the version handshake (API version, home, optional app version) and returns the typed client. With a `start` callback (`spawnDetachedServer` runs `acc server run` detached, output to `logs/server.log`) it starts the server on demand and waits up to a timeout (15 s by default). Failures are `ServerClientError` with a `code` (`not-running`, `start-failed`, `start-timeout`, `incompatible`, `unauthorized`, `invalid-response`); `tryConnectServer` returns null so callers can fall back to direct access. It never writes to stdout, which keeps it safe inside the MCP stdio server.
+
+MCP hot path: with `ACC_MCP_MODE=server`, the MCP tools `resume_context`, `save_handoff` and `find_repo` ask the server of the ACC home (POST /api/v1/mcp/resume-context, POST /api/v1/mcp/save-handoff, GET /api/v1/mcp/repos). When no server runs, `acc mcp serve` starts one on demand and waits up to 5 s. When the server cannot be reached, is too old or answers with an error, the tool answers from its own process as before. The server runs the spool pass itself under the ingest lock before a handoff read or write. The default is `direct`.
+
+The Workspaces pages read `GET /api/v1/workspaces` and `GET /api/v1/workspaces/:id` (404 for an unknown id). The server counts managed, drifting and skipped files per workspace, files per sync run and drift per target in SQL, and sends only the files that drift right now, so the whole managed-files table is no longer read into the page. The workspace page also sends the browser only the fields it renders. Registry, config and path checks stay in the web process.
+
+- **CLI / MCP:** `acc server`
+- **Settings:** `--idle-exit <minutes>` (default 10, `0` = never exit when idle)
+- **Limits:** One server per home (`server.lock`). Its port and token are written to `<ACC_HOME>/server.json`, readable by your user only. Logs go to `<ACC_HOME>/logs/server.log`. Requests must use Host localhost:<port> or 127.0.0.1:<port> with the bearer token, any Origin must match, and bodies over 1 MiB get 413.
 ## `acc mcp`
 
 Description: Runs the ACC MCP server over stdio, or lists the MCP servers in the registry. See [MCP](./mcp.md).

@@ -1,0 +1,7 @@
+{
+  "recordedAt": "2026-12-12",
+  "note": "Baseline of `npm pack` measured on Windows (Node 26.15). withDashboard is the apps/dashboard SPA (it was 2084 files, 11314800 packed, 56292959 unpacked with the apps/web Next standalone build). Update it on purpose when the package legitimately grows.",
+  "tolerancePercent": 10,
+  "withDashboard": { "files": 592, "packedBytes": 5714114, "unpackedBytes": 26217050 },
+  "withoutDashboard": { "files": 506, "packedBytes": 5017986, "unpackedBytes": 24269808 }
+}

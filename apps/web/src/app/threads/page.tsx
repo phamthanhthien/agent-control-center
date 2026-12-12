@@ -5,7 +5,7 @@ import { PageTabs } from '@/components/layout/page-tabs';
 import { sessionTabs } from '@/components/layout/nav';
 import { ListFallback } from '@/components/common/page-fallback';
 import { ThreadsView } from '@/features/sessions/components/threads';
-import { readThreads } from '@/lib/server/handoff';
+import { loadThreads } from '@/lib/server/handoff';
 
 export default function ThreadsPage() {
   return (
@@ -20,7 +20,7 @@ async function Threads() {
   return (
     <>
       <PageTabs tabs={sessionTabs(acpEnabled())} className="mx-auto max-w-[1440px]" />
-      <ThreadsView data={readThreads()} />
+      <ThreadsView data={await loadThreads()} />
     </>
   );
 }

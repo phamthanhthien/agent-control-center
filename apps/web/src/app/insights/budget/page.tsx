@@ -20,7 +20,7 @@ async function BudgetContent() {
   return (
     <div className="mx-auto max-w-[1440px]">
       <PageTabs tabs={TABS.insights} />
-      <BudgetSettingsView limits={readThresholds()} defaults={DEFAULT_THRESHOLDS} />
+      <BudgetSettingsView limits={await readThresholds()} defaults={DEFAULT_THRESHOLDS} />
     </div>
   );
 }

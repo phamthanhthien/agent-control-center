@@ -234,8 +234,42 @@ Mô tả: Mở dashboard web ở `127.0.0.1`. Xem [Cài đặt](./install.md).
 - **Mở ở đâu:** [Overview](/)
 - **CLI / MCP:** `acc dashboard`
 - **Cài đặt:** `--port`, `--no-open`, `--registry`
-- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Server chạy từ thư mục `dashboard/` của package npm; trong bản clone dùng `pnpm --filter @acc/web dev`. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
+- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Lệnh phục vụ bản build của SPA Vite (`apps/dashboard`) từ thư mục `dashboard/` của package npm và tự khởi động server cục bộ nếu chưa chạy; trong bản clone chạy `pnpm --filter @acc/dashboard build` trước. `apps/web` (Next.js) vẫn nằm trong repo làm bản tham chiếu cũ và không nằm trong package. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
 
+## `acc server`
+
+Description: Chạy server ACC cục bộ (một server cho mỗi ACC home) trên `127.0.0.1`. Hiện chưa có phần nào dùng nó; dashboard, CLI và MCP vẫn đọc trực tiếp database.
+
+| Cú pháp | Tác dụng |
+| --- | --- |
+| `acc server start` | Chạy server nền và chờ đến khi nó phản hồi |
+| `acc server stop` | Dừng server qua endpoint tắt đã xác thực |
+| `acc server status` | Hiện pid, cổng và giờ khởi động; mã thoát 3 khi không chạy |
+| `acc server run` | Chạy ở foreground (lệnh mà `start` khởi chạy) |
+| `acc server help` | In trợ giúp |
+
+- **Mở ở đâu:** Không có (chỉ dùng terminal)
+Chế độ đọc: với `ACC_READ_MODE=server`, dashboard hỏi server đang chạy về tổng quan, shell, báo cáo sức khỏe và palette tìm kiếm (client cục bộ có kiểu, timeout 5 giây) và tự đọc database khi server không trả lời. Mặc định là `direct`; đặt lại để quay về. Server đọc registry từ thư mục nơi chạy `acc server start`.
+
+Cùng cờ này chuyển danh sách Sessions và bộ thăm dò live sang `GET /api/v1/sessions` (trang 50 dòng, lọc bằng SQL, KPI, facet), `GET /api/v1/sessions/:id` (một phiên: dòng, số token, stamp) và `GET /api/v1/sessions/stamp`. Sức khỏe hook vẫn đọc từ tiến trình web, còn chi tiết phiên kèm sự kiện vẫn đọc trực tiếp cho đến slice sau.
+
+Luồng live của phiên đọc các dòng timeline mới từ `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (tối đa 1000 dòng mỗi trang; kết quả gồm `rows`, `last` và `more`). Bảng Changes và Run dock vẫn chạy trong tiến trình web vì dùng trình quản lý ACP và run của tiến trình đó.
+
+Danh sách công tắc Library (rules, skills và dữ liệu sau trang Overview và trang repo) lấy từ GET /api/v1/library/switches?offset=<n>&limit=<n> (skills được phân trang, tối đa 500 mỗi trang; rules, lịch sử và trạng thái Spec Kit luôn đầy đủ). Dữ liệu gọn hơn ở cả hai chế độ: bảng kết quả 3x3 chỉ gửi một lần cho mỗi loại artifact thay vì mỗi dòng, kết quả theo repo được tra từ bảng đó, và cách mỗi tool nhận Spec Kit chỉ gửi một lần cho mỗi repo. Nội dung skill không nằm trong danh sách này; trang chi tiết đọc theo yêu cầu.
+
+Trang Prompts, Agents và Tools của Library lấy từ GET /api/v1/library/prompts và GET /api/v1/library/agents và GET /api/v1/library/tools (nội dung, tên placeholder và các target đang bật theo thứ tự hiển thị, trạng thái tool và công tắc theo workspace). Chi tiết rule và chi tiết skill tạm thời vẫn chạy trong tiến trình web; nội dung skill vốn đã được trang chi tiết đọc theo yêu cầu. Các trang Memory (danh sách theo bộ lọc trên URL, 50 mục mỗi trang, chi tiết memory, tab Memory của repo, cài đặt Memory, danh sách Memory đã nạp của một session) và file export lấy từ GET /api/v1/memory/list, /memory/items/:id, /memory/repos/:id, /memory/settings, /memory/sessions/:id/recalls và /memory/export; phần dựng dữ liệu dùng chung trong @acc/db nên hai đường trả cùng một kết quả. Thao tác ghi Memory vẫn chạy trong tiến trình web. Trang Insights và file CSV của nó lấy từ GET /api/v1/insights?from=&to= (một khoảng ngày theo giờ local), còn cài đặt Budget và xu hướng Budget của workspace lấy từ GET /api/v1/budget/thresholds và /budget/trend/:id; phần dựng xu hướng dùng chung trong @acc/db. Trang cài đặt hệ thống, dò công cụ ở onboarding và chính báo cáo budget vẫn chạy trong tiến trình web (cần host của request, version gói web và sync plan). Settings > AI tools lấy từ GET /api/v1/integrations/targets, Library > MCP và Hooks lấy từ /integrations/mcp, trang preset Spec Kit lấy từ /speckit và các extension lấy từ /speckit/extensions; phần dựng dữ liệu dùng chung trong @acc/cli. Trang Threads lấy từ GET /api/v1/threads, thẻ Handoff của workspace và của session lấy từ /handoffs/repos/:id và /handoffs/repos/:id/sessions/:session, còn công tắc handoff trong Settings lấy từ /handoffs/switches; phần dựng dữ liệu dùng chung trong @acc/db. Tiến trình web vẫn đưa spool vào database trước khi đọc handoff, giống chế độ direct. Agent console vẫn chạy trong tiến trình web.
+
+Dashboard Vite (apps/dashboard) còn đọc một rule từ GET /api/v1/library/rules/:id (thiết lập, frontmatter và nội dung gốc, các target đang bật mà rule được render cho) và một skill từ GET /api/v1/library/skills/:id (nội dung và danh sách file, đọc khi mở trang hoặc phần xem trước). Nó ghi công tắc rule và skill bằng POST /api/v1/library/switches, một mảng JSON tối đa 500 thay đổi `{ kind, id, workspaceId, state }`. Server kiểm tra cả lô, ghi trong một transaction rồi đồng bộ các workspace bị ảnh hưởng, giống action của web; lô bị từ chối trả 422 kèm `errors` và không đổi gì. Proxy dev của dashboard chỉ chuyển tiếp POST này và `POST /api/v1/ingest/once`.
+
+Thư viện cho các tiến trình khác: `@acc/server-client` (`connectServer`) tìm server của một ACC home qua `server.json`, kiểm tra token và bắt tay phiên bản (phiên bản API, home, tùy chọn phiên bản app) rồi trả client có kiểu. Với callback `start` (`spawnDetachedServer` chạy `acc server run` tách rời, log vào `logs/server.log`) nó khởi động server khi cần và chờ tới hết timeout (mặc định 15 giây). Lỗi là `ServerClientError` có `code` (`not-running`, `start-failed`, `start-timeout`, `incompatible`, `unauthorized`, `invalid-response`); `tryConnectServer` trả null để nơi gọi quay về đọc trực tiếp. Thư viện không bao giờ ghi ra stdout nên an toàn trong MCP stdio server.
+
+Đường nóng của MCP: với `ACC_MCP_MODE=server`, các tool MCP `resume_context`, `save_handoff` và `find_repo` hỏi server của ACC home (POST /api/v1/mcp/resume-context, POST /api/v1/mcp/save-handoff, GET /api/v1/mcp/repos). Khi chưa có server, `acc mcp serve` khởi động một server khi cần và chờ tối đa 5 giây. Khi không gọi được server, server quá cũ hoặc trả lỗi, tool trả lời từ chính tiến trình của nó như trước. Server tự chạy lượt đọc spool dưới ingest lock trước khi đọc hoặc ghi handoff. Mặc định là `direct`.
+
+Các trang Workspaces đọc `GET /api/v1/workspaces` và `GET /api/v1/workspaces/:id` (404 nếu id không có). Server đếm bằng SQL số file managed, drift và skipped theo workspace, số file theo lần sync và drift theo target, và chỉ gửi các file đang drift, nên không còn đọc cả bảng managed-files vào trang. Trang workspace cũng chỉ gửi cho trình duyệt các trường nó hiển thị. Việc kiểm tra registry, config và đường dẫn vẫn nằm ở tiến trình web.
+
+- **CLI / MCP:** `acc server`
+- **Cài đặt:** `--idle-exit <phút>` (mặc định 10, `0` = không tự thoát khi rảnh)
+- **Giới hạn:** Mỗi home một server (`server.lock`). Cổng và token ghi ở `<ACC_HOME>/server.json`, chỉ người dùng của bạn đọc được. Log ở `<ACC_HOME>/logs/server.log`. Yêu cầu phải dùng Host localhost:<port> hoặc 127.0.0.1:<port> cùng bearer token, Origin (nếu có) phải khớp, và nội dung trên 1 MiB trả về 413.
 ## `acc mcp`
 
 Mô tả: Chạy MCP server của ACC qua stdio hoặc liệt kê server MCP trong registry. Xem [MCP](./mcp.md).

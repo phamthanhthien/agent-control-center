@@ -5,8 +5,14 @@ import { homedir } from 'node:os';
 import { eq } from 'drizzle-orm';
 import { acpEnabled, resolveAccRoot } from '@acc/cli';
 import { loadRegistry } from '@acc/core';
-import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, toDashboardSnapshot, workspaces } from '@acc/db';
+import type { ShellReport } from '@acc/server/reads';
+import { enabledTargetIds } from '@/lib/agents';
 import { readEnabledTargetIds } from './enabled-agents';
+import { readViaServer } from './read-mode';
+import { measureDashboardRead } from './dashboard-measurement';
+import { measureRulesScan } from './rules-scan-measurement';
+import { measureSearchRead } from './search-measurement';
 import { recentSessionEntries } from './sessions';
 import { readSidebarUsage, type SidebarUsage } from './usage';
 
@@ -67,140 +73,124 @@ export interface DashboardData {
 }
 
 export async function readDashboard(): Promise<DashboardData> {
-  const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
-  if (!existsSync(file)) return { repos: [], runs: [], events: [] };
-  const db = openDatabase(file);
-  const repoRows = await db.select().from(workspaces);
-  const files = await db.select().from(managedFiles);
-  const runs = await db.select().from(syncRuns);
-  const events = await db.select().from(driftEvents);
-  closeDatabase(db);
-  const repos = repoRows.map((repo) => {
-    const owned = files.filter((item) => item.workspaceId === repo.id);
-    const latest = runs.filter((run) => run.workspaceId === repo.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-    return {
-      adapters: [...new Set(owned.map((item) => item.targetId))].sort(),
-      rulesVersion: latest?.rulesVersion ?? null,
-      lastMachine: latest?.machineId ?? null,
-      lastSyncAt: latest?.startedAt ?? null,
-      id: repo.id,
-      path: repo.path,
-      delivery: repo.delivery,
-      contentMode: repo.contentMode,
-      updatedAt: repo.updatedAt,
-      drift: owned.filter((item) => item.status === 'drift').length,
-      managed: owned.filter((item) => item.status === 'managed').length,
-    };
+  const served = await readViaServer<DashboardData>((client) => client.api.v1.summary.$get());
+  if (served) return served;
+  return measureDashboardRead(async (count) => {
+    const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+    if (!existsSync(file)) return { repos: [], runs: [], events: [] };
+    const db = openDatabase(file);
+    count.connections++;
+    count.queries++;
+    const repoRows = await db.select().from(workspaces);
+    count.queries++;
+    const files = await db.select().from(managedFiles);
+    count.queries++;
+    const runs = await db.select().from(syncRuns);
+    count.queries++;
+    const events = await db.select().from(driftEvents);
+    closeDatabase(db);
+    return toDashboardSnapshot(repoRows, files, runs, events);
   });
-  return {
-    repos,
-    runs: runs.map((run) => ({
-      id: run.id,
-      workspaceId: run.workspaceId,
-      machineId: run.machineId,
-      rulesVersion: run.rulesVersion,
-      result: run.result,
-      startedAt: run.startedAt,
-      finishedAt: run.finishedAt,
-    })),
-    events: events.map((event) => ({
-      id: event.id,
-      workspaceId: event.workspaceId,
-      path: event.path,
-      detectedBy: event.detectedBy,
-      resolvedAt: event.resolvedAt,
-    })),
-  };
 }
 
 export async function searchEntries(): Promise<SearchEntry[]> {
-  const data = await readDashboard();
-  const drift = data.repos.reduce((sum, repo) => sum + repo.drift, 0);
-  const pages: SearchEntry[] = [
-    { group: 'k_page', icon: 'home', label: 'nav_overview', href: '/', meta: '' },
-    { group: 'k_page', icon: 'messages', label: 'nav_sessions', href: '/sessions', meta: '' },
-    { group: 'k_page', icon: 'messages', label: 'page_threads', href: '/threads', meta: '' },
-    { group: 'k_page', icon: 'folder', label: 'nav_workspaces', href: '/workspaces', meta: '' },
-    { group: 'k_page', icon: 'gitcompare', label: 'pal_drift', href: '/workspaces#drift', meta: drift ? `${drift} open` : '' },
-    { group: 'k_page', icon: 'book', label: 'pal_rules', href: '/library/rules', meta: '' },
-    { group: 'k_page', icon: 'wand', label: 'pal_skills', href: '/library/skills', meta: '' },
-    { group: 'k_page', icon: 'settings', label: 'pal_health', href: '/settings/health', meta: '' },
-    { group: 'k_page', icon: 'settings', label: 'pal_display', href: '/settings/display', meta: '' },
-    { group: 'k_page', icon: 'laptop', label: 'set_machines', href: '/settings/machines', meta: '' },
-  ];
-  let registry: SearchEntry[] = [];
-  try {
-    const reg = loadRegistry(resolveAccRoot(process.cwd()));
-    registry = [
-      ...reg.rules.map((rule) => ({
-        group: 'k_rule' as const,
-        icon: 'book' as const,
-        label: rule.id,
-        href: `/library/rules/${encodeURIComponent(rule.id)}`,
-        meta: [rule.activation, rule.locked ? 'locked' : '', rule.critical ? 'critical' : ''].filter(Boolean).join(' · '),
-      })),
-      ...reg.skills.map((skill) => ({
-        group: 'k_skill' as const,
-        icon: 'wand' as const,
-        label: skill.name,
-        href: `/library/skills/${encodeURIComponent(skill.name)}`,
-        meta: skill.invocation,
-      })),
-      ...reg.prompts.map((prompt) => ({
-        group: 'k_prompt' as const,
-        icon: 'term' as const,
-        label: prompt.id,
-        href: `/library/prompts#${prompt.id}`,
-        meta: `/acc:${prompt.id}`,
-      })),
-      ...reg.agents.map((agent) => ({
-        group: 'k_agent' as const,
-        icon: 'bot' as const,
-        label: agent.name,
-        href: `/library/agents#${agent.name}`,
-        meta: 'subagent',
-      })),
+  const served = await readViaServer<SearchEntry[]>((client) => client.api.v1.search.$get());
+  if (served) return served;
+  return measureSearchRead(async (count) => {
+    const data = await readDashboard();
+    const drift = data.repos.reduce((sum, repo) => sum + repo.drift, 0);
+    const pages: SearchEntry[] = [
+      { group: 'k_page', icon: 'home', label: 'nav_overview', href: '/', meta: '' },
+      { group: 'k_page', icon: 'messages', label: 'nav_sessions', href: '/sessions', meta: '' },
+      { group: 'k_page', icon: 'messages', label: 'page_threads', href: '/threads', meta: '' },
+      { group: 'k_page', icon: 'folder', label: 'nav_workspaces', href: '/workspaces', meta: '' },
+      { group: 'k_page', icon: 'gitcompare', label: 'pal_drift', href: '/workspaces#drift', meta: drift ? `${drift} open` : '' },
+      { group: 'k_page', icon: 'book', label: 'pal_rules', href: '/library/rules', meta: '' },
+      { group: 'k_page', icon: 'wand', label: 'pal_skills', href: '/library/skills', meta: '' },
+      { group: 'k_page', icon: 'settings', label: 'pal_health', href: '/settings/health', meta: '' },
+      { group: 'k_page', icon: 'settings', label: 'pal_display', href: '/settings/display', meta: '' },
+      { group: 'k_page', icon: 'laptop', label: 'set_machines', href: '/settings/machines', meta: '' },
     ];
-  } catch {
-    registry = [];
-  }
-  const repos = data.repos.map((repo) => ({
-    group: 'k_ws' as const,
-    icon: 'folder' as const,
-    label: repo.id,
-    href: `/workspaces/${encodeURIComponent(repo.id)}`,
-    meta: repo.drift > 0 ? `drift ${repo.drift}` : 'synced',
-  }));
-  const sessions = (await recentSessionEntries(5)).map((session) => ({
-    group: 'k_session' as const,
-    icon: 'messages' as const,
-    label: session.id,
-    href: `/sessions/${encodeURIComponent(session.id)}`,
-    meta: session.tool,
-  }));
-  return [...pages, ...sessions, ...registry, ...repos];
+    let registry: SearchEntry[] = [];
+    try {
+      count.registryAttempts++;
+      const reg = loadRegistry(resolveAccRoot(process.cwd()));
+      registry = [
+        ...reg.rules.map((rule) => ({
+          group: 'k_rule' as const,
+          icon: 'book' as const,
+          label: rule.id,
+          href: `/library/rules/${encodeURIComponent(rule.id)}`,
+          meta: [rule.activation, rule.locked ? 'locked' : '', rule.critical ? 'critical' : ''].filter(Boolean).join(' · '),
+        })),
+        ...reg.skills.map((skill) => ({
+          group: 'k_skill' as const,
+          icon: 'wand' as const,
+          label: skill.name,
+          href: `/library/skills/${encodeURIComponent(skill.name)}`,
+          meta: skill.invocation,
+        })),
+        ...reg.prompts.map((prompt) => ({
+          group: 'k_prompt' as const,
+          icon: 'term' as const,
+          label: prompt.id,
+          href: `/library/prompts#${prompt.id}`,
+          meta: `/acc:${prompt.id}`,
+        })),
+        ...reg.agents.map((agent) => ({
+          group: 'k_agent' as const,
+          icon: 'bot' as const,
+          label: agent.name,
+          href: `/library/agents#${agent.name}`,
+          meta: 'subagent',
+        })),
+      ];
+    } catch {
+      count.registryFailures++;
+      registry = [];
+    }
+    const repos = data.repos.map((repo) => ({
+      group: 'k_ws' as const,
+      icon: 'folder' as const,
+      label: repo.id,
+      href: `/workspaces/${encodeURIComponent(repo.id)}`,
+      meta: repo.drift > 0 ? `drift ${repo.drift}` : 'synced',
+    }));
+    const sessions = (await recentSessionEntries(5)).map((session) => ({
+      group: 'k_session' as const,
+      icon: 'messages' as const,
+      label: session.id,
+      href: `/sessions/${encodeURIComponent(session.id)}`,
+      meta: session.tool,
+    }));
+    return [...pages, ...sessions, ...registry, ...repos];
+  });
 }
 
 function listRules(root: string): { id: string; title: string; activation: string; critical: boolean; locked: boolean }[] {
-  const dir = path.join(root, 'registry', 'rules');
-  if (!existsSync(dir)) return [];
-  const files: string[] = [];
-  const walk = (current: string) => {
-    for (const entry of readdirSync(current)) {
-      const full = path.join(current, entry);
-      if (statSync(full).isDirectory()) walk(full);
-      else if (entry.endsWith('.md')) files.push(full);
-    }
-  };
-  walk(dir);
-  return files.flatMap((file) => {
-    const text = readFileSync(file, 'utf8');
-    const id = /^id:\s*(\S+)/m.exec(text)?.[1];
-    const title = /^title:\s*(.+)$/m.exec(text)?.[1]?.trim();
-    const activation = /^activation:\s*(\S+)/m.exec(text)?.[1] ?? 'always';
-    const critical = /^critical:\s*true/m.test(text);
-    const locked = /^locked:\s*true/m.test(text);
-    return id && title ? [{ id, title, activation, critical, locked }] : [];
+  return measureRulesScan((count) => {
+    const dir = path.join(root, 'registry', 'rules');
+    if (!existsSync(dir)) return [];
+    const files: string[] = [];
+    const walk = (current: string) => {
+      count.directories++;
+      for (const entry of readdirSync(current)) {
+        const full = path.join(current, entry);
+        if (statSync(full).isDirectory()) walk(full);
+        else if (entry.endsWith('.md')) files.push(full);
+      }
+    };
+    walk(dir);
+    return files.flatMap((file) => {
+      count.filesRead++;
+      const text = readFileSync(file, 'utf8');
+      const id = /^id:\s*(\S+)/m.exec(text)?.[1];
+      const title = /^title:\s*(.+)$/m.exec(text)?.[1]?.trim();
+      const activation = /^activation:\s*(\S+)/m.exec(text)?.[1] ?? 'always';
+      const critical = /^critical:\s*true/m.test(text);
+      const locked = /^locked:\s*true/m.test(text);
+      return id && title ? [{ id, title, activation, critical, locked }] : [];
+    });
   });
 }
 
@@ -291,6 +281,8 @@ export async function readShellData(): Promise<{
   enabledTargets: string[];
   usage: SidebarUsage;
 }> {
+  const served = await readViaServer<ShellReport>((client) => client.api.v1.shell.$get());
+  if (served) return { ...served, enabledTargets: enabledTargetIds(served.enabledTargets) };
   const [data, usage] = await Promise.all([readDashboard(), readSidebarUsage()]);
   const local = readLocalMachine();
   const ids = new Set(data.runs.map((run) => run.machineId));

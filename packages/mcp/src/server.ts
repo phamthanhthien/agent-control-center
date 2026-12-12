@@ -14,8 +14,6 @@ import {
   listPrompts,
   readResource,
   resolveRepoContext,
-  resumeContextTool,
-  saveHandoffTool,
   scopedRegistry,
   type RepoContext,
   searchContent,
@@ -25,7 +23,7 @@ import {
 } from './tools.js';
 import { callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
 import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
-import { findRepos } from './repoCatalog.js';
+import { findReposVia, resumeContextVia, saveHandoffVia } from './via-server.js';
 import { childToolEnv, getSessionResultTool, listChildSessionsTool, sendToSessionTool, startSessionTool } from './children.js';
 import { mcpRunManager, readRunOutputTool, runCommandTool, runToolEnv } from './runs.js';
 import { recordCall } from './telemetry.js';
@@ -127,7 +125,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         'Handoff of the current repo and git branch: goal, what was done, decisions, next step, changed files, failed commands and whether the last session was cut off, plus the project profile and the memories that fit this work. Call it first in a new session, before doing anything.',
       inputSchema: { branch: z.string().optional(), spec: z.string().optional() },
     },
-    async (args, ctx) => text(resumeContextTool(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(await resumeContextVia(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
   );
   tool(
     'save_handoff',
@@ -142,7 +140,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         notes: z.string().optional(),
       },
     },
-    async (args, ctx) => text(saveHandoffTool(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(await saveHandoffVia(ctx.cwd, ctx.scope, args, server.server.getClientVersion()?.name))
   );
   // Ids of the memories this connection saved: the only ones memory_forget may remove outright.
   const savedByAgent = new Set<string>();
@@ -173,7 +171,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         entities: z.array(z.string()).optional(),
       },
     },
-    async (args, ctx) => text(memorySaveTool(ctx.scope, args, savedByAgent, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(await memorySaveTool(ctx.scope, args, savedByAgent, server.server.getClientVersion()?.name))
   );
   tool(
     'memory_forget',
@@ -191,7 +189,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         'List the repos registered in ACC with where each one keeps its CodeGraph index. It returns the repo catalog only, not functions or symbols. To find a function, call a CodeGraph tool with the projectPath returned here. Optional query filters by repo id (case-insensitive, partial).',
       inputSchema: { query: z.string().optional() },
     },
-    async (args) => text(findRepos(typeof args.query === 'string' ? args.query : undefined))
+    async (args) => text(await findReposVia(typeof args.query === 'string' ? args.query : undefined))
   );
   tool(
     'generate_repo_rules',

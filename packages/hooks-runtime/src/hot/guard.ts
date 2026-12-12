@@ -120,7 +120,7 @@ export function loopSessionKey(target: string, p: Json): string | null {
 }
 
 /** Workspace root of a payload, for `disabledRoots`. */
-export function loopRoot(target: string, p: Json, env: Record<string, string | undefined>): string | undefined {
+export function loopRoot(_target: string, p: Json, env: Record<string, string | undefined>): string | undefined {
   const roots = Array.isArray(p.workspace_roots) ? p.workspace_roots : [];
   return str(roots[0], 400) ?? str(p.cwd, 400) ?? str(env.CLAUDE_PROJECT_DIR, 400) ?? str(env.CURSOR_PROJECT_DIR, 400) ?? str(env.ACC_CWD, 400);
 }

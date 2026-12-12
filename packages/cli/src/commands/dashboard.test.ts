@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DASHBOARD_HELP, DEFAULT_DASHBOARD_PORT, dashboardCommand, dashboardServerPath, parseDashboardArgs, portInUse } from './dashboard.js';
+import { DASHBOARD_HELP, DEFAULT_DASHBOARD_PORT, dashboardCommand, dashboardDistPath, parseDashboardArgs, portInUse } from './dashboard.js';
 
 const made: string[] = [];
 const servers: net.Server[] = [];
@@ -15,21 +15,21 @@ afterEach(() => {
   process.exitCode = undefined;
 });
 
-function fakePackage(withDashboard: boolean): { from: string; server: string } {
+function fakePackage(withDashboard: boolean): { from: string; dist: string } {
   const pkg = mkdtempSync(path.join(tmpdir(), 'acc-dashboard-'));
   made.push(pkg);
   mkdirSync(path.join(pkg, 'dist'));
   writeFileSync(path.join(pkg, 'dist', 'index.js'), '');
-  const server = path.join(pkg, 'dashboard', 'apps', 'web', 'server.js');
+  const dist = path.join(pkg, 'dashboard');
   if (withDashboard) {
-    mkdirSync(path.dirname(server), { recursive: true });
-    writeFileSync(server, '');
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(path.join(dist, 'index.html'), '<title>acc</title>');
   }
-  return { from: pathToFileURL(path.join(pkg, 'dist', 'index.js')).href, server };
+  return { from: pathToFileURL(path.join(pkg, 'dist', 'index.js')).href, dist };
 }
 
 describe('acc dashboard', () => {
-  it('uses the port of next dev by default and accepts --port', () => {
+  it('uses the port 3456 by default and accepts --port', () => {
     expect(parseDashboardArgs([])).toEqual({ port: DEFAULT_DASHBOARD_PORT, open: true, help: false });
     expect(parseDashboardArgs(['--port', '3999', '--no-open'])).toEqual({ port: 3999, open: false, help: false });
     expect(parseDashboardArgs(['--port=4001']).port).toBe(4001);
@@ -43,10 +43,10 @@ describe('acc dashboard', () => {
     expect(() => parseDashboardArgs(['--bind', '0.0.0.0'])).toThrow(/Unknown option/);
   });
 
-  it('finds the packaged server from the module URL, not the current directory', () => {
+  it('finds the built SPA from the module URL, not the current directory', () => {
     const withIt = fakePackage(true);
-    expect(dashboardServerPath(withIt.from)).toBe(withIt.server);
-    expect(dashboardServerPath(fakePackage(false).from)).toBeNull();
+    expect(dashboardDistPath(withIt.from)).toBe(withIt.dist);
+    expect(dashboardDistPath(fakePackage(false).from)).toBeNull();
   });
 
   it('detects a port that is already taken', async () => {
@@ -80,7 +80,7 @@ describe('acc dashboard', () => {
     } finally {
       process.stderr.write = write;
     }
-    expect(chunks.join('')).toContain('pnpm --filter @acc/web dev');
+    expect(chunks.join('')).toContain('pnpm --filter @acc/dashboard build');
     expect(process.exitCode).toBe(1);
   });
 });
