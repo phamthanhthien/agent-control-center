@@ -1,18 +1,17 @@
 import type { ReactNode } from 'react';
 import { ErrorState } from '@/components/common/ErrorState';
-import { PageSkeleton } from '@/components/common/PageSkeleton';
 
-/** Loading and error state shared by the Library pages: a query that has not answered yet, or failed. */
+/** Loading and error state shared by the Library pages: the page's own fallback (as apps/web's Suspense one) until the read answers, or the error. */
 export function LibraryGate({
   query,
-  rows = 6,
+  fallback,
   children,
 }: {
   query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
-  rows?: number;
+  fallback: ReactNode;
   children: ReactNode;
 }) {
-  if (query.isPending) return <PageSkeleton cards={0} rows={rows} />;
+  if (query.isPending) return <>{fallback}</>;
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   return <>{children}</>;
 }

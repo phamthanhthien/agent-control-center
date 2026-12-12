@@ -131,3 +131,93 @@ export interface WorkflowFeature {
   agent: { id: string; source: 'assigned' | 'session' } | null;
   sessions: { id: string; tool: string; startedAt: string; d: number; status: SessionStatus }[];
 }
+/* Library registry payloads (apps/web features/library/server/registry.ts). */
+export type TargetKey = 'cursor' | 'kiro' | 'agents-md' | 'claude-code' | 'codex';
+
+export type OutputPreview = { path: string; note: string; content: string };
+
+export type TargetRow = { id: TargetKey; enabled: boolean; renderedAs: string; renderedMono: string; output: string; outputMono: boolean };
+
+export type RuleItem = {
+  id: string;
+  title: string;
+  description: string | null;
+  activation: 'always' | 'glob' | 'auto' | 'manual';
+  globs: string[];
+  tags: string[];
+  scope: string;
+  critical: boolean;
+  locked: boolean;
+  priority: number;
+  owner: string | null;
+  since: string | null;
+  path: string;
+  editorUrl: string;
+  group: string;
+  bodyHtml: string;
+  frontmatter: string;
+  applied: TargetKey[];
+  outputs: Record<'cursor' | 'kiro' | 'claude' | 'codex' | 'agents', OutputPreview>;
+  targetRows: TargetRow[];
+};
+
+export type SkillItem = {
+  name: string;
+  description: string;
+  invocation: 'auto' | 'manual';
+  tags: string[];
+  scope: string;
+  path: string;
+  group: string;
+};
+
+export type PromptItem = { id: string; title: string; description: string; path: string; body: string; args: string[] };
+
+export type AgentItem = { name: string; description: string; tools: string[]; model: string | null; path: string; body: string };
+
+export type RuleWorkspace = { id: string; via: 'file' | 'mcp' | null; status: 'drift' | 'synced' | 'error' | 'none'; drift: number };
+
+export type RuleCheck = { ok: boolean; text: string; mono?: string; after?: string };
+
+export type RuleHistory = { hash: string; ago: string; subject: string; added: number | null; removed: number | null };
+
+export type RuleDetail = { rule: RuleItem; rulesVersion: string; workspaces: RuleWorkspace[]; receiving: number; checks: RuleCheck[]; history: RuleHistory[] };
+
+export type SkillFile = { path: string; role: string; bytes: number; script: boolean; always: boolean };
+
+export type SkillDelivery = { id: TargetKey; enabled: boolean; kind: 'file' | 'mcp'; where: string };
+
+export type SkillDetail = {
+  skill: SkillItem;
+  bodyHtml: string;
+  files: SkillFile[];
+  totalBytes: number;
+  delivery: SkillDelivery[];
+  rulesVersion: string;
+  folder: string;
+  usage: { calls: number; lastUsed: string | null };
+};
+
+export type PromptsData = { prompts: PromptItem[]; enabled: TargetKey[] };
+
+export type AgentsData = { agents: AgentItem[]; enabled: TargetKey[] };
+
+export type ChangeItem = { kind: 'added' | 'changed' | 'removed'; text: string };
+
+export type Release = { tag: string; ago: string; hash: string; latest: boolean; items: ChangeItem[] };
+
+export type MatrixCell = { version: string | null; state: 'drift' | 'synced' | 'error' | 'none'; drift: number };
+
+export type VersionsData = {
+  latest: string;
+  releasedAgo: string | null;
+  workspaces: { id: string; version: string | null }[];
+  machines: string[];
+  matrix: { id: string; cells: MatrixCell[] }[];
+  counts: { rules: number; skills: number; prompts: number };
+  distribution: { version: string; workspaces: number; machines: number }[];
+  releases: Release[];
+};
+
+export type { SwitchRule, SwitchSkill } from '@acc/server-client/browser';
+export type { McpData, LibraryToolRow as ToolRow, LibraryToolsResponse as ToolsData } from '@acc/server-client/browser';
