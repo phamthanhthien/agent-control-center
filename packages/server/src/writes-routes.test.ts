@@ -38,6 +38,10 @@ function fake(): { services: WriteServices; calls: unknown[] } {
         calls.push(['workspace-tools', id, tools, purge]),
         id === 'missing' ? { ok: false as const, message: 'Unknown workspace: missing' } : { ok: true as const, messages: ['Installed cursor'] }
       ),
+      applyProjectOnly: async (id, next) => (
+        calls.push(['project-only', id, next]),
+        id === 'missing' ? { ok: false as const, message: 'Unknown workspace: missing' } : { ok: true as const, message: 'Project-only is on' }
+      ),
       memoryMaintenance: async (change) => (
         calls.push(['maintenance', change]),
         'id' in change && change.id === 'MISSING1'
@@ -551,6 +555,54 @@ describe('workspace delete and tools routes', () => {
     expect(calls).toEqual([
       ['workspace-tools', 'repo-1', ['cursor', 'kiro'], ['codex']],
       ['workspace-tools', 'missing', [], []],
+    ]);
+  });
+});
+
+describe('project-only route', () => {
+  const url = '/api/v1/workspaces/project-only';
+
+  it('answers 503 without services, 401 without the token and 403 for a foreign Origin or Host', async () => {
+    expect((await postJson(createApp(container, 'secret'), url, { id: 'a', on: true, keep: [] })).status).toBe(503);
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const body = { id: 'a', on: true, keep: [] };
+    expect((await postJson(app, url, body, { authorization: 'Bearer wrong' })).status).toBe(401);
+    expect((await postJson(app, url, body, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await postJson(app, url, body, { host: 'evil.example' })).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses malformed bodies before touching any repo', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const bad: unknown[] = [
+      null,
+      { id: 'a' },
+      { id: '../x', on: true, keep: [] },
+      { id: 'a', on: 'yes', keep: [] },
+      { id: 'a', on: true, keep: 'rule' },
+      { id: 'a', on: true, keep: [{ kind: 'tool', id: 'x' }] },
+      { id: 'a', on: true, keep: [{ kind: 'rule', id: 'a b' }] },
+      { id: 'a', on: true, keep: [null] },
+      { id: 'a', on: true, keep: Array.from({ length: 501 }, () => ({ kind: 'rule', id: 'x' })) },
+    ];
+    for (const body of bad) expect((await postJson(app, url, body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('applies the mode and reports the message or the failure', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const keep = [{ kind: 'skill', id: 'review:v1' }];
+    const ok = await postJson(app, url, { id: 'repo-1', on: true, keep });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ status: 'ok', message: 'Project-only is on' });
+    const missing = await postJson(app, url, { id: 'missing', on: false, keep: [] });
+    expect(await missing.json()).toEqual({ status: 'failed', message: 'Unknown workspace: missing' });
+    expect(calls).toEqual([
+      ['project-only', 'repo-1', { on: true, keep }],
+      ['project-only', 'missing', { on: false, keep: [] }],
     ]);
   });
 });

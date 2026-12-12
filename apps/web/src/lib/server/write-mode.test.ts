@@ -125,6 +125,10 @@ function realWrites() {
         : { ok: true as const, removed: 2, kept: 0, purgeAfter: '2027-01-11T00:00:00.000Z' },
     saveWorkspaceTools: async (id: string, tools: string[]) =>
       id === 'gone' ? { ok: false as const, message: 'Unknown workspace: gone' } : { ok: true as const, messages: tools.map((tool) => `Installed ${tool}`) },
+    applyProjectOnly: async (id: string, next: { on: boolean }) =>
+      id === 'gone'
+        ? { ok: false as const, message: 'Unknown workspace: gone' }
+        : { ok: true as const, message: next.on ? 'Project-only is on' : 'Project-only is off' },
     memoryMaintenance: async (change: Parameters<WriteServices['memoryMaintenance']>[0]) => {
       const db = openDatabase(path.join(home, 'acc.db'));
       try {
@@ -428,6 +432,24 @@ describe('write mode', () => {
       expect(await save('gone', [])).toEqual({ status: 'failed', message: 'Unknown workspace: gone' });
       delete process.env.ACC_WRITE_MODE;
       expect(await remove('repo-1')).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('applies project-only mode through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      const apply = (id: string, on: boolean) =>
+        writeViaServerJson<Record<string, unknown>>((client) => client.api.v1.workspaces['project-only'].$post({ json: { id, on, keep: [] } }));
+      expect(await apply('repo-1', true)).toEqual({ status: 'ok', message: 'Project-only is on' });
+      expect(await apply('gone', false)).toEqual({ status: 'failed', message: 'Unknown workspace: gone' });
+      delete process.env.ACC_WRITE_MODE;
+      expect(await apply('repo-1', true)).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;

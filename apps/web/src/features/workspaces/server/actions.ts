@@ -190,10 +190,15 @@ export async function applyProjectOnlyAction(workspaceId: string, next: z.infer<
   try {
     await assertLocalRequest();
     const id = idSchema.parse(workspaceId);
-    const applied = await applyProjectOnly(id, projectOnlySchema.parse(next));
+    const parsed = projectOnlySchema.parse(next);
+    const served = await writeViaServerJson<{ status: string; message?: string }>((client) =>
+      client.api.v1.workspaces['project-only'].$post({ json: { id, on: parsed.on, keep: parsed.keep } })
+    );
+    if (served?.status === 'failed') return { ok: false, message: served.message ?? 'Could not change the mode' };
+    const message = served?.status === 'ok' && typeof served.message === 'string' ? served.message : (await applyProjectOnly(id, parsed)).message;
     refresh(id);
     for (const page of ['/library/rules', '/library/skills']) revalidatePath(page);
-    return { ok: true, message: applied.message };
+    return { ok: true, message };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not change the mode' };
   }

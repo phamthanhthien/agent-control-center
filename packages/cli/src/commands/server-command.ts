@@ -53,6 +53,7 @@ import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js'
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
+import { applyProjectOnly } from '../project-only/service.js';
 import { applyWorkspaceTools } from './toolsCommand.js';
 import { deleteWorkspace } from './workspace.js';
 
@@ -278,6 +279,14 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
             };
           } catch (error) {
             return { ok: false as const, message: error instanceof Error ? error.message : 'Could not change the tools' };
+          }
+        },
+        applyProjectOnly: async (id, next) => {
+          try {
+            const applied = await applyProjectOnly(id, next);
+            return { ok: true as const, message: applied.message };
+          } catch (error) {
+            return { ok: false as const, message: error instanceof Error ? error.message : 'Could not change the mode' };
           }
         },
         setWorkspaceEnabled: async (id, enabled) => {

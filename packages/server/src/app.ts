@@ -70,6 +70,8 @@ export interface WriteServices {
   deleteWorkspace(id: string): Promise<WorkspaceDeleteResult>;
   /** Switch tools on or off for a workspace and sync it. Data is deleted only for the ids in purge. */
   saveWorkspaceTools(id: string, tools: string[], purge: string[]): Promise<WorkspaceToolsResult>;
+  /** Store project-only mode and its kept items for a workspace and sync it. Failures come back as ok:false. */
+  applyProjectOnly(id: string, next: ProjectOnlyChange): Promise<ProjectOnlyResult>;
   /** Store one Settings choice: a handoff switch, the handoff summary tool or a Spec Kit step default. */
   saveSetting(change: SettingChange): Promise<void>;
 }
@@ -82,6 +84,15 @@ export interface SessionDeleteResult {
 
 /** What a workspace delete did: files cleaned, files kept because they were edited by hand, and the trash purge date. */
 export type WorkspaceDeleteResult = { ok: true; removed: number; kept: number; purgeAfter: string } | { ok: false; message: string };
+
+/** The project-only mode a workspace is switched to, and the library items that stay available. */
+export interface ProjectOnlyChange {
+  on: boolean;
+  keep: { kind: 'rule' | 'skill' | 'prompt' | 'memory'; id: string }[];
+}
+
+/** What applying project-only mode did: the message the dashboard shows. */
+export type ProjectOnlyResult = { ok: true; message: string } | { ok: false; message: string };
 
 /** What saving a workspace's tools did: the install and setup messages worth showing. */
 export type WorkspaceToolsResult = { ok: true; messages: string[] } | { ok: false; message: string };
@@ -212,6 +223,8 @@ export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
 
 const WRITE_ID = /^[\w.@-]{1,120}$/;
 const TOOL_ID = /^[a-z0-9-]{1,60}$/;
+const KEEP_ID = /^[\w.@:-]{1,120}$/;
+const KEEP_KINDS: readonly string[] = ['rule', 'skill', 'prompt', 'memory'];
 const FEATURE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const AGENT_ID = /^[a-z0-9-]{1,60}$/;
 const SESSION_ID = /^[\w-]{1,64}$/;
@@ -595,6 +608,29 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       if (typeof id !== 'string' || !WRITE_ID.test(id) || !list(body?.tools) || !list(body?.purge)) return c.json({ status: 'invalid' as const }, 400);
       const result = await hooks.writes.saveWorkspaceTools(id, body.tools, body.purge);
       return result.ok ? c.json({ status: 'ok' as const, messages: result.messages }) : c.json({ status: 'failed' as const, message: result.message });
+    })
+    .post('/api/v1/workspaces/project-only', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as { id?: unknown; on?: unknown; keep?: unknown } | null;
+      const id = body?.id;
+      const keep = body?.keep;
+      const validKeep =
+        Array.isArray(keep) &&
+        keep.length <= 500 &&
+        keep.every((item) => {
+          const entry = item as { kind?: unknown; id?: unknown } | null;
+          return (
+            typeof entry === 'object' &&
+            entry !== null &&
+            typeof entry.kind === 'string' &&
+            KEEP_KINDS.includes(entry.kind) &&
+            typeof entry.id === 'string' &&
+            KEEP_ID.test(entry.id)
+          );
+        });
+      if (typeof id !== 'string' || !WRITE_ID.test(id) || typeof body?.on !== 'boolean' || !validKeep) return c.json({ status: 'invalid' as const }, 400);
+      const result = await hooks.writes.applyProjectOnly(id, { on: body.on, keep: keep as ProjectOnlyChange['keep'] });
+      return result.ok ? c.json({ status: 'ok' as const, message: result.message }) : c.json({ status: 'failed' as const, message: result.message });
     })
     .get('/api/v1/budget/trend/:id', async (c) => {
       if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
