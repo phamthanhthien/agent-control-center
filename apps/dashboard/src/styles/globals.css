@@ -244,6 +244,14 @@
   .tab[aria-current='page'] {
     @apply border-primary font-medium text-foreground;
   }
+  /* A tab with a sliding `TabIndicator`: the indicator draws the underline, so the static border stays clear. */
+  .tab[data-motion] {
+    @apply relative;
+  }
+  .tab[data-motion][aria-selected='true'],
+  .tab[data-motion][aria-current='page'] {
+    @apply border-transparent;
+  }
 
   /* Classes used by a single page or feature. */
   .fchip {

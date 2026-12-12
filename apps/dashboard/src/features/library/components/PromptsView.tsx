@@ -1,10 +1,11 @@
 import { AppLink as Link } from '@/components/common/AppLink';
-import { useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Tag } from '@/components/ui/tag';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/DataTable';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
+import { SectionMotion } from '@/components/common/SectionMotion';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { SoonButton } from '@/components/common/SoonButton';
 import { Icon } from '@/components/common/Icon';
@@ -17,16 +18,97 @@ const COMMANDS: { id: TargetKey; cmd: (p: string) => string }[] = [
   { id: 'claude-code', cmd: (p) => `/mcp__acc__${p}` },
 ];
 
+/** One argument of the prompt; the API only knows the names, the other columns are the defaults every argument has. */
+type ArgRow = { name: string };
+
+const ARG_COLUMNS: DataTableColumnDef<ArgRow>[] = [
+  {
+    id: 'name',
+    accessorFn: (a) => a.name,
+    header: ({ column }) => <DataTableColumnHeader column={column}>Name</DataTableColumnHeader>,
+    cell: ({ row }) => row.original.name,
+    meta: { cellClassName: 'mono' },
+  },
+  { id: 'type', enableSorting: false, header: 'Type', cell: () => 'string', meta: { cellClassName: 'text-xs' } },
+  {
+    id: 'required',
+    enableSorting: false,
+    header: 'Required',
+    cell: () => <span className="text-xs text-muted-foreground">optional</span>,
+  },
+  { id: 'default', enableSorting: false, header: 'Default', cell: () => 'â€”', meta: { cellClassName: 'mono text-xs text-muted-foreground' } },
+];
+
+/** One agent that can call the prompt: a slash command, or (Codex) a note on how to reach it. */
+interface ExposedRow {
+  id: TargetKey;
+  label: string;
+  command: ReactNode;
+  /** The command is a literal command line (mono) rather than a sentence. */
+  literal: boolean;
+}
+
+const EXPOSED_COLUMNS: DataTableColumnDef<ExposedRow>[] = [
+  {
+    id: 'agent',
+    enableSorting: false,
+    header: 'Agent',
+    cell: ({ row }) => (
+      <span className="inline-flex items-center gap-2">
+        <Avatar id={row.original.id} />
+        {row.original.label}
+      </span>
+    ),
+  },
+  {
+    id: 'command',
+    enableSorting: false,
+    header: 'Slash command',
+    cell: ({ row }) => <span className={row.original.literal ? 'mono' : 'text-muted-foreground'}>{row.original.command}</span>,
+    meta: { cellClassName: 'text-xs' },
+  },
+  {
+    id: 'status',
+    enableSorting: false,
+    header: 'Status',
+    cell: () => (
+      <StatusBadge kind="synced">
+        <Icon n="check" />
+        Available
+      </StatusBadge>
+    ),
+  },
+];
+
 export function PromptsView({ data }: { data: PromptsData }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(data.prompts[0]?.id ?? '');
   const query = q.toLowerCase();
   const list = data.prompts.filter((p) => p.id.includes(query) || p.title.toLowerCase().includes(query));
   const p = data.prompts.find((x) => x.id === sel) ?? data.prompts[0];
-  const on = (id: TargetKey) => data.enabled.includes(id);
+  const pid = p?.id;
+  // TanStack rows are objects; the API gives the argument names as strings.
+  const args = useMemo<ArgRow[]>(() => (p?.args ?? []).map((name) => ({ name })), [p?.args]);
+  const exposed = useMemo<ExposedRow[]>(() => {
+    if (pid === undefined) return [];
+    const on = (id: TargetKey) => data.enabled.includes(id);
+    const rows: ExposedRow[] = COMMANDS.filter((c) => on(c.id)).map((c) => ({ id: c.id, label: TARGET_META[c.id].label, command: c.cmd(pid), literal: true }));
+    if (on('codex'))
+      rows.push({
+        id: 'codex',
+        label: 'Codex',
+        command: (
+          <>
+            No MCP prompt support. Use tool <span className="mono">acc.get_prompt</span>
+          </>
+        ),
+        literal: false,
+      });
+    return rows;
+  }, [data.enabled, pid]);
   return (
     <div data-page="prompts" className="-m-6 flex h-[calc(100vh-3.25rem)]">
-      <section className="flex w-[380px] shrink-0 flex-col border-r" aria-label="Prompt list">
+      <SectionMotion as="section" index={0} className="flex w-[380px] shrink-0 flex-col border-r" aria-label="Prompt list">
         <div className="space-y-2 border-b p-3">
           <div className="flex items-center justify-between">
             <h1 className="text-xl font-semibold">Prompts</h1>
@@ -62,9 +144,9 @@ export function PromptsView({ data }: { data: PromptsData }) {
           ))}
         </div>
         <p className="border-t px-3 py-2 text-xs text-muted-foreground">{data.prompts.length} prompts</p>
-      </section>
+      </SectionMotion>
 
-      <section className="min-w-0 flex-1 overflow-auto" aria-label="Prompt detail">
+      <SectionMotion as="section" index={1} className="min-w-0 flex-1 overflow-auto" aria-label="Prompt detail">
         <div className="mx-auto max-w-4xl space-y-4 p-6">
           {p ? (
             <>
@@ -99,28 +181,7 @@ export function PromptsView({ data }: { data: PromptsData }) {
                   <h3 className="text-[15px] font-semibold">Arguments</h3>
                 </div>
                 {p.args.length ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Required</TableHead>
-                        <TableHead>Default</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {p.args.map((a) => (
-                        <TableRow key={a}>
-                          <TableCell className="mono">{a}</TableCell>
-                          <TableCell className="text-xs">string</TableCell>
-                          <TableCell>
-                            <span className="text-xs text-muted-foreground">optional</span>
-                          </TableCell>
-                          <TableCell className="mono text-xs text-muted-foreground">â€”</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                  <DataTable layout="auto" density="compact" columns={ARG_COLUMNS} data={args} getRowId={(a) => a.name} />
                 ) : (
                   <p className="px-4 py-3 text-[13px] text-muted-foreground">No arguments.</p>
                 )}
@@ -130,53 +191,7 @@ export function PromptsView({ data }: { data: PromptsData }) {
                   <h3 className="text-[15px] font-semibold">Exposed as MCP prompt</h3>
                   <span className="mono text-xs text-muted-foreground">server: acc Â· prompts/list</span>
                 </div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Agent</TableHead>
-                      <TableHead>Slash command</TableHead>
-                      <TableHead>Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {COMMANDS.filter((c) => on(c.id)).map((c) => (
-                      <TableRow key={c.id}>
-                        <TableCell>
-                          <span className="inline-flex items-center gap-2">
-                            <Avatar id={c.id} />
-                            {TARGET_META[c.id].label}
-                          </span>
-                        </TableCell>
-                        <TableCell className="mono text-xs">{c.cmd(p.id)}</TableCell>
-                        <TableCell>
-                          <StatusBadge kind="synced">
-                            <Icon n="check" />
-                            Available
-                          </StatusBadge>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                    {on('codex') ? (
-                      <TableRow>
-                        <TableCell>
-                          <span className="inline-flex items-center gap-2">
-                            <Avatar id="codex" />
-                            Codex
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          No MCP prompt support. Use tool <span className="mono">acc.get_prompt</span>
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge kind="synced">
-                            <Icon n="check" />
-                            Available
-                          </StatusBadge>
-                        </TableCell>
-                      </TableRow>
-                    ) : null}
-                  </TableBody>
-                </Table>
+                <DataTable layout="auto" density="compact" columns={EXPOSED_COLUMNS} data={exposed} getRowId={(row) => row.id} />
                 <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
                   Command names are examples. Each agent decides how MCP prompts are shown; verify when building the adapter.
                 </p>
@@ -188,7 +203,7 @@ export function PromptsView({ data }: { data: PromptsData }) {
             </p>
           )}
         </div>
-      </section>
+      </SectionMotion>
     </div>
   );
 }

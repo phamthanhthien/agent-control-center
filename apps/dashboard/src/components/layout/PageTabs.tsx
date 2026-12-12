@@ -3,6 +3,7 @@ import { usePathname } from '@/hooks/useAppRouter';
 import { Suspense } from 'react';
 import { cn } from '@/lib/utils';
 import { useT } from '@/hooks/useT';
+import { TabIndicator } from '@/components/common/SectionMotion';
 import type { PageTab } from './nav';
 
 /**
@@ -36,8 +37,9 @@ function TabRow({ tabs, active, className }: { tabs: PageTab[]; active: string; 
   return (
     <nav className={cn('mb-5 flex gap-6 border-b', className)} aria-label={t(tabs[0]!.key)}>
       {tabs.map((tab) => (
-        <Link key={tab.href} className="tab" href={tab.href} aria-current={tab.href === active ? 'page' : undefined}>
+        <Link key={tab.href} className="tab" data-motion="" href={tab.href} aria-current={tab.href === active ? 'page' : undefined}>
           {t(tab.key)}
+          {tab.href === active ? <TabIndicator layoutId={`page-tabs:${tabs[0]!.href}`} /> : null}
         </Link>
       ))}
     </nav>

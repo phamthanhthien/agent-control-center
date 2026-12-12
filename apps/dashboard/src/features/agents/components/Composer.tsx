@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { MorphIcon } from '@/components/common/MorphIcon';
 import { Icon } from '@/components/common/Icon';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -171,7 +172,7 @@ export function Composer(props: ComposerProps) {
                     />
                   }
                 >
-                  <Icon n={props.readOnly ? 'eye' : 'shield'} className="size-3.5 opacity-70" />
+                  <MorphIcon n={props.readOnly ? 'eye' : 'shield'} className="size-3.5 opacity-70" />
                   {props.readOnly ? t('v.acp_mode_readonly') : t('v.acp_mode_ask')}
                   <Icon n="chevd" className="size-3.5 opacity-60" />
                 </DropdownMenuTrigger>

@@ -1,5 +1,5 @@
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
-import { useState, useTransition, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
@@ -76,9 +76,10 @@ export const MT = {
 
 export type MKey = keyof typeof MT;
 
+/** Memory copy in the current language. Stable per language, so table columns can memoize on it. */
 export function useMT() {
   const lang = useLocale();
-  return (k: MKey) => MT[k][lang] ?? MT[k].en;
+  return useCallback((k: MKey) => MT[k][lang] ?? MT[k].en, [lang]);
 }
 
 export function TypeTag({ type }: { type: MemoryRow['type'] }) {
@@ -171,18 +172,22 @@ export function useRunner(): Runner {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [state, setState] = useState<{ message: string | null; ok: boolean }>({ message: null, ok: true });
-  return {
-    pending,
-    message: state.message,
-    ok: state.ok,
-    run: (work, after) =>
-      start(async () => {
-        const result = await work();
-        setState({ message: result.message, ok: result.ok });
-        if (result.ok) router.refresh();
-        after?.(result);
-      }),
-  };
+  // Memoized so table columns that render action cells only rebuild when the runner state changes.
+  return useMemo<Runner>(
+    () => ({
+      pending,
+      message: state.message,
+      ok: state.ok,
+      run: (work, after) =>
+        start(async () => {
+          const result = await work();
+          setState({ message: result.message, ok: result.ok });
+          if (result.ok) router.refresh();
+          after?.(result);
+        }),
+    }),
+    [pending, state, router]
+  );
 }
 
 export function RunnerMessage({ runner }: { runner: Runner }) {

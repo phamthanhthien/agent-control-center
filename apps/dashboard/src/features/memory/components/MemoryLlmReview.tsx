@@ -1,9 +1,8 @@
 import { AppLink as Link } from '@/components/common/AppLink';
 import { usePathname, useAppRouter as useRouter, useSearchParams } from '@/hooks/useAppRouter';
-import { useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/DataTable';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Segmented } from '@/components/common/Segmented';
 import { Icon, type IconName } from '@/components/common/Icon';
 import { StatusBadge, type StatusKind } from '@/components/common/StatusBadge';
@@ -11,7 +10,7 @@ import { UsageMeter } from '@/components/ui/usage-meter';
 import { Card } from '@/components/ui/card';
 import { Ago } from '@/components/common/RepoCommon';
 import { applyReviewAction, memoryBulkAction, reviewStepAction } from '@/features/memory/lib/actions';
-import type { MemoryListData, ReviewView } from '@/services/api/types';
+import type { MemoryListData, MemoryRow, ReviewView } from '@/services/api/types';
 import { useLocale } from '@/hooks/usePrefs';
 import { MemoryActions, RunnerMessage, ScopeCell, StateChips, TypeTag, useMT, useRunner } from './MemoryParts';
 import { MemoryLink, MemoryText } from '@/components/common/MemoryText';
@@ -64,9 +63,10 @@ const T = {
 
 type TKey = keyof typeof T;
 
+/** Review copy in the current language. Stable per language, so table columns can memoize on it. */
 function useT() {
   const lang = useLocale();
-  return (key: TKey) => T[key][lang] ?? T[key].en;
+  return useCallback((key: TKey) => T[key][lang] ?? T[key].en, [lang]);
 }
 
 const TAGS = ['keep', 'merge', 'rewrite', 'reject'] as const;
@@ -236,16 +236,8 @@ export function ReviewTable({ data }: { data: MemoryListData }) {
   const runner = useRunner();
   const applier = useRunner();
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const ids = data.rows.map((row) => row.id);
-  const all = ids.length > 0 && ids.every((id) => picked.has(id));
   const reviews = data.review.byId;
-  const toggle = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+
   const pickTag = (tag: Tag) => setPicked(new Set(data.rows.filter((row) => reviews[row.id]?.tag === tag).map((row) => row.id)));
   const bulk = (op: 'approve' | 'reject') => {
     // Reject archives and works on unconfirmed memories only; approve works on any of the picked ones.
@@ -256,6 +248,92 @@ export function ReviewTable({ data }: { data: MemoryListData }) {
       (result) => result.ok && setPicked(new Set())
     );
   };
+  const { nowMs } = data;
+  const columns = useMemo<DataTableColumnDef<MemoryRow>[]>(
+    () => [
+      {
+        id: 'type',
+        accessorFn: (row) => row.type,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{m('type')}</DataTableColumnHeader>,
+        cell: ({ row }) => <TypeTag type={row.original.type} />,
+        meta: { label: m('type'), cellClassName: 'align-top' },
+      },
+      {
+        id: 'text',
+        enableSorting: false,
+        header: t('text'),
+        cell: ({ row }) => (
+          <>
+            <div className="text-[13px] leading-snug">
+              <MemoryLink id={row.original.id}>
+                <MemoryText>{row.original.text}</MemoryText>
+              </MemoryLink>
+            </div>
+            <div className="mt-1 flex flex-wrap gap-1">
+              <StateChips memory={row.original} />
+            </div>
+          </>
+        ),
+        meta: { label: t('text'), cellClassName: 'h-auto max-w-[32rem] py-2 align-top' },
+      },
+      {
+        id: 'review',
+        accessorFn: (row) => reviews[row.id]?.tag,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('review')}</DataTableColumnHeader>,
+        cell: ({ row }) => {
+          const review = reviews[row.original.id];
+          return review ? <Verdict review={review} nowMs={nowMs} /> : <span className="text-xs text-muted-foreground">{t('none')}</span>;
+        },
+        meta: { label: t('review'), cellClassName: 'h-auto max-w-[26rem] py-2 align-top' },
+      },
+      {
+        id: 'where',
+        enableSorting: false,
+        header: m('where'),
+        cell: ({ row }) => <ScopeCell memory={row.original} />,
+        meta: { label: m('where'), cellClassName: 'align-top whitespace-nowrap' },
+      },
+      {
+        id: 'actions',
+        enableSorting: false,
+        enableHiding: false,
+        header: '',
+        cell: ({ row }) => {
+          const review = reviews[row.original.id];
+          const canApply = review && !review.appliedAt && (review.tag === 'rewrite' || review.tag === 'merge');
+          return (
+            <>
+              {canApply ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="compact"
+                  disabled={applier.pending}
+                  onClick={() => applier.run(() => applyReviewAction(row.original.id))}
+                >
+                  <Icon n={review.tag === 'merge' ? 'gitcompare' : 'pencil'} />
+                  {review.tag === 'merge' ? t('applyMerge') : t('applyRewrite')}
+                </Button>
+              ) : null}
+              <MemoryActions memory={row.original} runner={runner} compact />
+            </>
+          );
+        },
+        meta: { cellClassName: 'align-top whitespace-nowrap', align: 'right' },
+      },
+    ],
+    [t, m, reviews, nowMs, runner, applier]
+  );
+  const selection = useMemo(
+    () => ({
+      selected: picked,
+      onChange: setPicked,
+      rowLabel: (row: MemoryRow) => `${t('select')} ${row.id.slice(0, 8)}`,
+      allLabel: t('selectAll'),
+    }),
+    [picked, t]
+  );
   return (
     <Card size="flat" className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-3 py-2" role="toolbar" aria-label={t('selected')}>
@@ -281,67 +359,16 @@ export function ReviewTable({ data }: { data: MemoryListData }) {
         <RunnerMessage runner={runner} />
         <RunnerMessage runner={applier} />
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-8">
-              <Checkbox aria-label={t('selectAll')} checked={all} onCheckedChange={() => setPicked(all ? new Set() : new Set(ids))} />
-            </TableHead>
-            <TableHead>{m('type')}</TableHead>
-            <TableHead>{t('text')}</TableHead>
-            <TableHead>{t('review')}</TableHead>
-            <TableHead>{m('where')}</TableHead>
-            <TableHead />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.rows.map((row) => {
-            const review = reviews[row.id];
-            const canApply = review && !review.appliedAt && (review.tag === 'rewrite' || review.tag === 'merge');
-            return (
-              <TableRow key={row.id} className={picked.has(row.id) ? 'bg-accent/40' : undefined}>
-                <TableCell className="w-8 align-top">
-                  <Checkbox aria-label={`${t('select')} ${row.id.slice(0, 8)}`} checked={picked.has(row.id)} onCheckedChange={() => toggle(row.id)} />
-                </TableCell>
-                <TableCell className="align-top">
-                  <TypeTag type={row.type} />
-                </TableCell>
-                <TableCell className="h-auto max-w-[32rem] py-2 align-top">
-                  <div className="text-[13px] leading-snug">
-                    <MemoryLink id={row.id}>
-                      <MemoryText>{row.text}</MemoryText>
-                    </MemoryLink>
-                  </div>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    <StateChips memory={row} />
-                  </div>
-                </TableCell>
-                <TableCell className="h-auto max-w-[26rem] py-2 align-top">
-                  {review ? <Verdict review={review} nowMs={data.nowMs} /> : <span className="text-xs text-muted-foreground">{t('none')}</span>}
-                </TableCell>
-                <TableCell className="align-top whitespace-nowrap">
-                  <ScopeCell memory={row} />
-                </TableCell>
-                <TableCell className="text-right align-top whitespace-nowrap">
-                  {canApply ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="compact"
-                      disabled={applier.pending}
-                      onClick={() => applier.run(() => applyReviewAction(row.id))}
-                    >
-                      <Icon n={review.tag === 'merge' ? 'gitcompare' : 'pencil'} />
-                      {review.tag === 'merge' ? t('applyMerge') : t('applyRewrite')}
-                    </Button>
-                  ) : null}
-                  <MemoryActions memory={row} runner={runner} compact />
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      {/* The checkbox cell sits at the top of a multi-line row, as the other cells do. */}
+      <DataTable
+        columns={columns}
+        data={data.rows}
+        getRowId={(row) => row.id}
+        selection={selection}
+        layout="auto"
+        density="compact"
+        rowClassName="[&>td:first-child]:align-top"
+      />
     </Card>
   );
 }

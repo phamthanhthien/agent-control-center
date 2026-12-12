@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Icon } from '@/components/common/Icon';
+import { MorphIcon } from '@/components/common/MorphIcon';
 import { R } from '@/components/common/Redact';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/useI18n';
@@ -25,7 +25,7 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
             });
           }}
         >
-          <Icon n={done ? 'check' : 'copy'} />
+          <MorphIcon n={done ? 'check' : 'copy'} />
         </Button>
       </div>
       <pre className="mono max-h-96 overflow-auto px-3 py-2 text-xs leading-relaxed">

@@ -362,7 +362,8 @@ export function GraphPanel({
         <Card size="flat" className="flex flex-wrap items-center gap-3 p-4">
           <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">{t('scanHint')}</p>
           <Button type="button" variant="default" disabled={runner.pending} onClick={() => runner.run(() => scanGraphAction())}>
-            <Icon n="refresh" />
+            {/* Turns into a tick once the scan has finished well. */}
+            <MorphStateIcon off="refresh" on="check" state={!runner.pending && runner.ok && runner.message !== null} />
             {t('scan')}
           </Button>
           <RunnerMessage runner={runner} />

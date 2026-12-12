@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { AcpSessionItem } from '@acc/server-client/browser';
 import { Ago } from '@/components/common/Ago';
+import { MorphIcon } from '@/components/common/MorphIcon';
 import { Icon } from '@/components/common/Icon';
 import { R } from '@/components/common/Redact';
 import { Button } from '@/components/ui/button';
@@ -119,7 +120,7 @@ export function SessionsList({
           aria-pressed={archived}
           data-archived-toggle
         >
-          <Icon n={archived ? 'history' : 'download'} />
+          <MorphIcon n={archived ? 'history' : 'download'} />
           {archived ? t('d.acp.show_active') : t('d.acp.show_archived', { n: archivedCount })}
         </Button>
       </div>

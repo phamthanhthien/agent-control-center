@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/common/EmptyState';
+import { SectionMotion } from '@/components/common/SectionMotion';
 import { Icon } from '@/components/common/Icon';
 import { useT } from '@/hooks/useT';
 import { useRedact } from '@/components/common/Redact';
@@ -60,142 +61,146 @@ export function SearchView({
 
   return (
     <div data-page="search" className="mx-auto max-w-[1100px] space-y-4">
-      <div>
+      <SectionMotion index={0}>
         <h1 className="text-xl font-semibold">Search</h1>
         <p className="text-[13px] text-muted-foreground">
           Rules, skills, prompts, agents and workspaces in one list. Shortcut: <span className="kbd">/</span> to focus, <span className="kbd">⌘K</span> for the
           palette.
         </p>
-      </div>
+      </SectionMotion>
 
-      <Card size="flat" className="space-y-3 p-4">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Icon n="search" className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
-            <Input
-              id="q"
-              data-search
-              className="h-9 w-full pl-9"
-              value={q}
-              onChange={(e) => onQuery(e.target.value)}
-              aria-label="Search query"
-              autoComplete="off"
-            />
+      <SectionMotion index={1}>
+        <Card size="flat" className="space-y-3 p-4">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Icon n="search" className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
+              <Input
+                id="q"
+                data-search
+                className="h-9 w-full pl-9"
+                value={q}
+                onChange={(e) => onQuery(e.target.value)}
+                aria-label="Search query"
+                autoComplete="off"
+              />
+            </div>
+            <Button type="button" variant="secondary" size="lg" id="live" onClick={() => document.getElementById('acc-pal-open')?.click()}>
+              <Icon n="command" />
+              Open palette<span className="kbd ml-1">⌘K</span>
+            </Button>
           </div>
-          <Button type="button" variant="secondary" size="lg" id="live" onClick={() => document.getElementById('acc-pal-open')?.click()}>
-            <Icon n="command" />
-            Open palette<span className="kbd ml-1">⌘K</span>
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2" id="kinds" role="group" aria-label="Filter by type">
-          <ToggleGroup
-            value={[kind]}
-            onValueChange={(next) => {
-              const picked = next[0];
-              if (picked) setKind(picked as Kind);
-            }}
-            spacing={2}
-            className="flex-wrap"
-            aria-label="Filter by type"
-          >
-            {(Object.keys(KINDS) as Kind[]).map((k) => (
-              <ToggleGroupItem
-                key={k}
-                value={k}
-                variant="outline"
-                size="sm"
-                data-k={k}
-                className="h-7 gap-1.5 rounded-full px-2.5 text-[12.5px] font-normal text-muted-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-foreground"
-              >
-                {KINDS[k]}
-                <span className="tabular-nums">{count(k)}</span>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>Refine:</span>
-          <Label className="inline-flex items-center gap-1.5">
-            Mode
-            <FormSelect
-              value={refineMode}
-              size="sm"
-              triggerClassName="h-7 text-xs"
-              aria-label="Mode"
-              onValueChange={setRefineMode}
-              options={['any', 'always', 'glob', 'auto', 'manual'].map((x) => ({ value: x, label: x }))}
-            />
-          </Label>
-          <Label className="inline-flex items-center gap-1.5">
-            Scope
-            <FormSelect
-              value={refineScope}
-              size="sm"
-              triggerClassName="h-7 text-xs"
-              aria-label="Scope"
-              onValueChange={setRefineScope}
-              options={['any', 'workspace', 'user'].map((x) => ({ value: x, label: x }))}
-            />
-          </Label>
-          <Label className="inline-flex items-center gap-1.5">
-            Adapter
-            <FormSelect
-              value={refineAdapter}
-              size="sm"
-              triggerClassName="h-7 text-xs"
-              aria-label="Adapter"
-              onValueChange={setRefineAdapter}
-              options={['any', ...enabledAgents.targets.map(agentLabel)].map((x) => ({ value: x, label: x }))}
-            />
-          </Label>
-          <span className="ml-auto" id="count" aria-live="polite">
-            {rows.length} result{rows.length === 1 ? '' : 's'}
-          </span>
-        </div>
-      </Card>
-
-      <Card size="flat" render={<section />} className="divide-y overflow-hidden" id="results" aria-label="Results">
-        {rows.length ? (
-          rows.map((r) => (
-            <AppLink
-              key={`${r.kind}:${r.id}`}
-              href={r.href}
-              className="flex items-start gap-3 px-4 py-3 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+          <div className="flex flex-wrap items-center gap-2" id="kinds" role="group" aria-label="Filter by type">
+            <ToggleGroup
+              value={[kind]}
+              onValueChange={(next) => {
+                const picked = next[0];
+                if (picked) setKind(picked as Kind);
+              }}
+              spacing={2}
+              className="flex-wrap"
+              aria-label="Filter by type"
             >
-              <span className="mt-0.5 grid size-7 place-items-center rounded-md border bg-muted text-muted-foreground">
-                <Icon n={r.icon} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2">
-                  <b className="mono text-[13px]">
-                    <Hl s={show(r, r.id)} q={query} />
-                  </b>
-                  <Tag>{r.kind}</Tag>
+              {(Object.keys(KINDS) as Kind[]).map((k) => (
+                <ToggleGroupItem
+                  key={k}
+                  value={k}
+                  variant="outline"
+                  size="sm"
+                  data-k={k}
+                  className="h-7 gap-1.5 rounded-full px-2.5 text-[12.5px] font-normal text-muted-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-foreground"
+                >
+                  {KINDS[k]}
+                  <span className="tabular-nums">{count(k)}</span>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Refine:</span>
+            <Label className="inline-flex items-center gap-1.5">
+              Mode
+              <FormSelect
+                value={refineMode}
+                size="sm"
+                triggerClassName="h-7 text-xs"
+                aria-label="Mode"
+                onValueChange={setRefineMode}
+                options={['any', 'always', 'glob', 'auto', 'manual'].map((x) => ({ value: x, label: x }))}
+              />
+            </Label>
+            <Label className="inline-flex items-center gap-1.5">
+              Scope
+              <FormSelect
+                value={refineScope}
+                size="sm"
+                triggerClassName="h-7 text-xs"
+                aria-label="Scope"
+                onValueChange={setRefineScope}
+                options={['any', 'workspace', 'user'].map((x) => ({ value: x, label: x }))}
+              />
+            </Label>
+            <Label className="inline-flex items-center gap-1.5">
+              Adapter
+              <FormSelect
+                value={refineAdapter}
+                size="sm"
+                triggerClassName="h-7 text-xs"
+                aria-label="Adapter"
+                onValueChange={setRefineAdapter}
+                options={['any', ...enabledAgents.targets.map(agentLabel)].map((x) => ({ value: x, label: x }))}
+              />
+            </Label>
+            <span className="ml-auto" id="count" aria-live="polite">
+              {rows.length} result{rows.length === 1 ? '' : 's'}
+            </span>
+          </div>
+        </Card>
+      </SectionMotion>
+
+      <SectionMotion index={2}>
+        <Card size="flat" render={<section />} className="divide-y overflow-hidden" id="results" aria-label="Results">
+          {rows.length ? (
+            rows.map((r) => (
+              <AppLink
+                key={`${r.kind}:${r.id}`}
+                href={r.href}
+                className="flex items-start gap-3 px-4 py-3 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+              >
+                <span className="mt-0.5 grid size-7 place-items-center rounded-md border bg-muted text-muted-foreground">
+                  <Icon n={r.icon} />
                 </span>
-                <span className="block truncate text-[13px] text-muted-foreground">
-                  <Hl s={show(r, r.desc)} q={query} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2">
+                    <b className="mono text-[13px]">
+                      <Hl s={show(r, r.id)} q={query} />
+                    </b>
+                    <Tag>{r.kind}</Tag>
+                  </span>
+                  <span className="block truncate text-[13px] text-muted-foreground">
+                    <Hl s={show(r, r.desc)} q={query} />
+                  </span>
                 </span>
-              </span>
-              <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                {r.tags.map((tag) => (
-                  <Tag key={tag}>{tag}</Tag>
-                ))}
-              </span>
-            </AppLink>
-          ))
-        ) : (
-          <EmptyState
-            icon="search"
-            tone="bg-muted text-muted-foreground"
-            title={`No results for “${query}”.`}
-            text="Try a rule id, a tag or a workspace name."
-            className="grid place-items-center gap-2 px-4 py-12 text-center"
-          />
-        )}
-      </Card>
+                <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                  {r.tags.map((tag) => (
+                    <Tag key={tag}>{tag}</Tag>
+                  ))}
+                </span>
+              </AppLink>
+            ))
+          ) : (
+            <EmptyState
+              icon="search"
+              tone="bg-muted text-muted-foreground"
+              title={`No results for “${query}”.`}
+              text="Try a rule id, a tag or a workspace name."
+              className="grid place-items-center gap-2 px-4 py-12 text-center"
+            />
+          )}
+        </Card>
+      </SectionMotion>
 
       {/* Palette open state */}
-      <section aria-labelledby="h-pal">
+      <SectionMotion as="section" index={3} aria-labelledby="h-pal">
         <div className="mb-2 flex items-center justify-between">
           <h2 id="h-pal" className="text-[15px] font-semibold">
             Command palette, open state
@@ -223,7 +228,7 @@ export function SearchView({
             <div className="border-t bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">{t('pal_hint')}</div>
           </div>
         </div>
-      </section>
+      </SectionMotion>
     </div>
   );
 }

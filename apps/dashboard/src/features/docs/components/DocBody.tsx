@@ -1,5 +1,6 @@
+import { useMemo } from 'react';
 import { AppLink } from '@/components/common/AppLink';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
 import { resolveDocHref, type Block, type Inline } from '@/features/docs/lib/markdown';
 import { DocCode } from '@/features/docs/components/DocCode';
@@ -114,33 +115,32 @@ function BlockView({ block }: { block: Block }) {
         </blockquote>
       );
     case 'table':
-      return (
-        <div className="my-3 overflow-x-auto rounded-lg border">
-          <Table className="text-[13px]">
-            <TableHeader>
-              <TableRow>
-                {block.head.map((cell, index) => (
-                  <TableHead key={index} className="h-auto px-3 py-2.5 align-top leading-6">
-                    <Inlines nodes={cell} />
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {block.rows.map((row, rowIndex) => (
-                <TableRow key={rowIndex}>
-                  {row.map((cell, index) => (
-                    <TableCell key={index} className="h-auto px-3 py-2.5 align-top leading-6 whitespace-normal">
-                      <Inlines nodes={cell} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      );
+      return <DocTable head={block.head} rows={block.rows} />;
     case 'hr':
       return <Separator className="my-6" />;
   }
+}
+
+type DocRow = { id: string; cells: Inline[][] };
+
+/** A pipe table of the page: one column per header cell, in the order the markdown wrote its rows (no sorting). */
+function DocTable({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
+  const columns = useMemo<DataTableColumnDef<DocRow>[]>(
+    () =>
+      head.map((cell, index) => ({
+        id: `c${index}`,
+        enableSorting: false,
+        enableHiding: false,
+        header: () => <Inlines nodes={cell} />,
+        cell: ({ row }) => <Inlines nodes={row.original.cells[index] ?? []} />,
+        meta: { headClassName: 'h-auto px-3 py-2.5 align-top leading-6', cellClassName: 'h-auto px-3 py-2.5 align-top leading-6 whitespace-normal' },
+      })),
+    [head]
+  );
+  const data = useMemo(() => rows.map((cells, index) => ({ id: String(index), cells })), [rows]);
+  return (
+    <div className="my-3 overflow-x-auto rounded-lg border">
+      <DataTable columns={columns} data={data} getRowId={(row) => row.id} layout="auto" density="compact" className="text-[13px]" />
+    </div>
+  );
 }

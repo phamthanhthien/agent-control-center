@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tag } from '@/components/ui/tag';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/common/Icon';
+import { SectionMotion, Stagger, StaggerItem } from '@/components/common/SectionMotion';
 import { TOOLS_PAGE_DICT, type ToolsPageKey } from '@/features/library/dict';
 import type { ToolRow, ToolsData } from '@/services/api/types';
 import { pick } from '@/hooks/useT';
@@ -109,7 +110,7 @@ export function ToolsView({ data }: { data: ToolsData }) {
   const t = (key: ToolsPageKey) => pick(TOOLS_PAGE_DICT[key], lang);
   return (
     <div data-page="tools" className="mx-auto max-w-[1440px] space-y-4">
-      <div className="flex items-end justify-between gap-3">
+      <SectionMotion index={0} className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">{t('tp.title')}</h1>
           <p className="text-[13px] text-muted-foreground">
@@ -119,10 +120,11 @@ export function ToolsView({ data }: { data: ToolsData }) {
         <Link href="/workspaces" className="text-[13px] text-primary hover:underline">
           {t('tp.manage')}
         </Link>
-      </div>
+      </SectionMotion>
 
       {data.error ? (
-        <div
+        <SectionMotion
+          index={1}
           className="flex items-start gap-3 rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-error"
           style={{ borderColor: 'color-mix(in oklab,var(--c) 35%,transparent)', background: 'color-mix(in oklab,var(--c) 10%,transparent)' }}
           role="alert"
@@ -134,12 +136,19 @@ export function ToolsView({ data }: { data: ToolsData }) {
             </p>
             <p className="mono mt-1 break-words text-muted-foreground">{data.error}</p>
           </div>
-        </div>
+        </SectionMotion>
       ) : null}
 
-      {data.tools.map((tool) => (
-        <ToolCard key={tool.id} tool={tool} t={t} />
-      ))}
+      {data.tools.length > 0 ? (
+        // Tool cards come in one after another; the list is short (one card per pinned tool).
+        <Stagger className="space-y-4">
+          {data.tools.map((tool) => (
+            <StaggerItem key={tool.id}>
+              <ToolCard tool={tool} t={t} />
+            </StaggerItem>
+          ))}
+        </Stagger>
+      ) : null}
       {!data.error && data.tools.length === 0 ? <p className="text-[13px] text-muted-foreground">{t('tp.empty')}</p> : null}
     </div>
   );

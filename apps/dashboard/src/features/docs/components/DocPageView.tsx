@@ -1,3 +1,4 @@
+import { SectionMotion } from '@/components/common/SectionMotion';
 import { DocBody } from '@/features/docs/components/DocBody';
 import { DocNotice } from '@/features/docs/components/DocNotice';
 import { DocPager, type PagerLink } from '@/features/docs/components/DocPager';
@@ -16,15 +17,15 @@ export function DocPageView({ pages, slug, locale }: { pages: DocPage[]; slug: s
   if (!page) return null;
   return (
     <div className="flex gap-10">
-      <article className="max-w-3xl min-w-0 flex-1">
+      <SectionMotion as="article" index={0} className="max-w-3xl min-w-0 flex-1">
         {page.locale !== locale ? <DocNotice /> : null}
         <DocSearch hits={docHits(pages)} />
         <DocBody blocks={page.parsed.blocks} />
         <DocPager prev={link(pages[index - 1])} next={link(pages[index + 1])} />
-      </article>
-      <aside className="hidden w-56 shrink-0 xl:block">
+      </SectionMotion>
+      <SectionMotion as="aside" index={1} className="hidden w-56 shrink-0 xl:block">
         <DocToc headings={page.parsed.headings} />
-      </aside>
+      </SectionMotion>
     </div>
   );
 }

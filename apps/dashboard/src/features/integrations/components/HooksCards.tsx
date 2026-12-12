@@ -1,16 +1,74 @@
+import { useMemo } from 'react';
 import { Icon } from '@/components/common/Icon';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Tip } from '@/components/common/Tip';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
 import { useI18n } from '@/hooks/useI18n';
-import type { McpData } from '@/services/api/integrations-types';
+import type { HookRow, McpData } from '@/services/api/integrations-types';
+
+const hookRowId = (hook: HookRow) => `${hook.name}:${hook.event}`;
+
+function HookStatus({ hook }: { hook: HookRow }) {
+  const { t } = useI18n();
+  return hook.drift > 0 ? (
+    <StatusBadge kind="drift">
+      <Icon n="alert" />
+      {t('m.st.drift')} {hook.drift}
+    </StatusBadge>
+  ) : (
+    <StatusBadge kind="synced" tip="st_synced">
+      <Icon n="check" />
+      {t('m.st.synced')}
+    </StatusBadge>
+  );
+}
 
 /** Hooks of the registry with their native event per adapter, and which hook file each adapter receives (apps/web `McpView`, hooks half). */
 export function HooksCards({ data }: { data: McpData }) {
   const { t } = useI18n();
   const { hooks, hookAdapters } = data;
+  const columns = useMemo<DataTableColumnDef<HookRow>[]>(
+    () => [
+      {
+        id: 'hook',
+        accessorFn: (hook) => hook.name,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('d.mcp.hook')}</DataTableColumnHeader>,
+        cell: ({ row }) => (
+          <>
+            <b>{row.original.name}</b>
+            <p className="mono text-xs text-muted-foreground">{row.original.command}</p>
+          </>
+        ),
+      },
+      {
+        id: 'canonical',
+        enableSorting: false,
+        header: () => t('d.mcp.canonical'),
+        cell: ({ row }) => row.original.canonical,
+        meta: { cellClassName: 'mono text-xs' },
+      },
+      {
+        id: 'native',
+        enableSorting: false,
+        header: () => (
+          <>
+            {t('d.mcp.native')}
+            <Tip k="adapter" />
+          </>
+        ),
+        cell: ({ row }) => (
+          <Tip k={`hook_${row.original.event}`} as="span" className="mono">
+            {row.original.event}
+          </Tip>
+        ),
+        meta: { cellClassName: 'text-xs' },
+      },
+      { id: 'status', enableSorting: false, header: () => t('m.ws.c.status'), cell: ({ row }) => <HookStatus hook={row.original} /> },
+    ],
+    [t]
+  );
   return (
     <div className="grid gap-4 xl:grid-cols-3">
       <Card size="flat" render={<section aria-labelledby="h-hk" />} className="overflow-hidden xl:col-span-2">
@@ -21,55 +79,15 @@ export function HooksCards({ data }: { data: McpData }) {
           </h2>
           <p className="text-xs text-muted-foreground">{t('d.hint.mh.hk')}</p>
         </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('d.mcp.hook')}</TableHead>
-              <TableHead>{t('d.mcp.canonical')}</TableHead>
-              <TableHead>
-                {t('d.mcp.native')}
-                <Tip k="adapter" />
-              </TableHead>
-              <TableHead>{t('m.ws.c.status')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {hooks.map((hook) => (
-              <TableRow key={`${hook.name}:${hook.event}`} className="hover:bg-accent/50">
-                <TableCell>
-                  <b>{hook.name}</b>
-                  <p className="mono text-xs text-muted-foreground">{hook.command}</p>
-                </TableCell>
-                <TableCell className="mono text-xs">{hook.canonical}</TableCell>
-                <TableCell className="text-xs">
-                  <Tip k={`hook_${hook.event}`} as="span" className="mono">
-                    {hook.event}
-                  </Tip>
-                </TableCell>
-                <TableCell>
-                  {hook.drift > 0 ? (
-                    <StatusBadge kind="drift">
-                      <Icon n="alert" />
-                      {t('m.st.drift')} {hook.drift}
-                    </StatusBadge>
-                  ) : (
-                    <StatusBadge kind="synced" tip="st_synced">
-                      <Icon n="check" />
-                      {t('m.st.synced')}
-                    </StatusBadge>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-            {hooks.length === 0 ? (
-              <TableRow>
-                <TableCell className="text-muted-foreground" colSpan={4}>
-                  {t('d.mcp.hooks_none')}
-                </TableCell>
-              </TableRow>
-            ) : null}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={columns}
+          data={hooks}
+          getRowId={hookRowId}
+          layout="auto"
+          density="compact"
+          rowClassName="hover:bg-accent/50"
+          empty={<span className="block text-left">{t('d.mcp.hooks_none')}</span>}
+        />
         <div className="flex items-start gap-2 border-t bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
           <Icon n="alert" className="mt-0.5 text-drift" />
           <p>{t('d.mcp.hooks_note')}</p>

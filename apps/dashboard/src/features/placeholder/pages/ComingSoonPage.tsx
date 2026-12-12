@@ -1,6 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import { NAV, navIdOf } from '@/app/nav';
 import { Icon } from '@/components/common/Icon';
+import { SectionMotion } from '@/components/common/SectionMotion';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LEGACY_WEB_URL } from '@/configs/app-config';
@@ -13,7 +14,7 @@ export function ComingSoonPage() {
   const item = NAV.find((nav) => nav.id === navIdOf(location.pathname));
   const legacy = `${LEGACY_WEB_URL}${location.pathname}${location.searchStr}`;
   return (
-    <div data-page="coming-soon" className="mx-auto max-w-2xl">
+    <SectionMotion data-page="coming-soon" className="mx-auto max-w-2xl">
       <Card size="flat" render={<section aria-labelledby="h-soon" />} className="px-6 py-12 text-center">
         <span className="mx-auto grid size-10 place-items-center rounded-full bg-primary/15 text-primary">
           <Icon n={item?.icon ?? 'rocket'} />
@@ -33,6 +34,6 @@ export function ComingSoonPage() {
         </div>
         <p className="mono mt-4 text-xs text-muted-foreground">{legacy}</p>
       </Card>
-    </div>
+    </SectionMotion>
   );
 }

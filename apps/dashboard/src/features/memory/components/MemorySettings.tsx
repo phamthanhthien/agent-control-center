@@ -1,12 +1,13 @@
 import { AppLink as Link } from '@/components/common/AppLink';
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { UsageMeter } from '@/components/ui/usage-meter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/DataTable';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
+import { SectionMotion } from '@/components/common/SectionMotion';
 import { FormSelect } from '@/components/common/FormSelect';
 import { Icon } from '@/components/common/Icon';
 import { StatusBadge, type StatusKind } from '@/components/common/StatusBadge';
@@ -137,9 +138,10 @@ const T = {
 
 type TKey = keyof typeof T;
 
+/** Settings copy in the current language. Stable per language, so table columns can memoize on it. */
 function useT() {
   const lang = useLocale();
-  return (key: TKey) => T[key][lang] ?? T[key].en;
+  return useCallback((key: TKey) => T[key][lang] ?? T[key].en, [lang]);
 }
 
 const STATUS_KIND: Record<string, StatusKind> = { ok: 'synced', error: 'error', unavailable: 'drift', skipped: 'disabled' };
@@ -339,226 +341,324 @@ function seconds(ms: number | null): string {
   return ms === null ? '—' : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`;
 }
 
+type RepoSettingsRow = MemorySettingsData['repos'][number];
+type RunRow = MemorySettingsData['runs'][number];
+
+/** Per-repo switches and limits: one row per repo, each cell a control that saves on its own. */
+function RepoSettingsTable({ repos }: { repos: RepoSettingsRow[] }) {
+  const t = useT();
+  const columns = useMemo<DataTableColumnDef<RepoSettingsRow>[]>(
+    () => [
+      {
+        id: 'repo',
+        accessorFn: (repo) => repo.workspaceId,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('repo')}</DataTableColumnHeader>,
+        cell: ({ row }) => <R kind="repo">{row.original.workspaceId}</R>,
+        meta: { label: t('repo'), cellClassName: 'mono text-[13px]' },
+      },
+      {
+        id: 'enabled',
+        enableSorting: false,
+        header: t('memoryOn'),
+        cell: ({ row }) => <RepoSwitch workspace={row.original.workspaceId} on={row.original.enabled} />,
+        meta: { label: t('memoryOn') },
+      },
+      {
+        id: 'provider',
+        enableSorting: false,
+        header: t('provider'),
+        cell: ({ row }) => <ProviderSelect workspace={row.original.workspaceId} value={row.original.llmProvider} withInherit align="start" />,
+        meta: { label: t('provider') },
+      },
+      {
+        id: 'limit',
+        enableSorting: false,
+        header: t('limit'),
+        cell: ({ row }) => <LimitInput workspace={row.original.workspaceId} value={row.original.dailyLlmLimit} align="start" />,
+        meta: { label: t('limit') },
+      },
+      {
+        id: 'autoReview',
+        enableSorting: false,
+        header: t('autoReview'),
+        cell: ({ row }) => <AutoReviewSelect workspace={row.original.workspaceId} value={row.original.autoReview} withInherit align="start" />,
+        meta: { label: t('autoReview') },
+      },
+      {
+        id: 'reviewLimit',
+        enableSorting: false,
+        header: t('reviewLimit'),
+        cell: ({ row }) => <LimitInput workspace={row.original.workspaceId} value={row.original.reviewDailyLimit} align="start" kind="review" />,
+        meta: { label: t('reviewLimit') },
+      },
+    ],
+    [t]
+  );
+  return <DataTable columns={columns} data={repos} getRowId={(repo) => repo.workspaceId} layout="auto" density="compact" />;
+}
+
+/** The extraction log: one row per rules or LLM run. */
+function RunsTable({ runs, nowMs }: { runs: RunRow[]; nowMs: number }) {
+  const t = useT();
+  const columns = useMemo<DataTableColumnDef<RunRow>[]>(
+    () => [
+      {
+        id: 'when',
+        accessorFn: (run) => run.createdAt,
+        sortDescFirst: true,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('when')}</DataTableColumnHeader>,
+        cell: ({ row }) => <Ago iso={row.original.createdAt} nowMs={nowMs} />,
+        meta: { label: t('when'), cellClassName: 'whitespace-nowrap text-muted-foreground' },
+      },
+      {
+        id: 'step',
+        accessorFn: (run) => run.method,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('step')}</DataTableColumnHeader>,
+        cell: ({ row }) => row.original.method,
+        meta: { label: t('step'), cellClassName: 'mono text-xs' },
+      },
+      {
+        id: 'status',
+        accessorFn: (run) => run.status,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('status')}</DataTableColumnHeader>,
+        cell: ({ row }) => (
+          <StatusBadge kind={STATUS_KIND[row.original.status] ?? 'disabled'}>
+            <Icon n={STATUS_ICON[row.original.status] ?? 'minus'} />
+            {row.original.status}
+          </StatusBadge>
+        ),
+        meta: { label: t('status') },
+      },
+      {
+        id: 'tool',
+        accessorFn: (run) => run.tool ?? undefined,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('tool')}</DataTableColumnHeader>,
+        cell: ({ row }) => row.original.tool ?? '—',
+        meta: { label: t('tool'), cellClassName: 'mono text-xs' },
+      },
+      {
+        id: 'items',
+        accessorFn: (run) => run.items ?? undefined,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('items')}</DataTableColumnHeader>,
+        cell: ({ row }) => row.original.items ?? '—',
+        meta: { label: t('items'), cellClassName: 'mono text-xs', align: 'right' },
+      },
+      {
+        id: 'size',
+        accessorFn: (run) => run.inputBytes ?? undefined,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('size')}</DataTableColumnHeader>,
+        cell: ({ row }) => kb(row.original.inputBytes),
+        meta: { label: t('size'), cellClassName: 'mono text-xs', align: 'right' },
+      },
+      {
+        id: 'took',
+        accessorFn: (run) => run.durationMs ?? undefined,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('took')}</DataTableColumnHeader>,
+        cell: ({ row }) => seconds(row.original.durationMs),
+        meta: { label: t('took'), cellClassName: 'mono text-xs', align: 'right' },
+      },
+      {
+        id: 'repo',
+        accessorFn: (run) => run.workspaceId ?? undefined,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('repo')}</DataTableColumnHeader>,
+        cell: ({ row }) => (row.original.workspaceId ? <R kind="repo">{row.original.workspaceId}</R> : '—'),
+        meta: { label: t('repo'), cellClassName: 'mono text-xs' },
+      },
+      {
+        id: 'session',
+        enableSorting: false,
+        header: t('session'),
+        cell: ({ row }) =>
+          /^[0-9A-Z]{26}$/.test(row.original.sessionId) ? (
+            <Link className="hover:underline" href={`/sessions/${encodeURIComponent(row.original.sessionId)}`}>
+              {row.original.sessionId.slice(-8)}
+            </Link>
+          ) : (
+            row.original.sessionId.slice(0, 8)
+          ),
+        meta: { label: t('session'), cellClassName: 'mono text-xs' },
+      },
+      {
+        id: 'trigger',
+        accessorFn: (run) => run.trigger ?? undefined,
+        sortUndefined: 'last',
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('trigger')}</DataTableColumnHeader>,
+        cell: ({ row }) => row.original.trigger ?? '—',
+        meta: { label: t('trigger'), cellClassName: 'text-xs text-muted-foreground' },
+      },
+      {
+        id: 'detail',
+        enableSorting: false,
+        header: t('detail'),
+        cell: ({ row }) => row.original.error ?? '',
+        meta: { label: t('detail'), cellClassName: 'h-auto max-w-[24rem] py-2 text-xs text-muted-foreground' },
+      },
+    ],
+    [t, nowMs]
+  );
+  return <DataTable columns={columns} data={runs} getRowId={(run) => String(run.id)} layout="auto" density="compact" />;
+}
+
 export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
   const t = useT();
   return (
     <div data-page="settings" className="mx-auto max-w-[1440px] space-y-4">
-      <div>
+      <SectionMotion index={0}>
         <h1 className="text-xl font-semibold">{t('title')}</h1>
         <p className="max-w-3xl text-[13px] text-muted-foreground">{t('sub')}</p>
-      </div>
-      <MemoryTabRow active="settings" />
+      </SectionMotion>
+      <SectionMotion index={1}>
+        <MemoryTabRow active="settings" />
+      </SectionMotion>
 
-      {data.doctor ? <MemoryDoctorCard doctor={data.doctor} /> : null}
+      {data.doctor ? (
+        <SectionMotion index={2}>
+          <MemoryDoctorCard doctor={data.doctor} />
+        </SectionMotion>
+      ) : null}
 
-      <Card size="flat" render={<section />} aria-labelledby="h-mem-llm">
-        <div className="border-b px-4 py-3">
-          <h2 id="h-mem-llm" className="text-[15px] font-semibold">
-            {t('extraction')}
-          </h2>
-        </div>
-        <div className="divide-y">
-          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-            <div className="max-w-xl min-w-0">
-              <p className="text-[13px] font-medium">{t('provider')}</p>
-              <p className="text-xs text-muted-foreground">{t('providerHint')}</p>
-            </div>
-            <ProviderSelect workspace="*" value={data.global.llmProvider} withInherit={false} />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-            <div className="max-w-xl min-w-0">
-              <p className="text-[13px] font-medium">{t('limit')}</p>
-              <p className="text-xs text-muted-foreground">{t('limitHint')}</p>
-            </div>
-            <LimitInput workspace="*" value={data.global.dailyLlmLimit} />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-            <div className="max-w-xl min-w-0">
-              <p className="text-[13px] font-medium">{t('autoReview')}</p>
-              <p className="text-xs text-muted-foreground">{t('autoReviewHint')}</p>
-            </div>
-            <AutoReviewSelect workspace="*" value={data.global.autoReview} withInherit={false} />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-            <div className="max-w-xl min-w-0">
-              <p className="text-[13px] font-medium">{t('reviewLimit')}</p>
-              <p className="text-xs text-muted-foreground">{t('reviewLimitHint')}</p>
-            </div>
-            <LimitInput workspace="*" value={data.global.reviewDailyLimit} kind="review" />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-            <div className="max-w-xl min-w-0">
-              <p className="text-[13px] font-medium">{t('confirmedOnly')}</p>
-              <p className="text-xs text-muted-foreground">{t('confirmedOnlyHint')}</p>
-            </div>
-            <ConfirmedOnlySwitch on={data.global.confirmedOnly} />
-          </div>
-          <div className="flex flex-wrap items-center gap-6 px-4 py-3">
-            <span className="lbl">{t('today')}</span>
-            {data.usage.map((item) => (
-              <span key={item.provider} className="mono text-[13px]">
-                {item.provider} {item.used} {t('of')} {item.limit}
-              </span>
-            ))}
-            <span className="lbl">{t('reviewToday')}</span>
-            {data.reviewUsage.map((item) => (
-              <span key={item.provider} className="mono text-[13px]">
-                {item.provider} {item.used} {t('of')} {item.limit}
-              </span>
-            ))}
-            {data.waiting > 0 ? (
-              <Link className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-primary hover:underline" href="/memory?tab=review">
-                <Icon n="alert" />
-                {data.waiting} {t('waiting')}
-              </Link>
-            ) : null}
-          </div>
-        </div>
-        {data.repos.length > 0 ? (
-          <>
-            <p className="lbl border-t px-4 pt-3">{t('perRepo')}</p>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('repo')}</TableHead>
-                  <TableHead>{t('memoryOn')}</TableHead>
-                  <TableHead>{t('provider')}</TableHead>
-                  <TableHead>{t('limit')}</TableHead>
-                  <TableHead>{t('autoReview')}</TableHead>
-                  <TableHead>{t('reviewLimit')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.repos.map((repo) => (
-                  <TableRow key={repo.workspaceId}>
-                    <TableCell className="mono text-[13px]">
-                      <R kind="repo">{repo.workspaceId}</R>
-                    </TableCell>
-                    <TableCell>
-                      <RepoSwitch workspace={repo.workspaceId} on={repo.enabled} />
-                    </TableCell>
-                    <TableCell>
-                      <ProviderSelect workspace={repo.workspaceId} value={repo.llmProvider} withInherit align="start" />
-                    </TableCell>
-                    <TableCell>
-                      <LimitInput workspace={repo.workspaceId} value={repo.dailyLlmLimit} align="start" />
-                    </TableCell>
-                    <TableCell>
-                      <AutoReviewSelect workspace={repo.workspaceId} value={repo.autoReview} withInherit align="start" />
-                    </TableCell>
-                    <TableCell>
-                      <LimitInput workspace={repo.workspaceId} value={repo.reviewDailyLimit} align="start" kind="review" />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </>
-        ) : null}
-      </Card>
-
-      <HybridCard vectors={data.doctor?.vectors} />
-
-      <Card aria-labelledby="h-mem-budget" data-slot="inject-budget">
-        <CardHeader className="border-b">
-          <CardTitle>
-            <h2 id="h-mem-budget" className="text-[15px] font-semibold">
-              {t('budget')}
+      <SectionMotion index={3}>
+        <Card size="flat" render={<section />} aria-labelledby="h-mem-llm">
+          <div className="border-b px-4 py-3">
+            <h2 id="h-mem-llm" className="text-[15px] font-semibold">
+              {t('extraction')}
             </h2>
-          </CardTitle>
-          <CardDescription>{t('budgetHint')}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-6 lg:grid-cols-2">
-          {data.inject.length === 0 ? <p className="text-[13px] text-muted-foreground">{t('budgetEmpty')}</p> : null}
-          {data.inject.map((row) => (
-            <div key={row.workspaceId} className="grid content-start gap-3" data-repo={row.workspaceId}>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="mono text-[13px] font-medium">
-                  <R kind="repo">{row.workspaceId}</R>
-                </span>
-                {row.branch ? (
-                  <Badge variant="outline" className="mono">
-                    {row.branch}
-                  </Badge>
-                ) : null}
-                <Badge variant="secondary" className="tabular-nums">
-                  {row.items} {t('itemsShort')}
-                </Badge>
-                {!row.memoryInject ? <Badge variant="ghost">{t('injectOff')}</Badge> : null}
-                {!row.handoffInject ? <Badge variant="ghost">{t('handoffOff')}</Badge> : null}
+          </div>
+          <div className="divide-y">
+            <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+              <div className="max-w-xl min-w-0">
+                <p className="text-[13px] font-medium">{t('provider')}</p>
+                <p className="text-xs text-muted-foreground">{t('providerHint')}</p>
               </div>
-              <UsageMeter label={t('budgetTotal')} used={row.totalBytes} max={row.maxBytes} unit=" B" />
-              <UsageMeter label={t('budgetHandoff')} used={row.handoffBytes} max={row.handoffMax} unit=" B" />
-              <UsageMeter label={t('budgetProfile')} used={row.profileBytes} max={row.profileMax} unit=" B" />
-              <UsageMeter label={t('budgetMemory')} used={row.memoryBytes} max={row.memoryMax} unit=" B" />
+              <ProviderSelect workspace="*" value={data.global.llmProvider} withInherit={false} />
             </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      <UnassignedPanel folders={data.unassigned} nowMs={data.nowMs} />
-
-      <Card size="flat" render={<section />} aria-labelledby="h-mem-log">
-        <div className="border-b px-4 py-3">
-          <h2 id="h-mem-log" className="text-[15px] font-semibold">
-            {t('log')}
-          </h2>
-          <p className="max-w-3xl text-xs text-muted-foreground">{t('logHint')}</p>
-        </div>
-        {data.runs.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{t('noRuns')}</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('when')}</TableHead>
-                <TableHead>{t('step')}</TableHead>
-                <TableHead>{t('status')}</TableHead>
-                <TableHead>{t('tool')}</TableHead>
-                <TableHead className="text-right">{t('items')}</TableHead>
-                <TableHead className="text-right">{t('size')}</TableHead>
-                <TableHead className="text-right">{t('took')}</TableHead>
-                <TableHead>{t('repo')}</TableHead>
-                <TableHead>{t('session')}</TableHead>
-                <TableHead>{t('trigger')}</TableHead>
-                <TableHead>{t('detail')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.runs.map((run) => (
-                <TableRow key={run.id}>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">
-                    <Ago iso={run.createdAt} nowMs={data.nowMs} />
-                  </TableCell>
-                  <TableCell className="mono text-xs">{run.method}</TableCell>
-                  <TableCell>
-                    <StatusBadge kind={STATUS_KIND[run.status] ?? 'disabled'}>
-                      <Icon n={STATUS_ICON[run.status] ?? 'minus'} />
-                      {run.status}
-                    </StatusBadge>
-                  </TableCell>
-                  <TableCell className="mono text-xs">{run.tool ?? '—'}</TableCell>
-                  <TableCell className="mono text-right text-xs">{run.items ?? '—'}</TableCell>
-                  <TableCell className="mono text-right text-xs">{kb(run.inputBytes)}</TableCell>
-                  <TableCell className="mono text-right text-xs">{seconds(run.durationMs)}</TableCell>
-                  <TableCell className="mono text-xs">{run.workspaceId ? <R kind="repo">{run.workspaceId}</R> : '—'}</TableCell>
-                  <TableCell className="mono text-xs">
-                    {/^[0-9A-Z]{26}$/.test(run.sessionId) ? (
-                      <Link className="hover:underline" href={`/sessions/${encodeURIComponent(run.sessionId)}`}>
-                        {run.sessionId.slice(-8)}
-                      </Link>
-                    ) : (
-                      run.sessionId.slice(0, 8)
-                    )}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{run.trigger ?? '—'}</TableCell>
-                  <TableCell className="h-auto max-w-[24rem] py-2 text-xs text-muted-foreground">{run.error ?? ''}</TableCell>
-                </TableRow>
+            <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+              <div className="max-w-xl min-w-0">
+                <p className="text-[13px] font-medium">{t('limit')}</p>
+                <p className="text-xs text-muted-foreground">{t('limitHint')}</p>
+              </div>
+              <LimitInput workspace="*" value={data.global.dailyLlmLimit} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+              <div className="max-w-xl min-w-0">
+                <p className="text-[13px] font-medium">{t('autoReview')}</p>
+                <p className="text-xs text-muted-foreground">{t('autoReviewHint')}</p>
+              </div>
+              <AutoReviewSelect workspace="*" value={data.global.autoReview} withInherit={false} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+              <div className="max-w-xl min-w-0">
+                <p className="text-[13px] font-medium">{t('reviewLimit')}</p>
+                <p className="text-xs text-muted-foreground">{t('reviewLimitHint')}</p>
+              </div>
+              <LimitInput workspace="*" value={data.global.reviewDailyLimit} kind="review" />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+              <div className="max-w-xl min-w-0">
+                <p className="text-[13px] font-medium">{t('confirmedOnly')}</p>
+                <p className="text-xs text-muted-foreground">{t('confirmedOnlyHint')}</p>
+              </div>
+              <ConfirmedOnlySwitch on={data.global.confirmedOnly} />
+            </div>
+            <div className="flex flex-wrap items-center gap-6 px-4 py-3">
+              <span className="lbl">{t('today')}</span>
+              {data.usage.map((item) => (
+                <span key={item.provider} className="mono text-[13px]">
+                  {item.provider} {item.used} {t('of')} {item.limit}
+                </span>
               ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+              <span className="lbl">{t('reviewToday')}</span>
+              {data.reviewUsage.map((item) => (
+                <span key={item.provider} className="mono text-[13px]">
+                  {item.provider} {item.used} {t('of')} {item.limit}
+                </span>
+              ))}
+              {data.waiting > 0 ? (
+                <Link className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-primary hover:underline" href="/memory?tab=review">
+                  <Icon n="alert" />
+                  {data.waiting} {t('waiting')}
+                </Link>
+              ) : null}
+            </div>
+          </div>
+          {data.repos.length > 0 ? (
+            <>
+              <p className="lbl border-t px-4 pt-3">{t('perRepo')}</p>
+              <RepoSettingsTable repos={data.repos} />
+            </>
+          ) : null}
+        </Card>
+      </SectionMotion>
+
+      {data.doctor?.vectors ? (
+        <SectionMotion index={4}>
+          <HybridCard vectors={data.doctor.vectors} />
+        </SectionMotion>
+      ) : null}
+
+      <SectionMotion index={5}>
+        <Card aria-labelledby="h-mem-budget" data-slot="inject-budget">
+          <CardHeader className="border-b">
+            <CardTitle>
+              <h2 id="h-mem-budget" className="text-[15px] font-semibold">
+                {t('budget')}
+              </h2>
+            </CardTitle>
+            <CardDescription>{t('budgetHint')}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-6 lg:grid-cols-2">
+            {data.inject.length === 0 ? <p className="text-[13px] text-muted-foreground">{t('budgetEmpty')}</p> : null}
+            {data.inject.map((row) => (
+              <div key={row.workspaceId} className="grid content-start gap-3" data-repo={row.workspaceId}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="mono text-[13px] font-medium">
+                    <R kind="repo">{row.workspaceId}</R>
+                  </span>
+                  {row.branch ? (
+                    <Badge variant="outline" className="mono">
+                      {row.branch}
+                    </Badge>
+                  ) : null}
+                  <Badge variant="secondary" className="tabular-nums">
+                    {row.items} {t('itemsShort')}
+                  </Badge>
+                  {!row.memoryInject ? <Badge variant="ghost">{t('injectOff')}</Badge> : null}
+                  {!row.handoffInject ? <Badge variant="ghost">{t('handoffOff')}</Badge> : null}
+                </div>
+                <UsageMeter label={t('budgetTotal')} used={row.totalBytes} max={row.maxBytes} unit=" B" />
+                <UsageMeter label={t('budgetHandoff')} used={row.handoffBytes} max={row.handoffMax} unit=" B" />
+                <UsageMeter label={t('budgetProfile')} used={row.profileBytes} max={row.profileMax} unit=" B" />
+                <UsageMeter label={t('budgetMemory')} used={row.memoryBytes} max={row.memoryMax} unit=" B" />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </SectionMotion>
+
+      <SectionMotion index={6}>
+        <UnassignedPanel folders={data.unassigned} nowMs={data.nowMs} />
+      </SectionMotion>
+
+      <SectionMotion index={7}>
+        <Card size="flat" render={<section />} aria-labelledby="h-mem-log">
+          <div className="border-b px-4 py-3">
+            <h2 id="h-mem-log" className="text-[15px] font-semibold">
+              {t('log')}
+            </h2>
+            <p className="max-w-3xl text-xs text-muted-foreground">{t('logHint')}</p>
+          </div>
+          {data.runs.length === 0 ? (
+            <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{t('noRuns')}</p>
+          ) : (
+            <RunsTable runs={data.runs} nowMs={data.nowMs} />
+          )}
+        </Card>
+      </SectionMotion>
     </div>
   );
 }

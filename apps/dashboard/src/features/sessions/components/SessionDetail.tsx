@@ -14,13 +14,15 @@ import { HintLine, L } from '@/hooks/useT';
 import { R } from '@/components/common/Redact';
 import { S } from '@/lib/i18n/sessions';
 import { applyStream, mergeFiles } from '@/features/sessions/lib/timeline';
-import type { SessionDetailData, SessionLive, StreamRow } from '@/services/api/types';
+import type { SessionDetailData, SessionFile, SessionLive, StreamRow } from '@/services/api/types';
 import type { HandoffCard } from '@/services/api/types';
 import { RecallList, type SessionRecalls } from '@/components/common/RecallList';
 import { useLocale } from '@/hooks/usePrefs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Card } from '@/components/ui/card';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/DataTable';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
+import { SectionMotion, Stagger, StaggerItem } from '@/components/common/SectionMotion';
+import { LabelSortHead } from './SortHead';
 import { HandoffCardView } from '@/components/common/HandoffCard';
 import { eventText, turnText } from './SessionContent';
 import { TimelineViewer } from './SessionTimeline';
@@ -158,7 +160,7 @@ export function SessionDetailView({
     <div data-page="session" className={fill ? 'flex h-full min-h-0 flex-col' : embedded ? 'space-y-4' : 'mx-auto max-w-[1440px] space-y-4'}>
       {embedded ? null : (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <SectionMotion index={0} className="flex flex-wrap items-end justify-between gap-3">
             <div>
               {embedded ? null : <BackLink />}
               <Heading className="flex flex-wrap items-center gap-2 text-xl font-semibold">
@@ -205,9 +207,9 @@ export function SessionDetailView({
               <HintLine t={S['hint.d.sub']!} className="text-[13px] text-muted-foreground" />
             </div>
             <span className="mono hidden text-xs text-muted-foreground lg:inline">acc sessions show {data.id}</span>
-          </div>
+          </SectionMotion>
 
-          <div className="grid gap-4 xl:grid-cols-3">
+          <SectionMotion index={1} className="grid gap-4 xl:grid-cols-3">
             <Card size="flat" render={<section />} className="xl:col-span-2" aria-labelledby="h-hdr">
               <div className="border-b px-4 py-3">
                 <h2 id="h-hdr" className="text-[15px] font-semibold">
@@ -366,102 +368,127 @@ export function SessionDetailView({
                 ) : null}
               </div>
             </Card>
-          </div>
+          </SectionMotion>
 
-          {handoff ? <HandoffCardView card={handoff} /> : null}
+          {handoff ? (
+            <SectionMotion index={2}>
+              <HandoffCardView card={handoff} />
+            </SectionMotion>
+          ) : null}
 
-          {recalls ? <SessionMemoryLoaded recalls={recalls} /> : null}
+          {recalls ? (
+            <SectionMotion index={3}>
+              <SessionMemoryLoaded recalls={recalls} />
+            </SectionMotion>
+          ) : null}
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7" aria-label="Counters">
-            <Counter k="d.k.turns" v={c.turns} />
-            <Counter k="d.k.calls" v={c.calls} />
-            <Counter k="d.k.fail" v={c.fail} tone={c.fail ? 'text-error' : ''} />
-            <Counter k="d.k.files" v={c.files} />
-            <Counter k="d.k.mcp" v={c.mcp} />
-            <Counter k="d.k.sub" v={c.sub} />
-            <Counter k="d.k.ctx" v={c.ctx === null ? '—' : `${c.ctx}%`} />
-          </div>
+          <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7" aria-label="Counters">
+            <StaggerItem>
+              <Counter k="d.k.turns" v={c.turns} />
+            </StaggerItem>
+            <StaggerItem>
+              <Counter k="d.k.calls" v={c.calls} />
+            </StaggerItem>
+            <StaggerItem>
+              <Counter k="d.k.fail" v={c.fail} tone={c.fail ? 'text-error' : ''} />
+            </StaggerItem>
+            <StaggerItem>
+              <Counter k="d.k.files" v={c.files} />
+            </StaggerItem>
+            <StaggerItem>
+              <Counter k="d.k.mcp" v={c.mcp} />
+            </StaggerItem>
+            <StaggerItem>
+              <Counter k="d.k.sub" v={c.sub} />
+            </StaggerItem>
+            <StaggerItem>
+              <Counter k="d.k.ctx" v={c.ctx === null ? '—' : `${c.ctx}%`} />
+            </StaggerItem>
+          </Stagger>
         </>
       )}
 
-      <Card
-        size="flat"
-        render={<section />}
-        className={cn(embedded && 'rounded-none border-0 bg-transparent', fill && 'flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0')}
-        aria-labelledby="h-tl"
-      >
-        <div className={cn('flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3', embedded && 'sr-only')}>
-          <div>
-            <h2 id="h-tl" className="text-[15px] font-semibold">
-              <L t={S['d.tl']!} />
-            </h2>
-            <HintLine t={S['hint.d.tl']!} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <StatusBadge kind="synced">
-              <Icon n="check" />
-              <L t={S['d.ok']!} />
-            </StatusBadge>
-            <StatusBadge kind="error">
-              <Icon n="x" />
-              <L t={S['d.failed']!} />
-            </StatusBadge>
-            <StatusBadge kind="running">
-              <Icon n="loader" className="pulse" />
-              <L t={S['d.running']!} />
-            </StatusBadge>
-          </div>
-        </div>
-        <div className={cn('text-[13px]', fill ? 'flex min-h-0 flex-1 flex-col gap-3 px-4 py-3' : cn('space-y-3', embedded ? 'py-1' : 'p-4'))}>
-          {banner ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" role="note">
-              <Icon n="lock" />
-              <L t={S[banner]!} />
-              <Link className="ml-auto text-primary hover:underline" href="/settings/privacy">
-                {s('c.ban.link')}
-              </Link>
+      {/* With `fill` the timeline is the flex child that takes the remaining height, so the motion box passes it on. */}
+      <SectionMotion index={embedded ? 0 : 5} className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
+        <Card
+          size="flat"
+          render={<section />}
+          className={cn(embedded && 'rounded-none border-0 bg-transparent', fill && 'flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0')}
+          aria-labelledby="h-tl"
+        >
+          <div className={cn('flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3', embedded && 'sr-only')}>
+            <div>
+              <h2 id="h-tl" className="text-[15px] font-semibold">
+                <L t={S['d.tl']!} />
+              </h2>
+              <HintLine t={S['hint.d.tl']!} />
             </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">{s('c.noted')}</p>
-          )}
-          <Input
-            type="search"
-            className="w-full max-w-md"
-            placeholder={s('c.search')}
-            aria-label={s('c.search')}
-            value={query}
-            onChange={(ev) => setQuery(ev.target.value)}
-          />
-          {q && turns.length === 0 ? <p className="text-xs text-muted-foreground">{s('c.nomatch')}</p> : null}
-          {data.fileEventsOnly ? <L t={S['d.nocall']!} as="p" className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" /> : null}
-          <TimelineViewer
-            fill={fill}
-            turns={turns}
-            count={nTurns}
-            total={turns.reduce((n, x) => n + x.events.length, 0)}
-            ended={!running && status !== 'idle'}
-            searching={q !== ''}
-            head={
-              <>
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon n={toolIcon} className="text-muted-foreground" />
-                  {toolLabel}
-                  {surface ? <span className="text-sm font-normal text-muted-foreground">{surface}</span> : null}
-                </span>
-                <span className="mono text-sm font-normal text-muted-foreground">
-                  <R kind="repo">{data.repo}</R>
-                </span>
-                <StatusChip status={status} prefix="d" />
-                <LiveBadge state={live} />
-              </>
-            }
-          />
-        </div>
-      </Card>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <StatusBadge kind="synced">
+                <Icon n="check" />
+                <L t={S['d.ok']!} />
+              </StatusBadge>
+              <StatusBadge kind="error">
+                <Icon n="x" />
+                <L t={S['d.failed']!} />
+              </StatusBadge>
+              <StatusBadge kind="running">
+                <Icon n="loader" className="pulse" />
+                <L t={S['d.running']!} />
+              </StatusBadge>
+            </div>
+          </div>
+          <div className={cn('text-[13px]', fill ? 'flex min-h-0 flex-1 flex-col gap-3 px-4 py-3' : cn('space-y-3', embedded ? 'py-1' : 'p-4'))}>
+            {banner ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" role="note">
+                <Icon n="lock" />
+                <L t={S[banner]!} />
+                <Link className="ml-auto text-primary hover:underline" href="/settings/privacy">
+                  {s('c.ban.link')}
+                </Link>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">{s('c.noted')}</p>
+            )}
+            <Input
+              type="search"
+              className="w-full max-w-md"
+              placeholder={s('c.search')}
+              aria-label={s('c.search')}
+              value={query}
+              onChange={(ev) => setQuery(ev.target.value)}
+            />
+            {q && turns.length === 0 ? <p className="text-xs text-muted-foreground">{s('c.nomatch')}</p> : null}
+            {data.fileEventsOnly ? <L t={S['d.nocall']!} as="p" className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" /> : null}
+            <TimelineViewer
+              fill={fill}
+              turns={turns}
+              count={nTurns}
+              total={turns.reduce((n, x) => n + x.events.length, 0)}
+              ended={!running && status !== 'idle'}
+              searching={q !== ''}
+              head={
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon n={toolIcon} className="text-muted-foreground" />
+                    {toolLabel}
+                    {surface ? <span className="text-sm font-normal text-muted-foreground">{surface}</span> : null}
+                  </span>
+                  <span className="mono text-sm font-normal text-muted-foreground">
+                    <R kind="repo">{data.repo}</R>
+                  </span>
+                  <StatusChip status={status} prefix="d" />
+                  <LiveBadge state={live} />
+                </>
+              }
+            />
+          </div>
+        </Card>
+      </SectionMotion>
 
       {embedded ? null : (
         <>
-          <div className="grid gap-4 xl:grid-cols-3">
+          <SectionMotion index={6} className="grid gap-4 xl:grid-cols-3">
             <Card size="flat" render={<section />} className="overflow-hidden xl:col-span-2" aria-labelledby="h-files">
               <div className="border-b px-4 py-3">
                 <h2 id="h-files" className="text-[15px] font-semibold">
@@ -469,70 +496,15 @@ export function SessionDetailView({
                 </h2>
                 <HintLine t={S['hint.d.files']!} />
               </div>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>
-                      <L t={S['d.f.path']!} />
-                    </TableHead>
-                    <TableHead className="text-right">
-                      <L t={S['d.f.edits']!} />
-                    </TableHead>
-                    <TableHead className="text-right">+ / −</TableHead>
-                    <TableHead>
-                      <L t={S['d.f.flags']!} />
-                    </TableHead>
-                    <TableHead>
-                      <L t={S['d.f.last']!} />
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {files.map((f) => (
-                    <TableRow key={f.path} className="hover:bg-accent/50">
-                      <TableCell className="mono text-xs">{f.path}</TableCell>
-                      <TableCell className="mono text-right text-xs">
-                        {f.edits === 0 ? (
-                          <Tip k="from_git" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
-                            {s('d.f.git')}
-                          </Tip>
-                        ) : (
-                          f.edits
-                        )}
-                      </TableCell>
-                      <TableCell className="mono text-right text-xs">
-                        {f.added === null && f.removed === null ? (
-                          '—'
-                        ) : (
-                          <>
-                            <span className="text-diff-add">+{f.added ?? 0}</span> <span className="text-diff-del">−{f.removed ?? 0}</span>
-                          </>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <span className="flex gap-1">
-                          {f.locked ? (
-                            <StatusBadge kind="error" tip="locked_edit">
-                              <Icon n="lock" />
-                              {s('d.fl.locked')}
-                            </StatusBadge>
-                          ) : null}
-                          {f.managed ? (
-                            <Tip k="managed_edit" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
-                              {s('d.fl.managed')}
-                            </Tip>
-                          ) : null}
-                          {!f.managed && !f.locked ? <span className="text-muted-foreground">—</span> : null}
-                        </span>
-                      </TableCell>
-                      <TableCell className="mono text-xs text-muted-foreground">
-                        <Clock iso={f.lastAt} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {files.length === 0 ? <L t={S['d.f.none']!} as="div" className="px-4 py-6 text-center text-[13px] text-muted-foreground" /> : null}
+              <DataTable
+                columns={FILE_COLUMNS}
+                data={files}
+                getRowId={(f) => f.path}
+                layout="auto"
+                density="compact"
+                rowClassName="hover:bg-accent/50"
+                empty={<L t={S['d.f.none']!} />}
+              />
             </Card>
             <Card size="flat" render={<section />} className="h-fit p-4 text-[13px]" aria-labelledby="h-priv">
               <h2 id="h-priv" className="flex items-center gap-1.5 text-[15px] font-semibold">
@@ -545,14 +517,165 @@ export function SessionDetailView({
                 ))}
               </ul>
             </Card>
-          </div>
+          </SectionMotion>
 
-          <DebugEvents events={data.events} />
+          <SectionMotion index={7}>
+            <DebugEvents events={data.events} />
+          </SectionMotion>
         </>
       )}
     </div>
   );
 }
+
+function FileEdits({ f }: { f: SessionFile }) {
+  const s = useS();
+  if (f.edits !== 0) return <>{f.edits}</>;
+  return (
+    <Tip k="from_git" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
+      {s('d.f.git')}
+    </Tip>
+  );
+}
+
+function FileFlags({ f }: { f: SessionFile }) {
+  const s = useS();
+  return (
+    <span className="flex gap-1">
+      {f.locked ? (
+        <StatusBadge kind="error" tip="locked_edit">
+          <Icon n="lock" />
+          {s('d.fl.locked')}
+        </StatusBadge>
+      ) : null}
+      {f.managed ? (
+        <Tip k="managed_edit" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }))}>
+          {s('d.fl.managed')}
+        </Tip>
+      ) : null}
+      {!f.managed && !f.locked ? <span className="text-muted-foreground">—</span> : null}
+    </span>
+  );
+}
+
+/** Files the session touched. Path, edits and last change sort on the client; the list is short. */
+const FILE_COLUMNS: DataTableColumnDef<SessionFile>[] = [
+  {
+    id: 'path',
+    accessorFn: (f) => f.path,
+    header: ({ column }) => <LabelSortHead column={column} k="d.f.path" />,
+    cell: ({ row }) => row.original.path,
+    meta: { cellClassName: 'mono text-xs' },
+  },
+  {
+    id: 'edits',
+    accessorFn: (f) => f.edits,
+    sortDescFirst: true,
+    header: ({ column }) => <LabelSortHead column={column} k="d.f.edits" />,
+    cell: ({ row }) => <FileEdits f={row.original} />,
+    meta: { align: 'right', cellClassName: 'mono text-xs' },
+  },
+  {
+    id: 'diff',
+    enableSorting: false,
+    header: () => '+ / −',
+    cell: ({ row }) => {
+      const f = row.original;
+      if (f.added === null && f.removed === null) return '—';
+      return (
+        <>
+          <span className="text-diff-add">+{f.added ?? 0}</span> <span className="text-diff-del">−{f.removed ?? 0}</span>
+        </>
+      );
+    },
+    meta: { align: 'right', cellClassName: 'mono text-xs' },
+  },
+  {
+    id: 'flags',
+    enableSorting: false,
+    header: () => <L t={S['d.f.flags']!} />,
+    cell: ({ row }) => <FileFlags f={row.original} />,
+  },
+  {
+    id: 'last',
+    accessorFn: (f) => f.lastAt,
+    sortDescFirst: true,
+    header: ({ column }) => <LabelSortHead column={column} k="d.f.last" />,
+    cell: ({ row }) => <Clock iso={row.original.lastAt} />,
+    meta: { cellClassName: 'mono text-xs text-muted-foreground' },
+  },
+];
+
+type DebugEvent = SessionDetailData['events'][number];
+
+/** Raw hook events. `#`, type, tool and ms sort on the client; the rest are plain text columns. */
+const EVENT_COLUMNS: DataTableColumnDef<DebugEvent>[] = [
+  {
+    id: 'seq',
+    accessorFn: (e) => e.seq,
+    header: ({ column }) => (
+      <DataTableColumnHeader column={column} sortLabel="#">
+        #
+      </DataTableColumnHeader>
+    ),
+    cell: ({ row }) => row.original.seq,
+    meta: { align: 'right', cellClassName: 'mono text-xs text-muted-foreground' },
+  },
+  {
+    id: 'time',
+    enableSorting: false,
+    header: () => <L t={S['d.e.time']!} />,
+    cell: ({ row }) => <Clock iso={row.original.at} seconds />,
+    meta: { cellClassName: 'mono text-xs' },
+  },
+  {
+    id: 'type',
+    accessorFn: (e) => e.type,
+    header: ({ column }) => <LabelSortHead column={column} k="d.e.type" />,
+    cell: ({ row }) => row.original.type,
+    meta: { cellClassName: 'mono text-xs' },
+  },
+  {
+    id: 'native',
+    enableSorting: false,
+    header: () => <L t={S['d.e.native']!} />,
+    cell: ({ row }) => row.original.native,
+    meta: { cellClassName: 'mono text-xs text-muted-foreground' },
+  },
+  {
+    id: 'tool',
+    accessorFn: (e) => e.program ?? e.tool ?? '',
+    header: ({ column }) => <LabelSortHead column={column} k="d.e.tool" />,
+    cell: ({ row }) => row.original.program ?? row.original.tool ?? '—',
+    meta: { cellClassName: 'mono text-xs' },
+  },
+  {
+    id: 'path',
+    enableSorting: false,
+    header: () => <L t={S['d.f.path']!} />,
+    cell: ({ row }) => row.original.path ?? '—',
+    meta: { cellClassName: 'mono text-xs' },
+  },
+  {
+    id: 'ok',
+    enableSorting: false,
+    header: () => 'ok',
+    cell: ({ row }) => (row.original.ok === null ? '—' : String(row.original.ok)),
+    meta: { cellClassName: 'mono text-xs' },
+  },
+  {
+    id: 'ms',
+    accessorFn: (e) => e.ms ?? -1,
+    sortDescFirst: true,
+    header: ({ column }) => (
+      <DataTableColumnHeader column={column} sortLabel="ms">
+        ms
+      </DataTableColumnHeader>
+    ),
+    cell: ({ row }) => row.original.ms ?? '—',
+    meta: { align: 'right', cellClassName: 'mono text-xs' },
+  },
+];
 
 const EVENT_PREVIEW = 200;
 
@@ -572,46 +695,7 @@ function DebugEvents({ events }: { events: SessionDetailData['events'] }) {
         <L t={S['d.dbg.h']!} className="ml-auto text-xs text-muted-foreground" />
       </CollapsibleTrigger>
       <CollapsibleContent className="border-t">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="text-right">#</TableHead>
-              <TableHead>
-                <L t={S['d.e.time']!} />
-              </TableHead>
-              <TableHead>
-                <L t={S['d.e.type']!} />
-              </TableHead>
-              <TableHead>
-                <L t={S['d.e.native']!} />
-              </TableHead>
-              <TableHead>
-                <L t={S['d.e.tool']!} />
-              </TableHead>
-              <TableHead>
-                <L t={S['d.f.path']!} />
-              </TableHead>
-              <TableHead>ok</TableHead>
-              <TableHead className="text-right">ms</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((e) => (
-              <TableRow key={e.seq}>
-                <TableCell className="mono text-right text-xs text-muted-foreground">{e.seq}</TableCell>
-                <TableCell className="mono text-xs">
-                  <Clock iso={e.at} seconds />
-                </TableCell>
-                <TableCell className="mono text-xs">{e.type}</TableCell>
-                <TableCell className="mono text-xs text-muted-foreground">{e.native}</TableCell>
-                <TableCell className="mono text-xs">{e.program ?? e.tool ?? '—'}</TableCell>
-                <TableCell className="mono text-xs">{e.path ?? '—'}</TableCell>
-                <TableCell className="mono text-xs">{e.ok === null ? '—' : String(e.ok)}</TableCell>
-                <TableCell className="mono text-right text-xs">{e.ms ?? '—'}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataTable columns={EVENT_COLUMNS} data={rows} getRowId={(e) => String(e.seq)} layout="auto" density="compact" />
         {rows.length < events.length ? (
           <div className="border-t px-4 py-2">
             <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => setAll(true)}>
