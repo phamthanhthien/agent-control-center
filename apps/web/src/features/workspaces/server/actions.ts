@@ -53,7 +53,8 @@ export async function addWorkspaceAction(input: { path: string; delivery: 'local
     await assertLocalRequest();
     const parsed = addSchema.safeParse(input);
     if (!parsed.success) return { ok: false, code: 'invalid-path', message: 'The request is not valid' };
-    const result = await addWorkspace(parsed.data);
+    const served = await writeViaServerJson<{ status: string; result?: AddResult }>((client) => client.api.v1.workspaces.add.$post({ json: parsed.data }));
+    const result = served?.status === 'ok' && served.result && typeof served.result.ok === 'boolean' ? served.result : await addWorkspace(parsed.data);
     if (result.ok) {
       for (const page of ['/', '/workspaces']) revalidatePath(page);
     }

@@ -124,6 +124,28 @@ export {
 } from './commands/workspace-merge.js';
 export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
 export {
+  addWorkspace,
+  accDbFile,
+  readAddOptions,
+  readRegistered,
+  type AddDelivery,
+  type AddFailure,
+  type AddInput,
+  type AddOptions,
+  type AddResult,
+  type SyncResult,
+} from './workspace-add/add.js';
+export {
+  browseHome,
+  checkRepo,
+  listFolder,
+  resolveInHome,
+  type BrowseResult,
+  type FolderListing,
+  type FolderProblem,
+  type RegisteredWorkspace,
+} from './workspace-add/browse.js';
+export {
   SwitchValidationError,
   applySwitchChanges,
   artifactRows,

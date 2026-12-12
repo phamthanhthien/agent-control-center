@@ -38,6 +38,12 @@ function fake(): { services: WriteServices; calls: unknown[] } {
         calls.push(['workspace-tools', id, tools, purge]),
         id === 'missing' ? { ok: false as const, message: 'Unknown workspace: missing' } : { ok: true as const, messages: ['Installed cursor'] }
       ),
+      addWorkspace: async (input) => (
+        calls.push(['add-workspace', input]),
+        input.path === '/home/u/nope'
+          ? { ok: false, code: 'not-git', message: 'This folder is not in a git repository.' }
+          : { ok: true, id: 'repo-1', path: input.path, written: 2 }
+      ),
       applyProjectOnly: async (id, next) => (
         calls.push(['project-only', id, next]),
         id === 'missing' ? { ok: false as const, message: 'Unknown workspace: missing' } : { ok: true as const, message: 'Project-only is on' }
@@ -604,5 +610,47 @@ describe('project-only route', () => {
       ['project-only', 'repo-1', { on: true, keep }],
       ['project-only', 'missing', { on: false, keep: [] }],
     ]);
+  });
+});
+
+describe('workspace add route', () => {
+  const url = '/api/v1/workspaces/add';
+
+  it('refuses malformed bodies before touching any repo', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const bad: unknown[] = [
+      null,
+      { delivery: 'local', profile: null },
+      { path: '', delivery: 'local', profile: null },
+      { path: '/x', delivery: 'push', profile: null },
+      { path: '/x', delivery: 'local' },
+      { path: '/x', delivery: 'local', profile: '' },
+      { path: '/x', delivery: 'local', profile: null, tools: 'cursor' },
+      { path: '/x', delivery: 'local', profile: null, tools: ['Bad Tool'] },
+      { path: '/x', delivery: 'local', profile: null, tools: Array.from({ length: 51 }, () => 'a') },
+      { path: 'x'.repeat(4097), delivery: 'local', profile: null },
+    ];
+    for (const body of bad) expect((await postJson(app, url, body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('passes the outcome through, success or typed failure', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const ok = await postJson(app, url, { path: '/home/u/repo', delivery: 'commit', profile: 'work', tools: ['cursor'] });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ status: 'ok', result: { ok: true, id: 'repo-1', path: '/home/u/repo', written: 2 } });
+    const failed = await postJson(app, url, { path: '/home/u/nope', delivery: 'local', profile: null });
+    expect(await failed.json()).toEqual({ status: 'ok', result: { ok: false, code: 'not-git', message: 'This folder is not in a git repository.' } });
+    expect(calls).toEqual([
+      ['add-workspace', { path: '/home/u/repo', delivery: 'commit', profile: 'work', tools: ['cursor'] }],
+      ['add-workspace', { path: '/home/u/nope', delivery: 'local', profile: null }],
+    ]);
+  });
+
+  it('answers 503 when no write services are wired', async () => {
+    const app = createApp(container, 'secret', {});
+    expect((await postJson(app, url, { path: '/x', delivery: 'local', profile: null })).status).toBe(503);
   });
 });

@@ -72,6 +72,8 @@ export interface WriteServices {
   saveWorkspaceTools(id: string, tools: string[], purge: string[]): Promise<WorkspaceToolsResult>;
   /** Store project-only mode and its kept items for a workspace and sync it. Failures come back as ok:false. */
   applyProjectOnly(id: string, next: ProjectOnlyChange): Promise<ProjectOnlyResult>;
+  /** Register a repository and sync it like `acc sync <repo>`. The outcome (success or a typed failure) is passed on as is. */
+  addWorkspace(input: WorkspaceAddInput): Promise<WorkspaceAddOutcome>;
   /** Store one Settings choice: a handoff switch, the handoff summary tool or a Spec Kit step default. */
   saveSetting(change: SettingChange): Promise<void>;
 }
@@ -93,6 +95,17 @@ export interface ProjectOnlyChange {
 
 /** What applying project-only mode did: the message the dashboard shows. */
 export type ProjectOnlyResult = { ok: true; message: string } | { ok: false; message: string };
+
+/** What the Add workspace dialog sends. */
+export interface WorkspaceAddInput {
+  path: string;
+  delivery: 'local' | 'commit';
+  profile: string | null;
+  tools?: string[];
+}
+
+/** The outcome of an add: ok plus either the synced files or a failure code and message. Passed to the dashboard unchanged. */
+export type WorkspaceAddOutcome = { ok: boolean } & Record<string, unknown>;
 
 /** What saving a workspace's tools did: the install and setup messages worth showing. */
 export type WorkspaceToolsResult = { ok: true; messages: string[] } | { ok: false; message: string };
@@ -598,6 +611,31 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       return result.ok
         ? c.json({ status: 'ok' as const, removed: result.removed, kept: result.kept, purgeAfter: result.purgeAfter })
         : c.json({ status: 'failed' as const, message: result.message });
+    })
+    .post('/api/v1/workspaces/add', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as { path?: unknown; delivery?: unknown; profile?: unknown; tools?: unknown } | null;
+      const tools = body?.tools;
+      const validTools =
+        tools === undefined || (Array.isArray(tools) && tools.length <= 50 && tools.every((tool) => typeof tool === 'string' && TOOL_ID.test(tool)));
+      const validProfile = body?.profile === null || (typeof body?.profile === 'string' && body.profile.length >= 1 && body.profile.length <= 120);
+      if (
+        typeof body?.path !== 'string' ||
+        body.path.length < 1 ||
+        body.path.length > 4096 ||
+        (body.delivery !== 'local' && body.delivery !== 'commit') ||
+        !validProfile ||
+        !validTools
+      ) {
+        return c.json({ status: 'invalid' as const }, 400);
+      }
+      const input: WorkspaceAddInput = {
+        path: body.path,
+        delivery: body.delivery,
+        profile: body.profile as string | null,
+        ...(tools === undefined ? {} : { tools: tools as string[] }),
+      };
+      return c.json({ status: 'ok' as const, result: await hooks.writes.addWorkspace(input) });
     })
     .post('/api/v1/workspaces/tools', async (c) => {
       if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);

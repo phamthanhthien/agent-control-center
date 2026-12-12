@@ -54,6 +54,7 @@ import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTa
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
 import { applyProjectOnly } from '../project-only/service.js';
+import { addWorkspace } from '../workspace-add/add.js';
 import { applyWorkspaceTools } from './toolsCommand.js';
 import { deleteWorkspace } from './workspace.js';
 
@@ -279,6 +280,13 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
             };
           } catch (error) {
             return { ok: false as const, message: error instanceof Error ? error.message : 'Could not change the tools' };
+          }
+        },
+        addWorkspace: async (input) => {
+          try {
+            return await addWorkspace(input);
+          } catch (error) {
+            return { ok: false, code: 'sync-failed', message: error instanceof Error ? error.message : 'Could not add the workspace' };
           }
         },
         applyProjectOnly: async (id, next) => {

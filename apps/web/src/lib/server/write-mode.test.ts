@@ -125,6 +125,8 @@ function realWrites() {
         : { ok: true as const, removed: 2, kept: 0, purgeAfter: '2027-01-11T00:00:00.000Z' },
     saveWorkspaceTools: async (id: string, tools: string[]) =>
       id === 'gone' ? { ok: false as const, message: 'Unknown workspace: gone' } : { ok: true as const, messages: tools.map((tool) => `Installed ${tool}`) },
+    addWorkspace: async (input: { path: string }) =>
+      input.path.endsWith('nope') ? { ok: false, code: 'not-git', message: 'Not a repo' } : { ok: true, id: 'repo-1', path: input.path },
     applyProjectOnly: async (id: string, next: { on: boolean }) =>
       id === 'gone'
         ? { ok: false as const, message: 'Unknown workspace: gone' }
@@ -450,6 +452,24 @@ describe('write mode', () => {
       expect(await apply('gone', false)).toEqual({ status: 'failed', message: 'Unknown workspace: gone' });
       delete process.env.ACC_WRITE_MODE;
       expect(await apply('repo-1', true)).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('adds a workspace through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      const add = (path: string) =>
+        writeViaServerJson<Record<string, unknown>>((client) => client.api.v1.workspaces.add.$post({ json: { path, delivery: 'local', profile: null } }));
+      expect(await add('/home/u/repo')).toEqual({ status: 'ok', result: { ok: true, id: 'repo-1', path: '/home/u/repo' } });
+      expect(await add('/home/u/nope')).toEqual({ status: 'ok', result: { ok: false, code: 'not-git', message: 'Not a repo' } });
+      delete process.env.ACC_WRITE_MODE;
+      expect(await add('/home/u/repo')).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;
