@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { ErrorState } from '@/components/common/ErrorState';
 import { Icon } from '@/components/common/Icon';
@@ -6,11 +7,12 @@ import { R } from '@/components/common/Redact';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Tip } from '@/components/common/Tip';
 import { Card } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
+import { SectionMotion, Stagger, StaggerItem } from '@/components/common/SectionMotion';
 import { Tag } from '@/components/ui/tag';
 import { ADAPTER_BADGE } from '@/features/workspaces/lib/adapters';
 import { useI18n } from '@/hooks/useI18n';
-import type { MatrixCell, TargetCard } from '@/services/api/integrations-types';
+import type { MatrixCell, TargetCard, TargetsData } from '@/services/api/integrations-types';
 import { useTargetsQuery } from '@/services/queries/integrations/useTargetsQuery';
 import { SettingsHeader } from '../components/SettingsHeader';
 
@@ -113,10 +115,38 @@ function MatrixBadge({ cell }: { cell: MatrixCell }) {
   );
 }
 
+type MatrixRow = TargetsData['matrix']['rows'][number];
+
+const matrixRowId = (row: MatrixRow) => row.id;
+
 /** Settings > AI tools: one card per adapter and the adapter by workspace matrix (apps/web `/settings/ai-tools`). */
 export function TargetsPage() {
   const { t } = useI18n();
   const query = useTargetsQuery();
+  const matrixColumns = query.data?.matrix.columns;
+  // One column per adapter, built from the read; the workspace column sorts by name.
+  const columns = useMemo<DataTableColumnDef<MatrixRow>[]>(
+    () => [
+      {
+        id: 'workspace',
+        accessorFn: (row) => row.id,
+        header: ({ column }) => <DataTableColumnHeader column={column}>{t('d.sk.workspace')}</DataTableColumnHeader>,
+        cell: ({ row }) => <R>{row.original.id}</R>,
+        meta: { cellClassName: 'mono' },
+      },
+      ...(matrixColumns ?? []).map((adapter, index): DataTableColumnDef<MatrixRow> => ({
+        id: adapter.id,
+        enableSorting: false,
+        header: () => adapter.name,
+        cell: ({ row }) => {
+          const cell = row.original.cells[index];
+          return cell ? <MatrixBadge cell={cell} /> : null;
+        },
+        meta: { align: 'center' },
+      })),
+    ],
+    [t, matrixColumns]
+  );
   if (query.isPending) return <PageSkeleton cards={6} rows={3} />;
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const { cards, matrix } = query.data;
@@ -136,57 +166,40 @@ export function TargetsPage() {
         }
         actions={<span className="mono hidden text-xs text-muted-foreground lg:inline">acc target add &lt;id&gt;</span>}
       />
-      <p className="text-[13px] text-muted-foreground">{t('d.hint.tg.page')}</p>
+      <SectionMotion index={1}>
+        <p className="text-[13px] text-muted-foreground">{t('d.hint.tg.page')}</p>
+      </SectionMotion>
       {cards.length === 0 ? (
-        <EmptyPanel icon="plug" title={t('d.set.targets_none')} text={t('d.set.targets_none_text')} cli="acc target add <id>" />
+        <SectionMotion index={2}>
+          <EmptyPanel icon="plug" title={t('d.set.targets_none')} text={t('d.set.targets_none_text')} cli="acc target add <id>" />
+        </SectionMotion>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Stagger className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {cards.map((card) => (
-            <TargetCardView key={card.id} card={card} />
+            <StaggerItem key={card.id}>
+              <TargetCardView card={card} />
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       )}
-      <Card size="flat" render={<section aria-labelledby="h-m" />} className="overflow-hidden">
-        <div className="flex items-center justify-between border-b px-4 py-3">
-          <h2 id="h-m" className="text-[15px] font-semibold">
-            {t('d.set.matrix')}
-          </h2>
-          <p className="text-xs text-muted-foreground">{t('d.set.matrix_sub')}</p>
-        </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('d.sk.workspace')}</TableHead>
-              {matrix.columns.map((column) => (
-                <TableHead key={column.id} className="text-center">
-                  {column.name}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody className="text-center">
-            {matrix.rows.length === 0 ? (
-              <TableRow>
-                <TableCell className="text-left text-muted-foreground" colSpan={matrix.columns.length + 1}>
-                  {t('d.sk.no_repos')}
-                </TableCell>
-              </TableRow>
-            ) : null}
-            {matrix.rows.map((row) => (
-              <TableRow key={row.id}>
-                <TableCell className="mono text-left">
-                  <R>{row.id}</R>
-                </TableCell>
-                {row.cells.map((cell, index) => (
-                  <TableCell key={matrix.columns[index]?.id}>
-                    <MatrixBadge cell={cell} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Card>
+      <SectionMotion index={3}>
+        <Card size="flat" render={<section aria-labelledby="h-m" />} className="overflow-hidden">
+          <div className="flex items-center justify-between border-b px-4 py-3">
+            <h2 id="h-m" className="text-[15px] font-semibold">
+              {t('d.set.matrix')}
+            </h2>
+            <p className="text-xs text-muted-foreground">{t('d.set.matrix_sub')}</p>
+          </div>
+          <DataTable
+            columns={columns}
+            data={matrix.rows}
+            getRowId={matrixRowId}
+            layout="auto"
+            density="compact"
+            empty={<span className="block text-left">{t('d.sk.no_repos')}</span>}
+          />
+        </Card>
+      </SectionMotion>
     </div>
   );
 }

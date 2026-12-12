@@ -19,7 +19,8 @@ import { useHash } from '@/components/layout/Shell';
 import { restoreWorkspace, syncWorkspace } from '@/features/workspaces/lib/actions';
 import { M } from '@/lib/i18n/repo';
 import type { MonitorData, MRepo } from '@/features/workspaces/lib/monitor';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/DataTable';
+import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
+import { SectionMotion } from '@/components/common/SectionMotion';
 import { Segmented } from '@/components/common/Segmented';
 import { AddWorkspaceDialog, useAdd } from '@/features/workspaces/components/AddWorkspace';
 import { MergeWorkspaceDialog, useMerge } from '@/features/workspaces/components/MergeWorkspaceDialog';
@@ -63,7 +64,7 @@ export function WorkspacesView({ data }: { data: WorkspacesViewData }) {
   };
   return (
     <div data-page="workspaces" className="mx-auto max-w-[1440px] space-y-4">
-      <div className="flex items-end justify-between">
+      <SectionMotion index={0} className="flex items-end justify-between">
         <div>
           <L t={M['ws.h1']!} as="h1" className="text-xl font-semibold" />
           <p className="text-[13px] text-muted-foreground">
@@ -107,14 +108,22 @@ export function WorkspacesView({ data }: { data: WorkspacesViewData }) {
             />
           </div>
         </div>
-      </div>
-      <section id="p-repos" role="tabpanel" className={`space-y-4 ${tab === 'repos' ? '' : 'hidden'}`} aria-labelledby="tab-repos" tabIndex={0}>
+      </SectionMotion>
+      <SectionMotion
+        as="section"
+        index={1}
+        id="p-repos"
+        role="tabpanel"
+        className={`space-y-4 ${tab === 'repos' ? '' : 'hidden'}`}
+        aria-labelledby="tab-repos"
+        tabIndex={0}
+      >
         <ReposPanel data={data} onAdd={() => setAddOpen(true)} />
         <L t={M['ws.foot']!} as="p" className="text-xs text-muted-foreground" />
-      </section>
-      <section id="p-drift" role="tabpanel" className={tab === 'drift' ? '' : 'hidden'} aria-labelledby="tab-drift" tabIndex={0}>
+      </SectionMotion>
+      <SectionMotion as="section" index={1} id="p-drift" role="tabpanel" className={tab === 'drift' ? '' : 'hidden'} aria-labelledby="tab-drift" tabIndex={0}>
         <DriftPanel data={data} />
-      </section>
+      </SectionMotion>
       <AddWorkspaceDialog open={adding} onOpenChange={setAddOpen} />
     </div>
   );
@@ -152,7 +161,6 @@ function AdapterIcons({ r }: { r: MRepo }) {
 function ReposPanel({ data, onAdd }: { data: WorkspacesViewData; onAdd: () => void }) {
   const m = useM();
   const t = useAdd();
-  const tm = useMerge();
   const router = useRouter();
   // The workspace whose Merge into… dialog is open.
   const [merging, setMerging] = useState<{ id: string; open: boolean } | null>(null);
@@ -176,6 +184,15 @@ function ReposPanel({ data, onAdd }: { data: WorkspacesViewData; onAdd: () => vo
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, q, f, ad, sort]);
+  const columns = useMemo(() => workspaceColumns(data.nowMs, (id) => setMerging({ id, open: true })), [data.nowMs]);
+  // A click anywhere on the row opens the workspace, except on its links, buttons and tooltips.
+  const rowProps = (r: MRepo) => ({
+    className: 'cursor-pointer hover:bg-accent/50',
+    onClick: (e: React.MouseEvent<HTMLTableRowElement>) => {
+      if ((e.target as HTMLElement).closest('a,button,[data-tip],[data-tip-raw],.tip-t')) return;
+      router.push(`/workspaces/${encodeURIComponent(r.id)}`);
+    },
+  });
   const chips = [
     ['all', data.repos.length],
     ['drift', data.repos.filter((r) => r.status === 'drift').length],
@@ -240,180 +257,7 @@ function ReposPanel({ data, onAdd }: { data: WorkspacesViewData; onAdd: () => vo
         />
       </div>
       <div className={list.length ? '' : 'hidden'}>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{m('ws.c.status')}</TableHead>
-              <TableHead>{m('ws.c.repo')}</TableHead>
-              <TableHead>
-                <span>{m('ws.c.adapters')}</span>
-                <Tip k="adapters_count" />
-              </TableHead>
-              <TableHead>
-                <span>{m('ws.c.content')}</span>
-                <Tip k="content" />
-              </TableHead>
-              <TableHead>
-                Delivery
-                <Tip k="delivery" />
-              </TableHead>
-              <TableHead>
-                <span>{m('ws.c.rules')}</span>
-                <Tip k="rulesver" />
-              </TableHead>
-              <TableHead>
-                <span>{m('ws.c.last')}</span>
-                <Tip k="last_sync" /> · <span>{m('ws.c.machine')}</span>
-                <Tip k="machine" />
-              </TableHead>
-              <TableHead>
-                <span className="sr-only">{m('ws.c.action')}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.map((r) => {
-              const mode = modeLabel(r.contentMode);
-              const dl = deliveryLabel(r.delivery);
-              return (
-                <TableRow
-                  key={r.id}
-                  className="cursor-pointer hover:bg-accent/50"
-                  onClick={(e) => {
-                    if ((e.target as HTMLElement).closest('a,button,[data-tip],[data-tip-raw],.tip-t')) return;
-                    router.push(`/workspaces/${encodeURIComponent(r.id)}`);
-                  }}
-                >
-                  <TableCell className="py-2">
-                    <StatusChip status={r.status} drift={r.drift} />
-                  </TableCell>
-                  <TableCell className="py-2">
-                    <Link
-                      href={`/workspaces/${encodeURIComponent(r.id)}`}
-                      className="mono font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    >
-                      <R>{r.id}</R>
-                    </Link>
-                    {r.projectOnly ? (
-                      <span className="ml-2 align-middle">
-                        <ProjectOnlyBadge />
-                      </span>
-                    ) : null}
-                    <p className={`mono text-xs ${r.pathMissing ? 'text-error' : 'text-muted-foreground'}`}>
-                      {r.pathMissing ? m('ws.nopath') : <R>{r.displayPath}</R>}
-                    </p>
-                  </TableCell>
-                  <TableCell className="py-2">
-                    <AdapterIcons r={r} />
-                  </TableCell>
-                  <TableCell className="mono py-2">
-                    <Tip k={MODE_TIP[mode] ?? 'content'}>{mode}</Tip>
-                  </TableCell>
-                  <TableCell className="py-2 text-xs">
-                    <Tip k={`delivery_${dl === 'committed' ? 'committed' : 'local'}`}>{dl}</Tip>
-                  </TableCell>
-                  <TableCell className="mono py-2">{r.rulesVersion ?? '—'}</TableCell>
-                  <TableCell className="py-2 text-xs">
-                    <Ago iso={r.lastSyncAt} nowMs={data.nowMs} />
-                    <p className="mono text-muted-foreground">{r.lastMachine ? <R kind="machine">{r.lastMachine}</R> : '—'}</p>
-                  </TableCell>
-                  <TableCell className="py-2 text-right">
-                    <div className="inline-flex items-center justify-end gap-1">
-                      {r.disabled ? (
-                        <Confirm
-                          k="enableRepo"
-                          repo={r.id}
-                          action={setWorkspaceEnabledAction.bind(null, r.id, true)}
-                          trigger={
-                            <Button type="button" variant="secondary" aria-label={m('ws.enablerepo', { r: r.id })}>
-                              <Icon n="play" />
-                              {m('ws.enable')}
-                            </Button>
-                          }
-                        />
-                      ) : r.status === 'running' ? (
-                        <Button type="button" variant="secondary" disabled aria-disabled="true">
-                          <Icon n="loader" className="animate-spin" />
-                          {m('ws.syncing')}
-                        </Button>
-                      ) : (
-                        <Confirm
-                          k="syncRepo"
-                          repo={r.id}
-                          vars={{ adapters: r.adapters.map((id) => adapterInfo(id)?.name ?? id) }}
-                          action={syncWorkspace.bind(null, r.id)}
-                          trigger={
-                            <Button type="button" variant="secondary" aria-label={m('ws.syncrepo', { r: r.id })}>
-                              <Icon n="refresh" />
-                              {r.status === 'error' ? m('ws.retry') : m('ws.sync')}
-                            </Button>
-                          }
-                        />
-                      )}
-                      {r.pathMissing || r.status === 'error' ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          aria-label={tm('merge.btn.aria', { r: r.id })}
-                          onClick={() => setMerging({ id: r.id, open: true })}
-                        >
-                          <Icon n="gitcompare" />
-                          {tm('merge.btn')}
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={tm('merge.btn.aria', { r: r.id })}
-                          title={tm('merge.btn.aria', { r: r.id })}
-                          onClick={() => setMerging({ id: r.id, open: true })}
-                        >
-                          <Icon n="gitcompare" />
-                        </Button>
-                      )}
-                      {r.disabled ? null : (
-                        <Confirm
-                          k="disableRepo"
-                          repo={r.id}
-                          action={setWorkspaceEnabledAction.bind(null, r.id, false)}
-                          trigger={
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label={m('ws.disablerepo', { r: r.id })}
-                              title={m('ws.disablerepo', { r: r.id })}
-                            >
-                              <Icon n="stop" />
-                            </Button>
-                          }
-                        />
-                      )}
-                      <Confirm
-                        k="deleteRepo"
-                        repo={r.id}
-                        action={deleteWorkspaceAction.bind(null, r.id)}
-                        trigger={
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="text-muted-foreground hover:text-error"
-                            aria-label={m('ws.deleterepo', { r: r.id })}
-                            title={m('ws.deleterepo', { r: r.id })}
-                          >
-                            <Icon n="trash" />
-                          </Button>
-                        }
-                      />
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <DataTable columns={columns} data={list} getRowId={repoRowId} layout="auto" density="compact" rowProps={rowProps} />
       </div>
       {data.repos.length === 0 ? (
         <div className="px-4 py-12 text-center">
@@ -454,6 +298,223 @@ function ReposPanel({ data, onAdd }: { data: WorkspacesViewData; onAdd: () => vo
       ) : null}
     </Card>
   );
+}
+
+const repoRowId = (r: MRepo) => r.id;
+
+/** A header label of the workspaces list from the repo dictionary, with its optional tip. */
+function MHead({ k, tip }: { k: string; tip?: string }) {
+  const m = useM();
+  return (
+    <>
+      <span>{m(k)}</span>
+      {tip ? <Tip k={tip} /> : null}
+    </>
+  );
+}
+
+function LastSyncHead() {
+  const m = useM();
+  return (
+    <>
+      <span>{m('ws.c.last')}</span>
+      <Tip k="last_sync" /> · <span>{m('ws.c.machine')}</span>
+      <Tip k="machine" />
+    </>
+  );
+}
+
+function RepoCell({ r }: { r: MRepo }) {
+  const m = useM();
+  return (
+    <>
+      <Link
+        href={`/workspaces/${encodeURIComponent(r.id)}`}
+        className="mono font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <R>{r.id}</R>
+      </Link>
+      {r.projectOnly ? (
+        <span className="ml-2 align-middle">
+          <ProjectOnlyBadge />
+        </span>
+      ) : null}
+      <p className={`mono text-xs ${r.pathMissing ? 'text-error' : 'text-muted-foreground'}`}>{r.pathMissing ? m('ws.nopath') : <R>{r.displayPath}</R>}</p>
+    </>
+  );
+}
+
+function ActionsCell({ r, onMerge }: { r: MRepo; onMerge: (id: string) => void }) {
+  const m = useM();
+  const tm = useMerge();
+  return (
+    <div className="inline-flex items-center justify-end gap-1">
+      {r.disabled ? (
+        <Confirm
+          k="enableRepo"
+          repo={r.id}
+          action={setWorkspaceEnabledAction.bind(null, r.id, true)}
+          trigger={
+            <Button type="button" variant="secondary" aria-label={m('ws.enablerepo', { r: r.id })}>
+              <Icon n="play" />
+              {m('ws.enable')}
+            </Button>
+          }
+        />
+      ) : r.status === 'running' ? (
+        <Button type="button" variant="secondary" disabled aria-disabled="true">
+          <Icon n="loader" className="animate-spin" />
+          {m('ws.syncing')}
+        </Button>
+      ) : (
+        <Confirm
+          k="syncRepo"
+          repo={r.id}
+          vars={{ adapters: r.adapters.map((id) => adapterInfo(id)?.name ?? id) }}
+          action={syncWorkspace.bind(null, r.id)}
+          trigger={
+            <Button type="button" variant="secondary" aria-label={m('ws.syncrepo', { r: r.id })}>
+              <Icon n="refresh" />
+              {r.status === 'error' ? m('ws.retry') : m('ws.sync')}
+            </Button>
+          }
+        />
+      )}
+      {r.pathMissing || r.status === 'error' ? (
+        <Button type="button" variant="secondary" aria-label={tm('merge.btn.aria', { r: r.id })} onClick={() => onMerge(r.id)}>
+          <Icon n="gitcompare" />
+          {tm('merge.btn')}
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={tm('merge.btn.aria', { r: r.id })}
+          title={tm('merge.btn.aria', { r: r.id })}
+          onClick={() => onMerge(r.id)}
+        >
+          <Icon n="gitcompare" />
+        </Button>
+      )}
+      {r.disabled ? null : (
+        <Confirm
+          k="disableRepo"
+          repo={r.id}
+          action={setWorkspaceEnabledAction.bind(null, r.id, false)}
+          trigger={
+            <Button type="button" variant="ghost" size="icon" aria-label={m('ws.disablerepo', { r: r.id })} title={m('ws.disablerepo', { r: r.id })}>
+              <Icon n="stop" />
+            </Button>
+          }
+        />
+      )}
+      <Confirm
+        k="deleteRepo"
+        repo={r.id}
+        action={deleteWorkspaceAction.bind(null, r.id)}
+        trigger={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground hover:text-error"
+            aria-label={m('ws.deleterepo', { r: r.id })}
+            title={m('ws.deleterepo', { r: r.id })}
+          >
+            <Icon n="trash" />
+          </Button>
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * Columns of the workspaces list (auto layout, as before). The list has its own Sort select (drift, name, last sync),
+ * so the columns stay plain: a second sort control on the headers would fight it.
+ */
+function workspaceColumns(nowMs: number, onMerge: (id: string) => void): DataTableColumnDef<MRepo>[] {
+  return [
+    {
+      id: 'status',
+      enableSorting: false,
+      header: () => <MHead k="ws.c.status" />,
+      cell: ({ row }) => <StatusChip status={row.original.status} drift={row.original.drift} />,
+      meta: { cellClassName: 'py-2' },
+    },
+    {
+      id: 'repo',
+      enableSorting: false,
+      header: () => <MHead k="ws.c.repo" />,
+      cell: ({ row }) => <RepoCell r={row.original} />,
+      meta: { cellClassName: 'py-2' },
+    },
+    {
+      id: 'adapters',
+      enableSorting: false,
+      header: () => <MHead k="ws.c.adapters" tip="adapters_count" />,
+      cell: ({ row }) => <AdapterIcons r={row.original} />,
+      meta: { cellClassName: 'py-2' },
+    },
+    {
+      id: 'content',
+      enableSorting: false,
+      header: () => <MHead k="ws.c.content" tip="content" />,
+      cell: ({ row }) => {
+        const mode = modeLabel(row.original.contentMode);
+        return <Tip k={MODE_TIP[mode] ?? 'content'}>{mode}</Tip>;
+      },
+      meta: { cellClassName: 'mono py-2' },
+    },
+    {
+      id: 'delivery',
+      enableSorting: false,
+      header: () => (
+        <>
+          Delivery
+          <Tip k="delivery" />
+        </>
+      ),
+      cell: ({ row }) => {
+        const dl = deliveryLabel(row.original.delivery);
+        return <Tip k={`delivery_${dl === 'committed' ? 'committed' : 'local'}`}>{dl}</Tip>;
+      },
+      meta: { cellClassName: 'py-2 text-xs' },
+    },
+    {
+      id: 'rules',
+      enableSorting: false,
+      header: () => <MHead k="ws.c.rules" tip="rulesver" />,
+      cell: ({ row }) => row.original.rulesVersion ?? '—',
+      meta: { cellClassName: 'mono py-2' },
+    },
+    {
+      id: 'last',
+      enableSorting: false,
+      header: () => <LastSyncHead />,
+      cell: ({ row }) => (
+        <>
+          <Ago iso={row.original.lastSyncAt} nowMs={nowMs} />
+          <p className="mono text-muted-foreground">{row.original.lastMachine ? <R kind="machine">{row.original.lastMachine}</R> : '—'}</p>
+        </>
+      ),
+      meta: { cellClassName: 'py-2 text-xs' },
+    },
+    {
+      id: 'action',
+      enableSorting: false,
+      enableHiding: false,
+      header: () => <ActionHead />,
+      cell: ({ row }) => <ActionsCell r={row.original} onMerge={onMerge} />,
+      meta: { cellClassName: 'py-2 text-right' },
+    },
+  ];
+}
+
+function ActionHead() {
+  const m = useM();
+  return <span className="sr-only">{m('ws.c.action')}</span>;
 }
 
 function DriftPanel({ data }: { data: WorkspacesViewData }) {
