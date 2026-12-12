@@ -11,7 +11,8 @@ import { KpiNumber } from '@/components/common/KpiNumber';
 import type { OverviewBudget, OverviewFeedItem, OverviewReport } from '@acc/server-client/browser';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Ago, StatusChip, useAgoText } from '@/components/common/RepoCommon';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/DataTable';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
+import { SectionMotion, Stagger, StaggerItem } from '@/components/common/SectionMotion';
 import { toolInfo } from '@/components/common/SessionsCommon';
 
 /**
@@ -20,6 +21,7 @@ import { toolInfo } from '@/components/common/SessionsCommon';
  */
 export type OverviewData = OverviewReport;
 type BudgetTotal = OverviewBudget;
+type OverviewRepo = OverviewData['repos'][number];
 
 interface Attention {
   key: string;
@@ -81,7 +83,73 @@ export function OverviewView({ data }: { data: OverviewData }) {
   const sharedRules = data.rules.shared;
   const repoRules = switches.rules.length - sharedRules;
 
-  const rulesOn = (repo: OverviewData['repos'][number]) => repo.rulesOn;
+  const repoColumns = useMemo<DataTableColumnDef<OverviewRepo>[]>(
+    () => [
+      {
+        id: 'ws',
+        accessorFn: (r) => r.id,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} sortLabel={v('ov_ws_col_ws')}>
+            {v('ov_ws_col_ws')}
+          </DataTableColumnHeader>
+        ),
+        cell: ({ row }) => (
+          <Link href={`/workspaces/${encodeURIComponent(row.original.id)}`} className="hover:underline">
+            <R kind="repo">{row.original.id}</R>
+          </Link>
+        ),
+        meta: { cellClassName: 'mono' },
+      },
+      {
+        id: 'status',
+        enableSorting: false,
+        header: () => v('ov_ws_col_status'),
+        cell: ({ row }) =>
+          row.original.status === 'drift' ? (
+            <StatusBadge kind="drift">{v('ov_drift_chip')}</StatusBadge>
+          ) : (
+            <StatusChip status={row.original.status} drift={row.original.drift} />
+          ),
+      },
+      {
+        id: 'rules',
+        accessorFn: (r) => r.rulesOn,
+        sortDescFirst: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} sortLabel={v('ov_ws_col_rules')}>
+            {v('ov_ws_col_rules')}
+          </DataTableColumnHeader>
+        ),
+        cell: ({ row }) => row.original.rulesOn,
+        meta: { align: 'right', cellClassName: 'tabular-nums' },
+      },
+      {
+        id: 'ctx',
+        accessorFn: (r) => r.budget?.total ?? -1,
+        sortDescFirst: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} sortLabel={v('ov_ws_col_ctx')}>
+            {v('ov_ws_col_ctx')}
+          </DataTableColumnHeader>
+        ),
+        cell: ({ row }) => <ContextTotal total={row.original.budget ?? undefined} />,
+        meta: { align: 'right', cellClassName: 'tabular-nums' },
+      },
+      {
+        id: 'last',
+        accessorFn: (r) => r.lastSyncAt ?? '',
+        sortDescFirst: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} sortLabel={v('ov_ws_col_last')}>
+            {v('ov_ws_col_last')}
+          </DataTableColumnHeader>
+        ),
+        cell: ({ row }) => <Ago iso={row.original.lastSyncAt} nowMs={nowMs} />,
+        meta: { align: 'right', cellClassName: 'text-muted-foreground' },
+      },
+    ],
+    [v, nowMs]
+  );
 
   const feed = useMemo(() => {
     const items: { key: string; at: string; icon: IconName; tone: string; text: React.ReactNode; sub: React.ReactNode }[] = [];
@@ -142,7 +210,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
 
   return (
     <div data-page="overview" className="mx-auto max-w-6xl">
-      <div className="flex items-end justify-between gap-4">
+      <SectionMotion index={0} className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{v('ov_title')}</h1>
           <p className="mt-1 text-[13px] text-muted-foreground">
@@ -171,70 +239,80 @@ export function OverviewView({ data }: { data: OverviewData }) {
             </TipButton>
           }
         />
-      </div>
+      </SectionMotion>
 
-      <Card size="flat" render={<section />} className="mt-6" aria-labelledby="h-needs">
-        <div className="flex items-center justify-between px-5 pt-4">
-          <h2 id="h-needs" className="text-[15px] font-semibold">
-            {v('ov_needs')}
-          </h2>
-          <span className="text-xs text-muted-foreground">{attention.length === 1 ? v('ov_needs_one') : v('ov_needs_n', { n: attention.length })}</span>
-        </div>
-        {attention.length === 0 ? (
-          <div className="px-5 py-8 text-center">
-            <Icon n="check" className="mx-auto size-8 text-synced" />
-            <p className="mt-2 text-[13px] text-muted-foreground">{v('ov_needs_none')}</p>
+      <SectionMotion index={1}>
+        <Card size="flat" render={<section />} className="mt-6" aria-labelledby="h-needs">
+          <div className="flex items-center justify-between px-5 pt-4">
+            <h2 id="h-needs" className="text-[15px] font-semibold">
+              {v('ov_needs')}
+            </h2>
+            <span className="text-xs text-muted-foreground">{attention.length === 1 ? v('ov_needs_one') : v('ov_needs_n', { n: attention.length })}</span>
           </div>
-        ) : (
-          <ul className="mt-2 divide-y">
-            {attention.map((item) => (
-              <li key={item.key} className="flex items-center gap-3 px-5 py-3">
-                <StatusBadge kind={item.tone}>{item.chip}</StatusBadge>
-                <p className="flex-1 text-[13px]">{item.body}</p>
-                <Button variant="secondary" render={<Link href={item.action.href} />} nativeButton={false}>
-                  {item.action.label}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+          {attention.length === 0 ? (
+            <div className="px-5 py-8 text-center">
+              <Icon n="check" className="mx-auto size-8 text-synced" />
+              <p className="mt-2 text-[13px] text-muted-foreground">{v('ov_needs_none')}</p>
+            </div>
+          ) : (
+            <ul className="mt-2 divide-y">
+              {attention.map((item) => (
+                <li key={item.key} className="flex items-center gap-3 px-5 py-3">
+                  <StatusBadge kind={item.tone}>{item.chip}</StatusBadge>
+                  <p className="flex-1 text-[13px]">{item.body}</p>
+                  <Button variant="secondary" render={<Link href={item.action.href} />} nativeButton={false}>
+                    {item.action.label}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </SectionMotion>
 
-      <section className="mt-6 grid grid-cols-3 gap-4" aria-label="KPI">
-        <Card size="flat" render={<Link href="/workspaces" />} className="block p-5 hover:bg-accent/40">
-          <p className="lbl">{v('ov_k_sync')}</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">
-            <KpiNumber value={inSync} />
-            <span className="text-lg text-muted-foreground"> / {repos.length}</span>
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{handEdited ? v('ov_k_sync_sub', { n: handEdited }) : v('ov_k_sync_sub0')}</p>
-        </Card>
-        <Card size="flat" render={<Link href="/sessions" />} className="block p-5 hover:bg-accent/40">
-          <p className="lbl">{v('ov_k_sess')}</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">
-            {week.length ? (
-              <>
-                <KpiNumber value={Math.round((gotRules / week.length) * 100)} />
-                <span className="text-lg text-muted-foreground">%</span>
-              </>
-            ) : (
-              '—'
-            )}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {week.length ? v('ov_k_sess_sub', { got: gotRules, all: week.length, locked: lockedEdits }) : v('ov_k_sess_none')}
-          </p>
-        </Card>
-        <Card size="flat" render={<Link href="/library/rules" />} className="block p-5 hover:bg-accent/40">
-          <p className="lbl">{v('ov_k_rules')}</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">
-            <KpiNumber value={switches.rules.length} />
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{v('ov_k_rules_sub', { shared: sharedRules, repo: repoRules, v: monitor.rulesVersion ?? '—' })}</p>
-        </Card>
-      </section>
+      <Stagger as="section" className="mt-6 grid grid-cols-3 gap-4" aria-label="KPI">
+        <StaggerItem>
+          <Card size="flat" render={<Link href="/workspaces" />} className="block h-full p-5 hover:bg-accent/40">
+            <p className="lbl">{v('ov_k_sync')}</p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums">
+              <KpiNumber value={inSync} />
+              <span className="text-lg text-muted-foreground"> / {repos.length}</span>
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{handEdited ? v('ov_k_sync_sub', { n: handEdited }) : v('ov_k_sync_sub0')}</p>
+          </Card>
+        </StaggerItem>
+        <StaggerItem>
+          <Card size="flat" render={<Link href="/sessions" />} className="block h-full p-5 hover:bg-accent/40">
+            <p className="lbl">{v('ov_k_sess')}</p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums">
+              {week.length ? (
+                <>
+                  <KpiNumber value={Math.round((gotRules / week.length) * 100)} />
+                  <span className="text-lg text-muted-foreground">%</span>
+                </>
+              ) : (
+                '—'
+              )}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {week.length ? v('ov_k_sess_sub', { got: gotRules, all: week.length, locked: lockedEdits }) : v('ov_k_sess_none')}
+            </p>
+          </Card>
+        </StaggerItem>
+        <StaggerItem>
+          <Card size="flat" render={<Link href="/library/rules" />} className="block h-full p-5 hover:bg-accent/40">
+            <p className="lbl">{v('ov_k_rules')}</p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums">
+              <KpiNumber value={switches.rules.length} />
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {v('ov_k_rules_sub', { shared: sharedRules, repo: repoRules, v: monitor.rulesVersion ?? '—' })}
+            </p>
+          </Card>
+        </StaggerItem>
+      </Stagger>
 
-      <section className="mt-6 grid grid-cols-5 gap-4">
+      <SectionMotion as="section" index={3} className="mt-6 grid grid-cols-5 gap-4">
         <Card size="flat" className="col-span-3 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-[15px] font-semibold">{v('ov_ws_title')}</h2>
@@ -249,38 +327,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
               <p className="text-xs text-muted-foreground">{v('ov_ws_none_h')}</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{v('ov_ws_col_ws')}</TableHead>
-                  <TableHead>{v('ov_ws_col_status')}</TableHead>
-                  <TableHead className="text-right">{v('ov_ws_col_rules')}</TableHead>
-                  <TableHead className="text-right">{v('ov_ws_col_ctx')}</TableHead>
-                  <TableHead className="text-right">{v('ov_ws_col_last')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {repos.map((r) => (
-                  <TableRow key={r.id} className="hover:bg-accent/40">
-                    <TableCell className="mono">
-                      <Link href={`/workspaces/${encodeURIComponent(r.id)}`} className="hover:underline">
-                        <R kind="repo">{r.id}</R>
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      {r.status === 'drift' ? <StatusBadge kind="drift">{v('ov_drift_chip')}</StatusBadge> : <StatusChip status={r.status} drift={r.drift} />}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{rulesOn(r)}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      <ContextTotal total={r.budget ?? undefined} />
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      <Ago iso={r.lastSyncAt} nowMs={nowMs} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable columns={repoColumns} data={repos} getRowId={(r) => r.id} layout="auto" density="compact" rowClassName="hover:bg-accent/40" />
           )}
         </Card>
         <Card size="flat" className="col-span-2">
@@ -308,7 +355,7 @@ export function OverviewView({ data }: { data: OverviewData }) {
             </ol>
           )}
         </Card>
-      </section>
+      </SectionMotion>
     </div>
   );
 }

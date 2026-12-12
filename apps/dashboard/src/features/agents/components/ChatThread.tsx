@@ -1,4 +1,5 @@
 import { memo, useMemo, useState } from 'react';
+import { MorphIcon } from '@/components/common/MorphIcon';
 import { Icon, type IconName } from '@/components/common/Icon';
 import { R } from '@/components/common/Redact';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
@@ -36,7 +37,7 @@ function StepRow({ step }: { step: ThreadStep }) {
   const label = step.command ?? e.path ?? e.name;
   return (
     <li className="flex min-w-0 items-center gap-2 rounded px-2 py-1 text-xs hover:bg-accent/60" data-step={e.kind} data-step-status={status}>
-      <Icon n={icon} className={cn('size-3.5 shrink-0', tone)} />
+      <MorphIcon n={icon} className={cn('size-3.5 shrink-0', tone)} />
       <Icon n={KIND_ICON[e.kind] ?? 'wrench'} className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="shrink-0 font-medium">{e.kind === 'file' ? (e.op ?? 'edit') : e.name}</span>
       {label !== e.name ? (

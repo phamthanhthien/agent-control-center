@@ -4,6 +4,7 @@ import { ErrorState } from '@/components/common/ErrorState';
 import { Icon } from '@/components/common/Icon';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { Card } from '@/components/ui/card';
+import { SectionMotion } from '@/components/common/SectionMotion';
 import { useI18n } from '@/hooks/useI18n';
 import { useAcpPageQuery } from '@/services/queries/acp/useAcpPageQuery';
 import { SessionsList } from '../components/SessionsList';
@@ -29,14 +30,16 @@ export function AgentsPage() {
   const data = page.data;
   if (!data.enabled) {
     return (
-      <Card size="flat" render={<section data-page="agents" role="status" />} className="mx-auto max-w-xl px-6 py-10 text-center">
-        <span className="mx-auto grid size-10 place-items-center rounded-full bg-muted">
-          <Icon n="bot" />
-        </span>
-        <h2 className="mt-3 text-[15px] font-semibold">{t('d.acp.off')}</h2>
-        <p className="mx-auto mt-1 max-w-md text-[13px] text-muted-foreground">{t('d.acp.off_h')}</p>
-        <CodeCopy cmd="acc experimental acp on" className="mx-auto mt-4 max-w-sm py-2 text-left" />
-      </Card>
+      <SectionMotion>
+        <Card size="flat" render={<section data-page="agents" role="status" />} className="mx-auto max-w-xl px-6 py-10 text-center">
+          <span className="mx-auto grid size-10 place-items-center rounded-full bg-muted">
+            <Icon n="bot" />
+          </span>
+          <h2 className="mt-3 text-[15px] font-semibold">{t('d.acp.off')}</h2>
+          <p className="mx-auto mt-1 max-w-md text-[13px] text-muted-foreground">{t('d.acp.off_h')}</p>
+          <CodeCopy cmd="acc experimental acp on" className="mx-auto mt-4 max-w-sm py-2 text-left" />
+        </Card>
+      </SectionMotion>
     );
   }
   const item = data.sessions.find((s) => s.id === selected) ?? null;
@@ -45,7 +48,7 @@ export function AgentsPage() {
     // Flush with the shell, like apps/web: the sessions column on the left, the page next to it.
     <div data-page="agents" className="-m-6 flex h-[calc(100svh-3.25rem)] min-h-[480px] flex-col lg:flex-row">
       <SessionsList sessions={data.sessions} selected={selected} archived={search.archived === 1} nowMs={Date.now()} />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col p-4 lg:p-6">
+      <SectionMotion index={1} className="flex min-h-0 min-w-0 flex-1 flex-col p-4 lg:p-6">
         <Card size="flat" render={<section aria-label={t('v.acp_back_aria')} />} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {!selected ? (
             <StartPanel data={data} />
@@ -57,7 +60,7 @@ export function AgentsPage() {
             <SessionView key={selected} id={selected} page={data} item={item} state={state} turns={session.turns} live={session.live} />
           )}
         </Card>
-      </div>
+      </SectionMotion>
     </div>
   );
 }
