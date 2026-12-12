@@ -172,6 +172,14 @@ export {
   type TimelineEvent,
   type TimelineKind,
 } from './sessions/stream-rows.js';
+export {
+  readSessionDetailCore,
+  type ContentState,
+  type DebugEvent,
+  type SessionDetailData,
+  type SessionFile,
+  type TimelineTurn,
+} from './sessions/detail-read.js';
 export { ingestLockPath, ingestModeOf, withIngestLock, INGEST_LOCK_STALE_MS } from './sessions/ingest-lock.js';
 export { backfillSessionFiles, formatBackfill, type FilesBackfillOptions, type FilesBackfillResult } from './sessions/backfillFiles.js';
 export {

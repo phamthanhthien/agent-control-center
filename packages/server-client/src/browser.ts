@@ -56,13 +56,34 @@ export type BrowserClient = ReturnType<typeof createBrowserClient>;
 /** One page of the Sessions list as GET /api/v1/sessions answers it. */
 export type SessionsPageResponse = Exclude<InferResponseType<BrowserClient['api']['v1']['sessions']['$get'], 200>, { status: 'unavailable' }>;
 export type SessionListRow = SessionsPageResponse['rows'][number];
-export type SessionsQuery = Partial<Record<'page' | 'range' | 'repo' | 'tool' | 'feature' | 'status' | 'norules' | 'locked' | 'sub', string>>;
+export type SessionsQuery = Partial<
+  Record<'page' | 'size' | 'sort' | 'dir' | 'range' | 'repo' | 'tool' | 'feature' | 'status' | 'norules' | 'locked' | 'sub', string>
+>;
 export type SessionsStampResponse = Exclude<InferResponseType<BrowserClient['api']['v1']['sessions']['stamp']['$get'], 200>, { status: 'unavailable' }>;
 export type ShellResponse = InferResponseType<BrowserClient['api']['v1']['shell']['$get'], 200>;
 export type IngestOnceResponse = InferResponseType<BrowserClient['api']['v1']['ingest']['once']['$post'], 200>;
 
 export type {
   ApplySwitchesReport,
+  ArtifactResult,
+  ContentState,
+  DebugEvent,
+  HandoffCard,
+  HandoffCardData,
+  HandoffStatus,
+  RulesSource,
+  SessionDetailData,
+  SessionFile,
+  SessionRow,
+  SessionStatus,
+  SessionsFilters,
+  SessionsKpis,
+  SidebarUsageData,
+  SwitchHistoryItem,
+  SwitchRowBase,
+  ThreadsData,
+  TimelineTurn,
+  TokenCounts,
   HookAdapterRow,
   HookRow,
   McpAdapterCol,
@@ -110,3 +131,9 @@ export type ThreadRow = ThreadsResponse['threads'][number];
 export type HandoffSwitchesResponse = InferResponseType<V1['handoffs']['switches']['$get'], 200>;
 export type RepoHandoffResponse = InferResponseType<V1['handoffs']['repos'][':id']['$get'], 200>;
 export type HealthReportResponse = InferResponseType<V1['health']['report']['$get'], 200>;
+/* Session detail, the command palette and the session handoff card. */
+export type SessionDetailResponse = Exclude<InferResponseType<V1['sessions'][':id']['detail']['$get'], 200>, { status: 'unavailable' | 'not-found' }>;
+export type SessionEventsResponse = Exclude<InferResponseType<V1['sessions'][':id']['events']['$get'], 200>, { status: 'unavailable' }>;
+export type SessionSummaryResponse = Exclude<InferResponseType<V1['sessions'][':id']['$get'], 200>, { status: 'unavailable' | 'not-found' }>;
+export type SearchResponse = InferResponseType<V1['search']['$get'], 200>;
+export type SessionHandoffResponse = InferResponseType<V1['handoffs']['repos'][':id']['sessions'][':session']['$get'], 200>;

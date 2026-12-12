@@ -4,6 +4,26 @@
  * The shaping lives in the CLI package, which this one cannot import; the host injects it as DashboardServices.
  */
 
+/* Row types of other dashboard reads, re-exported (types only) so browser code gets them through @acc/server-client/browser. */
+export type {
+  ContentState,
+  DebugEvent,
+  HandoffCard,
+  HandoffCardData,
+  HandoffStatus,
+  RulesSource,
+  SessionDetailData,
+  SessionFile,
+  SessionRow,
+  SessionStatus,
+  SessionsFilters,
+  SessionsKpis,
+  SidebarUsageData,
+  ThreadsData,
+  TimelineTurn,
+  TokenCounts,
+} from '@acc/db';
+
 export type OverviewRepoStatus = 'drift' | 'synced' | 'running' | 'error' | 'disabled';
 export type BudgetLevel = 'ok' | 'warn' | 'over';
 
