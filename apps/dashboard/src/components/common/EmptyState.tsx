@@ -1,34 +1,35 @@
-import type { ReactNode } from 'react';
 import { Card } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
-import { CodeCopy } from './CodeCopy';
+import type { ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
+import { CodeCopy } from './CodeCopy';
 
-/** A page or panel with nothing to show: an icon, what is missing, how to fix it, and an optional command to copy. */
+/** Shared empty / info state card (audit B3). */
 export function EmptyState({
   icon,
+  tone,
   title,
   text,
   cli,
-  children,
-  className,
+  action,
+  className = 'grid place-items-center gap-2 px-6 py-8 text-center',
 }: {
   icon: IconName;
+  tone: string;
   title: ReactNode;
-  text?: ReactNode;
+  text: ReactNode;
   cli?: string;
-  children?: ReactNode;
+  action?: ReactNode;
   className?: string;
 }) {
   return (
-    <Card size="flat" className={cn('px-6 py-10 text-center', className)}>
-      <span className="mx-auto grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
-        <Icon n={icon} />
+    <Card size="flat" className={className}>
+      <span className={`grid size-11 place-items-center rounded-full ${tone}`}>
+        <Icon n={icon} className="size-6" />
       </span>
-      <h2 className="mt-3 text-[15px] font-semibold">{title}</h2>
-      {text ? <p className="mx-auto mt-1 max-w-lg text-[13px] text-muted-foreground">{text}</p> : null}
-      {cli ? <CodeCopy cmd={cli} className="mx-auto mt-4 max-w-md py-2 text-left" /> : null}
-      {children ? <div className="mt-4 flex justify-center gap-2">{children}</div> : null}
+      <h3 className="text-[15px] font-semibold">{title}</h3>
+      <p className="max-w-sm text-[13px] text-muted-foreground">{text}</p>
+      {cli ? <CodeCopy cmd={cli} className="mt-1" /> : null}
+      {action ? <div className="mt-1 flex gap-2">{action}</div> : null}
     </Card>
   );
 }

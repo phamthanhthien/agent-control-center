@@ -3,9 +3,9 @@ import { Badge, badgeVariants, type BadgeVariant } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { Tip } from './Tip';
 
+/** Status kinds that match legacy `.chip.st-*` / Badge status variants. */
 export type StatusKind = Extract<BadgeVariant, 'synced' | 'drift' | 'error' | 'disabled' | 'running' | 'primary'>;
 
-/** Status chip. With `tip`, the chip is also the glossary tooltip trigger. */
 export function StatusBadge({
   kind,
   tip,
@@ -15,6 +15,7 @@ export function StatusBadge({
   role,
 }: {
   kind: StatusKind;
+  /** Glossary tip key; when set, styles apply on the Tip trigger (same as legacy `className="chip st-*"`). */
   tip?: string;
   className?: string;
   children: ReactNode;
