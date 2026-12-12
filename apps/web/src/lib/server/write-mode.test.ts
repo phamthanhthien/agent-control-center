@@ -9,6 +9,7 @@ import {
   runMemoryItemOp,
   runMemoryMaintenanceOp,
   archiveSessions,
+  deleteSessions,
   unarchiveSessions,
   clearFlowOverride,
   setFlowAssignment,
@@ -110,6 +111,13 @@ function realWrites() {
         count = op === 'archive' ? archiveSessions(db, ids) : unarchiveSessions(db, ids);
       });
       return count;
+    },
+    deleteSessions: async (ids: string[]) => {
+      let result: ReturnType<typeof deleteSessions> = { deleted: [], refused: [] };
+      run((db) => {
+        result = deleteSessions(db, home, ids);
+      });
+      return result;
     },
     memoryMaintenance: async (change: Parameters<WriteServices['memoryMaintenance']>[0]) => {
       const db = openDatabase(path.join(home, 'acc.db'));
@@ -378,6 +386,21 @@ describe('write mode', () => {
       expect((await save({ op: 'handoff-summarizer', value: 'cursor' }))?.status).toBe('ok');
       expect(table('handoff_settings').length).toBeGreaterThanOrEqual(2);
       expect(await save({ op: 'flow-default', step: 'deploy', value: 'on' })).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('deletes sessions through a running server and reports the ones it kept', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      const remove = (ids: unknown) => writeViaServerJson<Record<string, unknown>>((client) => client.api.v1.sessions.delete.$post({ json: { ids } } as never));
+      expect(await remove(['no-such-session'])).toEqual({ status: 'ok', deleted: [], refused: [{ id: 'no-such-session', reason: 'unknown' }] });
+      expect(await remove([])).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;

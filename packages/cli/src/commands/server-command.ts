@@ -13,6 +13,7 @@ import {
   runMemoryItemOp,
   runMemoryMaintenanceOp,
   archiveSessions,
+  deleteSessions,
   unarchiveSessions,
   clearFlowOverride,
   setFlowAssignment,
@@ -239,6 +240,14 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
           const write = openDatabase(path.join(home, 'acc.db'));
           try {
             return op === 'archive' ? archiveSessions(write, ids) : unarchiveSessions(write, ids);
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        deleteSessions: async (ids) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            return deleteSessions(write, home, ids);
           } finally {
             closeDatabase(write);
           }

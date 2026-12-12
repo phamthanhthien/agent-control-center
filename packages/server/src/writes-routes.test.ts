@@ -24,6 +24,10 @@ function fake(): { services: WriteServices; calls: unknown[] } {
       specFlow: async (change) => void calls.push(['flow', change]),
       archiveSessions: async (op, ids) => (calls.push(['archive', op, ids]), ids.length),
       saveSetting: async (change) => void calls.push(['setting-change', change]),
+      deleteSessions: async (ids) => (
+        calls.push(['delete', ids]),
+        { deleted: ids.filter((id) => id !== 'live1'), refused: ids.includes('live1') ? [{ id: 'live1', reason: 'live' as const }] : [] }
+      ),
       memoryMaintenance: async (change) => (
         calls.push(['maintenance', change]),
         'id' in change && change.id === 'MISSING1'
@@ -439,5 +443,37 @@ describe('settings route', () => {
       expect(await response.json()).toEqual({ status: 'ok' });
     }
     expect(calls).toEqual(good.map((body) => ['setting-change', body]));
+  });
+});
+
+describe('session delete route', () => {
+  const url = '/api/v1/sessions/delete';
+
+  it('answers 503 without services, 401 without the token and 403 for a foreign Origin or Host', async () => {
+    const body = { ids: ['s1'] };
+    expect((await postJson(createApp(container, 'secret'), url, body)).status).toBe(503);
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    expect((await postJson(app, url, body, { authorization: 'Bearer wrong' })).status).toBe(401);
+    expect((await postJson(app, url, body, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await postJson(app, url, body, { host: 'evil.example' })).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses malformed bodies before deleting', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const bad: unknown[] = [null, {}, { ids: [] }, { ids: 's1' }, { ids: [1] }, { ids: ['a b'] }, { ids: Array.from({ length: 201 }, (_, i) => 's' + i) }];
+    for (const body of bad) expect((await postJson(app, url, body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('hands unique ids to the services and reports what was kept', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const response = await postJson(app, url, { ids: ['s1', 'live1', 's1'] });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'ok', deleted: ['s1'], refused: [{ id: 'live1', reason: 'live' }] });
+    expect(calls).toEqual([['delete', ['s1', 'live1']]]);
   });
 });

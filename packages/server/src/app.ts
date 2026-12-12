@@ -64,8 +64,17 @@ export interface WriteServices {
   specFlow(change: SpecFlowChange): Promise<void>;
   /** Hide sessions from the Agents list, or bring them back. Answers how many changed. */
   archiveSessions(op: 'archive' | 'unarchive', ids: string[]): Promise<number>;
+  /** Delete ended Agents-page sessions and their rows and files. Sessions that are live, unknown or keep a worktree come back as refused. */
+  deleteSessions(ids: string[]): Promise<SessionDeleteResult>;
   /** Store one Settings choice: a handoff switch, the handoff summary tool or a Spec Kit step default. */
   saveSetting(change: SettingChange): Promise<void>;
+}
+
+/** What a session delete did. 
+eason mirrors DeleteResult in @acc/db. */
+export interface SessionDeleteResult {
+  deleted: string[];
+  refused: { id: string; reason: 'live' | 'worktree' | 'unknown' }[];
 }
 
 /** The Spec Kit steps whose default can change (mirrors FLOW_CORE_STEPS in @acc/core). */
@@ -540,6 +549,15 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       if (!valid) return c.json({ status: 'invalid' as const }, 400);
       const count = await hooks.writes.archiveSessions(body.op as 'archive' | 'unarchive', ids as string[]);
       return c.json({ status: 'ok' as const, count });
+    })
+    .post('/api/v1/sessions/delete', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as { ids?: unknown } | null;
+      const ids = body?.ids;
+      const valid = Array.isArray(ids) && ids.length >= 1 && ids.length <= 200 && ids.every((id) => typeof id === 'string' && SESSION_ID.test(id));
+      if (!valid) return c.json({ status: 'invalid' as const }, 400);
+      const result = await hooks.writes.deleteSessions([...new Set(ids as string[])]);
+      return c.json({ status: 'ok' as const, deleted: result.deleted, refused: result.refused });
     })
     .put('/api/v1/workspaces/enabled', async (c) => {
       if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);

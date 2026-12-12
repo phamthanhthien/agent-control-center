@@ -82,6 +82,18 @@ export async function unarchiveAgentSessions(ids: string[]): Promise<ArchiveResu
   }
 }
 
+type DeleteAnswer = { deleted: string[]; refused: { id: string; reason: keyof typeof REASON }[] };
+
+/** Delete through the local server when ACC_WRITE_MODE=server; falls back to the direct database write. */
+async function deleteViaServer(ids: string[]): Promise<DeleteAnswer> {
+  if (ids.length > 0) {
+    const answer = await writeViaServerJson<{ status: string } & Partial<DeleteAnswer>>((client) => client.api.v1.sessions.delete.$post({ json: { ids } }));
+    if (answer?.status === 'ok' && Array.isArray(answer.deleted) && Array.isArray(answer.refused)) return { deleted: answer.deleted, refused: answer.refused };
+  }
+  const done = withWritableDb((db) => deleteSessions(db, home(), ids));
+  return { deleted: done.deleted, refused: done.refused };
+}
+
 /** How many children (and theirs) the sessions have, so the confirm dialog can ask about them. */
 export async function countSessionChildren(ids: string[]): Promise<ArchiveResult> {
   try {
@@ -103,13 +115,13 @@ export async function deleteAgentSessions(input: { ids: string[]; withChildren?:
     const checked = await guard(input?.ids);
     if (!checked.ok) return checked.result;
     const manager = sharedAcpManager();
-    const result = withWritableDb((db) => {
-      const wanted = input.withChildren ? [...new Set([...checked.ids, ...descendantsOf(db, checked.ids)])] : checked.ids;
-      const running = wanted.filter((id) => manager.get(id));
-      const rest = wanted.filter((id) => !running.includes(id));
-      const done = deleteSessions(db, home(), rest);
-      return { deleted: done.deleted, refused: [...running.map((id) => ({ id, reason: 'live' as const })), ...done.refused] };
+    const { wanted, running } = withWritableDb((db) => {
+      const all = input.withChildren ? [...new Set([...checked.ids, ...descendantsOf(db, checked.ids)])] : checked.ids;
+      return { wanted: all, running: all.filter((id) => manager.get(id)) };
     });
+    const rest = wanted.filter((id) => !running.includes(id));
+    const done = await deleteViaServer(rest);
+    const result = { deleted: done.deleted, refused: [...running.map((id) => ({ id, reason: 'live' as const })), ...done.refused] };
     revalidatePath('/console');
     revalidatePath('/sessions');
     const kept = result.refused.map((item) => ({ id: item.id, reason: REASON[item.reason] }));
