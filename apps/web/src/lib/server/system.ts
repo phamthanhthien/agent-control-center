@@ -7,7 +7,7 @@ import { headers } from 'next/headers';
 import { acpAutoArchiveDays, acpEnabled, acpMaxHosts, contentStatus, readTelemetryConfig } from '@acc/cli';
 import { loadProfiles } from '@acc/core';
 import { readCatalog } from './catalog';
-import { readHandoffSwitches, type HandoffSwitches } from './handoff';
+import { loadHandoffSwitches, type HandoffSwitches } from './handoff';
 import { readDashboard, readLocalMachine, searchEntries, type SearchEntry } from './dashboard';
 
 /* Read helpers for search, settings and onboarding. Server only (fs, child_process, headers). */
@@ -211,7 +211,7 @@ export async function readSettingsData(): Promise<SettingsData> {
       }
     })(),
     contentDir: tildify(path.join(accHome(), 'content')),
-    handoff: readHandoffSwitches(),
+    handoff: await loadHandoffSwitches(),
     experimentalAcp: acpEnabled(),
     acpMaxHosts: acpMaxHosts(),
     acpAutoArchiveDays: acpAutoArchiveDays(),

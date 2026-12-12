@@ -11,7 +11,7 @@ import { PageTransition } from './page-transition';
 import { Icon } from '@/components/common/icon';
 import { useT } from '@/lib/i18n/use-i18n';
 import { SUBNAV_COOKIE } from './subnav-cookie';
-import type { SubGroup, SubItem } from './nav';
+import { SUB_TABS, type SubGroup, type SubItem } from './nav';
 import type { V4Key } from '@/lib/i18n/v4';
 
 /**
@@ -68,13 +68,11 @@ function SubnavRoute(props: SubnavProps) {
   return <SubnavRail {...props} rest={pathname.startsWith(`${props.base}/`) ? pathname.slice(props.base.length + 1) : ''} />;
 }
 
-/** A spec page is opened from the Preset list, so Preset stays lit while a spec is open. */
-const ALIASES: Record<string, string> = { 'speckit/specs': 'speckit/preset' };
-
+/** A page that is a tab of an item (Hooks of MCP, a spec of Spec Kit, About of System) keeps that item lit. */
 export function isSubItemActive(rest: string, slug: string): boolean {
   const own = rest === slug || rest.startsWith(`${slug}/`);
   if (own) return true;
-  return Object.entries(ALIASES).some(([prefix, target]) => target === slug && (rest === prefix || rest.startsWith(`${prefix}/`)));
+  return Object.entries(SUB_TABS).some(([prefix, tab]) => tab.parent === slug && (rest === prefix || rest.startsWith(`${prefix}/`)));
 }
 
 // Open and closed share one duration and curve; only width (and opacity of the text) animates.

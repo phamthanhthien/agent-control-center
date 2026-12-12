@@ -24,6 +24,6 @@ The `multilingual-e5-small` embedding model is downloaded into `<ACC_HOME>/model
 acc dashboard [--port 3456] [--no-open]
 ```
 
-Runs the web dashboard from the package (`dashboard/`, a Next.js standalone server) and opens the browser. It listens on `127.0.0.1` only. The default port is 3456; if it is taken the command stops with an error instead of picking another. `next`, `react` and `react-dom` are dependencies of this package, and the server finds them and `sqlite-vec` in the install's `node_modules`. The registry comes from the same lookup as the other commands (`--registry`, `ACC_REGISTRY`, `ACC_ROOT`, `accPath`, `pack/`).
+Serves the web dashboard from the package (`dashboard/`, the built Vite SPA of `apps/dashboard`: static files, no external network requests) and opens the browser. It starts the local ACC server if it is not running and proxies `/api` to it with the server token. It listens on `127.0.0.1` only. The default port is 3456; if it is taken the command stops with an error instead of picking another. `apps/web` (Next.js) is not part of the package.
 
-Build from the repository: `pnpm build`, then `pnpm --filter @ptthien/acc pack` (the `prepack` script rebuilds `dist/` and `pack/`, and builds `apps/web` with `NEXT_PRIVATE_STANDALONE=1` for `dashboard/`; that replaces `apps/web/.next`, so stop `next dev` first).
+Build from the repository: `pnpm build`, then `pnpm --filter @ptthien/acc pack` (the `prepack` script rebuilds `dist/` and `pack/`, and builds `apps/dashboard` for `dashboard/`).

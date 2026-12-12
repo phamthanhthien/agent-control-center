@@ -1,9 +1,12 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACC_ROOT_ENV, resolveAccRoot } from '@acc/core';
+import { startWebHost } from '@acc/server/web';
+import { serverStatus } from '@acc/server/control';
+import { accHome } from './engine.js';
+import { DEFAULT_IDLE_EXIT_MINUTES, startBackground } from './server-command.js';
 
 /** Same port as `next dev` in apps/web. */
 export const DEFAULT_DASHBOARD_PORT = 3456;
@@ -14,7 +17,7 @@ export const DASHBOARD_HOST = '127.0.0.1';
 /** Folder of the packaged dashboard (a Next standalone server), next to `dist/` in the npm package. */
 export const DASHBOARD_DIR = 'dashboard';
 
-export const DASHBOARD_HELP = `acc dashboard — open the web dashboard
+export const DASHBOARD_HELP = `acc dashboard - open the web dashboard
 
 Usage:
   acc dashboard [--port 3456] [--no-open]
@@ -24,25 +27,27 @@ Options:
   --no-open    do not open the browser
   --registry <dir>   use this folder (acc.config.yaml and registry/) as the ACC root
 
-The server runs from the npm package (dashboard/). From a clone, run: pnpm --filter @acc/web dev
+It serves the built SPA (dashboard/ in the npm package, apps/dashboard/dist in a clone) and starts the local ACC server\nif it is not running. From a clone, build it first: pnpm --filter @acc/dashboard build
 `;
 
 /**
- * Path of the packaged standalone `server.js`: `<package>/dashboard/apps/web/server.js`. It is located from the module
- * URL (`dist/` once bundled, `src/` in a clone), never from the current directory. Null when the package has no dashboard.
+ * Folder of the built SPA (the one holding `index.html`): `<package>/dashboard/` in the npm package, and
+ * `apps/dashboard/dist/` in a clone. It is located from the module URL (`dist/` once bundled, `src/commands/` in a
+ * clone), never from the current directory. Null when there is no build.
  */
-export function dashboardServerPath(from: string = import.meta.url): string | null {
+export function dashboardDistPath(from: string = import.meta.url): string | null {
   let moduleDir: string;
   try {
     moduleDir = path.dirname(from.startsWith('file:') ? fileURLToPath(from) : from);
   } catch {
     return null;
   }
-  for (const base of [moduleDir, path.dirname(moduleDir), path.dirname(path.dirname(moduleDir))]) {
-    const candidate = path.join(base, DASHBOARD_DIR, 'apps', 'web', 'server.js');
-    if (existsSync(candidate)) return candidate;
+  // Up to four levels: dist/ and src/commands/ both reach their package root (and a clone's repository root) within that.
+  const candidates: string[] = [];
+  for (let base = moduleDir, depth = 0; depth < 5; base = path.dirname(base), depth += 1) {
+    candidates.push(path.join(base, DASHBOARD_DIR), path.join(base, 'apps', 'dashboard', 'dist'));
   }
-  return null;
+  return candidates.find((candidate) => existsSync(path.join(candidate, 'index.html'))) ?? null;
 }
 
 /** True when something already accepts connections on the port, on IPv4 or IPv6 loopback (`next dev` listens on `*`). */
@@ -91,65 +96,50 @@ function openBrowser(url: string): void {
   }
 }
 
-async function waitUntilListening(port: number, child: ChildProcess): Promise<boolean> {
-  for (let i = 0; i < 150; i += 1) {
-    if (child.exitCode !== null) return false;
-    if (await portInUse(port)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  return false;
-}
-
 export interface DashboardOptions {
-  /** Module URL the packaged server is located from. Tests pass a fake tree. */
+  /** Module URL the built SPA is located from. Tests pass a fake tree. */
   from?: string;
-  env?: NodeJS.ProcessEnv;
+  /** ACC home (default: the user's). */
+  home?: string;
+  /** Do not start the local server (tests). */
+  skipServer?: boolean;
 }
 
-/** `acc dashboard`. Resolves when the server stops; sets the exit code on failure. */
+/** `acc dashboard`. Resolves when the host stops (Ctrl+C); sets the exit code on failure. */
 export async function dashboardCommand(args: string[], options: DashboardOptions = {}): Promise<void> {
-  const env = options.env ?? process.env;
   const { port, open, help } = parseDashboardArgs(args);
   if (help) {
     process.stdout.write(DASHBOARD_HELP);
     return;
   }
-  const server = dashboardServerPath(options.from);
-  if (!server) {
+  const dist = dashboardDistPath(options.from);
+  if (!dist) {
     process.stderr.write(
       `The dashboard is not part of this install (no ${DASHBOARD_DIR}/ folder next to dist/).\n` +
-        'From a clone of the repository run:\n  pnpm install\n  pnpm --filter @acc/web dev      (http://127.0.0.1:3456)\nor, for a production server:\n  pnpm --filter @acc/web build && pnpm --filter @acc/web start\n'
+        'From a clone of the repository run:\n  pnpm install\n  pnpm --filter @acc/dashboard build\n  acc dashboard\nor, for development with hot reload:\n  pnpm --filter @acc/dashboard dev      (http://127.0.0.1:5173)\n'
     );
     process.exitCode = 1;
     return;
   }
-  // The server is started in its own folder, so it cannot find the registry from the current directory.
-  const root = resolveAccRoot(process.cwd(), { env });
   if (await portInUse(port)) {
     process.stderr.write(`Port ${port} is already in use. Stop what listens there, or pick another port: acc dashboard --port <n>\n`);
     process.exitCode = 1;
     return;
   }
-  const child = spawn(process.execPath, [server], {
-    stdio: 'inherit',
-    env: { ...env, PORT: String(port), HOSTNAME: DASHBOARD_HOST, [ACC_ROOT_ENV]: root, NODE_ENV: 'production' },
-  });
-  const stop = () => {
-    if (child.exitCode === null) child.kill('SIGTERM');
-  };
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
-  const exited = new Promise<number>((resolve) => {
-    child.once('error', (error) => {
-      process.stderr.write(`Could not start the dashboard: ${error.message}\n`);
-      resolve(1);
-    });
-    child.once('exit', (code, signal) => resolve(code ?? (signal ? 0 : 1)));
-  });
+  const home = options.home ?? accHome();
+  // The pages read from the local server; start it when it is not running (it exits by itself when idle).
+  if (!options.skipServer && !(await serverStatus(home)).running) await startBackground(DEFAULT_IDLE_EXIT_MINUTES);
+  const server = await startWebHost({ dist, home, port, hostname: DASHBOARD_HOST });
   const url = `http://${DASHBOARD_HOST}:${port}`;
-  if (await waitUntilListening(port, child)) {
-    process.stdout.write(`ACC dashboard: ${url} (Ctrl+C to stop)\n`);
-    if (open) openBrowser(url);
-  }
-  process.exitCode = await exited;
+  process.stdout.write(`ACC dashboard: ${url} (Ctrl+C to stop)\n`);
+  if (open) openBrowser(url);
+  await new Promise<void>((resolve) => {
+    const stop = () => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    server.once('close', () => resolve());
+  });
 }

@@ -1,0 +1,80 @@
+{
+  "name": "@acc/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/app.ts",
+      "source": "./src/app.ts",
+      "import": "./dist/app.js"
+    },
+    "./discovery": {
+      "types": "./src/discovery.ts",
+      "source": "./src/discovery.ts",
+      "import": "./dist/discovery.js"
+    },
+    "./lifecycle": {
+      "types": "./src/lifecycle.ts",
+      "source": "./src/lifecycle.ts",
+      "import": "./dist/lifecycle.js"
+    },
+    "./control": {
+      "types": "./src/control.ts",
+      "source": "./src/control.ts",
+      "import": "./dist/control.js"
+    },
+    "./container": {
+      "types": "./src/container.ts",
+      "source": "./src/container.ts",
+      "import": "./dist/container.js"
+    },
+    "./ingest": {
+      "types": "./src/ingest/ingester.ts",
+      "source": "./src/ingest/ingester.ts",
+      "import": "./dist/ingest/ingester.js"
+    },
+    "./reads": {
+      "types": "./src/reads.ts",
+      "source": "./src/reads.ts",
+      "import": "./dist/reads.js"
+    },
+    "./client": {
+      "types": "./src/client.ts",
+      "source": "./src/client.ts",
+      "import": "./dist/client.js"
+    },
+    "./acp": {
+      "types": "./src/acp.ts",
+      "source": "./src/acp.ts",
+      "import": "./dist/acp.js"
+    },
+    "./web": {
+      "types": "./src/web.ts",
+      "source": "./src/web.ts",
+      "import": "./dist/web.js"
+    },
+    "./dashboard": {
+      "types": "./src/dashboard.ts",
+      "source": "./src/dashboard.ts",
+      "import": "./dist/dashboard.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@acc/core": "workspace:*",
+    "@acc/db": "workspace:*",
+    "@hono/node-server": "^1.19.0",
+    "hono": "^4.9.0"
+  },
+  "devDependencies": {
+    "@acc/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

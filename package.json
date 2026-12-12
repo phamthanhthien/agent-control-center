@@ -13,7 +13,7 @@
     "build": "turbo run build",
     "check:cycles": "node scripts/check-workspace-cycles.mjs",
     "check:test-commands": "node scripts/check-test-commands.mjs",
-    "dev": "turbo run dev",
+    "dev": "turbo run dev --filter=!@acc/web",
     "format": "prettier --write --ignore-unknown .",
     "format:check": "prettier --check --ignore-unknown .",
     "lint": "turbo run lint && pnpm check:test-commands",

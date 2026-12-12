@@ -26,7 +26,7 @@ pnpm build
 pnpm exec acc init
 pnpm exec acc sync .
 pnpm exec acc mcp serve
-pnpm --filter @acc/web dev
+pnpm --filter @acc/dashboard dev
 ```
 
 - **Mở ở đâu:** Không có
@@ -83,12 +83,12 @@ Agent chạy MCP server với PATH riêng, thường không có `acc`. Vì vậy
 - **Giới hạn:** File MCP của repo đã được git theo dõi không bị ghi. Khi node đổi (nvm) hoặc gói dời chỗ, lệnh cũ hỏng. Hook đầu phiên sửa entry cấp người dùng tự động; file repo cần `acc sync`. Chi tiết ở trang khắc phục sự cố
 
 ## Mở dashboard
-`acc dashboard` chạy dashboard từ bản đóng gói, nghe tại `127.0.0.1` và mở trình duyệt. Các hành động sync và restore chỉ nhận request tới `127.0.0.1`.
+`acc dashboard` phục vụ dashboard (SPA Vite tĩnh, không gọi mạng ngoài) từ bản đóng gói, nghe tại `127.0.0.1` và mở trình duyệt. Các hành động sync và restore chỉ nhận request tới `127.0.0.1`.
 
 - **Mở ở đâu:** Trình duyệt tại `http://127.0.0.1:3456`
-- **CLI / MCP:** `acc dashboard [--port 3456] [--no-open]`; từ clone dùng `pnpm --filter @acc/web dev`
-- **Cài đặt:** `--port` nhận số nguyên từ 1 đến 65535. Mặc định 3456, cùng cổng với `next dev`
-- **Giới hạn:** Không tự đổi cổng khi cổng bị chiếm. Dashboard chỉ bind `127.0.0.1`. Cần bản cài có thư mục `dashboard/`; trong clone lệnh in hướng dẫn chạy `pnpm --filter @acc/web dev` thay vì mở dashboard
+- **CLI / MCP:** `acc dashboard [--port 3456] [--no-open]`; từ clone chạy `pnpm --filter @acc/dashboard build` rồi `acc dashboard`, hoặc `pnpm --filter @acc/dashboard dev` để có hot reload
+- **Cài đặt:** `--port` nhận số nguyên từ 1 đến 65535. Mặc định 3456
+- **Giới hạn:** Không tự đổi cổng khi cổng bị chiếm. Dashboard chỉ bind `127.0.0.1`. Cần bản cài có thư mục `dashboard/`; trong clone chưa có `apps/dashboard/dist` lệnh in hướng dẫn build thay vì mở dashboard. `apps/dashboard` là giao diện mặc định; `apps/web` vẫn nằm trong repo chỉ để tham chiếu cũ
 
 ## Cài dashboard như một ứng dụng
 Dashboard có web app manifest nên trình duyệt cho cài nó thành cửa sổ riêng, không có thanh địa chỉ. Không có service worker: ứng dụng vẫn cần dashboard đang chạy.

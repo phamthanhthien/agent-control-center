@@ -16,7 +16,7 @@ export default function MemoryDetailRoute({ params }: { params: Promise<{ id: st
 async function Detail({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const id = decodeURIComponent((await params).id);
-  const data = readMemoryDetail(id);
+  const data = await readMemoryDetail(id);
   if (!data) notFound();
   return <MemoryDetailView data={data} />;
 }
