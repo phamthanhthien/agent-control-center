@@ -77,13 +77,17 @@ const RB: Record<RulesSource, [kind: StatusKind, icon: IconName, key: string, ti
   none: ['drift', 'alert', 'rules.none', 'rules_none'],
 };
 
-export function RulesChip({ source, prefix = 's' }: { source: RulesSource; prefix?: 's' | 'd' }) {
+/** `short` shows the compact list label (MCP, In repo, None); the glossary tip still explains the source. */
+export function RulesChip({ source, prefix = 's', short = false }: { source: RulesSource; prefix?: 's' | 'd'; short?: boolean }) {
   const s = useS();
   const [kind, icon, key, tip] = RB[source];
+  const label = short
+    ? `${s(`s.rules.short.${source === 'mcp_est' ? 'mcp' : source}`)}${source === 'mcp_est' ? ' ~' : ''}`
+    : s(prefix === 's' ? `s.${key}` : `d.r.${key.replace('rules.', '')}`);
   return (
     <StatusBadge kind={kind} tip={tip}>
       <Icon n={icon} />
-      {s(prefix === 's' ? `s.${key}` : `d.r.${key.replace('rules.', '')}`)}
+      {label}
     </StatusBadge>
   );
 }

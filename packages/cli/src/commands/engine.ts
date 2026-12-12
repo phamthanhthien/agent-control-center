@@ -11,6 +11,11 @@ import {
   contentHash,
   findAccRoot,
   hiddenByProjectOnly,
+  claudeExportOn,
+  exportedRoles,
+  loadRoleOverrides,
+  mergeTiers,
+  resolveRoles,
   hooksFileEntryCount,
   loadConfig,
   loadHooks,
@@ -59,13 +64,14 @@ import {
   writeContentRoots,
 } from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
+import { guardRenderOptions } from '../hooks/guard.js';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
 import { adoptToolData, ensureToolData, MCP_JSON_FILES, planTools, pruneToolServers, purgeToolData, toolDataEmpty } from './toolsSync.js';
 import { defaultRunner, doctorToolLines, installTool, type InstallResult, type Runner } from './tools.js';
 import { planSpeckitCopies, SPECKIT_COPY_PATH, staleSpeckitCopies } from './speckitSync.js';
 import { MCP_KEY, OLD_MCP_KEY, cleanAccFile, dropEmptyDirs, planClean, writeAtomic, type CleanResult } from './accFiles.js';
 import { renderAgentsMd } from '@acc/adapters-agents-md';
-import { renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
+import { renderClaudeAgents, renderClaudeCode, renderClaudeHooks, renderClaudeMcp, renderClaudeSkills } from '@acc/adapters-claude-code';
 import { renderCodex, renderCodexHooks, renderCodexMcp, renderCodexSkills } from '@acc/adapters-codex';
 import { renderHermes } from '@acc/adapters-hermes';
 import { renderCursor, renderCursorHooks, renderCursorMcp, renderCursorSkills } from '@acc/adapters-cursor';
@@ -73,6 +79,7 @@ import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@a
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { and, eq, type InferSelectModel } from 'drizzle-orm';
 import { accBinPath } from '../accBin.js';
+import { decideOwned, ownedRemovable, scanUnmanagedAgents } from './agent-files.js';
 import {
   applyLink,
   inspectLink,
@@ -420,6 +427,8 @@ export interface SyncResult {
   tools?: ToolOutcome[];
   /** Only with `SyncOptions.detail`. */
   facts?: PlanFacts;
+  /** Things the sync skipped or could not read, one line each. */
+  warnings?: string[];
 }
 
 export function loadBootstrap(root: string): CanonicalRule | null {
@@ -539,6 +548,11 @@ async function planRemovals(candidates: OutputFile[], workspaceId: string, repo:
           planned.push({ file: candidate, destination, hash: row.hash, status: 'kept-modified' });
           continue;
         }
+      }
+      if (candidate.ownership === 'marker') {
+        // An agent file is deleted only when it is intact and still carries the marker.
+        planned.push({ file: candidate, destination, hash: row.hash, status: ownedRemovable(destination, row.hash) ? 'remove' : 'kept-modified' });
+        continue;
       }
       const actual = existsSync(/* turbopackIgnore: true */ destination) ? readFileSync(/* turbopackIgnore: true */ destination, 'utf8') : null;
       planned.push({ file: candidate, destination, hash: row.hash, status: actual === null || contentHash(actual) === row.hash ? 'remove' : 'kept-modified' });
@@ -691,6 +705,8 @@ export interface SyncOptions {
   assumeOff?: { kind: 'rule' | 'skill'; id: string }[];
   /** Project-only mode to plan with instead of the stored one (a preview of turning it on or off). Nothing is stored. */
   projectOnly?: ProjectOnlySetting;
+  /** Replace an exported agent file that was edited by hand but still carries the managed marker. */
+  forceAgents?: boolean;
 }
 
 export interface ToolOutcome {
@@ -835,7 +851,25 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const linking = delivery === 'local';
   const linkMode = options.link ?? config.defaults.link;
   const enabledIds = enabled.map((target) => (target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id));
-  const renderAll = (ruleSet: CanonicalRule[], skillSet: CanonicalSkill[], realFiles: OutputFile[], toolSkillNames: string[]): OutputFile[] => {
+  // Role presets: `.claude/agents/<role>.md` is written only for a workspace that opted in (`roles.yaml`).
+  const warnings: string[] = [];
+  const rolesLoad = loadRoleOverrides();
+  let agentsSelected: OutputFile[] = [];
+  let agentsAll: OutputFile[] = [];
+  if (rolesLoad.error) warnings.push(`roles.yaml is invalid, so no agent files were written or removed: ${rolesLoad.error}`);
+  else {
+    const resolved = resolveRoles(registry.agents, rolesLoad.data, workspaceId);
+    const tiers = mergeTiers(rolesLoad.data?.tiers);
+    agentsAll = renderClaudeAgents(resolved.roles, tiers);
+    if (claudeExportOn(rolesLoad.data, workspaceId)) agentsSelected = renderClaudeAgents(exportedRoles(resolved.roles, rolesLoad.data, workspaceId), tiers);
+  }
+  const renderAll = (
+    ruleSet: CanonicalRule[],
+    skillSet: CanonicalSkill[],
+    realFiles: OutputFile[],
+    toolSkillNames: string[],
+    agentFiles: OutputFile[]
+  ): OutputFile[] => {
     const out: OutputFile[] = [];
     for (const target of enabled) {
       const builtin = target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id;
@@ -848,12 +882,23 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
         ...render(ruleSet, config.rulesVersion),
         ...(builtin === 'cursor' ? [...renderCursorSkills(perToolSkills), ...renderCursorMcp(servers), ...renderCursorHooks(targetHooks, { telemetry })] : []),
         ...(builtin === 'kiro'
-          ? [...renderKiroSkills(perToolSkills), ...renderKiroMcp(servers), ...renderKiroHooks(targetHooks, { telemetry, cliAgent: kiroCliAgent() })]
+          ? [
+              ...renderKiroSkills(perToolSkills),
+              ...renderKiroMcp(servers),
+              ...renderKiroHooks(targetHooks, { telemetry, guard: guardRenderOptions(), cliAgent: kiroCliAgent() }),
+            ]
           : []),
         ...(builtin === 'claude-code'
-          ? [...renderClaudeSkills(perToolSkills), ...renderClaudeMcp(servers), ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry })]
+          ? [
+              ...renderClaudeSkills(perToolSkills),
+              ...renderClaudeMcp(servers),
+              ...renderClaudeHooks(targetHooks, config.defaults.delivery, { telemetry, guard: guardRenderOptions() }),
+              ...agentFiles,
+            ]
           : []),
-        ...(builtin === 'codex' ? [...renderCodexSkills(perToolSkills), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks, { telemetry })] : [])
+        ...(builtin === 'codex'
+          ? [...renderCodexSkills(perToolSkills), ...renderCodexMcp(servers), ...renderCodexHooks(targetHooks, { telemetry, guard: guardRenderOptions() })]
+          : [])
       );
     }
     if (!linking) return out;
@@ -872,13 +917,16 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     ...[...demandSkills, ...assumedSkills].map((id): ArtifactSwitch => ({ kind: 'skill', artifactId: id, workspaceId, state: 'off' })),
   ];
   const speckit = planSpeckitCopies(repo, workspaceId, enabledIds, speckitSwitches, mode);
-  const files = [...renderAll(selected, skills, speckit.files, toolPlan.skillNames), ...toolPlan.files, ...speckit.files];
+  const files = [...renderAll(selected, skills, speckit.files, toolPlan.skillNames, agentsSelected), ...toolPlan.files, ...speckit.files];
   // Files a switched-off rule or skill used to produce: in the full render but not in this one.
   const keptPaths = new Set(files.map((file) => `${file.scope}:${file.path}`));
   const switchedOffFiles =
-    selected.length === allRules.length && skills.length === allSkills.length && toolPlan.skillNames.length === allToolPlan.skillNames.length
+    selected.length === allRules.length &&
+    skills.length === allSkills.length &&
+    toolPlan.skillNames.length === allToolPlan.skillNames.length &&
+    agentsSelected.length === agentsAll.length
       ? [...allToolPlan.files].filter((file) => !keptPaths.has(`${file.scope}:${file.path}`))
-      : [...renderAll(allRules, allSkills, speckit.files, allToolPlan.skillNames), ...allToolPlan.files].filter(
+      : [...renderAll(allRules, allSkills, speckit.files, allToolPlan.skillNames, agentsAll), ...allToolPlan.files].filter(
           (file) => !keptPaths.has(`${file.scope}:${file.path}`)
         );
   const machine = readMachine() ?? detectMachine(accRoot);
@@ -888,8 +936,22 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   );
   const prior = await priorHashes(workspaceId);
   const manifest = readManifest(repo);
+  const unmanagedAgents = agentsSelected.length > 0 ? scanUnmanagedAgents(repo) : [];
   const planned = files.map((file) => {
     const tracked = trackedFiles.has(file.path.replace(/\\/g, '/'));
+    if (file.ownership === 'marker') {
+      const decision = decideOwned(repo, file, { priorHash: prior.get(file.path), tracked, force: options.forceAgents === true, unmanaged: unmanagedAgents });
+      if (decision.note) warnings.push(`${file.path}: ${decision.status}, ${decision.note}`);
+      return {
+        file,
+        hash: contentHash(file.content),
+        actual: decision.actual,
+        drifted: decision.drifted,
+        status: decision.status,
+        state: undefined,
+        replaceable: true,
+      };
+    }
     if (file.linkTo) {
       // A pointer: `hash` is the hash of the source, `actual` what is on disk. A real file that ACC wrote before (its hash
       // is the stored one) or that already holds the source content is migrated; anything else is a hand edit and stays.
@@ -1057,6 +1119,15 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
       }
     }
     for (const item of planned) {
+      if (item.file.ownership === 'marker') {
+        // Only a file ACC wrote gets a row. A kept (edited) one keeps the hash of what ACC wrote, so reverting the edit heals it.
+        if (item.status === 'kept-modified')
+          await db
+            .update(managedFiles)
+            .set({ status: 'drift' })
+            .where(and(eq(managedFiles.workspaceId, workspaceId), eq(managedFiles.path, item.file.path)));
+        if (item.status !== 'managed') continue;
+      }
       await db
         .insert(managedFiles)
         .values({
@@ -1136,6 +1207,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     dryRun: Boolean(options.dryRun),
     ...(toolsActive ? { tools: toolOutcomes } : {}),
     ...(facts ? { facts } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
     files: [
       ...planned.map((item, index) => ({
         path: item.file.path,
@@ -1174,8 +1246,8 @@ export async function statusRepo(repoInput: string): Promise<{ path: string; sta
   });
 }
 
-export async function restoreRepo(repoInput: string): Promise<SyncResult> {
-  return syncRepo(repoInput, { dryRun: false });
+export async function restoreRepo(repoInput: string, options: { forceAgents?: boolean } = {}): Promise<SyncResult> {
+  return syncRepo(repoInput, { dryRun: false, ...(options.forceAgents ? { forceAgents: true } : {}) });
 }
 
 const ROOT_SOURCE_LABEL = {
@@ -1241,6 +1313,15 @@ export function doctorTools(start: string, options: { packagedFrom?: string; env
   }
 }
 
+/** `roles.yaml` validity for `acc doctor`. A missing file is fine: nothing is overridden. */
+export function doctorRoles(): string[] {
+  const load = loadRoleOverrides();
+  if (load.error) return [`warn roles.yaml is invalid and ignored: ${load.error}`];
+  return [
+    load.data ? `ok roles.yaml ${Object.keys(load.data.roles ?? {}).length} role overrides` : 'ok roles.yaml not present (built-in and registry roles only)',
+  ];
+}
+
 export function doctor(start: string, options: { packagedFrom?: string; env?: NodeJS.ProcessEnv } = {}): string[] {
   const lines: string[] = [];
   const major = Number(process.versions.node.split('.')[0]);
@@ -1256,6 +1337,7 @@ export function doctor(start: string, options: { packagedFrom?: string; env?: No
   } catch (error) {
     lines.push(`fail ${error instanceof Error ? error.message : String(error)}`);
   }
+  lines.push(...doctorRoles());
   lines.push(...doctorTools(start, options));
   lines.push(readMachine() ? `ok machine ${readMachine()?.machineId}` : 'warn machine not initialized (acc init)');
   lines.push(...doctorHooks());

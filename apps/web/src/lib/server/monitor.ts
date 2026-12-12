@@ -2,22 +2,15 @@ import 'server-only';
 import { existsSync, readFileSync } from 'node:fs';
 import { arch, homedir, release, type } from 'node:os';
 import path from 'node:path';
-import { closeDatabase, driftEvents, managedFiles, openDatabase, syncRuns, workspaces } from '@acc/db';
+import { closeDatabase, openDatabase, readWorkspacesCore, type WorkspacesCore } from '@acc/db';
 import { loadHooks, loadMcpServers } from '@acc/core';
 import { readCatalog } from './catalog';
 import { readLocalMachine } from './dashboard';
+import { measureMonitorRead } from './monitor-measurement';
+import { readViaServer } from './read-mode';
 
 export type RepoStatus = 'drift' | 'synced' | 'running' | 'error' | 'disabled';
 export type DriftFlag = 'bootstrap' | 'critical' | 'mcp' | 'generated';
-
-export interface MFile {
-  workspaceId: string;
-  path: string;
-  targetId: string;
-  status: string;
-  hash: string;
-  syncRunId: string;
-}
 
 export interface MDrift {
   id: string;
@@ -104,9 +97,12 @@ export interface MonitorData {
   rulesVersion: string | null;
   defaultMode: string;
   criticalRules: number;
+  /** Every workspace id, also when the read was narrowed to one workspace (`repos` then holds only that one). */
+  repoIds: string[];
   repos: MRepo[];
   runs: MRun[];
-  files: MFile[];
+  /** Files whose status is `drift` right now. The page never needs the other managed files, so they are not read into memory. */
+  driftFiles: { workspaceId: string; path: string }[];
   drift: MDrift[];
   machines: MMachine[];
   targets: MTarget[];
@@ -150,21 +146,33 @@ const ADAPTER_DIR: Record<string, string> = {
   hermes: 'hermes',
 };
 
-export async function readMonitor(): Promise<MonitorData> {
-  const nowMs = Date.now();
+/** Every workspace, run and drift event. With `workspaceId`, only that workspace's rows (the workspace page). */
+export async function readMonitor(workspaceId?: string): Promise<MonitorData> {
+  return measureMonitorRead((count) => readMonitorMeasured(count, workspaceId));
+}
+
+const EMPTY_CORE: WorkspacesCore = { ids: [], workspaces: [], runs: [], drift: [], driftFiles: [], targets: [] };
+
+/** The database part: from the local server in server mode, else from this process. The same SQL function answers both. */
+async function readCore(count: { connections: number; queries: number }, workspaceId?: string): Promise<WorkspacesCore> {
+  const served = await readViaServer<WorkspacesCore>((client) =>
+    workspaceId ? client.api.v1.workspaces[':id'].$get({ param: { id: workspaceId } }) : client.api.v1.workspaces.$get()
+  );
+  if (served) return served;
   const file = path.join(home(), 'acc.db');
-  let wsRows: (typeof workspaces.$inferSelect)[] = [];
-  let runRows: (typeof syncRuns.$inferSelect)[] = [];
-  let fileRows: (typeof managedFiles.$inferSelect)[] = [];
-  let driftRows: (typeof driftEvents.$inferSelect)[] = [];
-  if (existsSync(file)) {
-    const db = openDatabase(file);
-    wsRows = await db.select().from(workspaces);
-    runRows = await db.select().from(syncRuns);
-    fileRows = await db.select().from(managedFiles);
-    driftRows = await db.select().from(driftEvents);
+  if (!existsSync(file)) return EMPTY_CORE;
+  count.connections++;
+  const db = openDatabase(file);
+  try {
+    return readWorkspacesCore(db, { workspaceId, onQuery: () => count.queries++ });
+  } finally {
     closeDatabase(db);
   }
+}
+
+async function readMonitorMeasured(count: { connections: number; queries: number }, workspaceId?: string): Promise<MonitorData> {
+  const nowMs = Date.now();
+  const core = await readCore(count, workspaceId);
 
   let root = process.cwd();
   let rulesVersion: string | null = null;
@@ -209,54 +217,18 @@ export async function readMonitor(): Promise<MonitorData> {
     return 'generated';
   };
 
-  const files: MFile[] = fileRows.map((row) => ({
-    workspaceId: row.workspaceId,
-    path: row.path,
-    targetId: row.targetId,
-    status: row.status,
-    hash: row.hash,
-    syncRunId: row.syncRunId,
-  }));
-  const targetOf = (workspaceId: string, p: string) => files.find((item) => item.workspaceId === workspaceId && item.path === p)?.targetId ?? null;
-  const drift: MDrift[] = driftRows.map((row) => ({
-    id: row.id,
-    workspaceId: row.workspaceId,
-    machineId: row.machineId,
-    path: row.path,
-    expected: row.expectedHash,
-    actual: row.actualHash,
-    detectedBy: row.detectedBy,
-    resolvedAt: row.resolvedAt,
-    targetId: targetOf(row.workspaceId, row.path),
-    flag: flagOf(row.path),
-  }));
-  const runs: MRun[] = runRows
-    .map((run) => ({
-      id: run.id,
-      workspaceId: run.workspaceId,
-      machineId: run.machineId,
-      rulesVersion: run.rulesVersion,
-      contentMode: run.contentMode,
-      result: run.result,
-      startedAt: run.startedAt,
-      finishedAt: run.finishedAt,
-      files: files.filter((item) => item.syncRunId === run.id).length,
-    }))
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const drift: MDrift[] = core.drift.map((row) => ({ ...row, flag: flagOf(row.path) }));
+  const runs: MRun[] = core.runs;
 
-  const repos: MRepo[] = wsRows.map((ws) => {
-    const owned = files.filter((item) => item.workspaceId === ws.id);
+  const repos: MRepo[] = core.workspaces.map((ws) => {
     const latest = runs.find((run) => run.workspaceId === ws.id);
-    const driftCount = owned.filter((item) => item.status === 'drift').length;
     const pathMissing = !existsSync(ws.path);
-    const skipped = owned.filter((item) => item.status.includes('skip')).length;
-    const managed = owned.filter((item) => item.status === 'managed').length;
     let status: RepoStatus = 'synced';
-    if (ws.disabledAt) status = 'disabled';
-    else if (driftCount > 0) status = 'drift';
+    if (ws.disabled) status = 'disabled';
+    else if (ws.drift > 0) status = 'drift';
     else if (pathMissing || (latest && latest.result !== 'ok' && latest.result !== 'running')) status = 'error';
     else if (latest?.result === 'running') status = 'running';
-    else if (!latest && owned.length === 0) status = 'disabled';
+    else if (!latest && ws.files === 0) status = 'disabled';
     return {
       id: ws.id,
       path: ws.path,
@@ -264,20 +236,19 @@ export async function readMonitor(): Promise<MonitorData> {
       delivery: ws.delivery,
       contentMode: ws.contentMode,
       status,
-      drift: driftCount,
-      managed: managed + driftCount,
-      skipped,
-      adapters: [...new Set(owned.map((item) => item.targetId))].sort(),
+      drift: ws.drift,
+      managed: ws.managed + ws.drift,
+      skipped: ws.skipped,
+      adapters: ws.adapters,
       rulesVersion: latest?.rulesVersion ?? null,
       lastMachine: latest?.machineId ?? null,
       lastSyncAt: latest?.startedAt ?? null,
       pathMissing,
       branch: pathMissing ? null : gitBranch(ws.path),
-      disabled: Boolean(ws.disabledAt),
-      projectOnly: ws.projectOnly === 1,
+      disabled: ws.disabled,
+      projectOnly: ws.projectOnly,
     };
   });
-
   const local = readLocalMachine();
   const ids = new Set(runs.map((run) => run.machineId));
   if (local) ids.add(local.machineId);
@@ -300,7 +271,7 @@ export async function readMonitor(): Promise<MonitorData> {
   machines.sort((a, b) => Number(b.current) - Number(a.current) || a.id.localeCompare(b.id));
 
   const targets: MTarget[] = targetsCfg.map((target) => {
-    const mine = files.filter((item) => item.targetId === target.id);
+    const stat = core.targets.find((item) => item.id === target.id);
     const dir = ADAPTER_DIR[target.id];
     return {
       id: target.id,
@@ -308,8 +279,8 @@ export async function readMonitor(): Promise<MonitorData> {
       enabled: target.enabled,
       mode: typeof target.options?.mode === 'string' ? target.options.mode : null,
       version: dir ? pkgVersion(path.join(root, 'packages', 'adapters', dir, 'package.json')) : null,
-      workspaces: new Set(mine.map((item) => item.workspaceId)).size,
-      drift: mine.filter((item) => item.status === 'drift').length,
+      workspaces: stat?.workspaces ?? 0,
+      drift: stat?.drift ?? 0,
     };
   });
 
@@ -318,9 +289,10 @@ export async function readMonitor(): Promise<MonitorData> {
     rulesVersion,
     defaultMode,
     criticalRules: rules.filter((rule) => rule.critical).length,
+    repoIds: core.ids,
     repos,
     runs,
-    files,
+    driftFiles: core.driftFiles,
     drift,
     machines,
     targets,

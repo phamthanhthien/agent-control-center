@@ -91,7 +91,7 @@ Mô tả: ba khối kiểm soát ACC ghi gì trên máy này. Không gì rời k
 
 Mô tả: cách ACC biến phiên thành trí nhớ. Trang gồm các khối: **Memory status** (cùng số liệu với `acc memory doctor`), **LLM extraction** (CLI đọc phiên, số lần gọi mỗi tool mỗi ngày, tự duyệt, hạn mức duyệt, **Only inject confirmed memories**, mức dùng hôm nay và liên kết tới mục đang chờ ở tab **To review**), bảng **Per repo**, thẻ **Hybrid search**, thẻ **Session-start block** (dung lượng tổng, bàn giao, hồ sơ, trí nhớ theo repo), **Imported sessions in unknown folders** và **Extraction log**.
 
-- **Mở ở đâu:** [Settings → Memory](/settings/memory).
+- **Mở ở đâu:** [Memory → Settings](/memory/settings).
 - **CLI / MCP:** `acc memory doctor`, `acc memory llm kiro|cursor|off [--repo <id> | --all]`, `acc memory auto-review off|tag|apply|inherit [--repo <id> | --all] [--limit n]`, `acc memory confirmed-only on|off`, `acc memory on|off`, `acc memory vectors on|off|status`, `acc memory unassigned`, `acc memory runs`. Chi tiết từng lệnh: [Trí nhớ dài hạn](./memory.md).
 - **Cài đặt:** mọi điều khiển ghi vào bảng `memory_settings` trong `acc.db`: dòng `*` cho toàn cục, dòng theo repo cho từng repo. Ô số lần gọi nhận số nguyên từ 0 đến 500. Hàng **Same as all repos** trong bảng Per repo xoá giá trị riêng của repo.
 - **Giới hạn:** hạn mức rút trích theo ngày chỉ chỉnh được ở đây, không có lệnh CLI. Khối **Session-start block** trống nếu chưa repo nào bật `acc memory inject on`.
@@ -100,7 +100,7 @@ Mô tả: cách ACC biến phiên thành trí nhớ. Trang gồm các khối: **
 
 Mô tả: công tắc mặc định của sáu bước lõi của Spec Kit: `specify`, `clarify`, `plan`, `tasks`, `implement`, `converge`. Thứ tự cố định. Một spec có thể tự bật hoặc tắt bước ở màn hình riêng của nó, và giữ lựa chọn đó khi bạn đổi mặc định ở đây.
 
-- **Mở ở đâu:** [Settings → Spec Kit flow](/settings/speckit).
+- **Mở ở đâu:** [Library → Spec Kit → Defaults](/library/speckit/defaults).
 - **CLI / MCP:** không có công tắc tương ứng. `acc speckit status [repo] [--all]` và `acc speckit install [repo]` là việc khác; `acc workflow status [workspace] [--json]` xem trạng thái các spec.
 - **Cài đặt:** mỗi công tắc ghi mặc định `on` hoặc `off` của bước vào `acc.db`. Bước chưa lưu mặc định bật.
 - **Giới hạn:** đây là mặc định của ACC, không ghi vào Spec Kit, `.specify/` hay `specs/`. Phần mở rộng (extensions) bật sẵn trừ khi bạn tắt trên từng spec.
@@ -109,7 +109,7 @@ Mô tả: công tắc mặc định của sáu bước lõi của Spec Kit: `spe
 
 Mô tả: Các giới hạn đứng sau thanh và cảnh báo của tab **Context budget** ở mọi workspace, tính bằng token ước tính cho mỗi agent: rule luôn bật (mặc định 5.000), mô tả skill và rule (3.000), tổng (15.000) và số skill nhiều nhất một bundle được đưa cho một agent (10). Thanh chuyển sang cảnh báo từ 80% giới hạn và sang đỏ khi vượt. Giới hạn 0 là tắt kiểm tra đó. Bấm **Save limits**; **Back to defaults** xoá các giá trị đã lưu.
 
-- **Mở ở đâu:** [Context budget](/settings/budget).
+- **Mở ở đâu:** [Insights › Budget](/insights/budget).
 - **CLI / MCP:** `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]`.
 - **Cài đặt:** Giới hạn lưu trong `acc.db` (bảng `context_budget_settings`) và áp dụng cho mọi workspace.
 - **Giới hạn:** Giới hạn là số nguyên từ 0 đến 10.000.000. Đổi giới hạn thì ngân sách được tính lại lần tới khi mở tab của workspace.
@@ -122,6 +122,15 @@ Mô tả: trang chỉ đọc với thông tin từ `acc init`. Khối **Paths** 
 - **CLI / MCP:** `acc db path`, `acc db migrate`, `acc db backup [--with-content]`, `acc db reset [--yes]`, `acc init --registry <path>`, `acc mcp serve [--workspace <id>]`, `acc mcp list`.
 - **Cài đặt:** không có; đổi đường dẫn bằng `acc init --registry <path>` (có nút sao chép lệnh).
 - **Giới hạn:** MCP chạy bằng stdio do từng agent khởi động như tiến trình con, không mở cổng. Ô **HTTP port** (3738) bị khoá, ghi nhãn **Later**: HTTP transport không thuộc Phase 1. Dòng **Last call** là chữ cố định "No calls recorded", không đọc dữ liệu thật. Dashboard chỉ phục vụ ở `127.0.0.1`.
+
+## File role preset (`roles.yaml`)
+
+Mô tả: Ghi đè cá nhân của role preset nằm trong `<ACC_HOME>/roles.yaml`, cạnh `acc.db` (mặc định `~/.acc/roles.yaml`), không bao giờ nằm trong repo hay registry. Các khoá: `schemaVersion: 1`; `tiers.<tool>.<fast|balanced|strong>` (id model theo từng tool, đè lên bản dựng sẵn); `roles.<tên>` (ghi đè lớp máy hoặc vai trò mới: `description`, `title`, `roleType`, `model`, `effort`, `readOnly`, `tools`, `disallowedTools`, `advisorModel`, `enabled`, `prompt`, `overrides.<tool>`); `workspaces.<id>.roles.<tên>` (như trên, cho một workspace), `workspaces.<id>.export.claude-code` (`true` để ghi `.claude/agents/`) và `workspaces.<id>.only` (một tập vai trò). Sửa bằng tay hoặc bằng `acc agent set|unset|enable|disable`; các lệnh này giữ chú thích và ghi file với quyền `0600`.
+
+- **Mở ở đâu:** Không có trang. [Library › Agents](/library/agents) cho thấy phía registry.
+- **CLI / MCP:** `acc agent set|unset|enable|disable|list|show`, `acc doctor`, `acc lint`.
+- **Cài đặt:** `ACC_HOME` quyết định vị trí file. Khoá lạ như `env` hay `token` bị từ chối.
+- **Giới hạn:** File không qua kiểm tra bị bỏ qua toàn bộ, không gộp một phần, và được báo bởi `acc agent list`, `acc lint` và `acc doctor`. Không có file nghĩa là không ghi đè gì.
 
 ## About
 

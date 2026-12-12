@@ -98,9 +98,13 @@ describe('MCP in project-only mode', () => {
     expect(ids(scopedRegistry(fixture, {}).rules.map((rule) => ({ id: rule.id })))).toContain('docs-english');
   });
 
-  it('stores a memory the agent saves as global in the repo scope while the mode is on', () => {
+  it('stores a memory the agent saves as global in the repo scope while the mode is on', async () => {
     setProjectOnly('alpha', true);
-    const result = memorySaveTool({ workspaceId: 'alpha' }, { text: 'Use the company logger everywhere', type: 'convention', scope: 'global' }, new Set());
+    const result = await memorySaveTool(
+      { workspaceId: 'alpha' },
+      { text: 'Use the company logger everywhere', type: 'convention', scope: 'global' },
+      new Set()
+    );
     expect(result).toMatchObject({ saved: true, scope: 'repo' });
   });
 });

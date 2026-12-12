@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agentFrontmatterSchema } from './role-schema.js';
 
 export const activationSchema = z.enum(['always', 'glob', 'auto', 'manual']);
 export const scopeSchema = z.enum(['workspace', 'user']);
@@ -44,14 +45,7 @@ export const promptFrontmatterSchema = z
   })
   .strict();
 
-export const agentFrontmatterSchema = z
-  .object({
-    name: kebabId,
-    description: z.string().min(1),
-    tools: z.array(z.string()).default([]),
-    model: z.string().optional(),
-  })
-  .strict();
+export { agentFrontmatterSchema };
 
 export const skillFrontmatterSchema = z
   .object({

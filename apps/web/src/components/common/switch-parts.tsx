@@ -6,7 +6,8 @@ import { StatusSwitch } from './status-switch';
 import { Icon } from './icon';
 import { useV } from '@/lib/i18n/use-i18n';
 import { useStaging, type Choice, type SwitchKind } from './staging';
-import type { SpeckitSkillInfo } from '@/lib/server/switches';
+import type { SpeckitDelivery } from '@acc/core';
+import type { SwitchData, SwitchRowBase } from '@/lib/server/switches';
 
 /* Shared pieces of the Library and Workspace switch UIs. Resolution itself is done on the server by @acc/core;
    the data layer ships a 3x3 table (global choice x repo choice -> result) per artifact and this code only looks it up. */
@@ -32,7 +33,38 @@ export interface SwitchItem {
   /** Project rule: the only repo it can be on in. */
   projectWorkspace?: string;
   /** Spec Kit skill: source and the repos that have it. */
-  speckit?: SpeckitSkillInfo;
+  speckit?: SwitchSpeckit;
+}
+
+/** Spec Kit skill as the UI uses it: source and repos, each with how every tool receives it there. */
+export interface SwitchSpeckit {
+  source: string;
+  repos: { id: string; version: string | null; tools: { tool: string; how: SpeckitDelivery }[] }[];
+}
+
+/** The shared fields of a row in SwitchData, with the pooled result table and the per-repo delivery put back. */
+export function switchItemOf(
+  data: Pick<SwitchData, 'tables' | 'speckit'>,
+  entry: SwitchRowBase & { speckit?: { source: string; repos: { id: string; version: string | null }[] } }
+): SwitchItem {
+  const table = data.tables[entry.tableKey];
+  if (!table) throw new Error(`Unknown result table ${entry.tableKey}`);
+  return {
+    kind: entry.kind,
+    id: entry.id,
+    title: entry.title,
+    description: entry.description,
+    locked: entry.locked,
+    defaultOn: entry.defaultOn,
+    global: entry.global,
+    table,
+    workspaces: entry.workspaces.map((w) => ({ id: w.id, choice: w.choice })),
+    sourcePath: entry.sourcePath,
+    ...(entry.projectWorkspace ? { projectWorkspace: entry.projectWorkspace } : {}),
+    ...(entry.speckit
+      ? { speckit: { source: entry.speckit.source, repos: entry.speckit.repos.map((repo) => ({ ...repo, tools: data.speckit.delivery[repo.id] ?? [] })) } }
+      : {}),
+  };
 }
 
 /** Stored choice, replaced by the staged one when there is one. */

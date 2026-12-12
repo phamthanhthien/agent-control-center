@@ -41,7 +41,7 @@ Description: ACC reads the new part of a session since the previous run and crea
 
 A session is due when it has ended or been interrupted, or when about one hour of new data has accumulated. Sessions under 3 turns are skipped. `tick` and ingest start a background process `acc memory extract --auto` by themselves; hooks never wait for it. Only one process runs at a time (lock file).
 
-- **Where to open:** the run log is in [Settings → Memory](/settings/memory), section **Extraction log**. The number of sessions waiting is on the **Memory status** card on the same page.
+- **Where to open:** the run log is in [Memory → Settings](/memory/settings), section **Extraction log**. The number of sessions waiting is on the **Memory status** card on the same page.
 - **CLI / MCP:** `acc memory extract [--session <id>] [--no-llm] [--llm-cap kiro=n,cursor=n]`, `acc memory runs [--limit n] [--json]`, `acc memory maintain`. `acc sessions import ... --extract [--no-llm] [--llm-cap kiro=10,cursor=5]` extracts right after importing chat history.
 - **Settings:** `acc memory llm kiro|cursor|off [--repo <id> | --all]` chooses the CLI that reads sessions (default: the session's own tool). The default quota is 20 LLM calls per tool per day (`DEFAULT_DAILY_LLM_LIMIT`), adjustable in Settings → Memory (0 to 500). The environment variable `ACC_NO_MEMORY_EXTRACT` turns off the automatic background start.
 - **Limits:** if the CLI is missing, not logged in or the quota is used up, that session runs the rule tier only. An LLM call that failed or was unavailable is not repeated for the same session within 30 minutes. Each LLM call has a 180-second timeout. Each batch handles at most 20 sessions. `--no-llm` runs the rule tier only; `--llm-cap` sets an extra ceiling on calls for that run alone. The daily quota has no CLI command and can only be changed in the dashboard.
@@ -77,7 +77,7 @@ Description: the LLM reads `pending` entries and tags each one `keep`, `merge`, 
 
 Description: ACC runs the LLM review in the background for every repo that has this mode on. There are four values: `off` (disabled), `tag` (only store the tag, every entry stays `pending`), `apply` (follow the tag), `inherit` (follow the global switch). In `apply` mode: `keep` approves, `reject` archives (does not delete), `rewrite` applies the new sentence and then approves, `merge` merges into the target entry. It never creates a rule or a skill.
 
-- **Where to open:** [Settings → Memory](/settings/memory), section **Automatic review of pending memories** (global) and the **Per repo** table.
+- **Where to open:** [Memory → Settings](/memory/settings), section **Automatic review of pending memories** (global) and the **Per repo** table.
 - **CLI / MCP:** `acc memory auto-review off|tag|apply|inherit [--repo <id> | --all] [--limit n]`, `acc memory review --auto` (one pass now; the job `tick` starts).
 - **Settings:** default `off`. `--limit` is the number of reviews per tool per day (0 to 1000 in the CLI, 0 to 500 in the dashboard), default 20. `inherit` can only be used per repo.
 - **Limits:** an auto-review pass only runs for repos that have it on, when there is work waiting and the tool still has quota; it also stops when the day's extraction quota is used up. A pass that has started is not repeated within 10 minutes. Only one pass runs at a time.
@@ -88,7 +88,7 @@ Description: when a new session starts, the hook prints a block with the handoff
 
 The **Only inject confirmed memories** switch (on by default) makes the session-start block, `resume_context` and `memory_search` return only `active` entries. When it is off, `pending` entries are returned, ranked lower and labeled. `memory_search` can still fetch pending entries with `includePending`.
 
-- **Where to open:** [Settings → Memory](/settings/memory): the **Session-start block** card shows the size of each part per repo and the **Only inject confirmed memories** switch. The per-repo injection switch is on the Memory tab of the repo page.
+- **Where to open:** [Memory → Settings](/memory/settings): the **Session-start block** card shows the size of each part per repo and the **Only inject confirmed memories** switch. The per-repo injection switch is on the Memory tab of the repo page.
 - **CLI / MCP:** `acc memory inject on|off [--repo <id> | --all]`, `acc memory confirmed-only on|off [--repo <id> | --all]`, `acc memory inject show [--repo <id> | --all] [--branch <name>]`, MCP `resume_context` (also returns the profile and top entries).
 - **Settings:** `defaults.inject` in `acc.config.yaml` (`on` or `off`, default `off`) decides for repos that have not set their own. A repo's switch wins over the global switch (`--all`).
 - **Limits:** 4096 bytes in total: handoff 2048, profile 512, memory 1536 and at most 8 entries; anything over is cut from the end. The block is refreshed after every `acc memory` command that changes its content and after every write of the handoff file. Turning off memory for a repo (`acc memory off`) injects nothing for that repo. A repo in project-only mode (see [Project-only mode](./workspaces.md#project-only-mode)) gets only its own memories plus the global ones it kept; `memory_search` and `resume_context` follow the same rule.
@@ -99,7 +99,7 @@ Description: search uses FTS5 (BM25, Vietnamese diacritics removed) and, when en
 
 Vectors use the model `Xenova/multilingual-e5-small` (384 dimensions, about 135 MB, downloaded once into `~/.acc/models/`) and the `sqlite-vec` extension, and run entirely on this machine. When the model or `sqlite-vec` is missing, or the switch is off, search uses keywords only and reports no error.
 
-- **Where to open:** the search box in [Memory](/memory). The **Hybrid search** card in [Settings → Memory](/settings/memory) has the **Use vectors in search** switch and shows the status of the model, `sqlite-vec`, and the number of vectors stored and waiting.
+- **Where to open:** the search box in [Memory](/memory). The **Hybrid search** card in [Memory → Settings](/memory/settings) has the **Use vectors in search** switch and shows the status of the model, `sqlite-vec`, and the number of vectors stored and waiting.
 - **CLI / MCP:** `acc memory search <query> [--repo <id>] [--all] [--type t] [--limit n] [--include-pending] [--json]`, `acc memory embed [--limit n]`, `acc memory vectors on|off|status`, MCP `memory_search`.
 - **Settings:** the vector switch is one global switch, on by default (`acc memory vectors on|off`). `acc memory search` returns 8 results by default.
 - **Limits:** embedding runs in the background (`acc memory embed --auto`), never inside a hook; by default `acc memory embed` handles at most 2000 entries per run. The first model download may need `NODE_USE_SYSTEM_CA=1` on networks that inspect TLS; ACC sets this variable itself when it downloads. An entry that was just created or edited has no vector yet, so search uses keywords only for that entry. A candidate found by meaning alone must reach a minimum cosine of 0.82, and at most 5 entries. The variable `ACC_NO_MEMORY_EMBED` turns off the automatic embed start.
@@ -144,7 +144,7 @@ Description: import entries from a file or from a repo's rules, and export every
 
 Description: a session imported from chat history but run in a folder that belongs to no registered repo is put in `unassigned` and has no memory yet. Register that folder and the sessions are assigned to the new repo; the rule tier reads them right away, and the LLM tier queues them according to the quota.
 
-- **Where to open:** [Settings → Memory](/settings/memory), section **Imported sessions in unknown folders** (the **Register workspace** button). The **Show unassigned** filter in [Memory](/memory) shows the entries of this area.
+- **Where to open:** [Memory → Settings](/memory/settings), section **Imported sessions in unknown folders** (the **Register workspace** button). The **Show unassigned** filter in [Memory](/memory) shows the entries of this area.
 - **CLI / MCP:** `acc memory unassigned [--json]`, `acc memory unassigned register <folder>`.
 - **Settings:** none.
 - **Limits:** only a folder that still exists on this machine can be registered (the folder is replaced by its git root if there is one). The **With 3+ turns** column shows how many sessions have enough turns to extract. ACC writes nothing into that folder.
@@ -153,7 +153,7 @@ Description: a session imported from chat history but run in a folder that belon
 
 Description: reports the state of memory: entry counts by status, the number of repos with memory and injection on, the queues (due sessions, entries waiting for review, pairs to compare, promote suggestions, entries an agent asked to delete, unassigned sessions), today's LLM call count, the graph, the vectors and the most recent runs.
 
-- **Where to open:** [Settings → Memory](/settings/memory), the **Memory status** card (the same numbers as the CLI).
+- **Where to open:** [Memory → Settings](/memory/settings), the **Memory status** card (the same numbers as the CLI).
 - **CLI / MCP:** `acc memory doctor [--json]`, `acc memory runs [--limit n] [--json]`.
 - **Settings:** none.
 - **Limits:** `acc memory runs` shows 20 rows by default. Doctor is read-only and fixes nothing.
@@ -251,7 +251,7 @@ Description: exactly what an agent sees when working in that repo: the repo's en
 
 Description: every memory switch has two layers: the repo's own value, then the global value (`--all`), then the built-in default. A row the repo does not set takes the global value.
 
-- **Where to open:** [Settings → Memory](/settings/memory), the **Per repo** table (the **Memory** switch, session-reading CLI, quota, auto-review, review quota). See also [Settings](./settings.md).
+- **Where to open:** [Memory → Settings](/memory/settings), the **Per repo** table (the **Memory** switch, session-reading CLI, quota, auto-review, review quota). See also [Settings](./settings.md).
 - **CLI / MCP:** `acc memory on|off [--repo <id> | --all]`, `acc memory inject on|off [--repo <id> | --all]`, `acc memory confirmed-only on|off [--repo <id> | --all]`, `acc memory llm kiro|cursor|off [--repo <id> | --all]`, `acc memory auto-review off|tag|apply|inherit [--repo <id> | --all] [--limit n]`.
 - **Settings:** defaults: memory on, inject follows `defaults.inject` (default `off`), `confirmed-only` on, `llm` follows the session's tool, `auto-review` `off`, quotas 20 and 20.
 - **Limits:** the commands above need `--repo <id>`, `--all` or a run inside a registered repo; otherwise the command reports an error. After a change, the session-start block is rewritten. `acc memory llm auto` returns the session-reading CLI to the default (follow the session's tool); this value is not in the usage line.

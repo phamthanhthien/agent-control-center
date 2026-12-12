@@ -6,6 +6,8 @@ import {
   clearHandoffs,
   computeHandoffs,
   getHandoff,
+  ingestModeOf,
+  withIngestLock,
   gitBranch,
   handoffSettings,
   listHandoffSettings,
@@ -26,6 +28,7 @@ import { flagValues, parseArgs } from '../args.js';
 import { accHome, ensureAccHome } from '../commands/engine.js';
 import { selectWorkspaces } from './hooks.js';
 import { memoryHousekeeping } from '../memory/memoryExtract.js';
+import { requestServerIngest } from '@acc/server/control';
 import { accEntry, ingestNow } from '../sessions/sessions.js';
 import { hookNode } from './telemetry.js';
 import { accBinPath } from '../accBin.js';
@@ -244,12 +247,39 @@ export function ensureHandoff(): void {
 
 const TICK_STALE_MS = 120_000;
 
+type IngestOptions = Parameters<typeof ingestNow>[0];
+export type IngestRoute = (options: IngestOptions) => Promise<void>;
+
+/**
+ * Ingest for a tick. In server mode (ACC_INGEST_MODE=server) the local server runs the spool pass; the tick then only
+ * recomputes handoffs, so the clock can still turn a quiet turn into an interrupted one. Without a server answer it ingests itself
+ * under the advisory lock.
+ */
+export const routeIngest: IngestRoute = async (options) => {
+  if (ingestModeOf() === 'server') {
+    if (await requestServerIngest(accHome())) {
+      const db = openDatabase(path.join(accHome(), 'acc.db'));
+      try {
+        computeHandoffs(db, { accHome: accHome(), tick: accEntry() });
+      } catch {
+        // A handoff problem must not stop the tick.
+      } finally {
+        db.$sqlite.close();
+      }
+      return;
+    }
+    withIngestLock(accHome(), () => ingestNow(options));
+    return;
+  }
+  ingestNow(options);
+};
+
 /**
  * Ingest what the hooks spooled and recompute every thread. Hooks start it after a turn, a session end or a session start
  * (they leave `tick.dirty`), and a LaunchAgent starts it every minute where one can be installed. Only one runs at a time:
  * a running tick keeps looping while the hooks keep marking the spool dirty.
  */
-export function tick(): string {
+export async function tick(route: IngestRoute = routeIngest): Promise<string> {
   const dir = accHome();
   const lock = path.join(dir, 'tick.run');
   const dirty = path.join(dir, 'tick.dirty');
@@ -263,7 +293,7 @@ export function tick(): string {
   try {
     for (let round = 0; round < 5; round += 1) {
       rmSync(dirty, { force: true });
-      ingestNow({ autoPrune: round === 0, handoff: 'always', memory: round === 0 ? 'always' : 'auto' });
+      await route({ autoPrune: round === 0, handoff: 'always', memory: round === 0 ? 'always' : 'auto' });
       if (round === 0) memoryHousekeeping();
       writeFileSync(lock, String(process.pid));
       if (!existsSync(dirty)) break;
@@ -291,7 +321,7 @@ export async function handoffCommand(args: string[], cwd: string = process.cwd()
 
   if (sub === 'tick') {
     // The periodic entry point: ingest what the hooks spooled, then look at every thread again (the clock can turn a quiet turn into an interrupted one).
-    return tick();
+    return await tick();
   }
   if (sub === 'agent') {
     const mode = parsed.positional[1] ?? 'status';

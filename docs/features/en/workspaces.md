@@ -69,7 +69,7 @@ Description: The **Context budget** tab shows how many tokens ACC puts into each
 
 - **Where to open:** [Workspaces](/workspaces) → choose a repo → **Context budget** tab (`?tab=budget`). The [Overview](/) table has a **Context** column with the heaviest agent's total, read from the cache.
 - **CLI / MCP:** `acc budget [workspace]`, `acc budget on-demand|restore|disable <rule|skill> <id>`, `acc budget thresholds` (see [CLI](./cli.md)). MCP `get_rules` returns the full text of a rule loaded on demand.
-- **Settings:** The limits are in [Context budget](/settings/budget). The estimator is a heuristic with an error of about 25%, not a real tokenizer.
+- **Settings:** The limits are in [Insights › Budget](/insights/budget). The estimator is a heuristic with an error of about 25%, not a real tokenizer.
 - **Limits:** The numbers compare items, they are not a bill. A locked rule (the bootstrap rule) cannot be moved or disabled. Skills only count in the `files` content mode (in `hybrid` they are served over MCP). **Never used** needs telemetry on: a `get_rules` call counts as use of every rule it lists, so it is exact for skills only. The Overview total appears after the budget was computed once (the dashboard computes it in the background, one workspace at a time).
 
 ## Workspace tools
@@ -114,7 +114,7 @@ Description: Lists the Spec Kit features found in the repo: id, phase (stage), a
 
 - **Where to open:** [Workspaces](/workspaces) → choose a repo → **Spec Kit** tab (`?tab=speckit`). If the repo does not have Spec Kit installed, the Rules tab shows the install command.
 - **CLI / MCP:** `acc speckit status [repo] [--all]`, `acc speckit install [repo]`, `acc workflow status [workspace] [--json]`. MCP: `get_workflow`.
-- **Settings:** Turn on the Spec Kit tool for the repo in the **Workspace tools** card (off by default). Workflow: [Spec Kit flow](/settings/speckit).
+- **Settings:** Turn on the Spec Kit tool for the repo in the **Workspace tools** card (off by default). Workflow: [Spec Kit defaults](/library/speckit/defaults).
 - **Limits:** When there is no feature, the tab shows `No Spec Kit features found in this repo.`. `acc speckit install` needs `uv`.
 
 ## Disable and re-enable a workspace

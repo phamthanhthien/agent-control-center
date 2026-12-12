@@ -14,5 +14,5 @@ export default function MemoryPage({ searchParams }: { searchParams: Promise<Mem
 
 async function Memory({ searchParams }: { searchParams: Promise<MemoryParams> }) {
   await connection();
-  return <MemoryView data={readMemoryList(await searchParams)} />;
+  return <MemoryView data={await readMemoryList(await searchParams)} />;
 }

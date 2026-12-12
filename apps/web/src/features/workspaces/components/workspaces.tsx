@@ -32,7 +32,10 @@ import { ADAPTERS, ADAPTER_BADGE, Ago, StatusChip, MODE_TIP, adapterInfo, delive
 
 const RANK = { drift: 0, error: 1, running: 2, synced: 3, disabled: 4 } as const;
 
-export function WorkspacesView({ data }: { data: MonitorData }) {
+/** What the page needs from the monitor read. Everything else (files, rules, runs, machines) stays on the server. */
+export type WorkspacesViewData = Pick<MonitorData, 'nowMs' | 'rulesVersion' | 'repos' | 'drift'>;
+
+export function WorkspacesView({ data }: { data: WorkspacesViewData }) {
   const hash = useHash();
   const tab = hash === '#drift' ? 'drift' : 'repos';
   const open = data.drift.filter((d) => !d.resolvedAt);
@@ -148,7 +151,7 @@ function AdapterIcons({ r }: { r: MRepo }) {
   );
 }
 
-function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
+function ReposPanel({ data, onAdd }: { data: WorkspacesViewData; onAdd: () => void }) {
   const m = useM();
   const t = useAdd();
   const tm = useMerge();
@@ -455,7 +458,7 @@ function ReposPanel({ data, onAdd }: { data: MonitorData; onAdd: () => void }) {
   );
 }
 
-function DriftPanel({ data }: { data: MonitorData }) {
+function DriftPanel({ data }: { data: WorkspacesViewData }) {
   const m = useM();
   const open = data.drift.filter((d) => !d.resolvedAt);
   const [sel, setSel] = useState(0);
