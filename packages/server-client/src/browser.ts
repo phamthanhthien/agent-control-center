@@ -18,6 +18,34 @@ export type {
   OverviewRepoStatus,
 } from '@acc/server/dashboard';
 
+export type {
+  AcpActionResult,
+  AcpAgentOption,
+  AcpApprovals,
+  AcpDecision,
+  AcpHostState,
+  AcpModelsAnswer,
+  AcpPage,
+  AcpParticipant,
+  AcpPermissionCard,
+  AcpPromptInput,
+  AcpQueueItem,
+  AcpRepoDetails,
+  AcpRepoWorktree,
+  AcpRowsMessage,
+  AcpSessionItem,
+  AcpSessionState,
+  AcpStartInput,
+  AcpWorkspaceMode,
+  AcpWorkspaceOption,
+  ContentFile,
+  EventContent,
+  StreamRow,
+  StreamTurn,
+  TimelineEvent,
+  TimelineKind,
+} from '@acc/server/acp';
+
 /** Typed client for the same-origin `/api/v1` routes. `origin` is the page origin, e.g. `window.location.origin`. */
 export function createBrowserClient(origin: string, init?: { fetch?: typeof fetch }) {
   return hc<AppType>(origin, init?.fetch ? { fetch: init.fetch } : undefined);

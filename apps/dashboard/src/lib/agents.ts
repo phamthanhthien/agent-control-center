@@ -14,6 +14,12 @@ const TOOLS: Record<string, [label: string, icon: IconName]> = {
 
 export const toolInfo = (tool: string): [string, IconName] => TOOLS[tool] ?? [tool, 'bot'];
 
+/** ACP agent ids that differ from their adapter target (apps/web lib/agents.ts). */
+const ACP_TARGET: Record<string, string> = { claude: 'claude-code' };
+
+/** The adapter target of an ACP agent id: `claude` writes `claude-code` sessions. */
+export const targetOfAgent = (agentId: string): string => ACP_TARGET[agentId] ?? agentId;
+
 /** The enabled AI tools: enabled adapters in listing order (custom ones sorted after), never `agents-md`. */
 export function enabledAgentIds(enabledTargets: readonly string[]): string[] {
   const on = new Set(enabledTargets);

@@ -1,5 +1,8 @@
 import { Hono } from 'hono';
 import type { IngestResult } from '@acc/db';
+import type { AcpServices } from './acp.js';
+import { isAcpId, parseDecision, parsePromptInput, parseSessionList, parseStartInput } from './acp-input.js';
+import { acpStreamResponse, createAcpHub, type AcpHub } from './acp-stream.js';
 import type { ServerContainer } from './container.js';
 import type { DashboardServices } from './dashboard.js';
 import type { ReadServices } from './reads.js';
@@ -51,6 +54,10 @@ export interface AppHooks {
   mcp?: McpServices;
   /** Dashboard view readers behind /overview and /hooks/health. Unset answers 503. */
   dashboard?: DashboardServices;
+  /** Agents page (ACP) services behind /acp/*. Unset answers 503. */
+  acp?: AcpServices;
+  /** Poll period of the ACP stream hub in ms (default 500). */
+  acpStreamMs?: number;
   /** Request body cap in bytes. */
   maxBodyBytes?: number;
   /** Redacted request log sink. */
@@ -68,220 +75,297 @@ function isDay(value: string): boolean {
 export function createApp(container: ServerContainer, token: string, hooks: AppHooks = {}) {
   if (!token) throw new Error('A server token is required');
   const startedAt = container.now().toISOString();
-  return new Hono()
-    .use(
-      '*',
-      securityMiddleware({
-        token,
-        port: () => hooks.port?.(),
-        maxBodyBytes: hooks.maxBodyBytes,
-        log: hooks.log,
-        onActivity: (path) => {
-          if (path !== '/api/v1/server/status') hooks.onActivity?.();
-        },
+  const acp = hooks.acp;
+  // One stream hub per app, made on the first stream request.
+  let hub: AcpHub | null = null;
+  const acpHub = (services: AcpServices): AcpHub =>
+    (hub ??= createAcpHub(
+      {
+        approvals: () => services.approvals(),
+        state: (id) => services.state(id),
+        events: (id, after, limit) => (hooks.reads ? hooks.reads.sessionEvents(id, after, limit) : Promise.resolve(null)),
+      },
+      { intervalMs: hooks.acpStreamMs }
+    ));
+  const unavailable = { status: 'unavailable' as const };
+  const invalid = { status: 'invalid' as const, error: 'The request is not valid' };
+  return (
+    new Hono()
+      .use(
+        '*',
+        securityMiddleware({
+          token,
+          port: () => hooks.port?.(),
+          maxBodyBytes: hooks.maxBodyBytes,
+          log: hooks.log,
+          onActivity: (path) => {
+            if (path !== '/api/v1/server/status') hooks.onActivity?.();
+          },
+        })
+      )
+      .get('/api/v1/health', (c) => c.json({ status: 'ok' as const, time: container.now().toISOString(), ...container.health }))
+      .get('/api/v1/server/status', (c) => c.json({ status: 'ok' as const, pid: process.pid, startedAt, ...container.health }))
+      .get('/api/v1/summary', async (c) => (hooks.reads ? c.json(await hooks.reads.summary()) : c.json({ status: 'unavailable' as const }, 503)))
+      .get('/api/v1/shell', async (c) => (hooks.reads ? c.json(await hooks.reads.shell()) : c.json({ status: 'unavailable' as const }, 503)))
+      .get('/api/v1/health/report', async (c) => (hooks.reads ? c.json(await hooks.reads.health()) : c.json({ status: 'unavailable' as const }, 503)))
+      .get('/api/v1/search', async (c) => (hooks.reads ? c.json(await hooks.reads.search()) : c.json({ status: 'unavailable' as const }, 503)))
+      .get('/api/v1/overview', async (c) => {
+        const data = hooks.dashboard ? await hooks.dashboard.overview() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
       })
-    )
-    .get('/api/v1/health', (c) => c.json({ status: 'ok' as const, time: container.now().toISOString(), ...container.health }))
-    .get('/api/v1/server/status', (c) => c.json({ status: 'ok' as const, pid: process.pid, startedAt, ...container.health }))
-    .get('/api/v1/summary', async (c) => (hooks.reads ? c.json(await hooks.reads.summary()) : c.json({ status: 'unavailable' as const }, 503)))
-    .get('/api/v1/shell', async (c) => (hooks.reads ? c.json(await hooks.reads.shell()) : c.json({ status: 'unavailable' as const }, 503)))
-    .get('/api/v1/health/report', async (c) => (hooks.reads ? c.json(await hooks.reads.health()) : c.json({ status: 'unavailable' as const }, 503)))
-    .get('/api/v1/search', async (c) => (hooks.reads ? c.json(await hooks.reads.search()) : c.json({ status: 'unavailable' as const }, 503)))
-    .get('/api/v1/overview', async (c) => {
-      const data = hooks.dashboard ? await hooks.dashboard.overview() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/hooks/health', async (c) => {
-      const data = hooks.dashboard ? await hooks.dashboard.hookHealth() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/sessions', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const page = await hooks.reads.sessionsPage(c.req.query());
-      return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/sessions/stamp', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const stamp = await hooks.reads.sessionsStamp();
-      return stamp ? c.json(stamp) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/sessions/:id/events', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const after = Number(c.req.query('after') ?? '0');
-      const limit = Number(c.req.query('limit') ?? '500');
-      const page = await hooks.reads.sessionEvents(
-        c.req.param('id'),
-        Number.isFinite(after) && after >= 0 ? Math.floor(after) : 0,
-        Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 500
-      );
-      return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/sessions/:id', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const summary = await hooks.reads.sessionSummary(c.req.param('id'));
-      return summary ? c.json(summary) : c.json({ status: 'not-found' as const }, 404);
-    })
-    .get('/api/v1/workspaces', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const core = await hooks.reads.workspaces();
-      return core ? c.json(core) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/workspaces/:id', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const core = await hooks.reads.workspaces(c.req.param('id'));
-      if (!core) return c.json({ status: 'unavailable' as const }, 503);
-      return core.workspaces.length > 0 ? c.json(core) : c.json({ status: 'not-found' as const }, 404);
-    })
-    .get('/api/v1/library/switches', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const offset = Number(c.req.query('offset') ?? '0');
-      const limit = Number(c.req.query('limit') ?? '100');
-      const page = await hooks.reads.switches(
-        Number.isFinite(offset) && offset >= 0 ? Math.floor(offset) : 0,
-        Number.isFinite(limit) && limit >= 0 ? Math.min(Math.floor(limit), 500) : 100
-      );
-      return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/library/prompts', async (c) => {
-      const data = hooks.reads ? await hooks.reads.libraryPrompts() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/library/agents', async (c) => {
-      const data = hooks.reads ? await hooks.reads.libraryAgents() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/library/tools', async (c) => {
-      const data = hooks.reads ? await hooks.reads.libraryTools() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/insights', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const from = c.req.query('from') ?? '';
-      const to = c.req.query('to') ?? '';
-      if (!isDay(from) || !isDay(to)) return c.json({ status: 'invalid' as const }, 400);
-      const data = await hooks.reads.insights({ from, to });
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/budget/thresholds', async (c) => {
-      const data = hooks.reads ? await hooks.reads.budgetThresholds() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/budget/trend/:id', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const id = c.req.param('id');
-      if (!/^[A-Za-z0-9._-]{1,100}$/.test(id)) return c.json({ status: 'invalid' as const }, 400);
-      const data = await hooks.reads.budgetTrend(id);
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/integrations/targets', async (c) => {
-      const data = hooks.reads ? await hooks.reads.integrationsTargets() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/integrations/mcp', async (c) => {
-      const data = hooks.reads ? await hooks.reads.integrationsMcp() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/speckit', async (c) => {
-      const data = hooks.reads ? await hooks.reads.speckit() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/speckit/extensions', async (c) => {
-      const data = hooks.reads ? await hooks.reads.speckitExtensions() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/handoffs/switches', async (c) => {
-      const data = hooks.reads ? await hooks.reads.handoffSwitches() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/handoffs/repos/:id/sessions/:session', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const workspace = c.req.param('id');
-      const session = c.req.param('session');
-      if (!WORKSPACE_ID.test(workspace) || session.length === 0 || session.length > 200) return c.json({ status: 'invalid' as const }, 400);
-      const data = await hooks.reads.handoffSession(session, workspace);
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/handoffs/repos/:id', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const id = c.req.param('id');
-      if (!WORKSPACE_ID.test(id)) return c.json({ status: 'invalid' as const }, 400);
-      const data = await hooks.reads.handoffRepo(id);
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/threads', async (c) => {
-      const data = hooks.reads ? await hooks.reads.threads() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/memory/list', async (c) => {
-      const data = hooks.reads ? await hooks.reads.memoryList(c.req.query()) : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/memory/settings', async (c) => {
-      const data = hooks.reads ? await hooks.reads.memorySettings() : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/memory/export', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const repo = c.req.query('repo') || undefined;
-      if (repo && !/^[A-Za-z0-9._-]{1,100}$/.test(repo)) return c.json({ status: 'invalid' as const }, 400);
-      const data = await hooks.reads.memoryExport(c.req.query('format') === 'md' ? 'md' : 'json', repo, c.req.query('all') === '1');
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/memory/items/:id', async (c) => {
-      if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
-      const data = await hooks.reads.memoryDetail(c.req.param('id'));
-      return data ? c.json(data) : c.json({ status: 'not-found' as const }, 404);
-    })
-    .get('/api/v1/memory/repos/:id', async (c) => {
-      const data = hooks.reads ? await hooks.reads.memoryRepo(c.req.param('id')) : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .get('/api/v1/memory/sessions/:id/recalls', async (c) => {
-      const data = hooks.reads ? await hooks.reads.memorySessionRecalls(c.req.param('id')) : null;
-      return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
-    })
-    .post('/api/v1/mcp/resume-context', async (c) => {
-      if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
-      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
-      const scope = parseScope(body?.scope);
-      const branch = optionalString(body?.branch);
-      const spec = optionalString(body?.spec);
-      const client = optionalString(body?.client);
-      if (!body || typeof body.cwd !== 'string' || !body.cwd || !scope || branch === null || spec === null || client === null) {
-        return c.json({ status: 'invalid' as const }, 400);
-      }
-      return c.json(await hooks.mcp.resumeContext({ cwd: body.cwd, scope, branch, spec, client }));
-    })
-    .post('/api/v1/mcp/save-handoff', async (c) => {
-      if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
-      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
-      const scope = parseScope(body?.scope);
-      const client = optionalString(body?.client);
-      const raw = body?.args;
-      if (!body || typeof body.cwd !== 'string' || !body.cwd || !scope || client === null || !raw || typeof raw !== 'object' || Array.isArray(raw)) {
-        return c.json({ status: 'invalid' as const }, 400);
-      }
-      const args: Record<string, string> = {};
-      for (const field of HANDOFF_FIELDS) {
-        const value = optionalString((raw as Record<string, unknown>)[field]);
-        if (value === null) return c.json({ status: 'invalid' as const }, 400);
-        if (value !== undefined) args[field] = value;
-      }
-      return c.json(await hooks.mcp.saveHandoff({ cwd: body.cwd, scope, args, client }));
-    })
-    .get('/api/v1/mcp/repos', async (c) =>
-      hooks.mcp ? c.json(await hooks.mcp.findRepos(c.req.query('query'))) : c.json({ status: 'unavailable' as const }, 503)
-    )
-    .post('/api/v1/ingest/once', (c) => {
-      if (!hooks.ingestOnce) return c.json({ status: 'unavailable' as const }, 503);
-      const result = hooks.ingestOnce();
-      return c.json({ status: 'ok' as const, ran: result !== null, result });
-    })
-    .post('/api/v1/server/shutdown', (c) => {
-      // Shutdown is an authenticated request, not a signal, so it behaves the same on Windows and POSIX.
-      setImmediate(() => hooks.onShutdown?.());
-      return c.json({ status: 'stopping' as const }, 202);
-    });
+      .get('/api/v1/hooks/health', async (c) => {
+        const data = hooks.dashboard ? await hooks.dashboard.hookHealth() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/sessions', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const page = await hooks.reads.sessionsPage(c.req.query());
+        return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/sessions/stamp', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const stamp = await hooks.reads.sessionsStamp();
+        return stamp ? c.json(stamp) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/sessions/:id/events', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const after = Number(c.req.query('after') ?? '0');
+        const limit = Number(c.req.query('limit') ?? '500');
+        const page = await hooks.reads.sessionEvents(
+          c.req.param('id'),
+          Number.isFinite(after) && after >= 0 ? Math.floor(after) : 0,
+          Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 500
+        );
+        return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/sessions/:id', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const summary = await hooks.reads.sessionSummary(c.req.param('id'));
+        return summary ? c.json(summary) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .get('/api/v1/workspaces', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const core = await hooks.reads.workspaces();
+        return core ? c.json(core) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/workspaces/:id', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const core = await hooks.reads.workspaces(c.req.param('id'));
+        if (!core) return c.json({ status: 'unavailable' as const }, 503);
+        return core.workspaces.length > 0 ? c.json(core) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .get('/api/v1/library/switches', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const offset = Number(c.req.query('offset') ?? '0');
+        const limit = Number(c.req.query('limit') ?? '100');
+        const page = await hooks.reads.switches(
+          Number.isFinite(offset) && offset >= 0 ? Math.floor(offset) : 0,
+          Number.isFinite(limit) && limit >= 0 ? Math.min(Math.floor(limit), 500) : 100
+        );
+        return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/library/prompts', async (c) => {
+        const data = hooks.reads ? await hooks.reads.libraryPrompts() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/library/agents', async (c) => {
+        const data = hooks.reads ? await hooks.reads.libraryAgents() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/library/tools', async (c) => {
+        const data = hooks.reads ? await hooks.reads.libraryTools() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/insights', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const from = c.req.query('from') ?? '';
+        const to = c.req.query('to') ?? '';
+        if (!isDay(from) || !isDay(to)) return c.json({ status: 'invalid' as const }, 400);
+        const data = await hooks.reads.insights({ from, to });
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/budget/thresholds', async (c) => {
+        const data = hooks.reads ? await hooks.reads.budgetThresholds() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/budget/trend/:id', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const id = c.req.param('id');
+        if (!/^[A-Za-z0-9._-]{1,100}$/.test(id)) return c.json({ status: 'invalid' as const }, 400);
+        const data = await hooks.reads.budgetTrend(id);
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/integrations/targets', async (c) => {
+        const data = hooks.reads ? await hooks.reads.integrationsTargets() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/integrations/mcp', async (c) => {
+        const data = hooks.reads ? await hooks.reads.integrationsMcp() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/speckit', async (c) => {
+        const data = hooks.reads ? await hooks.reads.speckit() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/speckit/extensions', async (c) => {
+        const data = hooks.reads ? await hooks.reads.speckitExtensions() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/handoffs/switches', async (c) => {
+        const data = hooks.reads ? await hooks.reads.handoffSwitches() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/handoffs/repos/:id/sessions/:session', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const workspace = c.req.param('id');
+        const session = c.req.param('session');
+        if (!WORKSPACE_ID.test(workspace) || session.length === 0 || session.length > 200) return c.json({ status: 'invalid' as const }, 400);
+        const data = await hooks.reads.handoffSession(session, workspace);
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/handoffs/repos/:id', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const id = c.req.param('id');
+        if (!WORKSPACE_ID.test(id)) return c.json({ status: 'invalid' as const }, 400);
+        const data = await hooks.reads.handoffRepo(id);
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/threads', async (c) => {
+        const data = hooks.reads ? await hooks.reads.threads() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/memory/list', async (c) => {
+        const data = hooks.reads ? await hooks.reads.memoryList(c.req.query()) : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/memory/settings', async (c) => {
+        const data = hooks.reads ? await hooks.reads.memorySettings() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/memory/export', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const repo = c.req.query('repo') || undefined;
+        if (repo && !/^[A-Za-z0-9._-]{1,100}$/.test(repo)) return c.json({ status: 'invalid' as const }, 400);
+        const data = await hooks.reads.memoryExport(c.req.query('format') === 'md' ? 'md' : 'json', repo, c.req.query('all') === '1');
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/memory/items/:id', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const data = await hooks.reads.memoryDetail(c.req.param('id'));
+        return data ? c.json(data) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .get('/api/v1/memory/repos/:id', async (c) => {
+        const data = hooks.reads ? await hooks.reads.memoryRepo(c.req.param('id')) : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/memory/sessions/:id/recalls', async (c) => {
+        const data = hooks.reads ? await hooks.reads.memorySessionRecalls(c.req.param('id')) : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .post('/api/v1/mcp/resume-context', async (c) => {
+        if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+        const scope = parseScope(body?.scope);
+        const branch = optionalString(body?.branch);
+        const spec = optionalString(body?.spec);
+        const client = optionalString(body?.client);
+        if (!body || typeof body.cwd !== 'string' || !body.cwd || !scope || branch === null || spec === null || client === null) {
+          return c.json({ status: 'invalid' as const }, 400);
+        }
+        return c.json(await hooks.mcp.resumeContext({ cwd: body.cwd, scope, branch, spec, client }));
+      })
+      .post('/api/v1/mcp/save-handoff', async (c) => {
+        if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+        const scope = parseScope(body?.scope);
+        const client = optionalString(body?.client);
+        const raw = body?.args;
+        if (!body || typeof body.cwd !== 'string' || !body.cwd || !scope || client === null || !raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          return c.json({ status: 'invalid' as const }, 400);
+        }
+        const args: Record<string, string> = {};
+        for (const field of HANDOFF_FIELDS) {
+          const value = optionalString((raw as Record<string, unknown>)[field]);
+          if (value === null) return c.json({ status: 'invalid' as const }, 400);
+          if (value !== undefined) args[field] = value;
+        }
+        return c.json(await hooks.mcp.saveHandoff({ cwd: body.cwd, scope, args, client }));
+      })
+      .get('/api/v1/mcp/repos', async (c) =>
+        hooks.mcp ? c.json(await hooks.mcp.findRepos(c.req.query('query'))) : c.json({ status: 'unavailable' as const }, 503)
+      )
+      // Agents page (ACP). Reads answer 503 without the services; writes answer { ok, message } like the web app's actions.
+      .get('/api/v1/acp/page', async (c) => (acp ? c.json(await acp.page()) : c.json(unavailable, 503)))
+      .get('/api/v1/acp/approvals', (c) => (acp ? c.json(acp.approvals()) : c.json(unavailable, 503)))
+      .get('/api/v1/acp/sessions/:id/state', (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        if (!isAcpId(id)) return c.json(invalid, 400);
+        const state = acp.state(id);
+        return state ? c.json(state) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .get('/api/v1/acp/repos/:id', async (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        if (!WORKSPACE_ID.test(id)) return c.json(invalid, 400);
+        const details = await acp.repo(id);
+        return details ? c.json(details) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .get('/api/v1/acp/agents/:agent/models', async (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const agent = c.req.param('agent');
+        if (!isAcpId(agent)) return c.json(invalid, 400);
+        return c.json(await acp.models(agent, c.req.query('refresh') === '1'));
+      })
+      .get('/api/v1/acp/stream', (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const sessions = parseSessionList(c.req.query('session'));
+        if (!sessions) return c.json(invalid, 400);
+        return acpStreamResponse(c.req.raw.signal, sessions, acpHub(acp), { onBeat: () => hooks.onActivity?.() });
+      })
+      .post('/api/v1/acp/sessions', async (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const input = parseStartInput(await c.req.json().catch(() => null));
+        return input ? c.json(await acp.start(input)) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/sessions/:id/prompt', async (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const input = parsePromptInput(c.req.param('id'), await c.req.json().catch(() => null));
+        return input ? c.json(await acp.prompt(input)) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/sessions/:id/cancel', async (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        return isAcpId(id) ? c.json(await acp.cancel(id)) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/sessions/:id/stop', async (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        return isAcpId(id) ? c.json(await acp.stop(id)) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/sessions/:id/resume', async (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        return isAcpId(id) ? c.json(await acp.resume(id)) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/permissions/:id', async (c) => {
+        if (!acp) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        const decision = parseDecision(await c.req.json().catch(() => null));
+        if (!isAcpId(id) || !decision) return c.json(invalid, 400);
+        return c.json(await acp.answer(id, decision));
+      })
+      .post('/api/v1/ingest/once', (c) => {
+        if (!hooks.ingestOnce) return c.json({ status: 'unavailable' as const }, 503);
+        const result = hooks.ingestOnce();
+        return c.json({ status: 'ok' as const, ran: result !== null, result });
+      })
+      .post('/api/v1/server/shutdown', (c) => {
+        // Shutdown is an authenticated request, not a signal, so it behaves the same on Windows and POSIX.
+        setImmediate(() => hooks.onShutdown?.());
+        return c.json({ status: 'stopping' as const }, 202);
+      })
+  );
 }
 
 export type AppType = ReturnType<typeof createApp>;

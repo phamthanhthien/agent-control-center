@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as SplatRouteImport } from './routes/$';
+import { Route as ConsoleRouteImport } from './routes/console';
 import { Route as SessionsRouteImport } from './routes/sessions';
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +24,11 @@ const SplatRoute = SplatRouteImport.update({
   path: '/$',
   getParentRoute: () => rootRouteImport,
 } as any);
+const ConsoleRoute = ConsoleRouteImport.update({
+  id: '/console',
+  path: '/console',
+  getParentRoute: () => rootRouteImport,
+} as any);
 const SessionsRoute = SessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
@@ -32,30 +38,34 @@ const SessionsRoute = SessionsRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
   '/$': typeof SplatRoute;
+  '/console': typeof ConsoleRoute;
   '/sessions': typeof SessionsRoute;
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute;
   '/$': typeof SplatRoute;
+  '/console': typeof ConsoleRoute;
   '/sessions': typeof SessionsRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
   '/$': typeof SplatRoute;
+  '/console': typeof ConsoleRoute;
   '/sessions': typeof SessionsRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: '/' | '/$' | '/sessions';
+  fullPaths: '/' | '/$' | '/console' | '/sessions';
   fileRoutesByTo: FileRoutesByTo;
-  to: '/' | '/$' | '/sessions';
-  id: '__root__' | '/' | '/$' | '/sessions';
+  to: '/' | '/$' | '/console' | '/sessions';
+  id: '__root__' | '/' | '/$' | '/console' | '/sessions';
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   SplatRoute: typeof SplatRoute;
+  ConsoleRoute: typeof ConsoleRoute;
   SessionsRoute: typeof SessionsRoute;
 }
 
@@ -75,6 +85,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SplatRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/console': {
+      id: '/console';
+      path: '/console';
+      fullPath: '/console';
+      preLoaderRoute: typeof ConsoleRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/sessions': {
       id: '/sessions';
       path: '/sessions';
@@ -88,6 +105,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
+  ConsoleRoute: ConsoleRoute,
   SessionsRoute: SessionsRoute,
 };
 export const routeTree = rootRouteImport._addFileChildren(rootRouteChildren)._addFileTypes<FileRouteTypes>();

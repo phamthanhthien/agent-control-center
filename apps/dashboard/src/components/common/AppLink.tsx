@@ -13,5 +13,6 @@ export const AppLink = forwardRef<HTMLAnchorElement, Props>(function AppLink({ h
   const hash = url.hash.replace(/^#/, '') || undefined;
   if (url.pathname === '/') return <Link ref={ref} to="/" hash={hash} {...rest} />;
   if (url.pathname === '/sessions') return <Link ref={ref} to="/sessions" hash={hash} {...rest} />;
+  if (url.pathname === '/console') return <Link ref={ref} to="/console" search={search} hash={hash} {...rest} />;
   return <Link ref={ref} to="/$" params={{ _splat: decodeURIComponent(url.pathname.slice(1)) }} search={search} hash={hash} {...rest} />;
 });
