@@ -11,6 +11,7 @@ import {
   openDatabase,
   resetBudgetThresholds,
   runMemoryItemOp,
+  runMemoryMaintenanceOp,
   setBudgetThreshold,
   setMemorySetting,
   setWorkspaceDisabled,
@@ -194,6 +195,14 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
           const write = openDatabase(path.join(home, 'acc.db'));
           try {
             return runMemoryItemOp(write, change);
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        memoryMaintenance: async (change) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            return runMemoryMaintenanceOp(write, change);
           } finally {
             closeDatabase(write);
           }

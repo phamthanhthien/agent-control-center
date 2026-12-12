@@ -1,5 +1,13 @@
 import { Hono } from 'hono';
-import { MEMORY_TYPES, type IngestResult, type MemoryItemOp, type MemoryItemResult, type MemoryType } from '@acc/db';
+import {
+  MEMORY_TYPES,
+  type IngestResult,
+  type MemoryItemOp,
+  type MemoryMaintenanceOp,
+  type MemoryMaintenanceResult,
+  type MemoryItemResult,
+  type MemoryType,
+} from '@acc/db';
 import type { ReadCacheStats } from './cache.js';
 import type { ServerContainer } from './container.js';
 import type { IndexStatus } from './indexer/indexer.js';
@@ -50,6 +58,8 @@ export interface WriteServices {
   memoryBulk(op: MemoryBulkOp, ids: string[]): Promise<{ ok: true; count: number } | { ok: false; message: string }>;
   /** Add, edit, merge, restore a version of a memory, settle a pair in To review, or set a repo profile. */
   memoryItem(change: MemoryItemOp): Promise<{ ok: true; result: MemoryItemResult } | { ok: false; message: string }>;
+  /** Purge forgotten memories, scan the repo graph, dismiss a promotion suggestion or apply an LLM review. */
+  memoryMaintenance(change: MemoryMaintenanceOp): Promise<{ ok: true; result: MemoryMaintenanceResult } | { ok: false; message: string }>;
 }
 
 export const MEMORY_VALUE_KEYS = ['llm_provider', 'daily_llm_limit', 'auto_review', 'review_daily_limit'] as const;
@@ -142,6 +152,23 @@ function parseMemoryItem(raw: unknown): MemoryItemOp | null {
       return null;
   }
 }
+/** A memory maintenance write, or null when the action or its id is not allowed. */
+function parseMemoryMaintenance(raw: unknown): MemoryMaintenanceOp | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  switch (body.op) {
+    case 'purge':
+      return { op: 'purge' };
+    case 'scan-graph':
+      return { op: 'scan-graph' };
+    case 'dismiss-promotion':
+    case 'apply-review':
+      return isMemoryId(body.id) ? { op: body.op, id: body.id } : null;
+    default:
+      return null;
+  }
+}
+
 export const MEMORY_SWITCH_KEYS = ['enabled', 'inject', 'confirmed_only', 'vectors'] as const;
 export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
 
@@ -415,6 +442,13 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       const change = parseMemoryItem(await c.req.json().catch(() => null));
       if (!change) return c.json({ status: 'invalid' as const }, 400);
       const done = await hooks.writes.memoryItem(change);
+      return done.ok ? c.json({ status: 'ok' as const, result: done.result }) : c.json({ status: 'failed' as const, message: done.message });
+    })
+    .post('/api/v1/memory/maintenance', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const change = parseMemoryMaintenance(await c.req.json().catch(() => null));
+      if (!change) return c.json({ status: 'invalid' as const }, 400);
+      const done = await hooks.writes.memoryMaintenance(change);
       return done.ok ? c.json({ status: 'ok' as const, result: done.result }) : c.json({ status: 'failed' as const, message: done.message });
     })
     .put('/api/v1/workspaces/enabled', async (c) => {

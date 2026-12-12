@@ -7,6 +7,7 @@ import {
   addMemory,
   applyMemoryBulk,
   runMemoryItemOp,
+  runMemoryMaintenanceOp,
   closeDatabase,
   openDatabase,
   readBudgetThresholds,
@@ -79,6 +80,14 @@ function realWrites() {
       const db = openDatabase(path.join(home, 'acc.db'));
       try {
         return runMemoryItemOp(db, change);
+      } finally {
+        closeDatabase(db);
+      }
+    },
+    memoryMaintenance: async (change: Parameters<WriteServices['memoryMaintenance']>[0]) => {
+      const db = openDatabase(path.join(home, 'acc.db'));
+      try {
+        return runMemoryMaintenanceOp(db, change);
       } finally {
         closeDatabase(db);
       }
@@ -254,6 +263,28 @@ describe('write mode', () => {
       const refused = await post({ op: 'edit', id: 'NOSUCHID1', text: 'x' });
       expect(refused?.status).toBe('failed');
       expect(refused?.message).toBeTruthy();
+      expect(await post({ op: 'wipe' } as never)).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('purges, scans the graph, dismisses a suggestion and refuses a review through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      type Answer = { status: string; message?: string; result?: Record<string, unknown> };
+      const post = (json: Record<string, unknown>) => writeViaServerJson<Answer>((client) => client.api.v1.memory.maintenance.$post({ json } as never));
+
+      expect((await post({ op: 'purge' }))?.result).toEqual({ op: 'purge', memories: 0, recalls: 0 });
+      expect((await post({ op: 'scan-graph' }))?.result).toMatchObject({ op: 'scan-graph', workspaces: 0 });
+      const missing = await post({ op: 'dismiss-promotion', id: 'NOSUCHID1' });
+      expect(missing?.status).toBe('failed');
+      expect(missing?.message).toBeTruthy();
+      expect((await post({ op: 'apply-review', id: 'NOSUCHID1' }))?.status).toBe('failed');
       expect(await post({ op: 'wipe' } as never)).toBeNull();
     } finally {
       await stopServer(home);

@@ -21,6 +21,12 @@ function fake(): { services: WriteServices; calls: unknown[] } {
           ? { ok: false as const, message: 'No memory MISSING1' }
           : { ok: true as const, result: { op: 'merge' as const } }
       ),
+      memoryMaintenance: async (change) => (
+        calls.push(['maintenance', change]),
+        'id' in change && change.id === 'MISSING1'
+          ? { ok: false as const, message: 'No memory MISSING1' }
+          : { ok: true as const, result: { op: 'dismiss-promotion' as const } }
+      ),
       memoryBulk: async (op, ids) => (
         calls.push(['bulk', op, ids]),
         ids.includes('MISSING1') ? { ok: false as const, message: 'No memory MISSING1' } : { ok: true as const, count: ids.length }
@@ -274,6 +280,43 @@ describe('memory item route', () => {
     expect(calls[0]).toEqual(['item', { op: 'add', text: 'Use pnpm', type: 'fact', scope: 'global', workspace: null, pending: false }]);
     const failed = await postJson(app, '/api/v1/memory/item', { op: 'merge', keep: 'MISSING1', fold: 'ABCDEF2' });
     expect(failed.status).toBe(200);
+    expect(await failed.json()).toEqual({ status: 'failed', message: 'No memory MISSING1' });
+  });
+});
+
+describe('memory maintenance route', () => {
+  const url = '/api/v1/memory/maintenance';
+
+  it('answer 503 without services, 401 without the token and 403 for a foreign Origin or Host', async () => {
+    const body = { op: 'purge' };
+    expect((await postJson(createApp(container, 'secret'), url, body)).status).toBe(503);
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    expect((await postJson(app, url, body, { authorization: 'Bearer wrong' })).status).toBe(401);
+    expect((await postJson(app, url, body, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await postJson(app, url, body, { host: 'evil.example' })).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuse unknown actions and bad ids before writing', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const bad: unknown[] = [null, [], { op: 'wipe' }, { op: 'dismiss-promotion' }, { op: 'apply-review', id: '../x' }, { op: 'dismiss-promotion', id: 'abc' }];
+    for (const body of bad) expect((await postJson(app, url, body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('hand each valid write to the services and report a refusal as status failed', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const good = [{ op: 'purge' }, { op: 'scan-graph' }, { op: 'dismiss-promotion', id: 'ABCDEF1' }, { op: 'apply-review', id: 'ABCDEF1' }];
+    for (const body of good) {
+      const response = await postJson(app, url, body);
+      expect(response.status).toBe(200);
+      expect((await response.json()).status).toBe('ok');
+    }
+    expect(calls).toEqual(good.map((body) => ['maintenance', body]));
+    const failed = await postJson(app, url, { op: 'apply-review', id: 'MISSING1' });
     expect(await failed.json()).toEqual({ status: 'failed', message: 'No memory MISSING1' });
   });
 });

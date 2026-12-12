@@ -10,26 +10,25 @@ import {
   MemoryError,
   applyMemoryBulk,
   applyMemoryItemOp,
+  applyMemoryMaintenanceOp,
   ReviewError,
   applyImport,
-  applyReview,
   closeDatabase,
-  dismissPromotion,
   openDatabase,
   planImport,
-  purgeForgotten,
   refreshMemoryInject,
   registerUnassignedFolder,
   reviewBatch,
   reviewCandidates,
   llmUsage,
   type AutoReviewMode,
-  scanAndStoreGraph,
   setMemorySetting,
   type AccDatabase,
   type ImportPlanItem,
   type MemoryItemOp,
   type MemoryItemResult,
+  type MemoryMaintenanceOp,
+  type MemoryMaintenanceResult,
 } from '@acc/db';
 import { resolveAccRoot } from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
@@ -77,6 +76,16 @@ async function runItem<Op extends MemoryItemOp['op']>(change: MemoryItemOp & { o
   if (served?.status === 'failed') throw new Error(served.message ?? 'Action failed');
   if (served?.status === 'ok' && served.result?.op === change.op) return served.result as MemoryItemResult & { op: Op };
   return withDb((db) => applyMemoryItemOp(db, change)) as MemoryItemResult & { op: Op };
+}
+
+/** One database-only maintenance write: through the local server when asked to, else written here. The server's refusal reads like the database's. */
+async function runMaintenance<Op extends MemoryMaintenanceOp['op']>(change: MemoryMaintenanceOp & { op: Op }): Promise<MemoryMaintenanceResult & { op: Op }> {
+  const served = await writeViaServerJson<{ status?: string; result?: MemoryMaintenanceResult; message?: string }>((client) =>
+    client.api.v1.memory.maintenance.$post({ json: change })
+  );
+  if (served?.status === 'failed') throw new Error(served.message ?? 'Action failed');
+  if (served?.status === 'ok' && served.result?.op === change.op) return served.result as MemoryMaintenanceResult & { op: Op };
+  return withDb((db) => applyMemoryMaintenanceOp(db, change)) as MemoryMaintenanceResult & { op: Op };
 }
 
 async function guard(work: () => ActionResult | Promise<ActionResult>, fallback: string): Promise<ActionResult> {
@@ -276,12 +285,12 @@ export async function commitImportAction(input: ImportInput): Promise<ActionResu
 }
 
 export async function scanGraphAction(): Promise<ActionResult> {
-  return guard(() => {
-    const result = withDb((db) => scanAndStoreGraph(db));
+  return guard(async () => {
+    const result = await runMaintenance({ op: 'scan-graph' });
     refresh();
     return {
       ok: true,
-      message: `Scanned ${result.workspaces.length} repos: ${result.entities} entities, ${result.edges} edges, ${result.links} new memory links.`,
+      message: `Scanned ${result.workspaces} repos: ${result.entities} entities, ${result.edges} edges, ${result.links} new memory links.`,
     };
   }, 'Scan failed');
 }
@@ -336,8 +345,8 @@ export async function setVectorsAction(on: boolean): Promise<ActionResult> {
 }
 
 export async function purgeMemoryAction(): Promise<ActionResult> {
-  return guard(() => {
-    const result = withDb((db) => purgeForgotten(db));
+  return guard(async () => {
+    const result = await runMaintenance({ op: 'purge' });
     refresh();
     return { ok: true, message: `Purged ${result.memories} forgotten memories and ${result.recalls} old recall rows.` };
   }, 'Purge failed');
@@ -448,9 +457,9 @@ export async function promoteMemoryAction(id: string, kind: 'rule' | 'skill'): P
 
 /** "Not now" on a promotion suggestion: it is not suggested again. The memory stays as it is. */
 export async function dismissPromotionAction(id: string): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const memoryId = idSchema.parse(id);
-    withDb((db) => dismissPromotion(db, memoryId));
+    await runMaintenance({ op: 'dismiss-promotion', id: memoryId });
     refresh(memoryId);
     return { ok: true, message: 'Not suggested again.' };
   }, 'Could not dismiss the suggestion');
@@ -537,9 +546,9 @@ export async function reviewStepAction(input: z.input<typeof reviewSchema>): Pro
 
 /** Apply the rewrite or the merge the LLM proposed for one memory. The memory stays pending (a rewrite) or is folded into its target (a merge). */
 export async function applyReviewAction(id: string): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const memoryId = idSchema.parse(id);
-    const memory = withDb((db) => applyReview(db, memoryId));
+    const memory = await runMaintenance({ op: 'apply-review', id: memoryId });
     refresh(memoryId);
     return { ok: true, message: memory.id === memoryId ? 'Rewritten. It still waits for your approval.' : 'Merged into the other memory.' };
   }, 'Could not apply the review');
