@@ -6,8 +6,13 @@ const base = ['bin/acc.js', 'dist/bin.js', 'pack/acc.config.yaml', 'package.json
 const problems = (...extra: string[]): string[] => findProblems([...base, ...extra]);
 
 describe('check-pack rules', () => {
-  it('accepts the compiled in-app Docs pages under the dashboard build output', () => {
-    expect(problems('dashboard/apps/web/.next/server/app/docs.html', 'dashboard/apps/web/.next/server/app/docs/agents.rsc')).toEqual([]);
+  it('accepts the built SPA under dashboard/', () => {
+    expect(problems('dashboard/index.html', 'dashboard/assets/index-abc.js', 'dashboard/assets/geist-wght.woff2')).toEqual([]);
+  });
+
+  it('refuses apps/web and its Next build output', () => {
+    expect(problems('dashboard/apps/web/server.js')).toEqual(['dashboard/apps/web/server.js: apps/web']);
+    expect(problems('dashboard/.next/server/app/a.html')).toHaveLength(1);
   });
 
   it('accepts the docs of the vendored Archify skill', () => {
@@ -24,7 +29,7 @@ describe('check-pack rules', () => {
     expect(problems('dashboard/x/acc.db')).toHaveLength(1);
     expect(problems('dashboard/node_modules/sharp/lib.js')).not.toHaveLength(0);
     expect(problems('dashboard/x/native.node')).toHaveLength(1);
-    expect(problems('dashboard/apps/web/.next/cache/x')).toHaveLength(1);
+    expect(problems('dashboard/assets/app.js.map')).toHaveLength(1);
     expect(problems('dashboard/apps/web/src/a.ts')).not.toHaveLength(0);
     expect(problems('src/a.ts')).toEqual(['src/a.ts: not in the allow-list']);
   });

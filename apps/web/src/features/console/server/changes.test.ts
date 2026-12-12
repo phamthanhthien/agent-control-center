@@ -28,6 +28,20 @@ const gitEnv = (): NodeJS.ProcessEnv =>
   ) as NodeJS.ProcessEnv;
 
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8', env: gitEnv() }).trim();
+/** Windows can hold the folder for a moment after the git child processes exit (EBUSY); try again briefly. */
+async function moveFolder(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (attempt >= 50 || (code !== 'EBUSY' && code !== 'EPERM')) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+}
+
 const put = (file: string, text: string): void => {
   mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
   writeFileSync(path.join(repo, file), text);
@@ -165,9 +179,9 @@ describe('Changes panel data', () => {
     closeDatabase(db);
     // Next to the repo under its own name: a shared `moved` folder in the temp dir clashes with a parallel run.
     const folder = `${repo}-moved`;
-    renameSync(repo, folder);
+    await moveFolder(repo, folder);
     expect(await readChanges(id)).toEqual({ ok: false, message: 'The session folder no longer exists' });
-    renameSync(folder, repo);
+    await moveFolder(folder, repo);
   });
 
   it('chooses the editor link from the session agent, then from another switched-on agent, otherwise none', () => {

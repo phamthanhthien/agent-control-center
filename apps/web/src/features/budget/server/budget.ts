@@ -3,8 +3,9 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { budgetReport, type BudgetReport } from '@acc/cli';
-import { closeDatabase, listBudgetSnapshots, openDatabase, readBudgetThresholds } from '@acc/db';
+import { closeDatabase, openDatabase, readBudgetThresholds, readBudgetTrend } from '@acc/db';
 import { DEFAULT_THRESHOLDS, type BudgetThresholds } from '@acc/core';
+import { readViaServer } from '@/lib/server/read-mode';
 
 export type { BudgetReport } from '@acc/cli';
 
@@ -25,8 +26,6 @@ function dbFile(): string {
   return path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
 }
 
-const DAY = 86_400_000;
-
 /** The budget of one workspace (cached until something changes) and its 30-day trend from the daily snapshots. */
 export async function readRepoBudget(workspaceId: string): Promise<RepoBudgetData> {
   let report: BudgetReport | null = null;
@@ -36,19 +35,15 @@ export async function readRepoBudget(workspaceId: string): Promise<RepoBudgetDat
   } catch (caught) {
     error = caught instanceof Error ? caught.message : 'Could not compute the budget';
   }
-  const trend: Record<string, TrendPoint[]> = {};
+  const served = await readViaServer<{ trend: Record<string, TrendPoint[]> }>((client) =>
+    client.api.v1.budget.trend[':id'].$get({ param: { id: workspaceId } })
+  );
+  let trend: Record<string, TrendPoint[]> = served?.trend ?? {};
   const file = dbFile();
-  if (existsSync(file)) {
+  if (!served && existsSync(file)) {
     const db = openDatabase(file);
     try {
-      const rows = listBudgetSnapshots(db, workspaceId, { sinceDay: new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10) });
-      const byAgentDay = new Map<string, Map<string, number>>();
-      for (const row of rows) {
-        const days = byAgentDay.get(row.agentId) ?? new Map<string, number>();
-        days.set(row.day, (days.get(row.day) ?? 0) + row.tokens);
-        byAgentDay.set(row.agentId, days);
-      }
-      for (const [agent, days] of byAgentDay) trend[agent] = [...days].sort((a, b) => a[0].localeCompare(b[0])).map(([day, total]) => ({ day, total }));
+      trend = readBudgetTrend(db, workspaceId);
     } finally {
       closeDatabase(db);
     }
@@ -56,7 +51,9 @@ export async function readRepoBudget(workspaceId: string): Promise<RepoBudgetDat
   return { workspaceId, report, error, trend };
 }
 
-export function readThresholds(): BudgetThresholds {
+export async function readThresholds(): Promise<BudgetThresholds> {
+  const served = await readViaServer<BudgetThresholds>((client) => client.api.v1.budget.thresholds.$get());
+  if (served) return served;
   const file = dbFile();
   if (!existsSync(file)) return { ...DEFAULT_THRESHOLDS };
   const db = openDatabase(file);

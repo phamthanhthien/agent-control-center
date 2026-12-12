@@ -1,5 +1,5 @@
 import 'server-only';
-import { probeAgentModels } from '@acc/acp';
+import { discoverAgentModels } from '@acc/acp';
 
 /** How long a probe answer is kept. The refresh button skips it. */
 export const MODELS_TTL_MS = 24 * 60 * 60 * 1000;
@@ -22,7 +22,8 @@ export interface ModelCache {
  * the form in two tabs starts one process. A failure is not kept: the next open tries again.
  */
 export function createModelCache(options: { probe?: (agent: string) => Promise<string[]>; now?: () => number; ttlMs?: number } = {}): ModelCache {
-  const probe = options.probe ?? ((agent: string) => probeAgentModels(agent));
+  // Codex answers from its own models cache (~/.codex/models_cache.json) before ACC starts its adapter.
+  const probe = options.probe ?? ((agent: string) => discoverAgentModels(agent));
   const now = options.now ?? Date.now;
   const ttlMs = options.ttlMs ?? MODELS_TTL_MS;
   const kept = new Map<string, ModelsAnswer>();

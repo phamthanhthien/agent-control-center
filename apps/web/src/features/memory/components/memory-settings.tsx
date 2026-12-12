@@ -27,6 +27,7 @@ import {
 import type { MemorySettingsData } from '@/features/memory/server/memory';
 import { useLocale } from '@/lib/prefs';
 import { MemoryDoctorCard } from './memory-doctor';
+import { MemoryTabRow } from './memory-view';
 import { RunnerMessage, useRunner } from './memory-parts';
 import { useEnabledAgents } from '@/components/layout/enabled-agents';
 import { UnassignedPanel } from './memory-unassigned';
@@ -343,11 +344,12 @@ function seconds(ms: number | null): string {
 export function MemorySettingsView({ data }: { data: MemorySettingsData }) {
   const t = useT();
   return (
-    <div data-page="settings" className="mx-auto max-w-5xl space-y-4">
+    <div data-page="settings" className="mx-auto max-w-[1440px] space-y-4">
       <div>
         <h1 className="text-xl font-semibold">{t('title')}</h1>
         <p className="max-w-3xl text-[13px] text-muted-foreground">{t('sub')}</p>
       </div>
+      <MemoryTabRow active="settings" />
 
       {data.doctor ? <MemoryDoctorCard doctor={data.doctor} /> : null}
 

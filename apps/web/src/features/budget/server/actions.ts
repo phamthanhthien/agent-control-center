@@ -81,7 +81,7 @@ export async function saveBudgetLimitsAction(limits: BudgetThresholds): Promise<
     } finally {
       closeDatabase(db);
     }
-    revalidatePath('/settings/budget');
+    revalidatePath('/insights/budget');
     revalidatePath('/workspaces');
     return { ok: true };
   } catch (error) {
@@ -99,7 +99,7 @@ export async function resetBudgetLimitsAction(): Promise<ActionOutcome> {
     } finally {
       closeDatabase(db);
     }
-    revalidatePath('/settings/budget');
+    revalidatePath('/insights/budget');
     return { ok: true };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'Could not reset the limits' };

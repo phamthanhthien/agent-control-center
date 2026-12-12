@@ -3,12 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
-import { AlertTriangleIcon, RefreshCwIcon } from 'lucide-react';
+import { AlertTriangleIcon, GlobeIcon, RefreshCwIcon } from 'lucide-react';
 import { Button } from '@acc/ui/components/button';
 import { Input } from '@acc/ui/components/input';
 import { Label } from '@acc/ui/components/label';
 import { Switch } from '@acc/ui/components/switch';
-import { Textarea } from '@acc/ui/components/textarea';
 import { cn } from '@acc/ui/lib/utils';
 import { FormSelect } from '@/components/common/form-select';
 import { Icon } from '@/components/common/icon';
@@ -17,12 +16,15 @@ import { Clock } from '@/components/common/sessions-common';
 import { askNotificationPermissionOnce } from '@/components/layout/agent-approvals';
 import { branchSuffix, defaultBranchName } from '@/features/console/lib/branch-name';
 import { mergeModels } from '@/features/console/lib/model-list';
+import { GLOBAL_WORKSPACE, isGlobal, resolveStartTarget } from '@/features/console/lib/start-target';
 import { loadAgentModels, loadRepoDetails, startAgentSession } from '@/features/console/server/actions';
 import type { AgentsPageData } from '@/features/console/server/agents';
 import type { RepoDetails } from '@/features/console/server/repos';
 import { useLocalSetting } from '@/lib/local-setting';
 import { useV } from '@/lib/i18n/use-i18n';
+import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from '@/components/ui/prompt-input';
 import { AgentIcon } from './agent-select';
+import { ModelEffortPicker } from './model-effort-picker';
 import { RepoCombobox } from './repo-combobox';
 
 type Mode = 'current' | 'worktree' | 'existing';
@@ -96,7 +98,8 @@ function Tile({
 /**
  * The new-session form. The repository is a searchable list with its branch and changes. A card under it says what the session
  * will touch (folder, branch, how far it is from the remote, and whether another live session runs in the same folder). The
- * workspace is the current checkout, a new worktree or an existing one. The line above Start says in one sentence what will happen.
+ * workspace is the current checkout, a new worktree or an existing one. Global, the first repository row, runs the agent with no
+ * repository: the workspace choice is hidden. The line above Start says in one sentence what will happen.
  */
 export function StartPanel({ data }: { data: AgentsPageData }) {
   const v = useV();
@@ -111,14 +114,19 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
   }, [data.sessions]);
 
   const [picked, setPicked] = useState<{ workspace?: string; agent?: string; mode?: Mode; readOnly?: boolean }>({});
-  const workspace = [picked.workspace, last.workspace].find((id) => id && data.workspaces.some((w) => w.id === id)) ?? data.workspaces[0]?.id ?? '';
+  // With no repository registered the form starts on Global, which needs none.
+  const workspace =
+    [picked.workspace, last.workspace].find((id) => id && (isGlobal(id) || data.workspaces.some((w) => w.id === id))) ??
+    data.workspaces[0]?.id ??
+    GLOBAL_WORKSPACE;
+  const global = isGlobal(workspace);
   const agent = [picked.agent, last.agent].find((id) => id && startable.some((a) => a.id === id)) ?? startable[0]?.id ?? data.agents[0]?.id ?? '';
   const readOnly = picked.readOnly ?? last.readOnly ?? false;
   const chosen = data.agents.find((a) => a.id === agent);
 
   const [details, setDetails] = useState<RepoDetails | null>(null);
   useEffect(() => {
-    if (!workspace) return;
+    if (!workspace || isGlobal(workspace)) return;
     let stale = false;
     void loadRepoDetails(workspace).then((result) => {
       if (!stale) setDetails(result.details);
@@ -129,9 +137,9 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
   }, [workspace]);
   const shown = details?.id === workspace ? details : null;
   // Read once per repository; until the answer arrives the card says so.
-  const loading = Boolean(workspace) && !shown;
+  const loading = Boolean(workspace) && !global && !shown;
 
-  const busyRepo = (data.liveByWorkspace[workspace] ?? 0) > 0;
+  const busyRepo = !global && (data.liveByWorkspace[workspace] ?? 0) > 0;
   const others = shown?.worktrees.filter((w) => !w.main) ?? [];
   // Another live session in the checkout makes a worktree the default, until the person picks.
   // A remembered choice applies, except that a busy checkout never defaults to itself.
@@ -173,15 +181,23 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
   const [error, setError] = useState('');
   const [pending, begin] = useTransition();
 
-  // The folder the session will work in, for the summary and the same-folder warning.
-  const target = mode === 'existing' ? others.find((w) => w.path === folderPath) : mode === 'current' ? shown?.worktrees.find((w) => w.main) : undefined;
-  const clash = mode === 'current' ? (shown?.liveHere ?? 0) : mode === 'existing' ? (target?.live ?? 0) : 0;
+  // The folder the session will work in, for the summary and the same-folder warning. `current` is the registered folder itself,
+  // which can be a linked worktree on its own branch, never the main checkout of the repository.
+  const existing = mode === 'existing' ? others.find((w) => w.path === folderPath) : undefined;
+  const clash = global ? 0 : mode === 'current' ? (shown?.liveHere ?? 0) : mode === 'existing' ? (existing?.live ?? 0) : 0;
   const agentLabel = chosen?.label ?? agent;
+  const target = resolveStartTarget({ workspace, mode, details: shown, folder: folderPath, branch, base: baseRef });
   const summary =
-    mode === 'worktree'
-      ? v('acp_sum_worktree', { agent: agentLabel, repo: workspace, branch: branch.trim() || '…', base: baseRef || 'HEAD' })
-      : v('acp_sum_in', { agent: agentLabel, path: target?.shortPath ?? shown?.shortPath ?? '…', branch: target?.branch ?? shown?.branch ?? '—' });
-  const ready = Boolean(workspace && agent && !chosen?.problem && !(mode === 'worktree' && !branch.trim()) && !(mode === 'existing' && !folderPath));
+    target.kind === 'global'
+      ? v('acp_sum_global', { agent: agentLabel })
+      : target.kind === 'worktree'
+        ? v('acp_sum_worktree', { agent: agentLabel, repo: workspace, branch: target.branch || '…', base: target.base || 'HEAD' })
+        : target.kind === 'in'
+          ? v('acp_sum_in', { agent: agentLabel, path: target.path, branch: target.branch ?? v('acp_sum_detached') })
+          : v('acp_sum_in', { agent: agentLabel, path: '…', branch: '—' });
+  const ready = Boolean(
+    workspace && agent && !chosen?.problem && (global || (!(mode === 'worktree' && !branch.trim()) && !(mode === 'existing' && !folderPath)))
+  );
 
   const choose = (patch: Partial<Remembered>) => setPicked((old) => ({ ...old, ...patch }));
   const start = () => {
@@ -194,9 +210,13 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
         agent,
         workspaceId: workspace,
         ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
-        workspaceMode: mode,
-        ...(mode === 'worktree' ? { branch: branch.trim(), ...(baseRef ? { base: baseRef } : {}) } : {}),
-        ...(mode === 'existing' ? { folder: folderPath } : {}),
+        ...(global
+          ? {}
+          : {
+              workspaceMode: mode,
+              ...(mode === 'worktree' ? { branch: branch.trim(), ...(baseRef ? { base: baseRef } : {}) } : {}),
+              ...(mode === 'existing' ? { folder: folderPath } : {}),
+            }),
         ...(modelValue ? { model: modelValue } : {}),
         ...(readOnly ? { readOnly: true } : {}),
       });
@@ -239,7 +259,12 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
           <Section title={v('acp_workspace')} id="s-repo">
             <RepoCombobox id="acp-ws" workspaces={data.workspaces} value={workspace} onChange={(id) => choose({ workspace: id })} />
             <div className="rounded-lg border bg-muted/30 px-3 py-2 text-xs" data-repo-summary aria-live="polite">
-              {!shown ? (
+              {global ? (
+                <p className="flex items-start gap-2 text-muted-foreground" data-global-summary>
+                  <GlobeIcon className="mt-0.5 size-3.5 shrink-0" />
+                  <span>{v('acp_global_hint')}</span>
+                </p>
+              ) : !shown ? (
                 <p className="text-muted-foreground">{loading ? v('acp_repo_loading') : v('acp_repo_unknown')}</p>
               ) : !shown.isRepo ? (
                 <p className="text-muted-foreground">{v('acp_repo_not_git')}</p>
@@ -272,81 +297,85 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
             ) : null}
           </Section>
 
-          <Section title={v('acp_ws_mode')} id="s-mode">
-            <div role="radiogroup" aria-labelledby="s-mode" className="flex flex-wrap gap-2">
-              <Tile selected={mode === 'current'} onClick={() => choose({ mode: 'current' })} data-mode="current">
-                <span className="text-[13px] font-medium">{v('acp_ws_current')}</span>
-                <span className="mono truncate text-muted-foreground">
-                  {shown?.branch ?? '—'}
-                  {shown ? ` · ${shown.dirty > 0 ? v('acp_wt_dirty', { n: shown.dirty }) : v('acp_wt_clean')}` : ''}
-                </span>
-              </Tile>
-              <Tile selected={mode === 'worktree'} onClick={() => choose({ mode: 'worktree' })} data-mode="worktree">
-                <span className="text-[13px] font-medium">{v('acp_ws_worktree')}</span>
-                <span className="text-muted-foreground">{busyRepo ? v('acp_ws_busy') : v('acp_ws_worktree_short')}</span>
-              </Tile>
-              <Tile selected={mode === 'existing'} disabled={others.length === 0} onClick={() => choose({ mode: 'existing' })} data-mode="existing">
-                <span className="text-[13px] font-medium">{v('acp_ws_existing')}</span>
-                <span className="text-muted-foreground">{others.length === 0 ? v('acp_ws_existing_none') : v('acp_ws_existing_n', { n: others.length })}</span>
-              </Tile>
-            </div>
-            {mode === 'worktree' ? (
-              <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2" data-mode-fields="worktree">
-                <div className="space-y-1.5">
-                  <Label htmlFor="acp-base" className="text-xs font-normal text-muted-foreground">
-                    {v('acp_wt_base')}
+          {global ? null : (
+            <Section title={v('acp_ws_mode')} id="s-mode">
+              <div role="radiogroup" aria-labelledby="s-mode" className="flex flex-wrap gap-2">
+                <Tile selected={mode === 'current'} onClick={() => choose({ mode: 'current' })} data-mode="current">
+                  <span className="text-[13px] font-medium">{v('acp_ws_current')}</span>
+                  <span className="mono truncate text-muted-foreground">
+                    {shown?.branch ?? '—'}
+                    {shown ? ` · ${shown.dirty > 0 ? v('acp_wt_dirty', { n: shown.dirty }) : v('acp_wt_clean')}` : ''}
+                  </span>
+                </Tile>
+                <Tile selected={mode === 'worktree'} onClick={() => choose({ mode: 'worktree' })} data-mode="worktree">
+                  <span className="text-[13px] font-medium">{v('acp_ws_worktree')}</span>
+                  <span className="text-muted-foreground">{busyRepo ? v('acp_ws_busy') : v('acp_ws_worktree_short')}</span>
+                </Tile>
+                <Tile selected={mode === 'existing'} disabled={others.length === 0} onClick={() => choose({ mode: 'existing' })} data-mode="existing">
+                  <span className="text-[13px] font-medium">{v('acp_ws_existing')}</span>
+                  <span className="text-muted-foreground">
+                    {others.length === 0 ? v('acp_ws_existing_none') : v('acp_ws_existing_n', { n: others.length })}
+                  </span>
+                </Tile>
+              </div>
+              {mode === 'worktree' ? (
+                <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2" data-mode-fields="worktree">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acp-base" className="text-xs font-normal text-muted-foreground">
+                      {v('acp_wt_base')}
+                    </Label>
+                    <FormSelect
+                      // The branches arrive after the first render; a new key lets the select resolve the label of its value.
+                      key={`${workspace}:${shown?.branches.length ?? 0}`}
+                      id="acp-base"
+                      value={baseRef}
+                      onValueChange={setBase}
+                      triggerClassName="w-full"
+                      disabled={!shown || shown.branches.length === 0}
+                      options={(shown?.branches ?? []).map((name) => ({ value: name, label: <span className="mono">{name}</span> }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acp-branch" className="text-xs font-normal text-muted-foreground">
+                      {v('acp_wt_branch')}
+                    </Label>
+                    <Input
+                      id="acp-branch"
+                      className="mono"
+                      value={branch}
+                      onChange={(e) => setBranchEdit(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              {mode === 'existing' && others.length > 0 ? (
+                <div className="space-y-1.5 rounded-lg border p-3" data-mode-fields="existing">
+                  <Label htmlFor="acp-folder" className="text-xs font-normal text-muted-foreground">
+                    {v('acp_ws_existing_pick')}
                   </Label>
                   <FormSelect
-                    // The branches arrive after the first render; a new key lets the select resolve the label of its value.
-                    key={`${workspace}:${shown?.branches.length ?? 0}`}
-                    id="acp-base"
-                    value={baseRef}
-                    onValueChange={setBase}
+                    key={`${workspace}:${others.length}`}
+                    id="acp-folder"
+                    value={folderPath}
+                    onValueChange={setFolder}
                     triggerClassName="w-full"
-                    disabled={!shown || shown.branches.length === 0}
-                    options={(shown?.branches ?? []).map((name) => ({ value: name, label: <span className="mono">{name}</span> }))}
+                    options={others.map((w) => ({
+                      value: w.path,
+                      label: (
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="mono truncate">{w.branch ?? w.shortPath}</span>
+                          <span className="mono truncate text-muted-foreground">{w.shortPath}</span>
+                          {w.live > 0 ? <span className="shrink-0 text-muted-foreground">· {v('acp_ws_live_n', { n: w.live })}</span> : null}
+                        </span>
+                      ),
+                    }))}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="acp-branch" className="text-xs font-normal text-muted-foreground">
-                    {v('acp_wt_branch')}
-                  </Label>
-                  <Input
-                    id="acp-branch"
-                    className="mono"
-                    value={branch}
-                    onChange={(e) => setBranchEdit(e.target.value)}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </div>
-              </div>
-            ) : null}
-            {mode === 'existing' && others.length > 0 ? (
-              <div className="space-y-1.5 rounded-lg border p-3" data-mode-fields="existing">
-                <Label htmlFor="acp-folder" className="text-xs font-normal text-muted-foreground">
-                  {v('acp_ws_existing_pick')}
-                </Label>
-                <FormSelect
-                  key={`${workspace}:${others.length}`}
-                  id="acp-folder"
-                  value={folderPath}
-                  onValueChange={setFolder}
-                  triggerClassName="w-full"
-                  options={others.map((w) => ({
-                    value: w.path,
-                    label: (
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="mono truncate">{w.branch ?? w.shortPath}</span>
-                        <span className="mono truncate text-muted-foreground">{w.shortPath}</span>
-                        {w.live > 0 ? <span className="shrink-0 text-muted-foreground">· {v('acp_ws_live_n', { n: w.live })}</span> : null}
-                      </span>
-                    ),
-                  }))}
-                />
-              </div>
-            ) : null}
-          </Section>
+              ) : null}
+            </Section>
+          )}
 
           <Section title={v('acp_agent')} id="s-agent">
             <div role="radiogroup" aria-labelledby="s-agent" className="flex flex-wrap gap-2">
@@ -366,57 +395,54 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
             {data.agents.length === 0 ? <p className="text-xs text-muted-foreground">{v('acp_no_agents')}</p> : null}
             {chosen?.problem ? <p className="text-xs whitespace-pre-wrap text-destructive">{chosen.problem}</p> : null}
             {chosen?.untested && !chosen.problem ? <p className="text-xs text-muted-foreground">{v('acp_untested_hint')}</p> : null}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
-              <div className="flex items-center gap-2">
-                <Label htmlFor="acp-start-model" className="text-xs font-normal text-muted-foreground">
-                  {v('acp_model_pick')}
-                </Label>
-                <FormSelect
-                  id="acp-start-model"
-                  value={modelValue}
-                  onValueChange={setModel}
-                  size="sm"
-                  allowEmpty
-                  emptyLabel={v('acp_model_default')}
-                  triggerClassName="w-44"
-                  options={models.map((m) => ({ value: m, label: <span className="mono">{m}</span> }))}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={!probeAgent || loadingModels}
-                  aria-label={v('acp_models_refresh')}
-                  title={v('acp_models_refresh')}
-                  data-models-refresh
-                  onClick={() => setRefresh((old) => ({ agent, n: old.agent === agent ? old.n + 1 : 1 }))}
-                >
-                  <RefreshCwIcon className={cn(loadingModels && 'animate-spin')} />
-                </Button>
-                {loadingModels ? (
-                  <span className="text-xs text-muted-foreground" role="status" data-models-loading>
-                    {v('acp_models_loading')}
-                  </span>
-                ) : null}
-              </div>
-              <Label htmlFor="acp-start-ro" className="flex items-center gap-2 text-xs font-normal text-muted-foreground" title={v('acp_readonly_hint')}>
-                <Switch id="acp-start-ro" checked={readOnly} onCheckedChange={(on) => choose({ readOnly: on === true })} />
-                {v('acp_mode_readonly')}
-              </Label>
-            </div>
           </Section>
 
           <Section title={v('acp_first_prompt')} id="s-prompt">
-            <Textarea
-              id="acp-first"
-              rows={4}
-              aria-labelledby="s-prompt"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              className="max-h-48 overflow-y-auto p-2.5 text-[13px]"
-            />
+            <PromptInput data-start-composer>
+              <PromptInputTextarea
+                id="acp-first"
+                rows={3}
+                aria-labelledby="s-prompt"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                className="max-h-48 min-h-20"
+              />
+              <PromptInputFooter>
+                <PromptInputTools>
+                  <Label
+                    htmlFor="acp-start-ro"
+                    className="flex h-7 items-center gap-2 rounded-full px-2 text-[12px] font-normal text-muted-foreground"
+                    title={v('acp_readonly_hint')}
+                  >
+                    <Switch id="acp-start-ro" checked={readOnly} onCheckedChange={(on) => choose({ readOnly: on === true })} />
+                    {v('acp_mode_readonly')}
+                  </Label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="rounded-full"
+                    disabled={!probeAgent || loadingModels}
+                    aria-label={v('acp_models_refresh')}
+                    title={v('acp_models_refresh')}
+                    data-models-refresh
+                    onClick={() => setRefresh((old) => ({ agent, n: old.agent === agent ? old.n + 1 : 1 }))}
+                  >
+                    <RefreshCwIcon className={cn(loadingModels && 'animate-spin')} />
+                  </Button>
+                  {loadingModels ? (
+                    <span className="text-[11px] text-muted-foreground" role="status" data-models-loading>
+                      {v('acp_models_loading')}
+                    </span>
+                  ) : null}
+                </PromptInputTools>
+                <PromptInputTools className="ml-auto">
+                  <ModelEffortPicker models={models} value={modelValue} onChange={setModel} defaultLabel={v('acp_model_default')} disabled={!probeAgent} />
+                  <PromptInputSubmit type="submit" disabled={pending || !ready} aria-label={v('acp_start')} title={v('acp_start')} data-start-send />
+                </PromptInputTools>
+              </PromptInputFooter>
+            </PromptInput>
           </Section>
-
           {error ? (
             <p className="text-xs whitespace-pre-wrap text-destructive" role="alert">
               {error}
@@ -447,7 +473,7 @@ export function StartPanel({ data }: { data: AgentsPageData }) {
                     type="button"
                     size="compact"
                     variant={id === workspace ? 'secondary' : 'outline'}
-                    disabled={!data.workspaces.some((w) => w.id === id)}
+                    disabled={!isGlobal(id) && !data.workspaces.some((w) => w.id === id)}
                     onClick={() => choose({ workspace: id })}
                   >
                     <span className="mono">

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { homedir } from 'node:os';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { kebabId } from '../config/schema.js';
@@ -123,7 +124,15 @@ export function readToolState(home: string): { tools: Record<string, ToolRecord>
 /** Executable to start for a tool: the one ACC installed, else the bare name on PATH. */
 export function resolveToolBin(def: ToolDef, home: string): string | null {
   const record = readToolState(home).tools[def.id];
-  if (record?.bin && existsSync(record.bin)) return record.bin;
+  const name = def.install.bin ?? def.id;
+  const installed = def.install.method === 'npm' ? path.join(toolsRoot(home), def.id, 'node_modules', '.bin', name) : null;
+  const uvBin = def.install.method === 'uv' ? path.join(homedir(), '.local', 'bin', name) : null;
+  for (const candidate of [installed, record?.bin, uvBin]) {
+    if (!candidate) continue;
+    const base = process.platform === 'win32' ? candidate.replace(/\.(cmd|exe)$/i, '') : candidate;
+    const paths = process.platform === 'win32' ? [`${base}.cmd`, `${base}.exe`, base] : [candidate];
+    for (const file of paths) if (existsSync(file)) return file;
+  }
   return def.install.bin ?? null;
 }
 

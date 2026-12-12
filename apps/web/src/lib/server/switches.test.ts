@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SwitchCatalog } from '@acc/cli';
+import { artifactRows, pageSwitchData, tableKeyOf, type SwitchCatalog } from '@acc/cli';
 import { shapeSwitchData } from './switches';
 
 const catalog: SwitchCatalog = {
@@ -38,7 +38,7 @@ describe('shapeSwitchData', () => {
     const rule = data.rules.find((item) => item.id === 'repo-rule');
     expect(rule?.group).toEqual({ kind: 'workspace', id: 'alpha' });
     expect(rule?.workspaces.map((item) => item.id)).toEqual(['alpha']);
-    expect(rule?.table.inherit.inherit.on).toBe(true);
+    expect(data.tables[rule?.tableKey ?? '']?.inherit.inherit.on).toBe(true);
     expect(data.rules.find((item) => item.id === 'shared-rule')?.workspaces).toHaveLength(2);
   });
 
@@ -46,15 +46,13 @@ describe('shapeSwitchData', () => {
     const skill = data.skills.find((item) => item.id === 'speckit-plan');
     expect(skill?.speckit).toEqual({
       source: 'core',
-      repos: [
-        {
-          id: 'alpha',
-          version: '1.0.14',
-          tools: [
-            { tool: 'cursor', how: 'native (Spec Kit)' },
-            { tool: 'kiro', how: 'native (ACC)' },
-          ],
-        },
+      repos: [{ id: 'alpha', version: '1.0.14' }],
+    });
+    // How each tool receives it is stated once per repo, not once per skill.
+    expect(data.speckit.delivery).toEqual({
+      alpha: [
+        { tool: 'cursor', how: 'native (Spec Kit)' },
+        { tool: 'kiro', how: 'native (ACC)' },
       ],
     });
     expect(skill?.workspaces.map((item) => item.id)).toEqual(['alpha']);
@@ -67,5 +65,26 @@ describe('shapeSwitchData', () => {
       { id: 'beta', installed: false, version: null, integrations: [], skills: 0 },
     ]);
     expect(data.speckit.extensions).toEqual([]);
+  });
+
+  it('pools the result tables: one per kind of artifact, equal to what every row would carry', () => {
+    const rows = [...artifactRows('rule', catalog, []), ...artifactRows('skill', catalog, [])];
+    expect(Object.keys(data.tables).length).toBeLessThan(rows.length);
+    for (const row of rows) expect(data.tables[tableKeyOf(row)]).toEqual(row.table);
+    const slim = [...data.rules, ...data.skills];
+    for (const row of slim) {
+      expect(row).not.toHaveProperty('table');
+      expect(row).not.toHaveProperty('state');
+      for (const workspace of row.workspaces) expect(workspace).not.toHaveProperty('state');
+    }
+  });
+
+  it('pages the skills and keeps the totals', () => {
+    const page = pageSwitchData({ ...data, history: [] }, 1, 1);
+    expect(page.skills.map((item) => item.id)).toEqual(['speckit-plan']);
+    expect(page.skillsTotal).toBe(2);
+    expect(page.skillsOffset).toBe(1);
+    expect(page.rules).toHaveLength(2);
+    expect(pageSwitchData({ ...data, history: [] }, 5, 10).skills).toEqual([]);
   });
 });

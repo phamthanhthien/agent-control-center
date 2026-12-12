@@ -4,10 +4,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { closeDatabase, openDatabase } from '@acc/db';
+import { closeDatabase, openDatabase, type IngestResult } from '@acc/db';
+import { createContainer } from '@acc/server/container';
+import { stopServer, waitForServer } from '@acc/server/control';
+import { runServer } from '@acc/server/lifecycle';
 import { runHook } from '@acc/hooks-runtime';
 import { initAcc } from '../commands/engine.js';
-import { agentPlistPath, agentStatus, handoffCommand, installIngestAgent, renderAgentPlist, uninstallIngestAgent } from './handoff.js';
+import { agentPlistPath, agentStatus, handoffCommand, installIngestAgent, renderAgentPlist, routeIngest, tick, uninstallIngestAgent } from './handoff.js';
 import { setTelemetry } from './telemetry.js';
 import { refreshContentRoots } from '../sessions/content.js';
 
@@ -155,5 +158,54 @@ describe('acc handoff', GIT_HEAVY, () => {
     expect(agentStatus(env.home).optedOut).toBe(true);
     expect(installIngestAgent({ home: env.home, load: false })).toBe(false);
     expect(installIngestAgent({ home: env.home, load: false, force: true })).toBe(true);
+  });
+});
+
+describe('acc handoff tick ingest routing', () => {
+  const emptyPass = (): IngestResult => ({
+    files: 0,
+    events: 0,
+    sessions: 0,
+    duplicates: 0,
+    malformed: 0,
+    droppedUnregistered: 0,
+    ignoredGhosts: 0,
+    spoolOverflow: false,
+    matchedMcpCalls: 0,
+    pruned: null,
+  });
+
+  afterEach(() => {
+    delete process.env.ACC_INGEST_MODE;
+  });
+
+  it('asks the running server for the spool pass in server mode', GIT_HEAVY, async () => {
+    const env = setup();
+    process.env.ACC_INGEST_MODE = 'server';
+    let passes = 0;
+    const stopped = runServer(createContainer({ home: env.acc, schemaVersion: 'test', appVersion: 'test' }), {
+      home: env.acc,
+      appVersion: 'test',
+      reconcileMs: 3_600_000,
+      ingest: () => {
+        passes += 1;
+        return emptyPass();
+      },
+    });
+    await waitForServer(env.acc);
+    const before = passes;
+    expect(await tick()).toBe('');
+    expect(passes).toBeGreaterThan(before);
+    await stopServer(env.acc);
+    await stopped;
+  });
+
+  it('ingests itself when no server answers, in server and in direct mode', GIT_HEAVY, async () => {
+    const env = setup();
+    for (const mode of ['server', 'direct'] as const) {
+      process.env.ACC_INGEST_MODE = mode;
+      await expect(routeIngest({ autoPrune: false, handoff: 'never' })).resolves.toBeUndefined();
+      expect(existsSync(path.join(env.acc, 'ingest.lock'))).toBe(false);
+    }
   });
 });

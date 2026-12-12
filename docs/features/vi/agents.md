@@ -11,16 +11,29 @@ ACC có thể mở một agent trong một repo, nhận prompt của bạn, cho 
 
 ## Library Agents và trang Agents
 
-Mô tả: Hai thứ cùng tên "Agents" khác nhau. Trang **Library › Agents** liệt kê hồ sơ subagent trong `registry/agents/` và cho biết ACC render từng hồ sơ ra file nào của adapter nào (Kiro: `.kiro/agents/<name>.json`, Claude Code: `.claude/agents/<name>.md`, AGENTS.md: một dòng mỗi vai trò, Cursor và Codex không có file riêng). Trang **Agents** (`/console`) là nơi chạy agent thật và chat, chỉ có khi bật `experimental.acp`.
+Mô tả: Hai thứ cùng tên "Agents" khác nhau. Trang **Library › Agents** liệt kê hồ sơ subagent trong `registry/agents/`. Hiện ACC chỉ ghi một loại file cho chúng: `.claude/agents/<name>.md` cho Claude Code, và chỉ với workspace đã bật (xem mục "Role preset" bên dưới). Kiro, Codex, Cursor và AGENTS.md chưa có file agent, và bảng adapter trên trang đó mô tả kế hoạch chứ không phải file đang được ghi. Trang **Agents** (`/console`) là nơi chạy agent thật và chat, chỉ có khi bật `experimental.acp`.
 
-- **Mở ở đâu:** Hồ sơ: [Agents](/library/agents), menu **Library** → **Agents**. Chat: [Agents](/console), mục **Agents** ở thanh bên (chỉ hiện khi `experimental.acp` bật).
-- **CLI / MCP:** `acc agent new <id>` tạo hồ sơ mới trong `registry/agents/`. Chạy agent: `acc run` (xem mục riêng).
+- **Mở ở đâu:** Hồ sơ: [Agents](/library/agents), menu **Library** → **Định nghĩa agent**. Chat: [Chat trực tiếp](/console), tab **Chat trực tiếp** của **Sessions** (chỉ hiện khi `experimental.acp` bật).
+- **CLI / MCP:** `acc agent new <id> [--role <roleType>]` tạo hồ sơ mới trong `registry/agents/`. Mọi thao tác khác với hồ sơ nằm dưới `acc agent` (xem "Role preset"). Chạy agent: `acc run` (xem mục riêng).
 - **Cài đặt:** Adapter bật cho cả máy ở [AI tools](/settings/ai-tools). Nút **New agent** ở Library ghi `Coming later`.
 - **Giới hạn:** Khi `experimental.acp` tắt, `/console` chỉ hiện bản mockup bố cục tên **Agent console**, có ghi chú `Later phase`: không chạy gì và không ghi phiên.
 
+## Role preset: model và effort cho từng agent
+
+Mô tả: Role preset là một hồ sơ agent có thêm model, mức effort, cờ chỉ-đọc và model cố vấn. ACC kèm sáu preset: `planner` (model mạnh, effort high, chỉ đọc), `worker` (cân bằng, medium, được ghi file, cố vấn mạnh), `explorer` (nhanh, low, chỉ đọc), `researcher` (nhanh, medium, chỉ đọc, có web), `advisor` (mạnh, high, chỉ đọc, chỉ gọi khi cần) và `reviewer` (kế thừa phiên). Model là một tier, `fast`, `balanced`, `strong`, hoặc một id model nguyên văn. Mỗi tool nhận tier theo cách viết riêng: Claude Code `haiku`, `sonnet`, `opus`; Kiro `claude-haiku-5.5`, `claude-sonnet-5.5`, `claude-opus-5.5`. Codex và Cursor không có id dựng sẵn: đặt `tiers.codex.balanced` trong `roles.yaml` hoặc ghi id nguyên văn. Effort là `low`, `medium`, `high`, `xhigh` hoặc `max`; Codex không có `max` (ACC gửi `xhigh`), Cursor không có `xhigh` lẫn `max` (ACC gửi `high`), cả hai đều kèm cảnh báo.
+
+Các lớp, từ thấp lên cao: mặc định theo loại vai trò, file registry `registry/agents/<tên>.md`, lớp máy của bạn rồi lớp workspace, hai lớp sau nằm trong `<ACC_HOME>/roles.yaml`. Mỗi lớp ghi đè từng trường; danh sách thì thay hẳn danh sách ở lớp dưới. `acc agent list` đánh dấu trường đặt ở lớp máy hoặc workspace, `acc agent show` nêu lớp của từng trường. Một vai trò cũng có thể chỉ được định nghĩa trong `roles.yaml` (cần `description`, còn `prompt` là nội dung).
+
+Hai đầu ra. **Cờ khởi chạy:** `acc agent flags worker --tool claude-code` in `--model sonnet --effort medium --advisor opus`; với Kiro in `--model claude-sonnet-5.5 --effort medium`, với Codex in `-m <id> -c model_reasoning_effort="medium"` (thêm `-s read-only` cho vai trò chỉ đọc). Dán chúng sau lệnh của tool. Cảnh báo in ra stderr. **File agent của Claude Code:** `acc agent enable` bật `.claude/agents/<role>.md` cho workspace hiện tại (`acc agent sync` hoặc bất kỳ `acc sync` nào sẽ ghi). Mỗi file bắt đầu bằng `---`, rồi một dòng chú thích `# Managed by agent-control-center (agent <role>)...`, rồi frontmatter mà Claude Code đọc (`name`, `description`, `tools`, `disallowedTools`, `model`, `effort`). ACC chỉ thay hoặc xoá file như vậy khi hash vẫn khớp với lần ACC ghi và dấu đánh dấu còn nguyên. File do bạn viết, trùng tên hay không, không bao giờ bị ghi đè hay xoá: nó được báo là `kept-unmanaged`, còn vai trò có `name` đã bị file khác khai báo được báo là `name-conflict`. File bạn đã sửa giữ nguyên với trạng thái `kept-modified` và hiện là drift, cho tới khi bạn truyền `--force-agents` (chỉ áp dụng cho file còn dấu đánh dấu).
+
+- **Mở ở đâu:** [Library › Agents](/library/agents) liệt kê hồ sơ (chỉ đọc). Mọi thứ còn lại dùng dòng lệnh.
+- **CLI / MCP:** `acc agent list`, `show`, `new --role`, `set`, `unset`, `flags`, `export`, `enable`, `disable`, `sync` (xem [CLI](./cli.md)). Không có tool MCP.
+- **Cài đặt:** `<ACC_HOME>/roles.yaml` (xem [Settings](./settings.md)). Xuất file theo từng workspace và tắt cho tới khi chạy `acc agent enable`.
+- **Giới hạn:** Chỉ Claude Code có file agent. Advisor là tuỳ chọn cấp phiên của Claude Code (`--advisor`): file subagent không đặt được, còn Kiro, Codex và Cursor không có advisor. Chỉ-đọc được ép buộc với Claude Code (`--tools` và `disallowedTools`) và Codex (`-s read-only`), chỉ mang tính khuyến nghị với Kiro và Cursor (có cảnh báo). Lệnh shell vẫn có thể ghi file trong vai trò chỉ đọc. Cờ Cursor chưa được kiểm thử, cờ Codex lấy từ tài liệu chứ chưa chạy thật. Biến môi trường thắng ACC: `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_SUBAGENT_MODEL` cùng `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`, `ANTHROPIC_MODEL` và `ANTHROPIC_DEFAULT_*_MODEL`; ACC chỉ cảnh báo. ACC không đọc cài đặt riêng của tool (`availableModels`), nên model mà tool loại ra sẽ lỗi khi tool khởi động. Id model chỉ được kiểm tra cú pháp, không đối chiếu với danh sách của tool. `roles.yaml` không hợp lệ bị bỏ qua toàn bộ và được báo bởi `acc agent list`, `acc lint` và `acc doctor`; khi đó `acc sync` không ghi và không xoá file agent nào.
+
 ## Công tắc experimental.acp
 
-Mô tả: Công tắc bật toàn bộ phần chạy agent: trang Agents, mục **Agents** ở thanh bên cùng huy hiệu duyệt, các thao tác của trang chat và lệnh `acc run`. Trạng thái nằm trong `<ACC_HOME>/machine.yaml` (khoá `experimental.acp`). Chưa bật thì mọi nơi trả thông báo hướng dẫn bật.
+Mô tả: Công tắc bật toàn bộ phần chạy agent: trang Agents, tab **Chat trực tiếp** của Sessions, huy hiệu duyệt ở mục **Sessions** trên thanh bên, các thao tác của trang chat và lệnh `acc run`. Trạng thái nằm trong `<ACC_HOME>/machine.yaml` (khoá `experimental.acp`). Chưa bật thì mọi nơi trả thông báo hướng dẫn bật.
 
 - **Mở ở đâu:** Công tắc **Run agents from the dashboard** ở [Display](/settings/display) (menu **Settings** → **Display**).
 - **CLI / MCP:** `acc experimental acp on|off|status`.
@@ -163,7 +176,7 @@ Phiên cha nhận lại gì: `get_session_result` trả về trạng thái của
 
 Mô tả: Agent hỏi quyền trước khi làm việc rủi ro. ACC trả lời ngay cho thao tác đọc, tìm kiếm và suy nghĩ trong thư mục của phiên. Mọi thứ khác thành một thẻ chờ bạn: sửa, xoá, di chuyển file, chạy lệnh, truy cập mạng, loại hành động không rõ, và mọi thao tác ngoài thư mục phiên. Thẻ có ba nút: **Allow once**, **Always allow in this session** và **Reject**. "Luôn cho phép" chỉ nhớ trong phiên đó, theo loại hành động (với lệnh thì theo từng chương trình, nên cho phép `git` không mở khoá `rm`), không ghi ra đĩa và không chuyển cho agent làm quyền vĩnh viễn. Thẻ đã trả lời hiện gọn kèm người quyết định.
 
-- **Mở ở đâu:** Trang [Agents](/console). Huy hiệu số thẻ đang chờ nằm cạnh mục **Agents** ở thanh bên và có ở mọi trang.
+- **Mở ở đâu:** Trang [Agents](/console). Huy hiệu số thẻ đang chờ nằm cạnh mục **Sessions** ở thanh bên và có ở mọi trang.
 - **CLI / MCP:** Trong `acc run` chạy ở terminal: hỏi `[y]es once / [a]lways in this session / [N]o`, Enter hoặc Ctrl-D là từ chối.
 - **Cài đặt:** Trình duyệt hỏi quyền thông báo một lần (khi bấm bắt đầu hoặc gửi). Khi có thẻ mới mà tab đang ẩn, trình duyệt hiện thông báo **Approval needed**.
 - **Giới hạn:** "Luôn cho phép" bị từ chối với thao tác ngoài thư mục phiên: các thao tác đó luôn hỏi. Huy hiệu nhận thẻ mới qua luồng SSE `/api/acp/stream` (một `EventSource` cho mỗi tab, máy chủ gửi khi dữ liệu đổi, kiểm tra 500 ms trên SQLite cục bộ), nên lúc rảnh không có request nào; luồng vẫn mở khi tab ẩn để thông báo vẫn hiện. Khi luồng mất, huy hiệu hỏi `/api/acp` mỗi 30 giây. Danh sách thẻ chờ lấy tối đa 50 thẻ. Tiêu đề và mô tả thẻ được che secret khi ghi.

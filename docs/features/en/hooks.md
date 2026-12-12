@@ -52,7 +52,7 @@ Description: ACC writes `.kiro/hooks/acc-telemetry.json` (recording) and `.kiro/
 - **Where to open:** Hook health in [Sessions](/sessions), label `IDE`.
 - **CLI / MCP:** `acc hooks install --target kiro`, `acc sessions import --from kiro-ide`.
 - **Settings:** The hook runs only in a workspace that Kiro trusts.
-- **Limits:** `PreToolUse` and `PreTaskExec` (they can block actions) and `SubagentStop` (the IDE does not recognize this trigger name) are not registered. The session detail page says that Kiro IDE sessions do not send tool events, so there are mostly file events.
+- **Limits:** `PreToolUse` and `PreTaskExec` (they can block actions; the stuck loop breaker uses kiro-cli instead) and `SubagentStop` (the IDE does not recognize this trigger name) are not registered. The session detail page says that Kiro IDE sessions do not send tool events, so there are mostly file events.
 
 ## Kiro CLI
 
@@ -80,6 +80,15 @@ Description: ACC writes `.codex/hooks.json` with the same three-level structure 
 - **CLI / MCP:** `acc hooks install --target codex`.
 - **Settings:** Off by default: you must pass `--target codex`.
 - **Limits:** Codex needs you to trust the hook once: run `/hooks` in Codex and trust the project (trust is based on a hash, so if the script changes you must trust it again). `PostModelRequest` (tokens) and permission events are not registered. There is no command to import chat history, and the hook does not print the handoff.
+
+## Stuck loop breaker
+
+Description: The one ACC hook that can block a tool call. When an agent runs the same tool call with the same input and gets the same error 3 times in a row in one session, ACC refuses the 4th identical attempt and tells the agent to change approach. `acc hooks install` adds a `PreToolUse` hook for Claude Code (shell, edit, write, web fetch and MCP tools), Codex (`Bash` only) and kiro-cli (`preToolUse`, exit code 2 blocks). It reads the failures that the telemetry hooks record, so it is installed together with them. The hook fails open: any error, a missing or damaged state file, a slow disk or a timeout (250 ms) allows the call. ACC keeps only hashes, the tool name, counts and times in `<ACC_HOME>/guard/loop/`, never the command, the input or the error text, and the block message does not repeat them. The streak resets on a success of the same call, a successful file edit, the next prompt of the user, a different call or error, or after 15 minutes.
+
+- **Where to open:** The hook entries appear in `acc hooks status`. The settings are in `acc guard status`.
+- **CLI / MCP:** `acc hooks install --no-loop-guard`, `acc guard status`, `acc guard loop on|off`, `acc guard reset`
+- **Settings:** `<ACC_HOME>/guard.json` (`loop.enabled`, `loop.threshold`, `loop.ttlMinutes`, `loop.disabledRoots`). `ACC_LOOP_GUARD=off` and `ACC_LOOP_GUARD_THRESHOLD=<n>` override it for one run. A `guard.json` that cannot be read turns the guard off.
+- **Limits:** Kiro IDE and Hermes are not covered: the IDE blocks on any non-zero exit code, so a stale node path would block every call, and Hermes is not verified. Cursor is not registered yet, because it is not known whether its `allow` answer skips Cursor's own approval. Claude Code runs the failure hook in sync mode while the guard is on. Two identical failures within 2 seconds count once (the hook may be registered twice). Claude Code and Codex ask you to trust a changed hook again. Earlier versions of ACC registered no hook that can block.
 
 ## Hermes Agent
 

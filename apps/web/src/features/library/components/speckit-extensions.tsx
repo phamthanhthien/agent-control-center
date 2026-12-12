@@ -8,7 +8,7 @@ import { Card } from '@acc/ui/components/card';
 /** Library › Spec Kit › Extensions: what lives in registry/speckit/extensions/. */
 export function SpeckitExtensionsView({ items }: { items: SpeckitExtension[] }) {
   return (
-    <div data-page="speckit-extensions" className="mx-auto max-w-4xl space-y-4">
+    <div data-page="speckit-extensions" className="max-w-4xl space-y-4">
       <div>
         <h1 className="text-xl font-semibold">Extensions</h1>
         <p className="text-[13px] text-muted-foreground">

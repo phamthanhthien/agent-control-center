@@ -1,4 +1,12 @@
-export { closeDatabase, openDatabase, type AccDatabase } from './client.js';
+export {
+  closeDatabase,
+  databaseSchemaVersion,
+  missingSchemaUpgradeColumns,
+  openDatabase,
+  schemaDefinitionFingerprint,
+  type AccDatabase,
+  type OpenDatabaseOptions,
+} from './client.js';
 export { plainRow, plainRows, toPlain } from './plain.js';
 export {
   DATA_MIGRATIONS,
@@ -63,7 +71,7 @@ export {
   type SwitchContext,
 } from './registry/switches.js';
 export { readAllProjectOnly, readProjectOnly, writeProjectOnly } from './registry/project-only.js';
-export { readAllWorkspaceTools, readWorkspaceTools, setWorkspaceTools } from './registry/tools.js';
+export { readActiveWorkspaceIds, readAllWorkspaceTools, readWorkspaceTools, setWorkspaceTools } from './registry/tools.js';
 export { workspaceTools } from './schema.js';
 export {
   clearFlowOverride,
@@ -119,6 +127,60 @@ export {
   type IngestOptions,
   type IngestResult,
 } from './sessions/ingest.js';
+export { readPendingSpool, type PendingSpool } from './sessions/pending-spool.js';
+export {
+  SESSIONS_PAGE_SIZE,
+  SESSIONS_PAGE_SIZES,
+  sessionsPageSize,
+  sessionsSort,
+  SESSION_RANGES,
+  daysAgo,
+  liveStamp,
+  rangeStart,
+  readSessionSummary,
+  readSessionsPageCore,
+  sessionsFilters,
+  toSessionRow,
+  tokenCounts,
+  tokenTotal,
+  type RulesSource,
+  type SessionRow,
+  type SessionStatus,
+  type SessionSummary,
+  type SessionsFilters,
+  type SessionsKpis,
+  type SessionsPageCore,
+  type SessionsParams,
+  type TokenCounts,
+} from './sessions/page-read.js';
+export {
+  KIND,
+  STREAM_PAGE_LIMIT,
+  applyCallContent,
+  buildStreamRows,
+  parseMeta,
+  readSessionEventsPage,
+  shellName,
+  spreadFileDiffs,
+  str,
+  timelineEvent,
+  type ContentFile,
+  type EventContent,
+  type SessionEventsPage,
+  type StreamRow,
+  type StreamTurn,
+  type TimelineEvent,
+  type TimelineKind,
+} from './sessions/stream-rows.js';
+export {
+  readSessionDetailCore,
+  type ContentState,
+  type DebugEvent,
+  type SessionDetailData,
+  type SessionFile,
+  type TimelineTurn,
+} from './sessions/detail-read.js';
+export { ingestLockPath, ingestModeOf, withIngestLock, INGEST_LOCK_STALE_MS } from './sessions/ingest-lock.js';
 export { backfillSessionFiles, formatBackfill, type FilesBackfillOptions, type FilesBackfillResult } from './sessions/backfillFiles.js';
 export {
   ACP_SOURCE,
@@ -266,6 +328,7 @@ export {
   listSessionEventsBySeq,
   listSessionFiles,
   listSessions,
+  SESSION_SORT_KEYS,
   sessionFacets,
   sessionKpis,
   sessionMaxSeq,
@@ -274,6 +337,8 @@ export {
   type SessionFacets,
   type SessionFilter,
   type SessionKpis,
+  type SessionSort,
+  type SessionSortKey,
 } from './sessions/sessions.js';
 export {
   HANDOFF_DIR,
@@ -316,6 +381,17 @@ export {
   type SummarizeTool,
 } from './sessions/handoff.js';
 export {
+  readHandoffSwitchesCore,
+  readRepoHandoffCore,
+  readSessionHandoffCore,
+  readThreadsCore,
+  toCard,
+  type HandoffCard,
+  type HandoffCardData,
+  type HandoffSwitches,
+  type ThreadsData,
+} from './sessions/handoff-views.js';
+export {
   buildSummaryPrompt,
   parseNarrative,
   summarizeHandoff,
@@ -325,6 +401,30 @@ export {
 } from './sessions/handoffSummarize.js';
 export { handoffSessions, handoffSettings as handoffSettingsTable, handoffs } from './schema.js';
 export * from './memory/index.js';
+export {
+  PAGE_SIZE as MEMORY_PAGE_SIZE,
+  readMemoryDetail,
+  readMemoryList,
+  readMemorySettings,
+  readRepoMemory,
+  readSessionRecalls,
+  type GraphRepoSummary,
+  type GraphTabData,
+  type MemoryDetailData,
+  type MemoryListData,
+  type MemoryParams,
+  type MemoryRepoSetting,
+  type MemoryTab as MemoryViewTab,
+  type MemorySettingsData,
+  type PromotedView,
+  type RepoMemoryData,
+  type ReviewData,
+  type ReviewView,
+  type SessionRecalls,
+  type UsedByAgentsData,
+  type VersionView,
+  type ViewState,
+} from './memory/views.js';
 export * from './import/index.js';
 export {
   memories,
@@ -362,6 +462,7 @@ export {
   readBudgetCache,
   readBudgetCacheAny,
   readBudgetThresholds,
+  readBudgetTrend,
   readLoadOverrides,
   resetBudgetThresholds,
   saveBudgetSnapshot,
@@ -370,7 +471,29 @@ export {
   writeBudgetCache,
   type ArtifactUse,
   type BudgetSnapshotRow,
+  type BudgetTrendPoint,
   type LoadChoice,
   type LoadKind,
   type LoadOverride,
 } from './budget/store.js';
+export {
+  readDashboardSnapshot,
+  readDashboardSnapshotFile,
+  readRecentSessionEntries,
+  readSidebarUsageToday,
+  readTelemetryToday,
+  toDashboardSnapshot,
+  type DashboardSnapshot,
+  type OverviewDriftEventRow,
+  type OverviewRepoRow,
+  type OverviewRunRow,
+  type SidebarUsageData,
+} from './registry/overview.js';
+export {
+  readWorkspacesCore,
+  type WorkspaceCoreDrift,
+  type WorkspaceCoreRow,
+  type WorkspaceCoreRun,
+  type WorkspaceCoreTarget,
+  type WorkspacesCore,
+} from './registry/workspaces-read.js';

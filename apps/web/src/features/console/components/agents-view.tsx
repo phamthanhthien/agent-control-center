@@ -160,7 +160,8 @@ function useChangesOpen(): [boolean, (next: boolean | ((old: boolean) => boolean
  * The Agents page: start a session with an agent, chat, answer approval cards, stop. The step list under the header is the
  * Sessions timeline of the same session (passed in as `children`, streamed live by its own component).
  */
-export function AgentsView({ data, selected, children }: { data: AgentsPageData; selected: string | null; children: ReactNode }) {
+/** `tabs` is the Sessions tab row, shown above the chat. */
+export function AgentsView({ data, selected, tabs, children }: { data: AgentsPageData; selected: string | null; tabs?: ReactNode; children: ReactNode }) {
   const v = useV();
   const router = useRouter();
   const state = useSessionState(selected, data.state);
@@ -345,6 +346,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
     <div data-page="agents" className="-m-6 flex h-[calc(100svh-3.25rem)] min-h-[480px]">
       <SessionsSidebar data={data} selected={selected} open={sessionsOpen} onToggle={toggleSessions} />
       <div className="flex min-w-0 flex-1 flex-col p-6">
+        {tabs}
         <Card size="flat" render={<section />} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label={v('acp_back_aria')}>
           {!selected ? (
             <StartPanel data={data} />
@@ -461,7 +463,7 @@ export function AgentsView({ data, selected, children }: { data: AgentsPageData;
                     {state.permissions.length > 0 || state.children.length > 0 ? (
                       <div className="max-h-[40%] shrink-0 space-y-2 overflow-y-auto border-t px-4 py-2">
                         {state.permissions.length > 0 ? (
-                          <ul className="space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
+                          <ul className="mx-auto w-full max-w-3xl space-y-2" aria-label={v('acp_approvals_aria')} aria-live="polite">
                             {state.permissions.map((card) => (
                               <PermissionCard key={card.id} card={card} busy={pending} onAnswer={(id, decision) => run(() => answerPermission(id, decision))} />
                             ))}

@@ -24,6 +24,7 @@ import {
   RepoSwitch,
   ResultChip,
   storedChoice,
+  switchItemOf,
   useChoice,
   useResult,
   type SwitchItem,
@@ -45,23 +46,6 @@ function inScope(item: SwitchItem, { scope, workspace }: ScopeState): boolean {
   if (scope === 'global') return !owned;
   if (scope === 'project') return item.projectWorkspace === workspace || Boolean(item.speckit?.repos.some((repo) => repo.id === workspace));
   return true;
-}
-
-function asItem(entry: SwitchRule | SwitchSkill): SwitchItem {
-  return {
-    kind: entry.kind,
-    id: entry.id,
-    title: entry.title,
-    description: entry.description,
-    locked: entry.locked,
-    defaultOn: entry.defaultOn,
-    global: entry.global,
-    table: entry.table,
-    workspaces: entry.workspaces.map((w) => ({ id: w.id, choice: w.choice })),
-    sourcePath: entry.sourcePath,
-    ...(entry.projectWorkspace ? { projectWorkspace: entry.projectWorkspace } : {}),
-    ...('speckit' in entry && entry.speckit ? { speckit: entry.speckit } : {}),
-  };
 }
 
 function overrideCount(item: SwitchItem): number {
@@ -109,7 +93,7 @@ export function RulesList({ data }: { data: SwitchData }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [scopeState, setScopeState] = useState<ScopeState>(() => initialScope(data));
-  const items = useMemo(() => data.rules.map((rule) => ({ rule, item: asItem(rule) })), [data.rules]);
+  const items = useMemo(() => data.rules.map((rule) => ({ rule, item: switchItemOf(data, rule) })), [data]);
   const groups = useMemo(() => {
     const out: { key: string; label: string; hint: string; rows: typeof items }[] = [];
     const add = (key: string, label: string, hint: string, rows: typeof items) => rows.length && out.push({ key, label, hint, rows });
@@ -356,7 +340,7 @@ export function SkillsList({ data }: { data: SwitchData }) {
   const [source, setSource] = useState<string>('all');
   const [open, setOpen] = useState<string | null>(null);
   const [scopeState, setScopeState] = useState<ScopeState>(() => initialScope(data));
-  const items = useMemo(() => data.skills.map((skill) => ({ skill, item: asItem(skill) })), [data.skills]);
+  const items = useMemo(() => data.skills.map((skill) => ({ skill, item: switchItemOf(data, skill) })), [data]);
   const own = items.filter(({ skill }) => !skill.speckit);
   const speckit = items.filter(({ skill }) => skill.speckit);
   const shownOwn = own.filter(({ item }) => matches(item, filter, query, scopeState));
