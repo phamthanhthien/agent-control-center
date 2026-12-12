@@ -44,6 +44,16 @@ function fake(): { services: WriteServices; calls: unknown[] } {
           ? { ok: false, code: 'not-git', message: 'This folder is not in a git repository.' }
           : { ok: true, id: 'repo-1', path: input.path, written: 2 }
       ),
+      libraryAction: async (change) => (
+        calls.push(['library', change]),
+        change.op === 'uninstall' && change.key === 'skill:gone'
+          ? { ok: false as const, message: 'skill:gone is not installed' }
+          : change.op === 'check-updates'
+            ? { ok: true as const, updates: 3 }
+            : change.op === 'purge-trash'
+              ? { ok: true as const }
+              : { ok: true as const, key: change.op === 'uninstall' ? change.key : 'skill:restored' }
+      ),
       applyProjectOnly: async (id, next) => (
         calls.push(['project-only', id, next]),
         id === 'missing' ? { ok: false as const, message: 'Unknown workspace: missing' } : { ok: true as const, message: 'Project-only is on' }
@@ -652,5 +662,54 @@ describe('workspace add route', () => {
   it('answers 503 when no write services are wired', async () => {
     const app = createApp(container, 'secret', {});
     expect((await postJson(app, url, { path: '/x', delivery: 'local', profile: null })).status).toBe(503);
+  });
+});
+
+describe('library route', () => {
+  const url = '/api/v1/library';
+
+  it('refuses malformed bodies before touching the library', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const bad: unknown[] = [
+      null,
+      [],
+      { op: 'install' },
+      { op: 'check-updates' },
+      { op: 'check-updates', force: 'yes' },
+      { op: 'uninstall', key: '../etc' },
+      { op: 'uninstall', key: 'tool:abc' },
+      { op: 'uninstall' },
+      { op: 'restore', id: 'UPPER' },
+      { op: 'restore', id: 'x'.repeat(201) },
+    ];
+    for (const body of bad) expect((await postJson(app, url, body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('runs each op and reports success or failure', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    expect(await (await postJson(app, url, { op: 'check-updates', force: true })).json()).toEqual({ status: 'ok', updates: 3, key: null });
+    expect(await (await postJson(app, url, { op: 'uninstall', key: 'skill:demo' })).json()).toEqual({ status: 'ok', updates: null, key: 'skill:demo' });
+    expect(await (await postJson(app, url, { op: 'restore', id: '2026-12-12-abc' })).json()).toEqual({ status: 'ok', updates: null, key: 'skill:restored' });
+    expect(await (await postJson(app, url, { op: 'purge-trash' })).json()).toEqual({ status: 'ok', updates: null, key: null });
+    expect(await (await postJson(app, url, { op: 'uninstall', key: 'skill:gone' })).json()).toEqual({
+      status: 'failed',
+      message: 'skill:gone is not installed',
+    });
+    expect(calls).toHaveLength(5);
+  });
+
+  it('refuses a forged Host and answers 503 without write services', async () => {
+    const { services, calls } = fake();
+    const guarded = await createApp(container, 'secret', { writes: services }).request('http://localhost' + url, {
+      method: 'POST',
+      headers: { host: 'evil.example', authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'purge-trash' }),
+    });
+    expect(guarded.status).toBe(403);
+    expect(calls).toEqual([]);
+    expect((await postJson(createApp(container, 'secret', {}), url, { op: 'purge-trash' })).status).toBe(503);
   });
 });

@@ -55,6 +55,7 @@ import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
 import { applyProjectOnly } from '../project-only/service.js';
 import { addWorkspace } from '../workspace-add/add.js';
+import { checkUpdates, trashPurge, trashRestore, uninstall } from '../install/service.js';
 import { applyWorkspaceTools } from './toolsCommand.js';
 import { deleteWorkspace } from './workspace.js';
 
@@ -228,6 +229,23 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
             else setFlowOverride(write, change.workspaceId, change.featureId, change.nodeKey, change.value);
           } finally {
             closeDatabase(write);
+          }
+        },
+        libraryAction: async (change) => {
+          try {
+            if (change.op === 'check-updates') {
+              const rows = await checkUpdates({ force: change.force });
+              return { ok: true as const, updates: rows.filter((row) => row.check?.updateAvailable).length };
+            }
+            if (change.op === 'uninstall') {
+              uninstall(change.key);
+              return { ok: true as const, key: change.key };
+            }
+            if (change.op === 'restore') return { ok: true as const, key: trashRestore(change.id).key };
+            trashPurge({}, true);
+            return { ok: true as const };
+          } catch (error) {
+            return { ok: false as const, message: error instanceof Error ? error.message : 'Could not change the library' };
           }
         },
         saveSetting: async (change) => {

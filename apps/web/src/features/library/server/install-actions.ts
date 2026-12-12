@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { applyUpdate, checkUpdates, installPrepared, planUpdate, trashPurge, trashRestore, uninstall, type InstallResult, type UpdatePlan } from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
+import { writeViaServerJson } from '@/lib/server/write-mode';
 import { dropStaged, stage, takeStaged } from './install-staging';
 
 export type InstallOutcome<T = unknown> = ({ ok: true } & T) | { ok: false; message: string };
@@ -46,6 +47,13 @@ export async function installAction(token: string, request: z.input<typeof reque
 export async function checkUpdatesAction(force: boolean): Promise<InstallOutcome<{ updates: number }>> {
   try {
     await assertLocalRequest();
+    const served = await writeViaServerJson<{ status: string; updates: number | null }>((client) =>
+      client.api.v1.library.$post({ json: { op: 'check-updates', force: force === true } })
+    );
+    if (served?.status === 'ok' && typeof served.updates === 'number') {
+      refresh();
+      return { ok: true, updates: served.updates };
+    }
     const rows = await checkUpdates({ force: force === true });
     refresh();
     return { ok: true, updates: rows.filter((row) => row.check?.updateAvailable).length };
@@ -95,7 +103,11 @@ export async function uninstallAction(key: string): Promise<InstallOutcome<{ key
   try {
     await assertLocalRequest();
     const parsed = keySchema.parse(key);
-    uninstall(parsed);
+    const served = await writeViaServerJson<{ status: string; message?: string }>((client) =>
+      client.api.v1.library.$post({ json: { op: 'uninstall', key: parsed } })
+    );
+    if (served?.status === 'failed') return { ok: false, message: served.message ?? 'Could not remove' };
+    if (served?.status !== 'ok') uninstall(parsed);
     refresh();
     return { ok: true, key: parsed };
   } catch (error) {
@@ -106,14 +118,17 @@ export async function uninstallAction(key: string): Promise<InstallOutcome<{ key
 export async function restoreAction(id: string): Promise<InstallOutcome<{ key: string }>> {
   try {
     await assertLocalRequest();
-    const entry = trashRestore(
-      z
-        .string()
-        .regex(/^[0-9a-z-]{1,200}$/)
-        .parse(id)
+    const parsed = z
+      .string()
+      .regex(/^[0-9a-z-]{1,200}$/)
+      .parse(id);
+    const served = await writeViaServerJson<{ status: string; key: string | null; message?: string }>((client) =>
+      client.api.v1.library.$post({ json: { op: 'restore', id: parsed } })
     );
+    if (served?.status === 'failed') return { ok: false, message: served.message ?? 'Could not restore' };
+    const key = served?.status === 'ok' && served.key ? served.key : trashRestore(parsed).key;
     refresh();
-    return { ok: true, key: entry.key };
+    return { ok: true, key };
   } catch (error) {
     return fail(error, 'Could not restore');
   }
@@ -123,7 +138,9 @@ export async function restoreAction(id: string): Promise<InstallOutcome<{ key: s
 export async function purgeTrashAction(): Promise<InstallOutcome> {
   try {
     await assertLocalRequest();
-    trashPurge({}, true);
+    const served = await writeViaServerJson<{ status: string; message?: string }>((client) => client.api.v1.library.$post({ json: { op: 'purge-trash' } }));
+    if (served?.status === 'failed') return { ok: false, message: served.message ?? 'Could not empty the trash' };
+    if (served?.status !== 'ok') trashPurge({}, true);
     refresh();
     return { ok: true };
   } catch (error) {

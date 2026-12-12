@@ -76,7 +76,15 @@ export interface WriteServices {
   addWorkspace(input: WorkspaceAddInput): Promise<WorkspaceAddOutcome>;
   /** Store one Settings choice: a handoff switch, the handoff summary tool or a Spec Kit step default. */
   saveSetting(change: SettingChange): Promise<void>;
+  /** Library changes that need no staged preview: update check, uninstall, restore from trash, empty the trash. Failures come back as ok:false. */
+  libraryAction(change: LibraryChange): Promise<LibraryOutcome>;
 }
+
+/** A stateless Library change. Installs and updates keep their staged previews in the web process and are not here. */
+export type LibraryChange = { op: 'check-updates'; force: boolean } | { op: 'uninstall'; key: string } | { op: 'restore'; id: string } | { op: 'purge-trash' };
+
+/** What a Library change did: the number of updates found, or the key it touched. */
+export type LibraryOutcome = { ok: true; updates?: number; key?: string } | { ok: false; message: string };
 
 /** What a session delete did. Reasons mirror DeleteResult in @acc/db. */
 export interface SessionDeleteResult {
@@ -241,6 +249,19 @@ const KEEP_KINDS: readonly string[] = ['rule', 'skill', 'prompt', 'memory'];
 const FEATURE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const AGENT_ID = /^[a-z0-9-]{1,60}$/;
 const SESSION_ID = /^[\w-]{1,64}$/;
+const LIBRARY_KEY = /^(skill|rule|prompt|mcp):[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const TRASH_ID = /^[0-9a-z-]{1,200}$/;
+
+/** A Library change, or null when the op or any field is not allowed. Mirrors the dashboard action checks. */
+function parseLibrary(raw: unknown): LibraryChange | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as { op?: unknown; force?: unknown; key?: unknown; id?: unknown };
+  if (body.op === 'check-updates') return typeof body.force === 'boolean' ? { op: 'check-updates', force: body.force } : null;
+  if (body.op === 'uninstall') return typeof body.key === 'string' && LIBRARY_KEY.test(body.key) ? { op: 'uninstall', key: body.key } : null;
+  if (body.op === 'restore') return typeof body.id === 'string' && TRASH_ID.test(body.id) ? { op: 'restore', id: body.id } : null;
+  if (body.op === 'purge-trash') return { op: 'purge-trash' };
+  return null;
+}
 
 /** A Settings write, or null when the action or any field is not allowed. Mirrors the dashboard action checks. */
 function parseSetting(raw: unknown): SettingChange | null {
@@ -564,6 +585,14 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       if (!change) return c.json({ status: 'invalid' as const }, 400);
       await hooks.writes.specFlow(change);
       return c.json({ status: 'ok' as const });
+    })
+    .post('/api/v1/library', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const change = parseLibrary(await c.req.json().catch(() => null));
+      if (!change) return c.json({ status: 'invalid' as const }, 400);
+      const done = await hooks.writes.libraryAction(change);
+      if (!done.ok) return c.json({ status: 'failed' as const, message: done.message });
+      return c.json({ status: 'ok' as const, updates: done.updates ?? null, key: done.key ?? null });
     })
     .post('/api/v1/settings', async (c) => {
       if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);

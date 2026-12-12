@@ -127,6 +127,12 @@ function realWrites() {
       id === 'gone' ? { ok: false as const, message: 'Unknown workspace: gone' } : { ok: true as const, messages: tools.map((tool) => `Installed ${tool}`) },
     addWorkspace: async (input: { path: string }) =>
       input.path.endsWith('nope') ? { ok: false, code: 'not-git', message: 'Not a repo' } : { ok: true, id: 'repo-1', path: input.path },
+    libraryAction: async (change: Parameters<WriteServices['libraryAction']>[0]) =>
+      change.op === 'check-updates'
+        ? { ok: true as const, updates: 2 }
+        : change.op === 'uninstall' && change.key === 'skill:gone'
+          ? { ok: false as const, message: 'skill:gone is not installed' }
+          : { ok: true as const, key: change.op === 'uninstall' ? change.key : undefined },
     applyProjectOnly: async (id: string, next: { on: boolean }) =>
       id === 'gone'
         ? { ok: false as const, message: 'Unknown workspace: gone' }
@@ -470,6 +476,25 @@ describe('write mode', () => {
       expect(await add('/home/u/nope')).toEqual({ status: 'ok', result: { ok: false, code: 'not-git', message: 'Not a repo' } });
       delete process.env.ACC_WRITE_MODE;
       expect(await add('/home/u/repo')).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('changes the library through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      const call = (json: { op: 'check-updates'; force: boolean } | { op: 'uninstall'; key: string } | { op: 'purge-trash' }) =>
+        writeViaServerJson<Record<string, unknown>>((client) => client.api.v1.library.$post({ json }));
+      expect(await call({ op: 'check-updates', force: false })).toEqual({ status: 'ok', updates: 2, key: null });
+      expect(await call({ op: 'uninstall', key: 'skill:demo' })).toEqual({ status: 'ok', updates: null, key: 'skill:demo' });
+      expect(await call({ op: 'uninstall', key: 'skill:gone' })).toEqual({ status: 'failed', message: 'skill:gone is not installed' });
+      delete process.env.ACC_WRITE_MODE;
+      expect(await call({ op: 'purge-trash' })).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;
