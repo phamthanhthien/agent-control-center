@@ -7,4 +7,7 @@ export const sessionsKeys = {
   list: (query: SessionsQuery) => [...sessionsKeys.lists(), query] as const,
   stamp: () => [...sessionsKeys.all, 'stamp'] as const,
   hookHealth: () => [...sessionsKeys.all, 'hook-health'] as const,
+  details: () => [...sessionsKeys.all, 'detail'] as const,
+  detail: (id: string) => [...sessionsKeys.details(), id] as const,
+  summary: (id: string) => [...sessionsKeys.all, 'summary', id] as const,
 };
