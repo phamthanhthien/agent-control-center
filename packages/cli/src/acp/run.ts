@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { loadMcpServers, trimTrailingSlashes } from '@acc/core';
-import { AGENT_IDS, AcpHost, isAgentId, type Decision, type HostOptions, type McpStdio } from '@acc/acp';
+import { AGENT_IDS, AcpHost, isAgentId, isGlobalWorkspace, type Decision, type HostOptions, type McpStdio } from '@acc/acp';
 import { closeDatabase, ensureWorkspace, isGitRepo, openDatabase, repoRootOf, type AcpPermissionRow } from '@acc/db';
 import { flagValues, parseArgs } from '../args.js';
 import { acpEnabled, accHome, detectMachine, mcpServersFor, readMachine, resolveAccRoot, resolveMcpServers, setAcpEnabled } from '../commands/engine.js';
@@ -38,7 +38,10 @@ export function sessionLink(sessionId: string, url = dashboardUrl()): string {
 export function acpMcpServers(workspaceId: string, start: string = process.cwd(), sessionId?: string): McpStdio[] {
   let servers;
   try {
-    servers = mcpServersFor(resolveMcpServers(loadMcpServers(resolveAccRoot(start))), workspaceId);
+    const listed = resolveMcpServers(loadMcpServers(resolveAccRoot(start)));
+    // A Global session serves no single repo: the server runs without --workspace, like the user-level entry, and its tools
+    // reach every registered repo.
+    servers = isGlobalWorkspace(workspaceId) ? withoutWorkspaceFlag(listed) : mcpServersFor(listed, workspaceId);
   } catch {
     // No registry to read (not initialised): the session still runs, without the ACC MCP server.
     return [];
@@ -53,6 +56,15 @@ export function acpMcpServers(workspaceId: string, start: string = process.cwd()
     }));
 }
 
+/** The servers with any --workspace <id> pair removed from their arguments. */
+export function withoutWorkspaceFlag<T extends { args?: string[] }>(servers: T[]): T[] {
+  return servers.map((server) => {
+    if (!server.args) return server;
+    const args = server.args.filter((arg, index, all) => arg !== '--workspace' && all[index - 1] !== '--workspace');
+    return { ...server, args };
+  });
+}
+
 export interface PreparedSession {
   options: HostOptions;
   workspaceId: string;
@@ -62,7 +74,8 @@ export interface PreparedSession {
 /**
  * Everything a session needs that is not the agent: the folder (must be inside a git repository, which is registered as a
  * workspace when it is not yet), the machine, the database and ACC's MCP server. Web and CLI both call this, so a session
- * starts the same way from either.
+ * starts the same way from either. With the Global workspace id the folder is not checked for a repository: a Global session
+ * runs in a neutral folder (`~/.acc/scratch`) with ACC's MCP server serving every registered repo.
  */
 export function prepareAcpSession(input: {
   agent: string;

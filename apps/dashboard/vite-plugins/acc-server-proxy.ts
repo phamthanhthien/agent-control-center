@@ -9,7 +9,8 @@ import type { Connect, Plugin } from 'vite';
  * The port and bearer token are read from <ACC_HOME>/server.json on every request, because the server binds a fresh
  * port each time it starts. The token is added here, in Node, so it never reaches the browser bundle.
  *
- * The proxy only forwards what the dashboard uses: GET reads, POST /api/v1/ingest/once and POST /api/v1/library/switches. It drops cross-site requests
+ * The proxy only forwards what the dashboard uses: GET reads, POST /api/v1/ingest/once, POST /api/v1/library/switches and the
+ * Agents page writes (POST /api/v1/acp/*). Server-Sent Events (/api/v1/acp/stream) are piped as they arrive. It drops cross-site requests
  * (Origin or Sec-Fetch-Site from another site) and requests whose Host is not loopback, so another web page cannot use
  * the injected credential (CSRF, DNS rebinding).
  */
@@ -36,6 +37,8 @@ export function readServerTarget(home: string): ServerTarget | null {
 
 const LOOPBACK = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 const POST_ALLOWED = new Set(['/api/v1/ingest/once', '/api/v1/library/switches']);
+/** Agents page writes: start, prompt, cancel, stop, resume, answer a card. */
+const POST_PREFIXES = ['/api/v1/acp/'];
 
 export type ProxyVerdict = { ok: true } | { ok: false; status: 403 | 405; error: string };
 
@@ -51,7 +54,7 @@ export function checkRequest(req: { method?: string; url?: string; headers: Reco
   if (!pathname.startsWith('/api/v1/')) return { ok: false, status: 403, error: 'Unknown route' };
   const method = (req.method ?? 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD') return { ok: true };
-  if (method === 'POST' && POST_ALLOWED.has(pathname)) return { ok: true };
+  if (method === 'POST' && (POST_ALLOWED.has(pathname) || POST_PREFIXES.some((prefix) => pathname.startsWith(prefix)))) return { ok: true };
   return { ok: false, status: 405, error: 'Method not allowed through the dashboard proxy' };
 }
 
@@ -76,6 +79,10 @@ function middleware(home: string): Connect.NextHandleFunction {
       const target = readServerTarget(home);
       if (!target) return send(res, 503, { status: 'not-running', error: 'No ACC server is running for this home; run acc server start' });
       const body = req.method === 'POST' ? await readBody(req) : undefined;
+      // An event stream stays open for as long as the page does: no timeout, and it ends when the browser leaves.
+      const streaming = String(req.headers.accept ?? '').includes('text/event-stream');
+      const abort = new AbortController();
+      if (streaming) res.on('close', () => abort.abort());
       try {
         const upstream = await fetch(`${target.origin}${req.url}`, {
           method: req.method,
@@ -86,15 +93,30 @@ function middleware(home: string): Connect.NextHandleFunction {
             ...(body ? { 'content-type': String(req.headers['content-type'] ?? 'application/json') } : {}),
           },
           body: body ? new Uint8Array(body) : undefined,
-          signal: AbortSignal.timeout(30_000),
+          // Starting a session in a new worktree runs its setup command first, which can take minutes.
+          signal: streaming ? abort.signal : AbortSignal.timeout(req.method === 'POST' && req.url?.startsWith('/api/v1/acp/') ? 600_000 : 30_000),
         });
         res.statusCode = upstream.status;
         for (const name of ['content-type', 'cache-control']) {
           const value = upstream.headers.get(name);
           if (value) res.setHeader(name, value);
         }
+        if (streaming && upstream.body && upstream.headers.get('content-type')?.startsWith('text/event-stream')) {
+          res.setHeader('x-accel-buffering', 'no');
+          res.flushHeaders();
+          const reader = upstream.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            res.write(value);
+          }
+          res.end();
+          return;
+        }
         res.end(Buffer.from(await upstream.arrayBuffer()));
       } catch {
+        if (abort.signal.aborted) return void res.end();
+        if (res.headersSent) return void res.end();
         send(res, 502, { status: 'unreachable', error: 'The ACC server did not answer; run acc server status' });
       }
     })();

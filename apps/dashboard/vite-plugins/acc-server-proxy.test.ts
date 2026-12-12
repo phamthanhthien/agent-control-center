@@ -16,10 +16,17 @@ describe('dashboard proxy checks', () => {
     expect(checkRequest(req({ headers: { origin: 'http://localhost:5173', 'sec-fetch-site': 'same-origin' } }))).toEqual({ ok: true });
   });
 
-  it('allows only the ingest and switch POSTs', () => {
+  it('allows only the ingest, switch and Agents page POSTs', () => {
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/ingest/once' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/library/switches' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/acp/sessions' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/acp/sessions/01ABC/prompt' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/acp/permissions/01ABC', headers: { origin: 'https://evil.example' } }))).toMatchObject({
+      ok: false,
+      status: 403,
+    });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/server/shutdown' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/mcp/save-handoff' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkRequest(req({ method: 'DELETE', url: '/api/v1/sessions' }))).toMatchObject({ ok: false, status: 405 });
   });
 

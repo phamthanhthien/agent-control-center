@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, decideAcpPermission, listAcpPermissions, openDatabase } from '@acc/db';
 import { ACP_HOSTS_DEFAULT, acpEnabled, acpMaxHosts, initAcc, readMachine, setAcpEnabled, setAcpMaxHosts, setKiroCliAgent } from '../commands/engine.js';
-import { OFF_MESSAGE, experimentalCommand, prepareAcpSession, runCommand, sessionLink } from './run.js';
+import { GLOBAL_WORKSPACE_ID, ensureGlobalScratchDir } from '@acc/acp';
+import { OFF_MESSAGE, experimentalCommand, prepareAcpSession, runCommand, sessionLink, withoutWorkspaceFlag } from './run.js';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../acp/src/testing/fake-agent.mjs');
 const saved = { home: process.env.ACC_HOME };
@@ -118,6 +119,34 @@ describe('prepareAcpSession', () => {
     expect(() => prepareAcpSession({ agent: 'gemini', cwd: repo })).toThrow(/Unknown agent/);
     expect(() => prepareAcpSession({ agent: 'kiro', cwd: path.join(repo, 'nope') })).toThrow(/not a folder/);
     expect(() => prepareAcpSession({ agent: 'kiro', cwd: mkdtempSync(path.join(tmpdir(), 'acc-no-git-')) })).toThrow(/not inside a git repository/);
+  });
+
+  it('starts a Global session in a folder outside git, with the ACC MCP server for every repo', () => {
+    enable();
+    const scratch = ensureGlobalScratchDir(home);
+    const prepared = prepareAcpSession({ agent: 'kiro', cwd: scratch, workspaceId: GLOBAL_WORKSPACE_ID, sessionId: 'GLOBAL01' });
+    expect(prepared.workspaceId).toBe(GLOBAL_WORKSPACE_ID);
+    expect(prepared.options).toMatchObject({ cwd: scratch, workspaceId: GLOBAL_WORKSPACE_ID });
+    const mcp = prepared.options.mcpServers?.[0];
+    expect(mcp?.name).toBe('agent-control-center');
+    expect(mcp?.args.at(-1)).toBe('serve');
+    expect(mcp?.args).not.toContain('--workspace');
+    // A Global session is never registered as a workspace.
+    const db = openDatabase(path.join(home, 'acc.db'));
+    try {
+      expect(db.$sqlite.prepare('SELECT id FROM workspaces').all()).toEqual([]);
+    } finally {
+      closeDatabase(db);
+    }
+  });
+});
+
+describe('withoutWorkspaceFlag', () => {
+  it('drops a --workspace pair and keeps the other arguments', () => {
+    expect(withoutWorkspaceFlag([{ args: ['acc', 'mcp', 'serve', '--workspace', 'app', '--x'] }, { id: 'no-args' }])).toEqual([
+      { args: ['acc', 'mcp', 'serve', '--x'] },
+      { id: 'no-args' },
+    ]);
   });
 });
 

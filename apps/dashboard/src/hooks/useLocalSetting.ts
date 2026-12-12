@@ -1,10 +1,22 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
-/* Small browser settings kept in localStorage, read through useSyncExternalStore so a change shows in every component that reads it. */
+/*
+ * Small browser settings kept in localStorage, read through useSyncExternalStore so a change shows in every component
+ * that reads the same key. The Agents page uses the keys apps/web uses (acc.draft.<session>, acc.agent.pick.<session>...),
+ * so a draft or a pick carries over between the two dashboards and survives a reload.
+ */
 
 const listeners = new Set<() => void>();
 /** Values set during this visit, for the case where storage is blocked. */
 const visit = new Map<string, string>();
+
+function read(key: string, fallback: string): string {
+  try {
+    return localStorage.getItem(key) ?? visit.get(key) ?? fallback;
+  } catch {
+    return visit.get(key) ?? fallback;
+  }
+}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -15,30 +27,26 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** A string setting kept under `key`. Without storage (blocked, private mode) it still changes for the visit. */
+/** Saves `value` under `key`; a value equal to `fallback` removes the key. Without storage it lasts for the visit. */
+export function writeLocalSetting(key: string, value: string, fallback = ''): void {
+  if (value === fallback) visit.delete(key);
+  else visit.set(key, value);
+  try {
+    if (value === fallback) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Not saved; the memory copy keeps it for this visit.
+  }
+  for (const listener of listeners) listener();
+}
+
+/** A string setting kept under `key`. */
 export function useLocalSetting(key: string, fallback: string): [string, (next: string) => void] {
   const value = useSyncExternalStore(
     subscribe,
-    () => {
-      try {
-        return localStorage.getItem(key) ?? visit.get(key) ?? fallback;
-      } catch {
-        return visit.get(key) ?? fallback;
-      }
-    },
+    () => read(key, fallback),
     () => fallback
   );
-  const set = useCallback(
-    (next: string) => {
-      visit.set(key, next);
-      try {
-        localStorage.setItem(key, next);
-      } catch {
-        // Not saved; the memory copy keeps it for this visit.
-      }
-      for (const listener of listeners) listener();
-    },
-    [key]
-  );
-  return [value, set];
+  const save = useCallback((next: string) => writeLocalSetting(key, next, fallback), [key, fallback]);
+  return [value, save];
 }

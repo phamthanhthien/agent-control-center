@@ -44,6 +44,11 @@
       "source": "./src/client.ts",
       "import": "./dist/client.js"
     },
+    "./acp": {
+      "types": "./src/acp.ts",
+      "source": "./src/acp.ts",
+      "import": "./dist/acp.js"
+    },
     "./dashboard": {
       "types": "./src/dashboard.ts",
       "source": "./src/dashboard.ts",

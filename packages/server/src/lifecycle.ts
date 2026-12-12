@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { withIngestLock, type IngestResult } from '@acc/db';
 import { serve } from '@hono/node-server';
 import { createApp, type McpServices } from './app.js';
+import type { AcpServices } from './acp.js';
 import type { DashboardServices } from './dashboard.js';
 import type { ReadServices } from './reads.js';
 import type { ServerContainer } from './container.js';
@@ -23,6 +24,8 @@ export interface StartOptions {
   mcp?: McpServices;
   /** Handlers of the dashboard view routes (overview, hook health). */
   dashboard?: DashboardServices;
+  /** Agents page (ACP) services. While they run an agent, the server does not exit when idle. */
+  acp?: AcpServices;
 }
 
 export async function startServer(container: ServerContainer, options: StartOptions = {}) {
@@ -44,7 +47,8 @@ export async function startServer(container: ServerContainer, options: StartOpti
   const armIdle = () => {
     if (!options.idleExitMs) return;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => stop('idle'), options.idleExitMs);
+    // An agent that works keeps the server up even when no page asks anything; the check runs again a period later.
+    idleTimer = setTimeout(() => ((options.acp?.liveHosts() ?? 0) > 0 ? armIdle() : stop('idle')), options.idleExitMs);
     idleTimer.unref();
   };
   const app = createApp(container, token, {
@@ -56,6 +60,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     reads: options.reads,
     mcp: options.mcp,
     dashboard: options.dashboard,
+    acp: options.acp,
   });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
   await new Promise<void>((resolve, reject) => {
@@ -128,6 +133,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       reads: options.reads,
       mcp: options.mcp,
       dashboard: options.dashboard,
+      acp: options.acp,
       ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,
       onStopped: (reason) => done(reason),
     });
@@ -148,6 +154,8 @@ export async function runServer(container: ServerContainer, options: RunOptions)
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
     ingester?.stop();
+    // Agents end with server-stop, so their sessions can be resumed by the next server.
+    await options.acp?.shutdown().catch(() => undefined);
     await running?.close().catch(() => undefined);
     removeDiscovery(options.home, container.health.instanceId);
     options.cleanup?.();

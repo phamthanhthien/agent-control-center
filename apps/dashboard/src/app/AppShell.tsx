@@ -24,11 +24,12 @@ import {
   sidebarMenuButtonVariants,
 } from '@/components/ui/sidebar';
 import { ThemeToggler, type ThemeSelection } from '@/components/ui/theme-toggler';
+import { useAcpApprovals } from '@/hooks/useAcpApprovals';
 import { useI18n } from '@/hooks/useI18n';
 import { LOCALES } from '@/hooks/usePrefs';
 import { cn } from '@/lib/utils';
 import { useShellQuery } from '@/services/queries/shell/useShellQuery';
-import { NAV, navIdOf } from './nav';
+import { NAV, navIdOf, navItems } from './nav';
 
 const EMPTY: string[] = [];
 
@@ -49,7 +50,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {t('t.skip')}
       </a>
       <SidebarProvider defaultOpen className="h-screen min-h-0 overflow-hidden">
-        <AppSidebar active={active} driftCount={shell?.driftCount ?? 0} />
+        <AppSidebar active={active} driftCount={shell?.driftCount ?? 0} acp={shell?.acp ?? false} />
         <SidebarInset className="h-screen min-w-0 flex-1 overflow-hidden">
           <header id="top" className="flex h-[calc(3.25rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b px-4 pt-[env(safe-area-inset-top)]">
             <SidebarTrigger data-nav-trigger="main" className="-ml-1 shrink-0" aria-label={t('t.side_toggle')} />
@@ -86,8 +87,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
-function AppSidebar({ active, driftCount }: { active: string; driftCount: number }) {
+function AppSidebar({ active, driftCount, acp }: { active: string; driftCount: number; acp: boolean }) {
   const { t, locale, setLocale } = useI18n();
+  // Pending approval cards over every ACP session, pushed by the tab's ACP stream.
+  const waiting = useAcpApprovals(acp)?.count ?? 0;
   const { theme, resolvedTheme, setTheme } = useTheme();
   const local = `${t('t.side_local')} · ${window.location.host}`;
   return (
@@ -107,7 +110,7 @@ function AppSidebar({ active, driftCount }: { active: string; driftCount: number
           <SidebarGroupContent>
             <nav aria-label={t('t.nav_primary')}>
               <SidebarMenu>
-                {NAV.map((item) => (
+                {navItems(acp).map((item) => (
                   <SidebarMenuItem key={item.id}>
                     <SidebarMenuButton
                       render={<AppLink href={item.href} />}
@@ -122,6 +125,13 @@ function AppSidebar({ active, driftCount }: { active: string; driftCount: number
                       <SidebarMenuBadge>
                         <StatusBadge kind="drift" className="px-1.5">
                           {driftCount}
+                        </StatusBadge>
+                      </SidebarMenuBadge>
+                    ) : null}
+                    {item.id === 'agents' && waiting > 0 ? (
+                      <SidebarMenuBadge data-acp-badge>
+                        <StatusBadge kind="drift" className="px-1.5" title={t('v.acp_card_needed')}>
+                          {waiting}
                         </StatusBadge>
                       </SidebarMenuBadge>
                     ) : null}

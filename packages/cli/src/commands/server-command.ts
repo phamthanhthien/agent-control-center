@@ -8,6 +8,7 @@ import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { createReadServices } from '@acc/server/reads';
 import { runServer } from '@acc/server/lifecycle';
 import { findRepos, freshenLocked, resumeContextTool, saveHandoffTool } from '@acc/mcp';
+import { createDashboardAcp } from '../acp/dashboard-acp.js';
 import { accBinPath } from '../accBin.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { readHookHealthCore, readOverviewCore } from './dashboard-data.js';
@@ -95,6 +96,8 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         skillDetail: async (name) => readSkillDetailCore(name),
         applySwitches: (changes) => applySwitchesCore(changes),
       },
+      // The Agents page of apps/dashboard: this process hosts the agents it starts (sessions, cards, the stream).
+      acp: createDashboardAcp(),
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
     });
