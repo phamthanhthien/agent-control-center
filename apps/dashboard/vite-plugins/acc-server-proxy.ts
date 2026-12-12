@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -70,13 +73,42 @@ async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   return chunks.length ? Buffer.concat(chunks) : undefined;
 }
 
-function middleware(home: string): Connect.NextHandleFunction {
+const execFileAsync = promisify(execFile);
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const bin = path.join(repo, 'packages/acc/bin/acc.js');
+
+async function startServer(home: string): Promise<void> {
+  if (!existsSync(path.join(repo, 'packages/acc/dist/bin.js'))) {
+    const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+    // Windows command shims need a shell; the command and arguments are fixed, never user supplied.
+    await execFileAsync(pnpm, ['exec', 'turbo', 'run', 'build', '--filter=@ptthien/acc'], { cwd: repo, shell: process.platform === 'win32' });
+  }
+  await execFileAsync(process.execPath, [bin, 'server', 'start'], { cwd: repo, env: { ...process.env, ACC_HOME: home }, timeout: 30_000 });
+}
+
+export function middleware(home: string, start: (() => Promise<void>) | false = () => startServer(home)): Connect.NextHandleFunction {
+  let starting: Promise<void> | undefined;
+  const ensureStarted = async () => {
+    if (!start) return;
+    starting ??= start().finally(() => {
+      starting = undefined;
+    });
+    await starting;
+  };
   return (req, res, next) => {
     if (!req.url?.startsWith('/api/')) return next();
     void (async () => {
       const verdict = checkRequest(req);
       if (!verdict.ok) return send(res, verdict.status, { error: verdict.error });
-      const target = readServerTarget(home);
+      let target = readServerTarget(home);
+      if (!target && start) {
+        try {
+          await ensureStarted();
+        } catch {
+          /* Report unavailable below. */
+        }
+        target = readServerTarget(home);
+      }
       if (!target) return send(res, 503, { status: 'not-running', error: 'No ACC server is running for this home; run acc server start' });
       const body = req.method === 'POST' ? await readBody(req) : undefined;
       // An event stream stays open for as long as the page does: no timeout, and it ends when the browser leaves.
@@ -84,18 +116,30 @@ function middleware(home: string): Connect.NextHandleFunction {
       const abort = new AbortController();
       if (streaming) res.on('close', () => abort.abort());
       try {
-        const upstream = await fetch(`${target.origin}${req.url}`, {
-          method: req.method,
-          // Only what the server needs: its own Host is set by fetch, Origin and cookies stay behind.
-          headers: {
-            authorization: `Bearer ${target.token}`,
-            accept: String(req.headers.accept ?? 'application/json'),
-            ...(body ? { 'content-type': String(req.headers['content-type'] ?? 'application/json') } : {}),
-          },
-          body: body ? new Uint8Array(body) : undefined,
-          // Starting a session in a new worktree runs its setup command first, which can take minutes.
-          signal: streaming ? abort.signal : AbortSignal.timeout(req.method === 'POST' && req.url?.startsWith('/api/v1/acp/') ? 600_000 : 30_000),
-        });
+        const forward = (destination: ServerTarget) =>
+          fetch(`${destination.origin}${req.url}`, {
+            method: req.method,
+            // Only what the server needs: its own Host is set by fetch, Origin and cookies stay behind.
+            headers: {
+              authorization: `Bearer ${destination.token}`,
+              accept: String(req.headers.accept ?? 'application/json'),
+              ...(body ? { 'content-type': String(req.headers['content-type'] ?? 'application/json') } : {}),
+            },
+            body: body ? new Uint8Array(body) : undefined,
+            // Starting a session in a new worktree runs its setup command first, which can take minutes.
+            signal: streaming ? abort.signal : AbortSignal.timeout(req.method === 'POST' && req.url?.startsWith('/api/v1/acp/') ? 600_000 : 30_000),
+          });
+        let upstream: Response;
+        try {
+          upstream = await forward(target);
+        } catch (error) {
+          const code = (error as { cause?: { code?: string } }).cause?.code;
+          if (!start || abort.signal.aborted || !['ECONNREFUSED', 'EHOSTUNREACH'].includes(code ?? '')) throw error;
+          await ensureStarted();
+          const retryTarget = readServerTarget(home);
+          if (!retryTarget) throw error;
+          upstream = await forward(retryTarget);
+        }
         res.statusCode = upstream.status;
         for (const name of ['content-type', 'cache-control']) {
           const value = upstream.headers.get(name);
@@ -124,15 +168,15 @@ function middleware(home: string): Connect.NextHandleFunction {
 }
 
 /** Adds the `/api` proxy to `vite` (dev) and `vite preview`. */
-export function accServerProxy(options: { home?: string } = {}): Plugin {
+export function accServerProxy(options: { home?: string; autoStart?: boolean } = {}): Plugin {
   const home = options.home ?? accHome();
   return {
     name: 'acc-server-proxy',
     configureServer(server) {
-      server.middlewares.use(middleware(home));
+      server.middlewares.use(middleware(home, options.autoStart === false ? false : undefined));
     },
     configurePreviewServer(server) {
-      server.middlewares.use(middleware(home));
+      server.middlewares.use(middleware(home, options.autoStart === false ? false : undefined));
     },
   };
 }
