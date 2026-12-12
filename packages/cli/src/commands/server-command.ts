@@ -12,6 +12,11 @@ import {
   resetBudgetThresholds,
   runMemoryItemOp,
   runMemoryMaintenanceOp,
+  archiveSessions,
+  unarchiveSessions,
+  clearFlowOverride,
+  setFlowAssignment,
+  setFlowOverride,
   setBudgetThreshold,
   setMemorySetting,
   setWorkspaceDisabled,
@@ -203,6 +208,24 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
           const write = openDatabase(path.join(home, 'acc.db'));
           try {
             return runMemoryMaintenanceOp(write, change);
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        specFlow: async (change) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            if (change.op === 'assign') setFlowAssignment(write, change.workspaceId, change.featureId, change.nodeKey, change.agent);
+            else if (change.value === null) clearFlowOverride(write, change.workspaceId, change.featureId, change.nodeKey);
+            else setFlowOverride(write, change.workspaceId, change.featureId, change.nodeKey, change.value);
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        archiveSessions: async (op, ids) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            return op === 'archive' ? archiveSessions(write, ids) : unarchiveSessions(write, ids);
           } finally {
             closeDatabase(write);
           }

@@ -60,7 +60,16 @@ export interface WriteServices {
   memoryItem(change: MemoryItemOp): Promise<{ ok: true; result: MemoryItemResult } | { ok: false; message: string }>;
   /** Purge forgotten memories, scan the repo graph, dismiss a promotion suggestion or apply an LLM review. */
   memoryMaintenance(change: MemoryMaintenanceOp): Promise<{ ok: true; result: MemoryMaintenanceResult } | { ok: false; message: string }>;
+  /** Store or clear one spec flow choice: a node switch, or the agent of the flow or of a node. */
+  specFlow(change: SpecFlowChange): Promise<void>;
+  /** Hide sessions from the Agents list, or bring them back. Answers how many changed. */
+  archiveSessions(op: 'archive' | 'unarchive', ids: string[]): Promise<number>;
 }
+
+/** A spec flow write. `nodeKey` is empty only for `assign` (the whole flow). `value` null removes the choice. */
+export type SpecFlowChange =
+  | { op: 'switch'; workspaceId: string; featureId: string; nodeKey: string; value: 'on' | 'off' | null }
+  | { op: 'assign'; workspaceId: string; featureId: string; nodeKey: string; agent: string | null };
 
 export const MEMORY_VALUE_KEYS = ['llm_provider', 'daily_llm_limit', 'auto_review', 'review_daily_limit'] as const;
 export type MemoryValueKey = (typeof MEMORY_VALUE_KEYS)[number];
@@ -173,6 +182,26 @@ export const MEMORY_SWITCH_KEYS = ['enabled', 'inject', 'confirmed_only', 'vecto
 export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
 
 const WRITE_ID = /^[\w.@-]{1,120}$/;
+const FEATURE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+const AGENT_ID = /^[a-z0-9-]{1,60}$/;
+const SESSION_ID = /^[\w-]{1,64}$/;
+
+/** A spec flow write, or null when the action or any field is not allowed. Mirrors the dashboard action schemas. */
+function parseSpecFlow(raw: unknown): SpecFlowChange | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  if (!isRepoId(body.workspaceId) || typeof body.featureId !== 'string' || !FEATURE_ID.test(body.featureId)) return null;
+  if (typeof body.nodeKey !== 'string' || body.nodeKey.length > 400) return null;
+  const base = { workspaceId: body.workspaceId, featureId: body.featureId, nodeKey: body.nodeKey };
+  if (body.op === 'switch') {
+    if (base.nodeKey === '') return null;
+    return body.value === 'on' || body.value === 'off' || body.value === null ? { op: 'switch', ...base, value: body.value } : null;
+  }
+  if (body.op === 'assign') {
+    return body.agent === null || (typeof body.agent === 'string' && AGENT_ID.test(body.agent)) ? { op: 'assign', ...base, agent: body.agent } : null;
+  }
+  return null;
+}
 
 /** A memory switch body, or null when it is anything else. */
 function parseMemorySwitch(raw: unknown): { workspace: string; key: MemorySwitchKey; on: boolean } | null {
@@ -450,6 +479,27 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       if (!change) return c.json({ status: 'invalid' as const }, 400);
       const done = await hooks.writes.memoryMaintenance(change);
       return done.ok ? c.json({ status: 'ok' as const, result: done.result }) : c.json({ status: 'failed' as const, message: done.message });
+    })
+    .post('/api/v1/spec-flow', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const change = parseSpecFlow(await c.req.json().catch(() => null));
+      if (!change) return c.json({ status: 'invalid' as const }, 400);
+      await hooks.writes.specFlow(change);
+      return c.json({ status: 'ok' as const });
+    })
+    .post('/api/v1/sessions/archive', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const body = (await c.req.json().catch(() => null)) as { op?: unknown; ids?: unknown } | null;
+      const ids = body?.ids;
+      const valid =
+        (body?.op === 'archive' || body?.op === 'unarchive') &&
+        Array.isArray(ids) &&
+        ids.length >= 1 &&
+        ids.length <= 200 &&
+        ids.every((id) => typeof id === 'string' && SESSION_ID.test(id));
+      if (!valid) return c.json({ status: 'invalid' as const }, 400);
+      const count = await hooks.writes.archiveSessions(body.op as 'archive' | 'unarchive', ids as string[]);
+      return c.json({ status: 'ok' as const, count });
     })
     .put('/api/v1/workspaces/enabled', async (c) => {
       if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);

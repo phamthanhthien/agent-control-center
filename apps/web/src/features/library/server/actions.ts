@@ -8,6 +8,7 @@ import { clearFlowOverride, closeDatabase, openDatabase, setFlowAssignment, setF
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { assertLocalRequest } from '@/lib/server/local';
+import { writeViaServer } from '@/lib/server/write-mode';
 
 export interface FlowActionResult {
   ok: boolean;
@@ -60,7 +61,9 @@ export async function setSpecNodeSwitch(input: { workspaceId: string; featureId:
     await assertLocalRequest();
     const target = await checked(input.workspaceId, input.featureId, input.nodeKey, false);
     if (typeof target === 'string') return { ok: false, message: target };
-    stored((db) => setFlowOverride(db, target.workspaceId, target.featureId, target.nodeKey, input.enabled ? 'on' : 'off'));
+    const value = input.enabled ? 'on' : 'off';
+    const served = await writeViaServer((client) => client.api.v1['spec-flow'].$post({ json: { op: 'switch', ...target, value } }));
+    if (!served) stored((db) => setFlowOverride(db, target.workspaceId, target.featureId, target.nodeKey, value));
     refresh(target.workspaceId, target.featureId);
     return { ok: true, message: input.enabled ? 'On for this spec' : 'Off for this spec' };
   } catch (error) {
@@ -74,7 +77,8 @@ export async function resetSpecNodeSwitch(input: { workspaceId: string; featureI
     await assertLocalRequest();
     const target = await checked(input.workspaceId, input.featureId, input.nodeKey, false);
     if (typeof target === 'string') return { ok: false, message: target };
-    stored((db) => clearFlowOverride(db, target.workspaceId, target.featureId, target.nodeKey));
+    const served = await writeViaServer((client) => client.api.v1['spec-flow'].$post({ json: { op: 'switch', ...target, value: null } }));
+    if (!served) stored((db) => clearFlowOverride(db, target.workspaceId, target.featureId, target.nodeKey));
     refresh(target.workspaceId, target.featureId);
     return { ok: true, message: 'Back to the default' };
   } catch (error) {
@@ -89,7 +93,8 @@ export async function assignSpecAgent(input: { workspaceId: string; featureId: s
     const target = await checked(input.workspaceId, input.featureId, input.nodeKey, true);
     if (typeof target === 'string') return { ok: false, message: target };
     if (input.agent !== null && !(FLOW_AGENTS as readonly string[]).includes(input.agent)) return { ok: false, message: 'Unknown agent' };
-    stored((db) => setFlowAssignment(db, target.workspaceId, target.featureId, target.nodeKey, input.agent));
+    const served = await writeViaServer((client) => client.api.v1['spec-flow'].$post({ json: { op: 'assign', ...target, agent: input.agent } }));
+    if (!served) stored((db) => setFlowAssignment(db, target.workspaceId, target.featureId, target.nodeKey, input.agent));
     refresh(target.workspaceId, target.featureId);
     return { ok: true, message: input.agent ? `Assigned to ${input.agent}` : 'Not assigned' };
   } catch (error) {

@@ -8,6 +8,11 @@ import {
   applyMemoryBulk,
   runMemoryItemOp,
   runMemoryMaintenanceOp,
+  archiveSessions,
+  unarchiveSessions,
+  clearFlowOverride,
+  setFlowAssignment,
+  setFlowOverride,
   closeDatabase,
   openDatabase,
   readBudgetThresholds,
@@ -83,6 +88,19 @@ function realWrites() {
       } finally {
         closeDatabase(db);
       }
+    },
+    specFlow: async (change: Parameters<WriteServices['specFlow']>[0]) =>
+      run((db) => {
+        if (change.op === 'assign') setFlowAssignment(db, change.workspaceId, change.featureId, change.nodeKey, change.agent);
+        else if (change.value === null) clearFlowOverride(db, change.workspaceId, change.featureId, change.nodeKey);
+        else setFlowOverride(db, change.workspaceId, change.featureId, change.nodeKey, change.value);
+      }),
+    archiveSessions: async (op: 'archive' | 'unarchive', ids: string[]) => {
+      let count = 0;
+      run((db) => {
+        count = op === 'archive' ? archiveSessions(db, ids) : unarchiveSessions(db, ids);
+      });
+      return count;
     },
     memoryMaintenance: async (change: Parameters<WriteServices['memoryMaintenance']>[0]) => {
       const db = openDatabase(path.join(home, 'acc.db'));
@@ -286,6 +304,43 @@ describe('write mode', () => {
       expect(missing?.message).toBeTruthy();
       expect((await post({ op: 'apply-review', id: 'NOSUCHID1' }))?.status).toBe('failed');
       expect(await post({ op: 'wipe' } as never)).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('stores spec flow choices and archives sessions through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      type Answer = { status: string; count?: number };
+      const flow = (json: Record<string, unknown>) => writeViaServerJson<Answer>((client) => client.api.v1['spec-flow'].$post({ json } as never));
+      const node = { workspaceId: 'shop', featureId: '001-cart', nodeKey: 'plan' };
+      const rows = (table: 'speckit_flow_overrides' | 'speckit_flow_assignments') => {
+        const db = openDatabase(path.join(home, 'acc.db'));
+        try {
+          return db.$sqlite.prepare('SELECT * FROM ' + table).all() as Record<string, unknown>[];
+        } finally {
+          closeDatabase(db);
+        }
+      };
+
+      expect((await flow({ op: 'switch', ...node, value: 'off' }))?.status).toBe('ok');
+      expect(rows('speckit_flow_overrides')).toMatchObject([{ workspace_id: 'shop', feature_id: '001-cart', node_key: 'plan', enabled: 'off' }]);
+      expect((await flow({ op: 'switch', ...node, value: null }))?.status).toBe('ok');
+      expect(rows('speckit_flow_overrides')).toEqual([]);
+      expect((await flow({ op: 'assign', ...node, agent: 'codex' }))?.status).toBe('ok');
+      expect(rows('speckit_flow_assignments')).toHaveLength(1);
+      expect(await flow({ op: 'switch', ...node, nodeKey: '', value: 'on' })).toBeNull();
+
+      const archive = (op: string, ids: string[]) =>
+        writeViaServerJson<Answer>((client) => client.api.v1.sessions.archive.$post({ json: { op, ids } } as never));
+      expect(await archive('archive', ['no-such-session'])).toEqual({ status: 'ok', count: 0 });
+      expect(await archive('unarchive', ['no-such-session'])).toEqual({ status: 'ok', count: 0 });
+      expect(await archive('delete', ['x'])).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;

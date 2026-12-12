@@ -21,6 +21,8 @@ function fake(): { services: WriteServices; calls: unknown[] } {
           ? { ok: false as const, message: 'No memory MISSING1' }
           : { ok: true as const, result: { op: 'merge' as const } }
       ),
+      specFlow: async (change) => void calls.push(['flow', change]),
+      archiveSessions: async (op, ids) => (calls.push(['archive', op, ids]), ids.length),
       memoryMaintenance: async (change) => (
         calls.push(['maintenance', change]),
         'id' in change && change.id === 'MISSING1'
@@ -318,5 +320,72 @@ describe('memory maintenance route', () => {
     expect(calls).toEqual(good.map((body) => ['maintenance', body]));
     const failed = await postJson(app, url, { op: 'apply-review', id: 'MISSING1' });
     expect(await failed.json()).toEqual({ status: 'failed', message: 'No memory MISSING1' });
+  });
+});
+
+describe('spec flow and session archive routes', () => {
+  const flow = '/api/v1/spec-flow';
+  const archive = '/api/v1/sessions/archive';
+  const node = { workspaceId: 'shop', featureId: '001-cart', nodeKey: 'plan' };
+
+  it('answer 503 without services, 401 without the token and 403 for a foreign Origin or Host', async () => {
+    expect((await postJson(createApp(container, 'secret'), flow, { op: 'switch', ...node, value: 'on' })).status).toBe(503);
+    expect((await postJson(createApp(container, 'secret'), archive, { op: 'archive', ids: ['abc'] })).status).toBe(503);
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    for (const [url, body] of [
+      [flow, { op: 'switch', ...node, value: 'on' }],
+      [archive, { op: 'archive', ids: ['abc'] }],
+    ] as const) {
+      expect((await postJson(app, url, body, { authorization: 'Bearer wrong' })).status).toBe(401);
+      expect((await postJson(app, url, body, { origin: 'http://evil.example' })).status).toBe(403);
+      expect((await postJson(app, url, body, { host: 'evil.example' })).status).toBe(403);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('refuse unknown actions, bad ids and bad values before writing', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const badFlow: unknown[] = [
+      null,
+      [],
+      { op: 'wipe', ...node },
+      { op: 'switch', ...node, value: 'maybe' },
+      { op: 'switch', ...node, nodeKey: '', value: 'on' },
+      { op: 'switch', ...node, featureId: '../x', value: 'on' },
+      { op: 'switch', ...node, workspaceId: 'a b', value: 'on' },
+      { op: 'assign', ...node, agent: 'Bad Agent' },
+      { op: 'assign', ...node, agent: 7 },
+    ];
+    for (const body of badFlow) expect((await postJson(app, flow, body)).status).toBe(400);
+    const badArchive: unknown[] = [
+      null,
+      { op: 'delete', ids: ['abc'] },
+      { op: 'archive', ids: [] },
+      { op: 'archive', ids: ['a/b'] },
+      { op: 'archive', ids: Array.from({ length: 201 }, (_, i) => 's' + i) },
+    ];
+    for (const body of badArchive) expect((await postJson(app, archive, body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('hand valid writes to the services', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const goodFlow = [
+      { op: 'switch', ...node, value: 'off' },
+      { op: 'switch', ...node, value: null },
+      { op: 'assign', ...node, nodeKey: '', agent: 'codex' },
+      { op: 'assign', ...node, agent: null },
+    ];
+    for (const body of goodFlow) {
+      const response = await postJson(app, flow, body);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ status: 'ok' });
+    }
+    const archived = await postJson(app, archive, { op: 'archive', ids: ['s1', 's2'] });
+    expect(await archived.json()).toEqual({ status: 'ok', count: 2 });
+    expect(calls).toEqual([...goodFlow.map((body) => ['flow', body]), ['archive', 'archive', ['s1', 's2']]]);
   });
 });

@@ -8,6 +8,7 @@ import { archiveSessions, closeDatabase, deleteSessions, descendantsOf, openData
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { assertLocalRequest } from '@/lib/server/local';
+import { writeViaServerJson } from '@/lib/server/write-mode';
 
 /* Archive, restore and delete for the sessions of the Agents page. The rules live in @acc/db (`sessions/archive.ts`). */
 
@@ -50,12 +51,18 @@ async function guard(ids: unknown): Promise<{ ok: true; ids: string[] } | { ok: 
 
 const failed = (error: unknown): ArchiveResult => ({ ok: false, message: error instanceof Error ? error.message : 'The request failed', count: 0, kept: [] });
 
+/** Archive or restore through the local server when ACC_WRITE_MODE=server. Null means the caller writes directly. */
+async function archiveViaServer(op: 'archive' | 'unarchive', ids: string[]): Promise<number | null> {
+  const answer = await writeViaServerJson<{ status: string; count?: number }>((client) => client.api.v1.sessions.archive.$post({ json: { op, ids } }));
+  return answer?.status === 'ok' && typeof answer.count === 'number' ? answer.count : null;
+}
+
 /** Hide sessions from the Agents list. A session that is still running can be archived: it only leaves the list. */
 export async function archiveAgentSessions(ids: string[]): Promise<ArchiveResult> {
   try {
     const checked = await guard(ids);
     if (!checked.ok) return checked.result;
-    const count = withWritableDb((db) => archiveSessions(db, checked.ids));
+    const count = (await archiveViaServer('archive', checked.ids)) ?? withWritableDb((db) => archiveSessions(db, checked.ids));
     revalidatePath('/console');
     return { ok: true, message: `Archived ${count} sessions`, count, kept: [] };
   } catch (error) {
@@ -67,7 +74,7 @@ export async function unarchiveAgentSessions(ids: string[]): Promise<ArchiveResu
   try {
     const checked = await guard(ids);
     if (!checked.ok) return checked.result;
-    const count = withWritableDb((db) => unarchiveSessions(db, checked.ids));
+    const count = (await archiveViaServer('unarchive', checked.ids)) ?? withWritableDb((db) => unarchiveSessions(db, checked.ids));
     revalidatePath('/console');
     return { ok: true, message: `Restored ${count} sessions`, count, kept: [] };
   } catch (error) {
