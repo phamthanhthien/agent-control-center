@@ -46,3 +46,37 @@ describe('dashboard proxy checks', () => {
     expect(readServerTarget(home)).toBeNull();
   });
 });
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { middleware } from './acc-server-proxy';
+
+it('starts once for concurrent requests and retries an unreachable target', async () => {
+  const home = mkdtempSync(path.join(tmpdir(), 'acc-proxy-start-'));
+  const upstream = createServer((_req, res) => res.end('ready'));
+  upstream.listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  const port = (upstream.address() as { port: number }).port;
+  let starts = 0;
+  const handler = middleware(home, async () => {
+    starts++;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    writeFileSync(path.join(home, 'server.json'), JSON.stringify({ port, token: 'test' }));
+  });
+  const proxy = createServer((request, response) => handler(request, response, () => response.end()));
+  proxy.listen(0, '127.0.0.1');
+  await once(proxy, 'listening');
+  const url = `http://127.0.0.1:${(proxy.address() as { port: number }).port}/api/v1/overview`;
+  try {
+    const responses = await Promise.all([fetch(url), fetch(url)]);
+    expect(await Promise.all(responses.map((response) => response.text()))).toEqual(['ready', 'ready']);
+    expect(starts).toBe(1);
+    writeFileSync(path.join(home, 'server.json'), JSON.stringify({ port: 65534, token: 'stale' }));
+    expect(await (await fetch(url)).text()).toBe('ready');
+    expect(starts).toBe(2);
+  } finally {
+    proxy.closeAllConnections();
+    upstream.closeAllConnections();
+    proxy.close();
+    upstream.close();
+  }
+});

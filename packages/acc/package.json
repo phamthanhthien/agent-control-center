@@ -48,7 +48,8 @@
     "pack": "npm pack",
     "check:pack": "node scripts/check-pack.mjs",
     "check:install": "node scripts/pack-install-check.mjs",
-    "version:bump": "node scripts/bump.mjs"
+    "version:bump": "node scripts/bump.mjs",
+    "dev": "node scripts/dev.mjs"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.12.0",
