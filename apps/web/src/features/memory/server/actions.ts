@@ -8,32 +8,24 @@ import { assertWorkspaceId, promoteMemory } from '@acc/cli';
 import {
   MEMORY_TYPES,
   MemoryError,
-  acknowledgeStale,
   addMemoryChecked,
+  applyMemoryBulk,
   ReviewError,
   applyImport,
   applyReview,
-  approveMemory,
-  archiveMemory,
-  clearDeletionProposal,
   closeDatabase,
-  deleteMemory,
   dismissPromotion,
   editMemory,
-  forgetMemory,
   mergeMemories,
   openDatabase,
-  pinMemory,
   planImport,
   purgeForgotten,
   refreshMemoryInject,
   registerUnassignedFolder,
-  rejectMemory,
   reviewBatch,
   reviewCandidates,
   llmUsage,
   type AutoReviewMode,
-  restoreMemory,
   resolveConflict,
   restoreVersion,
   scanAndStoreGraph,
@@ -44,7 +36,7 @@ import {
 } from '@acc/db';
 import { resolveAccRoot } from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
-import { writeViaServer } from '@/lib/server/write-mode';
+import { writeViaServer, writeViaServerJson } from '@/lib/server/write-mode';
 import type { ActionResult } from '@/lib/server/actions';
 
 /* Memory actions of the dashboard. Every one checks the request is local, validates its input, and writes only to ~/.acc/acc.db. */
@@ -157,25 +149,13 @@ const bulkSchema = z.object({
 
 /** One action on one or many memories. Stops at the first failure and tells which one; earlier ones stay done. */
 export async function memoryBulkAction(op: BulkOp, ids: string[]): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const parsed = bulkSchema.parse({ op, ids });
-    const done = withDb((db) => {
-      let count = 0;
-      for (const id of parsed.ids) {
-        if (parsed.op === 'approve') approveMemory(db, id);
-        else if (parsed.op === 'reject') rejectMemory(db, id);
-        else if (parsed.op === 'pin') pinMemory(db, id, true);
-        else if (parsed.op === 'unpin') pinMemory(db, id, false);
-        else if (parsed.op === 'archive') archiveMemory(db, id);
-        else if (parsed.op === 'restore') restoreMemory(db, id);
-        else if (parsed.op === 'forget') forgetMemory(db, id);
-        else if (parsed.op === 'clear-proposal') clearDeletionProposal(db, id);
-        else if (parsed.op === 'still-true') acknowledgeStale(db, id);
-        else deleteMemory(db, id);
-        count += 1;
-      }
-      return count;
-    });
+    const served = await writeViaServerJson<{ status?: string; count?: number; message?: string }>((client) =>
+      client.api.v1.memory.bulk.$post({ json: parsed })
+    );
+    if (served?.status === 'failed') return { ok: false, message: served.message ?? 'Action failed' };
+    const done = served?.status === 'ok' && typeof served.count === 'number' ? served.count : withDb((db) => applyMemoryBulk(db, parsed.op, parsed.ids));
     refresh(parsed.ids.length === 1 ? parsed.ids[0] : undefined);
     const verb: Record<BulkOp, string> = {
       approve: 'Approved',
@@ -379,12 +359,22 @@ export async function resolveConflictAction(conflictId: number, resolution: z.in
   }, 'Could not settle the pair');
 }
 
+/** One extraction or review setting: through the local server when asked to, else written here. */
+async function setValue(
+  workspace: string,
+  key: 'llm_provider' | 'daily_llm_limit' | 'auto_review' | 'review_daily_limit',
+  value: string | number | null
+): Promise<void> {
+  if (await writeViaServer((client) => client.api.v1.memory.setting.$put({ json: { workspace, key, value } }))) return;
+  withDb((db) => setMemorySetting(db, workspace, key, value));
+}
+
 /** Which CLI extracts memories for a repo (`*` is every repo): the tool of each session (`auto`), Kiro, Cursor or none. */
 export async function setMemoryLlmAction(workspace: string, provider: 'auto' | 'kiro' | 'cursor' | 'off'): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
     const value = z.enum(['auto', 'kiro', 'cursor', 'off']).parse(provider);
-    withDb((db) => setMemorySetting(db, target, 'llm_provider', value === 'auto' ? null : value));
+    await setValue(target, 'llm_provider', value === 'auto' ? null : value);
     revalidatePath('/settings/memory');
     return {
       ok: true,
@@ -395,10 +385,10 @@ export async function setMemoryLlmAction(workspace: string, provider: 'auto' | '
 
 /** How many LLM extraction calls each tool may make per day (`null` goes back to the default of 20). */
 export async function setMemoryLimitAction(workspace: string, limit: number | null): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
     const value = limit === null ? null : z.number().int().min(0).max(500).parse(limit);
-    withDb((db) => setMemorySetting(db, target, 'daily_llm_limit', value));
+    await setValue(target, 'daily_llm_limit', value);
     revalidatePath('/settings/memory');
     return { ok: true, message: value === null ? 'Back to the default limit.' : `Up to ${value} LLM calls per tool per day.` };
   }, 'Could not change the limit');
@@ -406,10 +396,10 @@ export async function setMemoryLimitAction(workspace: string, limit: number | nu
 
 /** Automatic review of the pending queue for a repo (`*` is every repo): off, tag only, or tag and apply. `inherit` follows the global row. */
 export async function setAutoReviewAction(workspace: string, mode: 'inherit' | AutoReviewMode): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
     const value = z.enum(['inherit', 'off', 'tag', 'apply']).parse(mode);
-    withDb((db) => setMemorySetting(db, target, 'auto_review', value === 'inherit' ? null : value));
+    await setValue(target, 'auto_review', value === 'inherit' ? null : value);
     revalidatePath('/settings/memory');
     const where = target === '*' ? 'every repo' : target;
     const text: Record<typeof value, string> = {
@@ -424,10 +414,10 @@ export async function setAutoReviewAction(workspace: string, mode: 'inherit' | A
 
 /** How many review calls each tool may make per day in the background (`null` goes back to the default of 20). */
 export async function setReviewLimitAction(workspace: string, limit: number | null): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const target = workspace === '*' ? '*' : assertWorkspaceId(workspace);
     const value = limit === null ? null : z.number().int().min(0).max(500).parse(limit);
-    withDb((db) => setMemorySetting(db, target, 'review_daily_limit', value));
+    await setValue(target, 'review_daily_limit', value);
     revalidatePath('/settings/memory');
     return { ok: true, message: value === null ? 'Back to the default review limit.' : `Up to ${value} automatic review calls per tool per day.` };
   }, 'Could not change the limit');

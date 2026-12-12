@@ -44,6 +44,46 @@ export interface WriteServices {
   setMemorySwitch(workspace: string, key: MemorySwitchKey, on: boolean): Promise<void>;
   /** Turn a workspace off or on. False when the workspace does not exist. */
   setWorkspaceEnabled(id: string, enabled: boolean): Promise<boolean>;
+  /** Set or clear (null) one memory extraction or review setting of a repo (`*` is every repo). */
+  setMemorySetting(workspace: string, key: MemoryValueKey, value: string | number | null): Promise<void>;
+  /** One action on many memories. Stops at the first failure and says which. */
+  memoryBulk(op: MemoryBulkOp, ids: string[]): Promise<{ ok: true; count: number } | { ok: false; message: string }>;
+}
+
+export const MEMORY_VALUE_KEYS = ['llm_provider', 'daily_llm_limit', 'auto_review', 'review_daily_limit'] as const;
+export type MemoryValueKey = (typeof MEMORY_VALUE_KEYS)[number];
+export const MEMORY_BULK_OPS = ['approve', 'reject', 'pin', 'unpin', 'archive', 'restore', 'forget', 'delete', 'clear-proposal', 'still-true'] as const;
+export type MemoryBulkOp = (typeof MEMORY_BULK_OPS)[number];
+
+const MEMORY_ID = /^[0-9A-Za-z]{6,40}$/;
+
+/** A memory setting body, or null when the key, the value or the workspace is not allowed. */
+function parseMemorySetting(raw: unknown): { workspace: string; key: MemoryValueKey; value: string | number | null } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { workspace, key, value } = raw as Record<string, unknown>;
+  if (typeof workspace !== 'string' || !(workspace === '*' || WRITE_ID.test(workspace))) return null;
+  if (typeof key !== 'string' || !(MEMORY_VALUE_KEYS as readonly string[]).includes(key)) return null;
+  const allowed: Record<MemoryValueKey, readonly string[]> = {
+    llm_provider: ['kiro', 'cursor', 'off'],
+    auto_review: ['off', 'tag', 'apply'],
+    daily_llm_limit: [],
+    review_daily_limit: [],
+  };
+  if (value !== null) {
+    if (key === 'llm_provider' || key === 'auto_review') {
+      if (typeof value !== 'string' || !allowed[key as MemoryValueKey].includes(value)) return null;
+    } else if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 500) return null;
+  }
+  return { workspace, key: key as MemoryValueKey, value: value as string | number | null };
+}
+
+/** A bulk memory body, or null when the action or an id is not allowed. */
+function parseMemoryBulk(raw: unknown): { op: MemoryBulkOp; ids: string[] } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { op, ids } = raw as Record<string, unknown>;
+  if (typeof op !== 'string' || !(MEMORY_BULK_OPS as readonly string[]).includes(op)) return null;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 200 || !ids.every((id) => typeof id === 'string' && MEMORY_ID.test(id))) return null;
+  return { op: op as MemoryBulkOp, ids: ids as string[] };
 }
 
 export const MEMORY_SWITCH_KEYS = ['enabled', 'inject', 'confirmed_only', 'vectors'] as const;
@@ -299,6 +339,20 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       if (!change) return c.json({ status: 'invalid' as const }, 400);
       await hooks.writes.setMemorySwitch(change.workspace, change.key, change.on);
       return c.json({ status: 'ok' as const });
+    })
+    .put('/api/v1/memory/setting', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const change = parseMemorySetting(await c.req.json().catch(() => null));
+      if (!change) return c.json({ status: 'invalid' as const }, 400);
+      await hooks.writes.setMemorySetting(change.workspace, change.key, change.value);
+      return c.json({ status: 'ok' as const });
+    })
+    .post('/api/v1/memory/bulk', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const change = parseMemoryBulk(await c.req.json().catch(() => null));
+      if (!change) return c.json({ status: 'invalid' as const }, 400);
+      const result = await hooks.writes.memoryBulk(change.op, change.ids);
+      return result.ok ? c.json({ status: 'ok' as const, count: result.count }) : c.json({ status: 'failed' as const, message: result.message });
     })
     .put('/api/v1/workspaces/enabled', async (c) => {
       if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);

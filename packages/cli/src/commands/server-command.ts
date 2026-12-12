@@ -3,7 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THRESHOLD_KEYS } from '@acc/core';
-import { closeDatabase, ingestModeOf, openDatabase, resetBudgetThresholds, setBudgetThreshold, setMemorySetting, setWorkspaceDisabled } from '@acc/db';
+import {
+  MemoryError,
+  applyMemoryBulk,
+  closeDatabase,
+  ingestModeOf,
+  openDatabase,
+  resetBudgetThresholds,
+  setBudgetThreshold,
+  setMemorySetting,
+  setWorkspaceDisabled,
+} from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
@@ -156,6 +166,25 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
           const write = openDatabase(path.join(home, 'acc.db'));
           try {
             setMemorySetting(write, workspace, key, on ? 'on' : 'off');
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        setMemorySetting: async (workspace, key, value) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            setMemorySetting(write, workspace, key, value);
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        memoryBulk: async (op, ids) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            return { ok: true, count: applyMemoryBulk(write, op, ids) };
+          } catch (error) {
+            if (error instanceof MemoryError) return { ok: false, message: error.message };
+            throw error;
           } finally {
             closeDatabase(write);
           }

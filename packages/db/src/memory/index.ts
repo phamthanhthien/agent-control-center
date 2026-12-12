@@ -1,6 +1,7 @@
 export * from './types.js';
 export { cleanMemoryText, foldText, ftsQuery, similarity, tokenize } from './text.js';
 export * from './store.js';
+export * from './bulk.js';
 export * from './query.js';
 export * from './rank.js';
 export * from './inject.js';

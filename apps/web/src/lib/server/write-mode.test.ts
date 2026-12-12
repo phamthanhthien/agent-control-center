@@ -2,11 +2,23 @@ import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { closeDatabase, openDatabase, readBudgetThresholds, resetBudgetThresholds, setBudgetThreshold, setMemorySetting, setWorkspaceDisabled } from '@acc/db';
+import {
+  MemoryError,
+  addMemory,
+  applyMemoryBulk,
+  closeDatabase,
+  openDatabase,
+  readBudgetThresholds,
+  resetBudgetThresholds,
+  setBudgetThreshold,
+  setMemorySetting,
+  setWorkspaceDisabled,
+} from '@acc/db';
+import type { MemoryBulkOp } from '@acc/server';
 import { createContainer } from '@acc/server/container';
 import { stopServer, waitForServer } from '@acc/server/control';
 import { runServer } from '@acc/server/lifecycle';
-import { writeMode, writeViaServer } from './write-mode';
+import { writeMode, writeViaServer, writeViaServerJson } from './write-mode';
 
 const saved = { home: process.env.ACC_HOME, mode: process.env.ACC_WRITE_MODE };
 let home: string;
@@ -45,6 +57,22 @@ function realWrites() {
     resetBudgetLimits: async () => run((db) => resetBudgetThresholds(db)),
     setMemorySwitch: async (workspace: string, key: 'enabled' | 'inject' | 'confirmed_only' | 'vectors', on: boolean) =>
       run((db) => setMemorySetting(db, workspace, key, on ? 'on' : 'off')),
+    setMemorySetting: async (
+      workspace: string,
+      key: 'llm_provider' | 'daily_llm_limit' | 'auto_review' | 'review_daily_limit',
+      value: string | number | null
+    ) => run((db) => setMemorySetting(db, workspace, key, value)),
+    memoryBulk: async (op: MemoryBulkOp, ids: string[]) => {
+      const db = openDatabase(path.join(home, 'acc.db'));
+      try {
+        return { ok: true as const, count: applyMemoryBulk(db, op, ids) };
+      } catch (error) {
+        if (error instanceof MemoryError) return { ok: false as const, message: error.message };
+        throw error;
+      } finally {
+        closeDatabase(db);
+      }
+    },
     setWorkspaceEnabled: async (id: string, enabled: boolean) => {
       let found = true;
       run((db) => {
@@ -131,6 +159,49 @@ describe('write mode', () => {
       expect(await writeViaServer((client) => client.api.v1.workspaces.enabled.$put({ json: { id: 'w1', enabled: true } }))).toBe(true);
       expect(raw().disabled).toBeNull();
       expect(await writeViaServer((client) => client.api.v1.workspaces.enabled.$put({ json: { id: 'nope', enabled: true } }))).toBe(false);
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('sets memory settings and runs bulk memory actions through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      const read = <T>(fn: (db: ReturnType<typeof openDatabase>) => T): T => {
+        const db = openDatabase(path.join(home, 'acc.db'));
+        try {
+          return fn(db);
+        } finally {
+          closeDatabase(db);
+        }
+      };
+      expect(await writeViaServer((client) => client.api.v1.memory.setting.$put({ json: { workspace: '*', key: 'auto_review', value: 'tag' } }))).toBe(true);
+      const value = () =>
+        read((db) => (db.$sqlite.prepare("SELECT auto_review AS v FROM memory_settings WHERE workspace_id = '*'").get() as { v: string | null }).v);
+      expect(value()).toBe('tag');
+      expect(await writeViaServer((client) => client.api.v1.memory.setting.$put({ json: { workspace: '*', key: 'auto_review', value: null } }))).toBe(true);
+      expect(value()).toBeNull();
+      expect(
+        await writeViaServer((client) => client.api.v1.memory.setting.$put({ json: { workspace: '*', key: 'auto_review', value: 'always' as 'tag' } }))
+      ).toBe(false);
+
+      const id = read(
+        (db) => addMemory(db, { text: 'Use pnpm for installs in this repo', type: 'fact', scope: 'global', method: 'user', status: 'pending' }).memory.id
+      );
+      const served = await writeViaServerJson<{ status: string; count?: number; message?: string }>((client) =>
+        client.api.v1.memory.bulk.$post({ json: { op: 'approve', ids: [id] } })
+      );
+      expect(served).toEqual({ status: 'ok', count: 1 });
+      expect(read((db) => (db.$sqlite.prepare('SELECT status FROM memories WHERE id = ?').get(id) as { status: string }).status)).toBe('active');
+      const failed = await writeViaServerJson<{ status: string; message?: string }>((client) =>
+        client.api.v1.memory.bulk.$post({ json: { op: 'approve', ids: ['NOSUCHID1'] } })
+      );
+      expect(failed?.status).toBe('failed');
+      expect(failed?.message).toBeTruthy();
     } finally {
       await stopServer(home);
       await stopped;

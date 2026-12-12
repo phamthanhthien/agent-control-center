@@ -18,8 +18,16 @@ export function writeMode(env: Env = process.env): WriteMode {
 
 type ServerClient = Parameters<Parameters<typeof withServerClient>[1]>[0];
 
+/** The server's JSON answer to a mutation, or null in direct mode and whenever the server does not answer. */
+export async function writeViaServerJson<T extends { status?: string }>(
+  write: (client: ServerClient) => Promise<Response>,
+  env: Env = process.env
+): Promise<T | null> {
+  if (writeMode(env) !== 'server') return null;
+  return withServerClient<T>(accHomeOf(env), write);
+}
+
 /** True when the server accepted the mutation. False in direct mode and whenever the server does not answer, so the caller writes directly. */
 export async function writeViaServer(write: (client: ServerClient) => Promise<Response>, env: Env = process.env): Promise<boolean> {
-  if (writeMode(env) !== 'server') return false;
-  return (await withServerClient<{ status?: string }>(accHomeOf(env), write))?.status === 'ok';
+  return (await writeViaServerJson(write, env))?.status === 'ok';
 }
