@@ -17,6 +17,9 @@ import {
   clearFlowOverride,
   setFlowAssignment,
   setFlowOverride,
+  setFlowDefault,
+  setHandoffSetting,
+  setHandoffSummarizeTool,
   setBudgetThreshold,
   setMemorySetting,
   setWorkspaceDisabled,
@@ -218,6 +221,16 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
             if (change.op === 'assign') setFlowAssignment(write, change.workspaceId, change.featureId, change.nodeKey, change.agent);
             else if (change.value === null) clearFlowOverride(write, change.workspaceId, change.featureId, change.nodeKey);
             else setFlowOverride(write, change.workspaceId, change.featureId, change.nodeKey, change.value);
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        saveSetting: async (change) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            if (change.op === 'handoff-switch') setHandoffSetting(write, change.workspaceId, change.key, change.value);
+            else if (change.op === 'handoff-summarizer') setHandoffSummarizeTool(write, '*', change.value);
+            else setFlowDefault(write, change.step, change.value);
           } finally {
             closeDatabase(write);
           }

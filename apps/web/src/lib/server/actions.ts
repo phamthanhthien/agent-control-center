@@ -28,6 +28,7 @@ import { closeDatabase, openDatabase, setFlowDefault, setHandoffSetting, setHand
 import { assertLocalRequest } from './local';
 import { readHealth, type HealthData } from './health';
 import { readDashboard } from './dashboard';
+import { writeViaServer } from './write-mode';
 
 export interface ActionResult {
   ok: boolean;
@@ -243,11 +244,13 @@ export async function setHandoffSwitch(workspaceId: string, key: 'enabled' | 'in
     if (!global) assertWorkspaceId(workspaceId);
     // The global switch on means "back to the defaults", not "on for every repo".
     const value = global ? (on ? 'inherit' : 'off') : on ? 'on' : 'off';
-    const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
-    try {
-      setHandoffSetting(db, workspaceId, key, value);
-    } finally {
-      closeDatabase(db);
+    if (!(await writeViaServer((client) => client.api.v1.settings.$post({ json: { op: 'handoff-switch', workspaceId, key, value } })))) {
+      const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
+      try {
+        setHandoffSetting(db, workspaceId, key, value);
+      } finally {
+        closeDatabase(db);
+      }
     }
     ingestNow({ autoPrune: false, handoff: 'always' });
     revalidatePath('/settings/privacy');
@@ -264,12 +267,15 @@ export async function setHandoffSummarizer(tool: string): Promise<ActionResult> 
   try {
     await assertLocalRequest();
     if (tool !== 'kiro' && tool !== 'cursor' && tool !== 'off') throw new Error('Pick kiro, cursor or off.');
-    const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
-    try {
-      // Kiro is the default, so choosing it removes the override.
-      setHandoffSummarizeTool(db, '*', tool === 'kiro' ? 'inherit' : tool);
-    } finally {
-      closeDatabase(db);
+    // Kiro is the default, so choosing it removes the override.
+    const stored = tool === 'kiro' ? 'inherit' : tool;
+    if (!(await writeViaServer((client) => client.api.v1.settings.$post({ json: { op: 'handoff-summarizer', value: stored } })))) {
+      const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
+      try {
+        setHandoffSummarizeTool(db, '*', stored);
+      } finally {
+        closeDatabase(db);
+      }
     }
     revalidatePath('/settings/privacy');
     return { ok: true, message: tool === 'off' ? 'Handoff summaries by an LLM are off.' : `Handoff summaries are written by ${tool}.` };
@@ -289,11 +295,14 @@ export async function setFlowDefaultSwitch(input: { step: string; enabled: boole
     await assertLocalRequest();
     const parsed = flowDefaultSchema.safeParse(input);
     if (!parsed.success) return { ok: false, message: 'The request is not valid' };
-    const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
-    try {
-      setFlowDefault(db, parsed.data.step, parsed.data.enabled ? 'on' : 'off');
-    } finally {
-      closeDatabase(db);
+    const value = parsed.data.enabled ? 'on' : 'off';
+    if (!(await writeViaServer((client) => client.api.v1.settings.$post({ json: { op: 'flow-default', step: parsed.data.step, value } })))) {
+      const db = openDatabase(path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db'));
+      try {
+        setFlowDefault(db, parsed.data.step, value);
+      } finally {
+        closeDatabase(db);
+      }
     }
     revalidatePath('/settings/speckit');
     revalidatePath('/library/speckit/specs/[workspace]/[feature]', 'page');

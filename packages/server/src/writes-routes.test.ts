@@ -23,6 +23,7 @@ function fake(): { services: WriteServices; calls: unknown[] } {
       ),
       specFlow: async (change) => void calls.push(['flow', change]),
       archiveSessions: async (op, ids) => (calls.push(['archive', op, ids]), ids.length),
+      saveSetting: async (change) => void calls.push(['setting-change', change]),
       memoryMaintenance: async (change) => (
         calls.push(['maintenance', change]),
         'id' in change && change.id === 'MISSING1'
@@ -387,5 +388,56 @@ describe('spec flow and session archive routes', () => {
     const archived = await postJson(app, archive, { op: 'archive', ids: ['s1', 's2'] });
     expect(await archived.json()).toEqual({ status: 'ok', count: 2 });
     expect(calls).toEqual([...goodFlow.map((body) => ['flow', body]), ['archive', 'archive', ['s1', 's2']]]);
+  });
+});
+
+describe('settings route', () => {
+  const url = '/api/v1/settings';
+
+  it('answers 503 without services, 401 without the token and 403 for a foreign Origin or Host', async () => {
+    const body = { op: 'flow-default', step: 'plan', value: 'off' };
+    expect((await postJson(createApp(container, 'secret'), url, body)).status).toBe(503);
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    expect((await postJson(app, url, body, { authorization: 'Bearer wrong' })).status).toBe(401);
+    expect((await postJson(app, url, body, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await postJson(app, url, body, { host: 'evil.example' })).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses unknown actions, steps, keys and values before writing', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const bad: unknown[] = [
+      null,
+      [],
+      { op: 'wipe' },
+      { op: 'flow-default', step: 'deploy', value: 'on' },
+      { op: 'flow-default', step: 'plan', value: 'inherit' },
+      { op: 'handoff-summarizer', value: 'kiro' },
+      { op: 'handoff-switch', workspaceId: 'a b', key: 'enabled', value: 'on' },
+      { op: 'handoff-switch', workspaceId: 'shop', key: 'other', value: 'on' },
+      { op: 'handoff-switch', workspaceId: 'shop', key: 'enabled', value: 'inherit' },
+    ];
+    for (const body of bad) expect((await postJson(app, url, body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('hands valid settings to the services', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const good = [
+      { op: 'handoff-switch', workspaceId: 'shop', key: 'enabled', value: 'off' },
+      { op: 'handoff-switch', workspaceId: '*', key: 'inject', value: 'inherit' },
+      { op: 'handoff-summarizer', value: 'inherit' },
+      { op: 'handoff-summarizer', value: 'cursor' },
+      { op: 'flow-default', step: 'tasks', value: 'on' },
+    ];
+    for (const body of good) {
+      const response = await postJson(app, url, body);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ status: 'ok' });
+    }
+    expect(calls).toEqual(good.map((body) => ['setting-change', body]));
   });
 });

@@ -64,7 +64,18 @@ export interface WriteServices {
   specFlow(change: SpecFlowChange): Promise<void>;
   /** Hide sessions from the Agents list, or bring them back. Answers how many changed. */
   archiveSessions(op: 'archive' | 'unarchive', ids: string[]): Promise<number>;
+  /** Store one Settings choice: a handoff switch, the handoff summary tool or a Spec Kit step default. */
+  saveSetting(change: SettingChange): Promise<void>;
 }
+
+/** The Spec Kit steps whose default can change (mirrors FLOW_CORE_STEPS in @acc/core). */
+export const FLOW_DEFAULT_STEPS = ['specify', 'clarify', 'plan', 'tasks', 'implement', 'converge'] as const;
+
+/** A Settings write. `workspaceId` is a repo id or `*`. `value` of a handoff switch is `inherit` only for `*`. */
+export type SettingChange =
+  | { op: 'handoff-switch'; workspaceId: string; key: 'enabled' | 'inject'; value: 'on' | 'off' | 'inherit' }
+  | { op: 'handoff-summarizer'; value: 'inherit' | 'cursor' | 'off' }
+  | { op: 'flow-default'; step: (typeof FLOW_DEFAULT_STEPS)[number]; value: 'on' | 'off' };
 
 /** A spec flow write. `nodeKey` is empty only for `assign` (the whole flow). `value` null removes the choice. */
 export type SpecFlowChange =
@@ -185,6 +196,28 @@ const WRITE_ID = /^[\w.@-]{1,120}$/;
 const FEATURE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const AGENT_ID = /^[a-z0-9-]{1,60}$/;
 const SESSION_ID = /^[\w-]{1,64}$/;
+
+/** A Settings write, or null when the action or any field is not allowed. Mirrors the dashboard action checks. */
+function parseSetting(raw: unknown): SettingChange | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  if (body.op === 'handoff-switch') {
+    if (body.workspaceId !== '*' && !isRepoId(body.workspaceId)) return null;
+    if (typeof body.workspaceId !== 'string' || (body.key !== 'enabled' && body.key !== 'inject')) return null;
+    if (body.value !== 'on' && body.value !== 'off' && body.value !== 'inherit') return null;
+    // "inherit" resets the global switch; a repo is either on or off.
+    if (body.value === 'inherit' && body.workspaceId !== '*') return null;
+    return { op: 'handoff-switch', workspaceId: body.workspaceId, key: body.key, value: body.value };
+  }
+  if (body.op === 'handoff-summarizer') {
+    return body.value === 'inherit' || body.value === 'cursor' || body.value === 'off' ? { op: 'handoff-summarizer', value: body.value } : null;
+  }
+  if (body.op === 'flow-default') {
+    const step = FLOW_DEFAULT_STEPS.find((item) => item === body.step);
+    return step && (body.value === 'on' || body.value === 'off') ? { op: 'flow-default', step, value: body.value } : null;
+  }
+  return null;
+}
 
 /** A spec flow write, or null when the action or any field is not allowed. Mirrors the dashboard action schemas. */
 function parseSpecFlow(raw: unknown): SpecFlowChange | null {
@@ -485,6 +518,13 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       const change = parseSpecFlow(await c.req.json().catch(() => null));
       if (!change) return c.json({ status: 'invalid' as const }, 400);
       await hooks.writes.specFlow(change);
+      return c.json({ status: 'ok' as const });
+    })
+    .post('/api/v1/settings', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const change = parseSetting(await c.req.json().catch(() => null));
+      if (!change) return c.json({ status: 'invalid' as const }, 400);
+      await hooks.writes.saveSetting(change);
       return c.json({ status: 'ok' as const });
     })
     .post('/api/v1/sessions/archive', async (c) => {

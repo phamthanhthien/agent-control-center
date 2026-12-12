@@ -13,6 +13,9 @@ import {
   clearFlowOverride,
   setFlowAssignment,
   setFlowOverride,
+  setFlowDefault,
+  setHandoffSetting,
+  setHandoffSummarizeTool,
   closeDatabase,
   openDatabase,
   readBudgetThresholds,
@@ -94,6 +97,12 @@ function realWrites() {
         if (change.op === 'assign') setFlowAssignment(db, change.workspaceId, change.featureId, change.nodeKey, change.agent);
         else if (change.value === null) clearFlowOverride(db, change.workspaceId, change.featureId, change.nodeKey);
         else setFlowOverride(db, change.workspaceId, change.featureId, change.nodeKey, change.value);
+      }),
+    saveSetting: async (change: Parameters<WriteServices['saveSetting']>[0]) =>
+      run((db) => {
+        if (change.op === 'handoff-switch') setHandoffSetting(db, change.workspaceId, change.key, change.value);
+        else if (change.op === 'handoff-summarizer') setHandoffSummarizeTool(db, '*', change.value);
+        else setFlowDefault(db, change.step, change.value);
       }),
     archiveSessions: async (op: 'archive' | 'unarchive', ids: string[]) => {
       let count = 0;
@@ -341,6 +350,34 @@ describe('write mode', () => {
       expect(await archive('archive', ['no-such-session'])).toEqual({ status: 'ok', count: 0 });
       expect(await archive('unarchive', ['no-such-session'])).toEqual({ status: 'ok', count: 0 });
       expect(await archive('delete', ['x'])).toBeNull();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('stores handoff and Spec Kit step settings through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      const save = (json: Record<string, unknown>) => writeViaServerJson<{ status: string }>((client) => client.api.v1.settings.$post({ json } as never));
+      const table = (name: 'handoff_settings' | 'speckit_flow_defaults') => {
+        const db = openDatabase(path.join(home, 'acc.db'));
+        try {
+          return db.$sqlite.prepare('SELECT * FROM ' + name).all() as Record<string, unknown>[];
+        } finally {
+          closeDatabase(db);
+        }
+      };
+
+      expect((await save({ op: 'flow-default', step: 'plan', value: 'off' }))?.status).toBe('ok');
+      expect(table('speckit_flow_defaults')).toMatchObject([{ node_key: 'plan', enabled: 'off' }]);
+      expect((await save({ op: 'handoff-switch', workspaceId: 'shop', key: 'enabled', value: 'off' }))?.status).toBe('ok');
+      expect((await save({ op: 'handoff-summarizer', value: 'cursor' }))?.status).toBe('ok');
+      expect(table('handoff_settings').length).toBeGreaterThanOrEqual(2);
+      expect(await save({ op: 'flow-default', step: 'deploy', value: 'on' })).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;
