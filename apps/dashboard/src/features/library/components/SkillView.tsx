@@ -1,10 +1,12 @@
 import { AppLink as Link } from '@/components/common/AppLink';
+import { useMemo } from 'react';
 import { badgeVariants } from '@/components/ui/badge';
 import { Tag } from '@/components/ui/tag';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/DataTable';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
+import { SectionMotion } from '@/components/common/SectionMotion';
 import { BackLink } from '@/components/common/BackLink';
 import { CopyButton } from '@/components/common/CopyButton';
 import { SoonButton } from '@/components/common/SoonButton';
@@ -14,48 +16,105 @@ import { Tip } from '@/components/common/Tip';
 import type { SkillDetail } from '@/services/api/types';
 import { REGISTRY_DICT } from '@/features/library/dict';
 import { Avatar, Markdown, ModeTag, TARGET_META, kb } from './Parts';
+import { PropertyTable, type PropertyRow } from './PropertyTable';
 
-const KEY = 'mono text-xs text-muted-foreground';
-const MEAN = 'text-xs text-muted-foreground';
+type SkillFile = SkillDetail['files'][number];
+
+const FILE_COLUMNS: DataTableColumnDef<SkillFile>[] = [
+  {
+    id: 'path',
+    accessorFn: (f) => f.path,
+    header: ({ column }) => <DataTableColumnHeader column={column}>Path</DataTableColumnHeader>,
+    cell: ({ row }) => (
+      <span className="inline-flex items-center gap-1.5">
+        <Icon n={row.original.script ? 'term' : 'file'} className="text-muted-foreground" />
+        {row.original.path}
+      </span>
+    ),
+    meta: { cellClassName: 'mono text-xs' },
+  },
+  { id: 'role', enableSorting: false, header: 'Role', cell: ({ row }) => row.original.role, meta: { cellClassName: 'text-xs text-muted-foreground' } },
+  {
+    id: 'size',
+    accessorFn: (f) => f.bytes,
+    sortDescFirst: true,
+    header: ({ column }) => <DataTableColumnHeader column={column}>Size</DataTableColumnHeader>,
+    cell: ({ row }) => kb(row.original.bytes),
+    meta: { align: 'right', cellClassName: 'text-xs tabular-nums' },
+  },
+  {
+    id: 'loaded',
+    enableSorting: false,
+    header: 'Loaded',
+    cell: ({ row }) => <Tag>{row.original.always ? 'always with skill' : 'on demand'}</Tag>,
+  },
+];
+
+/** Frontmatter keys in the order of the SKILL.md header. */
+function skillFrontmatter(skill: SkillDetail['skill']): PropertyRow[] {
+  return [
+    { key: 'name', value: skill.name, valueClassName: 'mono', meaning: 'Folder name and id' },
+    { key: 'description', value: skill.description, valueClassName: 'text-xs', meaning: 'What the agent reads to decide when to load it' },
+    {
+      key: 'invocation',
+      value: <ModeTag mode={skill.invocation} />,
+      meaning: (
+        <>
+          auto: agent picks it. manual: only when you call it
+          <Tip k="rulemode" />
+        </>
+      ),
+    },
+    {
+      key: 'tags',
+      value: <span className="inline-flex gap-1">{skill.tags.length ? skill.tags.map((t) => <Tag key={t}>{t}</Tag>) : 'â€”'}</span>,
+      meaning: 'Filters in the library',
+    },
+    { key: 'owner', value: 'â€”', meaning: 'Who maintains it' },
+  ];
+}
 
 export function SkillView({ detail }: { detail: SkillDetail }) {
   const { skill } = detail;
+  const frontmatter = useMemo(() => skillFrontmatter(skill), [skill]);
   return (
     <div data-page="skill" className="mx-auto max-w-[1440px] space-y-4">
-      <Card size="flat" render={<section />} className="p-5" aria-labelledby="h-skill">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-2">
-            <BackLink />
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 id="h-skill" className="mono text-xl font-semibold">
-                {skill.name}
-              </h1>
-              <ModeTag mode={skill.invocation} />
-              <Tip k="rulesver" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono')}>
-                v{detail.rulesVersion}
-              </Tip>
+      <SectionMotion index={0}>
+        <Card size="flat" render={<section />} className="p-5" aria-labelledby="h-skill">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 space-y-2">
+              <BackLink />
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 id="h-skill" className="mono text-xl font-semibold">
+                  {skill.name}
+                </h1>
+                <ModeTag mode={skill.invocation} />
+                <Tip k="rulesver" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'mono')}>
+                  v{detail.rulesVersion}
+                </Tip>
+              </div>
+              <p className="max-w-2xl text-[13px] text-muted-foreground">{skill.description}</p>
+              <p className="mono flex items-center gap-1.5 text-xs text-muted-foreground">
+                {skill.path}
+                <CopyButton text={skill.path} />
+              </p>
             </div>
-            <p className="max-w-2xl text-[13px] text-muted-foreground">{skill.description}</p>
-            <p className="mono flex items-center gap-1.5 text-xs text-muted-foreground">
-              {skill.path}
-              <CopyButton text={skill.path} />
-            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <SoonButton hint="Coming later: skill authoring in the UI. Edit the files in registry/skills/.">
+                <Icon n="file" />
+                Edit skill<Tag className="ml-1">Coming later</Tag>
+              </SoonButton>
+              <Button variant="secondary" render={<a href={`vscode://file/${detail.folder}`} />} nativeButton={false}>
+                <Icon n="ext" />
+                Open folder
+              </Button>
+            </div>
           </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            <SoonButton hint="Coming later: skill authoring in the UI. Edit the files in registry/skills/.">
-              <Icon n="file" />
-              Edit skill<Tag className="ml-1">Coming later</Tag>
-            </SoonButton>
-            <Button variant="secondary" render={<a href={`vscode://file/${detail.folder}`} />} nativeButton={false}>
-              <Icon n="ext" />
-              Open folder
-            </Button>
-          </div>
-        </div>
-      </Card>
+        </Card>
+      </SectionMotion>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
+        <SectionMotion index={1} className="space-y-4 xl:col-span-2">
           <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-fm">
             <div className="border-b px-4 py-3">
               <h2 id="h-fm" className="text-[15px] font-semibold">
@@ -63,49 +122,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
               </h2>
               <HintLine t={REGISTRY_DICT['sk.fm']} />
             </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-40">Key</TableHead>
-                  <TableHead>Value</TableHead>
-                  <TableHead>Meaning</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow>
-                  <TableCell className={KEY}>name</TableCell>
-                  <TableCell className="mono">{skill.name}</TableCell>
-                  <TableCell className={MEAN}>Folder name and id</TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell className={KEY}>description</TableCell>
-                  <TableCell className="text-xs">{skill.description}</TableCell>
-                  <TableCell className={MEAN}>What the agent reads to decide when to load it</TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell className={KEY}>invocation</TableCell>
-                  <TableCell>
-                    <ModeTag mode={skill.invocation} />
-                  </TableCell>
-                  <TableCell className={MEAN}>
-                    auto: agent picks it. manual: only when you call it
-                    <Tip k="rulemode" />
-                  </TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell className={KEY}>tags</TableCell>
-                  <TableCell>
-                    <span className="inline-flex gap-1">{skill.tags.length ? skill.tags.map((t) => <Tag key={t}>{t}</Tag>) : 'â€”'}</span>
-                  </TableCell>
-                  <TableCell className={MEAN}>Filters in the library</TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell className={KEY}>owner</TableCell>
-                  <TableCell>â€”</TableCell>
-                  <TableCell className={MEAN}>Who maintains it</TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
+            <PropertyTable rows={frontmatter} />
           </Card>
 
           <Card size="flat" render={<section />} aria-labelledby="h-md">
@@ -133,37 +150,11 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
                 {detail.files.length} files Â· {kb(detail.totalBytes)}
               </span>
             </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Path</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead className="text-right">Size</TableHead>
-                  <TableHead>Loaded</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {detail.files.map((f) => (
-                  <TableRow key={f.path} className="hover:bg-accent/50">
-                    <TableCell className="mono text-xs">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Icon n={f.script ? 'term' : 'file'} className="text-muted-foreground" />
-                        {f.path}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{f.role}</TableCell>
-                    <TableCell className="text-right text-xs tabular-nums">{kb(f.bytes)}</TableCell>
-                    <TableCell>
-                      <Tag>{f.always ? 'always with skill' : 'on demand'}</Tag>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable layout="auto" density="compact" columns={FILE_COLUMNS} data={detail.files} getRowId={(f) => f.path} rowClassName="hover:bg-accent/50" />
           </Card>
-        </div>
+        </SectionMotion>
 
-        <div className="space-y-4">
+        <SectionMotion index={2} className="space-y-4">
           <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-del">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
               <div>
@@ -230,7 +221,7 @@ export function SkillView({ detail }: { detail: SkillDetail }) {
               </p>
             </div>
           </Card>
-        </div>
+        </SectionMotion>
       </div>
     </div>
   );

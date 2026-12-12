@@ -6,7 +6,8 @@ import { FormSelect } from '@/components/common/FormSelect';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SoonButton } from '@/components/common/SoonButton';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/DataTable';
+import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
+import { SectionMotion } from '@/components/common/SectionMotion';
 import { Icon } from '@/components/common/Icon';
 import { MorphStateIcon } from '@/components/common/MorphStateIcon';
 import { useV } from '@/hooks/useT';
@@ -125,10 +126,24 @@ export function RulesList({ data }: { data: SwitchData }) {
       );
     return out;
   }, [items, v]);
+  // Group header rows go between the rule rows of one table; a group with no match drops out with its header.
+  const rows = useMemo<RuleListRow[]>(
+    () =>
+      groups.flatMap((group) => {
+        const shown = group.rows.filter(({ item }) => matches(item, filter, query, scopeState));
+        if (shown.length === 0) return [];
+        return [
+          { kind: 'group' as const, key: group.key, label: group.label, hint: group.hint },
+          ...shown.map((entry) => ({ kind: 'item' as const, ...entry })),
+        ];
+      }),
+    [groups, filter, query, scopeState]
+  );
+  const columns = useMemo(() => ruleColumns(v), [v]);
   const detail = items.find(({ item }) => item.id === open);
   return (
     <div data-page="library-rules">
-      <div className="flex items-end justify-between gap-4">
+      <SectionMotion index={0} className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold">{v('lr_title')}</h1>
           <p className="mt-1 text-[13px] text-muted-foreground">{v('lr_sub')}</p>
@@ -136,48 +151,37 @@ export function RulesList({ data }: { data: SwitchData }) {
         <SoonButton hint={v('lr_new_hint')}>
           {v('lr_new')} <Tag>{v('lr_later')}</Tag>
         </SoonButton>
-      </div>
-      <Toolbar
-        filter={filter}
-        setFilter={setFilter}
-        query={query}
-        setQuery={setQuery}
-        scope={scopeState}
-        setScope={setScopeState}
-        workspaces={data.workspaces.map((w) => w.id)}
-      />
-      <Card size="flat" className="mt-4 overflow-hidden">
-        {items.length === 0 ? (
-          <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">{v('lr_empty')}</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-16">{v('lr_col_on')}</TableHead>
-                <TableHead>{v('lr_col_rule')}</TableHead>
-                <TableHead>{v('lr_col_applies')}</TableHead>
-                <TableHead>{v('lr_col_repos')}</TableHead>
-                <TableHead className="w-40" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {groups.map((group) => (
-                <GroupRows
-                  key={group.key}
-                  label={group.label}
-                  hint={group.hint}
-                  rows={group.rows}
-                  filter={filter}
-                  query={query}
-                  scopeState={scopeState}
-                  open={open}
-                  setOpen={setOpen}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+      </SectionMotion>
+      <SectionMotion index={1}>
+        <Toolbar
+          filter={filter}
+          setFilter={setFilter}
+          query={query}
+          setQuery={setQuery}
+          scope={scopeState}
+          setScope={setScopeState}
+          workspaces={data.workspaces.map((w) => w.id)}
+        />
+      </SectionMotion>
+      <SectionMotion index={2}>
+        <Card size="flat" className="mt-4 overflow-hidden">
+          <DataTable
+            layout="auto"
+            columns={columns}
+            data={rows}
+            getRowId={(row) => (row.kind === 'group' ? `group:${row.key}` : row.item.id)}
+            fullRow={(row) => (row.kind === 'group' ? <GroupLabel label={row.label} hint={row.hint} /> : null)}
+            onRowClick={(row) => (row.kind === 'item' ? setOpen(row.item.id) : undefined)}
+            rowClassName={(row) =>
+              row.kind === 'group'
+                ? 'cursor-default bg-muted/40 hover:bg-muted/40 [&>td]:py-1.5'
+                : `cursor-pointer hover:bg-accent/40 ${open === row.item.id ? 'bg-accent/40' : ''}`
+            }
+            rowProps={(row) => (row.kind === 'item' ? { 'data-row': row.item.id } : {})}
+            empty={items.length === 0 ? v('lr_empty') : undefined}
+          />
+        </Card>
+      </SectionMotion>
       {items.length > 0 && !items.some(({ item }) => matches(item, filter, query, scopeState)) ? (
         <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p>
       ) : null}
@@ -273,63 +277,184 @@ function Toolbar({
   );
 }
 
-function GroupRows({
-  label,
-  hint,
-  rows,
-  filter,
-  query,
-  scopeState,
-  open,
-  setOpen,
-}: {
-  label: string;
-  hint: string;
-  rows: { rule: SwitchRule; item: SwitchItem }[];
-  filter: Filter;
-  query: string;
-  scopeState: ScopeState;
-  open: string | null;
-  setOpen: (id: string | null) => void;
-}) {
-  const shown = rows.filter(({ item }) => matches(item, filter, query, scopeState));
-  if (shown.length === 0) return null;
+type RuleEntry = { rule: SwitchRule; item: SwitchItem };
+/** A row of the Rules table: a group header (ACC, Shared, one per repo) or one rule under it. */
+type RuleListRow = { kind: 'group'; key: string; label: string; hint: string } | ({ kind: 'item' } & RuleEntry);
+type Translate = ReturnType<typeof useV>;
+
+/** The group header row, one cell across the table (DataTable `fullRow`). */
+function GroupLabel({ label, hint }: { label: string; hint: string }) {
   return (
     <>
-      <TableRow>
-        <TableCell colSpan={5} className="border-t bg-muted/40 px-3 py-1.5">
-          <span className="lbl">{label}</span> <span className="ml-2 text-xs text-muted-foreground">{hint}</span>
-        </TableCell>
-      </TableRow>
-      {shown.map(({ rule, item }) => (
-        <RuleRow key={item.id} rule={rule} item={item} selected={open === item.id} onOpen={() => setOpen(item.id)} />
-      ))}
+      <span className="lbl">{label}</span> <span className="ml-2 text-xs text-muted-foreground">{hint}</span>
     </>
   );
 }
 
-function RuleRow({ rule, item, selected, onOpen }: { rule: SwitchRule; item: SwitchItem; selected: boolean; onOpen: () => void }) {
+/** "Changed" and override tags of a rule row; a component because it reads the stored choice. */
+function RuleTags({ item }: { item: SwitchItem }) {
   const global = useChoice(item, null);
-  return (
-    <TableRow className={`cursor-pointer hover:bg-accent/40 ${selected ? 'bg-accent/40' : ''}`} onClick={onOpen} data-row={item.id}>
-      <TableCell>{item.projectWorkspace ? <RepoSwitch item={item} workspaceId={item.projectWorkspace} /> : <GlobalSwitch item={item} />}</TableCell>
-      <TableCell>
-        <p className="font-medium">{item.title}</p>
-        <p className="mono text-xs text-muted-foreground">{item.id}</p>
-      </TableCell>
-      <TableCell>
-        <Tag>{rule.activation}</Tag>
-        {rule.globs.length ? <span className="mono ml-1 text-xs text-muted-foreground">{rule.globs.join(', ')}</span> : null}
-      </TableCell>
-      <TableCell>
-        <ReposCell item={item} />
-      </TableCell>
-      <TableCell className="text-right">
-        <Tags item={item} flag={global !== 'inherit' && !item.locked} />
-      </TableCell>
-    </TableRow>
-  );
+  return <Tags item={item} flag={global !== 'inherit' && !item.locked} />;
 }
+
+function SkillTags({ item }: { item: SwitchItem }) {
+  const global = useChoice(item, null);
+  return <Tags item={item} flag={global !== 'inherit'} />;
+}
+
+/** Rules table columns. No sorting: the rows are grouped, and a sort would mix the groups. */
+function ruleColumns(v: Translate): DataTableColumnDef<RuleListRow>[] {
+  return [
+    {
+      id: 'on',
+      enableSorting: false,
+      header: v('lr_col_on'),
+      cell: ({ row }) => {
+        const x = row.original;
+        if (x.kind === 'group') return null;
+        return x.item.projectWorkspace ? <RepoSwitch item={x.item} workspaceId={x.item.projectWorkspace} /> : <GlobalSwitch item={x.item} />;
+      },
+      meta: { className: 'w-16' },
+    },
+    {
+      id: 'rule',
+      enableSorting: false,
+      header: v('lr_col_rule'),
+      cell: ({ row }) =>
+        row.original.kind === 'item' ? (
+          <>
+            <p className="font-medium">{row.original.item.title}</p>
+            <p className="mono text-xs text-muted-foreground">{row.original.item.id}</p>
+          </>
+        ) : null,
+    },
+    {
+      id: 'applies',
+      enableSorting: false,
+      header: v('lr_col_applies'),
+      cell: ({ row }) => {
+        if (row.original.kind !== 'item') return null;
+        const { rule } = row.original;
+        return (
+          <>
+            <Tag>{rule.activation}</Tag>
+            {rule.globs.length ? <span className="mono ml-1 text-xs text-muted-foreground">{rule.globs.join(', ')}</span> : null}
+          </>
+        );
+      },
+    },
+    {
+      id: 'repos',
+      enableSorting: false,
+      header: v('lr_col_repos'),
+      cell: ({ row }) => (row.original.kind === 'item' ? <ReposCell item={row.original.item} /> : null),
+    },
+    {
+      id: 'tags',
+      enableSorting: false,
+      header: () => null,
+      cell: ({ row }) => (row.original.kind === 'item' ? <RuleTags item={row.original.item} /> : null),
+      meta: { className: 'w-40', cellClassName: 'text-right' },
+    },
+  ];
+}
+
+type SkillEntry = { skill: SwitchSkill; item: SwitchItem };
+
+/** ACC skills table columns. */
+function skillColumns(v: Translate): DataTableColumnDef<SkillEntry>[] {
+  return [
+    {
+      id: 'on',
+      enableSorting: false,
+      header: v('lr_col_on'),
+      cell: ({ row }) => <GlobalSwitch item={row.original.item} />,
+      meta: { className: 'w-16' },
+    },
+    {
+      id: 'skill',
+      accessorFn: ({ item }) => item.id,
+      header: ({ column }) => <DataTableColumnHeader column={column}>{v('ls_col_skill')}</DataTableColumnHeader>,
+      cell: ({ row }) => (
+        <>
+          <p className="font-medium">{row.original.item.id}</p>
+          <p className="text-xs text-muted-foreground">{row.original.item.description}</p>
+        </>
+      ),
+    },
+    {
+      id: 'invocation',
+      accessorFn: ({ skill }) => skill.invocation,
+      header: ({ column }) => <DataTableColumnHeader column={column}>{v('ls_col_invocation')}</DataTableColumnHeader>,
+      cell: ({ row }) => <Tag>{row.original.skill.invocation}</Tag>,
+    },
+    { id: 'repos', enableSorting: false, header: v('lr_col_repos'), cell: ({ row }) => <ReposCell item={row.original.item} /> },
+    {
+      id: 'tags',
+      enableSorting: false,
+      header: () => null,
+      cell: ({ row }) => <SkillTags item={row.original.item} />,
+      meta: { className: 'w-40', cellClassName: 'text-right' },
+    },
+  ];
+}
+
+/** Spec Kit skills table columns: where each one comes from and the Spec Kit version per repo. */
+function speckitColumns(v: Translate): DataTableColumnDef<SkillEntry>[] {
+  return [
+    {
+      id: 'on',
+      enableSorting: false,
+      header: v('lr_col_on'),
+      cell: ({ row }) => <GlobalSwitch item={row.original.item} />,
+      meta: { className: 'w-16' },
+    },
+    {
+      id: 'skill',
+      accessorFn: ({ item }) => item.id,
+      header: ({ column }) => <DataTableColumnHeader column={column}>{v('ls_col_skill')}</DataTableColumnHeader>,
+      cell: ({ row }) => (
+        <>
+          <p className="font-medium">{row.original.item.id}</p>
+          <p className="text-xs text-muted-foreground">{row.original.item.description}</p>
+        </>
+      ),
+    },
+    {
+      id: 'source',
+      accessorFn: ({ skill }) => skill.speckit?.source ?? '',
+      header: ({ column }) => <DataTableColumnHeader column={column}>{v('ls_col_source')}</DataTableColumnHeader>,
+      cell: ({ row }) => <Tag>{row.original.skill.speckit?.source}</Tag>,
+    },
+    {
+      id: 'repos',
+      enableSorting: false,
+      header: v('lr_col_repos'),
+      cell: ({ row }) =>
+        row.original.skill.speckit?.repos.map((repo, i) => (
+          <span key={repo.id}>
+            {i ? ', ' : ''}
+            <R kind="repo">{repo.id}</R>
+          </span>
+        )),
+      meta: { cellClassName: 'mono text-xs' },
+    },
+    {
+      id: 'version',
+      enableSorting: false,
+      header: v('ls_col_version'),
+      cell: ({ row }) => [...new Set(row.original.skill.speckit?.repos.map((repo) => repo.version ?? '?'))].join(', '),
+      meta: { cellClassName: 'mono text-xs' },
+    },
+  ];
+}
+
+/** Row tint and `data-row` of a skill row; the open one keeps the selected tint while its drawer shows. */
+function skillRowClass(open: string | null) {
+  return ({ item }: SkillEntry) => `cursor-pointer hover:bg-accent/40 ${open === item.id ? 'bg-accent/40' : ''}`;
+}
+
+const skillRowProps = ({ item }: SkillEntry) => ({ 'data-row': item.id });
 
 export function SkillsList({ data }: { data: SwitchData }) {
   const v = useV();
@@ -344,108 +469,70 @@ export function SkillsList({ data }: { data: SwitchData }) {
   const shownOwn = own.filter(({ item }) => matches(item, filter, query, scopeState));
   const shownKit = speckit.filter(({ skill, item }) => (source === 'all' || skill.speckit?.source === source) && matches(item, filter, query, scopeState));
   const detail = items.find(({ item }) => item.id === open);
+  const ownColumns = useMemo(() => skillColumns(v), [v]);
+  const kitColumns = useMemo(() => speckitColumns(v), [v]);
   return (
     <div data-page="library-skills">
-      <h1 className="text-xl font-semibold">{v('ls_title')}</h1>
-      <p className="mt-1 text-[13px] text-muted-foreground">{v('ls_sub')}</p>
-      <Toolbar
-        filter={filter}
-        setFilter={setFilter}
-        query={query}
-        setQuery={setQuery}
-        scope={scopeState}
-        setScope={setScopeState}
-        workspaces={data.workspaces.map((w) => w.id)}
-      />
-      <Card size="flat" className="mt-4 overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-16">{v('lr_col_on')}</TableHead>
-              <TableHead>{v('ls_col_skill')}</TableHead>
-              <TableHead>{v('ls_col_invocation')}</TableHead>
-              <TableHead>{v('lr_col_repos')}</TableHead>
-              <TableHead className="w-40" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow>
-              <TableCell colSpan={5} className="border-t bg-muted/40 px-3 py-1.5">
+      <SectionMotion index={0}>
+        <h1 className="text-xl font-semibold">{v('ls_title')}</h1>
+        <p className="mt-1 text-[13px] text-muted-foreground">{v('ls_sub')}</p>
+      </SectionMotion>
+      <SectionMotion index={1}>
+        <Toolbar
+          filter={filter}
+          setFilter={setFilter}
+          query={query}
+          setQuery={setQuery}
+          scope={scopeState}
+          setScope={setScopeState}
+          workspaces={data.workspaces.map((w) => w.id)}
+        />
+      </SectionMotion>
+      <SectionMotion index={2}>
+        <Card size="flat" className="mt-4 overflow-hidden">
+          <DataTable
+            layout="auto"
+            columns={ownColumns}
+            data={shownOwn}
+            getRowId={({ item }) => item.id}
+            onRowClick={({ item }) => setOpen(item.id)}
+            rowClassName={skillRowClass(open)}
+            rowProps={skillRowProps}
+            // The group label of the ACC skills; Spec Kit skills have theirs in the card header below.
+            toolbar={() => (
+              <div className="border-b bg-muted/40 px-3 py-1.5">
                 <span className="lbl">{v('ls_g_own')}</span>
-              </TableCell>
-            </TableRow>
-            {own.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="px-4 py-6 text-center text-[13px] text-muted-foreground">
-                  {v('ls_empty')}
-                </TableCell>
-              </TableRow>
-            ) : (
-              shownOwn.map(({ skill, item }) => (
-                <SkillRow key={item.id} skill={skill} item={item} selected={open === item.id} onOpen={() => setOpen(item.id)} />
-              ))
+              </div>
             )}
-          </TableBody>
-        </Table>
-      </Card>
-      {own.length > 0 && shownOwn.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
-      <Card size="flat" className="mt-6 overflow-hidden" data-group="speckit">
-        <div className="border-b bg-muted/40 px-3 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p>
-              <span className="lbl">{v('ls_g_speckit')}</span> <span className="ml-2 text-xs text-muted-foreground">{v('ls_g_speckit_h')}</span>
-            </p>
-            {speckit.length > 0 ? <SourceFilter sources={data.speckit.extensions} value={source} onChange={setSource} /> : null}
+            empty={own.length === 0 ? v('ls_empty') : undefined}
+          />
+        </Card>
+        {own.length > 0 && shownOwn.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
+      </SectionMotion>
+      <SectionMotion index={3}>
+        <Card size="flat" className="mt-6 overflow-hidden" data-group="speckit">
+          <div className="border-b bg-muted/40 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p>
+                <span className="lbl">{v('ls_g_speckit')}</span> <span className="ml-2 text-xs text-muted-foreground">{v('ls_g_speckit_h')}</span>
+              </p>
+              {speckit.length > 0 ? <SourceFilter sources={data.speckit.extensions} value={source} onChange={setSource} /> : null}
+            </div>
           </div>
-        </div>
-        {speckit.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">{v('ls_sk_none_here')}</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-16">{v('lr_col_on')}</TableHead>
-                <TableHead>{v('ls_col_skill')}</TableHead>
-                <TableHead>{v('ls_col_source')}</TableHead>
-                <TableHead>{v('lr_col_repos')}</TableHead>
-                <TableHead>{v('ls_col_version')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shownKit.map(({ skill, item }) => (
-                <TableRow
-                  key={item.id}
-                  className={`cursor-pointer hover:bg-accent/40 ${open === item.id ? 'bg-accent/40' : ''}`}
-                  onClick={() => setOpen(item.id)}
-                  data-row={item.id}
-                >
-                  <TableCell>
-                    <GlobalSwitch item={item} />
-                  </TableCell>
-                  <TableCell>
-                    <p className="font-medium">{item.id}</p>
-                    <p className="text-xs text-muted-foreground">{item.description}</p>
-                  </TableCell>
-                  <TableCell>
-                    <Tag>{skill.speckit?.source}</Tag>
-                  </TableCell>
-                  <TableCell className="mono text-xs">
-                    {skill.speckit?.repos.map((repo, i) => (
-                      <span key={repo.id}>
-                        {i ? ', ' : ''}
-                        <R kind="repo">{repo.id}</R>
-                      </span>
-                    ))}
-                  </TableCell>
-                  <TableCell className="mono text-xs">{[...new Set(skill.speckit?.repos.map((repo) => repo.version ?? '?'))].join(', ')}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
-      {speckit.length > 0 && shownKit.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
-      <p className="mt-3 text-xs text-muted-foreground">{v('ls_sk_switch_hint')}</p>
+          <DataTable
+            layout="auto"
+            columns={kitColumns}
+            data={shownKit}
+            getRowId={({ item }) => item.id}
+            onRowClick={({ item }) => setOpen(item.id)}
+            rowClassName={skillRowClass(open)}
+            rowProps={skillRowProps}
+            empty={speckit.length === 0 ? v('ls_sk_none_here') : undefined}
+          />
+        </Card>
+        {speckit.length > 0 && shownKit.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{v('sw_none_match')}</p> : null}
+        <p className="mt-3 text-xs text-muted-foreground">{v('ls_sk_switch_hint')}</p>
+      </SectionMotion>
       <SwitchDetailSheet entry={detail?.skill} item={detail?.item} onClose={() => setOpen(null)} />
     </div>
   );
@@ -496,30 +583,6 @@ function SpeckitDetail({ item }: { item: SwitchItem }) {
       </ul>
       <p className="mt-2 text-xs text-muted-foreground">{v('ls_sk_switch_hint')}</p>
     </div>
-  );
-}
-
-function SkillRow({ skill, item, selected, onOpen }: { skill: SwitchSkill; item: SwitchItem; selected: boolean; onOpen: () => void }) {
-  const global = useChoice(item, null);
-  return (
-    <TableRow className={`cursor-pointer hover:bg-accent/40 ${selected ? 'bg-accent/40' : ''}`} onClick={onOpen} data-row={item.id}>
-      <TableCell>
-        <GlobalSwitch item={item} />
-      </TableCell>
-      <TableCell>
-        <p className="font-medium">{item.id}</p>
-        <p className="text-xs text-muted-foreground">{item.description}</p>
-      </TableCell>
-      <TableCell>
-        <Tag>{skill.invocation}</Tag>
-      </TableCell>
-      <TableCell>
-        <ReposCell item={item} />
-      </TableCell>
-      <TableCell className="text-right">
-        <Tags item={item} flag={global !== 'inherit'} />
-      </TableCell>
-    </TableRow>
   );
 }
 
