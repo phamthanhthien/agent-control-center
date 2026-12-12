@@ -16,6 +16,21 @@ export function getSwitches(offset: number, limit: number, signal?: AbortSignal)
   return unwrap<SwitchDataPage>(api().api.v1.library.switches.$get({ query: { offset: String(offset), limit: String(limit) } }, { init: { signal } }));
 }
 
+/** Largest slice of skills one request may ask for (the server caps it at 500). */
+const SKILLS_SLICE = 500;
+
+/** The rules and every skill (apps/web's Rules and Skills pages read all of them at once): the slices are read in turn and joined. */
+export async function getAllSwitches(signal?: AbortSignal): Promise<SwitchDataPage> {
+  const first = await getSwitches(0, SKILLS_SLICE, signal);
+  const skills = [...first.skills];
+  while (skills.length < first.skillsTotal) {
+    const next = await getSwitches(skills.length, SKILLS_SLICE, signal);
+    if (next.skills.length === 0) break;
+    skills.push(...next.skills);
+  }
+  return { ...first, skills };
+}
+
 /** GET /api/v1/library/rules/:id: one rule with its raw frontmatter and body. */
 export function getRuleDetail(id: string, signal?: AbortSignal): Promise<RuleDetailReport> {
   return unwrap<RuleDetailReport>(api().api.v1.library.rules[':id'].$get({ param: { id } }, { init: { signal } }));
