@@ -49,6 +49,11 @@
       "source": "./src/acp.ts",
       "import": "./dist/acp.js"
     },
+    "./web": {
+      "types": "./src/web.ts",
+      "source": "./src/web.ts",
+      "import": "./dist/web.js"
+    },
     "./dashboard": {
       "types": "./src/dashboard.ts",
       "source": "./src/dashboard.ts",

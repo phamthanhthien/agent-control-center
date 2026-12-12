@@ -234,7 +234,7 @@ Mô tả: Mở dashboard web ở `127.0.0.1`. Xem [Cài đặt](./install.md).
 - **Mở ở đâu:** [Overview](/)
 - **CLI / MCP:** `acc dashboard`
 - **Cài đặt:** `--port`, `--no-open`, `--registry`
-- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Server chạy từ thư mục `dashboard/` của package npm; trong bản clone dùng `pnpm --filter @acc/web dev`. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
+- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Lệnh phục vụ bản build của SPA Vite (`apps/dashboard`) từ thư mục `dashboard/` của package npm và tự khởi động server cục bộ nếu chưa chạy; trong bản clone chạy `pnpm --filter @acc/dashboard build` trước. `apps/web` (Next.js) vẫn nằm trong repo làm bản tham chiếu cũ và không nằm trong package. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
 
 ## `acc server`
 

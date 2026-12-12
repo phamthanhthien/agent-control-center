@@ -71,7 +71,7 @@ Two scripts check the tarball. `check:pack` reads `npm pack --dry-run --json` an
 - **Where to open:** none
 - **CLI / MCP:** `pnpm --filter @ptthien/acc check:pack`, `pnpm --filter @ptthien/acc check:install -- --tarball <file>`
 - **Settings:** `check:install` also accepts `--dashboard` (port 3999) and `--space` (rerun in a folder with a space in its name)
-- **Limits:** The CI job `Pack and install` (macOS, Windows) runs both checks, with permission `contents: read`, and does not publish. `check:pack` also blocks a `profiles:` block in the packaged `acc.config.yaml` and fails when the tarball is more than 10% over the size baseline in `packages/acc/scripts/pack-budget.json` (11.3 MB packed with the dashboard when recorded). Raise the baseline in that file on purpose when the package legitimately grows
+- **Limits:** The CI job `Pack and install` (macOS, Windows) runs both checks, with permission `contents: read`, and does not publish. `check:pack` also blocks a `profiles:` block in the packaged `acc.config.yaml` and fails when the tarball is more than 10% over the size baseline in `packages/acc/scripts/pack-budget.json` (5.7 MB packed with the dashboard when recorded; it was 11.3 MB with the old Next.js build). The package ships the `apps/dashboard` SPA, never `apps/web`. Raise the baseline in that file on purpose when the package legitimately grows
 
 ## Not for teams or multiple machines
 ACC has no sync between machines and no team features. Data is in each machine's `~/.acc`. Each machine installs the package on its own, runs `acc init` on its own and has its own `machineId`.

@@ -10,19 +10,19 @@ export const DENIED = [
   [/(^|\/)\.env(\.|$)/, '.env file'],
   [/\.(db|sqlite|sqlite3)(-wal|-shm)?$/, 'database file'],
   [/(^|\/)machine\.yaml$/, 'machine.yaml'],
-  [/(^|\/)apps\/web\/src(\/|$)/, 'apps/web/src'],
+  // apps/web stays in the repository as a reference and never ships.
+  [/(^|\/)apps\/web(\/|$)/, 'apps/web'],
   [/(^|\/)registry\/project(\/|$)/, 'project rules folder'],
   [/(^|\/)project\/[^/]+\/facts\.json$/, 'project facts'],
   // Personal notes live in a docs/ folder at the package root (or directly under pack/). A docs/ folder further down is
-  // content: the vendored Archify skill reads its own docs/ at run time, and the Next build ships the compiled in-app
-  // Docs pages as dashboard/apps/web/.next/server/app/docs*.
+  // content: the vendored Archify skill reads its own docs/ at run time.
   [/^(pack\/)?docs\//, 'docs/ at the package root'],
   [/\.(test|spec)\.[cm]?[jt]sx?$/, 'test file'],
   [/(^|\/)node_modules\//, 'node_modules'],
   [/\.(node|dylib|so|dll)$/, 'native binary'],
   [/(^|\/)(sharp|@img)([-/.]|$)/, 'sharp'],
   [/(^|\/)(sharp|libvips)[-_a-z0-9]*(darwin|linux|win32)/i, 'platform binary package'],
-  [/(^|\/)\.next\/(cache|dev|standalone)(\/|$)/, 'Next build cache'],
+  [/(^|\/)\.next(\/|$)/, 'Next build output'],
   [/\.(log|map)$/, 'log or source map'],
 ];
 

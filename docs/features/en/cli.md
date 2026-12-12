@@ -232,7 +232,7 @@ Description: Opens the web dashboard on `127.0.0.1`. See [Install](./install.md)
 - **Where to open:** [Overview](/)
 - **CLI / MCP:** `acc dashboard`
 - **Settings:** `--port`, `--no-open`, `--registry`
-- **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. The server runs from the `dashboard/` folder of the npm package; in a clone use `pnpm --filter @acc/web dev`. An unknown option reports the error `Unknown option for acc dashboard`.
+- **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. It serves the built Vite SPA (`apps/dashboard`) from the `dashboard/` folder of the npm package and starts the local server if it is not running; in a clone run `pnpm --filter @acc/dashboard build` first. `apps/web` (Next.js) stays in the repository as a legacy reference and is not part of the package. An unknown option reports the error `Unknown option for acc dashboard`.
 
 ## `acc server`
 

@@ -71,7 +71,7 @@ Hai script kiểm tra tarball. `check:pack` đọc `npm pack --dry-run --json` v
 - **Mở ở đâu:** Không có
 - **CLI / MCP:** `pnpm --filter @ptthien/acc check:pack`, `pnpm --filter @ptthien/acc check:install -- --tarball <file>`
 - **Cài đặt:** `check:install` nhận thêm `--dashboard` (cổng 3999) và `--space` (chạy lại trong thư mục có dấu cách)
-- **Giới hạn:** Job CI `Pack and install` (macOS, Windows) chạy cả hai kiểm tra, quyền `contents: read`, không publish. `check:pack` cũng chặn khối `profiles:` trong `acc.config.yaml` đóng gói và thất bại khi tarball lớn hơn mốc kích thước trong `packages/acc/scripts/pack-budget.json` quá 10% (11,3 MB sau khi nén, có dashboard, lúc ghi mốc). Chỉ nâng mốc trong file đó khi gói tăng kích thước có chủ đích
+- **Giới hạn:** Job CI `Pack and install` (macOS, Windows) chạy cả hai kiểm tra, quyền `contents: read`, không publish. `check:pack` cũng chặn khối `profiles:` trong `acc.config.yaml` đóng gói và thất bại khi tarball lớn hơn mốc kích thước trong `packages/acc/scripts/pack-budget.json` quá 10% (5,7 MB sau khi nén, có dashboard, lúc ghi mốc). Chỉ nâng mốc trong file đó khi gói tăng kích thước có chủ đích
 
 ## Không dùng cho nhóm hoặc nhiều máy
 ACC không có đồng bộ giữa các máy và không có tính năng nhóm. Dữ liệu ở `~/.acc` của từng máy. Mỗi máy cài gói riêng, chạy `acc init` riêng và có `machineId` riêng.

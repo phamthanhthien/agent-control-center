@@ -106,7 +106,8 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
   }
 }
 
-async function startBackground(idleExitMinutes: number): Promise<void> {
+/** Start the server in the background unless it already runs (prints one line either way). */
+export async function startBackground(idleExitMinutes: number): Promise<void> {
   const existing = await serverStatus(accHome());
   if (existing.running) {
     process.stdout.write(`ACC server already running (pid ${existing.info.pid}, port ${existing.info.port})\n`);

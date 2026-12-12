@@ -1,8 +1,6 @@
 # @acc/dashboard
 
-Vite + React single-page dashboard for ACC. It replaces `apps/web` (Next.js) page by page; until the switchover both
-apps run side by side against the same local server (`@acc/server`) and the same `acc.db`. This package is private and
-is not part of the published `@ptthien/acc` package yet.
+Vite + React single-page dashboard for ACC. It is the default UI: `acc dashboard` serves its build (`apps/dashboard/dist`,\npackaged as `dashboard/` in `@ptthien/acc`) and proxies `/api` to the local server (`@acc/server`). `apps/web` (Next.js)\nstays in the repository as a legacy reference and is not published.
 
 Migrated so far: **Overview** (`/`), **Sessions** (`/sessions`), **Memory** (`/memory`, `/memory/$id`, `/memory/repos/$id`,
 `/memory/sessions/$id`, `/memory/settings`) and **Library** (`/library/rules`, `/library/skills`, `/library/prompts`,

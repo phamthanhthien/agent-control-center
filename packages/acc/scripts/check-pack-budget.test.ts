@@ -8,7 +8,7 @@ const budget = JSON.parse(readFileSync(new URL('./pack-budget.json', import.meta
   { packedBytes: number; unpackedBytes: number }
 > & { tolerancePercent: number };
 const small = { files: ['dist/bin.js'], size: 0, unpackedSize: 0 };
-const withDashboard = ['dist/bin.js', 'dashboard/apps/web/server.js'];
+const withDashboard = ['dist/bin.js', 'dashboard/index.html'];
 
 describe('check-pack budget', () => {
   it('picks the baseline by whether the dashboard is packed', () => {

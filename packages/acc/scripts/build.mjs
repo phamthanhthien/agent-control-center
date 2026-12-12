@@ -14,7 +14,7 @@ const pkg = JSON.parse(readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
 const dist = path.join(pkgDir, 'dist');
 const pack = path.join(pkgDir, 'pack');
 const dashboard = path.join(pkgDir, 'dashboard');
-const web = path.join(repo, 'apps', 'web');
+const spa = path.join(repo, 'apps', 'dashboard', 'dist');
 // `--web` (used by prepack) builds the dashboard first and fails when it is missing; a plain build copies it when present.
 const withWeb = process.argv.includes('--web');
 
@@ -94,33 +94,19 @@ for (const name of readdirSync(hotFrom)) {
   if (name.endsWith('.ts') && !name.endsWith('.test.ts')) copyFileSync(path.join(hotFrom, name), path.join(hotTo, name));
 }
 
-// The dashboard: the Next standalone server of apps/web. NEXT_PRIVATE_STANDALONE is what `output: 'standalone'` sets, so
-// apps/web/next.config.ts stays as it is and a running `next dev` keeps its config. This build replaces apps/web/.next.
+// The dashboard: the built Vite SPA of apps/dashboard (plain static files, served by `acc dashboard`). apps/web is not
+// part of the package. `--web` (prepack) builds the SPA first and fails when it is missing.
 if (withWeb) {
-  const built = spawnSync('pnpm', ['exec', 'next', 'build'], {
-    cwd: web,
-    stdio: 'inherit',
-    env: { ...process.env, NEXT_PRIVATE_STANDALONE: '1' },
-    shell: process.platform === 'win32',
-  });
+  const built = spawnSync('pnpm', ['--filter', '@acc/dashboard', 'build'], { cwd: repo, stdio: 'inherit', shell: process.platform === 'win32' });
   if (built.status !== 0) process.exit(built.status ?? 1);
 }
-const standalone = path.join(web, '.next', 'standalone', 'apps', 'web');
-if (existsSync(path.join(standalone, 'server.js'))) {
-  // node_modules is not copied: npm never packs nested node_modules and the pnpm links would break. `next`, `react` and
-  // `react-dom` are dependencies of this package, so server.js finds them (and sqlite-vec) by walking up from dashboard/.
-  const to = path.join(dashboard, 'apps', 'web');
-  mkdirSync(to, { recursive: true });
-  // Only the server, its package.json and .next: the traced copies of src/ and the config files are not needed to run it.
-  // `*.nft.json` (trace lists, about 1.6 MB of file paths) and the empty server `.map` stubs are not read at run time.
-  const runtimeOnly = (source) => !source.endsWith('.nft.json') && !source.endsWith('.map');
-  for (const name of ['server.js', 'package.json', '.next']) cpSync(path.join(standalone, name), path.join(to, name), { recursive: true, filter: runtimeOnly });
-  cpSync(path.join(web, '.next', 'static'), path.join(to, '.next', 'static'), { recursive: true, filter: runtimeOnly });
+if (existsSync(path.join(spa, 'index.html'))) {
+  // Source maps are not read at run time and the pack check rejects them.
+  cpSync(spa, dashboard, { recursive: true, filter: (source) => !source.endsWith('.map') });
 } else if (withWeb) {
-  process.stderr.write(`${standalone}/server.js is missing after the web build\n`);
+  process.stderr.write(`${path.join(spa, 'index.html')} is missing after the dashboard build\n`);
   process.exit(1);
 } else {
-  process.stdout.write('dashboard skipped: no apps/web/.next/standalone (run `pnpm --filter @ptthien/acc pack` to build it)\n');
+  process.stdout.write('dashboard skipped: no apps/dashboard/dist (run `pnpm --filter @ptthien/acc pack` to build it)\n');
 }
-
 process.stdout.write(`built ${path.relative(repo, dist)} and ${path.relative(repo, pack)}\n`);

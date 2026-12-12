@@ -215,14 +215,13 @@ if (flag('--dashboard')) {
   }
   record('acc dashboard answers on 127.0.0.1', ready, log);
   if (ready) {
-    for (const route of ['/memory', '/sessions', '/settings/health']) {
+    for (const route of ['/', '/memory', '/sessions', '/settings/health']) {
       const res = await fetch(`http://127.0.0.1:${port}${route}`);
-      record(`dashboard ${route} is 200`, res.status === 200);
+      record(`dashboard ${route} is 200 (index.html fallback)`, res.status === 200 && (await res.text()).includes('<div id="root">'));
     }
-    const memory = await (await fetch(`http://127.0.0.1:${port}/settings/memory`)).text();
-    // Loaded: the sqlite-vec row shows the extension version (`v0.1.9`); otherwise it shows the load error or a dash.
-    const vec = /sqlite-vec<\/dt><dd[^>]*>([^<]*)<\/dd>/.exec(memory)?.[1] ?? '(row not found)';
-    record('dashboard Settings > Memory: sqlite-vec is loaded', /^v?\d+\.\d+/.test(vec.trim()), `sqlite-vec row: ${vec}`);
+    // The pages read through the same-origin /api proxy, which adds the server token; the server was started by acc dashboard.
+    const api = await fetch(`http://127.0.0.1:${port}/api/v1/summary`);
+    record('dashboard /api proxy reaches the local server', api.status === 200, `status ${api.status}`);
   }
   // Stop only the process this script started.
   if (win) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
