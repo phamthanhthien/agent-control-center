@@ -107,7 +107,7 @@ export async function readMemorySettings(): Promise<MemorySettingsData> {
   return withDb('memory.settings', (db, state) => readMemorySettingsCore(db, accHome(), state));
 }
 
-/** Memories handed to one session (hook at session start, first prompt, memory_search, 
+/** Memories handed to one session (hook at session start, first prompt, memory_search,
 esume_context), newest first. */
 export async function readSessionRecalls(sessionId: string): Promise<SessionRecalls> {
   const served = await readViaServer<SessionRecalls>((client) => client.api.v1.memory.sessions[':id'].recalls.$get({ param: { id: sessionId } }));

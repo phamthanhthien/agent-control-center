@@ -39,7 +39,7 @@ export function filtersOf(query: SessionsQuery): SessionsFilters {
 
 /**
  * One Sessions page from GET /api/v1/sessions (null: no database yet) and the hook health rows, shaped as apps/web's
- * 
+ *
 eadSessionsPage shapes it: the empty state, the repo filter (hook repos and session repos) and the rest of the page.
  */
 export function sessionsPageData(found: SessionsPageResponse | null, health: HookHealthRow[], query: SessionsQuery, nowMs: number): SessionsPageData {
