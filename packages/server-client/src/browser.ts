@@ -70,3 +70,15 @@ export type LibraryPromptsResponse = InferResponseType<V1['library']['prompts'][
 export type LibraryAgentsResponse = InferResponseType<V1['library']['agents']['$get'], 200>;
 export type LibraryToolsResponse = InferResponseType<V1['library']['tools']['$get'], 200>;
 export type LibraryToolRow = LibraryToolsResponse['tools'][number];
+
+/* Read responses of the Workspaces, Specs, Insights and Settings pages (200 bodies, inferred from the server's routes). */
+export type WorkspacesResponse = InferResponseType<V1['workspaces']['$get'], 200>;
+export type WorkspaceRow = WorkspacesResponse['workspaces'][number];
+export type InsightsResponse = InferResponseType<V1['insights']['$get'], 200>;
+export type BudgetThresholdsResponse = InferResponseType<V1['budget']['thresholds']['$get'], 200>;
+export type BudgetTrendResponse = InferResponseType<V1['budget']['trend'][':id']['$get'], 200>;
+export type ThreadsResponse = InferResponseType<V1['threads']['$get'], 200>;
+export type ThreadRow = ThreadsResponse['threads'][number];
+export type HandoffSwitchesResponse = InferResponseType<V1['handoffs']['switches']['$get'], 200>;
+export type RepoHandoffResponse = InferResponseType<V1['handoffs']['repos'][':id']['$get'], 200>;
+export type HealthReportResponse = InferResponseType<V1['health']['report']['$get'], 200>;

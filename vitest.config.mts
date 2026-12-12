@@ -5,6 +5,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'apps/web/src'),
+      // The dashboard's API modules import the typed browser client; tests read its source, not a build.
+      '@acc/server-client/browser': path.resolve(import.meta.dirname, 'packages/server-client/src/browser.ts'),
       'server-only': path.resolve(import.meta.dirname, 'vitest.server-only-stub.ts'),
     },
   },

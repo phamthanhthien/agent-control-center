@@ -25,12 +25,25 @@ describe('dashboard copy', () => {
   it('has every literal key the source code uses', () => {
     const missing: string[] = [];
     for (const file of sources(SRC)) {
-      for (const match of readFileSync(file, 'utf8').matchAll(/'((?:v|s|m|t|d|tip)\.[A-Za-z0-9_.]+)'/g)) {
+      for (const match of readFileSync(file, 'utf8').matchAll(/'((?:v|s|m|t|d|tip|i|b)\.[A-Za-z0-9_.]+)'/g)) {
         const key = match[1] as string;
         if (!(key in en)) missing.push(`${path.relative(SRC, file)}: ${key}`);
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it('has the keys the pages build from a value (spec stages, range presets, status filters)', () => {
+    const keys = [
+      ...['specify', 'clarify', 'plan', 'tasks', 'implement', 'converge', 'done'].map((stage) => `d.sk.stage.${stage}`),
+      ...['today', '7', '30', '90'].map((preset) => `i.r.${preset}`),
+      ...['all', 'drift', 'synced', 'disabled'].map((status) => `m.ws.f.${status}`),
+      ...['sort.drift', 'sort.name', 'sort.sync'].map((sort) => `m.ws.${sort}`),
+    ];
+    for (const key of keys) {
+      expect(key in en, key).toBe(true);
+      expect(key in vi, key).toBe(true);
+    }
   });
 
   it('fills placeholders and falls back to English, then the key', () => {

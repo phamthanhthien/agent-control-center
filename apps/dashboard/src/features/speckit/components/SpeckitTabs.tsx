@@ -1,0 +1,17 @@
+import { Link } from '@tanstack/react-router';
+import { useI18n } from '@/hooks/useI18n';
+
+/** The two Spec Kit pages as tabs: the preset and specs overview, and the extensions. */
+export function SpeckitTabs({ current }: { current: 'preset' | 'extensions' }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex gap-6 border-b" role="tablist" aria-label={t('d.sk.title')}>
+      <Link role="tab" className="tab" to="/library/speckit/preset" aria-selected={current === 'preset'}>
+        {t('d.sk.tab_preset')}
+      </Link>
+      <Link role="tab" className="tab" to="/library/speckit/extensions" aria-selected={current === 'extensions'}>
+        {t('d.sk.tab_extensions')}
+      </Link>
+    </div>
+  );
+}
