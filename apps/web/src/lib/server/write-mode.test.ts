@@ -6,6 +6,7 @@ import {
   MemoryError,
   addMemory,
   applyMemoryBulk,
+  runMemoryItemOp,
   closeDatabase,
   openDatabase,
   readBudgetThresholds,
@@ -14,6 +15,7 @@ import {
   setMemorySetting,
   setWorkspaceDisabled,
 } from '@acc/db';
+import type { WriteServices } from '@acc/server';
 import type { MemoryBulkOp } from '@acc/server';
 import { createContainer } from '@acc/server/container';
 import { stopServer, waitForServer } from '@acc/server/control';
@@ -69,6 +71,14 @@ function realWrites() {
       } catch (error) {
         if (error instanceof MemoryError) return { ok: false as const, message: error.message };
         throw error;
+      } finally {
+        closeDatabase(db);
+      }
+    },
+    memoryItem: async (change: Parameters<WriteServices['memoryItem']>[0]) => {
+      const db = openDatabase(path.join(home, 'acc.db'));
+      try {
+        return runMemoryItemOp(db, change);
       } finally {
         closeDatabase(db);
       }
@@ -202,6 +212,49 @@ describe('write mode', () => {
       );
       expect(failed?.status).toBe('failed');
       expect(failed?.message).toBeTruthy();
+    } finally {
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
+  it('adds, edits, merges and settles memories through a running server', async () => {
+    const container = createContainer({ home, schemaVersion: 'test', appVersion: 'test' });
+    const stopped = runServer(container, { home, appVersion: 'test', writes: realWrites() });
+    try {
+      await waitForServer(home);
+      process.env.ACC_WRITE_MODE = 'server';
+      const read = <T>(fn: (db: ReturnType<typeof openDatabase>) => T): T => {
+        const db = openDatabase(path.join(home, 'acc.db'));
+        try {
+          return fn(db);
+        } finally {
+          closeDatabase(db);
+        }
+      };
+      type Answer = { status: string; message?: string; result?: { op: string; id?: string; version?: number; action?: string } };
+      const post = (json: Record<string, unknown>) => writeViaServerJson<Answer>((client) => client.api.v1.memory.item.$post({ json } as never));
+
+      const added = await post({ op: 'add', text: 'Run lint before every commit', type: 'convention', scope: 'global', workspace: null, pending: false });
+      expect(added?.status).toBe('ok');
+      const id = added?.result?.id as string;
+      expect(read((db) => (db.$sqlite.prepare('SELECT text FROM memories WHERE id = ?').get(id) as { text: string }).text)).toBe(
+        'Run lint before every commit'
+      );
+
+      const edited = await post({ op: 'edit', id, text: 'Run lint and typecheck before every commit' });
+      expect(edited?.result).toEqual({ op: 'edit', version: 2 });
+      const restored = await post({ op: 'restore-version', id, version: 1 });
+      expect(restored?.result).toEqual({ op: 'restore-version', version: 3 });
+
+      const other = read((db) => addMemory(db, { text: 'Never push to main directly', type: 'convention', scope: 'global', method: 'user' }).memory.id);
+      expect((await post({ op: 'merge', keep: id, fold: other }))?.status).toBe('ok');
+      expect(read((db) => (db.$sqlite.prepare('SELECT status FROM memories WHERE id = ?').get(other) as { status: string }).status)).not.toBe('active');
+
+      const refused = await post({ op: 'edit', id: 'NOSUCHID1', text: 'x' });
+      expect(refused?.status).toBe('failed');
+      expect(refused?.message).toBeTruthy();
+      expect(await post({ op: 'wipe' } as never)).toBeNull();
     } finally {
       await stopServer(home);
       await stopped;

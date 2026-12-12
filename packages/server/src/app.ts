@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import type { IngestResult } from '@acc/db';
+import { MEMORY_TYPES, type IngestResult, type MemoryItemOp, type MemoryItemResult, type MemoryType } from '@acc/db';
 import type { ReadCacheStats } from './cache.js';
 import type { ServerContainer } from './container.js';
 import type { IndexStatus } from './indexer/indexer.js';
@@ -48,6 +48,8 @@ export interface WriteServices {
   setMemorySetting(workspace: string, key: MemoryValueKey, value: string | number | null): Promise<void>;
   /** One action on many memories. Stops at the first failure and says which. */
   memoryBulk(op: MemoryBulkOp, ids: string[]): Promise<{ ok: true; count: number } | { ok: false; message: string }>;
+  /** Add, edit, merge, restore a version of a memory, settle a pair in To review, or set a repo profile. */
+  memoryItem(change: MemoryItemOp): Promise<{ ok: true; result: MemoryItemResult } | { ok: false; message: string }>;
 }
 
 export const MEMORY_VALUE_KEYS = ['llm_provider', 'daily_llm_limit', 'auto_review', 'review_daily_limit'] as const;
@@ -86,6 +88,60 @@ function parseMemoryBulk(raw: unknown): { op: MemoryBulkOp; ids: string[] } | nu
   return { op: op as MemoryBulkOp, ids: ids as string[] };
 }
 
+const RESOLUTIONS = ['replace', 'keep-both', 'keep-old', 'merge'] as const;
+const MEMORY_SCOPES = ['global', 'repo'] as const;
+
+function isText(value: unknown, max: number, min = 1): value is string {
+  return typeof value === 'string' && value.length >= min && value.length <= max;
+}
+
+const isMemoryId = (v: unknown): v is string => typeof v === 'string' && MEMORY_ID.test(v);
+const isMemoryType = (v: unknown): v is MemoryType => typeof v === 'string' && (MEMORY_TYPES as readonly string[]).includes(v);
+const isMemoryScope = (v: unknown): v is (typeof MEMORY_SCOPES)[number] => typeof v === 'string' && (MEMORY_SCOPES as readonly string[]).includes(v);
+const isRepoId = (v: unknown): v is string => typeof v === 'string' && WRITE_ID.test(v);
+
+/** A memory item write, or null when the action or any field is not allowed. Mirrors the dashboard action schemas. */
+function parseMemoryItem(raw: unknown): MemoryItemOp | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  switch (body.op) {
+    case 'add': {
+      const workspace = body.workspace ?? null;
+      if (!isText(body.text, 2000) || !isMemoryType(body.type) || !isMemoryScope(body.scope)) return null;
+      if (workspace !== null && !isRepoId(workspace)) return null;
+      if (body.pending !== undefined && typeof body.pending !== 'boolean') return null;
+      return { op: 'add', text: body.text, type: body.type, scope: body.scope, workspace, pending: body.pending === true };
+    }
+    case 'edit': {
+      if (!isMemoryId(body.id)) return null;
+      if (body.text !== undefined && !isText(body.text, 2000, 0)) return null;
+      if (body.type !== undefined && !isMemoryType(body.type)) return null;
+      if (body.scope !== undefined && !isMemoryScope(body.scope)) return null;
+      if (body.workspace !== undefined && !isRepoId(body.workspace)) return null;
+      if (body.reason !== undefined && !isText(body.reason, 200, 0)) return null;
+      return { op: 'edit', id: body.id, text: body.text, type: body.type, scope: body.scope, workspace: body.workspace, reason: body.reason };
+    }
+    case 'merge':
+      return isMemoryId(body.keep) && isMemoryId(body.fold) ? { op: 'merge', keep: body.keep, fold: body.fold } : null;
+    case 'restore-version':
+      return isMemoryId(body.id) && typeof body.version === 'number' && Number.isInteger(body.version) && body.version >= 1
+        ? { op: 'restore-version', id: body.id, version: body.version }
+        : null;
+    case 'resolve-conflict':
+      return typeof body.conflictId === 'number' &&
+        Number.isInteger(body.conflictId) &&
+        body.conflictId > 0 &&
+        typeof body.resolution === 'string' &&
+        (RESOLUTIONS as readonly string[]).includes(body.resolution)
+        ? { op: 'resolve-conflict', conflictId: body.conflictId, resolution: body.resolution as (typeof RESOLUTIONS)[number] }
+        : null;
+    case 'profile':
+      if (!isRepoId(body.workspace) || (body.text !== null && !isText(body.text, 2000, 0))) return null;
+      return { op: 'profile', workspace: body.workspace, text: body.text };
+    default:
+      return null;
+  }
+}
 export const MEMORY_SWITCH_KEYS = ['enabled', 'inject', 'confirmed_only', 'vectors'] as const;
 export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
 
@@ -353,6 +409,13 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       if (!change) return c.json({ status: 'invalid' as const }, 400);
       const result = await hooks.writes.memoryBulk(change.op, change.ids);
       return result.ok ? c.json({ status: 'ok' as const, count: result.count }) : c.json({ status: 'failed' as const, message: result.message });
+    })
+    .post('/api/v1/memory/item', async (c) => {
+      if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+      const change = parseMemoryItem(await c.req.json().catch(() => null));
+      if (!change) return c.json({ status: 'invalid' as const }, 400);
+      const done = await hooks.writes.memoryItem(change);
+      return done.ok ? c.json({ status: 'ok' as const, result: done.result }) : c.json({ status: 'failed' as const, message: done.message });
     })
     .put('/api/v1/workspaces/enabled', async (c) => {
       if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);

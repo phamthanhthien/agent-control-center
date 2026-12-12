@@ -8,15 +8,13 @@ import { assertWorkspaceId, promoteMemory } from '@acc/cli';
 import {
   MEMORY_TYPES,
   MemoryError,
-  addMemoryChecked,
   applyMemoryBulk,
+  applyMemoryItemOp,
   ReviewError,
   applyImport,
   applyReview,
   closeDatabase,
   dismissPromotion,
-  editMemory,
-  mergeMemories,
   openDatabase,
   planImport,
   purgeForgotten,
@@ -26,13 +24,12 @@ import {
   reviewCandidates,
   llmUsage,
   type AutoReviewMode,
-  resolveConflict,
-  restoreVersion,
   scanAndStoreGraph,
-  setManualProfile,
   setMemorySetting,
   type AccDatabase,
   type ImportPlanItem,
+  type MemoryItemOp,
+  type MemoryItemResult,
 } from '@acc/db';
 import { resolveAccRoot } from '@acc/cli';
 import { assertLocalRequest } from '@/lib/server/local';
@@ -72,6 +69,16 @@ function refresh(id?: string): void {
   revalidatePath('/settings/memory');
 }
 
+/** One memory item write: through the local server when asked to, else written here. The server's refusal reads like the database's. */
+async function runItem<Op extends MemoryItemOp['op']>(change: MemoryItemOp & { op: Op }): Promise<MemoryItemResult & { op: Op }> {
+  const served = await writeViaServerJson<{ status?: string; result?: MemoryItemResult; message?: string }>((client) =>
+    client.api.v1.memory.item.$post({ json: change })
+  );
+  if (served?.status === 'failed') throw new Error(served.message ?? 'Action failed');
+  if (served?.status === 'ok' && served.result?.op === change.op) return served.result as MemoryItemResult & { op: Op };
+  return withDb((db) => applyMemoryItemOp(db, change)) as MemoryItemResult & { op: Op };
+}
+
 async function guard(work: () => ActionResult | Promise<ActionResult>, fallback: string): Promise<ActionResult> {
   try {
     await assertLocalRequest();
@@ -92,19 +99,17 @@ const addSchema = z.object({
 });
 
 export async function addMemoryAction(input: z.input<typeof addSchema>): Promise<ActionResult & { id?: string }> {
-  return guard(() => {
+  return guard(async () => {
     const parsed = addSchema.parse(input);
     const workspace = parsed.workspace ? assertWorkspaceId(parsed.workspace) : null;
-    const result = withDb((db) =>
-      addMemoryChecked(db, {
-        text: parsed.text,
-        type: parsed.type,
-        scope: parsed.scope,
-        workspace,
-        method: 'user',
-        status: parsed.pending ? 'pending' : 'active',
-      })
-    );
+    const result = await runItem({
+      op: 'add',
+      text: parsed.text,
+      type: parsed.type,
+      scope: parsed.scope,
+      workspace,
+      pending: parsed.pending === true,
+    });
     refresh();
     const note = result.contradictions
       ? ' It contradicts an active memory, so it waits in To review.'
@@ -113,7 +118,7 @@ export async function addMemoryAction(input: z.input<typeof addSchema>): Promise
         : '';
     return {
       ok: true,
-      id: result.memory.id,
+      id: result.id,
       message: `${result.action === 'created' ? 'Memory added.' : 'Already known: merged into the existing memory.'}${note}`,
     };
   }, 'Could not add the memory');
@@ -128,13 +133,11 @@ const editSchema = z.object({
 });
 
 export async function editMemoryAction(id: string, patch: z.input<typeof editSchema>): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const memoryId = idSchema.parse(id);
     const parsed = editSchema.parse(patch);
     const workspace = parsed.workspace ? assertWorkspaceId(parsed.workspace) : undefined;
-    const memory = withDb((db) =>
-      editMemory(db, memoryId, { text: parsed.text, type: parsed.type, scope: parsed.scope, workspace }, { reason: parsed.reason })
-    );
+    const memory = await runItem({ op: 'edit', id: memoryId, text: parsed.text, type: parsed.type, scope: parsed.scope, workspace, reason: parsed.reason });
     refresh(memoryId);
     return { ok: true, message: `Saved as version ${memory.version}.` };
   }, 'Could not save the memory');
@@ -174,10 +177,10 @@ export async function memoryBulkAction(op: BulkOp, ids: string[]): Promise<Actio
 }
 
 export async function mergeMemoryAction(keepId: string, foldId: string): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const keep = idSchema.parse(keepId);
     const fold = idSchema.parse(foldId);
-    withDb((db) => mergeMemories(db, keep, fold));
+    await runItem({ op: 'merge', keep, fold });
     refresh(keep);
     revalidatePath(`/memory/${fold}`);
     return { ok: true, message: 'Merged. The other memory is kept as superseded.' };
@@ -185,9 +188,9 @@ export async function mergeMemoryAction(keepId: string, foldId: string): Promise
 }
 
 export async function restoreVersionAction(id: string, version: number): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const memoryId = idSchema.parse(id);
-    const memory = withDb((db) => restoreVersion(db, memoryId, z.number().int().min(1).parse(version)));
+    const memory = await runItem({ op: 'restore-version', id: memoryId, version: z.number().int().min(1).parse(version) });
     refresh(memoryId);
     return { ok: true, message: `Version ${version} restored as version ${memory.version}.` };
   }, 'Could not restore the version');
@@ -284,9 +287,9 @@ export async function scanGraphAction(): Promise<ActionResult> {
 }
 
 export async function setProfileAction(workspace: string, text: string | null): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const id = assertWorkspaceId(workspace);
-    withDb((db) => setManualProfile(db, id, text === null ? null : z.string().max(2000).parse(text)));
+    await runItem({ op: 'profile', workspace: id, text: text === null ? null : z.string().max(2000).parse(text) });
     refresh();
     return { ok: true, message: text?.trim() ? 'Profile saved. It stays through later scans.' : 'Hand-written profile removed.' };
   }, 'Could not save the profile');
@@ -344,10 +347,10 @@ const resolutionSchema = z.enum(['replace', 'keep-both', 'keep-old', 'merge']);
 
 /** Settle one pair in To review: the newer replaces the older, both stay, the older stays, or the newer is folded into it. */
 export async function resolveConflictAction(conflictId: number, resolution: z.input<typeof resolutionSchema>): Promise<ActionResult> {
-  return guard(() => {
+  return guard(async () => {
     const id = z.number().int().positive().parse(conflictId);
     const choice = resolutionSchema.parse(resolution);
-    withDb((db) => resolveConflict(db, id, choice));
+    await runItem({ op: 'resolve-conflict', conflictId: id, resolution: choice });
     refresh();
     const message: Record<typeof choice, string> = {
       replace: 'Approved the new memory. The old one is kept as superseded.',

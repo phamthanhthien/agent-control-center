@@ -10,6 +10,7 @@ import {
   ingestModeOf,
   openDatabase,
   resetBudgetThresholds,
+  runMemoryItemOp,
   setBudgetThreshold,
   setMemorySetting,
   setWorkspaceDisabled,
@@ -185,6 +186,14 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
           } catch (error) {
             if (error instanceof MemoryError) return { ok: false, message: error.message };
             throw error;
+          } finally {
+            closeDatabase(write);
+          }
+        },
+        memoryItem: async (change) => {
+          const write = openDatabase(path.join(home, 'acc.db'));
+          try {
+            return runMemoryItemOp(write, change);
           } finally {
             closeDatabase(write);
           }

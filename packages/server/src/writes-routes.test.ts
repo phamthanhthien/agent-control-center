@@ -15,6 +15,12 @@ function fake(): { services: WriteServices; calls: unknown[] } {
       setMemorySwitch: async (workspace, key, on) => void calls.push(['switch', workspace, key, on]),
       setWorkspaceEnabled: async (id, enabled) => (calls.push(['enabled', id, enabled]), id !== 'missing'),
       setMemorySetting: async (workspace, key, value) => void calls.push(['setting', workspace, key, value]),
+      memoryItem: async (change) => (
+        calls.push(['item', change]),
+        change.op === 'merge' && change.keep === 'MISSING1'
+          ? { ok: false as const, message: 'No memory MISSING1' }
+          : { ok: true as const, result: { op: 'merge' as const } }
+      ),
       memoryBulk: async (op, ids) => (
         calls.push(['bulk', op, ids]),
         ids.includes('MISSING1') ? { ok: false as const, message: 'No memory MISSING1' } : { ok: true as const, count: ids.length }
@@ -201,6 +207,72 @@ describe('memory setting and bulk routes', () => {
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ status: 'ok', count: 2 });
     const failed = await postJson(app, '/api/v1/memory/bulk', { op: 'delete', ids: ['MISSING1'] });
+    expect(failed.status).toBe(200);
+    expect(await failed.json()).toEqual({ status: 'failed', message: 'No memory MISSING1' });
+  });
+});
+
+describe('memory item route', () => {
+  const GOOD: unknown[] = [
+    { op: 'add', text: 'Use pnpm', type: 'fact', scope: 'global', workspace: null },
+    { op: 'add', text: 'Use pnpm', type: 'fact', scope: 'repo', workspace: 'repo-1', pending: true },
+    { op: 'edit', id: 'ABCDEF1', text: 'New text', reason: 'typo' },
+    { op: 'merge', keep: 'ABCDEF1', fold: 'ABCDEF2' },
+    { op: 'restore-version', id: 'ABCDEF1', version: 2 },
+    { op: 'resolve-conflict', conflictId: 3, resolution: 'keep-both' },
+    { op: 'profile', workspace: 'repo-1', text: null },
+  ];
+
+  it('answer 503 without services, 401 without the token and 403 for a foreign Origin or Host', async () => {
+    const url = '/api/v1/memory/item';
+    expect((await postJson(createApp(container, 'secret'), url, GOOD[3])).status).toBe(503);
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    expect((await postJson(app, url, GOOD[3], { authorization: 'Bearer wrong' })).status).toBe(401);
+    expect((await postJson(app, url, GOOD[3], { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await postJson(app, url, GOOD[3], { host: 'evil.example' })).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuse unknown actions, bad ids and out-of-range fields before writing', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const bad: unknown[] = [
+      null,
+      [],
+      { op: 'wipe' },
+      { op: 'add', text: '', type: 'fact', scope: 'global' },
+      { op: 'add', text: 'x'.repeat(2001), type: 'fact', scope: 'global' },
+      { op: 'add', text: 'x', type: 'joke', scope: 'global' },
+      { op: 'add', text: 'x', type: 'fact', scope: 'team' },
+      { op: 'add', text: 'x', type: 'fact', scope: 'repo', workspace: '../x' },
+      { op: 'add', text: 'x', type: 'fact', scope: 'global', pending: 'yes' },
+      { op: 'edit', id: '../x', text: 'x' },
+      { op: 'edit', id: 'ABCDEF1', type: 'joke' },
+      { op: 'edit', id: 'ABCDEF1', reason: 'x'.repeat(201) },
+      { op: 'merge', keep: 'ABCDEF1' },
+      { op: 'restore-version', id: 'ABCDEF1', version: 0 },
+      { op: 'restore-version', id: 'ABCDEF1', version: 1.5 },
+      { op: 'resolve-conflict', conflictId: -1, resolution: 'replace' },
+      { op: 'resolve-conflict', conflictId: 1, resolution: 'drop' },
+      { op: 'profile', workspace: '../x', text: 'x' },
+      { op: 'profile', workspace: 'repo-1', text: 5 },
+    ];
+    for (const body of bad) expect((await postJson(app, '/api/v1/memory/item', body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('hand each valid write to the services and report a refusal as status failed', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    for (const body of GOOD) {
+      const response = await postJson(app, '/api/v1/memory/item', body);
+      expect(response.status).toBe(200);
+      expect((await response.json()).status).toBe('ok');
+    }
+    expect(calls.map((call) => (call as [string, { op: string }])[1].op)).toEqual(GOOD.map((body) => (body as { op: string }).op));
+    expect(calls[0]).toEqual(['item', { op: 'add', text: 'Use pnpm', type: 'fact', scope: 'global', workspace: null, pending: false }]);
+    const failed = await postJson(app, '/api/v1/memory/item', { op: 'merge', keep: 'MISSING1', fold: 'ABCDEF2' });
     expect(failed.status).toBe(200);
     expect(await failed.json()).toEqual({ status: 'failed', message: 'No memory MISSING1' });
   });
