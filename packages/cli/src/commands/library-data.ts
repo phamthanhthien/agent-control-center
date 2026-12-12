@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { loadConfig, loadRegistry, ruleAppliesTo } from '@acc/core';
+import { loadConfig, loadRegistry } from '@acc/core';
 import type { ApplySwitchesReport, RuleDetailReport, SkillDetailReport, SkillFileReport, SwitchChangeInput } from '@acc/server/dashboard';
 import { loadBootstrap, resolveAccRoot } from './engine.js';
+import { ruleExtras, skillExtras } from './library-detail.js';
 import { applySwitchChanges, SwitchValidationError } from './switches.js';
 
 /*
@@ -38,6 +39,14 @@ function enabledTargetIds(root: string): string[] {
   }
 }
 
+function rulesVersionOf(root: string): string {
+  try {
+    return loadConfig(path.join(root, 'acc.config.yaml')).rulesVersion;
+  } catch {
+    return '';
+  }
+}
+
 export function readRuleDetailCore(id: string, start: string = process.cwd()): RuleDetailReport | null {
   const root = resolveAccRoot(start);
   const bootstrap = loadBootstrap(root);
@@ -62,7 +71,7 @@ export function readRuleDetailCore(id: string, start: string = process.cwd()): R
     editorUrl: `vscode://file/${file.split(path.sep).join('/')}`,
     frontmatter: rawFrontmatter(readText(file)),
     body: rule.body.trimEnd(),
-    applied: enabledTargetIds(root).filter((target) => ruleAppliesTo(rule, target)),
+    ...ruleExtras(rule, root, enabledTargetIds(root), rulesVersionOf(root)),
   };
 }
 
@@ -106,6 +115,7 @@ export function readSkillDetailCore(name: string, start: string = process.cwd())
     body: skill.body.trimEnd(),
     files,
     totalBytes: files.reduce((sum, item) => sum + item.bytes, 0),
+    ...skillExtras(skill, enabledTargetIds(root), rulesVersionOf(root), path.dirname(file)),
   };
 }
 

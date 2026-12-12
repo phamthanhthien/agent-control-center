@@ -49,6 +49,17 @@ describe('rule and skill detail from a registry', () => {
     expect(readRuleDetailCore('missing', root)).toBeNull();
   });
 
+  it('adds what each adapter writes, the target rows, the checks and the group for the rule page', () => {
+    const rule = readRuleDetailCore('demo-rule', root);
+    expect(rule?.group).toBe('rules');
+    expect(rule?.rulesVersion).toBe('1.0.0');
+    expect(rule?.outputs.kiro.path).toContain('acc-demo-rule');
+    expect(rule?.outputs.kiro.note).toBe('inclusion: always');
+    expect(rule?.outputs.cursor.note).toBe('adapter disabled (preview only)');
+    expect(rule?.targetRows.map((row) => row.id)).toEqual(['cursor', 'kiro', 'agents-md', 'claude-code', 'codex']);
+    expect(rule?.checks[0]).toEqual({ ok: true, text: 'Frontmatter matches schema' });
+  });
+
   it('reads a skill body and file list on demand, SKILL.md first', () => {
     const skill = readSkillDetailCore('demo-skill', root);
     expect(skill?.body).toBe('Do the demo.');
@@ -57,6 +68,9 @@ describe('rule and skill detail from a registry', () => {
       ['scripts/run.sh', 'script'],
     ]);
     expect(skill?.totalBytes).toBeGreaterThan(0);
+    expect(skill?.delivery.map((item) => item.id)).toEqual(['cursor', 'kiro', 'agents-md', 'claude-code', 'codex']);
+    expect(skill?.delivery.find((item) => item.id === 'agents-md')).toMatchObject({ kind: 'mcp', enabled: false });
+    expect(skill?.usage).toEqual({ calls: 0, lastUsed: null });
     expect(readSkillDetailCore('missing', root)).toBeNull();
   });
 });
