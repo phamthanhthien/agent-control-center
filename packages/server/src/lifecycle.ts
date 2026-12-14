@@ -4,6 +4,9 @@ import { serve } from '@hono/node-server';
 import { createApp, type McpServices } from './app.js';
 import type { AcpServices } from './acp.js';
 import type { DashboardServices } from './dashboard.js';
+import type { FlowServices } from './flow.js';
+import type { SetupServices } from './setup.js';
+import type { PackageServices } from './packages.js';
 import type { ReadServices } from './reads.js';
 import type { ServerContainer } from './container.js';
 import { createIngester, type Ingester, type SpoolIngest } from './ingest/ingester.js';
@@ -24,6 +27,12 @@ export interface StartOptions {
   mcp?: McpServices;
   /** Handlers of the dashboard view routes (overview, hook health). */
   dashboard?: DashboardServices;
+  /** Handlers of the setup routes (machines, onboarding). */
+  setup?: SetupServices;
+  /** Handlers of the Architecture and Spec Kit flow routes. */
+  flow?: FlowServices;
+  /** Handlers of the Library > Packages routes (installed, trash, versions). */
+  packages?: PackageServices;
   /** Agents page (ACP) services. While they run an agent, the server does not exit when idle. */
   acp?: AcpServices;
 }
@@ -60,6 +69,9 @@ export async function startServer(container: ServerContainer, options: StartOpti
     reads: options.reads,
     mcp: options.mcp,
     dashboard: options.dashboard,
+    setup: options.setup,
+    flow: options.flow,
+    packages: options.packages,
     acp: options.acp,
   });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
@@ -133,6 +145,9 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       reads: options.reads,
       mcp: options.mcp,
       dashboard: options.dashboard,
+      setup: options.setup,
+      flow: options.flow,
+      packages: options.packages,
       acp: options.acp,
       ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,
       onStopped: (reason) => done(reason),

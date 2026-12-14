@@ -7,7 +7,7 @@ import { contentStatus, setWorkspaceContent } from '../sessions/content.js';
 import { accHome } from './engine.js';
 
 /** `p` with the home folder written as `~`, for display. */
-function tildify(p: string): string {
+export function tildify(p: string): string {
   const home = os.homedir();
   return p === home ? '~' : p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p;
 }

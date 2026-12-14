@@ -57,6 +57,12 @@ describe('checkApiRequest', () => {
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/privacy/content' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/privacy/telemetry' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/acp/sessions' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/speckit/defaults' }))).toEqual({ ok: true });
+    for (const url of ['/api/v1/library/installed/check', '/api/v1/library/installed/update/apply', '/api/v1/library/trash/purge', '/api/v1/onboarding/init']) {
+      expect(checkApiRequest(req({ method: 'POST', url })), url).toEqual({ ok: true });
+    }
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/speckit/specs/demo/001-login/agent' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/archify/build' }))).toEqual({ ok: true });
   });
 
   it('drops other hosts, other origins, cross-site requests and other writes', () => {

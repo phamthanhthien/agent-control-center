@@ -20,6 +20,12 @@ describe('dashboard proxy checks', () => {
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/ingest/once' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/library/switches' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/acp/sessions' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/speckit/defaults' }))).toEqual({ ok: true });
+    for (const url of ['/api/v1/library/installed/check', '/api/v1/library/installed/update/apply', '/api/v1/library/trash/purge', '/api/v1/onboarding/init']) {
+      expect(checkRequest(req({ method: 'POST', url })), url).toEqual({ ok: true });
+    }
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/speckit/specs/demo/001-login/switch' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/archify/build' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/acp/sessions/01ABC/prompt' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/acp/permissions/01ABC', headers: { origin: 'https://evil.example' } }))).toMatchObject({
       ok: false,

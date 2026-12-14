@@ -26,9 +26,15 @@ export function readServerTarget(home: string): ServerTarget | null {
 }
 
 const LOOPBACK = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
-const POST_ALLOWED = new Set(['/api/v1/ingest/once', '/api/v1/library/switches', '/api/v1/settings/privacy/content', '/api/v1/settings/privacy/telemetry']);
-/** Agents page writes: start, prompt, cancel, stop, resume, answer a card. */
-const POST_PREFIXES = ['/api/v1/acp/'];
+const POST_ALLOWED = new Set([
+  '/api/v1/ingest/once',
+  '/api/v1/library/switches',
+  '/api/v1/settings/privacy/content',
+  '/api/v1/settings/privacy/telemetry',
+  '/api/v1/onboarding/init',
+]);
+/** Agents page writes (start, prompt, cancel, stop, resume, answer a card), the Spec Kit flow writes and the Archify build. */
+const POST_PREFIXES = ['/api/v1/acp/', '/api/v1/speckit/', '/api/v1/archify/', '/api/v1/library/installed/', '/api/v1/library/trash/'];
 
 export type ProxyVerdict = { ok: true } | { ok: false; status: 403 | 405; error: string };
 
@@ -120,7 +126,7 @@ async function proxyApi(req: IncomingMessage, res: ServerResponse, home: string)
       signal: streaming ? abort.signal : AbortSignal.timeout(req.method === 'POST' && req.url?.startsWith('/api/v1/acp/') ? 600_000 : 30_000),
     });
     res.statusCode = upstream.status;
-    for (const name of ['content-type', 'cache-control']) {
+    for (const name of ['content-type', 'cache-control', 'content-security-policy', 'x-content-type-options']) {
       const value = upstream.headers.get(name);
       if (value) res.setHeader(name, value);
     }
