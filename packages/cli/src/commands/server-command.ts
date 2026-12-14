@@ -15,6 +15,7 @@ import { readHookHealthCore, readOverviewCore } from './dashboard-data.js';
 import { applySwitchesCore, readRuleDetailCore, readSkillDetailCore } from './library-data.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
+import { readPrivacyCore, setContentCore, setTelemetryCore } from './privacy-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
 
@@ -95,6 +96,9 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         ruleDetail: async (id) => readRuleDetailCore(id),
         skillDetail: async (name) => readSkillDetailCore(name),
         applySwitches: (changes) => applySwitchesCore(changes),
+        privacy: async () => readPrivacyCore(),
+        setContent: async (workspaceId, on) => setContentCore(workspaceId, on),
+        setTelemetry: async (on) => setTelemetryCore(on),
       },
       // The Agents page of apps/dashboard: this process hosts the agents it starts (sessions, cards, the stream).
       acp: createDashboardAcp(),

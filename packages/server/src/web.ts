@@ -26,7 +26,7 @@ export function readServerTarget(home: string): ServerTarget | null {
 }
 
 const LOOPBACK = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
-const POST_ALLOWED = new Set(['/api/v1/ingest/once', '/api/v1/library/switches']);
+const POST_ALLOWED = new Set(['/api/v1/ingest/once', '/api/v1/library/switches', '/api/v1/settings/privacy/content', '/api/v1/settings/privacy/telemetry']);
 /** Agents page writes: start, prompt, cancel, stop, resume, answer a card. */
 const POST_PREFIXES = ['/api/v1/acp/'];
 

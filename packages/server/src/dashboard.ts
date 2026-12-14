@@ -177,6 +177,26 @@ export type ApplySwitchesReport =
   /** The batch was rejected as a whole: nothing was written or synced. */
   | { ok: false; errors: string[] };
 
+/** One workspace's session-content switch and what is stored for it (Settings > Privacy). */
+export interface PrivacyContentRow {
+  workspace: string;
+  on: boolean;
+  sessions: number;
+  records: number;
+  bytes: number;
+  oldest: string | null;
+}
+
+/** Settings > Privacy: the machine telemetry switch and the per-workspace session-content switches. */
+export interface PrivacyData {
+  telemetry: boolean;
+  content: PrivacyContentRow[];
+  /** Where stored content lives, with the home folder written as `~`. */
+  contentDir: string;
+}
+
+export type PrivacyChangeResult = { ok: true } | { ok: false; error: string };
+
 /** View readers the host injects. Each resolves null when it cannot answer; the route then says 503. */
 export interface DashboardServices {
   overview(): Promise<OverviewReport | null>;
@@ -187,6 +207,12 @@ export interface DashboardServices {
   skillDetail(name: string): Promise<SkillDetailReport | null>;
   /** Validates the whole batch, writes it in one transaction, then syncs the affected workspaces. */
   applySwitches(changes: SwitchChangeInput[]): Promise<ApplySwitchesReport>;
+  /** Telemetry and session-content switches. Null when the database is missing. */
+  privacy(): Promise<PrivacyData | null>;
+  /** Same as `acc content on|off --workspace <id>`. */
+  setContent(workspaceId: string, on: boolean): Promise<PrivacyChangeResult>;
+  /** Same as `acc telemetry on|off`. */
+  setTelemetry(on: boolean): Promise<PrivacyChangeResult>;
 }
 
 /*

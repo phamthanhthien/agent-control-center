@@ -79,7 +79,7 @@ const MOTION = 'duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:tran
 // Same rules as `.subi` in globals.css, written as utilities so the row layout lives next to the markup. The active
 // background is a `NavPill` that slides between items.
 const ITEM =
-  'relative isolate flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-foreground/80 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground';
+  'relative isolate flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-foreground/80 not-aria-[current=page]:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground';
 // Collapsed, a row is only as wide as the rail, so its tooltip opens next to the icon like the sidebar's.
 const ROW_WIDTH = cn('transition-[width] group-data-[open=false]/subnav:w-9', MOTION);
 const FADE = cn('transition-opacity group-data-[open=false]/subnav:opacity-0', MOTION);

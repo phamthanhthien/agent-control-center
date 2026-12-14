@@ -11,6 +11,9 @@ What 0.2.0 ships:
 - **ACP Global chat & role presets.** Global chat mode, improved New Session model picker and summaries, role/model presets, and stuck-loop breaker guardrails.
 - **Sessions & UI polish.** Consolidated navigation, improved session timeline/filters, and auto-starting local ACC server in `pnpm dev` and Vite dev proxy.
 - **Windows & cross-platform fixes.** Resolved Windows tool installer shims (`npm.cmd`, `.bin`, `findUv`), Codex hooks on Windows, MCP child process handling, and install/test reliability across macOS, Linux, and Windows.
+- **Settings → Privacy restored.** Session-content capture (per workspace) and telemetry (this machine) toggles are back in the dashboard.
+- **Removed the States page** from the dashboard.
+- **Fixed the nav losing the active item on hover** in the sidebar and the Settings and Library sub-navs.
 
 ## 0.1.1
 

@@ -89,6 +89,8 @@ export type {
   McpAdapterCol,
   McpData,
   McpServerRow,
+  PrivacyContentRow,
+  PrivacyData,
   ResolveTable,
   RuleDetailReport,
   SkillDetailReport,
