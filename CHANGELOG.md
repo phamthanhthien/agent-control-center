@@ -13,6 +13,8 @@ What 0.2.0 ships:
 - **Windows & cross-platform fixes.** Resolved Windows tool installer shims (`npm.cmd`, `.bin`, `findUv`), Codex hooks on Windows, MCP child process handling, and install/test reliability across macOS, Linux, and Windows.
 - **Settings → Privacy restored.** Session-content capture (per workspace) and telemetry (this machine) toggles are back in the dashboard.
 - **Removed the States page** from the dashboard.
+- **Remaining pages ported to the dashboard.** Library: Packages (`/library/installed`, with update check, update diff and remove), Trash, Versions, Archify and Spec Kit Defaults, plus the per-spec flow with its agent chat (`/library/speckit/specs/$workspace/$feature`). Settings: System, About, Machines and the Onboarding wizard. New server routes back the Packages, Trash, Versions, Archify, Spec Kit flow, System, Machines and Onboarding pages.
+- **404 page.** URLs that match no page now show a 404 page with a link to Overview. The "Coming soon" page and the "Open in legacy web" button are gone. `/insights/budget` redirects to `/settings/budget`.
 - **Fixed the nav losing the active item on hover** in the sidebar and the Settings and Library sub-navs.
 
 ## 0.1.1

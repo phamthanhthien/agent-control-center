@@ -1,7 +1,7 @@
 import { createRootRouteWithContext, Outlet } from '@tanstack/react-router';
 import { AppShell } from '@/app/AppShell';
 import type { RouterContext } from '@/app/router';
-import { ComingSoonPage } from '@/features/placeholder/pages/ComingSoonPage';
+import { NotFoundPage } from '@/features/placeholder/pages/NotFoundPage';
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: () => (
@@ -9,5 +9,5 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       <Outlet />
     </AppShell>
   ),
-  notFoundComponent: ComingSoonPage,
+  notFoundComponent: NotFoundPage,
 });

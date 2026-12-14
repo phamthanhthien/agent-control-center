@@ -7,7 +7,7 @@ import type { ActionResult } from '@/services/api/types';
  * answers `ok: false` with the CLI or apps/web as the way to do it. Wire an action to its route here when one exists.
  */
 
-const UNAVAILABLE = 'Memory changes are not available in this dashboard yet. Use the acc CLI or the legacy dashboard.';
+const UNAVAILABLE = 'Memory changes are not available in this dashboard yet. Use the acc CLI.';
 
 async function unavailable(): Promise<ActionResult> {
   return { ok: false, message: UNAVAILABLE };

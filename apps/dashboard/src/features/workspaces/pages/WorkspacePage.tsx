@@ -1,7 +1,7 @@
 import { getRouteApi } from '@tanstack/react-router';
 import { ErrorState } from '@/components/common/ErrorState';
 import { DetailFallback } from '@/components/common/PageFallback';
-import { ComingSoonPage } from '@/features/placeholder/pages/ComingSoonPage';
+import { NotFoundPage } from '@/features/placeholder/pages/NotFoundPage';
 import { ApiError } from '@/services/api/client';
 import { useRepoHandoffQuery } from '@/services/queries/handoffs/useRepoHandoffQuery';
 import { useTargetsQuery } from '@/services/queries/integrations/useTargetsQuery';
@@ -40,7 +40,7 @@ export function WorkspacePage() {
   if (workspace.isPending || switches.isPending || sessions.isPending) return <DetailFallback />;
   if (workspace.isError) {
     // apps/web answers notFound() for an unknown workspace.
-    if (workspace.error instanceof ApiError && workspace.error.status === 404) return <ComingSoonPage />;
+    if (workspace.error instanceof ApiError && workspace.error.status === 404) return <NotFoundPage />;
     return <ErrorState error={workspace.error} onRetry={() => void workspace.refetch()} />;
   }
   const monitor = toMonitor(
@@ -49,7 +49,7 @@ export function WorkspacePage() {
     (targets.data?.cards ?? []).map((card) => ({ id: card.id, enabled: card.enabled }))
   );
   const repo = monitor.repos.find((item) => item.id === id);
-  if (!repo) return <ComingSoonPage />;
+  if (!repo) return <NotFoundPage />;
   if (switches.isError || sessions.isError)
     return <ErrorState error={switches.error ?? sessions.error} onRetry={() => void (switches.isError ? switches.refetch() : sessions.refetch())} />;
   const features: WorkflowFeature[] = (speckit.data?.specs ?? [])
