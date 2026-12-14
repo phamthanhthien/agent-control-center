@@ -22,6 +22,9 @@ const noLibrary = {
   ruleDetail: async () => null,
   skillDetail: async () => null,
   applySwitches: async () => ({ ok: true as const, applied: 0, syncs: [] }),
+  privacy: async () => null,
+  setContent: async () => ({ ok: true as const }),
+  setTelemetry: async () => ({ ok: true as const }),
 };
 
 describe('dashboard view routes', () => {
@@ -129,5 +132,64 @@ describe('library detail and switch routes', () => {
     const rejected = await app.request(url, json([{ kind: 'rule', id: 'locked-rule', workspaceId: null, state: 'off' }]));
     expect(rejected.status).toBe(422);
     expect(await rejected.json()).toEqual({ status: 'rejected', errors: ['locked'] });
+  });
+});
+
+describe('privacy routes', () => {
+  const json = (body: unknown) => ({
+    method: 'POST',
+    headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = {
+    telemetry: true,
+    content: [{ workspace: 'repo-a', on: false, sessions: 1, records: 2, bytes: 3, oldest: null }],
+    contentDir: '~/.acc/content',
+  };
+
+  it('answer 503 until the services are injected', async () => {
+    const app = createApp(container, 'secret');
+    expect((await app.request('http://localhost/api/v1/settings/privacy', { headers: auth })).status).toBe(503);
+    expect((await app.request('http://localhost/api/v1/settings/privacy/telemetry', json({ on: true }))).status).toBe(503);
+    expect((await app.request('http://localhost/api/v1/settings/privacy/content', json({ workspaceId: 'a', on: true }))).status).toBe(503);
+  });
+
+  it('read the state and change the switches after validating the body', async () => {
+    const calls: unknown[] = [];
+    const dashboard: DashboardServices = {
+      ...noLibrary,
+      overview: async () => null,
+      hookHealth: async () => null,
+      privacy: async () => data,
+      setContent: async (workspaceId, on) => {
+        calls.push(['content', workspaceId, on]);
+        return workspaceId === 'missing' ? { ok: false, error: 'Unknown workspace: missing' } : { ok: true };
+      },
+      setTelemetry: async (on) => {
+        calls.push(['telemetry', on]);
+        return { ok: true };
+      },
+    };
+    const app = createApp(container, 'secret', { dashboard });
+    const read = await app.request('http://localhost/api/v1/settings/privacy', { headers: auth });
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual(data);
+    for (const bad of [null, {}, { workspaceId: '../x', on: true }, { workspaceId: 'a', on: 'yes' }, { on: true }]) {
+      expect((await app.request('http://localhost/api/v1/settings/privacy/content', json(bad))).status).toBe(400);
+    }
+    for (const bad of [null, {}, { on: 1 }]) {
+      expect((await app.request('http://localhost/api/v1/settings/privacy/telemetry', json(bad))).status).toBe(400);
+    }
+    expect(calls).toHaveLength(0);
+    expect((await app.request('http://localhost/api/v1/settings/privacy/content', json({ workspaceId: 'repo-a', on: true }))).status).toBe(200);
+    expect((await app.request('http://localhost/api/v1/settings/privacy/telemetry', json({ on: false }))).status).toBe(200);
+    const rejected = await app.request('http://localhost/api/v1/settings/privacy/content', json({ workspaceId: 'missing', on: true }));
+    expect(rejected.status).toBe(422);
+    expect(await rejected.json()).toEqual({ status: 'rejected', error: 'Unknown workspace: missing' });
+    expect(calls).toEqual([
+      ['content', 'repo-a', true],
+      ['telemetry', false],
+      ['content', 'missing', true],
+    ]);
   });
 });

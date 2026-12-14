@@ -159,6 +159,27 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         const result = await hooks.dashboard.applySwitches(changes);
         return result.ok ? c.json(result) : c.json({ status: 'rejected' as const, errors: result.errors }, 422);
       })
+      .get('/api/v1/settings/privacy', async (c) => {
+        if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);
+        const data = await hooks.dashboard.privacy();
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .post('/api/v1/settings/privacy/content', async (c) => {
+        if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { workspaceId?: unknown; on?: unknown } | null;
+        if (!body || typeof body.workspaceId !== 'string' || !WORKSPACE_ID.test(body.workspaceId) || typeof body.on !== 'boolean') {
+          return c.json({ status: 'invalid' as const }, 400);
+        }
+        const result = await hooks.dashboard.setContent(body.workspaceId, body.on);
+        return result.ok ? c.json({ ok: true as const }) : c.json({ status: 'rejected' as const, error: result.error }, 422);
+      })
+      .post('/api/v1/settings/privacy/telemetry', async (c) => {
+        if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { on?: unknown } | null;
+        if (!body || typeof body.on !== 'boolean') return c.json({ status: 'invalid' as const }, 400);
+        const result = await hooks.dashboard.setTelemetry(body.on);
+        return result.ok ? c.json({ ok: true as const }) : c.json({ status: 'rejected' as const, error: result.error }, 422);
+      })
       .get('/api/v1/sessions', async (c) => {
         if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
         const page = await hooks.reads.sessionsPage(c.req.query());

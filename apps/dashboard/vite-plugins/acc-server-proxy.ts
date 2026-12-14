@@ -12,7 +12,7 @@ import type { Connect, Plugin } from 'vite';
  * The port and bearer token are read from <ACC_HOME>/server.json on every request, because the server binds a fresh
  * port each time it starts. The token is added here, in Node, so it never reaches the browser bundle.
  *
- * The proxy only forwards what the dashboard uses: GET reads, POST /api/v1/ingest/once, POST /api/v1/library/switches and the
+ * The proxy only forwards what the dashboard uses: GET reads, POST /api/v1/ingest/once, POST /api/v1/library/switches, the Privacy switches (POST /api/v1/settings/privacy/*) and the
  * Agents page writes (POST /api/v1/acp/*). Server-Sent Events (/api/v1/acp/stream) are piped as they arrive. It drops cross-site requests
  * (Origin or Sec-Fetch-Site from another site) and requests whose Host is not loopback, so another web page cannot use
  * the injected credential (CSRF, DNS rebinding).
@@ -39,7 +39,7 @@ export function readServerTarget(home: string): ServerTarget | null {
 }
 
 const LOOPBACK = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
-const POST_ALLOWED = new Set(['/api/v1/ingest/once', '/api/v1/library/switches']);
+const POST_ALLOWED = new Set(['/api/v1/ingest/once', '/api/v1/library/switches', '/api/v1/settings/privacy/content', '/api/v1/settings/privacy/telemetry']);
 /** Agents page writes: start, prompt, cancel, stop, resume, answer a card. */
 const POST_PREFIXES = ['/api/v1/acp/'];
 

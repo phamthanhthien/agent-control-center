@@ -17,7 +17,6 @@ import { Route as InsightsRouteImport } from './routes/insights';
 import { Route as LibraryRouteRouteImport } from './routes/library/route';
 import { Route as SearchRouteImport } from './routes/search';
 import { Route as SettingsRouteRouteImport } from './routes/settings/route';
-import { Route as StatesRouteImport } from './routes/states';
 import { Route as ThreadsRouteImport } from './routes/threads';
 import { Route as DocsIndexRouteImport } from './routes/docs/index';
 import { Route as DocsSlugRouteImport } from './routes/docs/$slug';
@@ -39,6 +38,7 @@ import { Route as SettingsBudgetRouteImport } from './routes/settings/budget';
 import { Route as SettingsDisplayRouteImport } from './routes/settings/display';
 import { Route as SettingsHandoffRouteImport } from './routes/settings/handoff';
 import { Route as SettingsHealthRouteImport } from './routes/settings/health';
+import { Route as SettingsPrivacyRouteImport } from './routes/settings/privacy';
 import { Route as WorkspacesIndexRouteImport } from './routes/workspaces/index';
 import { Route as WorkspacesIdRouteImport } from './routes/workspaces/$id';
 import { Route as LibraryRulesIndexRouteImport } from './routes/library/rules/index';
@@ -87,11 +87,6 @@ const SearchRoute = SearchRouteImport.update({
 const SettingsRouteRoute = SettingsRouteRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any);
-const StatesRoute = StatesRouteImport.update({
-  id: '/states',
-  path: '/states',
   getParentRoute: () => rootRouteImport,
 } as any);
 const ThreadsRoute = ThreadsRouteImport.update({
@@ -199,6 +194,11 @@ const SettingsHealthRoute = SettingsHealthRouteImport.update({
   path: '/health',
   getParentRoute: () => SettingsRouteRoute,
 } as any);
+const SettingsPrivacyRoute = SettingsPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
 const WorkspacesIndexRoute = WorkspacesIndexRouteImport.update({
   id: '/workspaces/',
   path: '/workspaces/',
@@ -254,7 +254,6 @@ export interface FileRoutesByFullPath {
   '/console': typeof ConsoleRoute;
   '/insights': typeof InsightsRoute;
   '/search': typeof SearchRoute;
-  '/states': typeof StatesRoute;
   '/threads': typeof ThreadsRoute;
   '/docs/$slug': typeof DocsSlugRoute;
   '/library/agents': typeof LibraryAgentsRoute;
@@ -271,6 +270,7 @@ export interface FileRoutesByFullPath {
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
+  '/settings/privacy': typeof SettingsPrivacyRoute;
   '/workspaces/$id': typeof WorkspacesIdRoute;
   '/docs/': typeof DocsIndexRoute;
   '/library/': typeof LibraryIndexRoute;
@@ -292,7 +292,6 @@ export interface FileRoutesByTo {
   '/console': typeof ConsoleRoute;
   '/insights': typeof InsightsRoute;
   '/search': typeof SearchRoute;
-  '/states': typeof StatesRoute;
   '/threads': typeof ThreadsRoute;
   '/docs/$slug': typeof DocsSlugRoute;
   '/library/agents': typeof LibraryAgentsRoute;
@@ -309,6 +308,7 @@ export interface FileRoutesByTo {
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
+  '/settings/privacy': typeof SettingsPrivacyRoute;
   '/workspaces/$id': typeof WorkspacesIdRoute;
   '/docs': typeof DocsIndexRoute;
   '/library': typeof LibraryIndexRoute;
@@ -334,7 +334,6 @@ export interface FileRoutesById {
   '/console': typeof ConsoleRoute;
   '/insights': typeof InsightsRoute;
   '/search': typeof SearchRoute;
-  '/states': typeof StatesRoute;
   '/threads': typeof ThreadsRoute;
   '/docs/$slug': typeof DocsSlugRoute;
   '/library/agents': typeof LibraryAgentsRoute;
@@ -351,6 +350,7 @@ export interface FileRoutesById {
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
+  '/settings/privacy': typeof SettingsPrivacyRoute;
   '/workspaces/$id': typeof WorkspacesIdRoute;
   '/docs/': typeof DocsIndexRoute;
   '/library/': typeof LibraryIndexRoute;
@@ -377,7 +377,6 @@ export interface FileRouteTypes {
     | '/console'
     | '/insights'
     | '/search'
-    | '/states'
     | '/threads'
     | '/docs/$slug'
     | '/library/agents'
@@ -394,6 +393,7 @@ export interface FileRouteTypes {
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
+    | '/settings/privacy'
     | '/workspaces/$id'
     | '/docs/'
     | '/library/'
@@ -415,7 +415,6 @@ export interface FileRouteTypes {
     | '/console'
     | '/insights'
     | '/search'
-    | '/states'
     | '/threads'
     | '/docs/$slug'
     | '/library/agents'
@@ -432,6 +431,7 @@ export interface FileRouteTypes {
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
+    | '/settings/privacy'
     | '/workspaces/$id'
     | '/docs'
     | '/library'
@@ -456,7 +456,6 @@ export interface FileRouteTypes {
     | '/console'
     | '/insights'
     | '/search'
-    | '/states'
     | '/threads'
     | '/docs/$slug'
     | '/library/agents'
@@ -473,6 +472,7 @@ export interface FileRouteTypes {
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
+    | '/settings/privacy'
     | '/workspaces/$id'
     | '/docs/'
     | '/library/'
@@ -498,7 +498,6 @@ export interface RootRouteChildren {
   ConsoleRoute: typeof ConsoleRoute;
   InsightsRoute: typeof InsightsRoute;
   SearchRoute: typeof SearchRoute;
-  StatesRoute: typeof StatesRoute;
   ThreadsRoute: typeof ThreadsRoute;
   MemoryIdRoute: typeof MemoryIdRoute;
   MemorySettingsRoute: typeof MemorySettingsRoute;
@@ -565,13 +564,6 @@ declare module '@tanstack/react-router' {
       path: '/settings';
       fullPath: '/settings';
       preLoaderRoute: typeof SettingsRouteRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/states': {
-      id: '/states';
-      path: '/states';
-      fullPath: '/states';
-      preLoaderRoute: typeof StatesRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/threads': {
@@ -721,6 +713,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsHealthRouteImport;
       parentRoute: typeof SettingsRouteRoute;
     };
+    '/settings/privacy': {
+      id: '/settings/privacy';
+      path: '/privacy';
+      fullPath: '/settings/privacy';
+      preLoaderRoute: typeof SettingsPrivacyRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
     '/workspaces/': {
       id: '/workspaces/';
       path: '/workspaces';
@@ -840,6 +839,7 @@ interface SettingsRouteRouteChildren {
   SettingsDisplayRoute: typeof SettingsDisplayRoute;
   SettingsHandoffRoute: typeof SettingsHandoffRoute;
   SettingsHealthRoute: typeof SettingsHealthRoute;
+  SettingsPrivacyRoute: typeof SettingsPrivacyRoute;
   SettingsIndexRoute: typeof SettingsIndexRoute;
 }
 
@@ -850,6 +850,7 @@ const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsDisplayRoute: SettingsDisplayRoute,
   SettingsHandoffRoute: SettingsHandoffRoute,
   SettingsHealthRoute: SettingsHealthRoute,
+  SettingsPrivacyRoute: SettingsPrivacyRoute,
   SettingsIndexRoute: SettingsIndexRoute,
 };
 
@@ -864,7 +865,6 @@ const rootRouteChildren: RootRouteChildren = {
   ConsoleRoute: ConsoleRoute,
   InsightsRoute: InsightsRoute,
   SearchRoute: SearchRoute,
-  StatesRoute: StatesRoute,
   ThreadsRoute: ThreadsRoute,
   MemoryIdRoute: MemoryIdRoute,
   MemorySettingsRoute: MemorySettingsRoute,

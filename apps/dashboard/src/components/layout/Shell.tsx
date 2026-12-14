@@ -1,7 +1,6 @@
 import { AppLink as Link } from '@/components/common/AppLink';
 import { usePathname, useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Tag } from '@/components/ui/tag';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -163,6 +162,13 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * The sidebar's hover highlight forces `background: transparent !important` inline on the hovered item, which also
+ * cleared the active item's background. The active background is a pseudo-element, which that rule does not reach.
+ */
+const NAV_ACTIVE_KEEP =
+  'relative isolate data-active:before:absolute data-active:before:inset-0 data-active:before:-z-10 data-active:before:rounded-md data-active:before:bg-sidebar-accent';
+
 function AppSidebar({ driftCount, acp, usage }: { driftCount: number; acp: boolean; usage?: SidebarUsage }) {
   return (
     <Suspense fallback={<SidebarBody driftCount={driftCount} parent="" acp={acp} usage={usage} />}>
@@ -205,6 +211,7 @@ function SidebarBody({ driftCount, parent, acp, usage }: { driftCount: number; p
                       render={<Link href={item.href} />}
                       isActive={item.id === parent}
                       tooltip={t(item.key)}
+                      className={NAV_ACTIVE_KEEP}
                       aria-current={item.id === parent ? 'page' : undefined}
                     >
                       <Icon n={item.icon} />
@@ -228,17 +235,6 @@ function SidebarBody({ driftCount, parent, acp, usage }: { driftCount: number; p
                     ) : null}
                   </SidebarMenuItem>
                 ))}
-                {import.meta.env.DEV ? (
-                  <SidebarMenuItem>
-                    <SidebarMenuButton render={<Link href="/states" />} tooltip={t('nav_states')} className="opacity-70">
-                      <Icon n="info" />
-                      <span>{t('nav_states')}</span>
-                    </SidebarMenuButton>
-                    <SidebarMenuBadge>
-                      <Tag>dev</Tag>
-                    </SidebarMenuBadge>
-                  </SidebarMenuItem>
-                ) : null}
               </SidebarMenu>
             </nav>
           </SidebarGroupContent>
