@@ -2,4 +2,5 @@
 export const settingsKeys = {
   all: ['settings'] as const,
   privacy: () => [...settingsKeys.all, 'privacy'] as const,
+  system: () => [...settingsKeys.all, 'system'] as const,
 };

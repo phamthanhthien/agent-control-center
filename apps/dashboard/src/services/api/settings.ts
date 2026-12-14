@@ -1,4 +1,4 @@
-import type { PrivacyData } from '@acc/server-client/browser';
+import type { PrivacyData, SystemData } from '@acc/server-client/browser';
 import { api, ApiError, unwrap } from './client';
 
 /** GET /api/v1/settings/privacy: the telemetry switch and the session-content switch of every workspace. */
@@ -25,4 +25,9 @@ export async function postContentSwitch(workspaceId: string, on: boolean): Promi
 /** POST /api/v1/settings/privacy/telemetry: same as `acc telemetry on|off`. */
 export async function postTelemetrySwitch(on: boolean): Promise<void> {
   await ok(await api().api.v1.settings.privacy.telemetry.$post(undefined, { init: { body: JSON.stringify({ on }), headers: JSON_HEADERS } }));
+}
+
+/** GET /api/v1/settings/system: paths, registry, machine and build facts (Settings > Paths & database and About). */
+export function getSystem(signal?: AbortSignal): Promise<SystemData> {
+  return unwrap<SystemData>(api().api.v1.settings.system.$get(undefined, { init: { signal } }));
 }

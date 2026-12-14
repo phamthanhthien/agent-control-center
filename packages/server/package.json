@@ -58,6 +58,16 @@
       "types": "./src/dashboard.ts",
       "source": "./src/dashboard.ts",
       "import": "./dist/dashboard.js"
+    },
+    "./flow": {
+      "types": "./src/flow.ts",
+      "source": "./src/flow.ts",
+      "import": "./dist/flow.js"
+    },
+    "./setup": {
+      "types": "./src/setup.ts",
+      "source": "./src/setup.ts",
+      "import": "./dist/setup.js"
     }
   },
   "scripts": {

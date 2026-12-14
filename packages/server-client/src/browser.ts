@@ -18,6 +18,21 @@ export type {
   OverviewRepoStatus,
 } from '@acc/server/dashboard';
 
+export type { LocalMachineFacts, MachinesReport, OnboardingInitResult, OnboardingReport, OnboardingToolRow } from '@acc/server/setup';
+
+export type {
+  ArchifyEntry,
+  ArchifyPage,
+  FlowActionResult,
+  FlowDefaultRow,
+  FlowDefaults,
+  FlowNodeKind,
+  FlowStepStatus,
+  SpecFlowData,
+  SpecFlowPage,
+  SpecFlowRow,
+} from '@acc/server/flow';
+
 export type {
   AcpActionResult,
   AcpAgentOption,
@@ -101,6 +116,11 @@ export type {
   SwitchDataPage,
   SwitchRule,
   SwitchSkill,
+  InstalledRow,
+  TrashRow,
+  UpdateView,
+  VersionsData,
+  SystemData,
 } from '@acc/server/dashboard';
 
 type V1 = BrowserClient['api']['v1'];

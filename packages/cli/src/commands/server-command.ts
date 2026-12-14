@@ -11,11 +11,15 @@ import { findRepos, freshenLocked, resumeContextTool, saveHandoffTool } from '@a
 import { createDashboardAcp } from '../acp/dashboard-acp.js';
 import { accBinPath } from '../accBin.js';
 import { ingestNow } from '../sessions/sessions.js';
+import { readMachinesCore, readOnboardingCore, runInitCore } from './setup-data.js';
 import { readHookHealthCore, readOverviewCore } from './dashboard-data.js';
+import { createFlowServices } from './flow-data.js';
 import { applySwitchesCore, readRuleDetailCore, readSkillDetailCore } from './library-data.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
+import { createPackageServices } from './packages-data.js';
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
 import { readPrivacyCore, setContentCore, setTelemetryCore } from './privacy-data.js';
+import { readSystemCore } from './system-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
 
@@ -99,7 +103,18 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         privacy: async () => readPrivacyCore(),
         setContent: async (workspaceId, on) => setContentCore(workspaceId, on),
         setTelemetry: async (on) => setTelemetryCore(on),
+        system: async () => readSystemCore({ version }),
       },
+      // Library > Packages (Installed, Versions, Trash) of apps/dashboard.
+      packages: createPackageServices(),
+      // Settings > Machines and Onboarding of apps/dashboard.
+      setup: {
+        machines: () => readMachinesCore({ version }),
+        onboarding: () => readOnboardingCore(),
+        init: async () => runInitCore(),
+      },
+      // Architecture (Archify) and the Spec Kit flow screens of apps/dashboard.
+      flow: createFlowServices(),
       // The Agents page of apps/dashboard: this process hosts the agents it starts (sessions, cards, the stream).
       acp: createDashboardAcp(),
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.

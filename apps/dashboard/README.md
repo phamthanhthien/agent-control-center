@@ -2,10 +2,7 @@
 
 Vite + React single-page dashboard for ACC. It is the default UI: `acc dashboard` serves its build (`apps/dashboard/dist`,\npackaged as `dashboard/` in `@ptthien/acc`) and proxies `/api` to the local server (`@acc/server`). `apps/web` (Next.js)\nstays in the repository as a legacy reference and is not published.
 
-Migrated so far: **Overview** (`/`), **Sessions** (`/sessions`), **Memory** (`/memory`, `/memory/$id`, `/memory/repos/$id`,
-`/memory/sessions/$id`, `/memory/settings`) and **Library** (`/library/rules`, `/library/skills`, `/library/prompts`,
-`/library/agents`, `/library/tools`, `/library/mcp`). Every other sidebar item opens a placeholder that
-links to the same path in the legacy dashboard (`VITE_ACC_LEGACY_WEB_URL`, default `http://127.0.0.1:3456`).
+Every page of the 0.1.1 dashboard lives here. Unknown URLs show a 404 page with a link to the Overview.
 
 ## Run it
 

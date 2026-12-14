@@ -5,7 +5,10 @@ import { isAcpId, parseDecision, parsePromptInput, parseSessionList, parseStartI
 import { acpStreamResponse, createAcpHub, type AcpHub } from './acp-stream.js';
 import type { ServerContainer } from './container.js';
 import type { DashboardServices, SwitchChangeInput } from './dashboard.js';
+import { ARCHIFY_FILE, FLOW_FEATURE_ID, FLOW_WORKSPACE_ID, parseArchifyBuild, parseDefaultChange, parseNodeChange, type FlowServices } from './flow.js';
+import { ITEM_KEY, TRASH_ID, UPDATE_TOKEN, type PackageResult, type PackageServices } from './packages.js';
 import type { ReadServices } from './reads.js';
+import type { SetupServices } from './setup.js';
 import { securityMiddleware } from './security.js';
 
 /** Repo scope the MCP process worked out for its caller (mirrors Scope in @acc/mcp). */
@@ -54,6 +57,12 @@ export interface AppHooks {
   mcp?: McpServices;
   /** Dashboard view readers behind /overview and /hooks/health. Unset answers 503. */
   dashboard?: DashboardServices;
+  /** Setup services behind /machines and /onboarding*. Unset answers 503. */
+  setup?: SetupServices;
+  /** Library > Packages services (installed items, their updates, the trash, versions) behind /library/{installed,trash,versions}. Unset answers 503. */
+  packages?: PackageServices;
+  /** Architecture (Archify) and Spec Kit flow services behind /archify*, /speckit/defaults and /speckit/specs/*. Unset answers 503. */
+  flow?: FlowServices;
   /** Agents page (ACP) services behind /acp/*. Unset answers 503. */
   acp?: AcpServices;
   /** Poll period of the ACP stream hub in ms (default 500). */
@@ -91,6 +100,12 @@ function parseSwitchBatch(body: unknown): SwitchChangeInput[] | null {
 /** A real calendar day written `YYYY-MM-DD`. */
 function isDay(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+}
+
+/** A write result as a response: the payload on success, the reason with 422 when the service refused. */
+function packageAnswer<T extends object>(c: { json: (body: unknown, status?: 422) => Response }, result: PackageResult<T>) {
+  if (!result.ok) return c.json({ status: 'rejected' as const, error: result.error }, 422);
+  return c.json({ ...result });
 }
 
 export function createApp(container: ServerContainer, token: string, hooks: AppHooks = {}) {
@@ -159,10 +174,60 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         const result = await hooks.dashboard.applySwitches(changes);
         return result.ok ? c.json(result) : c.json({ status: 'rejected' as const, errors: result.errors }, 422);
       })
+      .get('/api/v1/library/installed', async (c) => {
+        const rows = hooks.packages ? await hooks.packages.installed() : null;
+        return rows ? c.json({ rows }) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .post('/api/v1/library/installed/check', async (c) => {
+        if (!hooks.packages) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { force?: unknown } | null;
+        if (!body || typeof body.force !== 'boolean') return c.json({ status: 'invalid' as const }, 400);
+        return packageAnswer(c, await hooks.packages.checkUpdates(body.force));
+      })
+      .post('/api/v1/library/installed/update/plan', async (c) => {
+        if (!hooks.packages) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { key?: unknown } | null;
+        if (!body || typeof body.key !== 'string' || !ITEM_KEY.test(body.key)) return c.json({ status: 'invalid' as const }, 400);
+        return packageAnswer(c, await hooks.packages.planUpdate(body.key));
+      })
+      .post('/api/v1/library/installed/update/apply', async (c) => {
+        if (!hooks.packages) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { token?: unknown } | null;
+        if (!body || typeof body.token !== 'string' || !UPDATE_TOKEN.test(body.token)) return c.json({ status: 'invalid' as const }, 400);
+        return packageAnswer(c, await hooks.packages.applyUpdate(body.token));
+      })
+      .post('/api/v1/library/installed/remove', async (c) => {
+        if (!hooks.packages) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { key?: unknown } | null;
+        if (!body || typeof body.key !== 'string' || !ITEM_KEY.test(body.key)) return c.json({ status: 'invalid' as const }, 400);
+        return packageAnswer(c, await hooks.packages.uninstall(body.key));
+      })
+      .get('/api/v1/library/trash', async (c) => {
+        const items = hooks.packages ? await hooks.packages.trash() : null;
+        return items ? c.json({ items }) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .post('/api/v1/library/trash/restore', async (c) => {
+        if (!hooks.packages) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { id?: unknown } | null;
+        if (!body || typeof body.id !== 'string' || !TRASH_ID.test(body.id)) return c.json({ status: 'invalid' as const }, 400);
+        return packageAnswer(c, await hooks.packages.restore(body.id));
+      })
+      .post('/api/v1/library/trash/purge', async (c) => {
+        if (!hooks.packages) return c.json({ status: 'unavailable' as const }, 503);
+        return packageAnswer(c, await hooks.packages.purgeTrash());
+      })
+      .get('/api/v1/library/versions', async (c) => {
+        const data = hooks.packages ? await hooks.packages.versions() : null;
+        return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
       .get('/api/v1/settings/privacy', async (c) => {
         if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);
         const data = await hooks.dashboard.privacy();
         return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/settings/system', async (c) => {
+        if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);
+        return c.json(await hooks.dashboard.system());
       })
       .post('/api/v1/settings/privacy/content', async (c) => {
         if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);
@@ -179,6 +244,13 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         if (!body || typeof body.on !== 'boolean') return c.json({ status: 'invalid' as const }, 400);
         const result = await hooks.dashboard.setTelemetry(body.on);
         return result.ok ? c.json({ ok: true as const }) : c.json({ status: 'rejected' as const, error: result.error }, 422);
+      })
+      .get('/api/v1/machines', async (c) => (hooks.setup ? c.json(await hooks.setup.machines()) : c.json({ status: 'unavailable' as const }, 503)))
+      .get('/api/v1/onboarding', async (c) => (hooks.setup ? c.json(await hooks.setup.onboarding()) : c.json({ status: 'unavailable' as const }, 503)))
+      .post('/api/v1/onboarding/init', async (c) => {
+        if (!hooks.setup) return c.json({ status: 'unavailable' as const }, 503);
+        const result = await hooks.setup.init();
+        return result.ok ? c.json(result) : c.json({ status: 'rejected' as const, error: result.error }, 422);
       })
       .get('/api/v1/sessions', async (c) => {
         if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
@@ -278,6 +350,65 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       .get('/api/v1/speckit/extensions', async (c) => {
         const data = hooks.reads ? await hooks.reads.speckitExtensions() : null;
         return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/archify', async (c) => (hooks.flow ? c.json(await hooks.flow.archify()) : c.json({ status: 'unavailable' as const }, 503)))
+      .post('/api/v1/archify/build', async (c) => {
+        if (!hooks.flow) return c.json({ status: 'unavailable' as const }, 503);
+        const input = parseArchifyBuild(await c.req.json().catch(() => null));
+        return input ? c.json(await hooks.flow.buildArchify(input.workspaceId)) : c.json({ status: 'invalid' as const }, 400);
+      })
+      .get('/api/v1/archify/files/:file', async (c) => {
+        if (!hooks.flow) return c.json({ status: 'unavailable' as const }, 503);
+        const file = c.req.param('file');
+        if (!ARCHIFY_FILE.test(file)) return c.json({ status: 'invalid' as const }, 400);
+        const html = await hooks.flow.archifyFile(file);
+        if (html === null) return c.json({ status: 'not-found' as const }, 404);
+        // A standalone page with its own script: inline script and style, no network, and only this site may frame it.
+        return c.body(html, 200, {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy':
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src blob: data:; connect-src blob: data:; worker-src blob:; frame-ancestors 'self'",
+        });
+      })
+      .get('/api/v1/speckit/defaults', async (c) => (hooks.flow ? c.json(await hooks.flow.defaults()) : c.json({ status: 'unavailable' as const }, 503)))
+      .post('/api/v1/speckit/defaults', async (c) => {
+        if (!hooks.flow) return c.json({ status: 'unavailable' as const }, 503);
+        const input = parseDefaultChange(await c.req.json().catch(() => null));
+        return input ? c.json(await hooks.flow.setDefault(input.step, input.enabled)) : c.json({ status: 'invalid' as const }, 400);
+      })
+      .get('/api/v1/speckit/specs/:workspace/:feature', async (c) => {
+        if (!hooks.flow) return c.json({ status: 'unavailable' as const }, 503);
+        const workspace = c.req.param('workspace');
+        const feature = c.req.param('feature');
+        if (!FLOW_WORKSPACE_ID.test(workspace) || !FLOW_FEATURE_ID.test(feature)) return c.json({ status: 'invalid' as const }, 400);
+        const data = await hooks.flow.specFlow(workspace, feature);
+        return data ? c.json(data) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .post('/api/v1/speckit/specs/:workspace/:feature/switch', async (c) => {
+        if (!hooks.flow) return c.json({ status: 'unavailable' as const }, 503);
+        const workspaceId = c.req.param('workspace');
+        const featureId = c.req.param('feature');
+        const input = parseNodeChange(await c.req.json().catch(() => null), 'switch');
+        if (!input || !FLOW_WORKSPACE_ID.test(workspaceId) || !FLOW_FEATURE_ID.test(featureId)) return c.json({ status: 'invalid' as const }, 400);
+        return c.json(await hooks.flow.setNodeSwitch({ workspaceId, featureId, ...input }));
+      })
+      .post('/api/v1/speckit/specs/:workspace/:feature/reset', async (c) => {
+        if (!hooks.flow) return c.json({ status: 'unavailable' as const }, 503);
+        const workspaceId = c.req.param('workspace');
+        const featureId = c.req.param('feature');
+        const input = parseNodeChange(await c.req.json().catch(() => null), 'reset');
+        if (!input || !FLOW_WORKSPACE_ID.test(workspaceId) || !FLOW_FEATURE_ID.test(featureId)) return c.json({ status: 'invalid' as const }, 400);
+        return c.json(await hooks.flow.resetNodeSwitch({ workspaceId, featureId, ...input }));
+      })
+      .post('/api/v1/speckit/specs/:workspace/:feature/agent', async (c) => {
+        if (!hooks.flow) return c.json({ status: 'unavailable' as const }, 503);
+        const workspaceId = c.req.param('workspace');
+        const featureId = c.req.param('feature');
+        const input = parseNodeChange(await c.req.json().catch(() => null), 'agent');
+        if (!input || !FLOW_WORKSPACE_ID.test(workspaceId) || !FLOW_FEATURE_ID.test(featureId)) return c.json({ status: 'invalid' as const }, 400);
+        return c.json(await hooks.flow.assignAgent({ workspaceId, featureId, ...input }));
       })
       .get('/api/v1/handoffs/switches', async (c) => {
         const data = hooks.reads ? await hooks.reads.handoffSwitches() : null;

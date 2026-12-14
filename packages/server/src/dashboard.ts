@@ -197,6 +197,23 @@ export interface PrivacyData {
 
 export type PrivacyChangeResult = { ok: true } | { ok: false; error: string };
 
+/** Settings > Paths & database and Settings > About: read-only facts about this install and machine. */
+export interface SystemData {
+  /** Database file, home folder written as `~`. */
+  dbPath: string;
+  /** Kind and size of the database file, or null when it does not exist yet. */
+  dbInfo: string | null;
+  registryPath: string | null;
+  registryContents: string[];
+  /** `N rules · N skills · N prompts`, or null without a registry. */
+  counts: string | null;
+  machine: { hostname: string; os: string; machineId: string; node: string; detectedOn: string | null } | null;
+  /** Version of the installed acc package. */
+  version: string;
+  rulesVersion: string | null;
+  spec: string | null;
+}
+
 /** View readers the host injects. Each resolves null when it cannot answer; the route then says 503. */
 export interface DashboardServices {
   overview(): Promise<OverviewReport | null>;
@@ -213,6 +230,8 @@ export interface DashboardServices {
   setContent(workspaceId: string, on: boolean): Promise<PrivacyChangeResult>;
   /** Same as `acc telemetry on|off`. */
   setTelemetry(on: boolean): Promise<PrivacyChangeResult>;
+  /** Paths, machine and build facts for Settings > Paths & database and About. */
+  system(): Promise<SystemData>;
 }
 
 /*
@@ -347,3 +366,16 @@ export interface McpData {
   hookAdapters: HookAdapterRow[];
   lint: { file: string; message: string }[];
 }
+
+export type {
+  InstalledCheck,
+  InstalledRow,
+  InstallKind,
+  MatrixState,
+  PackageResult,
+  PackageServices,
+  PackageSource,
+  TrashRow,
+  UpdateView,
+  VersionsData,
+} from './packages.js';

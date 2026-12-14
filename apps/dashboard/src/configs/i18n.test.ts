@@ -51,7 +51,7 @@ describe('dashboard copy', () => {
 
   it('fills placeholders and falls back to English, then the key', () => {
     expect(translate('en', 'v.ov_needs_n', { n: 3 })).toContain('3');
-    expect(translate('vi', 'd.soon.open')).toBe(vi['d.soon.open']);
+    expect(translate('vi', 'd.nf.title')).toBe(vi['d.nf.title']);
     expect(translate('vi', 'no.such.key')).toBe('no.such.key');
     expect(translate('en', 'v.ov_sub', { n: 2 })).toContain('{machine}');
   });

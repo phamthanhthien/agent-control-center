@@ -11,4 +11,7 @@ export const libraryKeys = {
   agents: () => [...libraryKeys.all, 'agents'] as const,
   tools: () => [...libraryKeys.all, 'tools'] as const,
   mcp: () => [...libraryKeys.all, 'mcp'] as const,
+  installed: () => [...libraryKeys.all, 'installed'] as const,
+  trash: () => [...libraryKeys.all, 'trash'] as const,
+  versions: () => [...libraryKeys.all, 'versions'] as const,
 };

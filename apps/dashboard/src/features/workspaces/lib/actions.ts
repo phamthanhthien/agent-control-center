@@ -8,7 +8,7 @@ import type { ActionResult } from '@/services/api/types';
  * here when one exists.
  */
 
-const UNAVAILABLE = 'This change is not available in this dashboard yet. Use the acc CLI or the legacy dashboard.';
+const UNAVAILABLE = 'This change is not available in this dashboard yet. Use the acc CLI.';
 
 type Failure = { ok: false; message: string };
 

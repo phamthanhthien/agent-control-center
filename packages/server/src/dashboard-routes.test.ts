@@ -25,6 +25,17 @@ const noLibrary = {
   privacy: async () => null,
   setContent: async () => ({ ok: true as const }),
   setTelemetry: async () => ({ ok: true as const }),
+  system: async () => ({
+    dbPath: '~/.acc/acc.db',
+    dbInfo: null,
+    registryPath: null,
+    registryContents: [],
+    counts: null,
+    machine: null,
+    version: '0.0.0',
+    rulesVersion: null,
+    spec: null,
+  }),
 };
 
 describe('dashboard view routes', () => {
@@ -191,5 +202,29 @@ describe('privacy routes', () => {
       ['telemetry', false],
       ['content', 'missing', true],
     ]);
+  });
+});
+
+describe('system route', () => {
+  it('answers 503 until the services are injected and serves the injected facts', async () => {
+    expect((await createApp(container, 'secret').request('http://localhost/api/v1/settings/system', { headers: auth })).status).toBe(503);
+    const facts = {
+      dbPath: '~/.acc/acc.db',
+      dbInfo: 'SQLite · 12 KB · WAL on',
+      registryPath: '~/acc/registry',
+      registryContents: ['rules/', 'mcp/servers.yaml'],
+      counts: '3 rules · 1 skills · 2 prompts',
+      machine: { hostname: 'box', os: 'macOS · darwin · arm64', machineId: 'm1', node: '22.16.0', detectedOn: '2026-01-01 10:00' },
+      version: '0.2.0',
+      rulesVersion: '1.0.0',
+      spec: 'docs/spec-phase0.md v0.3',
+    };
+    const app = createApp(container, 'secret', {
+      dashboard: { ...noLibrary, overview: async () => null, hookHealth: async () => null, system: async () => facts },
+    });
+    const res = await app.request('http://localhost/api/v1/settings/system', { headers: auth });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(facts);
+    expect((await app.request('http://localhost/api/v1/settings/system', { headers: { host: 'localhost' } })).status).toBe(401);
   });
 });

@@ -1,7 +1,7 @@
 import { getRouteApi } from '@tanstack/react-router';
 import { ErrorState } from '@/components/common/ErrorState';
 import { DetailFallback } from '@/components/common/PageFallback';
-import { ComingSoonPage } from '@/features/placeholder/pages/ComingSoonPage';
+import { NotFoundPage } from '@/features/placeholder/pages/NotFoundPage';
 import { ApiError } from '@/services/api/client';
 import { useMemoryItemQuery } from '@/services/queries/memory/useMemoryItemQuery';
 import { MemoryDetailView } from '../components/MemoryDetail';
@@ -15,7 +15,7 @@ export function MemoryItemPage() {
   if (query.isPending) return <DetailFallback />;
   if (query.isError) {
     // apps/web answers notFound() for an unknown memory.
-    if (query.error instanceof ApiError && query.error.status === 404) return <ComingSoonPage />;
+    if (query.error instanceof ApiError && query.error.status === 404) return <NotFoundPage />;
     return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   }
   return <MemoryDetailView data={query.data} />;
