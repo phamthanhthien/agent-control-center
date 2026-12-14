@@ -3,11 +3,15 @@ import type {
   LibraryAgentsResponse,
   LibraryPromptsResponse,
   LibraryToolsResponse,
+  InstalledRow,
   McpData,
   RuleDetailReport,
   SkillDetailReport,
   SwitchChangeInput,
   SwitchDataPage,
+  TrashRow,
+  UpdateView,
+  VersionsData,
 } from '@acc/server-client/browser';
 import { api, ApiError, unwrap } from './client';
 
@@ -75,3 +79,64 @@ export async function postSwitches(changes: SwitchChangeInput[]): Promise<Applie
 }
 
 export type AppliedSwitches = Extract<ApplySwitchesReport, { ok: true }>;
+
+const JSON_HEADERS = { 'content-type': 'application/json' };
+
+/** The reason of a 422 (the service refused) as an ApiError, so the page can say why; other failures go through `unwrap`. */
+async function writeResult<T>(response: Response): Promise<T> {
+  if (response.status === 422) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(422, 'rejected', body?.error ?? 'The change was rejected');
+  }
+  return unwrap<T>(Promise.resolve(response));
+}
+
+/** GET /api/v1/library/installed: what quick install put in the library. */
+export async function getInstalled(signal?: AbortSignal): Promise<InstalledRow[]> {
+  return (await unwrap<{ rows: InstalledRow[] }>(api().api.v1.library.installed.$get(undefined, { init: { signal } }))).rows;
+}
+
+/** POST /api/v1/library/installed/check: ask the sources for newer versions. Resolves how many items have one. */
+export async function postCheckUpdates(force: boolean): Promise<number> {
+  const response = await api().api.v1.library.installed.check.$post(undefined, { init: { body: JSON.stringify({ force }), headers: JSON_HEADERS } });
+  return (await writeResult<{ updates: number }>(response)).updates;
+}
+
+/** POST /api/v1/library/installed/update/plan: the diff of an update. Nothing is written until it is applied. */
+export async function postPlanUpdate(key: string): Promise<UpdateView> {
+  const response = await api().api.v1.library.installed.update.plan.$post(undefined, { init: { body: JSON.stringify({ key }), headers: JSON_HEADERS } });
+  return (await writeResult<{ update: UpdateView }>(response)).update;
+}
+
+/** POST /api/v1/library/installed/update/apply: apply the update the token previewed. */
+export async function postApplyUpdate(token: string): Promise<string> {
+  const response = await api().api.v1.library.installed.update.apply.$post(undefined, { init: { body: JSON.stringify({ token }), headers: JSON_HEADERS } });
+  return (await writeResult<{ key: string }>(response)).key;
+}
+
+/** POST /api/v1/library/installed/remove: move an installed item to the trash. */
+export async function postUninstall(key: string): Promise<string> {
+  const response = await api().api.v1.library.installed.remove.$post(undefined, { init: { body: JSON.stringify({ key }), headers: JSON_HEADERS } });
+  return (await writeResult<{ key: string }>(response)).key;
+}
+
+/** GET /api/v1/library/trash: removed, replaced and updated items that can still be put back. */
+export async function getTrash(signal?: AbortSignal): Promise<TrashRow[]> {
+  return (await unwrap<{ items: TrashRow[] }>(api().api.v1.library.trash.$get(undefined, { init: { signal } }))).items;
+}
+
+/** POST /api/v1/library/trash/restore */
+export async function postRestore(id: string): Promise<string> {
+  const response = await api().api.v1.library.trash.restore.$post(undefined, { init: { body: JSON.stringify({ id }), headers: JSON_HEADERS } });
+  return (await writeResult<{ key: string }>(response)).key;
+}
+
+/** POST /api/v1/library/trash/purge: delete the whole trash for good. */
+export async function postPurgeTrash(): Promise<void> {
+  await writeResult<{ ok: true }>(await api().api.v1.library.trash.purge.$post());
+}
+
+/** GET /api/v1/library/versions: rule set releases and where each version is deployed. */
+export function getVersions(signal?: AbortSignal): Promise<VersionsData> {
+  return unwrap<VersionsData>(api().api.v1.library.versions.$get(undefined, { init: { signal } }));
+}

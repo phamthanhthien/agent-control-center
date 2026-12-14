@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Ago } from '@/components/common/Ago';
+import { AppLink } from '@/components/common/AppLink';
 import { ErrorState } from '@/components/common/ErrorState';
 import { Icon } from '@/components/common/Icon';
 import { MorphIcon } from '@/components/common/MorphIcon';
@@ -46,9 +47,28 @@ export function HealthPage() {
   const health = query.data;
   const bad = health.counts.warn + health.counts.fail;
   const machine = shell.data?.machines.find((m) => m.current)?.id ?? shell.data?.machines[0]?.id ?? '\u2014';
+  // No machine registered (acc init not run) or no workspace yet: point to the setup wizard once the shell has answered.
+  const needsSetup = Boolean(shell.data) && (!shell.data?.machines.some((m) => m.current) || health.facts.workspaces === 0);
   return (
     <div data-page="health" className="max-w-4xl">
       <SettingsHeader title={t('v.he_title')} sub={t('v.he_sub')} />
+
+      {needsSetup ? (
+        <SectionMotion index={1}>
+          <Card size="flat" data-testid="health-setup" className="mt-6 flex items-center gap-4 border-primary/40 bg-primary/5 p-5">
+            <span className="grid size-10 place-items-center rounded-full bg-primary/15 text-primary">
+              <Icon n="flag" />
+            </span>
+            <div className="flex-1">
+              <p className="font-medium">{t('v.he_setup_title')}</p>
+              <p className="text-[13px] text-muted-foreground">{t('v.he_setup_sub')}</p>
+            </div>
+            <Button render={<AppLink href="/settings/onboarding" />} nativeButton={false}>
+              {t('v.he_setup_cta')}
+            </Button>
+          </Card>
+        </SectionMotion>
+      ) : null}
 
       <SectionMotion index={1}>
         <Card size="flat" className="mt-6 flex items-center gap-4 p-5">
