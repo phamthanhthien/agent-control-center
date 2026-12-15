@@ -10,7 +10,14 @@ const port = Number(process.env.ACC_DASHBOARD_PORT ?? 3456);
 export default defineConfig({
   plugins: [
     // Must run before the React plugin: it writes src/routeTree.gen.ts and splits each route's component.
-    tanstackRouter({ target: 'react', autoCodeSplitting: true, routesDirectory: './src/routes', generatedRouteTree: './src/routeTree.gen.ts' }),
+    tanstackRouter({
+      target: 'react',
+      autoCodeSplitting: true,
+      semicolons: true,
+      quoteStyle: 'single',
+      routesDirectory: './src/routes',
+      generatedRouteTree: './src/routeTree.gen.ts',
+    }),
     react(),
     tailwindcss(),
     accServerProxy(),
