@@ -71,6 +71,22 @@ describe('MCP hot calls through the local server', () => {
     await stopped;
   });
 
+  it('finds a restarted server with its new port and token on the next call', async () => {
+    const options = { mode: 'server' as const };
+    const first = boot(served);
+    const before = await waitForServer(home);
+    expect(await findReposVia('one', options)).toEqual({ repos: [{ id: 'served-one' }] });
+    await stopServer(home);
+    await first;
+    // Each call reads server.json again, so nothing keeps the old credential.
+    const second = boot(served);
+    const after = await waitForServer(home);
+    expect(after.info.token).not.toBe(before.info.token);
+    expect(await findReposVia('two', options)).toEqual({ repos: [{ id: 'served-two' }] });
+    await stopServer(home);
+    await second;
+  });
+
   it('serves resume_context, save_handoff and find_repo from the running server', async () => {
     const stopped = boot(served);
     await waitForServer(home);
