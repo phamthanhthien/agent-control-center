@@ -1,5 +1,7 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
+import { TABS } from '@/components/layout/nav';
+import { PageTabs } from '@/components/layout/page-tabs';
 import { ListFallback } from '@/components/common/page-fallback';
 import { InsightsView } from '@/features/insights/components/insights';
 import { readInsightsPage } from '@/lib/server/usage';
@@ -15,5 +17,10 @@ export default function InsightsPage({ searchParams }: { searchParams: Promise<U
 
 async function Insights({ searchParams }: { searchParams: Promise<UsageRangeParams> }) {
   await connection();
-  return <InsightsView data={await readInsightsPage(await searchParams)} />;
+  return (
+    <>
+      <PageTabs tabs={TABS.insights} className="mx-auto max-w-[1440px]" />
+      <InsightsView data={await readInsightsPage(await searchParams)} />
+    </>
+  );
 }

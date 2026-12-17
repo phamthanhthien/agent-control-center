@@ -99,7 +99,7 @@ acc memory unassigned register ~/work/old-project
 acc sync ~/work/old-project
 ```
 
-- **Where to open:** [Settings → Memory](/settings/memory), the **Imported sessions in unknown folders** block. Review the new entries on the [Memory](/memory) page and approve or reject them
+- **Where to open:** [Memory → Settings](/memory/settings), the **Imported sessions in unknown folders** block. Review the new entries on the [Memory](/memory) page and approve or reject them
 - **CLI / MCP:** `acc memory unassigned [--json]`, `acc memory unassigned register <folder>`, `acc sync [repo]`, `acc memory approve|reject <id>`
 - **Settings:** Only a folder that still exists on this machine can be registered. ACC replaces it by its git root. Only confirmed memories go into new sessions by default
 - **Limits:** The sessions are moved by `register`. Running the import again does not move them, because it finds them by id and adds nothing. Run the import again later only to pick up conversations that are new since the last run. The LLM tier for the moved sessions waits for `acc memory extract` and the daily limit

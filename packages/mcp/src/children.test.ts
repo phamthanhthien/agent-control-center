@@ -249,6 +249,8 @@ describe('start_session: the approval card', () => {
     const parent = seed();
     env.sessionId = parent;
     env.pickupMs = 400;
+    // Allow the approval responder enough time on a loaded Windows runner; this test exercises pickup, not approval expiry.
+    env.approvalMs = 30_000;
     beat();
     const answered = answerNext('allow_once', parent);
     const result = await startSessionTool({ agent: 'cursor', prompt: 'x' }, env);

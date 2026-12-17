@@ -1,15 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUpIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ShieldCheckIcon, SquareIcon } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, ShieldCheckIcon } from 'lucide-react';
 import { Button } from '@acc/ui/components/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@acc/ui/components/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@acc/ui/components/tooltip';
 import { cn } from '@acc/ui/lib/utils';
-import { FormSelect } from '@/components/common/form-select';
+import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from '@/components/ui/prompt-input';
 import { AgentIcon, AgentSelect, type AgentRow } from './agent-select';
+import { ModelEffortPicker } from './model-effort-picker';
 import { useAutoGrow } from './use-auto-grow';
 import { keyIntent } from '@/features/console/lib/composer-keys';
+import { formatModelLabel } from '@/features/console/lib/model-label';
 import { applyMention, filterMentions, findMention, type MentionItem } from '@/features/console/lib/mentions';
 import type { ComposerState } from '@/features/console/lib/agent-pick';
 import { listMentionFiles } from '@/features/console/server/actions';
@@ -116,9 +118,10 @@ function ChangedBar({ files, onReview }: { files: { path: string }[]; onReview: 
 }
 
 /**
- * The message box, built like the Kiro and Cursor chat inputs: one rounded card with a growing text area, and a toolbar inside it
- * (agent, model, approval mode on the left; context ring and Send or Stop on the right). Enter sends, Shift+Enter adds a line, and
- * Enter never sends while an input method composes a word. `@` opens a menu of agents and files of the session folder.
+ * The message box, built from the Prompt Input primitives: one rounded box with a growing text area and an action bar inside it
+ * (agent, approval mode and context ring on the left; the Model and Effort pills and Send or Stop on the right). Enter sends,
+ * Shift+Enter adds a line, and Enter never sends while an input method composes a word. `@` opens a menu of agents and files of
+ * the session folder.
  */
 export function Composer(props: ComposerProps) {
   const v = useV();
@@ -192,201 +195,182 @@ export function Composer(props: ComposerProps) {
   const canType = state !== 'off';
   const canSend = state === 'ready' && value.trim().length > 0 && !pending;
   const stopMode = working && props.interactive;
+  const modelValue = props.model || props.fixedModel || props.models?.[0]?.value || '';
+  const locked = !props.interactive || pending;
 
   return (
     <div className="shrink-0 border-t bg-background px-4 py-3" data-composer>
-      <ChangedBar files={props.files} onReview={props.onReview} />
-      <div
-        className={cn(
-          'relative rounded-2xl border bg-card shadow-xs transition-shadow',
-          focused && 'border-ring ring-3 ring-ring/30',
-          !canType && 'opacity-70'
-        )}
-      >
-        {open && items.length > 0 ? (
-          <ul
-            role="listbox"
-            aria-label={v('acp_mention_aria')}
-            className="absolute right-2 bottom-full left-2 z-20 mb-1 max-h-60 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md"
-            data-mention-menu
-          >
-            {items.map((item, i) => (
-              <li
-                key={`${item.kind}:${item.value}`}
-                role="option"
-                aria-selected={i === index}
-                className={cn('flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px]', i === index && 'bg-accent text-accent-foreground')}
-                onMouseDown={(event) => {
+      <div className="mx-auto w-full max-w-3xl">
+        <ChangedBar files={props.files} onReview={props.onReview} />
+        <PromptInput className={cn(!canType && 'opacity-70')} data-composer-box>
+          {open && items.length > 0 ? (
+            <ul
+              role="listbox"
+              aria-label={v('acp_mention_aria')}
+              className="absolute right-2 bottom-full left-2 z-20 mb-1 max-h-60 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md"
+              data-mention-menu
+            >
+              {items.map((item, i) => (
+                <li
+                  key={`${item.kind}:${item.value}`}
+                  role="option"
+                  aria-selected={i === index}
+                  className={cn('flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px]', i === index && 'bg-accent text-accent-foreground')}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    pick(item);
+                  }}
+                  onMouseMove={() => setActive(i)}
+                >
+                  {item.kind === 'agent' ? <AgentIcon agent={item.value} /> : <span className="mono w-4 text-center text-muted-foreground">#</span>}
+                  <span className="min-w-0 flex-1 truncate">{item.kind === 'agent' ? item.label : item.value}</span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground">{item.kind === 'agent' ? v('acp_mention_agent') : v('acp_mention_file')}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <label htmlFor="acp-chat" className="sr-only">
+            {v('acp_message_aria')}
+          </label>
+          <PromptInputTextarea
+            id="acp-chat"
+            ref={textarea}
+            rows={1}
+            value={value}
+            disabled={!canType}
+            placeholder={props.placeholder}
+            data-composer-input
+            onChange={(event) => {
+              props.onChange(event.target.value);
+              setCaret(event.target.selectionStart ?? event.target.value.length);
+              setActive(0);
+              setDismissed(null);
+            }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onCompositionStart={() => {
+              composing.current = true;
+            }}
+            onCompositionEnd={() => {
+              composing.current = false;
+              composedAt.current = Date.now();
+            }}
+            onKeyDown={(event) => {
+              if (open && items.length > 0 && !composing.current) {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                   event.preventDefault();
-                  pick(item);
-                }}
-                onMouseMove={() => setActive(i)}
-              >
-                {item.kind === 'agent' ? <AgentIcon agent={item.value} /> : <span className="mono w-4 text-center text-muted-foreground">#</span>}
-                <span className="min-w-0 flex-1 truncate">{item.kind === 'agent' ? item.label : item.value}</span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">{item.kind === 'agent' ? v('acp_mention_agent') : v('acp_mention_file')}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <label htmlFor="acp-chat" className="sr-only">
-          {v('acp_message_aria')}
-        </label>
-        <textarea
-          id="acp-chat"
-          ref={textarea}
-          rows={1}
-          value={value}
-          disabled={!canType}
-          placeholder={props.placeholder}
-          data-slot="composer-input"
-          className="block max-h-[40vh] min-h-[44px] w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-[13px] leading-relaxed outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
-          onChange={(event) => {
-            props.onChange(event.target.value);
-            setCaret(event.target.selectionStart ?? event.target.value.length);
-            setActive(0);
-            setDismissed(null);
-          }}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onCompositionStart={() => {
-            composing.current = true;
-          }}
-          onCompositionEnd={() => {
-            composing.current = false;
-            composedAt.current = Date.now();
-          }}
-          onKeyDown={(event) => {
-            if (open && items.length > 0 && !composing.current) {
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                event.preventDefault();
-                setActive((index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length);
-                return;
+                  setActive((index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length);
+                  return;
+                }
+                if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+                  event.preventDefault();
+                  pick(items[index]!);
+                  return;
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setDismissed(triggerKey);
+                  return;
+                }
               }
-              if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+              const intent = keyIntent(
+                {
+                  key: event.key,
+                  shiftKey: event.shiftKey,
+                  metaKey: event.metaKey,
+                  ctrlKey: event.ctrlKey,
+                  altKey: event.altKey,
+                  isComposing: event.nativeEvent.isComposing || composing.current,
+                  keyCode: event.nativeEvent.keyCode,
+                },
+                Date.now() - composedAt.current < 40
+              );
+              if (intent === 'send') {
                 event.preventDefault();
-                pick(items[index]!);
-                return;
+                if (canSend) props.onSend();
               }
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                setDismissed(triggerKey);
-                return;
-              }
-            }
-            const intent = keyIntent(
-              {
-                key: event.key,
-                shiftKey: event.shiftKey,
-                metaKey: event.metaKey,
-                ctrlKey: event.ctrlKey,
-                altKey: event.altKey,
-                isComposing: event.nativeEvent.isComposing || composing.current,
-                keyCode: event.nativeEvent.keyCode,
-              },
-              Date.now() - composedAt.current < 40
-            );
-            if (intent === 'send') {
-              event.preventDefault();
-              if (canSend) props.onSend();
-            }
-          }}
-        />
-        {props.reason ? (
-          <p className="px-3.5 pb-1 text-[11px] text-muted-foreground" role="status" data-composer-reason>
-            {props.reason}
+            }}
+          />
+          {props.reason ? (
+            <p className="w-full px-3.5 pb-1 text-[11px] text-muted-foreground" role="status" data-composer-reason>
+              {props.reason}
+            </p>
+          ) : null}
+          <PromptInputFooter>
+            <PromptInputTools>
+              <AgentSelect rows={props.agents} value={props.mention ?? props.agent} onChange={props.onAgent} disabled={locked} />
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="compact"
+                      disabled={locked}
+                      aria-label={v('acp_approval_pick')}
+                      data-approval-mode={props.readOnly ? 'readonly' : 'ask'}
+                      className="gap-1.5 rounded-full px-2 text-[12px] font-normal"
+                    />
+                  }
+                >
+                  {props.readOnly ? <EyeIcon className="size-3.5 opacity-70" /> : <ShieldCheckIcon className="size-3.5 opacity-70" />}
+                  {props.readOnly ? v('acp_mode_readonly') : v('acp_mode_ask')}
+                  <ChevronDownIcon className="size-3.5 opacity-60" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" className="w-72">
+                  {(
+                    [
+                      [false, 'acp_mode_ask', 'acp_mode_ask_hint'],
+                      [true, 'acp_mode_readonly', 'acp_readonly_hint'],
+                    ] as const
+                  ).map(([readOnly, label, hint]) => (
+                    <DropdownMenuItem key={label} onClick={() => props.onReadOnly(readOnly)} className="items-start">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="font-medium">{v(label)}</span>
+                        <span className="text-[11px] whitespace-normal text-muted-foreground">{v(hint)}</span>
+                      </span>
+                      {props.readOnly === readOnly ? <CheckIcon className="mt-0.5 size-4" /> : null}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {props.contextPct !== null ? <ContextRing pct={props.contextPct} /> : null}
+            </PromptInputTools>
+            <PromptInputTools className="ml-auto">
+              {props.mention ? null : props.models && props.models.length > 1 ? (
+                <ModelEffortPicker
+                  models={props.models.map((m) => ({ id: m.value, name: m.name }))}
+                  value={modelValue}
+                  onChange={props.onModel}
+                  disabled={locked}
+                />
+              ) : props.fixedModel ? (
+                <span className="max-w-40 truncate px-2 text-[12px] text-muted-foreground" title={props.fixedModel} data-fixed-model>
+                  {formatModelLabel(props.fixedModel).name}
+                </span>
+              ) : null}
+              {stopMode ? (
+                <PromptInputSubmit
+                  status="streaming"
+                  aria-label={v('acp_cancel_turn')}
+                  title={v('acp_cancel_turn')}
+                  disabled={pending}
+                  onClick={props.onStop}
+                  data-composer-stop
+                />
+              ) : (
+                <PromptInputSubmit aria-label={v('acp_send')} title={v('acp_send')} disabled={!canSend} onClick={props.onSend} data-composer-send />
+              )}
+            </PromptInputTools>
+          </PromptInputFooter>
+        </PromptInput>
+        {focused && canType ? (
+          <p className="mt-1.5 px-1 text-[11px] text-muted-foreground" data-composer-hint>
+            {v('acp_composer_hint')}
           </p>
         ) : null}
-        <div className="flex items-center gap-1 px-2 pb-2">
-          <AgentSelect rows={props.agents} value={props.mention ?? props.agent} onChange={props.onAgent} disabled={!props.interactive || pending} />
-          {props.models && props.models.length > 1 && !props.mention ? (
-            <FormSelect
-              value={props.model || props.fixedModel || props.models[0]!.value}
-              onValueChange={props.onModel}
-              size="sm"
-              disabled={!props.interactive || pending}
-              aria-label={v('acp_model_pick')}
-              triggerClassName="h-7 w-auto min-w-24 max-w-40 border-0 bg-transparent px-2 text-[12px] shadow-none dark:bg-transparent"
-              options={props.models.map((m) => ({ value: m.value, label: m.name }))}
-            />
-          ) : props.fixedModel && !props.mention ? (
-            <span className="mono max-w-32 truncate px-1 text-[11px] text-muted-foreground" title={v('acp_model_pick')}>
-              {props.fixedModel}
-            </span>
-          ) : null}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="compact"
-                  disabled={!props.interactive || pending}
-                  aria-label={v('acp_approval_pick')}
-                  data-approval-mode={props.readOnly ? 'readonly' : 'ask'}
-                  className="gap-1.5 px-2 text-[12px]"
-                />
-              }
-            >
-              <ShieldCheckIcon className="size-3.5 opacity-70" />
-              {props.readOnly ? v('acp_mode_readonly') : v('acp_mode_ask')}
-              <ChevronDownIcon className="size-3.5 opacity-60" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="start" className="w-72">
-              {(
-                [
-                  [false, 'acp_mode_ask', 'acp_mode_ask_hint'],
-                  [true, 'acp_mode_readonly', 'acp_readonly_hint'],
-                ] as const
-              ).map(([readOnly, label, hint]) => (
-                <DropdownMenuItem key={label} onClick={() => props.onReadOnly(readOnly)} className="items-start">
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-medium">{v(label)}</span>
-                    <span className="text-[11px] whitespace-normal text-muted-foreground">{v(hint)}</span>
-                  </span>
-                  {props.readOnly === readOnly ? <CheckIcon className="mt-0.5 size-4" /> : null}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <span className="flex-1" />
-          {props.contextPct !== null ? <ContextRing pct={props.contextPct} /> : null}
-          {stopMode ? (
-            <Button
-              type="button"
-              size="icon"
-              variant="secondary"
-              className="size-8 rounded-full"
-              aria-label={v('acp_cancel_turn')}
-              title={v('acp_cancel_turn')}
-              disabled={pending}
-              onClick={props.onStop}
-              data-composer-stop
-            >
-              <SquareIcon className="size-3.5 fill-current" />
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="icon"
-              className="size-8 rounded-full"
-              aria-label={v('acp_send')}
-              title={v('acp_send')}
-              disabled={!canSend}
-              onClick={props.onSend}
-              data-composer-send
-            >
-              <ArrowUpIcon className="size-4" />
-            </Button>
-          )}
-        </div>
       </div>
-      {focused && canType ? (
-        <p className="mt-1.5 px-1 text-[11px] text-muted-foreground" data-composer-hint>
-          {v('acp_composer_hint')}
-        </p>
-      ) : null}
     </div>
   );
 }

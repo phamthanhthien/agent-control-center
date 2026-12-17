@@ -141,3 +141,68 @@ export const fileNamesConfig = {
   plugins: { 'acc-files': fileNamesPlugin },
   rules: { 'acc-files/kebab-case': ['error', { legacy: LEGACY_FILE_NAMES }] },
 };
+
+/*
+ * apps/dashboard (Vite SPA) follows a React app naming convention instead:
+ *   - React component files are PascalCase (`OverviewPage.tsx`, `StatCard.tsx`);
+ *   - hooks are camelCase starting with `use` (`useSessionsQuery.ts`) under `hooks/`, `services/queries/` and
+ *     `services/mutations/`;
+ *   - shadcn/ui primitives in `src/components/ui/` stay kebab-case so `shadcn add` writes them as it expects;
+ *   - TanStack Router file routes in `src/routes/` use the router's names (`__root.tsx`, `$.tsx`, `$id.tsx`);
+ *   - everything else (config, API, utils, `index.ts`) stays kebab-case.
+ * Dot-separated suffixes (`.test`, `.gen`, `.d`) are kebab-case as everywhere else.
+ */
+const PASCAL = /^[A-Z][A-Za-z0-9]*$/;
+const HOOK = /^use[A-Z][A-Za-z0-9]*$/;
+const ROUTE = /^(?:__root|\$[A-Za-z0-9]*|_[a-z0-9-]+|[a-z0-9-]+)$/;
+const HOOK_DIRS = /(?:^|\/)(?:hooks|services\/queries|services\/mutations)\//;
+
+/** True when `relPath` (relative to apps/dashboard, forward slashes) follows the dashboard convention. */
+export function isAllowedDashboardFileName(relPath) {
+  const rel = relPath.replaceAll('\\', '/');
+  const name = rel.slice(rel.lastIndexOf('/') + 1);
+  if (rel.startsWith('src/components/ui/')) return isAllowedFileName(name);
+  const tsx = /\.tsx$/.test(name);
+  const [head = '', ...rest] = name.replace(/\.(?:d\.)?(?:ts|tsx|mts|cts)$/, '').split('.');
+  if (!rest.every((part) => KEBAB.test(part))) return false;
+  if (rel.startsWith('src/routes/')) return ROUTE.test(head);
+  if (KEBAB.test(head)) return true;
+  if (tsx && PASCAL.test(head)) return true;
+  return HOOK.test(head) && HOOK_DIRS.test(rel);
+}
+
+function dashboardRelative(filename, cwd) {
+  const file = filename.replaceAll('\\', '/');
+  const match = /(?:^|\/)apps\/dashboard\/(.*)$/.exec(file);
+  if (match) return match[1];
+  const base = cwd.replaceAll('\\', '/').replace(/\/$/, '');
+  return file.startsWith(`${base}/`) ? file.slice(base.length + 1) : file;
+}
+
+const dashboardRule = {
+  meta: {
+    type: 'suggestion',
+    schema: [],
+    messages: {
+      name: "File name '{{name}}' does not follow the apps/dashboard convention: PascalCase for React components, use* camelCase for hooks, kebab-case for src/components/ui and everything else (packages/config/eslint-file-names.mjs).",
+    },
+  },
+  create(context) {
+    return {
+      Program(node) {
+        const rel = dashboardRelative(context.filename, context.cwd);
+        if (isAllowedDashboardFileName(rel)) return;
+        context.report({ node, loc: { line: 1, column: 0 }, messageId: 'name', data: { name: rel.slice(rel.lastIndexOf('/') + 1) } });
+      },
+    };
+  },
+};
+
+fileNamesPlugin.rules['dashboard-case'] = dashboardRule;
+
+/** Flat-config block for apps/dashboard: replaces the kebab-case rule with the dashboard convention. */
+export const dashboardFileNamesConfig = {
+  files: ['**/*.{ts,tsx}'],
+  plugins: { 'acc-files': fileNamesPlugin },
+  rules: { 'acc-files/kebab-case': 'off', 'acc-files/dashboard-case': 'error' },
+};

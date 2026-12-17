@@ -9,6 +9,7 @@ import { renderCodexMcp } from '@acc/adapters-codex';
 import { renderHermesMcp } from '@acc/adapters-hermes';
 import { renderCursorHooks } from '@acc/adapters-cursor';
 import { renderKiro, renderKiroHooks } from '@acc/adapters-kiro';
+import { guardRenderOptions } from '../hooks/guard.js';
 import {
   MCP_KEY,
   accHome,
@@ -191,7 +192,7 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
   const hooks: never[] = [];
   if (telemetry) {
     if (targets.has('cursor')) files.push(...renderCursorHooks(hooks, { telemetry, scope: 'user' }));
-    if (targets.has('kiro')) files.push(...renderKiroHooks(hooks, { telemetry, scope: 'user', cliAgent: kiroCliAgent() }));
+    if (targets.has('kiro')) files.push(...renderKiroHooks(hooks, { telemetry, guard: guardRenderOptions(), scope: 'user', cliAgent: kiroCliAgent() }));
   }
   const actions: UserInstallAction[] = [];
   const mcpRecords: { file: OutputFile; destination: string; before: string; after: string }[] = [];

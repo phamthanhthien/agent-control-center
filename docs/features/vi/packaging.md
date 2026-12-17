@@ -66,12 +66,12 @@ Bản cài dùng registry đóng gói trong `pack/` (`acc.config.yaml`, `registr
 - **Giới hạn:** Từ chối chạy khi registry nằm trong `node_modules` hoặc là `pack/` của bản cài
 
 ## Kiểm tra trước khi publish
-Hai script kiểm tra tarball. `check:pack` đọc `npm pack --dry-run --json` và dừng khi tarball có file cá nhân (`.agents/`, `.env*`, `*.db`, `machine.yaml`, `apps/web/src`, thư mục project-rules, `docs/`, file test), file native (`.node`, `.dylib`, `.so`, `.dll`) hoặc `sharp`. `check:install` cài tarball vào prefix tạm với `ACC_HOME`, `HOME` và `USERPROFILE` tạm rồi chạy CLI.
+Hai script kiểm tra tarball. `check:pack` đọc `npm pack --dry-run --json` và dừng khi tarball có file cá nhân (`.agents/`, `.env*`, `*.db`, `machine.yaml`, `apps/web/src`, thư mục project-rules, `docs/`, file test), file native (`.node`, `.dylib`, `.so`, `.dll`) hoặc `sharp`. `check:install` cài tarball vào prefix tạm với `ACC_HOME`, `HOME` và `USERPROFILE` tạm rồi chạy CLI, khởi động server cục bộ (`acc server start`), gọi endpoint health có xác thực và dừng nó.
 
 - **Mở ở đâu:** Không có
 - **CLI / MCP:** `pnpm --filter @ptthien/acc check:pack`, `pnpm --filter @ptthien/acc check:install -- --tarball <file>`
 - **Cài đặt:** `check:install` nhận thêm `--dashboard` (cổng 3999) và `--space` (chạy lại trong thư mục có dấu cách)
-- **Giới hạn:** Job CI `Pack and install` (macOS, Windows) chạy cả hai kiểm tra, quyền `contents: read`, không publish. `check:pack` cũng chặn khối `profiles:` trong `acc.config.yaml` đóng gói
+- **Giới hạn:** Job CI `Pack and install` (macOS, Windows) chạy cả hai kiểm tra, quyền `contents: read`, không publish. `check:pack` cũng chặn khối `profiles:` trong `acc.config.yaml` đóng gói và thất bại khi tarball lớn hơn mốc kích thước trong `packages/acc/scripts/pack-budget.json` quá 10% (5,7 MB sau khi nén, có dashboard, lúc ghi mốc). Chỉ nâng mốc trong file đó khi gói tăng kích thước có chủ đích
 
 ## Không dùng cho nhóm hoặc nhiều máy
 ACC không có đồng bộ giữa các máy và không có tính năng nhóm. Dữ liệu ở `~/.acc` của từng máy. Mỗi máy cài gói riêng, chạy `acc init` riêng và có `machineId` riêng.

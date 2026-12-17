@@ -16,6 +16,7 @@ The default data folder. Change it with the `ACC_HOME` variable. The `~/.acc` fo
 | --- | --- |
 | `acc.db` | SQLite database: workspaces, managed files, syncs, drift, sessions, memory, switches |
 | `machine.yaml` | `machineId`, `accPath`, `telemetry`, `profiles`, `kiroCliAgent`, `experimental` |
+| `roles.yaml` | Role presets: model, effort and read-only choices per role. It holds no session content and no secrets (a role defined there may carry its own prompt text), and never leaves the machine |
 | `content/` | Session content, gzip-compressed, one folder per session (`content/<yyyy-mm>/<session-id>/content.ndjson.gz`) |
 | `content-spool/`, `spool/` | Hook queues written temporarily before ingest |
 | `content.json` | List of repos that record content, read by the hook |

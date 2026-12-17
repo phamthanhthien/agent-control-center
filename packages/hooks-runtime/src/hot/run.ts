@@ -5,11 +5,24 @@ import { normalizeHermes } from './hermes.js';
 import { normalizeKiro } from './kiro.js';
 import { buildContent, linkContent, rootOf } from './content.js';
 import { callKey, claimCall } from './dedupe.js';
+import {
+  decideLoop,
+  guardAllowOutput,
+  guardAppliesTo,
+  guardBlockOutput,
+  loopEventKind,
+  loopRoot,
+  readGuardConfig,
+  recordLoopEvent,
+  type GuardOutcome,
+} from './guard.js';
 import { accHomeDir, appendContent, appendEvents, contentEnabledFor, contentSpoolFile, probeActive, readTelemetryFlag, spoolFile } from './spool.js';
 import { probeKeysOf, rec } from './util.js';
 
 export const MAX_STDIN = 1 << 20;
 export const HARD_TIMEOUT_MS = 300;
+/** Decision hooks answer sooner, so the whole call stays under the 300 ms budget. */
+export const GUARD_TIMEOUT_MS = 250;
 
 type Normalizer = (native: string, payload: unknown, env: Record<string, string | undefined>) => AgentEvent[];
 
@@ -80,17 +93,25 @@ export async function runHook(argv: string[], env: Record<string, string | undef
   const target = (argv[0] ?? '').slice(0, 40);
   const native = (argv[1] ?? '').replace(/[^\w:.-]/g, '').slice(0, 60);
   const t0 = performance.now();
+  const startedAt = Date.now();
   const clock = options.clock ?? (() => performance.now() - t0);
   try {
     const home = accHomeDir(env);
     const flag = readTelemetryFlag(home);
-    if (!flag) return [];
+    // The loop guard counts tool results with or without telemetry, hashes only.
+    const guard = (() => {
+      const kind = loopEventKind(target, native);
+      return kind === 'post' || kind === 'reset' ? readGuardConfig(home, env) : null;
+    })();
+    if (!flag && !guard?.enabled) return [];
     const normalize = NORMALIZERS[target];
     if (!normalize) return [];
     const raw = await readStdin(stream);
     // The same ACC hook registered at user and repo level fires twice; record the event once.
     if (!claimCall(home, callKey(target, native, raw))) return [];
     const payload: unknown = raw.trim() ? JSON.parse(raw) : {};
+    if (guard && guardAppliesTo(guard, loopRoot(target, rec(payload), env))) recordLoopEvent(home, target, native, payload, startedAt);
+    if (!flag) return [];
     const hookEnv = { ...env, ACC_SHELL_MODE: flag.shell, ACC_CWD: process.cwd() };
     const events = normalize(native, payload, hookEnv);
     // Session content: only for workspaces with content on. Redacted here, so no secret reaches the spool.
@@ -109,5 +130,35 @@ export async function runHook(argv: string[], env: Record<string, string | undef
     return events;
   } catch {
     return [];
+  }
+}
+
+export function isGuardDecision(target: string, native: string): boolean {
+  return loopEventKind(target, native) === 'decide';
+}
+
+/**
+ * Answer a `PreToolUse` style hook: block the call that repeats a failure `threshold` times in a row, else allow.
+ * Never throws, writes nothing to the spool, and allows on any error.
+ */
+export async function runGuardDecision(
+  argv: string[],
+  env: Record<string, string | undefined>,
+  stream: StdinLike,
+  now: number = Date.now()
+): Promise<GuardOutcome> {
+  const target = (argv[0] ?? '').slice(0, 40);
+  const native = (argv[1] ?? '').replace(/[^\w:.-]/g, '').slice(0, 60);
+  try {
+    const home = accHomeDir(env);
+    const config = readGuardConfig(home, env);
+    if (!config.enabled || !isGuardDecision(target, native)) return guardAllowOutput(target);
+    const raw = await readStdin(stream);
+    const payload: unknown = JSON.parse(raw);
+    if (!guardAppliesTo(config, loopRoot(target, rec(payload), env))) return guardAllowOutput(target);
+    const decision = decideLoop(home, target, native, payload, now, config);
+    return decision.block ? guardBlockOutput(target, decision) : guardAllowOutput(target);
+  } catch {
+    return guardAllowOutput(target);
   }
 }

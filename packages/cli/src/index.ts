@@ -29,6 +29,8 @@ import {
 } from './commands/switches.js';
 import { archifyCommand } from './archify/command.js';
 import { dashboardCommand } from './commands/dashboard.js';
+import { serverCommand } from './commands/server-command.js';
+import { accBinPath } from './accBin.js';
 import { experimentalCommand, runCommand } from './acp/run.js';
 import { syncUser } from './commands/userInstall.js';
 import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './commands/engine.js';
@@ -47,6 +49,7 @@ import { IMPORT_USAGE, sessionsImportCommand } from './sessions/sessionsImport.j
 import { backfillFailureText, sessionsBackfillCommand } from './sessions/sessionsBackfill.js';
 import { sessionsCommand } from './sessions/sessionsView.js';
 import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './hooks/handoff.js';
+import { formatLoopGuardStatus, loopGuardStatus, resetLoopState, setLoopGuard } from './hooks/guard.js';
 import { describeHermesHooks, hermesHooksInstalled, installHermesHooks, uninstallHermesHooks } from './hooks/hermesHooks.js';
 import { MEMORY_USAGE, memoryCommand } from './memory/memory.js';
 import { disabledWorkspaceAt } from './commands/workspace.js';
@@ -54,6 +57,7 @@ import { workflowCommand } from './commands/workflow.js';
 import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand } from './commands/toolsCommand.js';
 import { loadTools } from '@acc/core';
 import { workspaceCommand } from './commands/workspaceCommand.js';
+import { agentCommand } from './commands/agent-command.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
@@ -144,6 +148,51 @@ export {
   type WorkspaceSync,
 } from './commands/switches.js';
 export { listTargets, setTargetEnabled, type TargetState } from './commands/targets.js';
+export {
+  lookupResult,
+  pageSwitchData,
+  readSwitchDataCore,
+  readSwitchDataForServer,
+  shapeSwitchData,
+  tableKeyOf,
+  type ResolveTable,
+  type SpeckitInput,
+  type SpeckitRepoState,
+  type SpeckitSkillInfo,
+  type SwitchChoice,
+  type SwitchData,
+  type SwitchDataPage,
+  type SwitchHistoryItem,
+  type SwitchRowBase,
+  type SwitchRule,
+  type SwitchSkill,
+} from './commands/switch-data.js';
+export {
+  ago,
+  readMcpDataCore,
+  readSpeckitDataCore,
+  readSpeckitExtensionsCore,
+  readTargetsDataCore,
+  type HookAdapterRow,
+  type HookRow,
+  type IntegrationsInput,
+  type MatrixCell,
+  type McpAdapterCol,
+  type McpData,
+  type McpReadCounts,
+  type McpServerRow,
+  type Row,
+  type SpecInfo,
+  type SpeckitConstitution,
+  type SpeckitData,
+  type SpeckitExtension,
+  type SpeckitReadCounts,
+  type SpeckitSpecRow,
+  type SpeckitWorkspace,
+  type TargetCard,
+  type TargetsData,
+  type TargetsReadCounts,
+} from './commands/integrations-data.js';
 export { speckitInstall, speckitRepoStatus, speckitStatus, type SpeckitRepoStatus } from './commands/speckit.js';
 export { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath, type ScanResult } from './commands/rulesScan.js';
 export { lintAll } from './commands/commands.js';
@@ -189,7 +238,7 @@ Usage:
   acc sync [repo] [--dry-run] [--quiet] [--if-registered] [--tools codegraph,archify] [--skip-tools]
   acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
-  acc restore [repo]
+  acc restore [repo] [--force-agents]
   acc workspace disable|enable <id>
   acc workspace delete <id> [--yes]
   acc workspace undelete <id> | deleted
@@ -203,6 +252,7 @@ Usage:
   acc doctor
   acc lint
   acc dashboard [--port 3456] [--no-open]
+  acc server start|stop|status|run   the local ACC server (acc server help)
   acc mcp serve [--workspace <id>]
   acc run <kiro|cursor|claude|codex|hermes> "<prompt>" [--workspace <path>]   run an agent over ACP (needs experimental.acp)
   acc experimental acp on|off|status
@@ -214,15 +264,26 @@ Usage:
   acc skill new <id>
   acc skill on|off|inherit <id> [--workspace <id>]
   acc skill list [--workspace <id>]
-  acc agent new <id>
+  acc agent list [--workspace <id>] [--json]
+  acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]
+  acc agent new <id> [--role <roleType>]
+  acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>|--no-advisor] [--read-only|--no-read-only] [--tool <tool>] [--workspace <id>]
+  acc agent unset <name> [<field>...] [--tool <tool>] [--workspace <id>]
+  acc agent flags <name> --tool <claude-code|kiro|codex|cursor> [--workspace <id>] [--model <m>] [--effort <e>] [--shell posix|powershell|cmd] [--json]
+  acc agent export <name>|--all --tool claude-code [--out <dir>] [--dry-run]
+  acc agent enable|disable [--workspace <id>] [--tool claude-code] [--only <a,b>] [--no-sync]
+  acc agent sync [repo] [--dry-run] [--force-agents]
   acc target list|enable <id>|disable <id>
   acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>
-  acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--dry-run]
+  acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--no-loop-guard] [--dry-run]
   acc hooks install --target hermes [--hermes-home dir] [--dry-run]   (opt-in, user level, untested with real Hermes)
   acc hooks uninstall [ws...|--all] [--target t]
   acc hooks uninstall --target hermes [--hermes-home dir]
   acc hooks status [--json]
   acc hooks probe on|off
+  acc guard status [--json]
+  acc guard loop on|off [--threshold n] [--ttl minutes]
+  acc guard reset
   acc hook <target> <native>
   acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--subagents] [--limit n] [--json]
   acc sessions show <id> [--json]
@@ -343,6 +404,13 @@ export async function run(args: string[]): Promise<void> {
     }
     return;
   }
+  if (command === 'agent' && positional[0] !== 'new') {
+    const output = await agentCommand(rest);
+    if (output.stdout) process.stdout.write(output.stdout);
+    if (output.stderr) process.stderr.write(output.stderr);
+    if (output.code !== 0) process.exitCode = output.code;
+    return;
+  }
   if (command === 'rule' || command === 'skill' || command === 'agent') {
     if (positional[0] !== 'new') {
       process.stderr.write(
@@ -356,7 +424,7 @@ export async function run(args: string[]): Promise<void> {
         ? scaffoldRule(process.cwd(), positional[1] ?? '')
         : command === 'skill'
           ? scaffoldSkill(process.cwd(), positional[1] ?? '')
-          : scaffoldAgent(process.cwd(), positional[1] ?? '');
+          : scaffoldAgent(process.cwd(), positional[1] ?? '', flagValues(parseArgs(rest, ['role']), 'role')[0]);
     const issues = lintAfterScaffold(process.cwd());
     process.stdout.write(`created ${created}\n`);
     if (issues.length === 0) {
@@ -447,6 +515,8 @@ export async function run(args: string[]): Promise<void> {
       const kiroAgent = flagValues(parsed, 'kiro-agent')[0];
       if (kiroAgent !== undefined && !validKiroAgentName(kiroAgent)) throw new Error('--kiro-agent must be a plain agent name and cannot start with kirocrew-');
       const dryRun = parsed.flags['dry-run'] === true;
+      // The loop guard adds one hook that can block a tool call, so the install says so and `--no-loop-guard` leaves it out.
+      if (!onlyHermes && parsed.flags['no-loop-guard'] === true && !dryRun) setLoopGuard({ enabled: false });
       if (!onlyHermes) {
         const result = installHooks({ workspaces: await selectWorkspaces(names, all, process.cwd()), targets, scope, dryRun, kiroAgent });
         if (kiroAgent && !dryRun) setKiroCliAgent(kiroAgent);
@@ -493,6 +563,33 @@ export async function run(args: string[]): Promise<void> {
       return;
     }
     process.stderr.write('Usage: acc hooks install|uninstall|status|probe\n');
+    process.exitCode = 1;
+    return;
+  }
+  if (command === 'guard') {
+    const parsed = parseArgs(rest, ['threshold', 'ttl']);
+    const sub = parsed.positional[0] ?? 'status';
+    if (sub === 'status') {
+      const status = loopGuardStatus();
+      process.stdout.write(parsed.flags.json === true ? `${JSON.stringify(status, null, 2)}\n` : `${formatLoopGuardStatus(status)}\n`);
+      return;
+    }
+    if (sub === 'loop' && (parsed.positional[1] === 'on' || parsed.positional[1] === 'off')) {
+      const threshold = flagValues(parsed, 'threshold')[0];
+      const ttl = flagValues(parsed, 'ttl')[0];
+      const enabled = parsed.positional[1] === 'on';
+      process.stdout.write(
+        `${setLoopGuard({ enabled, threshold: threshold === undefined ? undefined : Number(threshold), ttlMinutes: ttl === undefined ? undefined : Number(ttl) })}\n`
+      );
+      if (enabled) process.stdout.write('Run acc hooks install to add the hook entries if they are missing.\n');
+      return;
+    }
+    if (sub === 'reset') {
+      const count = resetLoopState();
+      process.stdout.write(`removed ${count} loop state file${count === 1 ? '' : 's'}\n`);
+      return;
+    }
+    process.stderr.write('Usage: acc guard status [--json] | loop on|off [--threshold n] [--ttl minutes] | reset\n');
     process.exitCode = 1;
     return;
   }
@@ -730,6 +827,7 @@ export async function run(args: string[]): Promise<void> {
       if (quiet) return;
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
       for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
+      for (const warning of result.warnings ?? []) process.stdout.write(`  warn ${warning}\n`);
       for (const line of formatToolOutcomes(result)) process.stdout.write(`${line}\n`);
       const followUp = dryRun ? null : speckitFollowUp(result, path.resolve(/*turbopackIgnore: true*/ target), process.cwd());
       if (followUp) process.stdout.write(`${followUp}\n`);
@@ -746,7 +844,7 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'restore') {
-    const result = await restoreRepo(repo);
+    const result = await restoreRepo(repo, { forceAgents: rest.includes('--force-agents') });
     process.stdout.write(`restored ${result.workspaceId} (${result.files.length} files)\n`);
     return;
   }
@@ -756,6 +854,10 @@ export async function run(args: string[]): Promise<void> {
     for (const issue of issues) process.stdout.write(`${issue.severity === 'warn' ? 'warn ' : ''}${issue.file}: ${issue.message}\n`);
     if (errors.length === 0) process.stdout.write('ok registry\n');
     else process.exitCode = 1;
+    return;
+  }
+  if (command === 'server') {
+    await serverCommand(rest);
     return;
   }
   if (command === 'dashboard') {
@@ -770,7 +872,8 @@ export async function run(args: string[]): Promise<void> {
       return;
     }
     if (sub === 'serve') {
-      const { serveStdio } = await import('@acc/mcp');
+      const { configureMcpServer, serveStdio } = await import('@acc/mcp');
+      configureMcpServer({ accBin: accBinPath() });
       // Agents start this process in the workspace, which is rarely the ACC checkout: fall back to the path saved by `acc init`.
       const workspace = flagValues(parseArgs(rest, ['workspace']), 'workspace')[0];
       await serveStdio(resolveAccRoot(process.cwd()), workspace ? { workspaceId: workspace } : {});

@@ -33,3 +33,9 @@ export function readAllWorkspaceTools(db: AccDatabase): { workspaceId: string; t
   }[];
   return rows.map((row) => ({ workspaceId: row.workspace_id, toolId: row.tool_id, enabled: row.enabled === 1 }));
 }
+
+/** Ids of the workspaces that are not disabled, sorted. */
+export function readActiveWorkspaceIds(db: AccDatabase): string[] {
+  const rows = db.$sqlite.prepare('SELECT id FROM workspaces WHERE disabled_at IS NULL ORDER BY id').all() as { id: string }[];
+  return rows.map((row) => row.id);
+}

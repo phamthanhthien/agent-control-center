@@ -51,7 +51,7 @@ function kiroBase(native: string, type: AgentEventType, p: Json, env: Record<str
  * MCP tool names: `mcp_<server>_<tool>` (CLI V3 docs), `@<server>/<tool>` (kiro-cli 2.x agent config and matcher
  * syntax). The first separator after the server name splits server and tool.
  */
-function kiroMcp(name: string): { server: string; tool: string } | undefined {
+export function kiroMcp(name: string): { server: string; tool: string } | undefined {
   const match = /^mcp_([^_]+)_(.+)$/.exec(name) ?? /^@([^/]+)\/(.+)$/.exec(name);
   return match ? { server: match[1] ?? 'unknown', tool: match[2] ?? 'unknown' } : undefined;
 }

@@ -1,10 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { Button } from '@acc/ui/components/button';
 import { Card } from '@acc/ui/components/card';
 import { Icon } from '@/components/common/icon';
-import { useV } from '@/lib/i18n/use-i18n';
+import { useT, useV } from '@/lib/i18n/use-i18n';
 import { Tip } from '@/components/common/tip';
 import { R } from '@/components/common/redact';
 import { Ago } from '@/components/common/repo-common';
@@ -18,8 +19,10 @@ const MARK: Record<HealthLevel, { icon: 'check' | 'alert' | 'x'; cls: string }> 
 };
 
 /** Settings › Health: the checks of `acc doctor`, plus four counters. */
-export function HealthView({ initial, nowMs, machine }: { initial: HealthData; nowMs: number; machine: string }) {
+/** `needsSetup`: no registered machine or no workspace yet, so the page points to the onboarding wizard. */
+export function HealthView({ initial, nowMs, machine, needsSetup = false }: { initial: HealthData; nowMs: number; machine: string; needsSetup?: boolean }) {
   const v = useV();
+  const t = useT();
   const [health, setHealth] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -28,6 +31,21 @@ export function HealthView({ initial, nowMs, machine }: { initial: HealthData; n
     <div data-page="health" className="max-w-4xl">
       <h1 className="text-xl font-semibold">{v('he_title')}</h1>
       <p className="mt-1 text-[13px] text-muted-foreground">{v('he_sub')}</p>
+
+      {needsSetup ? (
+        <Card size="flat" data-testid="health-setup" className="mt-6 flex items-center gap-4 border-primary/40 bg-primary/5 p-5">
+          <span className="grid size-10 place-items-center rounded-full bg-primary/15 text-primary">
+            <Icon n="flag" />
+          </span>
+          <div className="flex-1">
+            <p className="font-medium">{t('he_setup_title')}</p>
+            <p className="text-[13px] text-muted-foreground">{t('he_setup_sub')}</p>
+          </div>
+          <Button render={<Link href="/settings/onboarding" />} nativeButton={false}>
+            {t('he_setup_cta')}
+          </Button>
+        </Card>
+      ) : null}
 
       <Card size="flat" className="mt-6 flex items-center gap-4 p-5">
         <span className={`grid size-10 place-items-center rounded-full ${bad ? 'bg-error/15 text-error' : 'bg-synced/15 text-synced'}`}>

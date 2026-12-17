@@ -3,6 +3,7 @@ import {
   type CanonicalRule,
   type CanonicalSkill,
   type HookPolicy,
+  type GuardHookOptions,
   type HooksCapability,
   type McpServer,
   type OutputFile,
@@ -60,7 +61,9 @@ export function renderKiroMcp(servers: McpServer[]): OutputFile[] {
  * agent registers these files and runs them in-process, but only in a trusted workspace
  * (`hooks.v2.executionDisabledUntrustedWorkspace` in the IDE log otherwise). `SubagentStop` is not a trigger there
  * ("Hook trigger is not a recognized name"), so it is not registered.
- * Not registered: PreToolUse, PreTaskExec (they can block). UserPromptSubmit is registered for session content; the hook
+ * Not registered here: PreToolUse, PreTaskExec. The IDE blocks a Pre Tool Use call on any non-zero exit, so a stale node path
+ * would block every tool call. The stuck loop breaker uses kiro-cli's `preToolUse` instead (`KIRO_CLI_GUARD_EVENTS`), where only
+ * exit code 2 blocks. UserPromptSubmit is registered for session content; the hook
  * prints nothing and always exits 0, so it never blocks and never adds to the agent context.
  */
 const KIRO_EVENTS: (HooksCapability['events'][number] & { name: string; matcher?: string })[] = [
@@ -89,6 +92,11 @@ const KIRO_CLI_EVENTS: (HooksCapability['events'][number] & { cliName: string })
   { canonical: 'turn.start', native: 'userPromptSubmit', cliName: 'userPromptSubmit' },
   { canonical: 'tool.call', native: 'postToolUse', cliName: 'postToolUse' },
   { canonical: 'turn.stop', native: 'stop', cliName: 'stop' },
+];
+
+/** kiro-cli only: exit code 2 blocks, any other code warns and proceeds. The agent config entry carries its own 2 s timeout. */
+const KIRO_CLI_GUARD_EVENTS: (HooksCapability['events'][number] & { cliName: string })[] = [
+  { canonical: 'tool.call', native: 'preToolUse', cliName: 'preToolUse', timeout: 2, guard: 'loop' },
 ];
 
 export const kiroHooks: HooksCapability = {
@@ -121,6 +129,8 @@ export function kiroCliAgentPath(agent: string): string {
 
 export interface HookRenderOptions {
   telemetry?: TelemetryHookOptions;
+  /** Blocking guard hooks. Rendered only together with `telemetry`, and only into the kiro-cli agent config. */
+  guard?: GuardHookOptions;
   scope?: 'workspace' | 'user';
   /**
    * kiro-cli agent that receives the hooks (written to `~/.kiro/agents/<name>.json`). Unset means kiro-cli hooks are
@@ -167,10 +177,12 @@ export function renderKiroHooks(hooks: HookPolicy[], options: HookRenderOptions 
     });
   }
   if (options.cliAgent && validKiroAgentName(options.cliAgent)) {
-    const map: Record<string, { command: string }[]> = {};
+    const map: Record<string, { command: string; timeout_ms?: number }[]> = {};
     if (options.telemetry) {
       const { node, shim } = options.telemetry;
       for (const event of KIRO_CLI_EVENTS) map[event.cliName] = [{ command: shimCommand(node, shim, adapterId, event.native) }];
+      for (const event of options.guard?.loop ? KIRO_CLI_GUARD_EVENTS : [])
+        (map[event.cliName] ??= []).push({ command: shimCommand(node, shim, adapterId, event.native), timeout_ms: (event.timeout ?? 2) * 1000 });
     }
     for (const hook of hooks.filter((item) => item.event === 'sessionStart')) (map.agentSpawn ??= []).push({ command: hook.command });
     if (Object.keys(map).length > 0) {

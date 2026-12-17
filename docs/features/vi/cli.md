@@ -113,7 +113,7 @@ Mô tả: Cho biết ACC đưa bao nhiêu token vào context của từng agent 
 | `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Xem hoặc sửa giới hạn (0 là tắt một giới hạn) |
 | `acc budget help` | In cách dùng |
 
-- **Mở ở đâu:** [Workspaces](/workspaces) → tab **Context budget**; [Context budget](/settings/budget) cho giới hạn
+- **Mở ở đâu:** [Workspaces](/workspaces) → tab **Context budget**; [Insights › Budget](/insights/budget) cho giới hạn
 - **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` và `get_skill` phục vụ những gì nạp theo yêu cầu
 - **Cài đặt:** giới hạn trong `acc.db` (`context_budget_settings`); `defaults.contentMode` quyết định rule và skill nào là file
 - **Giới hạn:** Workspace là id, đường dẫn hoặc thư mục hiện tại. Không có terminal và không có `--yes` thì thay đổi chỉ in bản xem trước. Rule bị khoá không chuyển được. Số token là heuristic (sai lệch khoảng ±25%).
@@ -234,8 +234,42 @@ Mô tả: Mở dashboard web ở `127.0.0.1`. Xem [Cài đặt](./install.md).
 - **Mở ở đâu:** [Overview](/)
 - **CLI / MCP:** `acc dashboard`
 - **Cài đặt:** `--port`, `--no-open`, `--registry`
-- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Server chạy từ thư mục `dashboard/` của package npm; trong bản clone dùng `pnpm --filter @acc/web dev`. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
+- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Lệnh phục vụ bản build của SPA Vite (`apps/dashboard`) từ thư mục `dashboard/` của package npm và tự khởi động server cục bộ nếu chưa chạy; trong bản clone chạy `pnpm --filter @acc/dashboard build` trước. `apps/web` (Next.js) vẫn nằm trong repo làm bản tham chiếu cũ và không nằm trong package. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
 
+## `acc server`
+
+Description: Chạy server ACC cục bộ (một server cho mỗi ACC home) trên `127.0.0.1`. Hiện chưa có phần nào dùng nó; dashboard, CLI và MCP vẫn đọc trực tiếp database.
+
+| Cú pháp | Tác dụng |
+| --- | --- |
+| `acc server start` | Chạy server nền và chờ đến khi nó phản hồi |
+| `acc server stop` | Dừng server qua endpoint tắt đã xác thực |
+| `acc server status` | Hiện pid, cổng và giờ khởi động; mã thoát 3 khi không chạy |
+| `acc server run` | Chạy ở foreground (lệnh mà `start` khởi chạy) |
+| `acc server help` | In trợ giúp |
+
+- **Mở ở đâu:** Không có (chỉ dùng terminal)
+Chế độ đọc: với `ACC_READ_MODE=server`, dashboard hỏi server đang chạy về tổng quan, shell, báo cáo sức khỏe và palette tìm kiếm (client cục bộ có kiểu, timeout 5 giây) và tự đọc database khi server không trả lời. Mặc định là `direct`; đặt lại để quay về. Server đọc registry từ thư mục nơi chạy `acc server start`.
+
+Cùng cờ này chuyển danh sách Sessions và bộ thăm dò live sang `GET /api/v1/sessions` (trang 50 dòng, lọc bằng SQL, KPI, facet), `GET /api/v1/sessions/:id` (một phiên: dòng, số token, stamp) và `GET /api/v1/sessions/stamp`. Sức khỏe hook vẫn đọc từ tiến trình web, còn chi tiết phiên kèm sự kiện vẫn đọc trực tiếp cho đến slice sau.
+
+Luồng live của phiên đọc các dòng timeline mới từ `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (tối đa 1000 dòng mỗi trang; kết quả gồm `rows`, `last` và `more`). Bảng Changes và Run dock vẫn chạy trong tiến trình web vì dùng trình quản lý ACP và run của tiến trình đó.
+
+Danh sách công tắc Library (rules, skills và dữ liệu sau trang Overview và trang repo) lấy từ GET /api/v1/library/switches?offset=<n>&limit=<n> (skills được phân trang, tối đa 500 mỗi trang; rules, lịch sử và trạng thái Spec Kit luôn đầy đủ). Dữ liệu gọn hơn ở cả hai chế độ: bảng kết quả 3x3 chỉ gửi một lần cho mỗi loại artifact thay vì mỗi dòng, kết quả theo repo được tra từ bảng đó, và cách mỗi tool nhận Spec Kit chỉ gửi một lần cho mỗi repo. Nội dung skill không nằm trong danh sách này; trang chi tiết đọc theo yêu cầu.
+
+Trang Prompts, Agents và Tools của Library lấy từ GET /api/v1/library/prompts và GET /api/v1/library/agents và GET /api/v1/library/tools (nội dung, tên placeholder và các target đang bật theo thứ tự hiển thị, trạng thái tool và công tắc theo workspace). Chi tiết rule và chi tiết skill tạm thời vẫn chạy trong tiến trình web; nội dung skill vốn đã được trang chi tiết đọc theo yêu cầu. Các trang Memory (danh sách theo bộ lọc trên URL, 50 mục mỗi trang, chi tiết memory, tab Memory của repo, cài đặt Memory, danh sách Memory đã nạp của một session) và file export lấy từ GET /api/v1/memory/list, /memory/items/:id, /memory/repos/:id, /memory/settings, /memory/sessions/:id/recalls và /memory/export; phần dựng dữ liệu dùng chung trong @acc/db nên hai đường trả cùng một kết quả. Thao tác ghi Memory vẫn chạy trong tiến trình web. Trang Insights và file CSV của nó lấy từ GET /api/v1/insights?from=&to= (một khoảng ngày theo giờ local), còn cài đặt Budget và xu hướng Budget của workspace lấy từ GET /api/v1/budget/thresholds và /budget/trend/:id; phần dựng xu hướng dùng chung trong @acc/db. Trang cài đặt hệ thống, dò công cụ ở onboarding và chính báo cáo budget vẫn chạy trong tiến trình web (cần host của request, version gói web và sync plan). Settings > AI tools lấy từ GET /api/v1/integrations/targets, Library > MCP và Hooks lấy từ /integrations/mcp, trang preset Spec Kit lấy từ /speckit và các extension lấy từ /speckit/extensions; phần dựng dữ liệu dùng chung trong @acc/cli. Trang Threads lấy từ GET /api/v1/threads, thẻ Handoff của workspace và của session lấy từ /handoffs/repos/:id và /handoffs/repos/:id/sessions/:session, còn công tắc handoff trong Settings lấy từ /handoffs/switches; phần dựng dữ liệu dùng chung trong @acc/db. Tiến trình web vẫn đưa spool vào database trước khi đọc handoff, giống chế độ direct. Agent console vẫn chạy trong tiến trình web.
+
+Dashboard Vite (apps/dashboard) còn đọc một rule từ GET /api/v1/library/rules/:id (thiết lập, frontmatter và nội dung gốc, các target đang bật mà rule được render cho) và một skill từ GET /api/v1/library/skills/:id (nội dung và danh sách file, đọc khi mở trang hoặc phần xem trước). Nó ghi công tắc rule và skill bằng POST /api/v1/library/switches, một mảng JSON tối đa 500 thay đổi `{ kind, id, workspaceId, state }`. Server kiểm tra cả lô, ghi trong một transaction rồi đồng bộ các workspace bị ảnh hưởng, giống action của web; lô bị từ chối trả 422 kèm `errors` và không đổi gì. Proxy dev của dashboard chỉ chuyển tiếp POST này và `POST /api/v1/ingest/once`.
+
+Thư viện cho các tiến trình khác: `@acc/server-client` (`connectServer`) tìm server của một ACC home qua `server.json`, kiểm tra token và bắt tay phiên bản (phiên bản API, home, tùy chọn phiên bản app) rồi trả client có kiểu. Với callback `start` (`spawnDetachedServer` chạy `acc server run` tách rời, log vào `logs/server.log`) nó khởi động server khi cần và chờ tới hết timeout (mặc định 15 giây). Lỗi là `ServerClientError` có `code` (`not-running`, `start-failed`, `start-timeout`, `incompatible`, `unauthorized`, `invalid-response`); `tryConnectServer` trả null để nơi gọi quay về đọc trực tiếp. Thư viện không bao giờ ghi ra stdout nên an toàn trong MCP stdio server.
+
+Đường nóng của MCP: với `ACC_MCP_MODE=server`, các tool MCP `resume_context`, `save_handoff` và `find_repo` hỏi server của ACC home (POST /api/v1/mcp/resume-context, POST /api/v1/mcp/save-handoff, GET /api/v1/mcp/repos). Khi chưa có server, `acc mcp serve` khởi động một server khi cần và chờ tối đa 5 giây. Khi không gọi được server, server quá cũ hoặc trả lỗi, tool trả lời từ chính tiến trình của nó như trước. Server tự chạy lượt đọc spool dưới ingest lock trước khi đọc hoặc ghi handoff. Mặc định là `direct`.
+
+Các trang Workspaces đọc `GET /api/v1/workspaces` và `GET /api/v1/workspaces/:id` (404 nếu id không có). Server đếm bằng SQL số file managed, drift và skipped theo workspace, số file theo lần sync và drift theo target, và chỉ gửi các file đang drift, nên không còn đọc cả bảng managed-files vào trang. Trang workspace cũng chỉ gửi cho trình duyệt các trường nó hiển thị. Việc kiểm tra registry, config và đường dẫn vẫn nằm ở tiến trình web.
+
+- **CLI / MCP:** `acc server`
+- **Cài đặt:** `--idle-exit <phút>` (mặc định 10, `0` = không tự thoát khi rảnh)
+- **Giới hạn:** Mỗi home một server (`server.lock`). Cổng và token ghi ở `<ACC_HOME>/server.json`, chỉ người dùng của bạn đọc được. Log ở `<ACC_HOME>/logs/server.log`. Yêu cầu phải dùng Host localhost:<port> hoặc 127.0.0.1:<port> cùng bearer token, Origin (nếu có) phải khớp, và nội dung trên 1 MiB trả về 413.
 ## `acc mcp`
 
 Mô tả: Chạy MCP server của ACC qua stdio hoặc liệt kê server MCP trong registry. Xem [MCP](./mcp.md).
@@ -340,16 +374,24 @@ Cú pháp gộp: `acc skill on|off|inherit <id> [--workspace <id>]`.
 
 ## `acc agent`
 
-Mô tả: Tạo định nghĩa agent mới trong registry. Xem [Thư viện](./library.md).
+Mô tả: Liệt kê, xem, tạo và đổi role preset (hồ sơ agent có model, mức effort và cờ chỉ-đọc), in cờ khởi chạy của một vai trò cho một tool, và xuất vai trò thành file agent của Claude Code. Xem [Agents](./agents.md) và [Thư viện](./library.md).
 
 | Cú pháp | Chức năng |
 | --- | --- |
-| `acc agent new <id>` | Tạo agent mới rồi lint registry |
+| `acc agent list [--workspace <id>] [--json]` | Mỗi vai trò một dòng: loại, model, effort, chỉ-đọc, bật/tắt và model mỗi tool nhận. Trường đặt ở lớp máy hoặc workspace được đánh dấu. Mã thoát 1 khi `roles.yaml` không hợp lệ |
+| `acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]` | Vai trò đã gộp, lớp của từng trường, và theo từng tool: model, effort, advisor, trạng thái chỉ-đọc, cờ khởi chạy và cảnh báo |
+| `acc agent new <id> [--role <roleType>]` | Tạo agent mới trong registry rồi lint. `--role` điền sẵn model, effort, chỉ-đọc và tool theo loại vai trò |
+| `acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>\|--no-advisor] [--read-only\|--no-read-only] [--tool <tool>] [--workspace <id>]` | Ghi lớp máy của `roles.yaml`, lớp workspace với `--workspace`, hoặc `overrides.<tool>` với `--tool`. Kiểm tra trước và giữ nguyên file khi có lỗi |
+| `acc agent unset <name> [<field>...] [--tool <tool>] [--workspace <id>]` | Xoá các trường được nêu khỏi lớp đó, hoặc cả mục khi không nêu trường nào |
+| `acc agent flags <name> --tool <claude-code\|kiro\|codex\|cursor> [--workspace <id>] [--model <m>] [--effort <e>] [--shell posix\|powershell\|cmd] [--json]` | In các đối số cần thêm vào lệnh của tool, đã trích dẫn cho shell (mặc định `powershell` trên Windows, `posix` nơi khác). Cảnh báo in ra stderr. `--model` và `--effort` thắng mọi lớp đã lưu. `--json` in kết quả đầy đủ |
+| `acc agent export <name>\|--all --tool claude-code [--out <dir>] [--dry-run]` | Không có `--out`: in file agent đã render. Có `--out`: ghi `<dir>/<name>.md`, chỉ thay file mang dấu đánh dấu của ACC |
+| `acc agent enable\|disable [--workspace <id>] [--tool claude-code] [--only <a,b>] [--no-sync]` | Bật hoặc tắt xuất file agent của Claude Code cho một workspace (mặc định: thư mục hiện tại), có thể chỉ một tập vai trò, rồi chạy sync trừ khi có `--no-sync` |
+| `acc agent sync [repo] [--dry-run] [--force-agents]` | Chạy `acc sync` thường cho repo và chỉ in các dòng của file agent. `--force-agents` còn thay cả file đã sửa nhưng vẫn có dấu đánh dấu của ACC |
 
-- **Mở ở đâu:** [Agents](/library/agents)
-- **CLI / MCP:** `acc agent new`
-- **Cài đặt:** `registry/agents/`
-- **Giới hạn:** Chỉ có `new`. Lệnh con khác in `Usage: acc agent new <id>` và thoát mã 1. Nếu lint báo vấn đề, lệnh in từng dòng và thoát mã 1.
+- **Mở ở đâu:** [Agents](/library/agents) (danh sách chỉ đọc)
+- **CLI / MCP:** `acc agent list`, `acc agent show`, `acc agent new`, `acc agent set`, `acc agent unset`, `acc agent flags`, `acc agent export`, `acc agent enable`, `acc agent disable`, `acc agent sync`. `acc restore [repo] [--force-agents]` nhận cùng cờ
+- **Cài đặt:** `registry/agents/` và `<ACC_HOME>/roles.yaml`
+- **Giới hạn:** `acc agent sync` bên dưới là một `acc sync` đầy đủ, một đường xử lý và một bảng hash. `set`, `unset`, `enable` và `disable` chỉ ghi `<ACC_HOME>/roles.yaml` và repo. Lệnh con không biết in cách dùng và thoát mã 1. `acc agent new` thoát mã 1 khi lint báo vấn đề, sau khi in từng dòng. `--shell cmd` từ chối giá trị có `%` hoặc `!`. Kết quả cho Cursor được đánh dấu chưa kiểm thử.
 
 ## `acc target`
 
@@ -408,6 +450,7 @@ Mô tả: Cài, gỡ và xem trạng thái hook ghi lại session của agent. X
 | `acc hooks install --target <t>` | Chọn target: `cursor`, `kiro`, `claude-code`, `codex` (mặc định `cursor` và `kiro`) |
 | `acc hooks install --scope workspace\|user` | Cài trong repo hoặc trong thư mục home |
 | `acc hooks install --kiro-agent <name>` | Đặt tên agent Kiro CLI để gắn hook |
+| `acc hooks install --no-loop-guard` | Cài không kèm bộ chặn vòng lặp (xem [Hooks](./hooks.md#stuck-loop-breaker)) |
 | `acc hooks install --dry-run` | In kế hoạch, không ghi |
 | `acc hooks uninstall [ws...\|--all] [--target <t>]` | Gỡ hook |
 | `acc hooks status [--json]` | Trạng thái hook từng workspace |
@@ -418,6 +461,23 @@ Mô tả: Cài, gỡ và xem trạng thái hook ghi lại session của agent. X
 - **CLI / MCP:** `acc hooks install`, `acc hooks uninstall`, `acc hooks status`, `acc hooks probe`
 - **Cài đặt:** `--target`, `--scope`, `--kiro-agent`; `acc hooks probe` không có đối số thì in trạng thái
 - **Giới hạn:** `--scope` chỉ nhận `workspace` hoặc `user`. `--kiro-agent` phải là tên thường và không được bắt đầu bằng `kirocrew-`. Target lạ báo lỗi. Sau khi nâng cấp package nên chạy lại `acc hooks install`. Không cho lệnh con thì mặc định là `status`; lệnh con sai in `Usage: acc hooks install|uninstall|status|probe` và thoát mã 1.
+
+## `acc guard`
+
+Mô tả: Cài đặt của bộ chặn vòng lặp, hook duy nhất của ACC có thể chặn một lần gọi tool. Xem [Hooks](./hooks.md#stuck-loop-breaker).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc guard status [--json]` | Cho biết guard đang bật hay tắt, ngưỡng, cửa sổ thời gian và số file trạng thái phiên |
+| `acc guard loop on` | Bật guard (mặc định) |
+| `acc guard loop off` | Tắt guard ngay. Các mục hook vẫn nằm trong cấu hình agent và cho qua mọi lần gọi |
+| `acc guard loop on --threshold <n> --ttl <phút>` | Đổi số lần lỗi giống nhau (2 đến 10, mặc định 3) và cửa sổ chặn (1 đến 120 phút, mặc định 15) |
+| `acc guard reset` | Xóa mọi file trạng thái vòng lặp |
+
+- **Mở ở đâu:** [Hooks](/library/hooks)
+- **CLI / MCP:** `acc guard status`, `acc guard loop`, `acc guard reset`
+- **Cài đặt:** `<ACC_HOME>/guard.json`. Biến môi trường `ACC_LOOP_GUARD=off` tắt guard cho một lần chạy agent, `ACC_LOOP_GUARD_THRESHOLD=<n>` ghi đè ngưỡng
+- **Giới hạn:** `--threshold` và `--ttl` phải là số nguyên trong khoảng trên, nếu không lệnh báo lỗi và không đổi gì. Lệnh con sai in `Usage: acc guard status [--json] | loop on|off [--threshold n] [--ttl minutes] | reset` và thoát mã 1.
 
 ## `acc hook`
 

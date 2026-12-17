@@ -6,6 +6,7 @@ import { loadTools, readToolState, ToolRegistryError, toolEnabled, type ToolDef 
 import { isNull } from 'drizzle-orm';
 import { closeDatabase, openDatabase, readAllWorkspaceTools, workspaces } from '@acc/db';
 import { accRoot } from '@/lib/server/catalog';
+import { readViaServer } from '@/lib/server/read-mode';
 
 export type ToolRow = {
   id: string;
@@ -26,6 +27,8 @@ export type ToolsData = { tools: ToolRow[]; workspaceCount: number; error: strin
 
 /** Everything the Library Tools page shows. A registry file that fails validation becomes `error`, not a crash. */
 export async function readToolsData(): Promise<ToolsData> {
+  const served = await readViaServer<ToolsData>((client) => client.api.v1.library.tools.$get());
+  if (served && Array.isArray(served.tools)) return { tools: served.tools, workspaceCount: served.workspaceCount, error: served.error };
   const home = process.env.ACC_HOME ?? path.join(homedir(), '.acc');
   let defs: ToolDef[];
   try {

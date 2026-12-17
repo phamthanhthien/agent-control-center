@@ -8,6 +8,8 @@ import {
   agentForTarget,
   copyIntoWorktree,
   createWorktree,
+  ensureGlobalScratchDir,
+  isGlobalWorkspace,
   listAccWorktrees,
   listRepoFiles,
   listWorktrees,
@@ -160,6 +162,7 @@ export async function startAgentSession(input: {
     if (!acpEnabled()) return { ok: false, message: ACP_OFF_MESSAGE };
     const parsed = startSchema.safeParse(input);
     if (!parsed.success) return { ok: false, message: 'The request is not valid' };
+    if (isGlobalWorkspace(parsed.data.workspaceId)) return await startGlobalSession(parsed.data);
     const workspace = (await listWorkspaces()).find((item) => item.id === parsed.data.workspaceId);
     if (!workspace) return { ok: false, message: 'Unknown workspace' };
     let cwd = workspace.path;
@@ -217,6 +220,26 @@ export async function startAgentSession(input: {
   }
 }
 
+const accHomeDir = () => process.env.ACC_HOME ?? path.join(homedir(), '.acc');
+
+/**
+ * A session with no repository: the agent works in `~/.acc/scratch` (made when missing) and reaches every registered repo through
+ * ACC's MCP server. The workspace choice (current, worktree, existing) does not apply.
+ */
+async function startGlobalSession(input: z.infer<typeof startSchema>): Promise<AgentActionResult> {
+  const cwd = ensureGlobalScratchDir(accHomeDir());
+  const prepared = prepareAcpSession({ agent: input.agent, cwd, workspaceId: input.workspaceId, sessionId: ulid() });
+  ensureChildBroker();
+  const host = await sharedAcpManager().start({ ...prepared.options, decidedBy: 'web', ...(input.model ? { model: input.model } : {}) });
+  if (input.prompt?.trim())
+    void sharedAcpManager()
+      .conversation(host.sessionId)
+      ?.send({ text: input.prompt.trim(), ...(input.readOnly ? { readOnly: true } : {}) })
+      .catch(() => undefined);
+  revalidatePath('/sessions');
+  return { ok: true, message: `Started ${input.agent} globally`, sessionId: host.sessionId };
+}
+
 /**
  * Resume a session that ended because the server stopped: start the agent again and load the conversation with `session/load`.
  * The same session row goes on, so its timeline continues where it ended.
@@ -238,9 +261,12 @@ export async function resumeAgentSession(sessionId: string): Promise<AgentAction
     if (!old) return { ok: false, message: 'This session cannot be resumed: it did not end because the server stopped' };
     const agent = agentForTarget(old.agent);
     if (!agent) return { ok: false, message: `ACC cannot run ${old.agent} sessions` };
-    const workspace = (await listWorkspaces()).find((item) => item.id === old.workspaceId);
-    if (!workspace) return { ok: false, message: 'The workspace of this session is no longer registered' };
-    const prepared = prepareAcpSession({ agent, cwd: old.cwd, workspaceId: workspace.id, sessionId: id.data });
+    // A Global session resumes in its scratch folder; any other needs its workspace to be registered still.
+    const global = isGlobalWorkspace(old.workspaceId);
+    const workspace = global ? null : (await listWorkspaces()).find((item) => item.id === old.workspaceId);
+    if (!global && !workspace) return { ok: false, message: 'The workspace of this session is no longer registered' };
+    const cwd = global ? ensureGlobalScratchDir(accHomeDir()) : old.cwd;
+    const prepared = prepareAcpSession({ agent, cwd, workspaceId: workspace?.id ?? old.workspaceId, sessionId: id.data });
     ensureChildBroker();
     await sharedAcpManager().start({ ...prepared.options, decidedBy: 'web', resume: { sessionId: id.data } });
     revalidatePath('/sessions');

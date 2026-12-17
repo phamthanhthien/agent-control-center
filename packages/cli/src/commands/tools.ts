@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from 'cross-spawn';
+import { homedir } from 'node:os';
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { readToolState, resolveToolBin, toolsRoot, vendoredSkillDir, type ToolDef, type ToolRecord } from '@acc/core';
@@ -16,7 +17,7 @@ export interface RunResult {
 }
 export type Runner = (command: string, args: string[], options?: { cwd?: string; env?: Record<string, string>; timeoutMs?: number }) => RunResult;
 
-/** Runs a command without a shell. Telemetry variables of the tool are always added. */
+/** Runs commands including Windows batch shims, with arguments escaped by cross-spawn. */
 export const defaultRunner: Runner = (command, args, options = {}) => {
   const result = spawnSync(command, args, {
     cwd: options.cwd,
@@ -25,7 +26,7 @@ export const defaultRunner: Runner = (command, args, options = {}) => {
     timeout: options.timeoutMs ?? 300_000,
     maxBuffer: 32 * 1024 * 1024,
   });
-  return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+  return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr || result.error?.message || '' };
 };
 
 const stateFile = (home: string): string => path.join(toolsRoot(home), 'state.json');
@@ -45,8 +46,9 @@ export function binVersion(bin: string, args: string[], run: Runner, env: Record
 }
 
 /** The `uv` binary: on PATH or in the folder its installer uses. */
-export function findUv(run: Runner = defaultRunner, home = process.env.HOME ?? ''): string | null {
-  for (const candidate of ['uv', path.join(home, '.local', 'bin', 'uv')]) if (binVersion(candidate, ['--version'], run)) return candidate;
+export function findUv(run: Runner = defaultRunner, home = homedir()): string | null {
+  for (const candidate of ['uv', ...['.local', '.cargo'].map((dir) => path.join(home, dir, 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv'))])
+    if (binVersion(candidate, ['--version'], run)) return candidate;
   return null;
 }
 
@@ -147,10 +149,10 @@ export async function installTool(def: ToolDef, options: InstallOptions): Promis
       { env }
     );
     if (result.status !== 0) return { status: 'failed', message: `${def.name}: npm install failed: ${result.stderr.trim().split('\n').pop() ?? ''}` };
-    const bin = path.join(prefix, 'node_modules', '.bin', def.install.bin ?? def.id);
-    const found = binVersion(bin, def.install.versionArgs, run, env);
+    const bin = resolveToolBin(def, options.home);
+    const found = bin && path.isAbsolute(bin) ? binVersion(bin, def.install.versionArgs, run, env) : null;
     if (found !== def.version) return { status: 'failed', message: `${def.name}: installed ${found ?? 'nothing that runs'}, expected ${def.version}` };
-    record({ bin });
+    record({ bin: bin ?? undefined });
     return { status: 'installed', message: `${def.name} ${def.version} installed in ${prefix}` };
   }
 
@@ -160,7 +162,12 @@ export async function installTool(def: ToolDef, options: InstallOptions): Promis
   if (result.status !== 0) return { status: 'failed', message: `${def.name}: uv tool install failed: ${result.stderr.trim().split('\n').pop() ?? ''}` };
   const found =
     binVersion(def.install.bin ?? def.id, def.install.versionArgs, run, env) ??
-    binVersion(path.join(process.env.HOME ?? '', '.local', 'bin', def.install.bin ?? def.id), def.install.versionArgs, run, env);
+    binVersion(
+      path.join(homedir(), '.local', 'bin', `${def.install.bin ?? def.id}${process.platform === 'win32' ? '.exe' : ''}`),
+      def.install.versionArgs,
+      run,
+      env
+    );
   if (!found) return { status: 'failed', message: `${def.name}: installed, but ${def.install.bin} does not run (is ~/.local/bin on PATH?)` };
   record({});
   return { status: 'installed', message: `${def.name} ${found} installed with uv` };

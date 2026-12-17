@@ -2,17 +2,20 @@ import 'server-only';
 import { loadConfig, loadRegistry, ruleAppliesTo, type CanonicalRule, type CanonicalSkill } from '@acc/core';
 import { resolveAccRoot, listTargets, type TargetState } from '@acc/cli';
 import path from 'node:path';
+import { measureCatalogRead } from './catalog-measurement';
 
 export function accRoot(): string {
   return resolveAccRoot(process.cwd());
 }
 
 export function readCatalog() {
-  const root = accRoot();
-  const registry = loadRegistry(root);
-  const config = loadConfig(path.join(root, 'acc.config.yaml'));
-  const targets = listTargets(root);
-  return { root, registry, config, targets };
+  return measureCatalogRead((stage) => {
+    const root = accRoot();
+    const registry = stage('registryMs', () => loadRegistry(root));
+    const config = stage('configMs', () => loadConfig(path.join(root, 'acc.config.yaml')));
+    const targets = stage('targetsMs', () => listTargets(root));
+    return { root, registry, config, targets };
+  });
 }
 
 export function appliedTargets(rule: CanonicalRule, targets: TargetState[]): string[] {

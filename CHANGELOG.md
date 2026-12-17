@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.2.0
+
+What 0.2.0 ships:
+
+- **Local HTTP server (`@acc/server`).** Fast local API, SSE live updates, ACP approvals stream, and static dashboard serving bundled directly into `@ptthien/acc` (cold start under 1 second, ~50% smaller npm tarball).
+- **Vite + React 19 SPA dashboard (`apps/dashboard`).** Full 1:1 UI parity with the legacy web dashboard on `http://127.0.0.1:3456` (100% offline with local Geist fonts, TanStack Router, TanStack Query v5, standardized TanStack Table v9 `DataTable`, smooth route/section/KPI/tab animations with `prefers-reduced-motion`, and animated `MorphIcon` / `MorphStateIcon` controls).
+- **ACP Global chat & role presets.** Global chat mode, improved New Session model picker and summaries, role/model presets, and stuck-loop breaker guardrails.
+- **Sessions & UI polish.** Consolidated navigation, improved session timeline/filters, and auto-starting local ACC server in `pnpm dev` and Vite dev proxy.
+- **Windows & cross-platform fixes.** Resolved Windows tool installer shims (`npm.cmd`, `.bin`, `findUv`), Codex hooks on Windows, MCP child process handling, and install/test reliability across macOS, Linux, and Windows.
+- **Settings → Privacy restored.** Session-content capture (per workspace) and telemetry (this machine) toggles are back in the dashboard.
+- **Removed the States page** from the dashboard.
+- **Remaining pages ported to the dashboard.** Library: Packages (`/library/installed`, with update check, update diff and remove), Trash, Versions, Archify and Spec Kit Defaults, plus the per-spec flow with its agent chat (`/library/speckit/specs/$workspace/$feature`). Settings: System, About, Machines and the Onboarding wizard. New server routes back the Packages, Trash, Versions, Archify, Spec Kit flow, System, Machines and Onboarding pages.
+- **404 page.** URLs that match no page now show a 404 page with a link to Overview. The "Coming soon" page and the "Open in legacy web" button are gone. `/insights/budget` redirects to `/settings/budget`.
+- **Fixed the nav losing the active item on hover** in the sidebar and the Settings and Library sub-navs.
+
 ## 0.1.1
 
 What 0.1.x ships:

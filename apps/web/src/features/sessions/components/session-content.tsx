@@ -245,37 +245,55 @@ export function TurnTexts({ turn }: { turn: TimelineTurn }) {
           <TextBlock text={turn.prompt} label={s('c.prompt')} />
         </div>
       ) : null}
-      {turn.thoughts.length ? (
-        // The Reasoning pattern from Trace: one quiet row that expands into the agent's notes.
-        <Trace>
-          <TraceCollapsible>
-            <TraceCollapsibleTrigger>
-              <TraceLine className="text-[13px]">
-                <TraceIcon>
-                  <Icon n="sparkles" />
-                </TraceIcon>
-                <TraceTitle>{s('c.thought')}</TraceTitle>
-                {turn.thoughts.length > 1 ? <TraceDescription>{s('c.thought.n', { n: turn.thoughts.length })}</TraceDescription> : null}
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent className="space-y-2">
-              {turn.thoughts.map((t, i) => (
-                <TextBlock key={i} text={t} />
-              ))}
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
-      ) : null}
+      <TurnThoughts turn={turn} />
     </div>
   );
 }
 
-export function TurnReply({ turn }: { turn: TimelineTurn }) {
+/** The Reasoning pattern from Trace: one quiet row that expands into the agent's notes. Nothing when there are none. */
+export function TurnThoughts({ turn }: { turn: TimelineTurn }) {
+  const s = useS();
+  if (turn.thoughts.length === 0) return null;
+  return (
+    <Trace>
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine className="text-[13px]">
+            <TraceIcon>
+              <Icon n="sparkles" />
+            </TraceIcon>
+            <TraceTitle>{s('c.thought')}</TraceTitle>
+            {turn.thoughts.length > 1 ? <TraceDescription>{s('c.thought.n', { n: turn.thoughts.length })}</TraceDescription> : null}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="space-y-2">
+          {turn.thoughts.map((t, i) => (
+            <TextBlock key={i} text={t} />
+          ))}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  );
+}
+
+/** The agent's answer as Markdown. `bare` drops the fold around it, for the chat thread where the answer is the message. */
+export function TurnReply({ turn, bare = false }: { turn: TimelineTurn; bare?: boolean }) {
   const s = useS();
   const hidden = useHidden();
   if (!turn.reply) return null;
   // A reply the agent still writes sits in `turn.live`; a finished one does not.
   const writing = Object.values(turn.live ?? {}).some((v) => v.kind === 'reply');
+  if (bare)
+    return (
+      <div data-turn-reply>
+        <TextBlock text={turn.reply} markdown streaming={writing} />
+        {hidden || writing ? null : (
+          <div className="mt-1 flex justify-start opacity-70 transition-opacity hover:opacity-100">
+            <CopyRaw text={turn.reply} label={s('c.copyraw')} copiedLabel={s('tl.copied')} title={s('c.copyraw.hint')} />
+          </div>
+        )}
+      </div>
+    );
   return (
     <Fold title={s('c.reply')} defaultOpen>
       <TextBlock text={turn.reply} markdown streaming={writing} />

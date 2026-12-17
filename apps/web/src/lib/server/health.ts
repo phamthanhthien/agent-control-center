@@ -6,6 +6,8 @@ import { doctorReport } from '@acc/cli';
 import { closeDatabase, openDatabase } from '@acc/db';
 import { accRoot } from './catalog';
 import { readDashboard } from './dashboard';
+import { readViaServer } from './read-mode';
+import { measureHealthTelemetryRead } from './health-measurement';
 
 export type HealthLevel = 'ok' | 'warn' | 'fail';
 
@@ -40,19 +42,25 @@ export function parseDoctorLines(lines: string[]): HealthCheck[] {
 
 /** Sessions and MCP calls since local midnight, straight from the telemetry tables. Zero when there is no database. */
 export function readTelemetryToday(now = new Date()): { sessionsToday: number; mcpCallsToday: number } {
-  const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
-  if (!existsSync(file)) return { sessionsToday: 0, mcpCallsToday: 0 };
-  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-  const db = openDatabase(file);
-  try {
-    const one = (sql: string) => Number((db.$sqlite.prepare(sql).get(since) as { n: number }).n);
-    return {
-      sessionsToday: one('SELECT count(*) AS n FROM agent_sessions WHERE started_at >= ?'),
-      mcpCallsToday: one('SELECT count(*) AS n FROM mcp_calls WHERE ts >= ?'),
-    };
-  } finally {
-    closeDatabase(db);
-  }
+  return measureHealthTelemetryRead((count) => {
+    const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
+    if (!existsSync(file)) return { sessionsToday: 0, mcpCallsToday: 0 };
+    const since = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    const db = openDatabase(file);
+    count.connections++;
+    try {
+      const one = (sql: string) => {
+        count.queries++;
+        return Number((db.$sqlite.prepare(sql).get(since) as { n: number }).n);
+      };
+      return {
+        sessionsToday: one('SELECT count(*) AS n FROM agent_sessions WHERE started_at >= ?'),
+        mcpCallsToday: one('SELECT count(*) AS n FROM mcp_calls WHERE ts >= ?'),
+      };
+    } finally {
+      closeDatabase(db);
+    }
+  });
 }
 
 export async function readHealthFacts(now = new Date()): Promise<HealthFacts> {
@@ -65,6 +73,8 @@ export async function readHealthFacts(now = new Date()): Promise<HealthFacts> {
 }
 
 export async function readHealth(now = new Date()): Promise<HealthData> {
+  const served = await readViaServer<HealthData>((client) => client.api.v1.health.report.$get());
+  if (served) return served;
   let lines: string[];
   try {
     lines = doctorReport(accRoot());

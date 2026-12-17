@@ -27,6 +27,15 @@ export {
 export { UpdateMapper, outputText, type Sink, type UpdateLike } from './mapper.js';
 export { AcpHost, type HostOptions, type HostState, type McpStdio } from './host.js';
 export { PROBE_TIMEOUT_MS, probeAgentModels, readModelOption, type ModelOption, type ProbeOptions } from './models.js';
+export {
+  CODEX_FALLBACK_MODELS,
+  codexModelsCacheFile,
+  discoverAgentModels,
+  parseCodexModelsCache,
+  readCodexModelsCache,
+  type DiscoverOptions,
+} from './codex-models.js';
+export { GLOBAL_WORKSPACE_ID, ensureGlobalScratchDir, globalScratchDir, isGlobalWorkspace } from './global.js';
 export { Conversation, type ConversationSnapshot, type HostFactory, type MemberState, type SendInput, type SendResult } from './conversation.js';
 export { routeMention, type Routed } from './router.js';
 export { AcpManager, sharedAcpManager, type HostSummary } from './manager.js';

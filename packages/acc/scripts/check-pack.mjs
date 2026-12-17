@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { findBudgetProblems } from './check-pack-budget.mjs';
 import { findProblems } from './check-pack-rules.mjs';
 
 const pkgDir = path.join(import.meta.dirname, '..');
@@ -33,6 +34,8 @@ function listFiles() {
 
 const { files, size, unpackedSize } = listFiles();
 const problems = findProblems(files);
+const budget = JSON.parse(readFileSync(path.join(import.meta.dirname, 'pack-budget.json'), 'utf8'));
+problems.push(...findBudgetProblems({ files, size, unpackedSize }, budget));
 // Profiles are personal setup data: they live in <ACC_HOME>/machine.yaml, never in the packaged config.
 try {
   const packagedConfig = readFileSync(path.join(pkgDir, 'pack', 'acc.config.yaml'), 'utf8');

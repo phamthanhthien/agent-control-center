@@ -26,7 +26,18 @@ import { cn } from '@acc/ui/lib/utils';
 import { usePrefs } from '@/lib/prefs';
 import { groupSteps, stepStatus, type Step } from '@/features/sessions/lib/timeline';
 import type { TimelineKind, TimelineTurn } from '@/lib/server/sessions';
-import { CallContent, TurnReply, TurnTexts } from './session-content';
+import { CallContent, TurnReply, TurnTexts, TurnThoughts } from './session-content';
+import { Bubble, BubbleContent } from '@/components/ui/bubble';
+import { Message, MessageContent, MessageHeader } from '@/components/ui/message';
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+  useMessageScroller,
+} from '@/components/ui/message-scroller';
 import { Clock, fmtDur, useS } from '@/components/common/sessions-common';
 
 /** Pixels from the bottom that still count as "at the bottom". */
@@ -354,6 +365,110 @@ function TurnList({ turns, count }: { turns: ShownTurn[]; count: number }) {
   );
 }
 
+/* --------------------------------------------------------------------- chat */
+
+/**
+ * One turn as two chat messages: the prompt in a user bubble (the scroll anchor), then the agent's turn at full width with its
+ * reasoning, the steps it took (folded like the turn list) and the Markdown answer.
+ */
+const ChatTurn = memo(function ChatTurn({ turn, events, index, count }: { turn: TimelineTurn; events: TimelineTurn['events']; index: number; count: number }) {
+  const s = useS();
+  const ui = useUi();
+  const [{ redact }] = usePrefs();
+  const id = turn.key ?? turn.start;
+  const open = ui.turnOpen(id, index, count);
+  const steps = useMemo(() => groupSteps(events), [events]);
+  const dur = turn.end ? Math.max(0, Date.parse(turn.end) - Date.parse(turn.start)) : null;
+  const live = turn.end === null;
+  return (
+    <>
+      {turn.prompt ? (
+        <MessageScrollerItem scrollAnchor>
+          <Message from="user" aria-label={s('c.prompt')} data-turn={index + 1}>
+            <MessageContent>
+              <Bubble>
+                <BubbleContent>{redact ? <i className="text-muted-foreground">{s('c.hidden')}</i> : turn.prompt}</BubbleContent>
+              </Bubble>
+            </MessageContent>
+          </Message>
+        </MessageScrollerItem>
+      ) : null}
+      <MessageScrollerItem>
+        <Message from="assistant" aria-label={s('c.reply')} data-turn-live={live || undefined}>
+          <MessageContent>
+            <MessageHeader>
+              {turn.agent ? <AgentBadge agent={turn.agent} model={turn.model} /> : null}
+              <span className="mono">
+                <Clock iso={turn.start} seconds />
+              </span>
+              {dur !== null ? <span className="mono">{ms(dur)}</span> : null}
+            </MessageHeader>
+            <TurnThoughts turn={turn} />
+            {steps.length > 0 ? (
+              <Collapsible open={open} onOpenChange={() => ui.toggleTurn(id, index, count)} className="rounded-lg border bg-card/60" data-turn-steps>
+                <CollapsibleTrigger className="group/steps flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                  <Icon n="chev" className="size-3.5 shrink-0 transition-transform group-aria-expanded/steps:rotate-90" />
+                  <Icon n="wrench" className="size-3.5 shrink-0" />
+                  <span>{steps.length === 1 ? s('tl.step1') : s('tl.steps', { n: steps.length })}</span>
+                  {live ? <span className="pulse ml-auto inline-block size-2 rounded-full bg-running" aria-hidden /> : null}
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <Trace className="gap-0.5 border-t p-1.5">
+                    {steps.map((st) => (
+                      <StepRow key={st.e.seq} step={st} turnId={id} />
+                    ))}
+                  </Trace>
+                </CollapsibleContent>
+              </Collapsible>
+            ) : null}
+            {turn.reply ? (
+              <TurnReply turn={turn} bare />
+            ) : live ? (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+                <span className="pulse inline-block size-2 rounded-full bg-running" aria-hidden />
+                {s('tl.working')}
+              </p>
+            ) : null}
+          </MessageContent>
+        </Message>
+      </MessageScrollerItem>
+    </>
+  );
+});
+
+/** The floating button back to the live edge, with the number of events that arrived since the reader scrolled up. */
+function JumpToLatest({ total }: { total: number }) {
+  const s = useS();
+  const { atBottom } = useMessageScroller();
+  const [left, setLeft] = useState({ atBottom, total });
+  // Remember how many events there were when the reader left the live edge (state from the last render, no effect).
+  if (left.atBottom !== atBottom) setLeft({ atBottom, total });
+  const fresh = atBottom ? 0 : Math.max(0, total - left.total);
+  return <MessageScrollerButton aria-label={s('tl.latest')}>{fresh > 0 ? s('tl.jump', { n: fresh }) : s('tl.latest')}</MessageScrollerButton>;
+}
+
+/** The Agents page thread: the turns as chat messages in a Message Scroller. Follow or Auto-scroll keeps it at the live edge. */
+function ChatThread({ turns, count, total, ended }: { turns: ShownTurn[]; count: number; total: number; ended: boolean }) {
+  const s = useS();
+  const [prefs] = usePrefs();
+  const live = !ended;
+  return (
+    <MessageScrollerProvider autoScroll={live && (prefs.tlFollow || prefs.tlAuto)}>
+      <MessageScroller data-chat-thread>
+        <MessageScrollerViewport aria-label={s('tl.title')} className="rounded-md">
+          <MessageScrollerContent className="mx-auto w-full max-w-3xl px-1 py-3">
+            {turns.length === 0 ? <p className="py-8 text-center text-xs text-muted-foreground">{s('tl.nochat')}</p> : null}
+            {turns.map(({ t, i, events }) => (
+              <ChatTurn key={t.key ?? t.start} turn={t} events={events} index={i} count={count} />
+            ))}
+          </MessageScrollerContent>
+        </MessageScrollerViewport>
+        <JumpToLatest total={total} />
+      </MessageScroller>
+    </MessageScrollerProvider>
+  );
+}
+
 /* ------------------------------------------------------------------- panels */
 
 function ToolButton({
@@ -491,7 +606,7 @@ export interface TimelineViewerProps {
   searching: boolean;
   /** Title row of the drawer: tool, session id, repo and the live badge. */
   head: React.ReactNode;
-  /** The list takes the height of its parent and is the page's only scroll area, instead of its own 60vh box. */
+  /** The Agents page: the turns render as a chat thread that takes the height of its parent and is the page's only scroll area. */
   fill?: boolean;
 }
 
@@ -513,13 +628,11 @@ export function TimelineViewer({ turns, count, total, ended, searching, head, fi
             <ToolButton icon="ext" label={s('tl.full')} tip={s('tl.full.t')} onClick={() => setFull(true)} />
           </div>
         </div>
-        <Scroller
-          turns={turns}
-          count={count}
-          total={total}
-          ended={ended}
-          className={fill ? 'h-full rounded-md border p-2' : 'max-h-[60vh] min-h-48 rounded-md border p-2'}
-        />
+        {fill ? (
+          <ChatThread turns={turns} count={count} total={total} ended={ended} />
+        ) : (
+          <Scroller turns={turns} count={count} total={total} ended={ended} className="max-h-[60vh] min-h-48 rounded-md border p-2" />
+        )}
       </div>
       <Dialog open={full} onOpenChange={setFull}>
         {/* data-side switches the animate-ui popup from the centered flip-in to a slide in from the right edge. */}

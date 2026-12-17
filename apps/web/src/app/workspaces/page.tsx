@@ -14,5 +14,7 @@ export default function WorkspacesPage() {
 
 async function Workspaces() {
   await connection();
-  return <WorkspacesView data={await readMonitor()} />;
+  const monitor = await readMonitor();
+  // Send the page only what it renders: the other fields can be megabytes on a large home.
+  return <WorkspacesView data={{ nowMs: monitor.nowMs, rulesVersion: monitor.rulesVersion, repos: monitor.repos, drift: monitor.drift }} />;
 }

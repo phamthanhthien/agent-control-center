@@ -51,7 +51,7 @@ Mô tả: mỗi bước lõi, extension và bước phụ của workflow có cô
 
 - **Mở ở đâu:** [Library › Preset](/library/speckit/preset), chọn một spec, công tắc ở từng dòng bước.
 - **CLI / MCP:** Không có.
-- **Cài đặt:** mặc định chung ở [Settings › Spec Kit flow](/settings/speckit). Khóa lưu: tên bước lõi, `hook:<before|after>:<bước>:<extension>:<lệnh>`, `workflow:<workflow>:<step>`.
+- **Cài đặt:** mặc định chung ở [Library › Spec Kit › Defaults](/library/speckit/defaults). Khóa lưu: tên bước lõi, `hook:<before|after>:<bước>:<extension>:<lệnh>`, `workflow:<workflow>:<step>`.
 - **Giới hạn:** công tắc chỉ là lựa chọn của ACC. Tắt không sửa `.specify/extensions.yml` và không chặn lệnh Spec Kit, lệnh vẫn chạy nếu bạn gọi. Thay đổi mặc định ở Settings không đổi spec đã có lựa chọn riêng. Gate không có công tắc.
 
 ## Gán agent và agent đã làm
@@ -85,7 +85,7 @@ Mô tả: tab liệt kê các feature trong `specs/` của một repo. Mỗi dò
 
 Mô tả: mặc định bật hoặc tắt của sáu bước lõi, áp dụng cho mọi spec chưa có lựa chọn riêng. Mỗi bước có một dòng mô tả ngắn và một công tắc. Mặc định ban đầu là bật. Một spec đã tự chọn thì giữ lựa chọn khi bạn đổi mặc định.
 
-- **Mở ở đâu:** [Settings › Spec Kit flow](/settings/speckit) (menu Settings, nhóm Preferences).
+- **Mở ở đâu:** [Library › Spec Kit › Defaults](/library/speckit/defaults) (Library, mục Spec Kit, tab Defaults).
 - **CLI / MCP:** Không có.
 - **Cài đặt:** bảng `speckit_flow_defaults` trong `acc.db`. Không có extension nào được liệt kê ở đây: extension mặc định là bật, chỉ tắt được trên từng spec.
 - **Giới hạn:** mặc định chỉ là của ACC, không ghi vào Spec Kit, `.specify/` hay `specs/`. Chỉ nhận yêu cầu từ máy cục bộ.

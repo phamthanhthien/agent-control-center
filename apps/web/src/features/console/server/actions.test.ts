@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWorktree, sharedAcpManager } from '@acc/acp';
+import { GLOBAL_WORKSPACE_ID, createWorktree, sharedAcpManager } from '@acc/acp';
 import { initAcc, setAcpEnabled } from '@acc/cli';
 import { closeDatabase, createAcpPermission, ensureWorkspace, getSessionWorktree, openDatabase } from '@acc/db';
 
@@ -115,6 +115,24 @@ describe('agent actions', () => {
     expect((await startAgentSession({ agent: 'gemini', workspaceId: 'app' })).message).toMatch(/Unknown agent/);
     expect((await startAgentSession({ agent: 'kiro', workspaceId: 'nope' })).message).toBe('Unknown workspace');
     expect((await answerPermission('x', 'always' as never)).message).toBe('The request is not valid');
+  });
+
+  it('starts a Global session in the scratch folder, with no repository and no worktree', async () => {
+    setAcpEnabled(true);
+    const home = process.env.ACC_HOME!;
+    const scratch = path.join(home, 'scratch');
+    expect(existsSync(scratch)).toBe(false);
+    // The workspace choice does not apply to a Global session, even when the form sends one.
+    const started = await startAgentSession({ agent: 'kiro', workspaceId: GLOBAL_WORKSPACE_ID, workspaceMode: 'worktree', branch: 'x' });
+    expect(started).toMatchObject({ ok: true, sessionId: expect.any(String) });
+    expect(existsSync(scratch)).toBe(true);
+    const host = sharedAcpManager().get(started.sessionId!)!;
+    expect(path.resolve(host.cwd)).toBe(path.resolve(scratch));
+    expect(host.workspaceId).toBe(GLOBAL_WORKSPACE_ID);
+    const page = (await readAgentsPage()).sessions.find((s) => s.id === started.sessionId);
+    expect(page).toMatchObject({ workspace: GLOBAL_WORKSPACE_ID, repo: GLOBAL_WORKSPACE_ID, worktree: null, branch: null, hosted: true });
+    // The Global session is not a registered workspace.
+    expect((await readAgentsPage()).workspaces.map((w) => w.id)).toEqual(['app']);
   });
 
   it('starts a session, asks before a write, writes it after Allow, and stops', async () => {

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ToolRegistryError, loadTools, toolEnabled, toolMcpArgs } from './index.js';
+import { ToolRegistryError, loadTools, resolveToolBin, toolEnabled, toolMcpArgs } from './index.js';
 
 function registryWith(files: Record<string, string>): string {
   const root = mkdtempSync(path.join(tmpdir(), 'acc-tools-'));
@@ -54,4 +54,18 @@ describe('tool registry', () => {
     expect(toolEnabled({ id: 'a', default: true }, { a: false })).toBe(false);
     expect(toolEnabled({ id: 'a', default: false }, { a: true })).toBe(true);
   });
+});
+
+it('resolves installed npm binaries and repairs old extensionless records', () => {
+  const home = mkdtempSync(path.join(tmpdir(), 'acc-bins-'));
+  const def = loadTools(process.cwd()).find((tool) => tool.id === 'codegraph')!;
+  const base = path.join(home, 'tools', def.id, 'node_modules', '.bin', 'codegraph');
+  const shim = `${base}${process.platform === 'win32' ? '.cmd' : ''}`;
+  mkdirSync(path.dirname(shim), { recursive: true });
+  writeFileSync(shim, '');
+  mkdirSync(path.join(home, 'tools'), { recursive: true });
+  writeFileSync(path.join(home, 'tools', 'state.json'), JSON.stringify({ tools: { codegraph: { bin: base } } }));
+  expect(resolveToolBin(def, home)).toBe(shim);
+  writeFileSync(path.join(home, 'tools', 'state.json'), '{}');
+  expect(resolveToolBin(def, home)).toBe(shim);
 });

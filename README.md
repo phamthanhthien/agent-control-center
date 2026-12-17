@@ -68,7 +68,7 @@ pnpm install
 pnpm build
 pnpm exec acc init            # writes to ~/.acc; set ACC_HOME=<temp dir> to try it without touching your home
 pnpm exec acc sync .
-pnpm --filter @ptthien/acc exec acc dashboard   # or: pnpm --filter @acc/web dev
+pnpm --filter @ptthien/acc exec acc dashboard   # or, for development: pnpm --filter @acc/dashboard dev
 ```
 
 `pnpm exec acc` does not put `acc` on the PATH, and none of this needs it to: the MCP entries that `acc init` and `acc sync` write start the server with the absolute node binary and the absolute `bin/acc.js` of the CLI that wrote them. The dashboard is a Next.js app; its sync and restore actions only accept requests to `127.0.0.1`.
@@ -169,7 +169,7 @@ profiles:
 
 ## Layout
 
-`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The design system is in [`docs/design/design-system.md`](docs/design/design-system.md).
+`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The default dashboard is the Vite SPA in `apps/dashboard`; `apps/web` (Next.js) stays in the repo as a legacy reference and is not published. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The design system is in [`docs/design/design-system.md`](docs/design/design-system.md).
 
 ## Contributing, security, license
 

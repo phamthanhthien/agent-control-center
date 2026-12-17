@@ -44,9 +44,24 @@ const hermesPayload = JSON.stringify({
   extra: { result: '{"output":"ok","exit_code":0}', duration_ms: 1200, tool_call_id: 'c1' },
 });
 const env = { ...process.env, ACC_HOME: home };
+// Loop guard: a decision hook with no state (the allow path, the common one) and one at the threshold (the block path).
+const guardAllow = JSON.stringify({ session_id: 'bench-allow', cwd: '/tmp/ws', tool_name: 'Bash', tool_input: { command: 'pnpm test' } });
+const guardBlock = JSON.stringify({ session_id: 'bench-block', cwd: '/tmp/ws', tool_name: 'Bash', tool_input: { command: 'pnpm test' } });
+const guardFailure = (n) =>
+  JSON.stringify({
+    session_id: 'bench-block',
+    cwd: '/tmp/ws',
+    tool_name: 'Bash',
+    tool_use_id: `f${n}`,
+    tool_input: { command: 'pnpm test' },
+    error: 'Exit code 1',
+  });
+for (let i = 0; i < 3; i += 1) spawnSync(process.execPath, [shim, 'claude-code', 'PostToolUseFailure'], { input: guardFailure(i), env });
 const targets = [
   { name: 'cursor', args: ['cursor', 'afterFileEdit'], input: payload },
   { name: 'hermes', args: ['hermes', 'post_tool_call'], input: hermesPayload },
+  { name: 'claude-code PreToolUse', args: ['claude-code', 'PreToolUse'], input: guardAllow },
+  { name: 'claude-code PreToolUse block', args: ['claude-code', 'PreToolUse'], input: guardBlock },
 ];
 function once(command, input) {
   const start = process.hrtime.bigint();

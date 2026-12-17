@@ -7,6 +7,7 @@ import { ruleAppliesTo, type CanonicalAgent, type CanonicalPrompt, type Canonica
 import { lintAll } from '@acc/cli';
 import { readCatalog } from '@/lib/server/catalog';
 import { readDashboard } from '@/lib/server/dashboard';
+import { readViaServer } from '@/lib/server/read-mode';
 import { renderMarkdown } from '@/lib/markdown';
 
 /* Server-only read helpers for the registry pages (library, rule, skill, prompts, agents, versions). */
@@ -405,6 +406,8 @@ function promptItem(p: CanonicalPrompt, root: string): PromptItem {
 }
 
 export async function readPrompts(): Promise<PromptsData> {
+  const served = await readViaServer<PromptsData>((client) => client.api.v1.library.prompts.$get());
+  if (served && Array.isArray(served.prompts)) return { prompts: served.prompts, enabled: served.enabled };
   const { root, registry, targets } = readCatalog();
   const enabled = enabledTargets(targets);
   return {
@@ -422,6 +425,8 @@ function agentItem(a: CanonicalAgent, root: string): AgentItem {
 }
 
 export async function readAgents(): Promise<AgentsData> {
+  const served = await readViaServer<AgentsData>((client) => client.api.v1.library.agents.$get());
+  if (served && Array.isArray(served.agents)) return { agents: served.agents, enabled: served.enabled };
   const { root, registry, targets } = readCatalog();
   const enabled = enabledTargets(targets);
   return {

@@ -9,6 +9,7 @@ import {
   copyIntoWorktree,
   createWorktree,
   isAgentId,
+  isGlobalWorkspace,
   readWorktreeConfig,
   runSetup,
   sharedAcpManager,
@@ -48,6 +49,7 @@ export async function openChild(input: ChildOpenInput): Promise<HostOptions> {
   let cwd = input.parent.cwd;
   let worktree: NonNullable<HostOptions['worktree']> | undefined;
   if (input.workspace === 'worktree') {
+    if (isGlobalWorkspace(input.parent.workspaceId)) throw new Error('A Global session has no repository, so its child cannot get a worktree');
     const workspace = (await listWorkspaces()).find((item) => item.id === input.parent.workspaceId);
     if (!workspace) throw new Error('The workspace of the session that asked is no longer registered');
     // A parent that works on its own branch hands that branch to its child, so the child starts from the parent's last commit.

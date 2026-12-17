@@ -41,7 +41,7 @@ Mô tả: ACC đọc phần mới của phiên kể từ lần chạy trước v
 
 Một phiên đến hạn khi đã kết thúc hoặc bị ngắt, hoặc khi đã có khoảng một giờ dữ liệu mới. Phiên dưới 3 lượt bị bỏ qua. `tick` và ingest tự khởi động một tiến trình nền `acc memory extract --auto`; hook không bao giờ đợi nó. Tại một thời điểm chỉ một tiến trình chạy (file khoá).
 
-- **Mở ở đâu:** log các lần chạy ở [Settings → Memory](/settings/memory), mục **Extraction log**. Số phiên đang chờ ở thẻ **Memory status** cùng trang.
+- **Mở ở đâu:** log các lần chạy ở [Memory → Settings](/memory/settings), mục **Extraction log**. Số phiên đang chờ ở thẻ **Memory status** cùng trang.
 - **CLI / MCP:** `acc memory extract [--session <id>] [--no-llm] [--llm-cap kiro=n,cursor=n]`, `acc memory runs [--limit n] [--json]`, `acc memory maintain`. `acc sessions import ... --extract [--no-llm] [--llm-cap kiro=10,cursor=5]` rút trích ngay sau khi nhập lịch sử chat.
 - **Cài đặt:** `acc memory llm kiro|cursor|off [--repo <id> | --all]` chọn CLI đọc phiên (mặc định theo tool của phiên). Hạn mức mặc định 20 lần gọi LLM mỗi tool mỗi ngày (`DEFAULT_DAILY_LLM_LIMIT`), chỉnh ở Settings → Memory (0 đến 500). Biến môi trường `ACC_NO_MEMORY_EXTRACT` tắt việc tự khởi động nền.
 - **Giới hạn:** thiếu CLI, chưa đăng nhập hoặc hết hạn mức thì phiên đó chỉ chạy tầng luật. Lần LLM lỗi hoặc không dùng được không lặp lại cho cùng phiên trong 30 phút. Mỗi lần gọi LLM có timeout 180 giây. Mỗi đợt xử lý tối đa 20 phiên. `--no-llm` chạy tầng luật thôi; `--llm-cap` đặt thêm trần số lần gọi trong riêng lần chạy đó. Hạn mức theo ngày không có lệnh CLI, chỉ chỉnh ở dashboard.
@@ -77,7 +77,7 @@ Mô tả: LLM đọc các mục `pending` và gắn thẻ `keep`, `merge`, `rewr
 
 Mô tả: ACC tự chạy duyệt LLM ở nền cho repo nào bật chế độ này. Có bốn giá trị: `off` (tắt), `tag` (chỉ lưu thẻ, mọi mục vẫn `pending`), `apply` (làm theo thẻ), `inherit` (theo công tắc toàn cục). Chế độ `apply`: `keep` thì duyệt, `reject` thì lưu trữ (không xoá), `rewrite` thì áp dụng câu mới rồi duyệt, `merge` thì gộp vào mục đích. Không bao giờ tạo rule hay skill.
 
-- **Mở ở đâu:** [Settings → Memory](/settings/memory), mục **Automatic review of pending memories** (toàn cục) và bảng **Per repo**.
+- **Mở ở đâu:** [Memory → Settings](/memory/settings), mục **Automatic review of pending memories** (toàn cục) và bảng **Per repo**.
 - **CLI / MCP:** `acc memory auto-review off|tag|apply|inherit [--repo <id> | --all] [--limit n]`, `acc memory review --auto` (một lượt ngay; việc `tick` khởi động).
 - **Cài đặt:** mặc định `off`. `--limit` là số lần duyệt mỗi tool mỗi ngày (0 đến 1000 ở CLI, 0 đến 500 ở dashboard), mặc định 20. `inherit` chỉ dùng được cho từng repo.
 - **Giới hạn:** lượt tự duyệt chỉ chạy cho repo đã bật, khi có việc chờ và tool còn hạn mức; nó cũng dừng khi hết hạn mức rút trích trong ngày. Một lượt đã khởi động không lặp lại trong 10 phút. Chỉ một lượt chạy tại một thời điểm.
@@ -88,7 +88,7 @@ Mô tả: khi phiên mới bắt đầu, hook in một khối gồm bàn giao, h
 
 Công tắc **Only inject confirmed memories** (mặc định bật) làm khối đầu phiên, `resume_context` và `memory_search` chỉ trả mục `active`. Tắt đi thì mục `pending` được trả, xếp sau, có nhãn. `memory_search` vẫn lấy được mục chờ bằng `includePending`.
 
-- **Mở ở đâu:** [Settings → Memory](/settings/memory): thẻ **Session-start block** hiện dung lượng từng phần theo repo và công tắc **Only inject confirmed memories**. Công tắc nạp theo repo ở tab Memory của trang repo.
+- **Mở ở đâu:** [Memory → Settings](/memory/settings): thẻ **Session-start block** hiện dung lượng từng phần theo repo và công tắc **Only inject confirmed memories**. Công tắc nạp theo repo ở tab Memory của trang repo.
 - **CLI / MCP:** `acc memory inject on|off [--repo <id> | --all]`, `acc memory confirmed-only on|off [--repo <id> | --all]`, `acc memory inject show [--repo <id> | --all] [--branch <name>]`, MCP `resume_context` (trả thêm hồ sơ và mục hàng đầu).
 - **Cài đặt:** `defaults.inject` trong `acc.config.yaml` (`on` hoặc `off`, mặc định `off`) quyết định cho repo chưa tự đặt. Công tắc của repo thắng công tắc toàn cục (`--all`).
 - **Giới hạn:** tổng 4096 byte: bàn giao 2048, hồ sơ 512, trí nhớ 1536 và tối đa 8 mục; vượt thì cắt từ cuối. Khối được làm mới sau mỗi lệnh `acc memory` làm đổi nội dung nó và sau mỗi lần ghi file bàn giao. Tắt memory của repo (`acc memory off`) thì không nạp gì cho repo đó. Repo ở chế độ chỉ dùng project (xem [Chế độ chỉ dùng project](./workspaces.md#chế-độ-chỉ-dùng-project)) chỉ nhận memory của chính nó cộng các memory global đã giữ; `memory_search` và `resume_context` theo cùng quy tắc.
@@ -99,7 +99,7 @@ Mô tả: tìm bằng FTS5 (BM25, bỏ dấu tiếng Việt) và, khi bật, th�
 
 Vector dùng model `Xenova/multilingual-e5-small` (384 chiều, khoảng 135 MB, tải một lần vào `~/.acc/models/`) và extension `sqlite-vec`, chạy hoàn toàn trên máy. Khi thiếu model hoặc `sqlite-vec`, hoặc công tắc tắt, tìm kiếm chỉ dùng từ khoá và không báo lỗi.
 
-- **Mở ở đâu:** ô tìm kiếm ở [Memory](/memory). Thẻ **Hybrid search** ở [Settings → Memory](/settings/memory) có công tắc **Use vectors in search** và trạng thái model, `sqlite-vec`, số vector đã lưu và đang chờ.
+- **Mở ở đâu:** ô tìm kiếm ở [Memory](/memory). Thẻ **Hybrid search** ở [Memory → Settings](/memory/settings) có công tắc **Use vectors in search** và trạng thái model, `sqlite-vec`, số vector đã lưu và đang chờ.
 - **CLI / MCP:** `acc memory search <query> [--repo <id>] [--all] [--type t] [--limit n] [--include-pending] [--json]`, `acc memory embed [--limit n]`, `acc memory vectors on|off|status`, MCP `memory_search`.
 - **Cài đặt:** công tắc vector là một công tắc toàn cục, mặc định bật (`acc memory vectors on|off`). `acc memory search` lấy 8 kết quả mặc định.
 - **Giới hạn:** việc embed chạy ở nền (`acc memory embed --auto`), không bao giờ trong hook; mặc định `acc memory embed` xử lý tối đa 2000 mục mỗi lần. Lần đầu tải model có thể cần `NODE_USE_SYSTEM_CA=1` trên mạng có kiểm tra TLS; ACC tự đặt biến này khi tải. Một mục vừa tạo hoặc sửa chưa có vector thì tìm kiếm chỉ dùng từ khoá cho mục đó. Ứng viên chỉ theo nghĩa phải đạt cosine tối thiểu 0.82 và tối đa 5 mục. Biến `ACC_NO_MEMORY_EMBED` tắt việc tự khởi động embed.
@@ -144,7 +144,7 @@ Mô tả: nhập mục từ file hoặc từ rule của repo, xuất toàn bộ 
 
 Mô tả: phiên nhập từ lịch sử chat nhưng chạy trong thư mục không thuộc repo nào đã đăng ký được xếp vào `unassigned` và chưa có trí nhớ. Đăng ký thư mục đó thì các phiên được gán cho repo mới; tầng luật đọc ngay, tầng LLM xếp hàng theo hạn mức.
 
-- **Mở ở đâu:** [Settings → Memory](/settings/memory), khối **Imported sessions in unknown folders** (nút **Register workspace**). Bộ lọc **Show unassigned** ở [Memory](/memory) hiện các mục của vùng này.
+- **Mở ở đâu:** [Memory → Settings](/memory/settings), khối **Imported sessions in unknown folders** (nút **Register workspace**). Bộ lọc **Show unassigned** ở [Memory](/memory) hiện các mục của vùng này.
 - **CLI / MCP:** `acc memory unassigned [--json]`, `acc memory unassigned register <folder>`.
 - **Cài đặt:** không có.
 - **Giới hạn:** chỉ đăng ký được thư mục còn trên máy này (thư mục lấy gốc git nếu có). Cột **With 3+ turns** cho biết bao nhiêu phiên đủ lượt để rút trích. ACC không ghi gì vào thư mục đó.
@@ -153,7 +153,7 @@ Mô tả: phiên nhập từ lịch sử chat nhưng chạy trong thư mục kh�
 
 Mô tả: báo cáo trạng thái của trí nhớ: số mục theo trạng thái, số repo bật memory và inject, hàng chờ (phiên đến hạn, mục chờ duyệt, cặp cần so sánh, mục đề xuất promote, mục agent đề nghị xoá, phiên chưa gán), số lần gọi LLM hôm nay, đồ thị, vector và các lần chạy gần nhất.
 
-- **Mở ở đâu:** [Settings → Memory](/settings/memory), thẻ **Memory status** (cùng số liệu với CLI).
+- **Mở ở đâu:** [Memory → Settings](/memory/settings), thẻ **Memory status** (cùng số liệu với CLI).
 - **CLI / MCP:** `acc memory doctor [--json]`, `acc memory runs [--limit n] [--json]`.
 - **Cài đặt:** không có.
 - **Giới hạn:** `acc memory runs` mặc định 20 dòng. Doctor chỉ đọc, không sửa gì.
@@ -251,7 +251,7 @@ Mô tả: đúng những gì agent thấy khi làm ở repo đó: mục của re
 
 Mô tả: mọi công tắc trí nhớ đều có hai tầng: giá trị riêng của repo, rồi giá trị toàn cục (`--all`), rồi mặc định có sẵn. Dòng nào repo không đặt thì lấy toàn cục.
 
-- **Mở ở đâu:** [Settings → Memory](/settings/memory), bảng **Per repo** (công tắc **Memory**, CLI đọc phiên, hạn mức, tự duyệt, hạn mức duyệt). Xem thêm [Settings](./settings.md).
+- **Mở ở đâu:** [Memory → Settings](/memory/settings), bảng **Per repo** (công tắc **Memory**, CLI đọc phiên, hạn mức, tự duyệt, hạn mức duyệt). Xem thêm [Settings](./settings.md).
 - **CLI / MCP:** `acc memory on|off [--repo <id> | --all]`, `acc memory inject on|off [--repo <id> | --all]`, `acc memory confirmed-only on|off [--repo <id> | --all]`, `acc memory llm kiro|cursor|off [--repo <id> | --all]`, `acc memory auto-review off|tag|apply|inherit [--repo <id> | --all] [--limit n]`.
 - **Cài đặt:** mặc định: memory bật, inject theo `defaults.inject` (mặc định `off`), `confirmed-only` bật, `llm` theo tool của phiên, `auto-review` `off`, hạn mức 20 và 20.
 - **Giới hạn:** các lệnh trên cần `--repo <id>`, `--all` hoặc chạy trong repo đã đăng ký; không thì lệnh báo lỗi. Sau khi đổi, khối nạp đầu phiên được ghi lại. `acc memory llm auto` đưa CLI đọc phiên về mặc định (theo tool của phiên); giá trị này không có trong dòng usage.

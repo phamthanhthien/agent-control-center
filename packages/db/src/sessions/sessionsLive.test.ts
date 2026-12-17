@@ -147,3 +147,57 @@ describe('session paging helpers', () => {
     closeDatabase(db);
   });
 });
+
+describe('listSessions sort', () => {
+  function seed(db: AccDatabase) {
+    const put = db.$sqlite.prepare(
+      `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, started_at, last_event_at, ended_at, status, turns, tool_calls, file_edits, tokens_input, tokens_output)
+       VALUES (?, 'kiro', ?, 0, 'ide', 'app', 'm1', 'me', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    // id, started, last, ended, status, turns, calls, files, tokens in, tokens out
+    put.run('a', 'a', '2026-11-30T01:00:00Z', '2026-11-30T01:10:00Z', '2026-11-30T01:10:00Z', 'ended', 5, 40, 2, 1000, 500);
+    put.run('b', 'b', '2026-11-30T02:00:00Z', '2026-11-30T03:00:00Z', null, 'running', 1, 3, 0, null, null);
+    put.run('c', 'c', '2026-11-29T09:00:00Z', '2026-11-29T09:01:00Z', '2026-11-29T09:01:00Z', 'ended', 9, 12, 7, 90_000, 10_000);
+  }
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+  it('orders by each column both ways and keeps the live pin only without a sort', async () => {
+    const { db } = setup();
+    seed(db);
+    try {
+      expect(ids(await listSessions(db, { pinLive: true }))).toEqual(['b', 'a', 'c']);
+      expect(ids(await listSessions(db, { pinLive: true, sort: { key: 'started', desc: false } }))).toEqual(['c', 'a', 'b']);
+      expect(ids(await listSessions(db, { pinLive: true, sort: { key: 'duration', desc: true } }))).toEqual(['b', 'a', 'c']);
+      expect(ids(await listSessions(db, { sort: { key: 'duration', desc: false } }))).toEqual(['c', 'a', 'b']);
+      expect(ids(await listSessions(db, { sort: { key: 'turns', desc: true } }))).toEqual(['c', 'a', 'b']);
+      expect(ids(await listSessions(db, { sort: { key: 'calls', desc: true } }))).toEqual(['a', 'c', 'b']);
+      expect(ids(await listSessions(db, { sort: { key: 'files', desc: false } }))).toEqual(['b', 'a', 'c']);
+    } finally {
+      closeDatabase(db);
+    }
+  });
+
+  it('sums the tokens and lists sessions without usage last in both directions', async () => {
+    const { db } = setup();
+    seed(db);
+    try {
+      expect(ids(await listSessions(db, { sort: { key: 'tokens', desc: true } }))).toEqual(['c', 'a', 'b']);
+      expect(ids(await listSessions(db, { sort: { key: 'tokens', desc: false } }))).toEqual(['a', 'c', 'b']);
+    } finally {
+      closeDatabase(db);
+    }
+  });
+
+  it('pages a sorted list without repeating rows', async () => {
+    const { db } = setup();
+    seed(db);
+    try {
+      const sort = { key: 'turns', desc: false } as const;
+      const first = await listSessions(db, { sort, limit: 2, offset: 0 });
+      const second = await listSessions(db, { sort, limit: 2, offset: 2 });
+      expect([...ids(first), ...ids(second)]).toEqual(['b', 'a', 'c']);
+    } finally {
+      closeDatabase(db);
+    }
+  });
+});

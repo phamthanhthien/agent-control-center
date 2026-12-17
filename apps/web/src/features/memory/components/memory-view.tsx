@@ -21,6 +21,7 @@ import { MEMORY_TABS, type MemoryTab } from '@/features/memory/lib/memory-shared
 import { useLocale, usePrefs } from '@/lib/prefs';
 import { Ago } from '@/components/common/repo-common';
 import { useEnabledAgents } from '@/components/layout/enabled-agents';
+import { useT as useShellT } from '@/lib/i18n/use-i18n';
 import { ExportPanel, ImportPanel } from './memory-import';
 import { GraphPanel } from './memory-graph';
 import { ReviewPanel } from './memory-review';
@@ -108,6 +109,28 @@ function useT() {
 
 const STATUSES = ['active', 'pending', 'archived', 'superseded', 'forgotten'] as const;
 const METHODS = ['user', 'agent', 'auto-rule', 'llm', 'import'] as const;
+/** The Memory tab row: the list tabs, plus Settings, which is its own page (`/memory/settings`). */
+export function MemoryTabRow({ active, count }: { active: MemoryTab | 'settings'; count?: (tab: MemoryTab) => number | null }) {
+  const m = useMT();
+  const v = useShellT();
+  return (
+    <div className="flex gap-6 border-b" role="tablist" aria-label={m('title')}>
+      {MEMORY_TABS.map((tab) => {
+        const n = count?.(tab);
+        return (
+          <Link key={tab} role="tab" className="tab" href={`/memory?tab=${tab}`} aria-selected={tab === active} scroll={false}>
+            {m(TAB_LABEL[tab])}
+            {n ? <Tag>{n}</Tag> : null}
+          </Link>
+        );
+      })}
+      <Link role="tab" className="tab" href="/memory/settings" aria-selected={active === 'settings'} scroll={false}>
+        <Icon n="settings" />
+        {v('tab_settings')}
+      </Link>
+    </div>
+  );
+}
 const TAB_LABEL: Record<MemoryTab, MKey> = { all: 'tab.all', review: 'tab.review', archive: 'tab.archive', graph: 'tab.graph', recalls: 'tab.recalls' };
 
 function tabCount(tab: MemoryTab, data: MemoryListData): number | null {
@@ -656,17 +679,7 @@ export function MemoryView({ data }: { data: MemoryListData }) {
           </div>
         </CollapsibleContent>
       </Collapsible>
-      <div className="flex gap-6 border-b" role="tablist" aria-label={m('title')}>
-        {MEMORY_TABS.map((tab) => {
-          const count = tabCount(tab, data);
-          return (
-            <Link key={tab} role="tab" className="tab" href={`/memory?tab=${tab}`} aria-selected={tab === data.tab} scroll={false}>
-              {m(TAB_LABEL[tab])}
-              {count ? <Tag>{count}</Tag> : null}
-            </Link>
-          );
-        })}
-      </div>
+      <MemoryTabRow active={data.tab} count={(tab) => tabCount(tab, data)} />
       <section className="space-y-3" role="tabpanel">
         {data.tab === 'graph' ? <GraphTab graph={data.graph} repo={data.filters.repo} /> : null}
         {data.tab === 'recalls' ? (

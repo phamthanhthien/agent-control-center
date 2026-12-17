@@ -70,6 +70,11 @@ export interface HookEventMapping {
   async?: boolean;
   /** Seconds. Defaults to 5. */
   timeout?: number;
+  /**
+   * Marks a hook that can block a tool call (a `PreToolUse` decision hook). Rendered only when the matching guard is on,
+   * and only together with the telemetry entries that feed it.
+   */
+  guard?: 'loop';
 }
 
 /** Replaces `hooks?: HooksCapability // Phase 2`. */
@@ -81,6 +86,12 @@ export interface HooksCapability {
   needsTrust?: 'codex-hooks' | 'workspace-trust';
   /** Pure function that runs inside the hot path. Reads allowlisted fields only. */
   normalize(native: string, payload: unknown, env: Record<string, string | undefined>): AgentEvent[];
+}
+
+/** Guards whose hooks are rendered. They change the promise that ACC hooks never block a tool call, so each is explicit. */
+export interface GuardHookOptions {
+  /** Stuck loop breaker: block the 4th identical call after 3 identical failures. */
+  loop?: boolean;
 }
 
 /** How a rendered hook command reaches the shim. */

@@ -138,6 +138,24 @@ record('doctor: hook script matches this CLI', doctor.stdout.includes('ok hook s
 step('acc sessions', ...acc('sessions'));
 step('acc memory doctor', ...acc('memory', 'doctor'));
 
+// 4b. The local server from the install: start it detached, ask /api/v1/health with the token from server.json, stop it.
+// It uses the temp ACC_HOME, so it never touches a real server.
+const serverStart = step('acc server start', ...acc('server', 'start', '--idle-exit', '2'), { includes: ['ACC server started'] });
+if (serverStart.status === 0) {
+  try {
+    const info = JSON.parse(readFileSync(path.join(accHome, 'server.json'), 'utf8'));
+    const res = await fetch(`http://127.0.0.1:${info.port}/api/v1/health`, { headers: { authorization: `Bearer ${info.token}` } });
+    const health = await res.json().catch(() => ({}));
+    record('server /api/v1/health answers ok with the token', res.status === 200 && health.status === 'ok', JSON.stringify(health));
+    const anonymous = await fetch(`http://127.0.0.1:${info.port}/api/v1/health`);
+    record('server /api/v1/health refuses a request without the token', anonymous.status === 401, `status ${anonymous.status}`);
+  } catch (error) {
+    record('server /api/v1/health answers ok with the token', false, String(error));
+  }
+  step('acc server status', ...acc('server', 'status'), { includes: ['running pid='] });
+}
+step('acc server stop', ...acc('server', 'stop'));
+step('acc server status after stop', ...acc('server', 'status'), { status: 3, includes: ['not running'] });
 // 5. --registry / ACC_REGISTRY point at another folder.
 const custom = path.join(work, 'custom registry');
 cpSync(path.join(installed, 'pack'), custom, { recursive: true });
@@ -197,14 +215,13 @@ if (flag('--dashboard')) {
   }
   record('acc dashboard answers on 127.0.0.1', ready, log);
   if (ready) {
-    for (const route of ['/memory', '/sessions', '/settings/health']) {
+    for (const route of ['/', '/memory', '/sessions', '/settings/health']) {
       const res = await fetch(`http://127.0.0.1:${port}${route}`);
-      record(`dashboard ${route} is 200`, res.status === 200);
+      record(`dashboard ${route} is 200 (index.html fallback)`, res.status === 200 && (await res.text()).includes('<div id="root">'));
     }
-    const memory = await (await fetch(`http://127.0.0.1:${port}/settings/memory`)).text();
-    // Loaded: the sqlite-vec row shows the extension version (`v0.1.9`); otherwise it shows the load error or a dash.
-    const vec = /sqlite-vec<\/dt><dd[^>]*>([^<]*)<\/dd>/.exec(memory)?.[1] ?? '(row not found)';
-    record('dashboard Settings > Memory: sqlite-vec is loaded', /^v?\d+\.\d+/.test(vec.trim()), `sqlite-vec row: ${vec}`);
+    // The pages read through the same-origin /api proxy, which adds the server token; the server was started by acc dashboard.
+    const api = await fetch(`http://127.0.0.1:${port}/api/v1/summary`);
+    record('dashboard /api proxy reaches the local server', api.status === 200, `status ${api.status}`);
   }
   // Stop only the process this script started.
   if (win) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);

@@ -1,5 +1,6 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
+import { measureSessionLiveRead } from './session-live-measurement';
+import { measureSessionDetail } from './session-detail-measurement';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -8,13 +9,11 @@ import { observeAgents, specHeadlineAgent } from '@acc/core';
 import {
   closeDatabase,
   contentExpired,
-  countSessions,
   contentStateOf,
   getParentSession,
   getSession,
   listMcpCalls,
   listSessionEvents,
-  listSessionEventsAfter,
   listSessionEventsBySeq,
   listSessionFiles,
   listSessions,
@@ -23,68 +22,55 @@ import {
   openDatabase,
   readFlowAssignments,
   readSessionContent,
-  sessionFacets,
+  readSessionEventsPage,
+  buildStreamRows,
+  parseMeta,
+  str,
+  shellName,
+  KIND,
+  timelineEvent,
+  applyCallContent,
+  spreadFileDiffs,
   sessionMaxSeq,
   sessionsWatermark,
+  readSessionsPageCore,
+  daysAgo,
+  liveStamp,
+  tokenCounts,
+  tokenTotal,
+  toSessionRow as toRow,
+  SESSION_RANGES,
+  sessionsFilters,
+  type RulesSource,
+  type SessionRow,
+  type SessionStatus,
+  type SessionsFilters,
+  type SessionsKpis,
+  type SessionsPageCore,
+  type SessionsParams,
+  type TokenCounts,
   type AccDatabase,
-  type AgentEventRow,
-  type SessionFilter,
+  type SessionEventsPage,
+  type StreamRow,
+  type StreamTurn,
+  type TimelineEvent,
+  type TimelineKind,
 } from '@acc/db';
 
 import { onlyEnabled } from '@/lib/agents';
+import { SESSIONS_PAGE_SIZE, sessionsPageSize, sessionsSort, type SessionsSort } from '@/lib/sessions-list';
 import type { Stage } from '@/lib/stages';
 import { readEnabledAgents } from './enabled-agents';
+import { readViaServer } from './read-mode';
+import { refreshForRead } from './request-ingest';
+import { measureSessionIngest } from './session-ingest-measurement';
+import { measureSessionsPageRead } from './sessions-page-measurement';
 
 /* Read helpers for the Agent sessions, Session detail and Workflow pages. Server only. */
 
-export type RulesSource = 'mcp' | 'mcp_est' | 'files' | 'none';
-export type SessionStatus = 'running' | 'idle' | 'ended' | 'error';
-
-/** Token usage of one session as the agent's own history reports it. A field is null when the source holds none. */
-export interface TokenCounts {
-  input: number | null;
-  output: number | null;
-  cacheRead: number | null;
-  cacheWrite: number | null;
-  reasoning: number | null;
-}
-
-export interface SessionRow {
-  id: string;
-  /** Imported sub-agent run: its label (agent type, nickname). Null for a top-level session. */
-  subagent: string | null;
-  /** Input + output + cache tokens, or null when the source holds no usage. */
-  tokens: number | null;
-  tool: string;
-  repo: string;
-  inferred: boolean;
-  /** Read from the agent's own chat history by `acc sessions import`, not captured by hooks. */
-  imported: boolean;
-  /** Folder an imported session ran in. The repo column shows it when the session belongs to no registered workspace. */
-  originPath: string | null;
-  surface: string;
-  startedAt: string;
-  endedAt: string | null;
-  lastEventAt: string;
-  durationMs: number;
-  /** Calendar days between the local day of the last activity and today (0 = today). Range filters and the Today KPI use it. */
-  d: number;
-  /** Calendar days between the local day of the start and today. Differs from `d` for a chat that went on across days. */
-  startD: number;
-  /** Chat title copied from the agent's own session file (Kiro) or imported; null when unknown. */
-  title: string | null;
-  status: SessionStatus;
-  mode: string | null;
-  model: string | null;
-  turns: number;
-  calls: number;
-  fail: number;
-  files: number;
-  rules: RulesSource;
-  locked: number;
-  /** Spec Kit feature the session worked on (`005-account-address`), when known. */
-  feature: string | null;
-}
+export { timelineEvent };
+export type { StreamRow, StreamTurn, TimelineEvent, TimelineKind, EventContent, ContentFile } from '@acc/db';
+export type { RulesSource, SessionRow, SessionStatus, SessionsFilters, SessionsKpis, SessionsParams, TokenCounts } from '@acc/db';
 
 export type HookRowStatus = 'ok' | 'bad' | 'off';
 
@@ -118,34 +104,17 @@ const home = () => process.env.ACC_HOME ?? path.join(homedir(), '.acc');
 const dbFile = () => path.join(home(), 'acc.db');
 const DAY = 86_400_000;
 
-function localDay(ms: number): number {
-  const d = new Date(ms);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-function daysAgo(iso: string, nowMs: number): number {
-  return Math.max(0, Math.round((localDay(nowMs) - localDay(new Date(iso).getTime())) / DAY));
-}
-
 function safeIngest() {
-  try {
-    ingestNow({ autoPrune: false });
-  } catch {
-    // The spool may not exist yet, or ingest may be locked by a CLI run. Read what is in the database.
-  }
+  // Direct mode ingests here; server mode leaves ingest to the local server and only reads the pending spool status.
+  refreshForRead(() => measureSessionIngest(() => ingestNow({ autoPrune: false })));
+}
+
+/** Query of GET /api/v1/sessions: the filter text the page was asked with, nothing else. */
+function pageQuery(params: SessionsParams): Record<string, string> {
+  return Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
 }
 
 type DbSession = Awaited<ReturnType<typeof listSessions>>[number];
-
-function tokenCounts(s: DbSession): TokenCounts {
-  return { input: s.tokensInput, output: s.tokensOutput, cacheRead: s.tokensCacheRead, cacheWrite: s.tokensCacheWrite, reasoning: s.tokensReasoning };
-}
-
-/** The four counts that never overlap (reasoning is part of the output). Null when none is known. */
-function tokenTotal(t: TokenCounts): number | null {
-  const parts = [t.input, t.output, t.cacheRead, t.cacheWrite];
-  return parts.every((value) => value === null) ? null : parts.reduce<number>((sum, value) => sum + (value ?? 0), 0);
-}
 
 function sumCounts(rows: TokenCounts[]): TokenCounts {
   const add = (pick: (t: TokenCounts) => number | null): number | null => {
@@ -161,67 +130,6 @@ function sumCounts(rows: TokenCounts[]): TokenCounts {
   };
 }
 
-function toRow(s: DbSession, nowMs: number): SessionRow {
-  const end = new Date(s.endedAt ?? s.lastEventAt).getTime();
-  const start = new Date(s.startedAt).getTime();
-  return {
-    id: s.id,
-    subagent: s.subagentLabel,
-    tokens: tokenTotal(tokenCounts(s)),
-    tool: s.targetId,
-    repo: s.workspaceId,
-    inferred: s.inferred,
-    imported: s.source === 'import',
-    originPath: s.originPath,
-    surface: s.surface,
-    startedAt: s.startedAt,
-    endedAt: s.endedAt,
-    lastEventAt: s.lastEventAt,
-    durationMs: Math.max(0, end - start),
-    d: daysAgo(s.lastEventAt, nowMs),
-    startD: daysAgo(s.startedAt, nowMs),
-    title: s.title,
-    status: (['running', 'idle', 'ended', 'error'].includes(s.status) ? s.status : 'ended') as SessionStatus,
-    mode: s.mode,
-    model: s.model,
-    turns: s.turns,
-    calls: s.toolCalls,
-    fail: s.toolFailures,
-    files: s.fileEdits,
-    rules: (['mcp', 'mcp_est', 'files', 'none'].includes(s.rulesSource) ? s.rulesSource : 'none') as RulesSource,
-    locked: s.lockedEdits,
-    feature: s.specFeature,
-  };
-}
-
-type StampRow = Pick<
-  DbSession,
-  'id' | 'status' | 'title' | 'model' | 'lastEventAt' | 'endedAt' | 'turns' | 'toolCalls' | 'fileEdits' | 'mcpCalls' | 'subagents' | 'toolFailures'
->;
-
-/** Short digest of everything on a session row that the pages show and that moves while a session runs. */
-export function liveStamp(rows: StampRow[]): string {
-  const text = rows
-    .map((r) =>
-      [
-        r.id,
-        r.status,
-        r.title ?? '',
-        r.model ?? '',
-        r.lastEventAt,
-        r.endedAt ?? '',
-        r.turns,
-        r.toolCalls,
-        r.toolFailures,
-        r.fileEdits,
-        r.mcpCalls,
-        r.subagents,
-      ].join(':')
-    )
-    .join('|');
-  return `${rows.length}-${createHash('sha1').update(text).digest('hex').slice(0, 12)}`;
-}
-
 const LIST_SINCE_DAYS = 180;
 const LIST_LIMIT = 1000;
 
@@ -231,6 +139,10 @@ const LIST_LIMIT = 1000;
  */
 export async function readLiveStamp(id?: string): Promise<string | null> {
   safeIngest();
+  const served = await readViaServer<{ stamp: string }>((client) =>
+    id ? client.api.v1.sessions[':id'].$get({ param: { id } }) : client.api.v1.sessions.stamp.$get()
+  );
+  if (served) return served.stamp;
   return withDb(async (db) => {
     if (id) {
       const row = await getSession(db, id);
@@ -291,7 +203,7 @@ async function withLiveDb<T>(fn: (db: AccDatabase) => Promise<T>, fallback: T): 
   }
 }
 
-/** Hook health rows for the table, from `acc hooks status` (spec §10). */
+/** Hook health rows for the table, from `acc hooks status` (spec Â§10). */
 async function readHealth(): Promise<HookHealthRow[]> {
   try {
     const status = await hooksStatus({ workspaces: await listWorkspaces() });
@@ -304,7 +216,7 @@ async function readHealth(): Promise<HookHealthRow[]> {
             {
               tool: 'hermes',
               // Hermes has one config for every repo, so its hooks are not listed per repo.
-              repo: '—',
+              repo: 'â€”',
               surface: null,
               scope: hermes.installed ? 'user' : null,
               lastSeenAt: hermes.lastSeenAt,
@@ -357,45 +269,7 @@ export async function readSessions(): Promise<SessionsData> {
 
 /* ------------------------------------------------------- paginated list */
 
-/** Rows per page of the Sessions list. Same size as the Memory list. */
-export const SESSIONS_PAGE_SIZE = 50;
-/** Most rows read to count today's sessions for the KPI strip. They stay on the server; only the four numbers go to the page. */
-const KPI_LIMIT = 5000;
-export const SESSION_RANGES = [0, 7, 30, 180] as const;
-
-/** Query string of `/sessions`. Every value is optional text; `sessionsParams` turns it into `SessionsFilters`. */
-export interface SessionsParams {
-  page?: string;
-  range?: string;
-  repo?: string;
-  tool?: string;
-  feature?: string;
-  status?: string;
-  norules?: string;
-  locked?: string;
-  /** `1` lists imported sub-agent runs too. */
-  sub?: string;
-}
-
-export interface SessionsFilters {
-  range: number;
-  repo: string;
-  tool: string;
-  feature: string;
-  status: string;
-  noRules: boolean;
-  locked: boolean;
-  /** Imported sub-agent runs are listed too. */
-  subagents: boolean;
-}
-
-export interface SessionsKpis {
-  today: number;
-  running: number;
-  withRules: number;
-  locked: number;
-  failures: number;
-}
+export { SESSIONS_PAGE_SIZE, SESSION_RANGES, liveStamp, sessionsFilters };
 
 export interface SessionsPageData {
   nowMs: number;
@@ -409,47 +283,13 @@ export interface SessionsPageData {
   page: number;
   pageSize: number;
   filters: SessionsFilters;
+  /** Order the user picked, or null for live first and newest activity. It is not a filter: clearing filters keeps it. */
+  sort: SessionsSort | null;
   kpis: SessionsKpis;
   repos: string[];
   tools: string[];
   features: string[];
   health: HookHealthRow[];
-}
-
-const STATUS_VALUES = ['running', 'idle', 'ended', 'error'];
-
-export function sessionsFilters(params: SessionsParams): SessionsFilters {
-  const range = Number(params.range ?? 30);
-  return {
-    range: (SESSION_RANGES as readonly number[]).includes(range) ? range : 30,
-    repo: (params.repo ?? '').slice(0, 200),
-    tool: (params.tool ?? '').slice(0, 100),
-    feature: (params.feature ?? '').slice(0, 200),
-    status: STATUS_VALUES.includes(params.status ?? '') ? (params.status as string) : '',
-    noRules: params.norules === '1',
-    locked: params.locked === '1',
-    subagents: params.sub === '1',
-  };
-}
-
-/** Start of the local day `days` days ago. A range keeps the sessions whose last activity falls on or after it. */
-function rangeStart(nowMs: number, days: number): Date {
-  const d = new Date(nowMs);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - days);
-}
-
-function sessionFilter(f: SessionsFilters, nowMs: number): SessionFilter {
-  return {
-    since: rangeStart(nowMs, f.range),
-    pinLive: true,
-    workspaceId: f.repo || undefined,
-    targetId: f.tool || undefined,
-    specFeature: f.feature || undefined,
-    status: f.status || undefined,
-    noRules: f.noRules || undefined,
-    locked: f.locked || undefined,
-    includeSubagents: f.subagents || undefined,
-  };
 }
 
 const NO_KPIS: SessionsKpis = { today: 0, running: 0, withRules: 0, locked: 0, failures: 0 };
@@ -459,10 +299,18 @@ const NO_KPIS: SessionsKpis = { today: 0, running: 0, withRules: 0, locked: 0, f
  * Live (running or idle) sessions are listed first and stay in every range, as before.
  */
 export async function readSessionsPage(params: SessionsParams = {}): Promise<SessionsPageData> {
+  return measureSessionsPageRead((stage) => readSessionsPageMeasured(params, stage));
+}
+
+async function readSessionsPageMeasured(
+  params: SessionsParams,
+  stage: <T>(name: 'databaseMs' | 'healthMs', read: () => Promise<T>) => Promise<T>
+): Promise<SessionsPageData> {
   const nowMs = Date.now();
   safeIngest();
   const filters = sessionsFilters(params);
-  const requested = Math.max(1, Math.floor(Number(params.page)) || 1);
+  const pageSize = sessionsPageSize(params.size);
+  const sort = sessionsSort(params.sort, params.dir);
   const empty: SessionsPageData = {
     nowMs,
     stamp: '',
@@ -470,8 +318,9 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
     sessions: [],
     total: 0,
     page: 1,
-    pageSize: SESSIONS_PAGE_SIZE,
+    pageSize,
     filters,
+    sort,
     kpis: NO_KPIS,
     repos: [],
     tools: [],
@@ -479,28 +328,13 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
     health: [],
   };
   const [found, health] = await Promise.all([
-    withDb(async (db) => {
-      const everything = { since: rangeStart(nowMs, LIST_SINCE_DAYS), pinLive: true } satisfies SessionFilter;
-      const filter = sessionFilter(filters, nowMs);
-      const [any, total, facets, todayRows] = await Promise.all([
-        countSessions(db, everything),
-        countSessions(db, filter),
-        sessionFacets(db, everything),
-        listSessions(db, { since: rangeStart(nowMs, 0), pinLive: true, limit: KPI_LIMIT }),
-      ]);
-      const page = Math.min(requested, Math.max(1, Math.ceil(total / SESSIONS_PAGE_SIZE)));
-      const rows = await listSessions(db, { ...filter, limit: SESSIONS_PAGE_SIZE, offset: (page - 1) * SESSIONS_PAGE_SIZE });
-      const today = todayRows.map((row) => toRow(row, nowMs)).filter((x) => x.status === 'running' || x.status === 'idle' || x.d === 0);
-      const kpis: SessionsKpis = {
-        today: today.length,
-        running: today.filter((x) => x.status === 'running').length,
-        withRules: today.filter((x) => x.rules === 'mcp' || x.rules === 'mcp_est').length,
-        locked: today.filter((x) => x.locked > 0).length,
-        failures: today.reduce((sum, x) => sum + x.fail, 0),
-      };
-      return { any, total, page, rows, facets, kpis, stamp: sessionsWatermark(db) };
-    }, null),
-    readHealth(),
+    stage('databaseMs', async () => {
+      // Server mode: the local server reads its database and answers with the page; direct mode (and a silent server) reads here.
+      const served = await readViaServer<SessionsPageCore>((client) => client.api.v1.sessions.$get({ query: pageQuery(params) }));
+      if (served) return served;
+      return withDb((db) => readSessionsPageCore(db, params, nowMs), null);
+    }),
+    stage('healthMs', readHealth),
   ]);
   if (!found)
     return {
@@ -519,11 +353,12 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
     nowMs,
     stamp: found.stamp,
     state,
-    sessions: found.rows.map((row) => toRow(row, nowMs)),
+    sessions: found.rows,
     total: found.total,
     page: found.page,
-    pageSize: SESSIONS_PAGE_SIZE,
+    pageSize,
     filters,
+    sort,
     kpis: found.kpis,
     repos: [...new Set([...health.map((row) => row.repo), ...found.facets.repos])].sort(),
     tools: found.facets.tools,
@@ -533,51 +368,6 @@ export async function readSessionsPage(params: SessionsParams = {}): Promise<Ses
 }
 
 /* ------------------------------------------------------------------ detail */
-
-export type TimelineKind = 'tool' | 'mcp' | 'file' | 'shell' | 'sub' | 'compact';
-
-export interface TimelineEvent {
-  seq: number;
-  kind: TimelineKind;
-  at: string;
-  name: string;
-  detail: string;
-  ok: boolean | null;
-  running: boolean;
-  ms: number | null;
-  path: string | null;
-  op: string | null;
-  added: number | null;
-  removed: number | null;
-  locked: boolean;
-  managed: boolean;
-  calls: number | null;
-  files: number | null;
-  pct: number | null;
-  /** Tool use id from the hook payload; null on tools that send none (Kiro). Ties a shell row to its tool call. */
-  useId: string | null;
-  /** Turn key from the hook payload, when the tool sends one. */
-  turn: string | null;
-  /** Session content of the call (already redacted when it was recorded). Null when content is off or not recorded. */
-  content: EventContent | null;
-}
-
-/** PRIVACY: this text comes from `~/.acc/content/` and stays on this machine. It is never sent anywhere. */
-export interface EventContent {
-  input: string | null;
-  output: string | null;
-  command: string | null;
-  files: ContentFile[];
-}
-
-export interface ContentFile {
-  path: string;
-  op: string;
-  added: number;
-  removed: number;
-  diff: string | null;
-  redacted: boolean;
-}
 
 export interface TimelineTurn {
   start: string;
@@ -672,32 +462,6 @@ export interface SessionDetailData {
   nowMs: number;
 }
 
-function parseMeta(json: string | null): Record<string, unknown> {
-  if (!json) return {};
-  try {
-    const value: unknown = JSON.parse(json);
-    return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
-const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
-
-/** `git commit` from a shell.exec meta; null when the hook stored no program. */
-const shellName = (meta: Record<string, unknown>): string | null => [str(meta.program), str(meta.sub)].filter(Boolean).join(' ') || null;
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
-const KIND: Record<string, TimelineKind> = {
-  'tool.call': 'tool',
-  'tool.failed': 'tool',
-  'mcp.call': 'mcp',
-  'file.edit': 'file',
-  'shell.exec': 'shell',
-  'subagent.stop': 'sub',
-  'context.compact': 'compact',
-};
-
 function artifactIds(json: unknown): string[] {
   if (typeof json === 'string') {
     try {
@@ -709,85 +473,11 @@ function artifactIds(json: unknown): string[] {
   return Array.isArray(json) ? json.filter((x): x is string => typeof x === 'string') : [];
 }
 
-/** One timeline row from a tool, MCP, file, shell, subagent or compact event. The page and the live stream share it. */
-export function timelineEvent(e: AgentEventRow, meta: Record<string, unknown>): TimelineEvent {
-  const kind = KIND[e.type] as TimelineKind;
-  const sub = meta.subagent && typeof meta.subagent === 'object' ? (meta.subagent as Record<string, unknown>) : {};
-  const name =
-    kind === 'shell'
-      ? (shellName(meta) ?? e.tool ?? 'shell')
-      : kind === 'mcp'
-        ? [str(meta.server), e.tool].filter(Boolean).join('.')
-        : kind === 'sub'
-          ? (str(sub.type) ?? 'subagent')
-          : (e.tool ?? e.type);
-  return {
-    seq: e.seq,
-    kind,
-    at: e.ts,
-    name,
-    detail: kind === 'mcp' ? (e.tool ?? '') : '',
-    ok: e.type === 'tool.failed' ? false : e.ok,
-    // A tool call that an ACP session started and has not finished yet; the end updates the same row.
-    running: e.type === 'tool.call' && e.ok === null && meta.running === true,
-    ms: e.durationMs,
-    path: e.path,
-    op: str(meta.op),
-    added: num(meta.added),
-    removed: num(meta.removed),
-    locked: false,
-    managed: false,
-    calls: num(sub.toolCalls),
-    files: num(sub.files),
-    pct: num(meta.pct),
-    useId: str(meta.useId),
-    turn: str(meta.turn),
-    content: null,
-  };
-}
-
-/** Applies one stored content record (not a prompt or reply) to the call row it belongs to. */
-function applyCallContent(
-  tl: TimelineEvent,
-  record: {
-    input?: string | null;
-    output?: string | null;
-    command?: string | null;
-    files?: { path: string; op: string; added: number; removed: number; diff?: string | null; redacted?: boolean }[];
-  }
-) {
-  const files: ContentFile[] = (record.files ?? []).map((f) => ({
-    path: f.path,
-    op: f.op,
-    added: f.added,
-    removed: f.removed,
-    diff: f.diff ?? null,
-    redacted: f.redacted === true,
-  }));
-  const prev = tl.content;
-  tl.content = {
-    input: record.input ?? prev?.input ?? null,
-    output: record.output ?? prev?.output ?? null,
-    command: record.command ?? prev?.command ?? null,
-    files: [...(prev?.files ?? []), ...files],
-  };
-}
-
-/** The tool call and its file edits share one hook payload: show each diff on its own file row. */
-function spreadFileDiffs(events: TimelineEvent[]) {
-  for (const tl of events) {
-    if (tl.kind === 'file' || !tl.content?.files.length) continue;
-    const rest: ContentFile[] = [];
-    for (const f of tl.content.files) {
-      const row = events.find((x) => x.kind === 'file' && !x.content && x.path && (f.path === x.path || f.path.endsWith(`/${x.path}`)));
-      if (row) row.content = { input: null, output: null, command: null, files: [f] };
-      else rest.push(f);
-    }
-    tl.content.files = rest;
-  }
-}
-
 export async function readSessionDetail(id: string): Promise<SessionDetailData | null> {
+  return measureSessionDetail(() => readSessionDetailMeasured(id));
+}
+
+async function readSessionDetailMeasured(id: string): Promise<SessionDetailData | null> {
   const nowMs = Date.now();
   safeIngest();
   return withDb(async (db) => {
@@ -1053,27 +743,12 @@ export async function readWorkflowPage(wsParam?: string): Promise<WorkflowPageDa
   return { nowMs, repos, repo, features };
 }
 
-/** Recent sessions for the ⌘K palette (shell.js PAL `k_session`). */
+/** Recent sessions for the âŒ˜K palette (shell.js PAL `k_session`). */
 export async function recentSessionEntries(limit = 5): Promise<{ id: string; tool: string }[]> {
   return withDb(async (db) => (await listSessions(db, { limit })).map((s) => ({ id: s.id, tool: s.targetId })), [] as { id: string; tool: string }[]);
 }
 
 /* ------------------------------------------------------------- live stream */
-
-/** A turn or reply event of the live stream. The client store folds it into its turns the same way the page does. */
-export interface StreamTurn {
-  type: 'turn.start' | 'turn.stop' | 'turn.error' | 'agent.reply' | 'agent.thought';
-  at: string;
-  /** Turn key from the hook payload, when there is one. */
-  key: string | null;
-  /** Prompt, reply or thought text from the stored content (already redacted). Null when content is off. */
-  text: string | null;
-  /** The agent and model of a `turn.start`, for a session with several agents. */
-  agent?: string | null;
-  model?: string | null;
-  /** A reply or thought the agent still writes: `text` is what it has so far, and the same seq is sent again as it grows. */
-  running?: boolean;
-}
 
 /** Puts the text a turn still streams after its finished text, and keeps the finished part apart for the client. */
 function showLive(turn: TimelineTurn): void {
@@ -1085,13 +760,6 @@ function showLive(turn: TimelineTurn): void {
   const replies = parts.filter((v) => v.kind === 'reply' && v.text).map((v) => v.text);
   turn.reply = [turn.reply, ...replies].filter(Boolean).join('\n\n') || null;
   turn.thoughts = [...turn.thoughts, ...parts.filter((v) => v.kind === 'thought' && v.text).map((v) => v.text)];
-}
-
-/** One new event for the live stream: a timeline row, or a turn event in `turn`. */
-export interface StreamRow {
-  seq: number;
-  row: TimelineEvent | null;
-  turn?: StreamTurn;
 }
 
 /** Marks a row that was already sent and changed in place (a running tool call that ended). It replaces the row with that seq. */
@@ -1106,8 +774,6 @@ export interface SessionLive {
   counters: SessionDetailData['counters'];
 }
 
-const STRUCTURAL = new Set(['turn.start', 'turn.stop', 'turn.error', 'agent.reply', 'agent.thought']);
-
 /** Ingests the spool. The stream hub calls it once per tick for all clients. */
 export function ingestForLive() {
   safeIngest();
@@ -1115,32 +781,34 @@ export function ingestForLive() {
 
 /** Cheap digest of the whole sessions table for the list stream. Null when there is no database yet. */
 export async function readListWatermark(): Promise<string | null> {
-  return withDb(async (db) => sessionsWatermark(db), null);
+  return measureSessionLiveRead('list.watermark', () => withDb(async (db) => sessionsWatermark(db), null));
 }
 
 /** Row stamp and highest event seq of one session, from a primary-key lookup and an index lookup. Null when it does not exist. */
 export async function readSessionMark(id: string): Promise<({ stamp: string } & SessionLive) | null> {
-  return withLiveDb(async (db) => {
-    const row = await getSession(db, id);
-    if (!row) return null;
-    const status = (['running', 'idle', 'ended', 'error'].includes(row.status) ? row.status : 'ended') as SessionStatus;
-    return {
-      stamp: liveStamp([row]),
-      status,
-      endedAt: row.endedAt,
-      lastEventAt: row.lastEventAt,
-      maxSeq: sessionMaxSeq(db, id),
-      counters: {
-        turns: row.turns,
-        calls: row.toolCalls,
-        fail: row.toolFailures,
-        files: row.fileEdits,
-        mcp: row.mcpCalls,
-        sub: row.subagents,
-        ctx: row.contextPeakPct,
-      },
-    };
-  }, null);
+  return measureSessionLiveRead('session.mark', () =>
+    withLiveDb(async (db) => {
+      const row = await getSession(db, id);
+      if (!row) return null;
+      const status = (['running', 'idle', 'ended', 'error'].includes(row.status) ? row.status : 'ended') as SessionStatus;
+      return {
+        stamp: liveStamp([row]),
+        status,
+        endedAt: row.endedAt,
+        lastEventAt: row.lastEventAt,
+        maxSeq: sessionMaxSeq(db, id),
+        counters: {
+          turns: row.turns,
+          calls: row.toolCalls,
+          fail: row.toolFailures,
+          files: row.fileEdits,
+          mcp: row.mcpCalls,
+          sub: row.subagents,
+          ctx: row.contextPeakPct,
+        },
+      };
+    }, null)
+  );
 }
 
 /**
@@ -1148,70 +816,25 @@ export async function readSessionMark(id: string): Promise<({ stamp: string } & 
  * content; the content is already redacted when it was recorded, the same as on the page.
  */
 export async function readStreamRows(id: string, after: number, limit = 500): Promise<{ rows: StreamRow[]; last: number }> {
-  return withLiveDb(
-    async (db) => {
-      const events = await listSessionEventsAfter(db, id, after, limit);
-      if (events.length === 0) return { rows: [], last: after };
-      return { rows: await buildStreamRows(db, id, events), last: events[events.length - 1]!.seq };
-    },
-    { rows: [], last: after }
-  );
+  return measureSessionLiveRead('session.rows', async () => {
+    // Server mode: the local server reads one bounded page of events; direct mode (and a silent server) reads here.
+    const served = await readViaServer<SessionEventsPage>((client) =>
+      client.api.v1.sessions[':id'].events.$get({ param: { id }, query: { after: String(after), limit: String(limit) } } as { param: { id: string } })
+    );
+    if (served) return { rows: served.rows, last: served.last };
+    return withLiveDb(
+      async (db) => {
+        const page = await readSessionEventsPage(db, home(), id, after, limit);
+        return { rows: page.rows, last: page.last };
+      },
+      { rows: [], last: after }
+    );
+  });
 }
 
 /** The current state of these events, for rows the client already has and that may have changed in place (a running tool call). */
 export async function readStreamRowsBySeq(id: string, seqs: number[]): Promise<StreamRow[]> {
-  return withLiveDb(async (db) => buildStreamRows(db, id, await listSessionEventsBySeq(db, id, seqs)), [] as StreamRow[]);
-}
-
-async function buildStreamRows(db: AccDatabase, id: string, events: Awaited<ReturnType<typeof listSessionEventsAfter>>): Promise<StreamRow[]> {
-  {
-    {
-      const rows: StreamRow[] = [];
-      const tl: TimelineEvent[] = [];
-      const byId = new Map<string, TimelineEvent>();
-      const structural = new Map<string, StreamTurn>();
-      for (const e of events) {
-        if (STRUCTURAL.has(e.type)) {
-          const meta = parseMeta(e.metaJson);
-          const turn: StreamTurn = { type: e.type as StreamTurn['type'], at: e.ts, key: str(meta.turn), text: null };
-          if (e.type === 'turn.start') {
-            turn.agent = e.agentId ?? str(meta.agent);
-            turn.model = str(meta.model);
-          }
-          if ((e.type === 'agent.reply' || e.type === 'agent.thought') && meta.streaming === true) {
-            turn.running = true;
-            turn.text = str(meta.partial);
-          }
-          rows.push({ seq: e.seq, row: null, turn });
-          structural.set(e.id, turn);
-        } else if (KIND[e.type]) {
-          const row = timelineEvent(e, parseMeta(e.metaJson));
-          rows.push({ seq: e.seq, row });
-          tl.push(row);
-          byId.set(e.id, row);
-        }
-      }
-      if (structural.size > 0) {
-        for (const record of readSessionContent(db, home(), id, { eventIds: new Set(structural.keys()) })) {
-          const turn = record.eid ? structural.get(record.eid) : undefined;
-          if (turn && !turn.running && record.text && (record.kind === 'prompt' || record.kind === 'reply' || record.kind === 'thought'))
-            turn.text = turn.text ? `${turn.text}\n\n${record.text}` : record.text;
-        }
-      }
-      if (tl.length > 0) {
-        const ids = new Set(byId.keys());
-        for (const record of readSessionContent(db, home(), id, { eventIds: ids })) {
-          const row = record.eid ? byId.get(record.eid) : undefined;
-          if (row && record.kind !== 'prompt' && record.kind !== 'reply' && record.kind !== 'thought') applyCallContent(row, record);
-        }
-        spreadFileDiffs(tl);
-        const files = await listSessionFiles(db, id);
-        const locked = new Set(files.filter((f) => f.locked).map((f) => f.path));
-        const managed = new Set(files.filter((f) => f.managed).map((f) => f.path));
-        for (const row of tl)
-          if (row.kind === 'file' && row.path) Object.assign(row, { locked: locked.has(row.path), managed: managed.has(row.path) && !locked.has(row.path) });
-      }
-      return rows;
-    }
-  }
+  return measureSessionLiveRead('session.rows-by-seq', () =>
+    withLiveDb(async (db) => buildStreamRows(db, home(), id, await listSessionEventsBySeq(db, id, seqs)), [] as StreamRow[])
+  );
 }

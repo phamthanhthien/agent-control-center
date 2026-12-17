@@ -91,7 +91,7 @@ Description: three blocks that control what ACC records on this machine. Nothing
 
 Description: how ACC turns sessions into memory. The page has these blocks: **Memory status** (the same figures as `acc memory doctor`), **LLM extraction** (the CLI that reads sessions, the number of calls per tool per day, auto review, the review limit, **Only inject confirmed memories**, today's usage and a link to the pending items in the **To review** tab), the **Per repo** table, the **Hybrid search** card, the **Session-start block** card (total size, handoff, profile, memory per repo), **Imported sessions in unknown folders** and **Extraction log**.
 
-- **Where to open:** [Settings → Memory](/settings/memory).
+- **Where to open:** [Memory → Settings](/memory/settings).
 - **CLI / MCP:** `acc memory doctor`, `acc memory llm kiro|cursor|off [--repo <id> | --all]`, `acc memory auto-review off|tag|apply|inherit [--repo <id> | --all] [--limit n]`, `acc memory confirmed-only on|off`, `acc memory on|off`, `acc memory vectors on|off|status`, `acc memory unassigned`, `acc memory runs`. Details of each command: [Long-term memory](./memory.md).
 - **Settings:** every control writes to the `memory_settings` table in `acc.db`: the `*` row for global, and a per-repo row for each repo. The call-count field takes an integer from 0 to 500. The **Same as all repos** row in the Per repo table deletes the repo's own value.
 - **Limits:** the daily extraction limit can only be changed here, with no CLI command. The **Session-start block** is empty if no repo has turned on `acc memory inject on`.
@@ -100,7 +100,7 @@ Description: how ACC turns sessions into memory. The page has these blocks: **Me
 
 Description: default switches for the six core Spec Kit steps: `specify`, `clarify`, `plan`, `tasks`, `implement`, `converge`. The order is fixed. A spec can turn steps on or off on its own screen, and it keeps that choice when you change the defaults here.
 
-- **Where to open:** [Settings → Spec Kit flow](/settings/speckit).
+- **Where to open:** [Library → Spec Kit → Defaults](/library/speckit/defaults).
 - **CLI / MCP:** no matching switch. `acc speckit status [repo] [--all]` and `acc speckit install [repo]` do something else. `acc workflow status [workspace] [--json]` shows the state of specs.
 - **Settings:** each switch writes the step's default `on` or `off` into `acc.db`. A step with nothing saved defaults to on.
 - **Limits:** these are ACC defaults. They are not written into Spec Kit, `.specify/` or `specs/`. Extensions are on unless you turn them off on a given spec.
@@ -109,7 +109,7 @@ Description: default switches for the six core Spec Kit steps: `specify`, `clari
 
 Description: The limits behind the bars and warnings of the **Context budget** tab of every workspace, in estimated tokens per agent: always-on rules (default 5,000), skill and rule descriptions (3,000), the total (15,000) and the most skills one bundle may give an agent (10). A bar turns to a warning from 80% of a limit and to red above it. A limit of 0 switches that check off. Click **Save limits**; **Back to defaults** removes the stored values.
 
-- **Where to open:** [Context budget](/settings/budget).
+- **Where to open:** [Insights › Budget](/insights/budget).
 - **CLI / MCP:** `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]`.
 - **Settings:** The limits are stored in `acc.db` (table `context_budget_settings`) and apply to every workspace.
 - **Limits:** A limit is a whole number from 0 to 10,000,000. Changing a limit recomputes the budgets the next time a workspace tab is opened.
@@ -122,6 +122,15 @@ Description: a read-only page with information from `acc init`. The **Paths** bl
 - **CLI / MCP:** `acc db path`, `acc db migrate`, `acc db backup [--with-content]`, `acc db reset [--yes]`, `acc init --registry <path>`, `acc mcp serve [--workspace <id>]`, `acc mcp list`.
 - **Settings:** none. Change the path with `acc init --registry <path>` (there is a button to copy the command).
 - **Limits:** MCP runs over stdio, started by each agent as a child process, and opens no port. The **HTTP port** field (3738) is locked and labelled **Later**: the HTTP transport is not part of Phase 1. The **Last call** line is fixed text, "No calls recorded", and reads no real data. The dashboard serves only on `127.0.0.1`.
+
+## Role presets file (`roles.yaml`)
+
+Description: Personal overrides of role presets live in `<ACC_HOME>/roles.yaml`, next to `acc.db` (default `~/.acc/roles.yaml`), never in a repo or in the registry. Keys: `schemaVersion: 1`; `tiers.<tool>.<fast|balanced|strong>` (model ids per tool, over the built-in ones); `roles.<name>` (a machine-layer override or a new role: `description`, `title`, `roleType`, `model`, `effort`, `readOnly`, `tools`, `disallowedTools`, `advisorModel`, `enabled`, `prompt`, `overrides.<tool>`); `workspaces.<id>.roles.<name>` (the same, for one workspace), `workspaces.<id>.export.claude-code` (`true` to write `.claude/agents/`) and `workspaces.<id>.only` (a subset of roles). Edit it by hand or with `acc agent set|unset|enable|disable`; those commands keep comments and write the file with mode `0600`.
+
+- **Where to open:** No page. [Library › Agents](/library/agents) shows the registry side.
+- **CLI / MCP:** `acc agent set|unset|enable|disable|list|show`, `acc doctor`, `acc lint`.
+- **Settings:** `ACC_HOME` decides where the file is. Unknown keys such as `env` or `token` are rejected.
+- **Limits:** A file that fails validation is ignored as a whole, not merged in part, and reported by `acc agent list`, `acc lint` and `acc doctor`. A missing file means no overrides.
 
 ## About
 

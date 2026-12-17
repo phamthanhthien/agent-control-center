@@ -66,12 +66,12 @@ An install uses the registry packaged in `pack/` (`acc.config.yaml`, `registry/`
 - **Limits:** It refuses to run when the registry is in `node_modules` or is the `pack/` of an install
 
 ## Checks before publishing
-Two scripts check the tarball. `check:pack` reads `npm pack --dry-run --json` and stops when the tarball contains personal files (`.agents/`, `.env*`, `*.db`, `machine.yaml`, `apps/web/src`, the project-rules folder, `docs/`, test files), native files (`.node`, `.dylib`, `.so`, `.dll`) or `sharp`. `check:install` installs the tarball into a temporary prefix with temporary `ACC_HOME`, `HOME` and `USERPROFILE`, then runs the CLI.
+Two scripts check the tarball. `check:pack` reads `npm pack --dry-run --json` and stops when the tarball contains personal files (`.agents/`, `.env*`, `*.db`, `machine.yaml`, `apps/web/src`, the project-rules folder, `docs/`, test files), native files (`.node`, `.dylib`, `.so`, `.dll`) or `sharp`. `check:install` installs the tarball into a temporary prefix with temporary `ACC_HOME`, `HOME` and `USERPROFILE`, then runs the CLI, starts the local server (cc server start), calls its authenticated health endpoint and stops it.
 
 - **Where to open:** none
 - **CLI / MCP:** `pnpm --filter @ptthien/acc check:pack`, `pnpm --filter @ptthien/acc check:install -- --tarball <file>`
 - **Settings:** `check:install` also accepts `--dashboard` (port 3999) and `--space` (rerun in a folder with a space in its name)
-- **Limits:** The CI job `Pack and install` (macOS, Windows) runs both checks, with permission `contents: read`, and does not publish. `check:pack` also blocks a `profiles:` block in the packaged `acc.config.yaml`
+- **Limits:** The CI job `Pack and install` (macOS, Windows) runs both checks, with permission `contents: read`, and does not publish. `check:pack` also blocks a `profiles:` block in the packaged `acc.config.yaml` and fails when the tarball is more than 10% over the size baseline in `packages/acc/scripts/pack-budget.json` (5.7 MB packed with the dashboard when recorded; it was 11.3 MB with the old Next.js build). The package ships the `apps/dashboard` SPA, never `apps/web`. Raise the baseline in that file on purpose when the package legitimately grows
 
 ## Not for teams or multiple machines
 ACC has no sync between machines and no team features. Data is in each machine's `~/.acc`. Each machine installs the package on its own, runs `acc init` on its own and has its own `machineId`.

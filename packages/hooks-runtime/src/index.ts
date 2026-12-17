@@ -13,7 +13,25 @@ export {
   renderHermesHooksBody,
   type HermesHookEvent,
 } from './hermesHooks.js';
-export { NORMALIZERS, runHook, stdoutFor, type StdinLike } from './hot/run.js';
+export { GUARD_TIMEOUT_MS, NORMALIZERS, isGuardDecision, runGuardDecision, runHook, stdoutFor, type StdinLike } from './hot/run.js';
+export { canonicalInput, failureSignature, normalizeErrorText, type FailureSignature } from './hot/signature.js';
+export {
+  GUARD_DEFAULT_THRESHOLD,
+  GUARD_DEFAULT_TTL_MINUTES,
+  decideLoop,
+  guardAllowOutput,
+  guardBlockOutput,
+  guardStateDir,
+  guardStatePath,
+  readGuardConfig,
+  readLoopState,
+  recordLoopEvent,
+  sweepGuardState,
+  writeLoopState,
+  type GuardConfig,
+  type GuardOutcome,
+  type LoopState,
+} from './hot/guard.js';
 export { accHomeDir, appendContent, contentEnabledFor, contentSpoolFile, readContentRoots, spoolFile } from './hot/spool.js';
 export { buildContent, outputText, splitPatch } from './hot/content.js';
 export { REDACTED_FILE_NOTE, capText, commandTouchesSensitive, inputPaths, isSensitivePath, redactJson, redactText, redactValue } from './hot/redact.js';

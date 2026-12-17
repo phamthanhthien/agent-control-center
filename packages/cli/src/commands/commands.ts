@@ -2,7 +2,22 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { lintRegistry, loadProfiles, packagedAccRoot, unknownProfileWarnings, parseAgent, parseRule, parseSkill, type LintIssue } from '@acc/core';
+import {
+  ROLE_TYPES,
+  ROLE_TYPE_DEFAULTS,
+  loadRegistry,
+  loadRoleOverrides,
+  resolveRoles,
+  lintRegistry,
+  loadProfiles,
+  packagedAccRoot,
+  unknownProfileWarnings,
+  parseAgent,
+  parseRule,
+  parseSkill,
+  type LintIssue,
+  type RoleType,
+} from '@acc/core';
 import { openDatabase } from '@acc/db';
 import { accHome, resolveAccRoot } from './engine.js';
 import { speckitInstall, speckitStatus } from './speckit.js';
@@ -104,20 +119,52 @@ Describe ${name}.
   return relative;
 }
 
-export function scaffoldAgent(start: string, id: string): string {
+export function scaffoldAgent(start: string, id: string, role?: string): string {
   const name = assertId(id, 'agent name');
   const root = resolveAccRoot(start);
   const relative = `registry/agents/${name}.md`;
-  const body = `---
+  let body = `---
 name: ${name}
 description: Scaffolded agent.
 tools: [read]
 ---
 Describe ${name}.
 `;
+  if (role !== undefined) {
+    if (!(ROLE_TYPES as readonly string[]).includes(role)) throw new Error(`Unknown role type ${role}. Use one of: ${ROLE_TYPES.join(', ')}`);
+    const defaults = ROLE_TYPE_DEFAULTS[role as RoleType];
+    const lines = [
+      '---',
+      `name: ${name}`,
+      'description: Scaffolded agent.',
+      `roleType: ${role}`,
+      `model: ${defaults.model}`,
+      `effort: ${defaults.effort}`,
+      `readOnly: ${defaults.readOnly}`,
+      `tools: [${defaults.tools.join(', ')}]`,
+      ...(defaults.advisorModel === 'none' ? [] : [`advisorModel: ${defaults.advisorModel}`]),
+      '---',
+      `Describe ${name}. ${defaults.readOnly ? 'Do not edit files.' : 'Make the change and run the tests.'}`,
+      '',
+    ];
+    body = lines.join('\n');
+  }
   parseAgent(body, relative);
   writeNew(path.join(root, relative), body);
   return relative;
+}
+
+/** Role presets: registry agent files, `roles.yaml`, and the roles they resolve to. */
+export function lintRoles(root: string): LintIssue[] {
+  const issues: LintIssue[] = [];
+  const load = loadRoleOverrides();
+  if (load.error) issues.push({ file: 'roles.yaml', message: load.error });
+  try {
+    issues.push(...resolveRoles(loadRegistry(root).agents, load.data).issues);
+  } catch (error) {
+    issues.push({ file: 'registry/agents', message: error instanceof Error ? error.message : String(error) });
+  }
+  return issues;
 }
 
 /** Registry lint with each repo's constitution available for the overlap warning. */
@@ -128,6 +175,7 @@ export function lintAll(start: string): LintIssue[] {
   const root = resolveAccRoot(start);
   const issues = lintRegistry(root, { workspacePaths });
   for (const message of unknownProfileWarnings(stored, loadProfiles(root))) issues.push({ file: 'machine.yaml', message, severity: 'warn' });
+  issues.push(...lintRoles(root));
   return issues;
 }
 

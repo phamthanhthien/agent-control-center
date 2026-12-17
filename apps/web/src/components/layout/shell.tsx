@@ -222,24 +222,14 @@ function SidebarBody({ driftCount, parent, acp, usage }: { driftCount: number; p
                         <CollapsedDot label={String(driftCount)} />
                       </>
                     ) : null}
+                    {/* The Agents chat is the Live chat tab of Sessions, so its pending approvals count shows here. */}
+                    {item.id === 'sessions' && acp ? (
+                      <SidebarMenuBadge>
+                        <ApprovalBadge />
+                      </SidebarMenuBadge>
+                    ) : null}
                   </SidebarMenuItem>
                 ))}
-                {acp ? (
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      render={<Link href="/console" />}
-                      isActive={parent === 'agents'}
-                      tooltip={t('nav_agents')}
-                      aria-current={parent === 'agents' ? 'page' : undefined}
-                    >
-                      <Icon n="bot" />
-                      <span>{t('nav_agents')}</span>
-                    </SidebarMenuButton>
-                    <SidebarMenuBadge>
-                      <ApprovalBadge />
-                    </SidebarMenuBadge>
-                  </SidebarMenuItem>
-                ) : null}
                 {process.env.NODE_ENV === 'development' ? (
                   <SidebarMenuItem>
                     <SidebarMenuButton render={<Link href="/states" />} tooltip={t('nav_states')} className="opacity-70">
@@ -278,6 +268,18 @@ function SidebarBody({ driftCount, parent, acp, usage }: { driftCount: number; p
               className={cn(sidebarMenuButtonVariants(), 'min-w-0 flex-1 text-[13px]')}
               buttonProps={{ 'data-sidebar': 'menu-button' } as React.ComponentProps<'button'>}
             />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              render={<Link href="/docs" />}
+              isActive={parent === 'docs'}
+              tooltip={t('nav_docs')}
+              aria-current={parent === 'docs' ? 'page' : undefined}
+              className="text-[13px]"
+            >
+              <Icon n="help" />
+              <span>{t('nav_docs')}</span>
+            </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton render={<Link href="/settings/system" />} tooltip={local} className="text-xs text-muted-foreground" aria-label={local}>

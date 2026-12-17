@@ -51,7 +51,7 @@ Description: each core step, extension and workflow step has an on/off switch fo
 
 - **Where to open:** [Library › Preset](/library/speckit/preset), choose a spec, then use the switch on each step row.
 - **CLI / MCP:** none.
-- **Settings:** the shared defaults are in [Settings › Spec Kit flow](/settings/speckit). Storage keys: the core step name, `hook:<before|after>:<step>:<extension>:<command>`, `workflow:<workflow>:<step>`.
+- **Settings:** the shared defaults are in [Library › Spec Kit › Defaults](/library/speckit/defaults). Storage keys: the core step name, `hook:<before|after>:<step>:<extension>:<command>`, `workflow:<workflow>:<step>`.
 - **Limits:** a switch is only an ACC choice. Turning it off does not edit `.specify/extensions.yml` and does not block Spec Kit commands. The command still runs if you call it. Changing the default in Settings does not change a spec that already has its own choice. A gate has no switch.
 
 ## Agent assignment and agent that did the work
@@ -85,7 +85,7 @@ Description: the tab lists the features in a repo's `specs/`. Each row has the f
 
 Description: the default on/off of the six core steps, applied to every spec that has no choice of its own. Each step has a short description line and a switch. The initial default is on. A spec that made its own choice keeps it when you change the default.
 
-- **Where to open:** [Settings › Spec Kit flow](/settings/speckit) (Settings menu, Preferences group).
+- **Where to open:** [Library › Spec Kit › Defaults](/library/speckit/defaults) (Library, Spec Kit item, Defaults tab).
 - **CLI / MCP:** none.
 - **Settings:** the `speckit_flow_defaults` table in `acc.db`. No extension is listed here: extensions default to on and can be turned off only per spec.
 - **Limits:** the default belongs to ACC only. It is not written to Spec Kit, `.specify/` or `specs/`. Only requests from the local machine are accepted.

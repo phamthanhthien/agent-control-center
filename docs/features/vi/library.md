@@ -68,9 +68,9 @@ Mô tả: prompt là file `registry/prompts/<id>.md` (frontmatter `id`, `title`,
 Mô tả: trang liệt kê hồ sơ subagent trong `registry/agents/<tên>.md` (frontmatter `name`, `description`, `tools`, `model`). Chọn một dòng để xem mô tả, danh sách tool, gợi ý model, nội dung prompt. Cuối trang có bảng mức hỗ trợ subagent theo từng adapter.
 
 - **Mở ở đâu:** [Library › Agents](/library/agents). Nút **Manage adapters** mở [Settings › AI tools](/settings/ai-tools).
-- **CLI / MCP:** `acc agent new <id>`. Không có tool MCP riêng.
+- **CLI / MCP:** `acc agent new <id>` và các lệnh `acc agent` khác (xem [Agents](./agents.md)). Không có tool MCP riêng.
 - **Cài đặt:** bật hoặc tắt adapter bằng `acc target list|enable <id>|disable <id>` hoặc trang AI tools.
-- **Giới hạn:** hiện chưa adapter nào ghi hồ sơ agent ra file. Ô **Rendered files** luôn ghi `No adapter writes agent profiles yet`. Bảng hỗ trợ theo adapter là bảng mô tả cố định trong giao diện. `model` chỉ là gợi ý. Nút **New agent** chưa dùng được.
+- **Giới hạn:** chỉ Claude Code có file agent, và chỉ với workspace đã chạy `acc agent enable`; trang này chưa phản ánh điều đó. Ô **Rendered files** luôn ghi `No adapter writes agent profiles yet`. Bảng hỗ trợ theo adapter là bảng mô tả cố định trong giao diện. `model` chỉ là gợi ý. Nút **New agent** chưa dùng được.
 
 ## Tools
 

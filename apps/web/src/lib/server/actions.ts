@@ -295,7 +295,7 @@ export async function setFlowDefaultSwitch(input: { step: string; enabled: boole
     } finally {
       closeDatabase(db);
     }
-    revalidatePath('/settings/speckit');
+    revalidatePath('/library/speckit/defaults');
     revalidatePath('/library/speckit/specs/[workspace]/[feature]', 'page');
     return { ok: true, message: parsed.data.enabled ? `${parsed.data.step} is on by default` : `${parsed.data.step} is off by default` };
   } catch (error) {

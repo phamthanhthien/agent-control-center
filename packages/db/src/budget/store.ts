@@ -194,3 +194,24 @@ export function neverUsedIds(db: AccDatabase, workspaceId: string, items: { kind
 export function hasRecordedCalls(db: AccDatabase, workspaceId: string): boolean {
   return db.$sqlite.prepare('SELECT 1 AS one FROM mcp_calls WHERE workspace_id = ? LIMIT 1').get(workspaceId) !== undefined;
 }
+
+export interface BudgetTrendPoint {
+  day: string;
+  total: number;
+}
+
+const TREND_DAYS = 30;
+
+/** Per agent, one point per day with a snapshot over the last 30 days (tokens summed over the parts), oldest first. */
+export function readBudgetTrend(db: AccDatabase, workspaceId: string, now: Date = new Date()): Record<string, BudgetTrendPoint[]> {
+  const sinceDay = new Date(now.getTime() - TREND_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const byAgentDay = new Map<string, Map<string, number>>();
+  for (const row of listBudgetSnapshots(db, workspaceId, { sinceDay })) {
+    const days = byAgentDay.get(row.agentId) ?? new Map<string, number>();
+    days.set(row.day, (days.get(row.day) ?? 0) + row.tokens);
+    byAgentDay.set(row.agentId, days);
+  }
+  const trend: Record<string, BudgetTrendPoint[]> = {};
+  for (const [agent, days] of byAgentDay) trend[agent] = [...days].sort((a, b) => a[0].localeCompare(b[0])).map(([day, total]) => ({ day, total }));
+  return trend;
+}

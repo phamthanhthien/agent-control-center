@@ -18,7 +18,7 @@ import type { SwitchData } from '@/lib/server/switches';
 import type { HookHealthRow, SessionRow } from '@/lib/server/sessions';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Ago, StatusChip, useAgoText } from '@/components/common/repo-common';
-import { storedChoice } from '@/components/common/switch-parts';
+import { storedChoice, switchItemOf } from '@/components/common/switch-parts';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/common/data-table';
 import { toolInfo } from '@/components/common/sessions-common';
 
@@ -95,7 +95,9 @@ export function OverviewView({ data }: { data: OverviewData }) {
   const repoRules = switches.rules.length - sharedRules;
 
   const rulesOn = (repo: MRepo) =>
-    switches.rules.filter((rule) => rule.table[rule.global][storedChoice({ global: rule.global, workspaces: rule.workspaces }, repo.id)].on).length;
+    switches.rules.filter(
+      (rule) => switchItemOf(switches, rule).table[rule.global][storedChoice({ global: rule.global, workspaces: rule.workspaces }, repo.id)].on
+    ).length;
 
   const feed = useMemo(() => {
     const items: { key: string; at: string; icon: IconName; tone: string; text: React.ReactNode; sub: React.ReactNode }[] = [];

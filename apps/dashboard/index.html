@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" class="h-full antialiased">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Local dashboard for rules sync, drift and machines." />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1e3a8a" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#020617" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <title>Agent Control Center</title>
+    <!-- Theme, density, language and redaction before first paint (same localStorage keys as apps/web). -->
+    <script>
+      (function () {
+        try {
+          var r = document.documentElement;
+          var t = localStorage.getItem('acc-theme') || 'system';
+          var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          r.classList.toggle('dark', dark);
+          r.style.colorScheme = dark ? 'dark' : 'light';
+          r.dataset.density = localStorage.getItem('acc-density') || 'default';
+          var l = localStorage.getItem('acc-lang') === 'vi' ? 'vi' : 'en';
+          r.lang = l;
+          r.dataset.lang = l;
+          if (localStorage.getItem('acc-redact') === '1') r.classList.add('redact');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

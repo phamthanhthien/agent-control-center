@@ -3,6 +3,7 @@ import {
   type CanonicalRule,
   type CanonicalSkill,
   type HookPolicy,
+  type GuardHookOptions,
   type HooksCapability,
   type McpServer,
   type OutputFile,
@@ -63,6 +64,12 @@ const CODEX_EVENTS: HooksCapability['events'] = [
   { canonical: 'context.compact', native: 'PreCompact' },
 ];
 
+/**
+ * Stuck loop breaker: Bash only. A `PreToolUse` deny is not enforced for `apply_patch` (openai/codex#27833), so ACC does not
+ * register it there. Codex asks the user to trust the hook again when its command changes.
+ */
+const CODEX_GUARD_EVENTS: HooksCapability['events'] = [{ canonical: 'tool.call', native: 'PreToolUse', matcher: 'Bash', timeout: 2, guard: 'loop' }];
+
 export const codexHooks: HooksCapability = {
   format: 'codex-hooks',
   events: CODEX_EVENTS,
@@ -74,6 +81,8 @@ export const codexHooks: HooksCapability = {
 
 export interface HookRenderOptions {
   telemetry?: TelemetryHookOptions;
+  /** Blocking guard hooks. Rendered only together with `telemetry`, which records the results they read. */
+  guard?: GuardHookOptions;
   scope?: 'workspace' | 'user';
 }
 
@@ -92,6 +101,10 @@ export function renderCodexHooks(hooks: HookPolicy[], options: HookRenderOptions
       const entry: Record<string, unknown> = { type: 'command', command: shimCommand(node, shim, adapterId, event.native), timeout: event.timeout ?? 5 };
       if (event.async) entry.async = true;
       patch[event.native] = [...(patch[event.native] ?? []), { hooks: [entry] }];
+    }
+    for (const event of options.guard?.loop ? CODEX_GUARD_EVENTS : []) {
+      const entry = { type: 'command', command: shimCommand(node, shim, adapterId, event.native), timeout: event.timeout ?? 2 };
+      patch[event.native] = [...(patch[event.native] ?? []), { ...(event.matcher ? { matcher: event.matcher } : {}), hooks: [entry] }];
     }
   }
   if (Object.keys(patch).length === 0) return [];

@@ -240,7 +240,8 @@
   .tab {
     @apply inline-flex h-9 items-center gap-1.5 border-b-2 border-transparent px-1 text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
   }
-  .tab[aria-selected='true'] {
+  .tab[aria-selected='true'],
+  .tab[aria-current='page'] {
     @apply border-primary font-medium text-foreground;
   }
 

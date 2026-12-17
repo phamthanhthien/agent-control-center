@@ -99,7 +99,7 @@ acc memory unassigned register ~/work/old-project
 acc sync ~/work/old-project
 ```
 
-- **Mở ở đâu:** [Settings → Memory](/settings/memory), khối **Imported sessions in unknown folders**. Xem các mục mới ở trang [Memory](/memory) rồi duyệt hoặc từ chối
+- **Mở ở đâu:** [Memory → Settings](/memory/settings), khối **Imported sessions in unknown folders**. Xem các mục mới ở trang [Memory](/memory) rồi duyệt hoặc từ chối
 - **CLI / MCP:** `acc memory unassigned [--json]`, `acc memory unassigned register <folder>`, `acc sync [repo]`, `acc memory approve|reject <id>`
 - **Cài đặt:** Chỉ đăng ký được thư mục còn trên máy này. ACC thay nó bằng gốc git. Mặc định chỉ memory đã xác nhận được nạp vào phiên mới
 - **Giới hạn:** Chính lệnh `register` chuyển các phiên. Chạy lại lệnh nhập không chuyển chúng vì nó nhận ra phiên bằng id nên không thêm gì. Chỉ chạy lại lệnh nhập sau này để lấy những cuộc chat mới kể từ lần trước. Tầng LLM của các phiên đã chuyển chờ `acc memory extract` và hạn mức ngày
