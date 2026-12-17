@@ -6,10 +6,16 @@ updates:
   # Dependabot cannot update a workspace from inside a subdirectory.
   - package-ecosystem: npm
     directory: /
+    target-branch: develop
     schedule:
       interval: weekly
     exclude-paths:
       - 'packages/acc/pack/**'
+    ignore:
+      # Until typescript-eslint supports TypeScript 7.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
     groups:
       npm-minor-patch:
         update-types:
@@ -17,6 +23,7 @@ updates:
           - patch
   - package-ecosystem: github-actions
     directory: /
+    target-branch: develop
     schedule:
       interval: weekly
     groups:

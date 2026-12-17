@@ -52,14 +52,14 @@
     "dev": "node scripts/dev.mjs"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.12.0",
+    "@agentclientprotocol/sdk": "2.15.0",
     "@huggingface/transformers": "^4.3.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "diff": "^9.0.0",
     "drizzle-orm": "0.45.4",
     "sqlite-vec": "0.1.9",
     "yaml": "^2.8.2",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@acc/cli": "workspace:*",
