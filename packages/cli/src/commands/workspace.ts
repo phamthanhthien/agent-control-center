@@ -1,21 +1,10 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { EXCLUDE_BEGIN, EXCLUDE_END, sameLinkTarget } from '@acc/core';
-import {
-  archiveWorkspace,
-  closeDatabase,
-  openDatabase,
-  purgeTrash,
-  readTrash,
-  setWorkspaceDisabled,
-  undeleteWorkspace,
-  writeContentRoots,
-  writeHandoffFiles,
-  writeMemoryInjectFiles,
-  type TrashEntry,
-} from '@acc/db';
+import { archiveWorkspace, closeDatabase, openDatabase, purgeTrash, readTrash, setWorkspaceDisabled, undeleteWorkspace, type TrashEntry } from '@acc/db';
 import { uninstallHooks } from '../hooks/hooks.js';
 import { cleanAccFile, dropEmptyDirs, writeAtomic } from './accFiles.js';
+import { cliDb, hasDatabase, refreshHookFiles, type ManagedRow } from './cli-db.js';
 import { accHome } from './engine.js';
 import { MANIFEST_PATH, readManifest } from './links.js';
 
@@ -99,12 +88,19 @@ export function disabledWorkspaceAt(repo: string): WorkspaceRow | null {
  */
 export function removeAccFiles(id: string, repo: string): RemovedFile[] {
   const db = openDatabase(dbFile());
-  let rows: { path: string; hash: string; status: string; scope: string }[];
+  let rows: ManagedRow[];
   try {
-    rows = db.$sqlite.prepare('SELECT path, hash, status, scope FROM managed_files WHERE workspace_id = ?').all(id) as typeof rows;
+    rows = db.$sqlite
+      .prepare('SELECT path, target_id AS targetId, hash, status, scope FROM managed_files WHERE workspace_id = ?')
+      .all(id) as unknown as ManagedRow[];
   } finally {
     closeDatabase(db);
   }
+  return removeAccFilesOf(rows, repo);
+}
+
+/** The file work of `removeAccFiles` for rows that were read already. */
+export function removeAccFilesOf(rows: ManagedRow[], repo: string): RemovedFile[] {
   const out: RemovedFile[] = [];
   const manifest = readManifest(repo);
   for (const row of rows) {
@@ -152,7 +148,7 @@ export function deleteWorkspace(id: string, now: Date = new Date()): DeleteResul
   let trash: TrashEntry;
   try {
     trash = archiveWorkspace(db, accHome(), row.id, now);
-    refreshHookFiles(db);
+    refreshHookFiles(db, accHome());
   } finally {
     closeDatabase(db);
   }
@@ -164,7 +160,7 @@ export function restoreDeletedWorkspace(id: string): TrashEntry {
   const db = openDatabase(dbFile());
   try {
     const entry = undeleteWorkspace(db, accHome(), id);
-    refreshHookFiles(db);
+    refreshHookFiles(db, accHome());
     return entry;
   } finally {
     closeDatabase(db);
@@ -176,13 +172,30 @@ export function deletedWorkspaces(): TrashEntry[] {
   return readTrash(accHome());
 }
 
-/** The hot path reads these files instead of acc.db; rewrite them so the deleted repo drops out. */
-function refreshHookFiles(db: ReturnType<typeof openDatabase>): void {
-  for (const write of [() => writeContentRoots(db, accHome()), () => writeHandoffFiles(db, accHome()), () => writeMemoryInjectFiles(db, accHome())]) {
-    try {
-      write();
-    } catch {
-      // Rewritten by the next ingest.
-    }
-  }
+/*
+ * The same commands for the command line: every database step goes through `cliDb` (the local server with
+ * ACC_CLI_MODE=server, this process otherwise). The files in the repo stay with this process.
+ */
+
+export async function readWorkspaceVia(id: string): Promise<WorkspaceRow | null> {
+  return hasDatabase(accHome()) ? cliDb(accHome(), 'workspaceRead', { id }) : null;
+}
+
+export async function setDisabledVia(id: string, disabled: boolean): Promise<WorkspaceRow> {
+  return (await cliDb(accHome(), 'workspaceSetDisabled', { id, disabled }))!;
+}
+
+/** `deleteWorkspace` with its database steps through `cliDb`. */
+export async function deleteWorkspaceVia(id: string, now: Date = new Date()): Promise<DeleteResult> {
+  const row = await readWorkspaceVia(id);
+  if (!row) throw new Error(`Unknown workspace: ${id}`);
+  const repoFound = existsSync(row.path);
+  const hooks = uninstallHooks({ workspaces: [{ id: row.id, path: row.path, delivery: row.delivery }] });
+  const files = repoFound ? removeAccFilesOf(await cliDb(accHome(), 'managedRows', { workspaceId: row.id }), row.path) : [];
+  const trash = await cliDb(accHome(), 'workspaceArchive', { id: row.id, now: now.toISOString() });
+  return { id: row.id, files, hooks: hooks.length, trash, repoFound };
+}
+
+export async function restoreDeletedWorkspaceVia(id: string): Promise<TrashEntry> {
+  return cliDb(accHome(), 'workspaceUndelete', { id });
 }

@@ -45,6 +45,34 @@ describe('connectServer', () => {
     await stopped;
   });
 
+  it('follows a restarted server on the next read and never replays a write', async () => {
+    const first = boot();
+    await waitForServer(home);
+    const connection = await connectServer({ home, appVersion: 'test-app' });
+    expect((await connection.client.api.v1.health.$get()).status).toBe(200);
+    await stopServer(home);
+    await first;
+    // A write to the gone server fails and is not sent again.
+    await expect(connection.client.api.v1.server.shutdown.$post()).rejects.toThrow();
+    const second = boot();
+    const restarted = await waitForServer(home);
+    expect(restarted.info.token).not.toBe(connection.info.token);
+    // The read reaches the new server with its new port and token.
+    expect((await connection.client.api.v1.health.$get()).status).toBe(200);
+    expect((await connection.client.api.v1.health.$get()).status).toBe(200);
+    await stopServer(home);
+    await second;
+  });
+
+  it('reports not-running when a read fails and no new server answers', async () => {
+    const first = boot();
+    await waitForServer(home);
+    const connection = await connectServer({ home, appVersion: 'test-app' });
+    await stopServer(home);
+    await first;
+    expect(await codeOf(connection.client.api.v1.health.$get())).toBe('not-running');
+  });
+
   it('starts the server on demand and reports that it did', async () => {
     let starts = 0;
     let stopped: Promise<unknown> | undefined;

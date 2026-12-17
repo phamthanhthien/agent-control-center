@@ -40,7 +40,7 @@ import { flagValues, parseArgs } from './args.js';
 import { budgetCommand } from './budget/command.js';
 import { installCommand, trashCommand, uninstallCommand } from './install/command.js';
 import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './commands/rulesScan.js';
-import { speckitRepoStatus } from './commands/speckit.js';
+import { speckitRepoStatusVia } from './commands/speckit.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks/hooks.js';
 import { formatIngest, ingestNow, pruneNow } from './sessions/sessions.js';
 import { sessionsArchiveCommand } from './sessions/sessions-archive.js';
@@ -125,6 +125,28 @@ export {
   type MergeTarget,
 } from './commands/workspace-merge.js';
 export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
+export {
+  addWorkspace,
+  accDbFile,
+  readAddOptions,
+  readRegistered,
+  type AddDelivery,
+  type AddFailure,
+  type AddInput,
+  type AddOptions,
+  type AddResult,
+  type SyncResult,
+} from './workspace-add/add.js';
+export {
+  browseHome,
+  checkRepo,
+  listFolder,
+  resolveInHome,
+  type BrowseResult,
+  type FolderListing,
+  type FolderProblem,
+  type RegisteredWorkspace,
+} from './workspace-add/browse.js';
 export {
   SwitchValidationError,
   applySwitchChanges,
@@ -464,7 +486,7 @@ export async function run(args: string[]): Promise<void> {
                 path: path.resolve(/* turbopackIgnore: true */ positional[1] ?? process.cwd()),
               },
             ];
-      for (const target of targets) process.stdout.write(`${speckitRepoStatus(target.path, target.id).message}\n`);
+      for (const target of targets) process.stdout.write(`${(await speckitRepoStatusVia(target.path, target.id)).message}\n`);
       return;
     }
     if (sub === 'install') {
@@ -677,7 +699,7 @@ export async function run(args: string[]): Promise<void> {
     }
     if (sub === 'archive' || sub === 'unarchive' || sub === 'delete') {
       try {
-        process.stdout.write(`${sessionsArchiveCommand(sub, rest.slice(rest.indexOf(sub) + 1))}\n`);
+        process.stdout.write(`${await sessionsArchiveCommand(sub, rest.slice(rest.indexOf(sub) + 1))}\n`);
       } catch (error) {
         process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
         process.exitCode = 1;

@@ -121,7 +121,45 @@ export function checkHandshake(health: ServerHealth, options: Pick<ConnectOption
 
 function accept(found: Extract<Probe, { kind: 'ok' }>, options: ConnectOptions, started: boolean): ServerConnection {
   checkHandshake(found.health, options);
-  return { client: createLocalServerClient(`http://127.0.0.1:${found.info.port}`, found.info.token), info: found.info, health: found.health, started };
+  return { client: reconnectingClient(found.info, options), info: found.info, health: found.health, started };
+}
+
+/**
+ * A client that follows the server across a restart: when a GET cannot reach the server, it reads server.json again,
+ * checks the new server the same way, and sends the request once more with the new port and token. Writes are never
+ * sent twice, because the first attempt may have reached the server before the connection dropped.
+ */
+function reconnectingClient(first: DiscoveryInfo, options: ConnectOptions): LocalServerClient {
+  let current = first;
+  let pending: Promise<DiscoveryInfo> | undefined;
+  const rediscover = () =>
+    (pending ??= (async () => {
+      const state = await probeOnce(options);
+      if (state.kind !== 'ok') throw new ServerClientError('not-running', 'The ACC server went away and no new one answers; run acc server start');
+      checkHandshake(state.health, options);
+      return state.info;
+    })().finally(() => {
+      pending = undefined;
+    }));
+  const fetcher: typeof fetch = async (input, init) => {
+    const original = new Request(input, init);
+    const send = (info: DiscoveryInfo) => {
+      const url = new URL(original.url);
+      url.port = String(info.port);
+      const headers = new Headers(original.headers);
+      headers.set('authorization', `Bearer ${info.token}`);
+      // A request built from the original keeps its method, body and signal; only the URL and the credential change.
+      return fetch(new Request(new Request(url, original), { headers }));
+    };
+    try {
+      return await send(current);
+    } catch (error) {
+      if (original.signal.aborted || original.method !== 'GET') throw error;
+      current = await rediscover();
+      return send(current);
+    }
+  };
+  return createLocalServerClient(`http://127.0.0.1:${first.port}`, first.token, fetcher);
 }
 
 /**

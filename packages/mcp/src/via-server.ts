@@ -1,6 +1,8 @@
 import { spawnDetachedServer, tryConnectServer } from '@acc/server-client';
 import { findRepos } from './repoCatalog.js';
+import { memoryForgetTool, memorySaveTool, memorySearchTool, type MemorySaveArgs, type MemorySearchArgs } from './memory.js';
 import { accHomeDir, resumeContextTool, saveHandoffTool, type SaveHandoffArgs, type Scope } from './tools.js';
+import { callRow, recordCall, telemetryOn, type CallRecord, type CallRow } from './telemetry.js';
 
 /*
  * The hot MCP calls (resume_context, save_handoff, find_repo) through the local server.
@@ -85,4 +87,51 @@ export async function findReposVia(query?: string, options?: ViaServerOptions) {
   const route = `/api/v1/mcp/repos${query ? `?query=${encodeURIComponent(query)}` : ''}`;
   const served = await callServer<ReturnType<typeof findRepos>>(route, { method: 'GET' }, options);
   return served ?? findRepos(query);
+}
+
+/** `memory_search` through the server, else directly. */
+export async function memorySearchVia(scope: Scope, args: MemorySearchArgs, client?: string, options?: ViaServerOptions) {
+  const served = await callServer<Awaited<ReturnType<typeof memorySearchTool>>>(
+    '/api/v1/mcp/memory/search',
+    { method: 'POST', body: { scope, args, client } },
+    options
+  );
+  return served ?? memorySearchTool(scope, args, client);
+}
+
+/** `memory_save` through the server, else directly. The ids this connection saved stay in `created` either way. */
+export async function memorySaveVia(scope: Scope, args: MemorySaveArgs, created: Set<string>, client?: string, options?: ViaServerOptions) {
+  const served = await callServer<Awaited<ReturnType<typeof memorySaveTool>>>(
+    '/api/v1/mcp/memory/save',
+    { method: 'POST', body: { scope, args, client } },
+    options
+  );
+  if (!served) return memorySaveTool(scope, args, created, client);
+  if ('id' in served && served.saved && typeof served.id === 'string') created.add(served.id);
+  return served;
+}
+
+/** `memory_forget` through the server, else directly. The server learns which ids this connection saved from `created`. */
+export async function memoryForgetVia(scope: Scope, args: { id?: string }, created: Set<string>, options?: ViaServerOptions) {
+  const served = await callServer<ReturnType<typeof memoryForgetTool>>(
+    '/api/v1/mcp/memory/forget',
+    { method: 'POST', body: { scope, args, created: [...created] } },
+    options
+  );
+  return served ?? memoryForgetTool(scope, args, created);
+}
+
+/**
+ * One mcp_calls row through the server, else written directly. Nothing is sent while the telemetry switch is off, so the
+ * server is not started for it. Never throws and the caller does not have to wait for it.
+ */
+export async function recordCallVia(call: CallRecord, options?: ViaServerOptions): Promise<void> {
+  try {
+    if (!telemetryOn()) return;
+    const row: CallRow = callRow(call);
+    const served = await callServer<{ recorded: boolean }>('/api/v1/mcp/telemetry', { method: 'POST', body: row }, options);
+    if (!served) recordCall(call);
+  } catch {
+    // Telemetry is best effort.
+  }
 }

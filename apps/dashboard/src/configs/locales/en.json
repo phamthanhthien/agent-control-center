@@ -419,7 +419,7 @@
   "d.sd.sub": "Which of the six Spec Kit steps a spec uses by default. The order is fixed. A spec can switch a step the other way on its own screen; a spec with its own choice keeps it when you change a default here.",
   "d.sd.title": "Spec Kit flow",
   "d.set.appearance": "Appearance",
-  "d.set.budget_edit": "Limits are changed from the CLI for now: the local server does not write settings yet. A limit of 0 switches that check off.",
+  "d.set.budget_edit": "A limit of 0 switches that check off. CLI: acc budget thresholds --set rules=5000",
   "d.set.cell_off": "off",
   "d.set.cell_ok": "ok",
   "d.set.cell_skipped": "{n} skipped",
@@ -428,7 +428,7 @@
   "d.set.custom": "custom",
   "d.set.global": "Global",
   "d.set.handoff": "Handoff",
-  "d.set.handoff_sub": "Whether ACC records a handoff for each repo and prints it into new sessions. Shown as stored; change it with the CLI for now.",
+  "d.set.handoff_sub": "Whether ACC records a handoff for each repo and prints it into new sessions.",
   "d.set.hs_enabled": "Record handoffs",
   "d.set.hs_enabled_h": "Write a handoff after each turn.",
   "d.set.hs_inject": "Print into new sessions",
@@ -1419,5 +1419,12 @@
   "v.ws_tab_budget": "Context budget",
   "v.ws_tab_drift": "Drift",
   "v.ws_tab_sessions": "Sessions",
-  "v.ws_tab_speckit": "Spec Kit"
+  "v.ws_tab_speckit": "Spec Kit",
+  "b.st.save": "Save limits",
+  "b.st.reset": "Back to defaults",
+  "b.st.saved": "Saved.",
+  "b.st.invalid": "Use a whole number from 0 to 10,000,000.",
+  "d.set.hs_summarizer_kiro": "Kiro (default)",
+  "d.set.hs_summarizer_cursor": "Cursor",
+  "d.set.hs_summarizer_off": "Off"
 }

@@ -5,6 +5,7 @@ import { loadTools, toolEnabled, type ToolDef } from '@acc/core';
 import { closeDatabase, openDatabase, readWorkspaceTools } from '@acc/db';
 import { parseArgs, flagValues } from '../args.js';
 import { accHome, resolveAccRoot, syncRepo, type SyncOptions, type SyncResult } from './engine.js';
+import { cliDb } from './cli-db.js';
 import { speckitInstall } from './speckit.js';
 import { installTool, toolStatus } from './tools.js';
 import { readWorkspace } from './workspace.js';
@@ -45,27 +46,18 @@ export async function promptTools(defs: ToolDef[]): Promise<string[]> {
   return chosen;
 }
 
-function resolveWorkspace(flag: string | undefined): { id: string; path: string } {
+async function resolveWorkspace(flag: string | undefined): Promise<{ id: string; path: string }> {
   const target = flag ?? process.cwd();
-  const row = readWorkspace(target);
+  const home = accHome();
+  const row = existsSync(path.join(home, 'acc.db')) ? await cliDb(home, 'workspaceResolve', { target }) : null;
   if (row) return { id: row.id, path: row.path };
-  const full = path.resolve(/*turbopackIgnore: true*/ target);
-  const byPath = readWorkspaceByPath(full);
-  if (byPath) return byPath;
   throw new Error(`Unknown workspace: ${target}. Register it first with acc sync <repo>.`);
 }
 
-function readWorkspaceByPath(full: string): { id: string; path: string } | null {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return null;
-  const db = openDatabase(file);
-  try {
-    const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[];
-    const row = rows.find((item) => path.resolve(item.path) === full);
-    return row ? { id: row.id, path: row.path } : null;
-  } finally {
-    closeDatabase(db);
-  }
+/** The stored tool choices of a workspace, through the local server when ACC_CLI_MODE=server. */
+async function storedVia(id: string): Promise<Record<string, boolean>> {
+  const home = accHome();
+  return existsSync(path.join(home, 'acc.db')) ? cliDb(home, 'toolChoices', { workspaceId: id }) : {};
 }
 
 function storedFor(id: string): Record<string, boolean> {
@@ -110,7 +102,7 @@ export async function toolsCommand(
 
   if (sub === 'list') {
     let stored: Record<string, boolean> | null = null;
-    if (workspaceFlag) stored = storedFor(resolveWorkspace(workspaceFlag).id);
+    if (workspaceFlag) stored = await storedVia((await resolveWorkspace(workspaceFlag)).id);
     const lines = defs.map((def) => {
       const status = toolStatus(def, home, root);
       const here = stored ? (toolEnabled(def, stored) ? 'on' : 'off') : `default ${def.default ? 'on' : 'off'}`;
@@ -129,8 +121,8 @@ export async function toolsCommand(
   if (sub === 'enable' || sub === 'disable') {
     const unknown = ids.filter((id) => !defs.some((def) => def.id === id));
     if (ids.length === 0 || unknown.length > 0) return `${unknown.length > 0 ? `Unknown tool: ${unknown.join(', ')}\n` : ''}${TOOLS_USAGE}`;
-    const workspace = resolveWorkspace(workspaceFlag);
-    const stored = storedFor(workspace.id);
+    const workspace = await resolveWorkspace(workspaceFlag);
+    const stored = await storedVia(workspace.id);
     const on = new Set(defs.filter((def) => toolEnabled(def, stored)).map((def) => def.id));
     for (const id of ids) {
       if (sub === 'enable') on.add(id);

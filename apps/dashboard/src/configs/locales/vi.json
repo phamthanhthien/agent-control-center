@@ -419,7 +419,7 @@
   "d.sd.sub": "Bước nào trong sáu bước Spec Kit mà một spec dùng theo mặc định. Thứ tự cố định. Mỗi spec có thể đổi một bước ở màn hình riêng; spec đã có lựa chọn riêng vẫn giữ nguyên khi bạn đổi mặc định ở đây.",
   "d.sd.title": "Luồng Spec Kit",
   "d.set.appearance": "Giao diện",
-  "d.set.budget_edit": "Hiện giới hạn được đổi bằng CLI: server cục bộ chưa ghi được cài đặt. Giới hạn 0 sẽ tắt phép kiểm tra đó.",
+  "d.set.budget_edit": "Giới hạn 0 sẽ tắt phép kiểm tra đó. CLI: acc budget thresholds --set rules=5000",
   "d.set.cell_off": "tắt",
   "d.set.cell_ok": "ổn",
   "d.set.cell_skipped": "bỏ qua {n}",
@@ -428,7 +428,7 @@
   "d.set.custom": "tùy chỉnh",
   "d.set.global": "Toàn cục",
   "d.set.handoff": "Bàn giao",
-  "d.set.handoff_sub": "ACC có ghi bản bàn giao cho từng repo và đưa vào phiên mới hay không. Hiển thị đúng như đang lưu; hiện đổi bằng CLI.",
+  "d.set.handoff_sub": "ACC có ghi handoff cho từng repo và in nó vào phiên mới hay không.",
   "d.set.hs_enabled": "Ghi bàn giao",
   "d.set.hs_enabled_h": "Ghi bản bàn giao sau mỗi lượt.",
   "d.set.hs_inject": "Đưa vào phiên mới",
@@ -1419,5 +1419,12 @@
   "v.ws_tab_budget": "Ngân sách context",
   "v.ws_tab_drift": "Drift",
   "v.ws_tab_sessions": "Phiên",
-  "v.ws_tab_speckit": "Spec Kit"
+  "v.ws_tab_speckit": "Spec Kit",
+  "b.st.save": "Lưu giới hạn",
+  "b.st.reset": "Về mặc định",
+  "b.st.saved": "Đã lưu.",
+  "b.st.invalid": "Dùng số nguyên từ 0 đến 10.000.000.",
+  "d.set.hs_summarizer_kiro": "Kiro (mặc định)",
+  "d.set.hs_summarizer_cursor": "Cursor",
+  "d.set.hs_summarizer_off": "Tắt"
 }

@@ -21,12 +21,10 @@ import {
   syncStatus,
   workflowStatus,
 } from './tools.js';
-import { callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
-import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
-import { findReposVia, resumeContextVia, saveHandoffVia } from './via-server.js';
+import { callGatewayTool, gatewayToolsVia, searchGatewayTools } from './gateway.js';
+import { findReposVia, memoryForgetVia, memorySaveVia, memorySearchVia, recordCallVia, resumeContextVia, saveHandoffVia } from './via-server.js';
 import { childToolEnv, getSessionResultTool, listChildSessionsTool, sendToSessionTool, startSessionTool } from './children.js';
 import { mcpRunManager, readRunOutputTool, runCommandTool, runToolEnv } from './runs.js';
-import { recordCall } from './telemetry.js';
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }] };
@@ -73,7 +71,8 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
       } catch {
         parsed = null;
       }
-      recordCall({
+      // Fire and forget: the agent gets its answer without waiting for the telemetry row.
+      void recordCallVia({
         tool: name,
         args,
         result: parsed,
@@ -157,7 +156,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         includePending: z.boolean().optional(),
       },
     },
-    async (args, ctx) => text(await memorySearchTool(ctx.scope, args, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(await memorySearchVia(ctx.scope, args, server.server.getClientVersion()?.name))
   );
   tool(
     'memory_save',
@@ -171,7 +170,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         entities: z.array(z.string()).optional(),
       },
     },
-    async (args, ctx) => text(await memorySaveTool(ctx.scope, args, savedByAgent, server.server.getClientVersion()?.name))
+    async (args, ctx) => text(await memorySaveVia(ctx.scope, args, savedByAgent, server.server.getClientVersion()?.name))
   );
   tool(
     'memory_forget',
@@ -180,7 +179,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         'Forget a memory you saved in this session. For any other memory (also one printed at session start as [mem:<id>], or found by memory_search) it only flags it as wrong or outdated for a person to review. Pass the id or its first 12 characters.',
       inputSchema: { id: z.string() },
     },
-    async (args, ctx) => text(memoryForgetTool(ctx.scope, args, savedByAgent))
+    async (args, ctx) => text(await memoryForgetVia(ctx.scope, args, savedByAgent))
   );
   tool(
     'find_repo',
@@ -207,7 +206,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
         'Search the tools of large MCP servers that ACC serves for this repo (for example Figma). Words are matched against server, tool name and description. Then call one with acc_call_tool.',
       inputSchema: { query: z.string() },
     },
-    async (args, ctx) => text(await searchGatewayTools(gatewayTools(root, ctx.scope.workspaceId), String(args.query ?? '')))
+    async (args, ctx) => text(await searchGatewayTools(await gatewayToolsVia(root, ctx.scope.workspaceId), String(args.query ?? '')))
   );
   tool(
     'acc_call_tool',
@@ -218,7 +217,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     async (args, ctx) =>
       text(
         await callGatewayTool(
-          gatewayTools(root, ctx.scope.workspaceId),
+          await gatewayToolsVia(root, ctx.scope.workspaceId),
           String(args.server),
           String(args.tool),
           args.args as Record<string, unknown> | undefined

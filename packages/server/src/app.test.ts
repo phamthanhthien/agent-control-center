@@ -14,7 +14,7 @@ describe('local server', () => {
     expect((await request({ authorization: 'Bearer secret', host: 'evil.test' })).status).toBe(403);
     expect((await request({ authorization: 'Bearer secret', origin: 'http://evil.test' })).status).toBe(403);
     const response = await request({ authorization: 'Bearer secret' });
-    expect(await response.json()).toEqual({ status: 'ok', time: '2026-01-01T00:00:00.000Z', ...container.health });
+    expect(await response.json()).toEqual({ status: 'ok', time: '2026-01-01T00:00:00.000Z', ...container.health, index: null });
     expect(container.health.homeId).toMatch(/^[a-f0-9]{64}$/);
     expect(createContainer(options).health.homeId).toBe(container.health.homeId);
     expect(createContainer({ ...options, home: 'another-home' }).health.homeId).not.toBe(container.health.homeId);

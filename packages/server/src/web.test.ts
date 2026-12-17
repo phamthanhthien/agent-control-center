@@ -65,6 +65,30 @@ describe('checkApiRequest', () => {
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/archify/build' }))).toEqual({ ok: true });
   });
 
+  it('allows the Memory, Workspaces and Settings writes only with their own methods', () => {
+    for (const [method, url] of [
+      ['PUT', '/api/v1/budget/thresholds'],
+      ['DELETE', '/api/v1/budget/thresholds'],
+      ['PUT', '/api/v1/memory/switch'],
+      ['POST', '/api/v1/memory/item'],
+      ['POST', '/api/v1/memory/import'],
+      ['POST', '/api/v1/settings'],
+      ['PUT', '/api/v1/workspaces/enabled'],
+      ['POST', '/api/v1/workspaces/add'],
+      ['POST', '/api/v1/workspaces/project-only/preview'],
+    ])
+      expect(checkApiRequest(req({ method, url })), `${method} ${url}`).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/budget/thresholds' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'DELETE', url: '/api/v1/memory/item' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/cli/db-op' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/mcp/db-op' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/sessions/delete' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'PUT', url: '/api/v1/memory/switch', headers: { origin: 'https://evil.example' } }))).toMatchObject({
+      ok: false,
+      status: 403,
+    });
+  });
+
   it('drops other hosts, other origins, cross-site requests and other writes', () => {
     expect(checkApiRequest(req({ headers: { host: 'evil.example' } }))).toMatchObject({ ok: false, status: 403 });
     expect(checkApiRequest(req({ headers: { origin: 'https://evil.example' } }))).toMatchObject({ ok: false, status: 403 });

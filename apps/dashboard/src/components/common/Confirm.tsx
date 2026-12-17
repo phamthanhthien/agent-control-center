@@ -1,5 +1,7 @@
 import { TipButton } from '@/components/common/Tip';
 import { useState, useTransition } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { reportError } from '@/configs/query-client';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { CONFIRM as BASE_CONFIRM, type ConfirmKey as BaseConfirmKey } from '@/lib/i18n/shell-dict';
@@ -163,6 +165,7 @@ export function Confirm({
   onOk?: () => void;
   trigger: React.ReactElement;
 }) {
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -187,7 +190,11 @@ export function Confirm({
                 return;
               }
               start(async () => {
-                setResult(await action());
+                const done = await action();
+                setResult(done);
+                // A write changes what the pages read: refetch them, as a server render did in apps/web. A refusal is toasted.
+                if (done.ok) await queryClient.invalidateQueries();
+                else reportError(new Error(done.message));
                 onOk?.();
                 setOpen(false);
               });

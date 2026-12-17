@@ -1,6 +1,7 @@
 export * from './types.js';
 export { cleanMemoryText, foldText, ftsQuery, similarity, tokenize } from './text.js';
 export * from './store.js';
+export * from './bulk.js';
 export * from './query.js';
 export * from './rank.js';
 export * from './inject.js';
@@ -16,3 +17,5 @@ export * from './settings.js';
 export * from './vector/index.js';
 export * from './extract/index.js';
 export { MEMORY_DDL, assertFts5, FTS5_ERROR } from './ddl.js';
+export * from './item-ops.js';
+export * from './maintenance-ops.js';

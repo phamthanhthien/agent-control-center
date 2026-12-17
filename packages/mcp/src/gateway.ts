@@ -6,6 +6,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { loadTools, toolEnabled, toolMcpArgs, toolMcpCommand, type ToolDef } from '@acc/core';
 import { closeDatabase, openDatabase, readWorkspaceTools } from '@acc/db';
+import { mcpDb } from './db-ops.js';
+import { mcpModeOf } from './via-server.js';
 
 /*
  * The gateway: `acc_search_tool` and `acc_call_tool` reach the MCP servers of tools that are marked `gateway: true` in
@@ -17,11 +19,16 @@ const accHome = (): string => process.env.ACC_HOME ?? path.join(homedir(), '.acc
 const CALL_TIMEOUT_MS = 60_000;
 const MAX_RESULTS = 20;
 
+/** The gateway tools declared in the registry. They are all on or off per workspace by the stored switches. */
+function declaredGatewayTools(root: string, workspaceId: string | undefined): ToolDef[] {
+  if (!workspaceId) return [];
+  return loadTools(root).filter((def) => def.mcp?.gateway === true);
+}
+
 /** Gateway tools that are on for a workspace. Without a workspace the gateway is empty. */
 export function gatewayTools(root: string, workspaceId: string | undefined): ToolDef[] {
-  if (!workspaceId) return [];
-  const defs = loadTools(root).filter((def) => def.mcp?.gateway === true);
-  if (defs.length === 0) return [];
+  const defs = declaredGatewayTools(root, workspaceId);
+  if (defs.length === 0 || !workspaceId) return [];
   const file = path.join(accHome(), 'acc.db');
   let stored: Record<string, boolean> = {};
   if (existsSync(file)) {
@@ -32,6 +39,15 @@ export function gatewayTools(root: string, workspaceId: string | undefined): Too
       closeDatabase(db);
     }
   }
+  return defs.filter((def) => toolEnabled(def, stored));
+}
+
+/** Same as gatewayTools, with the stored switches read through the local server (ACC_MCP_MODE=server) and directly otherwise. */
+export async function gatewayToolsVia(root: string, workspaceId: string | undefined): Promise<ToolDef[]> {
+  const defs = declaredGatewayTools(root, workspaceId);
+  if (defs.length === 0 || !workspaceId) return [];
+  if (mcpModeOf() !== 'server') return gatewayTools(root, workspaceId);
+  const stored = await mcpDb(accHome(), 'workspaceTools', { workspaceId });
   return defs.filter((def) => toolEnabled(def, stored));
 }
 

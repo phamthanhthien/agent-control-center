@@ -5,7 +5,6 @@ import {
   MEMORY_TYPES,
   MemoryError,
   addMemoryChecked,
-  listOpenConflicts,
   pruneStaleConflicts,
   applyImport,
   approveMemory,
@@ -22,10 +21,8 @@ import {
   listUnassignedFolders,
   memoryDoctor,
   registerUnassignedFolder,
-  listMemories,
   listMemorySettings,
   listVersions,
-  memoryCounts,
   mergeMemories,
   openDatabase,
   pinMemory,
@@ -49,10 +46,10 @@ import {
   type InjectPreview,
   type MemoryRow,
   type MemoryScope,
-  type MemoryStatus,
   type MemoryType,
 } from '@acc/db';
 import { flagValues, parseArgs, type ParsedArgs } from '../args.js';
+import { cliDb, type CliDbOpName } from '../commands/cli-db.js';
 import { accHome } from '../commands/engine.js';
 import { selectWorkspaces } from '../hooks/hooks.js';
 import { extractCommand } from './memoryExtract.js';
@@ -117,6 +114,16 @@ function withDb<T>(fn: (db: AccDatabase) => T): T {
   }
 }
 
+/** One named database operation, through the local server with ACC_CLI_MODE=server, else in this process. */
+async function via<K extends CliDbOpName>(op: K, args: Record<string, unknown> = {}) {
+  try {
+    return await cliDb(accHome(), op, args);
+  } catch (error) {
+    if (error instanceof MemoryError) throw new Error(error.message);
+    throw error;
+  }
+}
+
 function one(parsed: ParsedArgs, name: string): string | undefined {
   return flagValues(parsed, name)[0];
 }
@@ -164,29 +171,27 @@ function render(rows: MemoryRow[]): string {
   return rows.length ? rows.map(line).join('\n') : 'no memories';
 }
 
-function describeDetail(id: string): string {
-  return withDb((db) => {
-    const detail = getMemoryDetail(db, id);
-    if (!detail) throw new Error(`No memory ${id}.`);
-    const { memory } = detail;
-    const out = [
-      `${memory.id}  v${memory.version}  ${memory.status}${memory.pinned ? '  pinned' : ''}`,
-      memory.text,
-      `type ${memory.type} · scope ${memory.scope}${memory.originWorkspace ? ` · repo ${memory.originWorkspace}` : ''} · confidence ${memory.confidence.toFixed(2)} · strength ${memory.strength.toFixed(2)} · seen ${memory.count}x · source ${memory.originMethod}`,
-    ];
-    if (detail.entities.length) out.push(`entities: ${detail.entities.map((entity) => entity.name).join(', ')}`);
-    if (detail.sources.length) {
-      out.push('sources:');
-      for (const source of detail.sources)
-        out.push(
-          `  ${source.createdAt}  ${source.method}${source.session ? `  ${source.session.targetId} session ${source.sessionId?.slice(0, 12)}${source.turnIndex === null ? '' : ` turn ${source.turnIndex}`}` : source.expired ? '  (session no longer kept)' : ''}`
-        );
-    }
-    out.push(`versions: ${detail.versions.map((version) => `v${version.version} ${version.changedBy}`).join(', ')}`);
-    out.push(`recalled ${detail.recallCount} time${detail.recallCount === 1 ? '' : 's'}`);
-    if (detail.related.length) out.push('related:', ...detail.related.map((item) => `  ${line(item)}`));
-    return out.join('\n');
-  });
+async function describeDetail(id: string): Promise<string> {
+  const detail = await via('memoryDetail', { id });
+  if (!detail) throw new Error(`No memory ${id}.`);
+  const { memory } = detail;
+  const out = [
+    `${memory.id}  v${memory.version}  ${memory.status}${memory.pinned ? '  pinned' : ''}`,
+    memory.text,
+    `type ${memory.type} · scope ${memory.scope}${memory.originWorkspace ? ` · repo ${memory.originWorkspace}` : ''} · confidence ${memory.confidence.toFixed(2)} · strength ${memory.strength.toFixed(2)} · seen ${memory.count}x · source ${memory.originMethod}`,
+  ];
+  if (detail.entities.length) out.push(`entities: ${detail.entities.map((entity) => entity.name).join(', ')}`);
+  if (detail.sources.length) {
+    out.push('sources:');
+    for (const source of detail.sources)
+      out.push(
+        `  ${source.createdAt}  ${source.method}${source.session ? `  ${source.session.targetId} session ${source.sessionId?.slice(0, 12)}${source.turnIndex === null ? '' : ` turn ${source.turnIndex}`}` : source.expired ? '  (session no longer kept)' : ''}`
+      );
+  }
+  out.push(`versions: ${detail.versions.map((version) => `v${version.version} ${version.changedBy}`).join(', ')}`);
+  out.push(`recalled ${detail.recallCount} time${detail.recallCount === 1 ? '' : 's'}`);
+  if (detail.related.length) out.push('related:', ...detail.related.map((item) => `  ${line(item)}`));
+  return out.join('\n');
 }
 
 async function importCommand(parsed: ParsedArgs, cwd: string): Promise<string> {
@@ -310,19 +315,17 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
     if (status && status !== 'all' && !(MEMORY_STATUSES as readonly string[]).includes(status))
       throw new Error(`Unknown status ${status}. Use ${MEMORY_STATUSES.join(', ')} or all.`);
     const workspace = one(parsed, 'repo') ?? one(parsed, 'workspace');
-    return run((db) => {
-      const result = listMemories(db, {
-        workspace,
-        scope: scopeOf(one(parsed, 'scope')),
-        type: typeOf(one(parsed, 'type')),
-        status: status === 'all' ? [...MEMORY_STATUSES] : (status as MemoryStatus | undefined),
-        pinned: parsed.flags.pinned === true ? true : undefined,
-        limit: Number(one(parsed, 'limit')) || 100,
-      });
-      return json
-        ? JSON.stringify(result, null, 2)
-        : `${render(result.rows)}${result.total > result.rows.length ? `\n… ${result.total - result.rows.length} more (use --limit)` : ''}`;
+    const result = await via('memoryList', {
+      workspace,
+      scope: scopeOf(one(parsed, 'scope')),
+      type: typeOf(one(parsed, 'type')),
+      status: status === 'all' ? [...MEMORY_STATUSES] : status,
+      pinned: parsed.flags.pinned === true,
+      limit: Number(one(parsed, 'limit')) || 100,
     });
+    return json
+      ? JSON.stringify(result, null, 2)
+      : `${render(result.rows)}${result.total > result.rows.length ? `\n… ${result.total - result.rows.length} more (use --limit)` : ''}`;
   }
 
   if (sub === 'search') {
@@ -355,7 +358,7 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
 
   if (sub === 'show') {
     if (!id) return MEMORY_USAGE;
-    return json ? run((db) => JSON.stringify(getMemoryDetail(db, id), null, 2)) : describeDetail(id);
+    return json ? JSON.stringify(await via('memoryDetail', { id }), null, 2) : describeDetail(id);
   }
 
   if (sub === 'add') {
@@ -575,17 +578,15 @@ async function runMemoryCommand(args: string[], cwd: string): Promise<string> {
   }
 
   if (sub === 'status') {
-    return run((db) => {
-      const counts = memoryCounts(db);
-      const rows = listMemorySettings(db).map(
-        (row) =>
-          `${row.workspaceId}: memory ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}, confirmed-only ${row.confirmedOnly ? 'on' : 'off'}, llm ${row.llmProvider ?? 'auto'}, auto-review ${row.autoReview} (${row.reviewDailyLimit}/day)`
-      );
-      return [
-        `${counts.active} active, ${counts.pending} pending, ${counts.archived} archived, ${counts.forgotten} forgotten, ${counts.review} to review, ${listOpenConflicts(db).length} pairs to compare`,
-        ...rows,
-      ].join('\n');
-    });
+    const { counts, settings, openConflicts } = await via('memoryStatus');
+    const rows = settings.map(
+      (row) =>
+        `${row.workspaceId}: memory ${row.enabled ? 'on' : 'off'}, inject ${row.inject ? 'on' : 'off'}, confirmed-only ${row.confirmedOnly ? 'on' : 'off'}, llm ${row.llmProvider ?? 'auto'}, auto-review ${row.autoReview} (${row.reviewDailyLimit}/day)`
+    );
+    return [
+      `${counts.active} active, ${counts.pending} pending, ${counts.archived} archived, ${counts.forgotten} forgotten, ${counts.review} to review, ${openConflicts} pairs to compare`,
+      ...rows,
+    ].join('\n');
   }
 
   if (sub === 'promote') {
