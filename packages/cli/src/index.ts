@@ -38,6 +38,7 @@ import { doctorChecks } from './doctor/doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
 import { chooseTargets, describeChoice, detectInstalledTools } from './commands/tool-detect.js';
+import { chooseWithMenu, shouldShowMenu, summarize } from './commands/init-menu.js';
 import { budgetCommand } from './budget/command.js';
 import { installCommand, trashCommand, uninstallCommand } from './install/command.js';
 import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './commands/rulesScan.js';
@@ -257,7 +258,7 @@ export {
 export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
-  acc init [--no-user] [--target t]
+  acc init [--no-user] [--target t] [--no-menu] [--yes]
   acc sync [repo] [--dry-run] [--quiet] [--if-registered] [--tools codegraph,archify] [--skip-tools]
   acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
@@ -763,7 +764,29 @@ export async function run(args: string[]): Promise<void> {
   if (command === 'init') {
     // Only the tools found on this machine are set up. `--target a,b` names them explicitly, installed or not.
     const detections = detectInstalledTools();
-    const choice = chooseTargets(detections, flagValues(parseArgs(rest, ['target']), 'target'));
+    const explicitTargets = flagValues(parseArgs(rest, ['target']), 'target');
+    let choice = chooseTargets(detections, explicitTargets);
+    // At a terminal, a checkbox menu replaces the detection default. Esc or Ctrl+C writes nothing.
+    if (
+      shouldShowMenu({
+        explicitTargets: explicitTargets.length > 0,
+        yes,
+        json: rest.includes('--json'),
+        noMenu: rest.includes('--no-menu'),
+        stdinTTY: Boolean(process.stdin.isTTY),
+        stdoutTTY: Boolean(process.stdout.isTTY),
+        ci: Boolean(process.env.CI),
+      })
+    ) {
+      const outcome = await chooseWithMenu({ input: process.stdin, output: process.stdout }, detections);
+      if (outcome.cancelled) {
+        process.stdout.write('Cancelled. Nothing was written.\n');
+        process.exitCode = 1;
+        return;
+      }
+      choice = outcome.choice;
+      for (const line of summarize(choice, !rest.includes('--no-user'))) process.stdout.write(`${line}\n`);
+    }
     const machine = initAcc(process.cwd(), { targets: choice.chosen });
     process.stdout.write(`machine ${machine.machineId} (${machine.platform}, ${machine.hostname})\n`);
     for (const line of describeChoice(choice, detections)) process.stdout.write(`${line}\n`);

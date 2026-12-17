@@ -20,6 +20,7 @@ acc sync ~/work/repo-a
 acc sync ~/work/repo-b
 ```
 
+- **Menu:** in a terminal, `acc init` asks which tools to set up (detected ones are ticked). Use `acc init --no-menu` for the detection-only behavior, for example in scripts
 - **Where to open:** [Workspaces](/workspaces), the **Add workspace** button registers a repo from the dashboard
 - **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` and `acc target enable codex` when you use those tools, and `acc target enable hermes` for Hermes Agent (`acc init` turns on only the tools it finds on the machine, Cursor and Kiro by default when present; a tool that is off is not shown anywhere in the dashboard). See [Install](./install.md)
 - **Settings:** `ACC_HOME` changes the data folder (default `~/.acc`). A worktree of a registered repo maps to that repo

@@ -25,6 +25,8 @@ Mô tả: Tạo `machine.yaml` và `acc.db` trong `ACC_HOME`, rồi cài mục M
 | Cú pháp | Chức năng |
 | --- | --- |
 | `acc init` | Ghi thông tin máy, rồi chạy cài đặt cấp người dùng (một mục MCP, hook, rule handoff trong thư mục home) |
+| `acc init` trong terminal | Hiện menu checkbox gồm Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code, Codex và Hermes. Công cụ tìm thấy được tick sẵn và ghi `(detected)`, còn lại ghi `(not installed)`. Phím mũi tên hoặc `j`/`k` để di chuyển, space để bật/tắt, `a` để bật/tắt tất cả, Enter để xác nhận, Esc hoặc Ctrl+C để huỷ và không ghi gì. Sau đó in tóm tắt những gì sẽ được ghi |
+| `acc init --no-menu` | Bỏ qua menu và dùng kết quả dò tìm. Menu cũng bị bỏ qua khi có `--target`, `--yes`, `--json`, biến `CI`, hoặc khi stdin hay stdout không phải terminal |
 | `acc init --target cursor,kiro` | Cài đặt đúng các công cụ này, đã cài hay chưa. Không có cờ này thì chỉ cài các công cụ tìm thấy trên máy, còn lại in `skip <tool> (not installed)` |
 | `acc init --no-user` | Chỉ ghi thông tin máy, bỏ qua cài đặt cấp người dùng |
 | `acc init --dry-run` | Chỉ áp dụng cho bước cài cấp người dùng: in kết quả mà không ghi |

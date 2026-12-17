@@ -25,6 +25,8 @@ Description: Creates `machine.yaml` and `acc.db` in `ACC_HOME`, then installs th
 | Syntax | What it does |
 | --- | --- |
 | `acc init` | Writes the machine info, then runs the user-level install (one MCP entry, hook, handoff rule in the home folder) |
+| `acc init` in a terminal | Shows a checkbox menu of Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code, Codex and Hermes. Detected tools are ticked and marked `(detected)`, the others `(not installed)`. Arrows or `j`/`k` move, space toggles, `a` toggles all, Enter confirms, Esc or Ctrl+C cancels and writes nothing. A short summary of what will be written follows |
+| `acc init --no-menu` | Skips the menu and uses detection. The menu is also skipped with `--target`, `--yes`, `--json`, `CI` set, or when stdin or stdout is not a terminal |
 | `acc init --target cursor,kiro` | Sets up exactly these tools, installed or not. Without it, only the tools found on this machine are set up and the others print `skip <tool> (not installed)` |
 | `acc init --no-user` | Writes only the machine info, skips the user-level install |
 | `acc init --dry-run` | Applies only to the user-level install step: prints the result without writing |

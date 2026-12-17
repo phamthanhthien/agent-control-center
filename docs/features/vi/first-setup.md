@@ -20,6 +20,7 @@ acc sync ~/work/repo-a
 acc sync ~/work/repo-b
 ```
 
+- **Menu:** trong terminal, `acc init` hỏi bạn muốn cài các công cụ nào (công cụ tìm thấy được tick sẵn). Dùng `acc init --no-menu` để chỉ dựa vào dò tìm, ví dụ trong script
 - **Mở ở đâu:** [Workspaces](/workspaces), nút **Add workspace** đăng ký repo ngay trên dashboard
 - **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` và `acc target enable codex` nếu bạn dùng các công cụ đó, và `acc target enable hermes` cho Hermes Agent (`acc init` chỉ bật các công cụ nó tìm thấy trên máy, mặc định là Cursor và Kiro nếu có; công cụ đang tắt không hiện ở đâu trong dashboard). Xem [Cài đặt](./install.md)
 - **Cài đặt:** `ACC_HOME` đổi thư mục dữ liệu (mặc định `~/.acc`). Worktree của một repo đã đăng ký được gán về repo đó

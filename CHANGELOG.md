@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **`acc init` shows a checkbox menu of AI tools in a terminal.** Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code, Codex and Hermes; installed ones are ticked and marked `(detected)`. Arrows, space, `a` and Enter work as expected, and Esc or Ctrl+C cancels with nothing written. `--target`, `--yes`, `--json`, `CI`, a non-terminal stdin or stdout, and the new `--no-menu` flag skip it and keep the detection behavior. No new dependency.
+
 ### Fixed
 
 - **`acc init` no longer sets up AI tools that are not installed.** It looks for Cursor, Kiro, Claude Code, Codex and Hermes (an executable on `PATH`, or the usual app folder on macOS, Linux and Windows), configures only those, prints `skip cursor (not installed)` for the others, and records the choice as `targets` in `machine.yaml`. Later syncs, `acc hooks install` and the user-level install follow that list, so a Kiro-only machine gets no Cursor files. `--target a,b` still sets up a tool before you install it, and `acc target enable <id>` adds it back. The dashboard onboarding Init uses the same detection.
