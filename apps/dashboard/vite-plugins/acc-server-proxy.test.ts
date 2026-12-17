@@ -16,6 +16,30 @@ describe('dashboard proxy checks', () => {
     expect(checkRequest(req({ headers: { origin: 'http://localhost:5173', 'sec-fetch-site': 'same-origin' } }))).toEqual({ ok: true });
   });
 
+  it('allows the Memory, Workspaces and Settings writes only with their own methods', () => {
+    for (const [method, url] of [
+      ['PUT', '/api/v1/budget/thresholds'],
+      ['DELETE', '/api/v1/budget/thresholds'],
+      ['PUT', '/api/v1/memory/switch'],
+      ['POST', '/api/v1/memory/item'],
+      ['POST', '/api/v1/memory/import'],
+      ['POST', '/api/v1/settings'],
+      ['PUT', '/api/v1/workspaces/enabled'],
+      ['POST', '/api/v1/workspaces/add'],
+      ['POST', '/api/v1/workspaces/project-only/preview'],
+    ])
+      expect(checkRequest(req({ method, url })), `${method} ${url}`).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/budget/thresholds' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkRequest(req({ method: 'DELETE', url: '/api/v1/memory/item' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/cli/db-op' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/mcp/db-op' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/sessions/delete' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkRequest(req({ method: 'PUT', url: '/api/v1/memory/switch', headers: { origin: 'https://evil.example' } }))).toMatchObject({
+      ok: false,
+      status: 403,
+    });
+  });
+
   it('allows only the ingest, switch and Agents page POSTs', () => {
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/ingest/once' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/library/switches' }))).toEqual({ ok: true });

@@ -13,7 +13,7 @@ import type { Connect, Plugin } from 'vite';
  * port each time it starts. The token is added here, in Node, so it never reaches the browser bundle.
  *
  * The proxy only forwards what the dashboard uses: GET reads, POST /api/v1/ingest/once, POST /api/v1/library/switches, the Privacy switches (POST /api/v1/settings/privacy/*) and the
- * Agents page writes (POST /api/v1/acp/*). Server-Sent Events (/api/v1/acp/stream) are piped as they arrive. It drops cross-site requests
+ * Agents page writes (POST /api/v1/acp/*) and the Memory, Workspaces and Settings writes listed in WRITE_ROUTES. Server-Sent Events (/api/v1/acp/stream) are piped as they arrive. It drops cross-site requests
  * (Origin or Sec-Fetch-Site from another site) and requests whose Host is not loopback, so another web page cannot use
  * the injected credential (CSRF, DNS rebinding).
  */
@@ -48,6 +48,30 @@ const POST_ALLOWED = new Set([
 ]);
 /** Agents page writes (start, prompt, cancel, stop, resume, answer a card), the Spec Kit flow writes and the Archify build. */
 const POST_PREFIXES = ['/api/v1/acp/', '/api/v1/speckit/', '/api/v1/archify/', '/api/v1/library/installed/', '/api/v1/library/trash/'];
+/** The Memory, Workspaces and Settings writes of the dashboard, with the methods each one takes. */
+const WRITE_ROUTES: Record<string, readonly string[]> = {
+  '/api/v1/budget/thresholds': ['PUT', 'DELETE'],
+  '/api/v1/memory/switch': ['PUT'],
+  '/api/v1/memory/setting': ['PUT'],
+  '/api/v1/memory/bulk': ['POST'],
+  '/api/v1/memory/item': ['POST'],
+  '/api/v1/memory/maintenance': ['POST'],
+  '/api/v1/memory/import': ['POST'],
+  '/api/v1/memory/promote': ['POST'],
+  '/api/v1/memory/unassigned': ['POST'],
+  '/api/v1/memory/review': ['POST'],
+  '/api/v1/settings': ['POST'],
+  '/api/v1/workspaces/enabled': ['PUT'],
+  '/api/v1/workspaces/sync': ['POST'],
+  '/api/v1/workspaces/delete': ['POST'],
+  '/api/v1/workspaces/merge': ['POST'],
+  '/api/v1/workspaces/add': ['POST'],
+  '/api/v1/workspaces/tools': ['POST'],
+  '/api/v1/workspaces/project-only': ['POST'],
+  '/api/v1/workspaces/project-only/preview': ['POST'],
+};
+/** Writes that run a sync, install a tool or call an LLM CLI: they get the long timeout. */
+const SLOW_WRITE = /^\/api\/v1\/(?:acp\/|workspaces\/(?:add|tools|project-only|sync|merge)$|memory\/review$)/;
 
 export type ProxyVerdict = { ok: true } | { ok: false; status: 403 | 405; error: string };
 
@@ -64,6 +88,7 @@ export function checkRequest(req: { method?: string; url?: string; headers: Reco
   const method = (req.method ?? 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD') return { ok: true };
   if (method === 'POST' && (POST_ALLOWED.has(pathname) || POST_PREFIXES.some((prefix) => pathname.startsWith(prefix)))) return { ok: true };
+  if (WRITE_ROUTES[pathname]?.includes(method)) return { ok: true };
   return { ok: false, status: 405, error: 'Method not allowed through the dashboard proxy' };
 }
 
@@ -116,7 +141,7 @@ export function middleware(home: string, start: (() => Promise<void>) | false = 
         target = readServerTarget(home);
       }
       if (!target) return send(res, 503, { status: 'not-running', error: 'No ACC server is running for this home; run acc server start' });
-      const body = req.method === 'POST' ? await readBody(req) : undefined;
+      const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req) : undefined;
       // An event stream stays open for as long as the page does: no timeout, and it ends when the browser leaves.
       const streaming = String(req.headers.accept ?? '').includes('text/event-stream');
       const abort = new AbortController();
@@ -133,7 +158,9 @@ export function middleware(home: string, start: (() => Promise<void>) | false = 
             },
             body: body ? new Uint8Array(body) : undefined,
             // Starting a session in a new worktree runs its setup command first, which can take minutes.
-            signal: streaming ? abort.signal : AbortSignal.timeout(req.method === 'POST' && req.url?.startsWith('/api/v1/acp/') ? 600_000 : 30_000),
+            signal: streaming
+              ? abort.signal
+              : AbortSignal.timeout(req.method !== 'GET' && SLOW_WRITE.test((req.url ?? '').split('?')[0] ?? '') ? 600_000 : 30_000),
           });
         let upstream: Response;
         try {
