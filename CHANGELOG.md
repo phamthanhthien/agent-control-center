@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Docs pages in the npm package.** `@ptthien/acc` now ships `docs/features` (vi and en), and the server finds it next to the installed bundle, so `/docs` in a global install no longer says "No docs found". `check:pack` and `check:install` fail when the docs are missing.
+
 ## 0.2.0
 
 What 0.2.0 ships:
