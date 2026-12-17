@@ -1,10 +1,9 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { BUDGET_PARTS, DEFAULT_THRESHOLDS, THRESHOLD_KEYS, type BudgetThresholds } from '@acc/core';
-import { closeDatabase, openDatabase, readBudgetThresholds, resetBudgetThresholds, setBudgetThreshold } from '@acc/db';
 import { flagValues, parseArgs } from '../args.js';
 import { accHome } from '../commands/engine.js';
-import { readWorkspace } from '../commands/workspace.js';
+import { cliDb } from '../commands/cli-db.js';
 import { askYesNo } from '../commands/toolsCommand.js';
 import { applyBudgetChange, budgetReport, previewBudgetChange, type BudgetAction, type BudgetChange, type BudgetReport } from './service.js';
 
@@ -24,22 +23,11 @@ const PART_LABEL: Record<(typeof BUDGET_PARTS)[number], string> = {
   handoff: 'handoff',
 };
 
-function resolveWorkspaceId(flag: string | undefined): string {
+async function resolveWorkspaceId(flag: string | undefined): Promise<string> {
   const target = flag ?? process.cwd();
-  const byId = readWorkspace(target);
-  if (byId) return byId.id;
-  const full = path.resolve(/*turbopackIgnore: true*/ target);
-  const file = path.join(accHome(), 'acc.db');
-  if (existsSync(file)) {
-    const db = openDatabase(file);
-    try {
-      const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[];
-      const row = rows.find((item) => path.resolve(item.path) === full);
-      if (row) return row.id;
-    } finally {
-      closeDatabase(db);
-    }
-  }
+  const home = accHome();
+  const found = existsSync(path.join(home, 'acc.db')) ? await cliDb(home, 'workspaceResolve', { target }) : null;
+  if (found) return found.id;
   throw new Error(`Unknown workspace: ${target}. Register it first with acc sync <repo>.`);
 }
 
@@ -83,25 +71,19 @@ export async function budgetCommand(args: string[], options: { yes: boolean }): 
   if (first === 'help') return BUDGET_USAGE;
 
   if (first === 'thresholds') {
-    const file = path.join(accHome(), 'acc.db');
-    const db = openDatabase(file);
-    try {
-      if (parsed.flags.reset === true) resetBudgetThresholds(db);
-      for (const pair of flagValues(parsed, 'set')) {
-        const [key, value] = pair.split('=');
-        if (!(THRESHOLD_KEYS as readonly string[]).includes(key ?? '')) throw new Error(`Unknown limit "${key}". Use ${THRESHOLD_KEYS.join(', ')}.`);
-        setBudgetThreshold(db, key as keyof BudgetThresholds, Number(value));
-      }
-      return formatThresholds(readBudgetThresholds(db));
-    } finally {
-      closeDatabase(db);
+    const set: [string, number][] = [];
+    for (const pair of flagValues(parsed, 'set')) {
+      const [key, value] = pair.split('=');
+      if (!(THRESHOLD_KEYS as readonly string[]).includes(key ?? '')) throw new Error(`Unknown limit "${key}". Use ${THRESHOLD_KEYS.join(', ')}.`);
+      set.push([key as string, Number(value)]);
     }
+    return formatThresholds(await cliDb(accHome(), 'budgetThresholds', { reset: parsed.flags.reset === true, set }));
   }
 
   if (first === 'on-demand' || first === 'restore' || first === 'disable') {
     const [kind, id] = rest;
     if ((kind !== 'rule' && kind !== 'skill') || !id) return BUDGET_USAGE;
-    const workspaceId = resolveWorkspaceId(flagValues(parsed, 'workspace')[0]);
+    const workspaceId = await resolveWorkspaceId(flagValues(parsed, 'workspace')[0]);
     const change: BudgetChange = { action: first as BudgetAction, kind, id };
     const preview = await previewBudgetChange(workspaceId, change);
     const lines = [`${first} ${kind} ${id} in ${workspaceId}:`];
@@ -113,7 +95,7 @@ export async function budgetCommand(args: string[], options: { yes: boolean }): 
     return `${lines.join('\n')}\n${applied.message}\n`;
   }
 
-  const workspaceId = resolveWorkspaceId(parsed.positional[0] ?? flagValues(parsed, 'workspace')[0]);
+  const workspaceId = await resolveWorkspaceId(parsed.positional[0] ?? flagValues(parsed, 'workspace')[0]);
   const report = await budgetReport(workspaceId, { fresh: parsed.flags.fresh === true });
   return parsed.flags.json === true ? `${JSON.stringify(report, null, 2)}\n` : formatBudget(report, flagValues(parsed, 'agent')[0]);
 }
