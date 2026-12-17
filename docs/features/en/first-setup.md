@@ -21,7 +21,7 @@ acc sync ~/work/repo-b
 ```
 
 - **Where to open:** [Workspaces](/workspaces), the **Add workspace** button registers a repo from the dashboard
-- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` and `acc target enable codex` when you use those tools, and `acc target enable hermes` for Hermes Agent (only Cursor and Kiro are on by default; a tool that is off is not shown anywhere in the dashboard). See [Install](./install.md)
+- **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc target enable claude-code` and `acc target enable codex` when you use those tools, and `acc target enable hermes` for Hermes Agent (`acc init` turns on only the tools it finds on the machine, Cursor and Kiro by default when present; a tool that is off is not shown anywhere in the dashboard). See [Install](./install.md)
 - **Settings:** `ACC_HOME` changes the data folder (default `~/.acc`). A worktree of a registered repo maps to that repo
 - **Limits:** A repo you skip here is not lost: its sessions are imported as `unassigned` and step 6 registers them later. Do not set ACC up with `npx`: the paths it writes point into the npx cache
 

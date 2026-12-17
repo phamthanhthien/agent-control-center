@@ -25,6 +25,7 @@ Mô tả: Tạo `machine.yaml` và `acc.db` trong `ACC_HOME`, rồi cài mục M
 | Cú pháp | Chức năng |
 | --- | --- |
 | `acc init` | Ghi thông tin máy, rồi chạy cài đặt cấp người dùng (một mục MCP, hook, rule handoff trong thư mục home) |
+| `acc init --target cursor,kiro` | Cài đặt đúng các công cụ này, đã cài hay chưa. Không có cờ này thì chỉ cài các công cụ tìm thấy trên máy, còn lại in `skip <tool> (not installed)` |
 | `acc init --no-user` | Chỉ ghi thông tin máy, bỏ qua cài đặt cấp người dùng |
 | `acc init --dry-run` | Chỉ áp dụng cho bước cài cấp người dùng: in kết quả mà không ghi |
 

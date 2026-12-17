@@ -20,7 +20,7 @@ import { cursorHooks, renderCursorHooks } from '@acc/adapters-cursor';
 import { kiroCliHooks, kiroHooks, renderKiroHooks } from '@acc/adapters-kiro';
 import { openDatabase, listHookHealth } from '@acc/db';
 import { cliDb } from '../commands/cli-db.js';
-import { accHome, destinationFor, resolveAccRoot, isTracked, kiroCliAgent, writeAtomic, writeCliPointer } from '../commands/engine.js';
+import { accHome, destinationFor, resolveAccRoot, isTracked, kiroCliAgent, readMachine, writeAtomic, writeCliPointer } from '../commands/engine.js';
 import { guardRenderOptions } from './guard.js';
 import { hookNode, probeActive, probeFlagPath, setProbe, setTelemetry } from './telemetry.js';
 import { ingestNow } from '../sessions/sessions.js';
@@ -129,8 +129,14 @@ export async function selectWorkspaces(args: string[], all: boolean, cwd: string
   });
 }
 
+/** Cursor and Kiro, minus the tools `acc init` found missing on this machine. */
+export function defaultHookTargets(): HookTarget[] {
+  const chosen = readMachine()?.targets;
+  return DEFAULT_HOOK_TARGETS.filter((id) => !chosen || chosen.includes(id));
+}
+
 function normalizeTargets(targets: string[] | undefined): HookTarget[] {
-  const list = targets && targets.length > 0 ? targets : [...DEFAULT_HOOK_TARGETS];
+  const list = targets && targets.length > 0 ? targets : defaultHookTargets();
   for (const target of list)
     if (!(ALL_HOOK_TARGETS as readonly string[]).includes(target)) throw new Error(`Unknown target: ${target}. Use ${ALL_HOOK_TARGETS.join(', ')}.`);
   return list as HookTarget[];
@@ -402,7 +408,7 @@ export async function hooksStatus(options: {
   const kiroSeen = new Map<string, string>(stored.kiroSeen);
   const rows: HookStatusRow[] = [];
   for (const workspace of options.workspaces) {
-    const targets = new Set<string>(DEFAULT_HOOK_TARGETS);
+    const targets = new Set<string>(defaultHookTargets());
     for (const entry of Object.values(state.files)) if (entry.workspaces.includes(workspace.id)) targets.add(entry.target);
     const units: { target: HookTarget; surface?: 'ide' | 'cli' }[] = [];
     for (const target of targets as Set<HookTarget>) {

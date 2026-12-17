@@ -23,7 +23,8 @@ import {
   type SwitchCatalog,
 } from './switches.js';
 import { listTargets } from './targets.js';
-import { resolveAccRoot } from './engine.js';
+import { readMachine, resolveAccRoot } from './engine.js';
+import { filterTargetIds } from './tool-detect.js';
 
 /*
  * Read side of the rule and skill switches, shaped for pages.
@@ -166,7 +167,7 @@ export function readSwitchDataCore(root: string, known: string[]): SwitchData {
     },
     {
       ...readSpeckitState(),
-      targets: targets.filter((target) => target.enabled && target.id !== 'agents-md').map((target) => target.id),
+      targets: targets.filter((target) => filterTargetIds([target], readMachine()?.targets).length > 0 && target.id !== 'agents-md').map((target) => target.id),
       contentMode: config.defaults.contentMode,
     }
   );

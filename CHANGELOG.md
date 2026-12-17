@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **`acc init` no longer sets up AI tools that are not installed.** It looks for Cursor, Kiro, Claude Code, Codex and Hermes (an executable on `PATH`, or the usual app folder on macOS, Linux and Windows), configures only those, prints `skip cursor (not installed)` for the others, and records the choice as `targets` in `machine.yaml`. Later syncs, `acc hooks install` and the user-level install follow that list, so a Kiro-only machine gets no Cursor files. `--target a,b` still sets up a tool before you install it, and `acc target enable <id>` adds it back. The dashboard onboarding Init uses the same detection.
+
 ## 0.2.0
 
 What 0.2.0 ships:

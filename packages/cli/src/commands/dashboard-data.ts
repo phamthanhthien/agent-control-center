@@ -23,7 +23,8 @@ import type {
 } from '@acc/server/dashboard';
 import { budgetReport, type BudgetReport } from '../budget/service.js';
 import { hooksStatus, listWorkspaces } from '../hooks/hooks.js';
-import { resolveAccRoot } from './engine.js';
+import { readMachine, resolveAccRoot } from './engine.js';
+import { filterTargetIds } from './tool-detect.js';
 import { readSwitchDataForServer, type SwitchChoice, type SwitchData } from './switch-data.js';
 
 /*
@@ -42,7 +43,7 @@ const AGENT_IDS = ['cursor', 'kiro', 'claude-code', 'codex', 'hermes'];
 function enabledTargets(root: string): string[] {
   try {
     return loadConfig(path.join(root, 'acc.config.yaml'))
-      .targets.filter((target) => target.enabled)
+      .targets.filter((target) => filterTargetIds([target], readMachine()?.targets).length > 0)
       .map((target) => target.id);
   } catch {
     return [];

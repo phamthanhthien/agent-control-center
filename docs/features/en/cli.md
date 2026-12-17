@@ -25,6 +25,7 @@ Description: Creates `machine.yaml` and `acc.db` in `ACC_HOME`, then installs th
 | Syntax | What it does |
 | --- | --- |
 | `acc init` | Writes the machine info, then runs the user-level install (one MCP entry, hook, handoff rule in the home folder) |
+| `acc init --target cursor,kiro` | Sets up exactly these tools, installed or not. Without it, only the tools found on this machine are set up and the others print `skip <tool> (not installed)` |
 | `acc init --no-user` | Writes only the machine info, skips the user-level install |
 | `acc init --dry-run` | Applies only to the user-level install step: prints the result without writing |
 

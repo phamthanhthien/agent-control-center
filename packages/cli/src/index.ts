@@ -37,6 +37,7 @@ import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, sync
 import { doctorChecks } from './doctor/doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
+import { chooseTargets, describeChoice, detectInstalledTools } from './commands/tool-detect.js';
 import { budgetCommand } from './budget/command.js';
 import { installCommand, trashCommand, uninstallCommand } from './install/command.js';
 import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './commands/rulesScan.js';
@@ -256,7 +257,7 @@ export {
 export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
-  acc init [--no-user]
+  acc init [--no-user] [--target t]
   acc sync [repo] [--dry-run] [--quiet] [--if-registered] [--tools codegraph,archify] [--skip-tools]
   acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
@@ -760,8 +761,12 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'init') {
-    const machine = initAcc(process.cwd());
+    // Only the tools found on this machine are set up. `--target a,b` names them explicitly, installed or not.
+    const detections = detectInstalledTools();
+    const choice = chooseTargets(detections, flagValues(parseArgs(rest, ['target']), 'target'));
+    const machine = initAcc(process.cwd(), { targets: choice.chosen });
     process.stdout.write(`machine ${machine.machineId} (${machine.platform}, ${machine.hostname})\n`);
+    for (const line of describeChoice(choice, detections)) process.stdout.write(`${line}\n`);
     // New installs are user-level: one MCP entry, hooks and the handoff rule in the home folder (opt out with --no-user).
     if (!rest.includes('--no-user')) {
       try {
