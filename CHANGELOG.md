@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Docs page layout.** The article column and the heading search now fit their container, inline code wraps and code blocks scroll inside themselves. The docs sidebar no longer lights "MCP" on the "Hooks and ingest" page, and hover is lighter than the active item.
+
 ## 0.2.0
 
 What 0.2.0 ships:
