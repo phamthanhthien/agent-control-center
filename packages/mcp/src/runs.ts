@@ -1,17 +1,9 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { detectCommands, RunManager } from '@acc/acp/runs';
-import {
-  cancelAcpPermission,
-  closeDatabase,
-  createAcpPermission,
-  findOpenAcpSessionByCwd,
-  getAcpPermission,
-  openDatabase,
-  type AccDatabase,
-  type SmartRun,
-} from '@acc/db';
+import type { AcpPermissionRow, SmartRun } from '@acc/db';
 import { redactText } from '@acc/hooks-runtime';
+import { mcpDb } from './db-ops.js';
 
 /*
  * `run_command` and `read_run_output`: the agent asks ACC to run one of the repo's commands (test, lint, dev server) and to read
@@ -41,15 +33,6 @@ const OUTPUT_BYTES = 6000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function withDb<T>(env: RunToolEnv, fn: (db: AccDatabase) => T): T {
-  const db = openDatabase(path.join(env.accHome, 'acc.db'));
-  try {
-    return fn(db);
-  } finally {
-    closeDatabase(db);
-  }
-}
-
 export function runToolEnv(manager: RunManager): RunToolEnv {
   const accHome = process.env.ACC_HOME ?? path.join(homedir(), '.acc');
   return {
@@ -64,19 +47,13 @@ export function runToolEnv(manager: RunManager): RunToolEnv {
   };
 }
 
-function sessionOf(env: RunToolEnv): { id: string; cwd: string } | { error: string } {
+async function sessionOf(env: RunToolEnv): Promise<{ id: string; cwd: string } | { error: string }> {
   if (env.sessionId) {
-    const own = withDb(
-      env,
-      (db) =>
-        db.$sqlite
-          .prepare("SELECT id, origin_path AS cwd FROM agent_sessions WHERE id = ? AND source = 'acp' AND ended_at IS NULL")
-          .get(env.sessionId as string) as { id: string; cwd: string | null } | undefined
-    );
+    const own = await mcpDb(env.accHome, 'sessionById', { id: env.sessionId });
     if (own?.cwd) return { id: own.id, cwd: own.cwd };
   }
   if (!env.sessionCwd) return { error: 'run_command works in a session started from the ACC Agents page. This MCP server was not started by one.' };
-  const found = withDb(env, (db) => findOpenAcpSessionByCwd(db, env.sessionCwd as string));
+  const found = await mcpDb(env.accHome, 'sessionByCwd', { cwd: env.sessionCwd });
   if (!found) return { error: 'There is no open session of the ACC Agents page in this folder, so there is nothing to run for.' };
   return { id: found.id, cwd: found.cwd };
 }
@@ -105,8 +82,8 @@ type Verdict = 'allowed' | 'rejected' | 'not-answered';
 /** Open the approval card of a run and wait for the person. "Always allow" is remembered by this connection only. */
 async function approve(env: RunToolEnv, sessionId: string, id: string, cmd: string, folder: string): Promise<Verdict> {
   if (env.remembered.has(id)) return 'allowed';
-  const cardId = withDb(env, (db) =>
-    createAcpPermission(db, {
+  const cardId = await mcpDb(env.accHome, 'createPermission', {
+    input: {
       sessionId,
       toolCallId: `run:${id}:${Date.now()}`,
       title: `Run ${id}`,
@@ -117,11 +94,11 @@ async function approve(env: RunToolEnv, sessionId: string, id: string, cmd: stri
         { optionId: 'allow_always', name: 'Always allow in this session', kind: 'allow_always' },
         { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
       ],
-    })
-  );
+    },
+  });
   const end = Date.now() + env.approvalMs;
   while (Date.now() < end) {
-    const card = withDb(env, (db) => getAcpPermission(db, cardId));
+    const card = (await mcpDb(env.accHome, 'getPermission', { id: cardId })) as AcpPermissionRow | null;
     if (!card) return 'rejected';
     if (card.status === 'allowed') {
       if (card.decision === 'allow_session') env.remembered.add(id);
@@ -130,12 +107,12 @@ async function approve(env: RunToolEnv, sessionId: string, id: string, cmd: stri
     if (card.status === 'rejected' || card.status === 'cancelled') return 'rejected';
     await sleep(env.pollMs);
   }
-  withDb(env, (db) => cancelAcpPermission(db, cardId, 'timeout'));
+  await mcpDb(env.accHome, 'cancelPermission', { id: cardId, by: 'timeout' });
   return 'not-answered';
 }
 
 export async function runCommandTool(args: { id?: unknown; wait?: unknown }, env: RunToolEnv): Promise<unknown> {
-  const found = sessionOf(env);
+  const found = await sessionOf(env);
   if ('error' in found) return found;
   const id = typeof args.id === 'string' ? args.id : '';
   const { commands, warnings } = detectCommands({ cwd: found.cwd });
@@ -171,7 +148,7 @@ export async function runCommandTool(args: { id?: unknown; wait?: unknown }, env
 }
 
 export async function readRunOutputTool(args: { runId?: unknown; tail?: unknown }, env: RunToolEnv): Promise<unknown> {
-  const found = sessionOf(env);
+  const found = await sessionOf(env);
   if ('error' in found) return found;
   const runId = typeof args.runId === 'string' ? args.runId : '';
   const run = runId ? env.manager.get(runId) : null;

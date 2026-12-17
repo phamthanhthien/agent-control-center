@@ -7,12 +7,12 @@ import {
   insertSmartRun,
   listSmartRuns,
   newRunId,
-  openDatabase,
   updateSmartRun,
   type AccDatabase,
   type RunRequester,
   type SmartRun,
 } from '@acc/db';
+import { openAcpDatabase } from '../acp-database.js';
 import { PathOutsideError, isInside, resolveInside } from '../pathGuard.js';
 import { failureBlock } from './block.js';
 import { timeoutOf, type RunCommand } from './detect.js';
@@ -85,7 +85,7 @@ export class RunManager {
   }
 
   private withDb<T>(fn: (db: AccDatabase) => T): T {
-    const db = openDatabase(this.options.dbFile);
+    const db = openAcpDatabase(this.options.dbFile);
     try {
       return fn(db);
     } finally {

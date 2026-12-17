@@ -44,6 +44,36 @@ export function artifactIdsOf(tool: string, args: Record<string, unknown> | unde
  * Nothing is recorded while the telemetry switch is off.
  */
 export function recordCall(call: CallRecord): void {
+  recordCallRow(callRow(call));
+}
+
+/** What a telemetry row keeps of a call: argument names and artifact ids, never values or results. */
+export interface CallRow {
+  tool: string;
+  argKeys: string[];
+  artifactIds: string[];
+  clientName?: string;
+  clientVersion?: string;
+  cwd: string;
+  durationMs: number;
+  ts: number;
+}
+
+export function callRow(call: CallRecord): CallRow {
+  return {
+    tool: call.tool,
+    argKeys: Object.keys(call.args ?? {}),
+    artifactIds: artifactIdsOf(call.tool, call.args, call.result),
+    clientName: call.clientName,
+    clientVersion: call.clientVersion,
+    cwd: call.cwd,
+    durationMs: call.durationMs,
+    ts: call.ts,
+  };
+}
+
+/** Write one telemetry row. The local server runs this for calls it receives; it never throws. */
+export function recordCallRow(row: CallRow): void {
   try {
     if (!telemetryOn()) return;
     const file = dbFile();
@@ -51,16 +81,16 @@ export function recordCall(call: CallRecord): void {
     const db = openDatabase(file);
     try {
       const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[];
-      const mapped = mapWorkspace(call.cwd, rows);
+      const mapped = mapWorkspace(row.cwd, rows);
       logMcpCall(db, {
-        tool: call.tool,
-        argKeys: Object.keys(call.args ?? {}),
-        artifactIds: artifactIdsOf(call.tool, call.args, call.result),
-        clientName: call.clientName,
-        clientVersion: call.clientVersion,
+        tool: row.tool,
+        argKeys: row.argKeys,
+        artifactIds: row.artifactIds,
+        clientName: row.clientName,
+        clientVersion: row.clientVersion,
         workspaceId: mapped?.workspace.id ?? null,
-        durationMs: call.durationMs,
-        ts: call.ts,
+        durationMs: row.durationMs,
+        ts: row.ts,
       });
     } finally {
       closeDatabase(db);
