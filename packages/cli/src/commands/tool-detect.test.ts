@@ -16,13 +16,14 @@ afterEach(() => {
 
 const temp = (name: string): string => mkdtempSync(path.join(tmpdir(), `acc-${name}-`));
 
-/** A fake machine: an empty HOME and a bin folder on PATH holding the named executables. Posix only. */
+/** A fake machine: an empty HOME and a bin folder on PATH holding the named executables (`.cmd` files on Windows). */
 function machine(bins: string[]): { home: string; env: NodeJS.ProcessEnv } {
   const home = temp('home');
   const bin = temp('bin');
   for (const name of bins) {
-    writeFileSync(path.join(bin, name), '#!/bin/sh\n');
-    chmodSync(path.join(bin, name), 0o755);
+    const file = path.join(bin, process.platform === 'win32' ? `${name}.cmd` : name);
+    writeFileSync(file, '#!/bin/sh\n');
+    chmodSync(file, 0o755);
   }
   return { home, env: { PATH: bin } };
 }
@@ -38,7 +39,7 @@ describe('detectInstalledTools', () => {
     ['all', ['cursor', 'kiro', 'claude', 'codex', 'hermes'], ['cursor', 'kiro', 'claude-code', 'codex', 'hermes']],
   ])('%s', (_name, bins, expected) => {
     const { home, env } = machine(bins);
-    expect(ids(detectInstalledTools({ platform: 'linux', home, env, systemRoot: home }))).toEqual(expected);
+    expect(ids(detectInstalledTools({ platform: process.platform, home, env, systemRoot: home }))).toEqual(expected);
   });
 
   it('finds a macOS app bundle and ignores a ~/.cursor folder that ACC itself would create', () => {
@@ -60,7 +61,7 @@ describe('detectInstalledTools', () => {
 describe('chooseTargets', () => {
   const kiroOnly = (): ReturnType<typeof detectInstalledTools> => {
     const { home, env } = machine(['kiro']);
-    return detectInstalledTools({ platform: 'linux', home, env, systemRoot: home });
+    return detectInstalledTools({ platform: process.platform, home, env, systemRoot: home });
   };
 
   it('keeps only detected tools and says which were skipped', () => {
@@ -74,7 +75,7 @@ describe('chooseTargets', () => {
 
   it('chooses nothing on a machine with no tool', () => {
     const { home, env } = machine([]);
-    expect(chooseTargets(detectInstalledTools({ platform: 'linux', home, env, systemRoot: home })).chosen).toEqual([]);
+    expect(chooseTargets(detectInstalledTools({ platform: process.platform, home, env, systemRoot: home })).chosen).toEqual([]);
   });
 
   it('lets an explicit target win, installed or not, and rejects an unknown one', () => {
