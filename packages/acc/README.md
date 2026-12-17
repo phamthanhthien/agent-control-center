@@ -1,29 +1,62 @@
 # @ptthien/acc
 
-Agent Control Center CLI. It ships the registry (`pack/`) and renders it into Cursor, Kiro, Claude Code, Codex and `AGENTS.md`.
+Agent Control Center (ACC) is a local dashboard, CLI and MCP server that keeps your AI coding agents on the same
+rules, skills, MCP servers, sessions, long-term memory, agents, Spec Kit and session handoff — across Cursor, Kiro,
+Claude Code, Codex, Hermes and `AGENTS.md`.
 
-Needs Node.js 22.16 or newer. The package is published on npmjs.com under the MIT license.
+## Requirements
+
+Node.js 22.16 or newer (needs SQLite with FTS5).
+
+## Install
 
 ```sh
 npm i -g @ptthien/acc
+```
+
+Install globally so `acc` stays on your PATH with a stable install folder. `npx` writes MCP and hook paths into the
+npx cache, which npm can clear — then those stop working.
+
+## Quick start
+
+```sh
 acc init
 acc sync .
 acc hooks install
+acc dashboard
 ```
 
-Install it globally. `acc sync` writes the MCP server as node plus the absolute path of this install's `bin/acc.js`; with `npx` that path is in the npx cache, which npm can clear or replace, so the MCP server and hooks stop working. `npx @ptthien/acc <command>` only suits trying one command. After upgrading, run `acc hooks install` again.
+`acc init` lets you pick which AI tools to set up; only tools installed on the machine are selected by default.
+`acc sync` writes rules and MCP config into the repo. `acc hooks install` wires session recording. `acc dashboard`
+opens http://127.0.0.1:3456. After upgrading the package, run `acc hooks install` again.
 
-`acc init` records the registry it uses as `accPath` in `~/.acc/machine.yaml`: the clone you run it in, otherwise the `pack/` folder of this package.
-To use another registry, pass `--registry <dir>` or set `ACC_REGISTRY` (or `ACC_ROOT`) to a folder with `acc.config.yaml` and `registry/`.
+## Bring your history
 
-The `multilingual-e5-small` embedding model is downloaded into `<ACC_HOME>/models` on first use and is not part of the package.
-
-## Dashboard
+Register each repo first, then import chats and memories:
 
 ```sh
-acc dashboard [--port 3456] [--no-open]
+acc sync ~/path/to/repo
+acc sessions import --from all --since 90d --extract
+acc memory import --from-repo --yes
 ```
 
-Serves the web dashboard from the package (`dashboard/`, the built Vite SPA of `apps/dashboard`: static files, no external network requests) and opens the browser. It starts the local ACC server if it is not running and proxies `/api` to it with the server token. It listens on `127.0.0.1` only. The default port is 3456; if it is taken the command stops with an error instead of picking another. `apps/web` (Next.js) is not part of the package.
+Add `--dry-run` to `acc sessions import` to preview counts without writing. Move memory between machines with:
 
-Build from the repository: `pnpm build`, then `pnpm --filter @ptthien/acc pack` (the `prepack` script rebuilds `dist/` and `pack/`, and builds `apps/dashboard` for `dashboard/`).
+```sh
+acc memory export --all --output mem.json
+acc memory import mem.json --yes
+```
+
+## Docs and help
+
+- Full docs: open **Docs** in the dashboard, or
+  [docs/features/en/](https://github.com/phamthanhthien/agent-control-center/tree/main/docs/features/en)
+- [Troubleshooting](https://github.com/phamthanhthien/agent-control-center/blob/main/docs/features/en/troubleshooting.md)
+- [CHANGELOG](https://github.com/phamthanhthien/agent-control-center/blob/main/CHANGELOG.md)
+- [Issues](https://github.com/phamthanhthien/agent-control-center/issues)
+
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/phamthanhthien/agent-control-center/blob/main/CONTRIBUTING.md) on GitHub.
+
+License: MIT.

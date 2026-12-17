@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Split the npm package README into a short user start page; moved build, pack, registry and branch notes to
+  CONTRIBUTING.md.
+
 ## 0.2.0
 
 What 0.2.0 ships:
