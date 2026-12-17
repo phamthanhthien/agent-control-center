@@ -70,6 +70,28 @@ function fake(): { services: WriteServices; calls: unknown[] } {
           ? { ok: false as const, message: 'No memory MISSING1' }
           : { ok: true as const, result: { op: 'dismiss-promotion' as const } }
       ),
+      memoryImport: async (input) => (
+        calls.push(['import', input]),
+        input.content === 'broken'
+          ? { ok: false as const, message: 'Not a memory file' }
+          : input.mode === 'commit'
+            ? { ok: true as const, mode: 'commit' as const, result: { created: 1, merged: 0, skipped: 0 } }
+            : { ok: true as const, mode: 'preview' as const, preview: { format: 'markdown', counts: { create: 1, merge: 0, skip: 0 } } }
+      ),
+      memoryPromote: async (id, kind) => (calls.push(['promote', id, kind]), { ok: true as const, path: `registry/${kind}s/draft.md` }),
+      memoryRegisterFolder: async (folder) => (calls.push(['register', folder]), { ok: true as const, workspace: 'shop', created: true, assigned: 2 }),
+      memoryReviewStep: async (input) => (calls.push(['review', input]), { ok: true as const, total: 3, step: { status: 'done', remaining: 0 }, usage: [] }),
+      syncWorkspace: async (id, restore) => (
+        calls.push(['sync', id, restore]),
+        id === 'missing' ? { ok: false as const, message: 'Unknown workspace: missing' } : { ok: true as const, workspaceId: id, files: 4, drifted: 1 }
+      ),
+      mergeTargets: async (from) => (calls.push(['targets', from]), { ok: true as const, targets: [{ id: 'new' }] }),
+      mergePlan: async (from, to) => (calls.push(['plan', from, to]), { ok: true as const, plan: { from, to }, backupFolder: '/b' }),
+      workspaceTools: async (id) => (calls.push(['tools', id]), { ok: true as const, tools: [{ id: 'codegraph' }] }),
+      addOptions: async () => (calls.push(['options']), { ok: true as const, options: { profiles: [] } }),
+      browseFolders: async (folder, hidden) => (calls.push(['browse', folder, hidden]), { ok: true, path: folder ?? '/home/u', entries: [] }),
+      projectOnlyView: async (id) => (calls.push(['po-view', id]), { setting: { on: false, keep: [] }, options: [] }),
+      previewProjectOnly: async (id, next) => (calls.push(['po-preview', id, next]), { ok: true as const, preview: { workspaceId: id } }),
       memoryBulk: async (op, ids) => (
         calls.push(['bulk', op, ids]),
         ids.includes('MISSING1') ? { ok: false as const, message: 'No memory MISSING1' } : { ok: true as const, count: ids.length }
@@ -686,5 +708,115 @@ describe('workspace merge route', () => {
     expect(guarded.status).toBe(403);
     expect(calls).toEqual([]);
     expect((await postJson(createApp(container, 'secret', {}), url, body)).status).toBe(503);
+  });
+});
+
+function getJson(app: ReturnType<typeof createApp>, url: string, headers: Record<string, string> = {}) {
+  return app.request('http://localhost' + url, { headers: { host: 'localhost', authorization: 'Bearer secret', ...headers } });
+}
+
+describe('dashboard dialog routes', () => {
+  it('answer 503 without write services and 401 or 403 before touching them', async () => {
+    const bare = createApp(container, 'secret', {});
+    expect((await getJson(bare, '/api/v1/workspaces/add/options')).status).toBe(503);
+    expect((await postJson(bare, '/api/v1/memory/promote', { id: 'ABCDEF12', kind: 'rule' })).status).toBe(503);
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    expect((await getJson(app, '/api/v1/workspaces/shop/tools', { authorization: 'Bearer wrong' })).status).toBe(401);
+    expect((await postJson(app, '/api/v1/workspaces/sync', { id: 'shop' }, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await postJson(app, '/api/v1/memory/import', { mode: 'preview', content: 'x' }, { host: 'evil.example' })).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuse malformed requests before calling a service', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    const bad: [string, unknown][] = [
+      ['/api/v1/workspaces/sync', { id: 'a b' }],
+      ['/api/v1/workspaces/sync', { id: 'shop', restore: 'yes' }],
+      ['/api/v1/workspaces/project-only/preview', { id: 'shop', on: 'yes', keep: [] }],
+      ['/api/v1/workspaces/project-only/preview', { id: 'shop', on: true, keep: [{ kind: 'agent', id: 'x' }] }],
+      ['/api/v1/memory/import', { mode: 'write', content: 'x' }],
+      ['/api/v1/memory/import', { mode: 'preview', content: 'x', format: 'yaml' }],
+      ['/api/v1/memory/import', { mode: 'preview', content: 7 }],
+      ['/api/v1/memory/promote', { id: 'ABCDEF12', kind: 'prompt' }],
+      ['/api/v1/memory/promote', { id: '../x', kind: 'rule' }],
+      ['/api/v1/memory/unassigned', { folder: '' }],
+      ['/api/v1/memory/review', { again: 'yes' }],
+      ['/api/v1/memory/review', { startedAt: 'yesterday' }],
+    ];
+    for (const [url, body] of bad) expect((await postJson(app, url, body)).status, url).toBe(400);
+    expect((await getJson(app, '/api/v1/workspaces/shop/merge/plan')).status).toBe(400);
+    expect((await getJson(app, '/api/v1/workspaces/shop/merge/plan?to=a%20b')).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('hand valid requests to the services and pass the outcome on', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    expect(await (await postJson(app, '/api/v1/workspaces/sync', { id: 'shop', restore: true })).json()).toEqual({
+      status: 'ok',
+      workspaceId: 'shop',
+      files: 4,
+      drifted: 1,
+    });
+    expect(await (await postJson(app, '/api/v1/workspaces/sync', { id: 'missing' })).json()).toEqual({
+      status: 'failed',
+      message: 'Unknown workspace: missing',
+    });
+    expect(await (await getJson(app, '/api/v1/workspaces/add/options')).json()).toEqual({ status: 'ok', options: { profiles: [] } });
+    expect(await (await getJson(app, '/api/v1/workspaces/add/browse?path=%2Fhome%2Fu%2Fcode&hidden=1')).json()).toEqual({
+      status: 'ok',
+      result: { ok: true, path: '/home/u/code', entries: [] },
+    });
+    expect(await (await getJson(app, '/api/v1/workspaces/shop/tools')).json()).toEqual({ status: 'ok', tools: [{ id: 'codegraph' }] });
+    expect(await (await getJson(app, '/api/v1/workspaces/shop/project-only')).json()).toEqual({
+      status: 'ok',
+      view: { setting: { on: false, keep: [] }, options: [] },
+    });
+    expect(await (await getJson(app, '/api/v1/workspaces/old/merge/targets')).json()).toEqual({ status: 'ok', targets: [{ id: 'new' }] });
+    expect(await (await getJson(app, '/api/v1/workspaces/old/merge/plan?to=new')).json()).toEqual({
+      status: 'ok',
+      plan: { from: 'old', to: 'new' },
+      backupFolder: '/b',
+    });
+    const keep = [{ kind: 'rule', id: 'line-endings' }];
+    expect((await postJson(app, '/api/v1/workspaces/project-only/preview', { id: 'shop', on: true, keep })).status).toBe(200);
+    expect(await (await postJson(app, '/api/v1/memory/import', { mode: 'commit', content: '- a', fileName: 'a.md' })).json()).toEqual({
+      status: 'ok',
+      mode: 'commit',
+      result: { created: 1, merged: 0, skipped: 0 },
+    });
+    expect(await (await postJson(app, '/api/v1/memory/import', { mode: 'preview', content: 'broken' })).json()).toEqual({
+      status: 'failed',
+      message: 'Not a memory file',
+    });
+    expect(await (await postJson(app, '/api/v1/memory/promote', { id: 'ABCDEF12', kind: 'skill' })).json()).toEqual({
+      status: 'ok',
+      path: 'registry/skills/draft.md',
+    });
+    expect((await postJson(app, '/api/v1/memory/unassigned', { folder: '/home/u/x' })).status).toBe(200);
+    expect(await (await postJson(app, '/api/v1/memory/review', { workspace: 'shop', again: true })).json()).toEqual({
+      status: 'ok',
+      total: 3,
+      step: { status: 'done', remaining: 0 },
+      usage: [],
+    });
+    expect(calls).toEqual([
+      ['sync', 'shop', true],
+      ['sync', 'missing', false],
+      ['options'],
+      ['browse', '/home/u/code', true],
+      ['tools', 'shop'],
+      ['po-view', 'shop'],
+      ['targets', 'old'],
+      ['plan', 'old', 'new'],
+      ['po-preview', 'shop', { on: true, keep }],
+      ['import', { mode: 'commit', content: '- a', fileName: 'a.md' }],
+      ['import', { mode: 'preview', content: 'broken' }],
+      ['promote', 'ABCDEF12', 'skill'],
+      ['register', '/home/u/x'],
+      ['review', { workspace: 'shop', again: true }],
+    ]);
   });
 });

@@ -2,25 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { THRESHOLD_KEYS } from '@acc/core';
-import {
-  MemoryError,
-  applyMemoryBulk,
-  closeDatabase,
-  ingestModeOf,
-  openDatabase,
-  resetBudgetThresholds,
-  runMemoryItemOp,
-  runMemoryMaintenanceOp,
-  archiveSessions,
-  deleteSessions,
-  unarchiveSessions,
-  setHandoffSetting,
-  setHandoffSummarizeTool,
-  setBudgetThreshold,
-  setMemorySetting,
-  setWorkspaceDisabled,
-} from '@acc/db';
+import { closeDatabase, ingestModeOf, openDatabase } from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
@@ -56,11 +38,7 @@ import { readPrivacyCore, setContentCore, setTelemetryCore } from './privacy-dat
 import { readSystemCore } from './system-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
-import { applyProjectOnly } from '../project-only/service.js';
-import { addWorkspace } from '../workspace-add/add.js';
-import { applyWorkspaceTools } from './toolsCommand.js';
-import { deleteWorkspace } from './workspace.js';
-import { applyMerge } from './workspace-merge.js';
+import { createWriteServices } from './writes-data.js';
 
 export const DEFAULT_IDLE_EXIT_MINUTES = 10;
 
@@ -162,165 +140,8 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       },
       // The sync, status and workspace commands: their database steps run here when the CLI is in ACC_CLI_MODE=server.
       cli: { dbOp: async (op, args) => (isCliDbOp(op) ? { result: (await runCliDbOp(op, args, home)) ?? null } : null) },
-      // Mutations the dashboard sends in ACC_WRITE_MODE=server (budget limits first).
-      writes: {
-        saveBudgetLimits: async (limits) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            for (const key of THRESHOLD_KEYS) setBudgetThreshold(write, key, limits[key]);
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        resetBudgetLimits: async () => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            resetBudgetThresholds(write);
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        setMemorySwitch: async (workspace, key, on) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            setMemorySetting(write, workspace, key, on ? 'on' : 'off');
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        setMemorySetting: async (workspace, key, value) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            setMemorySetting(write, workspace, key, value);
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        memoryBulk: async (op, ids) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            return { ok: true, count: applyMemoryBulk(write, op, ids) };
-          } catch (error) {
-            if (error instanceof MemoryError) return { ok: false, message: error.message };
-            throw error;
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        memoryItem: async (change) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            return runMemoryItemOp(write, change);
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        memoryMaintenance: async (change) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            return runMemoryMaintenanceOp(write, change);
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        saveSetting: async (change) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            if (change.op === 'handoff-switch') setHandoffSetting(write, change.workspaceId, change.key, change.value);
-            else setHandoffSummarizeTool(write, '*', change.value);
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        archiveSessions: async (op, ids) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            return op === 'archive' ? archiveSessions(write, ids) : unarchiveSessions(write, ids);
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        deleteSessions: async (ids) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            return deleteSessions(write, home, ids);
-          } finally {
-            closeDatabase(write);
-          }
-        },
-        mergeWorkspace: async (input) => {
-          try {
-            const outcome = applyMerge(input);
-            return {
-              ok: true as const,
-              summary: {
-                moved: outcome.result.moved,
-                folded: outcome.result.folded.memories,
-                rewritten: outcome.result.rewritten.paths,
-                backup: outcome.result.backup,
-                disabledSource: outcome.result.disabledSource,
-                removed: outcome.removed !== null,
-                purgeAfter: outcome.removed?.trash.purgeAfter ?? null,
-              },
-            };
-          } catch (error) {
-            return { ok: false as const, message: error instanceof Error ? error.message : 'Could not merge the workspaces' };
-          }
-        },
-        deleteWorkspace: async (id) => {
-          try {
-            const result = deleteWorkspace(id);
-            return {
-              ok: true as const,
-              removed: result.files.filter((file) => file.result === 'deleted' || file.result === 'cleaned').length,
-              kept: result.files.filter((file) => file.result === 'kept-modified').length,
-              purgeAfter: result.trash.purgeAfter,
-            };
-          } catch (error) {
-            return { ok: false as const, message: error instanceof Error ? error.message : 'Could not delete the workspace' };
-          }
-        },
-        saveWorkspaceTools: async (id, tools, purge) => {
-          try {
-            const result = await applyWorkspaceTools(id, tools, purge);
-            return {
-              ok: true as const,
-              messages: (result.tools ?? []).flatMap((tool) =>
-                tool.install && tool.install.status !== 'present' ? [tool.install.message] : tool.setup ? [tool.setup] : []
-              ),
-            };
-          } catch (error) {
-            return { ok: false as const, message: error instanceof Error ? error.message : 'Could not change the tools' };
-          }
-        },
-        addWorkspace: async (input) => {
-          try {
-            return await addWorkspace(input);
-          } catch (error) {
-            return { ok: false, code: 'sync-failed', message: error instanceof Error ? error.message : 'Could not add the workspace' };
-          }
-        },
-        applyProjectOnly: async (id, next) => {
-          try {
-            const applied = await applyProjectOnly(id, next);
-            return { ok: true as const, message: applied.message };
-          } catch (error) {
-            return { ok: false as const, message: error instanceof Error ? error.message : 'Could not change the mode' };
-          }
-        },
-        setWorkspaceEnabled: async (id, enabled) => {
-          const write = openDatabase(path.join(home, 'acc.db'));
-          try {
-            setWorkspaceDisabled(write, id, !enabled);
-            return true;
-          } catch (error) {
-            if (error instanceof Error && error.message.startsWith('Unknown workspace')) return false;
-            throw error;
-          } finally {
-            closeDatabase(write);
-          }
-        },
-      },
+      // The dashboard's mutations (Memory, Workspaces, Settings) and the reads their dialogs need.
+      writes: createWriteServices(home),
       // Dashboard view routes (apps/dashboard): the Overview reduced on the server, and hook health for Sessions.
       dashboard: {
         overview: () => readOverviewCore({ home }),

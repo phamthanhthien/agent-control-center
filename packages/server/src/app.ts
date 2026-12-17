@@ -85,6 +85,51 @@ export interface WriteServices {
   addWorkspace(input: WorkspaceAddInput): Promise<WorkspaceAddOutcome>;
   /** Store one Settings choice: a handoff switch or the handoff summary tool. */
   saveSetting(change: SettingChange): Promise<void>;
+  /** Plan a memory import (preview, writes nothing) or plan and write it (commit). Failures come back as ok:false. */
+  memoryImport(input: MemoryImportInput): Promise<Outcome<{ mode: 'preview'; preview: object } | { mode: 'commit'; result: object }>>;
+  /** Write a switched-off rule or skill draft from a memory into the registry. */
+  memoryPromote(id: string, kind: 'rule' | 'skill'): Promise<Outcome<{ path: string }>>;
+  /** Register the repo around a folder that imported sessions ran in and give it those sessions. */
+  memoryRegisterFolder(folder: string): Promise<Outcome<object>>;
+  /** One LLM call of the pending-memory review (up to 25 memories). Counts against the daily LLM limit. */
+  memoryReviewStep(input: MemoryReviewInput): Promise<Outcome<{ total: number; step: Record<string, unknown>; usage: unknown }>>;
+  /** Sync a workspace like `acc sync`, or restore its drifted files like `acc sync --restore`. */
+  syncWorkspace(id: string, restore: boolean): Promise<Outcome<{ workspaceId: string; files: number; drifted: number }>>;
+  /** Workspaces another one can be merged into, the likely replacement first. Writes nothing. */
+  mergeTargets(from: string): Promise<Outcome<{ targets: object[] }>>;
+  /** What a merge would move, per category. Writes nothing. */
+  mergePlan(from: string, to: string): Promise<Outcome<{ plan: object; backupFolder: string }>>;
+  /** Registry tools with their state for one workspace. */
+  workspaceTools(id: string): Promise<Outcome<{ tools: object[] }>>;
+  /** Profiles, default delivery, adapters and tools the Add workspace dialog offers. */
+  addOptions(): Promise<Outcome<{ options: object }>>;
+  /** One level of the folder browser (names only, inside the home folder). Answers the listing or a typed failure. */
+  browseFolders(folder: string | null, showHidden: boolean): Promise<{ ok: boolean } & Record<string, unknown>>;
+  /** The project-only mode of a workspace and the global items its picker lists. */
+  projectOnlyView(id: string): Promise<object>;
+  /** What changing project-only mode would do (files per agent, tokens). Writes nothing. */
+  previewProjectOnly(id: string, next: ProjectOnlyChange): Promise<Outcome<{ preview: object }>>;
+}
+
+/** A service answer: its payload, or why it did not happen. */
+export type Outcome<T extends object> = ({ ok: true } & T) | { ok: false; message: string };
+
+/** What the Memory import dialog sends. `content` is the file text. */
+export interface MemoryImportInput {
+  mode: 'preview' | 'commit';
+  content: string;
+  fileName?: string;
+  format?: 'markdown' | 'acc-json' | 'agentmemory' | 'repo';
+  scope?: 'global' | 'repo';
+  type?: MemoryType;
+  workspace?: string;
+}
+
+/** Which pending memories one review step looks at. */
+export interface MemoryReviewInput {
+  workspace?: string;
+  again?: boolean;
+  startedAt?: string;
 }
 
 /** What a session delete did. Reasons mirror DeleteResult in @acc/db. */
@@ -262,6 +307,68 @@ const TOOL_ID = /^[a-z0-9-]{1,60}$/;
 const KEEP_ID = /^[\w.@:-]{1,120}$/;
 const KEEP_KINDS: readonly string[] = ['rule', 'skill', 'prompt', 'memory'];
 const SESSION_ID = /^[\w-]{1,64}$/;
+
+/** A service outcome as a response: `status: ok` plus the payload, or `status: failed` with the reason (both 200). */
+function outcome(c: { json: (body: unknown) => Response }, result: { ok: boolean; message?: string } & object): Response {
+  if (!result.ok) return c.json({ status: 'failed' as const, message: (result as { message?: string }).message ?? 'Action failed' });
+  const payload: Record<string, unknown> = { ...result };
+  delete payload.ok;
+  return c.json({ status: 'ok' as const, ...payload });
+}
+
+/** A project-only change, or null when the id, the mode or a kept item is not allowed. */
+function parseProjectOnly(raw: unknown): { id: string; next: ProjectOnlyChange } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { id, on, keep } = raw as { id?: unknown; on?: unknown; keep?: unknown };
+  if (!isRepoId(id) || typeof on !== 'boolean' || !Array.isArray(keep) || keep.length > 500) return null;
+  for (const item of keep as unknown[]) {
+    const entry = item as { kind?: unknown; id?: unknown } | null;
+    if (!entry || typeof entry !== 'object' || typeof entry.kind !== 'string' || !KEEP_KINDS.includes(entry.kind)) return null;
+    if (typeof entry.id !== 'string' || !KEEP_ID.test(entry.id)) return null;
+  }
+  return { id, next: { on, keep: keep as ProjectOnlyChange['keep'] } };
+}
+
+/** The largest import file the server reads (the request body cap is 1 MiB). */
+const IMPORT_MAX_CHARS = 1_000_000;
+const IMPORT_FORMATS = ['markdown', 'acc-json', 'agentmemory', 'repo'] as const;
+
+/** A memory import request, or null when any field is not allowed. Mirrors the dashboard dialog. */
+function parseMemoryImport(raw: unknown): MemoryImportInput | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  if (body.mode !== 'preview' && body.mode !== 'commit') return null;
+  if (!isText(body.content, IMPORT_MAX_CHARS, 0)) return null;
+  if (body.fileName !== undefined && !isText(body.fileName, 200, 0)) return null;
+  if (body.format !== undefined && !(IMPORT_FORMATS as readonly unknown[]).includes(body.format)) return null;
+  if (body.scope !== undefined && !isMemoryScope(body.scope)) return null;
+  if (body.type !== undefined && !isMemoryType(body.type)) return null;
+  if (body.workspace !== undefined && !isRepoId(body.workspace)) return null;
+  return {
+    mode: body.mode,
+    content: body.content,
+    ...(body.fileName !== undefined ? { fileName: body.fileName as string } : {}),
+    ...(body.format !== undefined ? { format: body.format as MemoryImportInput['format'] } : {}),
+    ...(body.scope !== undefined ? { scope: body.scope as MemoryImportInput['scope'] } : {}),
+    ...(body.type !== undefined ? { type: body.type as MemoryType } : {}),
+    ...(body.workspace !== undefined ? { workspace: body.workspace as string } : {}),
+  };
+}
+
+/** A review step request, or null when a field is not allowed. */
+function parseMemoryReview(raw: unknown): MemoryReviewInput | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  if (body.workspace !== undefined && !isRepoId(body.workspace)) return null;
+  if (body.again !== undefined && typeof body.again !== 'boolean') return null;
+  if (body.startedAt !== undefined && (typeof body.startedAt !== 'string' || Number.isNaN(Date.parse(body.startedAt)) || body.startedAt.length > 40))
+    return null;
+  return {
+    ...(body.workspace !== undefined ? { workspace: body.workspace as string } : {}),
+    ...(body.again !== undefined ? { again: body.again as boolean } : {}),
+    ...(body.startedAt !== undefined ? { startedAt: body.startedAt as string } : {}),
+  };
+}
 
 /** A workspace merge request, or null when any field is not allowed. Mirrors the dashboard action checks. */
 function parseMerge(raw: unknown): WorkspaceMergeInput | null {
@@ -826,26 +933,81 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       })
       .post('/api/v1/workspaces/project-only', async (c) => {
         if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
-        const body = (await c.req.json().catch(() => null)) as { id?: unknown; on?: unknown; keep?: unknown } | null;
-        const id = body?.id;
-        const keep = body?.keep;
-        const validKeep =
-          Array.isArray(keep) &&
-          keep.length <= 500 &&
-          keep.every((item) => {
-            const entry = item as { kind?: unknown; id?: unknown } | null;
-            return (
-              typeof entry === 'object' &&
-              entry !== null &&
-              typeof entry.kind === 'string' &&
-              KEEP_KINDS.includes(entry.kind) &&
-              typeof entry.id === 'string' &&
-              KEEP_ID.test(entry.id)
-            );
-          });
-        if (typeof id !== 'string' || !WRITE_ID.test(id) || typeof body?.on !== 'boolean' || !validKeep) return c.json({ status: 'invalid' as const }, 400);
-        const result = await hooks.writes.applyProjectOnly(id, { on: body.on, keep: keep as ProjectOnlyChange['keep'] });
+        const input = parseProjectOnly(await c.req.json().catch(() => null));
+        if (!input) return c.json({ status: 'invalid' as const }, 400);
+        const result = await hooks.writes.applyProjectOnly(input.id, input.next);
         return result.ok ? c.json({ status: 'ok' as const, message: result.message }) : c.json({ status: 'failed' as const, message: result.message });
+      })
+      .post('/api/v1/workspaces/project-only/preview', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const input = parseProjectOnly(await c.req.json().catch(() => null));
+        if (!input) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.previewProjectOnly(input.id, input.next));
+      })
+      .post('/api/v1/workspaces/sync', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { id?: unknown; restore?: unknown } | null;
+        if (!isRepoId(body?.id) || (body.restore !== undefined && typeof body.restore !== 'boolean')) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.syncWorkspace(body.id, body.restore === true));
+      })
+      .get('/api/v1/workspaces/add/options', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        return outcome(c, await hooks.writes.addOptions());
+      })
+      .get('/api/v1/workspaces/add/browse', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const folder = c.req.query('path');
+        if (folder !== undefined && (folder.length < 1 || folder.length > 4096)) return c.json({ status: 'invalid' as const }, 400);
+        return c.json({ status: 'ok' as const, result: await hooks.writes.browseFolders(folder ?? null, c.req.query('hidden') === '1') });
+      })
+      .get('/api/v1/workspaces/:id/tools', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const id = c.req.param('id');
+        if (!isRepoId(id)) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.workspaceTools(id));
+      })
+      .get('/api/v1/workspaces/:id/project-only', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const id = c.req.param('id');
+        if (!isRepoId(id)) return c.json({ status: 'invalid' as const }, 400);
+        return c.json({ status: 'ok' as const, view: await hooks.writes.projectOnlyView(id) });
+      })
+      .get('/api/v1/workspaces/:id/merge/targets', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const id = c.req.param('id');
+        if (!isRepoId(id)) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.mergeTargets(id));
+      })
+      .get('/api/v1/workspaces/:id/merge/plan', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const id = c.req.param('id');
+        const to = c.req.query('to');
+        if (!isRepoId(id) || !isRepoId(to)) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.mergePlan(id, to));
+      })
+      .post('/api/v1/memory/import', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const input = parseMemoryImport(await c.req.json().catch(() => null));
+        if (!input) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.memoryImport(input));
+      })
+      .post('/api/v1/memory/promote', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { id?: unknown; kind?: unknown } | null;
+        if (!isMemoryId(body?.id) || (body.kind !== 'rule' && body.kind !== 'skill')) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.memoryPromote(body.id, body.kind));
+      })
+      .post('/api/v1/memory/unassigned', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { folder?: unknown } | null;
+        if (!isText(body?.folder, 1000)) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.memoryRegisterFolder(body.folder));
+      })
+      .post('/api/v1/memory/review', async (c) => {
+        if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);
+        const input = parseMemoryReview(await c.req.json().catch(() => null));
+        if (!input) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.memoryReviewStep(input));
       })
       .get('/api/v1/budget/trend/:id', async (c) => {
         if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
