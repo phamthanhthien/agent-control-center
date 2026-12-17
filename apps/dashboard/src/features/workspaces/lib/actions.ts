@@ -1,19 +1,43 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- the stubs keep the signatures of the apps/web actions */
 import type { ActionResult } from '@/services/api/types';
+import {
+  failureMessage,
+  getAddOptions,
+  getBrowse,
+  getMergePlan,
+  getMergeTargets,
+  getWorkspaceTools,
+  postProjectOnly,
+  postProjectOnlyPreview,
+  postWorkspaceAdd,
+  postWorkspaceDelete,
+  postWorkspaceMerge,
+  postWorkspaceSync,
+  postWorkspaceTools,
+  putWorkspaceEnabled,
+} from '@/services/api/writes';
 
 /*
  * The write actions and the payload types of apps/web (features/workspaces/server/*, lib/server/actions.ts), under the
- * same names so the ported views call them unchanged. @acc/server has no workspace write route yet (its workspace routes
- * are reads), so each action answers `ok: false` with the CLI command that does the same. Wire an action to its route
- * here when one exists.
+ * same names so the ported views call them unchanged. Each action checks its input, sends one request to the local server
+ * (services/api/writes.ts) and turns the answer into what the view shows. A refusal or a transport error comes back as
+ * `ok: false` with the reason.
  */
-
-const UNAVAILABLE = 'This change is not available in this dashboard yet. Use the acc CLI.';
 
 type Failure = { ok: false; message: string };
 
-function unavailable(command?: string): Promise<Failure> {
-  return Promise.resolve({ ok: false, message: command ? `${UNAVAILABLE} Run: ${command}` : UNAVAILABLE });
+const WORKSPACE_ID = /^[\w.@-]{1,120}$/;
+const TOOL_ID = /^[a-z0-9-]{1,60}$/;
+
+async function attempt<T>(work: () => Promise<T>, fallback: string): Promise<T | Failure> {
+  try {
+    return await work();
+  } catch (error) {
+    return { ok: false, message: failureMessage(error, fallback) };
+  }
+}
+
+function badId(): Promise<Failure> {
+  return Promise.resolve({ ok: false, message: 'Invalid workspace id' });
 }
 
 /* ---- Shared shapes (packages/cli, packages/core and packages/db), as the views read them. ---- */
@@ -190,24 +214,115 @@ export type BrowseResult = FolderListing | BrowseError;
 
 /* ---- Actions ---- */
 
-export const syncWorkspace = (id: string): Promise<ActionResult> => unavailable(`acc sync ${id}`);
-export const restoreWorkspace = (id: string): Promise<ActionResult> => unavailable(`acc sync ${id} --restore`);
+async function runSync(id: string, restore: boolean): Promise<ActionResult> {
+  if (!WORKSPACE_ID.test(id)) return badId();
+  return attempt(
+    async () => {
+      const result = await postWorkspaceSync(id, restore);
+      return {
+        ok: true,
+        message: `${restore ? 'Restored' : 'Synced'} ${result.workspaceId}: ${result.files} managed files${result.drifted ? `, ${result.drifted} still drifting` : ''}.`,
+      };
+    },
+    restore ? 'Restore failed' : 'Sync failed'
+  );
+}
 
-export const browseFolders = (_folder: string | null, _showHidden: boolean): Promise<BrowseResult> =>
-  Promise.resolve({ ok: false, code: 'invalid', message: UNAVAILABLE });
-export const loadAddOptions = (): Promise<{ ok: true; options: AddOptions } | { ok: false; message: string }> => unavailable('acc workspace add <path>');
-export const addWorkspaceAction = (_input: { path: string; delivery: AddDelivery; profile: string | null; tools?: string[] }): Promise<AddResult> =>
-  Promise.resolve({ ok: false, code: 'invalid-path', message: `${UNAVAILABLE} Run: acc workspace add <path>` });
-export const setWorkspaceEnabledAction = (id: string, enabled: boolean): Promise<{ ok: boolean; message: string }> =>
-  unavailable(`acc workspace ${enabled ? 'enable' : 'disable'} ${id}`);
-export const deleteWorkspaceAction = (id: string): Promise<{ ok: boolean; message: string }> => unavailable(`acc workspace remove ${id}`);
-export const loadWorkspaceToolsAction = (_id: string): Promise<{ ok: true; tools: WorkspaceToolRow[] } | { ok: false; message: string }> => unavailable();
-export const saveWorkspaceToolsAction = (_id: string, _input: { tools: string[]; purge: string[] }): Promise<{ ok: true; messages: string[] } | Failure> =>
-  unavailable();
-export const previewProjectOnlyAction = (_workspaceId: string, _next: ProjectOnlySetting): Promise<ProjectOnlyOutcome<{ preview: ProjectOnlyPreview }>> =>
-  unavailable();
-export const applyProjectOnlyAction = (_workspaceId: string, _next: ProjectOnlySetting): Promise<ProjectOnlyOutcome<{ message: string }>> => unavailable();
+export const syncWorkspace = (id: string): Promise<ActionResult> => runSync(id, false);
+export const restoreWorkspace = (id: string): Promise<ActionResult> => runSync(id, true);
 
-export const loadMergeTargetsAction = (_from: string): Promise<{ ok: true; targets: MergeTarget[] } | Failure> => unavailable();
-export const planMergeAction = (_from: string, _to: string): Promise<{ ok: true; plan: MergePlan; backupFolder: string } | Failure> => unavailable();
-export const mergeWorkspaceAction = (_input: MergeInput): Promise<{ ok: true; summary: MergeSummary } | Failure> => unavailable();
+/** One level of the folder browser. Names only; limited to the home folder. */
+export async function browseFolders(folder: string | null, showHidden: boolean): Promise<BrowseResult> {
+  try {
+    return await getBrowse<BrowseResult>(folder, showHidden === true);
+  } catch (error) {
+    return { ok: false, code: 'invalid', message: failureMessage(error, 'Could not list the folder') };
+  }
+}
+
+/** Profiles, default delivery and the adapters the dialog shows. */
+export const loadAddOptions = (): Promise<{ ok: true; options: AddOptions } | Failure> =>
+  attempt(async () => ({ ok: true as const, options: await getAddOptions<AddOptions>() }), 'Could not read the options');
+
+/** Register the repo and run the same sync as `acc sync <repo>`. */
+export async function addWorkspaceAction(input: { path: string; delivery: AddDelivery; profile: string | null; tools?: string[] }): Promise<AddResult> {
+  if (!input.path || input.path.length > 4096 || (input.tools && !input.tools.every((tool) => TOOL_ID.test(tool)))) {
+    return { ok: false, code: 'invalid-path', message: 'The request is not valid' };
+  }
+  try {
+    return await postWorkspaceAdd<AddResult>(input);
+  } catch (error) {
+    return { ok: false, code: 'sync-failed', message: failureMessage(error, 'Could not add the workspace') };
+  }
+}
+
+/** Turn a workspace off (sync skips it, its files stay) or on again. */
+export async function setWorkspaceEnabledAction(id: string, enabled: boolean): Promise<{ ok: boolean; message: string }> {
+  if (!WORKSPACE_ID.test(id)) return badId();
+  return attempt(async () => {
+    await putWorkspaceEnabled(id, enabled === true);
+    return { ok: true, message: enabled ? `Enabled ${id}` : `Disabled ${id}` };
+  }, 'Could not change the workspace');
+}
+
+/** Remove ACC's files from the repo, take it out of the hooks and move its data to the trash for 30 days. */
+export async function deleteWorkspaceAction(id: string): Promise<{ ok: boolean; message: string }> {
+  if (!WORKSPACE_ID.test(id)) return badId();
+  return attempt(async () => {
+    const result = await postWorkspaceDelete(id);
+    return {
+      ok: true,
+      message: `Deleted ${id}: ${result.removed} files cleaned${result.kept ? `, ${result.kept} edited by hand kept` : ''}. Data hidden until ${result.purgeAfter.slice(0, 10)}.`,
+    };
+  }, 'Could not delete the workspace');
+}
+
+/** Registry tools with their state for one workspace. */
+export async function loadWorkspaceToolsAction(id: string): Promise<{ ok: true; tools: WorkspaceToolRow[] } | Failure> {
+  if (!WORKSPACE_ID.test(id)) return badId();
+  return attempt(async () => ({ ok: true as const, tools: await getWorkspaceTools<WorkspaceToolRow>(id) }), 'Could not read the tools');
+}
+
+/** Switch tools on or off for a workspace and sync it. Data is deleted only for the ids in `purge`. */
+export async function saveWorkspaceToolsAction(id: string, input: { tools: string[]; purge: string[] }): Promise<{ ok: true; messages: string[] } | Failure> {
+  if (!WORKSPACE_ID.test(id)) return badId();
+  if (![...input.tools, ...input.purge].every((tool) => TOOL_ID.test(tool))) return { ok: false, message: 'Invalid tool id' };
+  return attempt(
+    async () => ({ ok: true as const, messages: (await postWorkspaceTools(id, input.tools, input.purge)).messages }),
+    'Could not change the tools'
+  );
+}
+
+/** What turning project-only mode on or off (or changing the kept items) would do: files per agent and tokens. Writes nothing. */
+export async function previewProjectOnlyAction(workspaceId: string, next: ProjectOnlySetting): Promise<ProjectOnlyOutcome<{ preview: ProjectOnlyPreview }>> {
+  if (!WORKSPACE_ID.test(workspaceId)) return badId();
+  return attempt(
+    async () => ({ ok: true as const, preview: await postProjectOnlyPreview<ProjectOnlyPreview>(workspaceId, next) }),
+    'Could not preview the change'
+  );
+}
+
+/** Store the mode and sync the workspace. The dialog calls this only after the owner confirmed the preview. */
+export async function applyProjectOnlyAction(workspaceId: string, next: ProjectOnlySetting): Promise<ProjectOnlyOutcome<{ message: string }>> {
+  if (!WORKSPACE_ID.test(workspaceId)) return badId();
+  return attempt(async () => ({ ok: true as const, message: (await postProjectOnly(workspaceId, next)).message }), 'Could not change the mode');
+}
+
+/** Workspaces the old one can be merged into, the likely replacement first. */
+export async function loadMergeTargetsAction(from: string): Promise<{ ok: true; targets: MergeTarget[] } | Failure> {
+  if (!WORKSPACE_ID.test(from)) return badId();
+  return attempt(async () => ({ ok: true as const, targets: await getMergeTargets<MergeTarget>(from) }), 'Could not read the workspaces');
+}
+
+/** What a merge would move, per category. Changes nothing. */
+export async function planMergeAction(from: string, to: string): Promise<{ ok: true; plan: MergePlan; backupFolder: string } | Failure> {
+  if (!WORKSPACE_ID.test(from) || !WORKSPACE_ID.test(to)) return badId();
+  return attempt(async () => ({ ok: true as const, ...(await getMergePlan<MergePlan>(from, to)) }), 'Could not read the plan');
+}
+
+/** Back up the database, then move the picked categories. The same code as `acc workspace merge`. */
+export async function mergeWorkspaceAction(input: MergeInput): Promise<{ ok: true; summary: MergeSummary } | Failure> {
+  if (!WORKSPACE_ID.test(input.from) || !WORKSPACE_ID.test(input.to)) return badId();
+  if (input.categories.length === 0 && !input.removeSource) return { ok: false, message: 'Pick at least one category' };
+  return attempt(async () => ({ ok: true as const, summary: await postWorkspaceMerge<MergeSummary>(input) }), 'Could not merge the workspaces');
+}
