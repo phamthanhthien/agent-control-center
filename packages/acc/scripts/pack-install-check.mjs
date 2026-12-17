@@ -119,7 +119,8 @@ record(
 
 // 3. CLI from the install.
 step('acc --help', ...acc('--help'), { includes: ['acc init', 'acc dashboard'] });
-step('acc init', ...acc('init'));
+// CI has no AI tool installed, so init would skip them all. Name the tools to set up.
+step('acc init', ...acc('init', '--target', 'cursor,kiro'));
 const machine = readFileSync(path.join(accHome, 'machine.yaml'), 'utf8');
 record('machine.yaml accPath is the packaged pack/', machine.includes('pack') && !machine.includes('agent-control-center'), machine);
 
