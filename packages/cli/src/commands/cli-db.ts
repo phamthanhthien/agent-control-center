@@ -3,8 +3,10 @@ import path from 'node:path';
 import { callServer, configureMcpServer, type McpMode, type ViaServerOptions } from '@acc/mcp';
 import type { ArtifactSwitch, ProjectOnlySetting, SpeckitInstall } from '@acc/core';
 import {
+  applySwitchBatch,
   archiveWorkspace,
   closeDatabase,
+  deleteWorkspaceHome,
   driftEvents,
   managedFiles,
   mergeWorkspace,
@@ -13,6 +15,7 @@ import {
   readLoadOverrides,
   readProjectOnly,
   readSwitches,
+  readWorkspaceHome,
   readWorkspaceTools,
   replaceSpeckitIndex,
   setWorkspaceDisabled,
@@ -23,17 +26,21 @@ import {
   writeContentRoots,
   writeHandoffFiles,
   writeMemoryInjectFiles,
+  writeWorkspaceHome,
   type AccDatabase,
   type ConflictChoice,
+  type HomeMatchKind,
   type MergeCategory,
   type MergeConflictKey,
   type MergePlan,
   type MergeResult,
   type TrashEntry,
+  type WorkspaceHomeRow,
 } from '@acc/db';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { accBinPath } from '../accBin.js';
+import { CLI_HOME_OPS } from './cli-db-home.js';
 import { CLI_VIEW_OPS } from './cli-db-views.js';
 
 /*
@@ -84,6 +91,8 @@ export interface SyncSnapshot {
   registered: boolean;
   toolChoices: Record<string, boolean>;
   managed: ManagedRow[];
+  /** The home manifest recorded for this workspace (workspace_homes), if any. */
+  home: WorkspaceHomeRow | null;
 }
 
 /** What `syncRepo` records after it wrote the repo files. */
@@ -98,6 +107,16 @@ export interface SyncCommit {
   tools: Record<string, boolean> | null;
   machineId: string;
   rulesVersion: string;
+  /**
+   * The home manifest this sync applied. 
+ull: none applies now, so an automatic match is forgotten (one picked with
+   * acc home attach stays). Left out: the stored match is not touched.
+   */
+  home?: { homeId: string; manifestId: string; matchedBy: HomeMatchKind; sha: string | null } | null;
+  /** Profile of the manifest, written only where the workspace has none. */
+  profileDefault?: string | null;
+  /** Switches of the manifest that the workspace had no choice for. Written as changes made by the CLI. */
+  switchDefaults?: { kind: 'rule' | 'skill'; id: string; state: 'on' | 'off' }[];
   planned: { path: string; targetId: string; scope: string; hash: string; actual: string | null; drifted: boolean; status: string; marker?: boolean }[];
   /** Managed rows to drop: removed files and off-target files that were cleaned. */
   dropPaths: string[];
@@ -112,6 +131,7 @@ export const EMPTY_SNAPSHOT: SyncSnapshot = {
   registered: false,
   toolChoices: {},
   managed: [],
+  home: null,
 };
 
 function managedOf(db: AccDatabase, workspaceId: string): ManagedRow[] {
@@ -153,6 +173,7 @@ export const CLI_DB_OPS = {
       registered: row !== undefined,
       toolChoices: readWorkspaceTools(db, workspaceId),
       managed: managedOf(db, workspaceId),
+      home: readWorkspaceHome(db, workspaceId),
     };
   },
   /** Register the workspace and record the sync: run row, drift events, managed files. */
@@ -173,6 +194,23 @@ export const CLI_DB_OPS = {
       .onConflictDoUpdate({ target: workspaces.id, set: { path: input.repo, contentMode: input.contentMode, updatedAt: now } });
     replaceSpeckitIndex(db, input.workspaceId, input.speckitInstall);
     if (input.tools) setWorkspaceTools(db, input.workspaceId, input.tools);
+    if (input.profileDefault)
+      db.$sqlite.prepare('UPDATE workspaces SET profile_id = ? WHERE id = ? AND profile_id IS NULL').run(input.profileDefault, input.workspaceId);
+    if (input.switchDefaults && input.switchDefaults.length > 0)
+      applySwitchBatch(
+        db,
+        input.switchDefaults.map((item) => ({ kind: item.kind, id: item.id, workspaceId: input.workspaceId, state: item.state })),
+        { source: 'cli', machineId: input.machineId }
+      );
+    if (input.home)
+      writeWorkspaceHome(db, {
+        workspaceId: input.workspaceId,
+        homeId: input.home.homeId,
+        manifestId: input.home.manifestId,
+        matchedBy: input.home.matchedBy,
+        appliedSha: input.home.sha,
+      });
+    else if (input.home === null) deleteWorkspaceHome(db, input.workspaceId, { onlyAutomatic: true });
     try {
       writeContentRoots(db, home);
     } catch {
@@ -278,6 +316,7 @@ export const CLI_DB_OPS = {
     return { plan, result };
   },
   ...CLI_VIEW_OPS,
+  ...CLI_HOME_OPS,
 } satisfies Record<string, Op>;
 
 export type CliDbOpName = keyof typeof CLI_DB_OPS;

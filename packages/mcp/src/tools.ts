@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process';
 import {
   classifyDisk,
   hiddenByProjectOnly,
+  homeLayers,
+  machineHomes,
   loadConfig,
   loadRegistry,
   buildRuleBrief,
@@ -48,6 +50,7 @@ import {
   readLoadOverrides,
   readProjectOnly,
   readSwitches,
+  readWorkspaceHome,
   repoRootOf,
   readWorkspaceSpeckitSkills,
   replaceRegistryIndex,
@@ -190,8 +193,22 @@ function speckitSkills(workspaceId: string, switches: ArtifactSwitch[]): ServedS
 }
 
 /** Rules and skills that are on for the scoped workspace. Reads the switches on every call so a change applies without a restart. */
+/** The home layer of a workspace: the home `acc sync` recorded for it, when that home is still added. Else the root alone. */
+function registrySource(root: string, workspaceId: string | undefined): string | ReturnType<typeof homeLayers> {
+  const file = accDbFile();
+  if (!workspaceId || !existsSync(file)) return root;
+  const db = openDatabase(file);
+  try {
+    const row = readWorkspaceHome(db, workspaceId);
+    const entry = row ? machineHomes().find((item) => item.id === row.homeId) : undefined;
+    return row && entry ? homeLayers(root, entry, { manifestId: row.manifestId, workspaceId }) : root;
+  } finally {
+    closeDatabase(db);
+  }
+}
+
 function scopedRegistry(root: string, scope: Scope) {
-  const registry = loadRegistry(root);
+  const registry = loadRegistry(registrySource(root, scope.workspaceId));
   const workspaceId = scope.workspaceId;
   const own: ServedSkill[] = registry.skills.map((skill) => ({ name: skill.name, description: skill.description, read: () => skill.body.trim() }));
   if (scope.off) return { ...registry, rules: [], prompts: [], skills: [] };

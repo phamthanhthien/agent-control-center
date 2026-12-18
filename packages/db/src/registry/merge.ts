@@ -90,6 +90,7 @@ const SPECS: Record<MergeCategory, { primary: Spec[]; follow: Spec[] }> = {
       { table: 'artifact_switch_changes', column: 'workspace_id' },
       { table: 'workspace_tools', column: 'workspace_id' },
       { table: 'workspace_load_overrides', column: 'workspace_id' },
+      { table: 'workspace_homes', column: 'workspace_id' },
     ],
     follow: [],
   },
@@ -532,6 +533,13 @@ export function mergeWorkspace(db: AccDatabase, from: string, to: string, option
           )
           .run(to, from);
         db.$sqlite.prepare('DELETE FROM workspace_load_overrides WHERE workspace_id = ?').run(from);
+        // The target keeps its own home match; the source's is taken over only when the target has none.
+        db.$sqlite
+          .prepare(
+            'INSERT OR IGNORE INTO workspace_homes (workspace_id, home_id, manifest_id, matched_by, applied_sha, updated_at) SELECT ?, home_id, manifest_id, matched_by, applied_sha, updated_at FROM workspace_homes WHERE workspace_id = ?'
+          )
+          .run(to, from);
+        db.$sqlite.prepare('DELETE FROM workspace_homes WHERE workspace_id = ?').run(from);
         move(db, 'artifact_switch_changes', 'workspace_id', from, to);
       } else if (id === 'speckit') moveKeyed(db, 'spec-flow', from, to, choice('spec-flow'));
     }

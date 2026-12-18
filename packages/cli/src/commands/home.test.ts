@@ -143,7 +143,7 @@ describe('acc home', () => {
     expect(await homeCommand(['pull'], { yes: false })).toBe(HOME_USAGE);
   });
 
-  it('does not change acc sync of a repo: no home files reach it yet', async () => {
+  it('leaves acc sync alone for a repo that no manifest describes', async () => {
     await homeCommand(['add', homeDir, '--yes'], { yes: true });
     const repo = mkdtempSync(path.join(tmpdir(), 'acc-repo-'));
     execFileSync('git', ['init', '-q'], { cwd: repo });

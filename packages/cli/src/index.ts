@@ -60,6 +60,7 @@ import { workflowCommand } from './commands/workflow.js';
 import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand } from './commands/toolsCommand.js';
 import { loadTools } from '@acc/core';
 import { homeCommand } from './commands/home-command.js';
+import { manifestToolsFor } from './commands/home-match.js';
 import { workspaceCommand } from './commands/workspaceCommand.js';
 import { agentCommand } from './commands/agent-command.js';
 import { teamCommand } from './commands/team-command.js';
@@ -275,6 +276,7 @@ Usage:
   acc workspace set <id> --project-only on|off [--keep <item,...>] [--yes]
   acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]
   acc home add <path> [--yes] | list [--json] | remove <id>   shared setup of a group of repos
+  acc home status [<workspace>] | attach <workspace> <home> | detach <workspace> | reset <workspace> | init <dir>
   acc tools list|install|enable|disable   (acc tools help)
   acc budget [workspace] | on-demand|restore|disable <rule|skill> <id> | thresholds   (acc budget help)
   acc install <url|npx command|MCP JSON|path> [--workspace <id>] [--on-demand] [--dry-run]   (acc install help)
@@ -897,7 +899,15 @@ export async function run(args: string[]): Promise<void> {
       const target = parsed.positional[0] ?? process.cwd();
       let tools = parsed.flags.tools !== undefined ? flagValues(parsed, 'tools') : undefined;
       const skipTools = parsed.flags['skip-tools'] === true;
-      if (tools === undefined && !skipTools && !dryRun && !quiet && process.stdin.isTTY && !(await isRegisteredRepo(target))) {
+      if (
+        tools === undefined &&
+        !skipTools &&
+        !dryRun &&
+        !quiet &&
+        process.stdin.isTTY &&
+        !(await isRegisteredRepo(target)) &&
+        manifestToolsFor(target) === undefined
+      ) {
         const defs = loadTools(resolveAccRoot(target));
         if (defs.length > 0) tools = await promptTools(defs);
       }
@@ -907,6 +917,7 @@ export async function run(args: string[]): Promise<void> {
       if (quiet) return;
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
       for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
+      if (result.home) process.stdout.write(`  home ${result.home.homeId}/${result.home.manifestId} (matched by ${result.home.matchedBy})\n`);
       for (const warning of result.warnings ?? []) process.stdout.write(`  warn ${warning}\n`);
       for (const line of formatToolOutcomes(result)) process.stdout.write(`${line}\n`);
       const followUp = dryRun ? null : speckitFollowUp(result, path.resolve(/*turbopackIgnore: true*/ target), process.cwd());

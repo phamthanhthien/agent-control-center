@@ -112,11 +112,16 @@ Mô tả: Đăng ký, liệt kê và bỏ các home repo: thư mục có `acc.ho
 | `acc home add <path> [--yes]` | Kiểm tra thư mục, cho xem nó chứa gì và các rule áp dụng ở mọi prompt, hỏi xác nhận rồi thêm vào `homes:` của `machine.yaml`. Không có terminal và không có `--yes` thì không thêm gì |
 | `acc home list [--json]` | Liệt kê các home cùng thư mục, số lượng mục và việc thư mục còn hay mất |
 | `acc home remove <id>` | Bỏ home khỏi danh sách. Không bao giờ xoá thư mục |
+| `acc home status [<workspace>] [--all] [--json]` | Cho xem manifest home mà workspace đã khớp (mặc định: repo bạn đang đứng; thư mục chưa đăng ký được hiển thị như khi nó khớp) và chỗ máy này khác manifest. `--all` in một dòng cho mỗi workspace đã đăng ký |
+| `acc home attach <workspace> <home> [--manifest <id>]` | Dùng home này cho workspace dù home khác cũng khớp. Manifest là cái khớp với repo, hoặc cái chỉ định bằng `--manifest`. Giữ nguyên cho đến khi `acc home detach` |
+| `acc home detach <workspace>` | Bỏ kết quả ghép đã ghi. Repo vẫn khớp theo remote hoặc thư mục thì lần `acc sync` sau ghi lại |
+| `acc home reset <workspace>` | Ghi lại profile, lựa chọn tool và công tắc của manifest vào máy này. Chạy `acc sync` sau đó |
+| `acc home init <dir> [--id <id>]` | Ghi một home khởi đầu: `acc.home.yaml` và một manifest cho mỗi workspace đã đăng ký (git remote, tên thư mục, profile, tool đang bật). Không bao giờ ghi đè file |
 
 - **Mở ở đâu:** Chưa có trang web.
-- **CLI / MCP:** `acc home add`, `acc home list`, `acc home remove`
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home remove`, `acc home status`, `acc home attach`, `acc home detach`, `acc home reset`, `acc home init`
 - **Cài đặt:** Không có
-- **Giới hạn:** Cần chạy `acc init` trước. Chỉ nhận thư mục cục bộ: URL git và `--ref` tạm thời bị từ chối. Thư mục phải có `acc.home.yaml` hợp lệ, không có `registry/hooks`, `registry/mcp` hay `registry/tools`, và rule của nó không được thay rule bị khoá. Id hoặc thư mục trùng bị từ chối.
+- **Giới hạn:** Cần chạy `acc init` trước. Chỉ nhận thư mục cục bộ: URL git và `--ref` tạm thời bị từ chối. Thư mục phải có `acc.home.yaml` hợp lệ, không có `registry/hooks`, `registry/mcp` hay `registry/tools`, rule của nó không được thay rule bị khoá, và các manifest phải đọc được. Id hoặc thư mục trùng bị từ chối; remote mà home khác cũng nhận chỉ là cảnh báo. `attach`, `detach` và `reset` cần workspace đã đăng ký (chạy `acc sync <repo>` trước), và `reset` cần một home đang khớp. `acc home init` từ chối thư mục đã có `acc.home.yaml`.
 
 ## `acc budget`
 

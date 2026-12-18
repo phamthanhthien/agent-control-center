@@ -25,7 +25,7 @@ export {
   type ProfileMap,
 } from './config/profiles.js';
 export { lintRegistry, type LintIssue, type LintOptions } from './registry/lint.js';
-export { lintHome, lintHomes } from './registry/lint-home.js';
+export { homeRemoteClashes, lintHome, lintHomes } from './registry/lint-home.js';
 export {
   inspectHome,
   homeLayers,
@@ -38,7 +38,25 @@ export {
   type HomeSummary,
 } from './config/home.js';
 export { HOME_FILE, HOME_FORBIDDEN_DIRS, homeSourcePath, scanHome, type HomeScan } from './config/home-files.js';
-export { homeConfigSchema, type HomeConfig } from './config/home-schema.js';
+export { homeConfigSchema, homeWorkspaceSchema, type HomeConfig, type HomeWorkspace } from './config/home-schema.js';
+export { normalizeRemote, sameFolderName } from './config/remote.js';
+export {
+  HOME_MANIFEST_DIR,
+  manifestDefaults,
+  manifestMatchesFolder,
+  manifestMatchesRemote,
+  manifestSwitches,
+  matchManifest,
+  readHomeManifests,
+  repoIdentity,
+  type ManifestCandidate,
+  type HomeManifestError,
+  type HomeManifestFile,
+  type HomeManifests,
+  type ManifestDefaults,
+  type MatchOutcome,
+  type RepoIdentity,
+} from './config/home-manifest.js';
 export {
   CONSTITUTION_PATH,
   constitutionOverlaps,

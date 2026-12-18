@@ -328,6 +328,14 @@ CREATE TABLE IF NOT EXISTS workspace_load_overrides (
   updated_at text NOT NULL,
   PRIMARY KEY (workspace_id, kind, artifact_id)
 );
+CREATE TABLE IF NOT EXISTS workspace_homes (
+  workspace_id text PRIMARY KEY NOT NULL,
+  home_id text NOT NULL,
+  manifest_id text NOT NULL,
+  matched_by text NOT NULL CHECK (matched_by IN ('remote', 'folder', 'manual')),
+  applied_sha text,
+  updated_at text NOT NULL
+);
 CREATE TABLE IF NOT EXISTS context_budget_settings (
   key text PRIMARY KEY,
   value text NOT NULL,

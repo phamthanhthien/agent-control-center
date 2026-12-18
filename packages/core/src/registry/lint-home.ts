@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { homeSourcePath, isMarkdown, isSkillFile, scanHome } from '../config/home-files.js';
+import { readHomeManifests } from '../config/home-manifest.js';
+import { normalizeRemote } from '../config/remote.js';
 import { inspectHome, type HomeEntry } from '../config/home.js';
 import { loadRegistry, lockedRuleIds, parseAgent, parsePrompt, parseRule, parseSkill } from '../config/load.js';
+import type { HomeConfig } from '../config/home-schema.js';
 import type { LintIssue } from './lint.js';
 
 /**
@@ -59,10 +62,64 @@ export function lintHome(root: string, entry: HomeEntry): LintIssue[] {
   check('registry/prompts', isMarkdown, parsePrompt);
   check('registry/agents', isMarkdown, parseAgent);
   check('project', isMarkdown, parseRule);
+  issues.push(...lintManifests(entry, summary.config.ok ? summary.config.config : undefined, locked));
   return issues;
+}
+
+/** Workspace manifests of one home: files that do not parse, names, groups, and remotes claimed twice. */
+function lintManifests(entry: HomeEntry, config: HomeConfig | undefined, locked: Set<string>): LintIssue[] {
+  const issues: LintIssue[] = [];
+  const label = `home:${entry.id}`;
+  const { manifests, errors } = readHomeManifests(entry.dir);
+  for (const error of errors) issues.push({ file: `${label}/${error.file}`, message: error.message });
+  const claimed = new Map<string, string>();
+  const known = new Set(manifests.map((item) => item.manifest.id));
+  for (const { file, manifest } of manifests) {
+    const where = `${label}/${file}`;
+    if (file !== `workspaces/${manifest.id}.yaml`)
+      issues.push({ file: where, message: `id ${manifest.id} must match the file name (workspaces/${manifest.id}.yaml)` });
+    if (manifest.group && config && !(config.groups && manifest.group in config.groups))
+      issues.push({ file: where, message: `group ${manifest.group} is not listed under groups in acc.home.yaml`, severity: 'warn' });
+    for (const id of manifest.rules?.off ?? [])
+      if (locked.has(id)) issues.push({ file: where, message: `rule ${id} is locked and cannot be switched off`, severity: 'warn' });
+    for (const remote of manifest.match.remotes) {
+      const key = normalizeRemote(remote);
+      if (!key) continue;
+      const other = claimed.get(key);
+      if (other && other !== file)
+        issues.push({ file: where, message: `remote ${key} is also claimed by ${other}: a repo with it matches both, so neither is applied` });
+      else claimed.set(key, file);
+    }
+  }
+  for (const [group, ids] of Object.entries(config?.groups ?? {}))
+    for (const id of ids)
+      if (!known.has(id))
+        issues.push({ file: `${label}/acc.home.yaml`, message: `group ${group} lists ${id}, which has no workspace manifest`, severity: 'warn' });
+  return issues;
+}
+
+/** Remotes that more than one added home claims: a repo with one of them is matched by none until it is attached to one home. */
+export function homeRemoteClashes(entries: HomeEntry[]): { remote: string; homes: string[] }[] {
+  const owners = new Map<string, Set<string>>();
+  for (const entry of entries)
+    for (const { manifest } of readHomeManifests(entry.dir).manifests)
+      for (const remote of manifest.match.remotes) {
+        const key = normalizeRemote(remote);
+        if (key) owners.set(key, (owners.get(key) ?? new Set<string>()).add(entry.id));
+      }
+  return [...owners.entries()]
+    .filter(([, homes]) => homes.size > 1)
+    .map(([remote, homes]) => ({ remote, homes: [...homes].sort() }))
+    .sort((left, right) => left.remote.localeCompare(right.remote));
 }
 
 /** Lint of every registered home. */
 export function lintHomes(root: string, entries: HomeEntry[]): LintIssue[] {
-  return entries.flatMap((entry) => lintHome(root, entry));
+  const issues = entries.flatMap((entry) => lintHome(root, entry));
+  for (const clash of homeRemoteClashes(entries))
+    issues.push({
+      file: 'homes',
+      message: `remote ${clash.remote} is claimed by homes ${clash.homes.join(' and ')}: a repo with it is matched by none until acc home attach picks one`,
+    });
+  return issues;
 }
