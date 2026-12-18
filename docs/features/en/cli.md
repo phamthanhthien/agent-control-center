@@ -201,7 +201,8 @@ Description: Checks the install: MCP entry, hooks, the registry in use, tool ver
 
 | Syntax | What it does |
 | --- | --- |
-| `acc doctor` | Prints one line per check; a line starting with `warn ...` is a warning |
+| `acc doctor` | Prints one line per check; a line starting with `warn ...` is a warning. Temp files an interrupted write left next to a config file (older than one minute) are listed |
+| `acc doctor --fix` | The same, and deletes those temp files |
 
 - **Where to open:** [Health](/settings/health)
 - **CLI / MCP:** `acc doctor`

@@ -291,3 +291,4 @@ export {
   type InsideOptions,
   type PathPlatform,
 } from './fs/safe-path.js';
+export { writeFileSafe, writeFileSafeOrThrow, type ConfigFormat, type WriteSafeIo, type WriteSafeOptions, type WriteSafeResult } from './fs/write-safe.js';

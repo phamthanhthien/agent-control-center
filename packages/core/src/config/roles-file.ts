@@ -1,9 +1,10 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { isMap, parseDocument, type Document } from 'yaml';
 import { rolesFileSchema, type RoleLayer, type RolesFile, type RoleTool } from './role-schema.js';
 import { normalizeNewlines } from './hash.js';
+import { writeFileSafeOrThrow } from '../fs/write-safe.js';
 
 /** `<ACC_HOME>/roles.yaml`: personal role overrides. Next to `acc.db`, never in a repo and never in the registry. */
 export function rolesFilePath(env: Record<string, string | undefined> = process.env): string {
@@ -42,19 +43,7 @@ export function loadRoleOverrides(env: Record<string, string | undefined> = proc
 
 function writeFileAtomic(file: string, text: string): void {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temp = `${file}.${process.pid}.tmp`;
-  try {
-    writeFileSync(temp, text, { mode: 0o600 });
-    renameSync(temp, file);
-  } catch (error) {
-    rmSync(temp, { force: true });
-    throw error;
-  }
-  try {
-    chmodSync(file, 0o600);
-  } catch {
-    // Windows has no Unix modes.
-  }
+  writeFileSafeOrThrow(file, text, { format: 'yaml', createMode: 0o600 });
 }
 
 export interface EditResult {

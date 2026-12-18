@@ -1,5 +1,19 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -28,6 +42,45 @@ describe('writeAtomic', () => {
     expect(statSync(file).mtimeMs).toBe(old.getTime());
     expect(writeAtomic(file, '{"a":1}\n')).toBe(true);
     expect(readFileSync(file, 'utf8')).toBe('{"a":1}\n');
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps the mode of the file and leaves no temp file', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'acc-atomic-'));
+    const file = path.join(dir, '.claude.json');
+    writeFileSync(file, '{}\n');
+    chmodSync(file, 0o600);
+    expect(writeAtomic(file, '{"a":1}\n')).toBe(true);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readdirSync(dir)).toEqual(['.claude.json']);
+  });
+
+  it('writes through a symlink and keeps the link', (context) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'acc-atomic-'));
+    const target = path.join(dir, 'dotfiles', 'mcp.json');
+    mkdirSync(path.dirname(target));
+    writeFileSync(target, '{}\n');
+    const file = path.join(dir, 'mcp.json');
+    try {
+      symlinkSync(target, file);
+    } catch {
+      return context.skip();
+    }
+    expect(writeAtomic(file, '{"a":1}\n')).toBe(true);
+    expect(lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(readFileSync(target, 'utf8')).toBe('{"a":1}\n');
+  });
+
+  it('throws for a dangling link and for a folder instead of replacing them', (context) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'acc-atomic-'));
+    mkdirSync(path.join(dir, 'folder'));
+    expect(() => writeAtomic(path.join(dir, 'folder'), '{}\n')).toThrow(/Refusing to write/);
+    try {
+      symlinkSync(path.join(dir, 'missing'), path.join(dir, 'dangling'));
+    } catch {
+      return context.skip();
+    }
+    expect(() => writeAtomic(path.join(dir, 'dangling'), '{}\n')).toThrow(/Refusing to write/);
+    expect(lstatSync(path.join(dir, 'dangling')).isSymbolicLink()).toBe(true);
   });
 });
 

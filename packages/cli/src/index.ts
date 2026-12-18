@@ -273,7 +273,7 @@ Usage:
   acc install <url|npx command|MCP JSON|path> [--workspace <id>] [--on-demand] [--dry-run]   (acc install help)
   acc uninstall <kind:id> | acc trash list|restore <id>|purge   installed items go to a 30-day trash
   acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
-  acc doctor
+  acc doctor [--fix]   --fix removes temp files an interrupted write left next to config files
   acc lint
   acc dashboard [--port 3456] [--no-open]
   acc server start|stop|status|run   the local ACC server (acc server help)
@@ -942,7 +942,9 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'doctor') {
-    const extra = await doctorChecks().catch((error: unknown) => [`warn extra checks failed: ${error instanceof Error ? error.message : String(error)}`]);
+    const extra = await doctorChecks({ fix: rest.includes('--fix') }).catch((error: unknown) => [
+      `warn extra checks failed: ${error instanceof Error ? error.message : String(error)}`,
+    ]);
     process.stdout.write(`${[...doctorReport(process.cwd()), ...extra].join('\n')}\n`);
     return;
   }

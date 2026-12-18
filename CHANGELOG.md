@@ -5,9 +5,13 @@
 ### Added
 
 - **`acc init` shows a checkbox menu of AI tools in a terminal.** Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code, Codex and Hermes; installed ones are ticked and marked `(detected)`. Arrows, space, `a` and Enter work as expected, and Esc or Ctrl+C cancels with nothing written. `--target`, `--yes`, `--json`, `CI`, a non-terminal stdin or stdout, and the new `--no-menu` flag skip it and keep the detection behavior. No new dependency.
+- **`acc doctor` lists stray temp files** an interrupted config write left next to a config file, and `acc doctor --fix` removes them.
 
 ### Changed
 
+- **One safe write for config files.** `writeFileSafe` (in `@acc/core`, with a copy in the hook script) replaces six hand-made
+  "temp file, rename" copies. It syncs the file to disk, keeps the mode of the file it replaces (a `0600` `~/.claude.json`
+  stays `0600`), writes through a symlink so a dotfiles link stays a link, and removes its temp file when a write fails.
 - Split the npm package README into a short user start page; moved build, pack, registry and branch notes to
   CONTRIBUTING.md.
 

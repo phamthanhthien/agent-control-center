@@ -203,7 +203,8 @@ Mô tả: Kiểm tra cài đặt: MCP entry, hook, registry đang dùng, phiên 
 
 | Cú pháp | Chức năng |
 | --- | --- |
-| `acc doctor` | In từng dòng kiểm tra, dòng `warn ...` là cảnh báo |
+| `acc doctor` | In từng dòng kiểm tra, dòng `warn ...` là cảnh báo. File tạm mà một lần ghi bị ngắt để lại cạnh file cấu hình (cũ hơn một phút) được liệt kê |
+| `acc doctor --fix` | Như trên, và xóa các file tạm đó |
 
 - **Mở ở đâu:** [Health](/settings/health)
 - **CLI / MCP:** `acc doctor`

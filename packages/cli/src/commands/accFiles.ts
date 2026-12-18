@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, rmdirSync } from 'node:fs';
 import path from 'node:path';
-import { contentHash, joinInside, removeAccHooks, type HooksFormat } from '@acc/core';
+import { contentHash, joinInside, removeAccHooks, writeFileSafeOrThrow, type HooksFormat } from '@acc/core';
 
 /*
  * Taking ACC's part back out of a repo file. Shared by `acc workspace delete` (every managed file) and `acc sync` (files
@@ -8,21 +8,13 @@ import { contentHash, joinInside, removeAccHooks, type HooksFormat } from '@acc/
  */
 
 /**
- * Writes `content` through a temporary file. Returns false and leaves the file untouched when it already holds exactly
- * this content: IDEs watch `hooks.json` and `mcp.json` and reload (and restart MCP servers) on every rewrite, so a
- * no-op sync at each session start must not change the mtime.
+ * Writes `content` through `writeFileSafe` (temp file, `fsync`, rename; the mode of the file and a symlink it sits
+ * behind are kept). Returns false and leaves the file untouched when it already holds exactly this content: IDEs watch
+ * `hooks.json` and `mcp.json` and reload (and restart MCP servers) on every rewrite, so a no-op sync at each session
+ * start must not change the mtime. Throws for a file it will not write (a dangling link, a folder).
  */
-export function writeAtomic(file: string, content: string): boolean {
-  try {
-    if (existsSync(file) && readFileSync(file, 'utf8') === content) return false;
-  } catch {
-    // Unreadable: fall through and write.
-  }
-  mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = `${file}.${process.pid}.acc-tmp`;
-  writeFileSync(temporary, content);
-  renameSync(temporary, file);
-  return true;
+export function writeAtomic(file: string, content: string, createMode?: number): boolean {
+  return writeFileSafeOrThrow(file, content, { format: 'text', createMode });
 }
 
 /** MCP server key every config uses now. The old key was `acc`. */

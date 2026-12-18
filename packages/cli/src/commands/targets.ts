@@ -1,6 +1,6 @@
-import { readFileSync, realpathSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { loadConfig } from '@acc/core';
+import { loadConfig, writeFileSafeOrThrow } from '@acc/core';
 import { readMachine, resolveAccRoot, writeMachine } from './engine.js';
 import { DETECTABLE_TARGETS } from './tool-detect.js';
 import { assertWorkspaceId } from './guard.js';
@@ -26,10 +26,7 @@ export function setTargetEnabled(start: string, id: string, enabled: boolean): v
   const pattern = new RegExp(`(id:\\s*${targetId}\\b[^\\n]*?\\benabled:\\s*)(true|false)`);
   if (!pattern.test(text)) throw new Error(`Target ${targetId} was not found in acc.config.yaml`);
   const next = text.replace(pattern, `$1${enabled}`);
-  mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = `${file}.${process.pid}.acc-tmp`;
-  writeFileSync(temporary, next);
-  renameSync(temporary, file);
+  writeFileSafeOrThrow(file, next, { format: 'yaml', expected: text });
   // A tool the machine was set up without stays off until someone enables it, so enabling it adds it to the machine's list.
   const machine = readMachine();
   if (enabled && machine?.targets && (DETECTABLE_TARGETS as readonly string[]).includes(targetId) && !machine.targets.includes(targetId))

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { hermesHome, hooksFileEntryCount, loadProfiles, readSpeckitInstall, SPECKIT_NOT_SET_UP, unknownProfileWarnings } from '@acc/core';
@@ -21,7 +21,18 @@ export interface DoctorCheckOptions {
   now?: number;
   /** Path of the running `bin/acc.js`. Defaults to `accBinPath()`. */
   accBin?: string;
+  /** Delete the stray temp files `acc doctor` finds (`acc doctor --fix`). */
+  fix?: boolean;
 }
+
+/** Folders that hold a file ACC replaces through `writeFileSafe`, relative to the home folder or to a repo. */
+const USER_TEMP_DIRS = ['', '.cursor', '.kiro/settings', '.kiro/hooks', '.claude', '.codex'];
+const REPO_TEMP_DIRS = ['', '.cursor', '.kiro/settings', '.kiro/hooks', '.claude', '.codex', '.acc'];
+const ACC_TEMP_DIRS = ['', 'bin', 'library', 'library/mcp'];
+/** A temp file younger than this may belong to a write that is still running. */
+export const STRAY_TEMP_AGE_MS = 60_000;
+/** `.<name>.acc-<pid>-<hex>.tmp` from `writeFileSafe`, and `<name>.<pid>.acc-tmp` from versions before it. */
+const STRAY_TEMP = /^\..+\.acc-.+\.tmp$|\.acc-tmp$/;
 
 function executable(file: string): boolean {
   try {
@@ -117,6 +128,50 @@ function mcpChecks(workspaces: WorkspaceRef[], pathEnv: string, home: string, in
   return lines;
 }
 
+/** Temp files a write left behind, older than a minute, in the folders of the files ACC replaces. */
+export function findStrayTemps(dirs: string[], now: number): string[] {
+  const found = new Set<string>();
+  for (const dir of dirs) {
+    let names: string[];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!STRAY_TEMP.test(name)) continue;
+      const file = path.join(dir, name);
+      try {
+        const stat = statSync(file);
+        if (stat.isFile() && now - stat.mtimeMs > STRAY_TEMP_AGE_MS) found.add(file);
+      } catch {
+        // Gone already.
+      }
+    }
+  }
+  return [...found].sort();
+}
+
+function strayTempChecks(workspaces: WorkspaceRef[], home: string, hermesDir: string, now: number, fix: boolean): string[] {
+  const dirs = [
+    ...USER_TEMP_DIRS.map((rel) => path.join(home, ...rel.split('/').filter(Boolean))),
+    ...ACC_TEMP_DIRS.map((rel) => path.join(accHome(), ...rel.split('/').filter(Boolean))),
+    hermesDir,
+    ...workspaces.flatMap((workspace) => REPO_TEMP_DIRS.map((rel) => path.join(workspace.path, ...rel.split('/').filter(Boolean)))),
+  ];
+  const stray = findStrayTemps(dirs, now);
+  if (stray.length === 0) return ['ok no stray temp files next to ACC config files'];
+  return stray.map((file) => {
+    if (!fix) return `warn temp file ${file} was left by an interrupted write: acc doctor --fix removes it`;
+    try {
+      rmSync(file, { force: true });
+      return `ok removed stray temp file ${file}`;
+    } catch (error) {
+      return `warn could not remove stray temp file ${file}: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
 /** Spec Kit per repo: skills indexed, or the way to set it up without installing it for one tool. */
 function speckitChecks(workspaces: WorkspaceRef[]): string[] {
   return workspaces.flatMap((workspace) => {
@@ -202,6 +257,7 @@ export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<st
     lines.push(
       `warn acc runs from the npx cache (${bin}): acc sync and acc hooks install write that path, and npm can clear or replace it. Install with npm i -g @ptthien/acc`
     );
+  lines.push(...strayTempChecks(workspaces, home, hermesHome(options.home !== undefined ? { home } : {}), options.now ?? Date.now(), options.fix === true));
   lines.push(...profileChecks(process.cwd()));
   lines.push(...(await silenceChecks(workspaces, home, options.now ?? Date.now())));
   return lines;

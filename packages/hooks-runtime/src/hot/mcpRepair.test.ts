@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -52,6 +52,32 @@ describe('repairUserMcp', () => {
     expect(parsed.mcpServers['agent-control-center']).toEqual({ command: env.node, args: [env.bin, 'mcp', 'serve'], env: { A: '1' } });
     expect(parsed.mcpServers.other).toEqual({ command: 'x', args: ['y'] });
     expect(parsed.keep).toEqual({ a: 1 });
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps the 0600 mode of a user file and leaves no temp file behind', () => {
+    const env = setup();
+    const file = path.join(env.home, '.claude.json');
+    writeJson(file, { mcpServers: { 'agent-control-center': stale } });
+    chmodSync(file, 0o600);
+    expect(repairUserMcp({ home: env.home, accHome: env.accHome })).toEqual(['.claude.json']);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readdirSync(env.home)).toEqual(['.claude.json']);
+  });
+
+  it('repairs the target of a symlinked user file and keeps the link', (context) => {
+    const env = setup();
+    const target = path.join(env.home, 'dotfiles', 'cursor-mcp.json');
+    writeJson(target, { mcpServers: { 'agent-control-center': stale } });
+    const file = path.join(env.home, '.cursor', 'mcp.json');
+    mkdirSync(path.dirname(file), { recursive: true });
+    try {
+      symlinkSync(target, file);
+    } catch {
+      return context.skip();
+    }
+    expect(repairUserMcp({ home: env.home, accHome: env.accHome })).toEqual(['.cursor/mcp.json']);
+    expect(lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(readJson(target).mcpServers['agent-control-center']?.command).toBe(env.node);
   });
 
   it('repairs a moved CLI when node still exists, and a gone node when the CLI is fine', () => {
