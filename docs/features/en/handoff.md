@@ -76,7 +76,7 @@ Description: `acc handoff write --summarize` asks a tool (Kiro by default, or Cu
 
 Description: The **Keep handoffs** switch turns handoff on or off globally or per repo. When it is off, ACC stops creating new handoffs, deletes the stored ones and does not inject them into sessions: the card shows `Handoff is off for this repo` with a link to Privacy. `acc handoff clear` deletes the handoff of one thread without turning the feature off.
 
-- **Where to open:** [Privacy](/settings/privacy), the **Session handoff** section (the global switch and the **Per repo** list).
+- **Where to open:** [Privacy](/settings/privacy), the **Session handoff** section (the global switch and the **Per repo** list), or [Settings › Handoff](/settings/handoff).
 - **CLI / MCP:** `acc handoff on|off [--workspace <id> | --all]`, `acc handoff clear [--workspace <id>] [--branch <name>]`, `acc handoff status`.
 - **Settings:** On by default. A repo's own setting wins over the global switch.
 - **Limits:** `acc handoff status` lists the `handoff` and `inject` switches of each workspace and the state of the ingest agent.

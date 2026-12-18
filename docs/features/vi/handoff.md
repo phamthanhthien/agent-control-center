@@ -76,7 +76,7 @@ Mô tả: `acc handoff write --summarize` nhờ một tool (mặc định Kiro, 
 
 Mô tả: Công tắc **Keep handoffs** bật hoặc tắt bàn giao toàn cục hay từng repo. Tắt thì ACC ngừng tạo bản mới, xoá bản đã lưu và không đưa vào phiên: thẻ hiện `Handoff is off for this repo` kèm link tới Privacy. `acc handoff clear` xoá bản của một mạch mà không tắt tính năng.
 
-- **Mở ở đâu:** [Privacy](/settings/privacy), mục **Session handoff** (công tắc toàn cục và danh sách **Per repo**).
+- **Mở ở đâu:** [Privacy](/settings/privacy), mục **Session handoff** (công tắc toàn cục và danh sách **Per repo**), hoặc [Settings › Handoff](/settings/handoff).
 - **CLI / MCP:** `acc handoff on|off [--workspace <id> | --all]`, `acc handoff clear [--workspace <id>] [--branch <name>]`, `acc handoff status`.
 - **Cài đặt:** Mặc định bật. Cài đặt riêng của repo thắng công tắc toàn cục.
 - **Giới hạn:** `acc handoff status` liệt kê công tắc `handoff` và `inject` của từng workspace và tình trạng ingest agent.

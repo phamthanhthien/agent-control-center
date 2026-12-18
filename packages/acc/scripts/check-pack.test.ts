@@ -10,11 +10,6 @@ describe('check-pack rules', () => {
     expect(problems('dashboard/index.html', 'dashboard/assets/index-abc.js', 'dashboard/assets/geist-wght.woff2')).toEqual([]);
   });
 
-  it('refuses apps/web and its Next build output', () => {
-    expect(problems('dashboard/apps/web/server.js')).toEqual(['dashboard/apps/web/server.js: apps/web']);
-    expect(problems('dashboard/.next/server/app/a.html')).toHaveLength(1);
-  });
-
   it('accepts the docs of the vendored Archify skill', () => {
     expect(problems('pack/registry/tools/vendor/archify/docs/code-analysis.md')).toEqual([]);
   });
@@ -40,7 +35,7 @@ describe('check-pack rules', () => {
     expect(problems('dashboard/node_modules/sharp/lib.js')).not.toHaveLength(0);
     expect(problems('dashboard/x/native.node')).toHaveLength(1);
     expect(problems('dashboard/assets/app.js.map')).toHaveLength(1);
-    expect(problems('dashboard/apps/web/src/a.ts')).not.toHaveLength(0);
+    expect(problems('dashboard/assets/a.test.ts')).toHaveLength(1);
     expect(problems('src/a.ts')).toEqual(['src/a.ts: not in the allow-list']);
   });
 });

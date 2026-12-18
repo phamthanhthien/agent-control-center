@@ -1,6 +1,7 @@
 # @acc/dashboard
 
-Vite + React single-page dashboard for ACC. It is the default UI: `acc dashboard` serves its build (`apps/dashboard/dist`,\npackaged as `dashboard/` in `@ptthien/acc`) and proxies `/api` to the local server (`@acc/server`). `apps/web` (Next.js)\nstays in the repository as a legacy reference and is not published.
+Vite + React single-page dashboard for ACC. It is the default UI: `acc dashboard` serves its build (`apps/dashboard/dist`,
+packaged as `dashboard/` in `@ptthien/acc`) and proxies `/api` to the local server (`@acc/server`). It is the only dashboard.
 
 Every page of the 0.1.1 dashboard lives here. Unknown URLs show a 404 page with a link to the Overview.
 
@@ -17,11 +18,11 @@ GET reads, `POST /api/v1/ingest/once` and `POST /api/v1/library/switches` (the r
 
 ## Stack
 
-- Vite, React 19, TypeScript strict, Tailwind CSS v4 with the theme tokens of `apps/web` (light and dark).
+- Vite, React 19, TypeScript strict, Tailwind CSS v4 with the theme tokens of `docs/design/tokens.css` (light and dark).
 - shadcn/ui primitives from `packages/ui`, re-exported in `src/components/ui/` (kebab-case, so `shadcn add` fits).
 - Geist and Geist Mono bundled with `@fontsource-variable`: no font or CDN request at runtime.
 - TanStack Query v5, TanStack Router (file routes), TanStack Table v9.
-- EN/VI copy in `src/configs/locales/*.json`, taken from the `apps/web` dictionaries.
+- EN/VI copy in `src/configs/locales/*.json`.
 - API types come from the server's route table through `@acc/server-client/browser`; nothing is redeclared here.
 
 ## Why TanStack Router

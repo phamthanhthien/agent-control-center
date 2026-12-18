@@ -8,7 +8,7 @@ import { serverStatus } from '@acc/server/control';
 import { accHome } from './engine.js';
 import { DEFAULT_IDLE_EXIT_MINUTES, startBackground } from './server-command.js';
 
-/** Same port as `next dev` in apps/web. */
+/** Default port of the dashboard (the earlier Next.js dashboard used it too). */
 export const DEFAULT_DASHBOARD_PORT = 3456;
 
 /** The dashboard only ever listens here; its sync and restore actions only accept requests to this host. */

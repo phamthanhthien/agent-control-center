@@ -116,7 +116,7 @@ Mô tả: Cho biết ACC đưa bao nhiêu token vào context của từng agent 
 | `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Xem hoặc sửa giới hạn (0 là tắt một giới hạn) |
 | `acc budget help` | In cách dùng |
 
-- **Mở ở đâu:** [Workspaces](/workspaces) → tab **Context budget**; [Insights › Budget](/insights/budget) cho giới hạn
+- **Mở ở đâu:** [Workspaces](/workspaces) → tab **Context budget**; [Insights › Budget](/insights/budget) cho giới hạn; [Settings › Budget](/settings/budget) để sửa các ngưỡng
 - **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` và `get_skill` phục vụ những gì nạp theo yêu cầu
 - **Cài đặt:** giới hạn trong `acc.db` (`context_budget_settings`); `defaults.contentMode` quyết định rule và skill nào là file
 - **Giới hạn:** Workspace là id, đường dẫn hoặc thư mục hiện tại. Không có terminal và không có `--yes` thì thay đổi chỉ in bản xem trước. Rule bị khoá không chuyển được. Số token là heuristic (sai lệch khoảng ±25%).
@@ -237,7 +237,7 @@ Mô tả: Mở dashboard web ở `127.0.0.1`. Xem [Cài đặt](./install.md).
 - **Mở ở đâu:** [Overview](/)
 - **CLI / MCP:** `acc dashboard`
 - **Cài đặt:** `--port`, `--no-open`, `--registry`
-- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Lệnh phục vụ bản build của SPA Vite (`apps/dashboard`) từ thư mục `dashboard/` của package npm và tự khởi động server cục bộ nếu chưa chạy; trong bản clone chạy `pnpm --filter @acc/dashboard build` trước. `apps/web` (Next.js) vẫn nằm trong repo làm bản tham chiếu cũ và không nằm trong package. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
+- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Lệnh phục vụ bản build của SPA Vite (`apps/dashboard`) từ thư mục `dashboard/` của package npm và tự khởi động server cục bộ nếu chưa chạy; trong bản clone chạy `pnpm --filter @acc/dashboard build` trước. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
 
 ## `acc server`
 

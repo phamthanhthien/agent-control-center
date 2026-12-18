@@ -90,7 +90,7 @@ Agent chạy MCP server với PATH riêng, thường không có `acc`. Vì vậy
 - **Mở ở đâu:** Trình duyệt tại `http://127.0.0.1:3456`
 - **CLI / MCP:** `acc dashboard [--port 3456] [--no-open]`; từ clone chạy `pnpm --filter @acc/dashboard build` rồi `acc dashboard`, hoặc `pnpm --filter @acc/dashboard dev` để có hot reload
 - **Cài đặt:** `--port` nhận số nguyên từ 1 đến 65535. Mặc định 3456
-- **Giới hạn:** Không tự đổi cổng khi cổng bị chiếm. Dashboard chỉ bind `127.0.0.1`. Cần bản cài có thư mục `dashboard/`; trong clone chưa có `apps/dashboard/dist` lệnh in hướng dẫn build thay vì mở dashboard. `apps/dashboard` là giao diện mặc định; `apps/web` vẫn nằm trong repo chỉ để tham chiếu cũ
+- **Giới hạn:** Không tự đổi cổng khi cổng bị chiếm. Dashboard chỉ bind `127.0.0.1`. Cần bản cài có thư mục `dashboard/`; trong clone chưa có `apps/dashboard/dist` lệnh in hướng dẫn build thay vì mở dashboard.
 
 ## Cài dashboard như một ứng dụng
 Dashboard có web app manifest nên trình duyệt cho cài nó thành cửa sổ riêng, không có thanh địa chỉ. Không có service worker: ứng dụng vẫn cần dashboard đang chạy.

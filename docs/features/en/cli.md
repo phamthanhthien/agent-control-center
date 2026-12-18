@@ -114,7 +114,7 @@ Description: Shows how many tokens ACC puts into each agent's context for a work
 | `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Shows or edits the limits (0 switches one off) |
 | `acc budget help` | Prints the usage |
 
-- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Insights › Budget](/insights/budget) for the limits
+- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Insights › Budget](/insights/budget) for the limits; [Settings › Budget](/settings/budget) to edit the thresholds
 - **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` and `get_skill` serve what is loaded on demand
 - **Settings:** the limits in `acc.db` (`context_budget_settings`); `defaults.contentMode` decides which rules and skills are files at all
 - **Limits:** The workspace is the id, a path, or the current folder. Without a terminal and without `--yes` a change only prints its preview. Locked rules cannot be moved. Token counts are a heuristic (about ±25%).
@@ -235,7 +235,7 @@ Description: Opens the web dashboard on `127.0.0.1`. See [Install](./install.md)
 - **Where to open:** [Overview](/)
 - **CLI / MCP:** `acc dashboard`
 - **Settings:** `--port`, `--no-open`, `--registry`
-- **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. It serves the built Vite SPA (`apps/dashboard`) from the `dashboard/` folder of the npm package and starts the local server if it is not running; in a clone run `pnpm --filter @acc/dashboard build` first. `apps/web` (Next.js) stays in the repository as a legacy reference and is not part of the package. An unknown option reports the error `Unknown option for acc dashboard`.
+- **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. It serves the built Vite SPA (`apps/dashboard`) from the `dashboard/` folder of the npm package and starts the local server if it is not running; in a clone run `pnpm --filter @acc/dashboard build` first. An unknown option reports the error `Unknown option for acc dashboard`.
 
 ## `acc server`
 

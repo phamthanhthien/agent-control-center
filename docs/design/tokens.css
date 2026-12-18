@@ -3,7 +3,7 @@
    shadcn/ui compatible (Tailwind v4, oklch). The theme follows the OS by default
    (next-themes, enableSystem) with a manual Light / Dark / System toggle: the
    `.dark` class on <html> selects the dark block below.
-   Paste into apps/web/app/globals.css (after `@import "tailwindcss";`).
+   Paste into apps/dashboard/src/styles/globals.css (after `@import "tailwindcss";`).
 
    Palette (see design-system.md §2.5):
    - Primary: deep navy / deep blue, with cyan/teal as a light accent.
@@ -76,7 +76,7 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
-  /* Fonts (wired in app/layout.tsx via next/font) */
+  /* Fonts (bundled with @fontsource-variable in src/main.tsx) */
   --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
