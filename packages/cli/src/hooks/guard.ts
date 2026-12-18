@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { accHomeDir, guardStateDir, readGuardConfig } from '@acc/hooks-runtime';
-import type { GuardHookOptions } from '@acc/core';
+import { writeFileSafeOrThrow, type GuardHookOptions } from '@acc/core';
 
 /**
  * Settings of the stuck loop breaker. `<ACC_HOME>/guard.json` is the single source: the hot path reads it, the hook
@@ -45,9 +45,7 @@ export function writeLoopSettings(settings: LoopGuardSettings): void {
     loop: { ...loopPrevious, enabled: settings.enabled, threshold: settings.threshold, ttlMinutes: settings.ttlMinutes, disabledRoots: settings.disabledRoots },
   };
   mkdirSync(home(), { recursive: true, mode: 0o700 });
-  const temporary = `${guardFile()}.${process.pid}.acc-tmp`;
-  writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-  renameSync(temporary, guardFile());
+  writeFileSafeOrThrow(guardFile(), `${JSON.stringify(next, null, 2)}\n`, { format: 'json', createMode: 0o600 });
 }
 
 /** What the hook renderers get: the loop guard entries are added unless the user switched the guard off. */

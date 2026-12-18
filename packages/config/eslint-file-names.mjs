@@ -127,6 +127,9 @@ export const LEGACY_FILE_NAMES = [
   'packages/hooks-runtime/src/hermesHooks.ts',
   'packages/hooks-runtime/src/hot/mcpRepair.test.ts',
   'packages/hooks-runtime/src/hot/mcpRepair.ts',
+  // Named by docs/design/safe-config-writes.md §3.3 (the hot-path copy of write-safe.ts).
+  'packages/hooks-runtime/src/hot/writeSafe.test.ts',
+  'packages/hooks-runtime/src/hot/writeSafe.ts',
   'packages/mcp/src/repoCatalog.test.ts',
   'packages/mcp/src/repoCatalog.ts',
   // Test fixtures: sample source trees for the code-graph tests. Their names are part of the test

@@ -1,6 +1,7 @@
-import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { safeWriteFile, type SafeWriteFormat } from './writeSafe.js';
 
 /**
  * Session-start self-repair of the ACC entry in the user-level MCP files (docs: acc-mcp-command).
@@ -56,10 +57,10 @@ function mcpReadSmall(file: string): string | null {
   }
 }
 
-function mcpWrite(file: string, content: string): void {
-  const temporary = `${file}.${process.pid}.acc-tmp`;
-  writeFileSync(temporary, content);
-  renameSync(temporary, file);
+/** Replace a user-level file through the safe write: mode and symlink kept, temp file removed on failure. */
+function mcpWrite(file: string, content: string, format: SafeWriteFormat): void {
+  const result = safeWriteFile(file, content, { format });
+  if (result.status === 'refused') throw new Error(`not written: ${result.detail}`);
 }
 
 function mcpIsServe(args: unknown): args is string[] {
@@ -115,7 +116,7 @@ export function repairUserMcp(options: McpRepairOptions): string[] {
     try {
       const next = relative.endsWith('.toml') ? mcpRepairToml(text, node, pointer.bin) : mcpRepairJson(text, node, pointer.bin);
       if (next === null) continue;
-      mcpWrite(file, next);
+      mcpWrite(file, next, relative.endsWith('.toml') ? 'text' : 'json');
       fixed.push(relative);
     } catch (error) {
       mcpRepairLog(options.accHome, `${relative}: ${error instanceof Error ? error.message : String(error)}`);
@@ -123,7 +124,7 @@ export function repairUserMcp(options: McpRepairOptions): string[] {
   }
   if (fixed.length > 0 && pointer.node !== node) {
     try {
-      mcpWrite(path.join(options.accHome, 'bin', 'acc-cli.json'), `${JSON.stringify({ node, bin: pointer.bin }, null, 2)}\n`);
+      mcpWrite(path.join(options.accHome, 'bin', 'acc-cli.json'), `${JSON.stringify({ node, bin: pointer.bin }, null, 2)}\n`, 'json');
     } catch {
       // The entries are fixed; the pointer is refreshed by the next `acc init`.
     }

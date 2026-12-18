@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, cpSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, cpSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { joinInside, libraryDir, resolvePathInside, type McpServer } from '@acc/core';
+import { joinInside, libraryDir, resolvePathInside, writeFileSafeOrThrow, type McpServer } from '@acc/core';
 import type { InstallKind, LoadMode } from '@acc/core';
 
 /*
@@ -79,10 +79,7 @@ export function readLedger(home: string): LedgerEntry[] {
 
 export function writeLedger(home: string, items: LedgerEntry[]): void {
   const file = ledgerPath(home);
-  mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = `${file}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ version: 1, items } satisfies LedgerFile, null, 1)}\n`);
-  renameSync(temporary, file);
+  writeFileSafeOrThrow(file, `${JSON.stringify({ version: 1, items } satisfies LedgerFile, null, 1)}\n`, { format: 'json' });
 }
 
 export function upsertLedger(home: string, entry: LedgerEntry): void {
@@ -123,10 +120,7 @@ export function readInstalledServers(home: string): Record<string, Omit<McpServe
 
 export function writeInstalledServers(home: string, servers: Record<string, Omit<McpServer, 'id'>>): void {
   const file = mcpFile(home);
-  mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = `${file}.${process.pid}.tmp`;
-  writeFileSync(temporary, stringifyYaml({ servers }, { lineWidth: 0 }));
-  renameSync(temporary, file);
+  writeFileSafeOrThrow(file, stringifyYaml({ servers }, { lineWidth: 0 }), { format: 'yaml' });
 }
 
 /** True when the library holds this item (a file, a folder or an MCP entry). */

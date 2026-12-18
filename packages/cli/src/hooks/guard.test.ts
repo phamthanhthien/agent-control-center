@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -38,6 +38,15 @@ describe('loop guard settings', () => {
     expect(guardRenderOptions()).toEqual({ loop: false });
     setLoopGuard({ enabled: true });
     expect(readLoopSettings()).toMatchObject({ enabled: true, threshold: 4, ttlMinutes: 30 });
+  });
+
+  it.skipIf(process.platform === 'win32')('creates guard.json as 0600 and keeps the mode of one that exists', () => {
+    setLoopGuard({ enabled: false });
+    expect(statSync(guardFile()).mode & 0o777).toBe(0o600);
+    chmodSync(guardFile(), 0o640);
+    setLoopGuard({ enabled: true });
+    expect(statSync(guardFile()).mode & 0o777).toBe(0o640);
+    expect(readdirSync(home).filter((name) => name.endsWith('.tmp') || name.endsWith('.acc-tmp'))).toEqual([]);
   });
 
   it('refuses values out of range and changes nothing', () => {
