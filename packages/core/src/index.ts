@@ -16,6 +16,20 @@ export {
 } from './config/root.js';
 export { loadProfiles, machineFilePath, machineProfiles, mergeProfiles, unknownProfileWarnings, type ProfileMap } from './config/profiles.js';
 export { lintRegistry, type LintIssue, type LintOptions } from './registry/lint.js';
+export { lintHome, lintHomes } from './registry/lint-home.js';
+export {
+  inspectHome,
+  homeLayers,
+  machineHomes,
+  parseHomeEntries,
+  readHomeConfig,
+  type HomeConfigResult,
+  type HomeCounts,
+  type HomeEntry,
+  type HomeSummary,
+} from './config/home.js';
+export { HOME_FILE, HOME_FORBIDDEN_DIRS, homeSourcePath, scanHome, type HomeScan } from './config/home-files.js';
+export { homeConfigSchema, type HomeConfig } from './config/home-schema.js';
 export {
   CONSTITUTION_PATH,
   constitutionOverlaps,
@@ -160,6 +174,7 @@ export {
   type ProjectRuleFile,
   type ProjectRulesMigration,
   loadRegistry,
+  lockedRuleIds,
   projectRuleFiles,
   parseAgent,
   parsePrompt,
@@ -170,7 +185,9 @@ export {
   skillsForMode,
   RegistryError,
   type HookPolicy,
+  type LoadedRegistry,
   type McpServer,
+  type RegistryLayers,
 } from './config/load.js';
 export {
   EXCLUDE_BEGIN,

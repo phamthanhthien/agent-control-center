@@ -147,6 +147,15 @@ Load overrides are included with rules, skills and tools: when both workspaces h
 - **Settings:** None. The backup goes to `~/.acc/backup/acc.db.before-workspace-merge-<time>`.
 - **Limits:** What stays on the old workspace: file hashes (`managed_files`), hook health, the Spec Kit install index and the repo graph (entities and edges). They describe files at the old path and are rebuilt by `acc sync <new repo>` and `acc rules scan <new>`. Text stored inside saved chats is not rewritten. Handoff files in `~/.acc/handoff/` are regenerated from the database. A workspace cannot be merged into itself.
 
+## Home repo
+
+Description: A home repo is a folder (usually a git repo) with an `acc.home.yaml` file that holds rules, skills, prompts and role presets shared by a group of repos. ACC reads it as a layer on top of the packaged registry: a home item with the same id replaces the packaged one, except a locked rule (the bootstrap rule and any other `locked: true` rule), which always stays the packaged one. Items from a home show a `home:<home id>/<path>` source path. `acc home add` shows what the folder holds and which rules apply on every prompt (`alwaysApply`), and asks before it registers the folder in `machine.yaml`. This release reads a local folder as it is on disk, including edits you have not committed. A home cannot hold hooks, MCP servers or tool definitions: `registry/hooks`, `registry/mcp` and `registry/tools` make `acc home add` refuse the folder and `acc lint` report an error. Links that lead outside the home folder are never followed.
+
+- **Where to open:** There is no web page yet.
+- **CLI / MCP:** `acc home add <path> [--yes]`, `acc home list [--json]`, `acc home remove <id>`. `acc lint` also checks every added home.
+- **Settings:** The `homes:` list in `~/.acc/machine.yaml`, written by `acc home add`. The folder itself holds `acc.home.yaml` (`schemaVersion: 1`, `id`, and optional `title`, `groups`, `defaults`, `memory.publish`).
+- **Limits:** Only local folders: a git URL is refused until cloning is available. A home is not applied to a repo's files by `acc sync` yet, because matching a repo to a home workspace manifest comes in a later release. `acc home remove` never deletes the folder. A home rule cannot be `locked`.
+
 ## Repo catalog for agents
 
 Description: ACC builds the repo catalog from the `workspaces` table. It stores no copy and does not copy CodeGraph databases. The MCP tool `find_repo` returns the list of registered repos, each with `id`, `path`, `disabled` and `codegraph` (`status`: `present`, `missing` or `repo-missing`, plus `indexPath` and `projectPath`). The agent takes `projectPath` and then calls the CodeGraph tools (`codegraph_search`, `codegraph_explore`, `codegraph_node`). The index is looked up at `<path>/.codegraph/codegraph.db`, then `<path>/.acc/codegraph/codegraph.db`. A disabled repo stays in the list with `disabled: true`.
