@@ -101,6 +101,21 @@ Description: Disables, enables, deletes, restores and merges registered workspac
 - **Settings:** None
 - **Limits:** The trash keeps items for 30 days (`TRASH_DAYS`). `acc workspace delete` needs `--yes` (see the exit codes section). An unknown id reports the error `Unknown workspace`. A missing id or a wrong subcommand prints the usage. `acc workspace merge` refuses to merge a workspace into itself, rejects an unknown category or conflict name, and `--remove-source` needs `--yes`. Details: [Merge a workspace](./workspaces.md).
 
+## `acc home`
+
+Description: Registers, lists and forgets home repos: folders with an `acc.home.yaml` that hold rules, skills, prompts and role presets shared by a group of repos. See [Home repo](./workspaces.md#home-repo).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc home add <path> [--yes]` | Checks the folder, shows what it holds and the rules that apply on every prompt, asks, then adds it to `homes:` of `machine.yaml`. Without a terminal and without `--yes` it adds nothing |
+| `acc home list [--json]` | Lists the homes with their folder, their counts and whether the folder is still there |
+| `acc home remove <id>` | Forgets the home. The folder is never deleted |
+
+- **Where to open:** There is no web page yet.
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home remove`
+- **Settings:** None
+- **Limits:** Needs `acc init` first. Only local folders: a git URL and `--ref` are refused for now. The folder must hold a valid `acc.home.yaml` and no `registry/hooks`, `registry/mcp` or `registry/tools`, and its rules must not replace a locked rule. A duplicate id or folder is refused.
+
 ## `acc budget`
 
 Description: Shows how many tokens ACC puts into each agent's context for a workspace, and moves rules and skills to on-demand loading. See [Workspaces](./workspaces.md).

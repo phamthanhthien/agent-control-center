@@ -147,6 +147,15 @@ L?a ch?n t?i ???c g?p c?ng rules, skills v? tools: khi hai workspace c? l?a ch?n
 - **Cài đặt:** Không có. Bản sao lưu nằm ở `~/.acc/backup/acc.db.before-workspace-merge-<giờ>`.
 - **Giới hạn:** Phần ở lại trên workspace cũ: hash file (`managed_files`), hook health, chỉ mục cài Spec Kit và đồ thị repo (entity và edge). Chúng mô tả file ở đường dẫn cũ và được dựng lại bởi `acc sync <repo mới>` và `acc rules scan <mới>`. Văn bản nằm trong chat đã lưu không bị viết lại. File handoff trong `~/.acc/handoff/` được tạo lại từ database. Không gộp một workspace vào chính nó.
 
+## Home repo
+
+Mô tả: Home repo là một thư mục (thường là repo git) có file `acc.home.yaml`, chứa rule, skill, prompt và role preset dùng chung cho một nhóm repo. ACC đọc nó như một lớp đặt trên registry đi kèm gói: mục của home có cùng id sẽ thay mục trong gói, trừ rule bị khoá (rule bootstrap và mọi rule `locked: true`), luôn giữ bản trong gói. Mục lấy từ home có đường dẫn nguồn dạng `home:<id home>/<đường dẫn>`. `acc home add` cho xem thư mục chứa gì và rule nào áp dụng ở mọi prompt (`alwaysApply`), rồi hỏi trước khi ghi thư mục vào `machine.yaml`. Bản này đọc thư mục cục bộ đúng như trên đĩa, kể cả phần chưa commit. Home không được chứa hook, MCP server hay định nghĩa tool: `registry/hooks`, `registry/mcp` và `registry/tools` làm `acc home add` từ chối thư mục và `acc lint` báo lỗi. ACC không bao giờ đi theo liên kết trỏ ra ngoài thư mục home.
+
+- **Mở ở đâu:** Chưa có trang web.
+- **CLI / MCP:** `acc home add <path> [--yes]`, `acc home list [--json]`, `acc home remove <id>`. `acc lint` cũng kiểm tra từng home đã thêm.
+- **Cài đặt:** Danh sách `homes:` trong `~/.acc/machine.yaml`, do `acc home add` ghi. Thư mục home có `acc.home.yaml` (`schemaVersion: 1`, `id`, và tuỳ chọn `title`, `groups`, `defaults`, `memory.publish`).
+- **Giới hạn:** Chỉ thư mục cục bộ: URL git bị từ chối cho đến khi có chức năng clone. `acc sync` chưa áp home vào file của repo, vì việc ghép repo với manifest workspace của home nằm ở bản sau. `acc home remove` không bao giờ xoá thư mục. Rule của home không thể là `locked`.
+
 ## Mục lục repo cho agent
 
 Mô tả: ACC dựng mục lục repo từ bảng `workspaces`, không lưu bản sao và không copy database CodeGraph. MCP tool `find_repo` trả danh sách repo đã đăng ký, mỗi repo có `id`, `path`, `disabled` và `codegraph` (`status`: `present`, `missing` hoặc `repo-missing`, cùng `indexPath` và `projectPath`). Agent lấy `projectPath` rồi gọi tool CodeGraph (`codegraph_search`, `codegraph_explore`, `codegraph_node`). Index được tìm ở `<path>/.codegraph/codegraph.db`, rồi `<path>/.acc/codegraph/codegraph.db`. Repo bị tắt vẫn có trong danh sách với `disabled: true`.

@@ -26,6 +26,7 @@ import {
   linkifyRules,
   loadRegistry,
   materialize,
+  parseHomeEntries,
   packagedAccRoot,
   parseRule,
   resolveArtifactState,
@@ -45,6 +46,7 @@ import {
   type ArtifactSwitch,
   type CanonicalRule,
   type CanonicalSkill,
+  type HomeEntry,
   type McpServer,
   type OutputFile,
   type ProjectOnlySetting,
@@ -96,6 +98,8 @@ export interface MachineInfo {
   targets?: string[];
   /** Personal profiles (display-only), kept as the user wrote them. Merged over `profiles:` of acc.config.yaml by `loadProfiles`. */
   profiles?: Record<string, unknown>;
+  /** Home repos added with `acc home add` (docs/design/home-repo.md §4.2). */
+  homes?: HomeEntry[];
   /** Features that are still being tried, off unless switched on. `acp`: run Kiro or Cursor over ACP (Agents page, `acc run`). */
   experimental?: {
     acp?: boolean;
@@ -151,6 +155,7 @@ export function readMachine(): MachineInfo | null {
     ...(typeof raw.kiroCliAgent === 'string' && raw.kiroCliAgent ? { kiroCliAgent: raw.kiroCliAgent } : {}),
     ...(Array.isArray(raw.targets) ? { targets: raw.targets.filter((item): item is string => typeof item === 'string') } : {}),
     ...(raw.profiles && typeof raw.profiles === 'object' ? { profiles: raw.profiles as Record<string, unknown> } : {}),
+    ...(parseHomeEntries(raw.homes).length > 0 ? { homes: parseHomeEntries(raw.homes) } : {}),
     ...(raw.experimental && typeof raw.experimental === 'object' && !Array.isArray(raw.experimental)
       ? {
           experimental: {
@@ -279,6 +284,7 @@ export function initAcc(start: string, options: InitOptions = {}): MachineInfo {
     ...(current?.kiroCliAgent ? { kiroCliAgent: current.kiroCliAgent } : {}),
     ...(targets ? { targets } : {}),
     ...(current?.profiles ? { profiles: current.profiles } : {}),
+    ...(current?.homes ? { homes: current.homes } : {}),
     ...(current?.experimental ? { experimental: current.experimental } : {}),
   };
   writeMachine(info);

@@ -103,6 +103,21 @@ Mô tả: Tắt, bật, xóa, khôi phục và gộp workspace đã đăng ký. 
 - **Cài đặt:** Không có
 - **Giới hạn:** Thùng rác giữ 30 ngày (`TRASH_DAYS`). `acc workspace delete` cần `--yes` (xem mục mã thoát). Id không biết thì báo lỗi `Unknown workspace`. Thiếu id hoặc lệnh con sai thì in cách dùng. `acc workspace merge` từ chối gộp một workspace vào chính nó, báo lỗi khi tên nhóm hoặc xung đột không hợp lệ, và `--remove-source` cần `--yes`. Chi tiết: [Gộp workspace](./workspaces.md).
 
+## `acc home`
+
+Mô tả: Đăng ký, liệt kê và bỏ các home repo: thư mục có `acc.home.yaml`, chứa rule, skill, prompt và role preset dùng chung cho một nhóm repo. Xem [Home repo](./workspaces.md#home-repo).
+
+| Cú pháp | Tác dụng |
+| --- | --- |
+| `acc home add <path> [--yes]` | Kiểm tra thư mục, cho xem nó chứa gì và các rule áp dụng ở mọi prompt, hỏi xác nhận rồi thêm vào `homes:` của `machine.yaml`. Không có terminal và không có `--yes` thì không thêm gì |
+| `acc home list [--json]` | Liệt kê các home cùng thư mục, số lượng mục và việc thư mục còn hay mất |
+| `acc home remove <id>` | Bỏ home khỏi danh sách. Không bao giờ xoá thư mục |
+
+- **Mở ở đâu:** Chưa có trang web.
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home remove`
+- **Cài đặt:** Không có
+- **Giới hạn:** Cần chạy `acc init` trước. Chỉ nhận thư mục cục bộ: URL git và `--ref` tạm thời bị từ chối. Thư mục phải có `acc.home.yaml` hợp lệ, không có `registry/hooks`, `registry/mcp` hay `registry/tools`, và rule của nó không được thay rule bị khoá. Id hoặc thư mục trùng bị từ chối.
+
 ## `acc budget`
 
 Mô tả: Cho biết ACC đưa bao nhiêu token vào context của từng agent ở một workspace, và chuyển rule, skill sang nạp theo yêu cầu. Xem [Workspaces](./workspaces.md).

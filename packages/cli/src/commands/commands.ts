@@ -9,8 +9,10 @@ import {
   loadActiveTeam,
   loadRoleOverrides,
   resolveRoles,
+  lintHomes,
   lintRegistry,
   loadProfiles,
+  machineHomes,
   packagedAccRoot,
   unknownProfileWarnings,
   parseAgent,
@@ -179,6 +181,7 @@ export function lintAll(start: string): LintIssue[] {
   const issues = lintRegistry(root, { workspacePaths });
   for (const message of unknownProfileWarnings(stored, loadProfiles(root))) issues.push({ file: 'machine.yaml', message, severity: 'warn' });
   issues.push(...lintRoles(root));
+  issues.push(...lintHomes(root, machineHomes()));
   return issues;
 }
 

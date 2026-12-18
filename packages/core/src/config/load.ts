@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { contentHash, normalizeNewlines } from './hash.js';
 import { splitFrontmatter } from './frontmatter.js';
+import { homeSourcePath, isMarkdown, isSkillFile, scanHome } from './home-files.js';
 import {
   accConfigSchema,
   agentFrontmatterSchema,
@@ -184,7 +185,93 @@ function libraryItems<T>(sub: string, match: (file: string) => boolean, parse: (
   return found;
 }
 
-export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: CanonicalSkill[]; prompts: CanonicalPrompt[]; agents: CanonicalAgent[] } {
+/**
+ * Where the registry is read from. A string is the ACC root alone (today's behavior). With `home`, a home repo is a
+ * layer on top of the root (docs/design/home-repo.md §3.1).
+ */
+export interface RegistryLayers {
+  /** The ACC root, as today. */
+  base: string;
+  home?: {
+    id: string;
+    /** The home folder: a local folder or the checkout of a clone. */
+    dir: string;
+    /** Manifest id of the workspace being read. Its `project/<manifest id>/` rules join the project rules. */
+    manifestId?: string;
+    /** ACC workspace id that the home project rules apply to. Default: `manifestId`. */
+    workspaceId?: string;
+  };
+}
+
+export type LoadedRegistry = { rules: CanonicalRule[]; skills: CanonicalSkill[]; prompts: CanonicalPrompt[]; agents: CanonicalAgent[] };
+
+/** Ids of the base rules a home can never replace: every `locked` rule and the bootstrap rule. */
+export function lockedRuleIds(root: string, rules: CanonicalRule[]): Set<string> {
+  const ids = new Set(rules.filter((rule) => rule.locked).map((rule) => rule.id));
+  const bootstrap = path.join(root, 'registry', 'bootstrap', 'acc-bootstrap.md');
+  try {
+    if (existsSync(bootstrap)) ids.add(parseRule(readFileSync(bootstrap, 'utf8'), 'registry/bootstrap/acc-bootstrap.md').id);
+  } catch {
+    // A damaged bootstrap file is reported by `acc lint`.
+  }
+  return ids;
+}
+
+/** A home item, read with its `home:` source path. A damaged file is left out; `acc lint` reports it. */
+function homeItems<T>(
+  layer: NonNullable<RegistryLayers['home']>,
+  sub: string,
+  match: (file: string) => boolean,
+  parse: (source: string, display: string) => T
+): T[] {
+  const items: T[] = [];
+  for (const file of scanHome(layer.dir, sub, match).files) {
+    try {
+      items.push(parse(readFileSync(file, 'utf8'), homeSourcePath(layer.id, layer.dir, file)));
+    } catch {
+      // Left out here, reported by lintHome.
+    }
+  }
+  return items;
+}
+
+/** A home rule never locks itself: only the packaged registry can make a rule impossible to switch off. */
+const unlocked = (rule: CanonicalRule): CanonicalRule => (rule.locked ? { ...rule, locked: false } : rule);
+
+/** `incoming` replaces the item with the same key in `into`, or is added. `keep` names keys that stay as they are. */
+function overlay<T>(into: T[], incoming: T[], key: (item: T) => string, keep: Set<string> = new Set()): void {
+  for (const item of incoming) {
+    const name = key(item);
+    if (keep.has(name)) continue;
+    const at = into.findIndex((existing) => key(existing) === name);
+    if (at === -1) into.push(item);
+    else into[at] = item;
+  }
+}
+
+/** Project rules of the home for one manifest, minus the ones the person's own project folder already has. */
+function homeProjectRules(layer: NonNullable<RegistryLayers['home']>, personal: CanonicalRule[], personalNames: Set<string>): CanonicalRule[] {
+  if (!layer.manifestId) return [];
+  const workspaceId = layer.workspaceId ?? layer.manifestId;
+  const folder = `project/${layer.manifestId}`;
+  const mine = new Set(personal.filter((rule) => rule.workspaceId === workspaceId).map((rule) => rule.id));
+  const found: CanonicalRule[] = [];
+  for (const file of scanHome(layer.dir, folder, isMarkdown).files) {
+    const name = path.relative(path.join(layer.dir, folder), file).split(path.sep).join('/');
+    if (personalNames.has(`${workspaceId}/${name}`)) continue;
+    try {
+      const rule = unlocked(parseRule(readFileSync(file, 'utf8'), homeSourcePath(layer.id, layer.dir, file)));
+      if (!mine.has(rule.id)) found.push({ ...rule, workspaceId });
+    } catch {
+      // Left out here, reported by lintHome.
+    }
+  }
+  return found;
+}
+
+export function loadRegistry(source: string | RegistryLayers): LoadedRegistry {
+  const layers: RegistryLayers = typeof source === 'string' ? { base: source } : source;
+  const root = layers.base;
   const registry = path.join(root, 'registry');
   const rules = walk(path.join(registry, 'rules'), (file) => file.endsWith('.md')).map((file) =>
     parseRule(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
@@ -198,7 +285,19 @@ export function loadRegistry(root: string): { rules: CanonicalRule[]; skills: Ca
   const agents = walk(path.join(registry, 'agents'), (file) => file.endsWith('.md')).map((file) =>
     parseAgent(readFileSync(file, 'utf8'), path.relative(root, file).split(path.sep).join('/'))
   );
-  rules.push(...loadProjectRules(root));
+  const home = layers.home;
+  if (home) {
+    overlay(rules, homeItems(home, 'registry/rules', isMarkdown, parseRule).map(unlocked), (rule) => rule.id, lockedRuleIds(root, rules));
+    overlay(skills, homeItems(home, 'registry/skills', isSkillFile, parseSkill), (skill) => skill.name);
+    overlay(prompts, homeItems(home, 'registry/prompts', isMarkdown, parsePrompt), (prompt) => prompt.id);
+    overlay(agents, homeItems(home, 'registry/agents', isMarkdown, parseAgent), (agent) => agent.name);
+  }
+  const personal = loadProjectRules(root);
+  if (home) {
+    const names = new Set(projectRuleFiles(root).map((item) => `${item.workspaceId}/${item.display.split('/').slice(2).join('/')}`));
+    rules.push(...homeProjectRules(home, personal, names));
+  }
+  rules.push(...personal);
   const display = (file: string): string => path.relative(root, file).split(path.sep).join('/');
   const addNew = <T>(into: T[], more: T[], key: (item: T) => string): void => {
     const taken = new Set(into.map(key));

@@ -58,6 +58,7 @@ import { disabledWorkspaceAt } from './commands/workspace.js';
 import { workflowCommand } from './commands/workflow.js';
 import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand } from './commands/toolsCommand.js';
 import { loadTools } from '@acc/core';
+import { homeCommand } from './commands/home-command.js';
 import { workspaceCommand } from './commands/workspaceCommand.js';
 import { agentCommand } from './commands/agent-command.js';
 import { teamCommand } from './commands/team-command.js';
@@ -269,6 +270,7 @@ Usage:
   acc workspace undelete <id> | deleted
   acc workspace set <id> --project-only on|off [--keep <item,...>] [--yes]
   acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]
+  acc home add <path> [--yes] | list [--json] | remove <id>   shared setup of a group of repos
   acc tools list|install|enable|disable   (acc tools help)
   acc budget [workspace] | on-demand|restore|disable <rule|skill> <id> | thresholds   (acc budget help)
   acc install <url|npx command|MCP JSON|path> [--workspace <id>] [--on-demand] [--dry-run]   (acc install help)
@@ -823,6 +825,15 @@ export async function run(args: string[]): Promise<void> {
     try {
       const parsed = parseArgs(rest, ['only', 'use-source', 'project-only', 'keep']);
       process.stdout.write(await workspaceCommand(parsed.positional, { yes, raw: rest, flags: parsed.flags }));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (command === 'home') {
+    try {
+      process.stdout.write(await homeCommand(rest, { yes }));
     } catch (error) {
       process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       process.exitCode = 1;
