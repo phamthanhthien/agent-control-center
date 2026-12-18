@@ -113,7 +113,7 @@
   "dependencies": {
     "@acc/core": "workspace:*",
     "@acc/db": "workspace:*",
-    "@hono/node-server": "^1.19.0",
+    "@hono/node-server": "^2.1.3",
     "hono": "^4.9.0"
   },
   "devDependencies": {

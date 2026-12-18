@@ -283,21 +283,23 @@ const LibrarySpeckitDefaultsRoute = LibrarySpeckitDefaultsRouteImport.update({
   path: '/speckit/defaults',
   getParentRoute: () => LibraryRouteRoute,
 } as any);
-const LibrarySpeckitExtensionsRoute = LibrarySpeckitExtensionsRouteImport.update({
-  id: '/speckit/extensions',
-  path: '/speckit/extensions',
-  getParentRoute: () => LibraryRouteRoute,
-} as any);
+const LibrarySpeckitExtensionsRoute =
+  LibrarySpeckitExtensionsRouteImport.update({
+    id: '/speckit/extensions',
+    path: '/speckit/extensions',
+    getParentRoute: () => LibraryRouteRoute,
+  } as any);
 const LibrarySpeckitPresetRoute = LibrarySpeckitPresetRouteImport.update({
   id: '/speckit/preset',
   path: '/speckit/preset',
   getParentRoute: () => LibraryRouteRoute,
 } as any);
-const LibrarySpeckitSpecsWorkspaceFeatureRoute = LibrarySpeckitSpecsWorkspaceFeatureRouteImport.update({
-  id: '/speckit/specs/$workspace/$feature',
-  path: '/speckit/specs/$workspace/$feature',
-  getParentRoute: () => LibraryRouteRoute,
-} as any);
+const LibrarySpeckitSpecsWorkspaceFeatureRoute =
+  LibrarySpeckitSpecsWorkspaceFeatureRouteImport.update({
+    id: '/speckit/specs/$workspace/$feature',
+    path: '/speckit/specs/$workspace/$feature',
+    getParentRoute: () => LibraryRouteRoute,
+  } as any);
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
@@ -966,7 +968,9 @@ const DocsRouteRouteChildren: DocsRouteRouteChildren = {
   DocsIndexRoute: DocsIndexRoute,
 };
 
-const DocsRouteRouteWithChildren = DocsRouteRoute._addFileChildren(DocsRouteRouteChildren);
+const DocsRouteRouteWithChildren = DocsRouteRoute._addFileChildren(
+  DocsRouteRouteChildren,
+);
 
 interface LibraryRouteRouteChildren {
   LibraryAgentsRoute: typeof LibraryAgentsRoute;
@@ -1009,10 +1013,13 @@ const LibraryRouteRouteChildren: LibraryRouteRouteChildren = {
   LibraryRulesIndexRoute: LibraryRulesIndexRoute,
   LibrarySkillsIndexRoute: LibrarySkillsIndexRoute,
   LibrarySpeckitIndexRoute: LibrarySpeckitIndexRoute,
-  LibrarySpeckitSpecsWorkspaceFeatureRoute: LibrarySpeckitSpecsWorkspaceFeatureRoute,
+  LibrarySpeckitSpecsWorkspaceFeatureRoute:
+    LibrarySpeckitSpecsWorkspaceFeatureRoute,
 };
 
-const LibraryRouteRouteWithChildren = LibraryRouteRoute._addFileChildren(LibraryRouteRouteChildren);
+const LibraryRouteRouteWithChildren = LibraryRouteRoute._addFileChildren(
+  LibraryRouteRouteChildren,
+);
 
 interface SettingsRouteRouteChildren {
   SettingsAboutRoute: typeof SettingsAboutRoute;
@@ -1042,7 +1049,9 @@ const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsIndexRoute: SettingsIndexRoute,
 };
 
-const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(SettingsRouteRouteChildren);
+const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
+  SettingsRouteRouteChildren,
+);
 
 interface InsightsRouteChildren {
   InsightsBudgetRoute: typeof InsightsBudgetRoute;
@@ -1052,7 +1061,9 @@ const InsightsRouteChildren: InsightsRouteChildren = {
   InsightsBudgetRoute: InsightsBudgetRoute,
 };
 
-const InsightsRouteWithChildren = InsightsRoute._addFileChildren(InsightsRouteChildren);
+const InsightsRouteWithChildren = InsightsRoute._addFileChildren(
+  InsightsRouteChildren,
+);
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -1071,4 +1082,6 @@ const rootRouteChildren: RootRouteChildren = {
   SessionsIndexRoute: SessionsIndexRoute,
   WorkspacesIndexRoute: WorkspacesIndexRoute,
 };
-export const routeTree = rootRouteImport._addFileChildren(rootRouteChildren)._addFileTypes<FileRouteTypes>();
+export const routeTree = rootRouteImport
+  ._addFileChildren(rootRouteChildren)
+  ._addFileTypes<FileRouteTypes>();
