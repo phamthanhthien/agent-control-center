@@ -50,3 +50,16 @@ export function useLocalSetting(key: string, fallback: string): [string, (next: 
   const save = useCallback((next: string) => writeLocalSetting(key, next, fallback), [key, fallback]);
   return [value, save];
 }
+
+/** Whether a media query matches now, and again when it changes (the Agents page stacks its panels below `lg`). */
+export function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      const list = window.matchMedia(query);
+      list.addEventListener('change', listener);
+      return () => list.removeEventListener('change', listener);
+    },
+    () => window.matchMedia(query).matches,
+    () => false
+  );
+}

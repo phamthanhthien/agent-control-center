@@ -12,6 +12,8 @@ export const agentsSearchSchema = z.object({
     .optional()
     .catch(undefined),
   archived: z.literal(1).optional().catch(undefined),
+  // "Reply" on a child card opens the child with the message box focused.
+  reply: z.literal(1).optional().catch(undefined),
 });
 
 export type AgentsSearch = z.output<typeof agentsSearchSchema>;

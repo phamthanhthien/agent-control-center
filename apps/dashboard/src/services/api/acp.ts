@@ -74,3 +74,21 @@ export function runAcpSessionAction(id: string, action: AcpSessionAction): Promi
 export function answerAcpPermission(id: string, decision: AcpDecision): Promise<AcpActionResult> {
   return unwrap<AcpActionResult>(post(v1().permissions[':id'].$url({ param: { id } }), { decision }));
 }
+
+/** Archive or restore sessions (POST /api/v1/sessions/archive). A running session can be archived: it only leaves the list. */
+export async function archiveAcpSessions(op: 'archive' | 'unarchive', ids: string[]): Promise<{ count: number }> {
+  const answer = await unwrap<{ count: number }>(post(api().api.v1.sessions.archive.$url(), { op, ids }));
+  return { count: answer.count };
+}
+
+export interface DeleteSessionsResult {
+  deleted: string[];
+  /** Ids that were kept, each with the reason the server gave. */
+  refused: { id: string; reason: 'live' | 'worktree' | 'unknown' }[];
+}
+
+/** Delete ended sessions with their rows and files (POST /api/v1/sessions/delete). Live and worktree-owning sessions come back as refused. */
+export async function deleteAcpSessions(ids: string[], withChildren: boolean): Promise<DeleteSessionsResult> {
+  const answer = await unwrap<DeleteSessionsResult>(post(api().api.v1.sessions.delete.$url(), { ids, ...(withChildren ? { withChildren: true } : {}) }));
+  return { deleted: answer.deleted, refused: answer.refused };
+}
