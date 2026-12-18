@@ -52,6 +52,15 @@ ACC stores a hash of each file it writes. If the file on disk has a different ha
 - **Settings:** None
 - **Limits:** Restore overwrites managed files that were edited by hand (except files already in git, reported as `tracked-skipped`, and links or hand-edited files that ACC does not replace, reported as `kept-modified`). Run `acc sync <repo> --dry-run` first if you want to see what happens. To keep an edit, put it in the registry (rule, skill) instead of editing the generated file. Drift events are stored in the `drift_events` table and shown in the drift tab of the repo page
 
+## Recover an earlier config file
+
+List backups for the file with `acc config backups <path>` and inspect the changes with `acc config diff <path>`. Restore with `acc config restore <path>`. Use `--id <id>` with diff or restore to select a specific copy. Restore asks for confirmation, saves the current file if it exists, and reports whether `acc sync --user --dry-run` would change the restored file again.
+
+- **Where to open:** In a terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Settings:** Copies are under `<ACC_HOME>/backups/`. Add `--rescan` when listing to find copies stored outside the index. Pass the original path to find its legacy backup
+- **Limits:** Diff may display secrets from the config. Use `--yes` to confirm a restore in scripts
+
 ## Stale MCP command
 After upgrading Node under nvm or moving the package, the command recorded in the MCP file points to a path that no longer exists. The session-start hook compares the user-level entry with `~/.acc/bin/acc-cli.json` and rewrites the entry when the command or script is missing or different. The hook only touches the `agent-control-center` entry in the four user files. It does not touch repo files, files already in git or other servers.
 

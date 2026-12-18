@@ -8,6 +8,7 @@ import {
   readdirSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   utimesSync,
@@ -15,7 +16,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSafe, writeFileSafeOrThrow, type WriteSafeIo } from './write-safe.js';
 
 const posix = process.platform !== 'win32';
@@ -24,6 +25,12 @@ let dir: string;
 
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-write-safe-')));
+  vi.stubEnv('ACC_HOME', dir);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
 });
 
 function mode(file: string): number {
@@ -48,7 +55,7 @@ function link(target: string, file: string): boolean {
 describe('writeFileSafe', () => {
   it('creates a file, with its folder, and leaves no temp file', () => {
     const file = path.join(dir, 'a', 'b', 'mcp.json');
-    expect(writeFileSafe(file, '{}\n', { format: 'json' })).toEqual({ status: 'written' });
+    expect(writeFileSafe(file, '{}\n', { format: 'json' })).toEqual({ status: 'written', backupId: null });
     expect(readFileSync(file, 'utf8')).toBe('{}\n');
     expect(readdirSync(path.dirname(file))).toEqual(['mcp.json']);
   });

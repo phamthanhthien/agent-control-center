@@ -332,6 +332,15 @@ Description: Turns the experimental ACP feature on or off, or shows its state (r
 - **Settings:** the `experimental.acp` key in `<ACC_HOME>/machine.yaml`; a missing file or key means off
 - **Limits:** Only the `acp` feature exists. Any other argument prints the usage and exits with code 2.
 
+## `acc config`
+
+List, compare, or restore previous versions of a config file. Restore saves the current file first if it exists.
+
+- **Where to open:** In a terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Settings:** `ACC_HOME` controls where the copies and `index.jsonl` are stored
+- **Limits:** Diff and restore default to the newest copy for the path. Restore asks for confirmation unless you pass `--yes`
+
 ## `acc db`
 
 Description: Manages the SQLite file `acc.db`. See [Data and privacy](./privacy.md).

@@ -7,6 +7,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
   utimesSync,
@@ -14,8 +15,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { writeFileSafe } from '@acc/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listConfigBackups, readConfigBackup, writeFileSafe } from '@acc/core';
 import { bundleHook } from '../bundle.js';
 import { safeWriteFile } from './writeSafe.js';
 
@@ -27,7 +28,7 @@ interface Snapshot {
   files: Record<string, { text: string; mode: number | null; link: boolean }>;
 }
 
-type Writer = (file: string, content: string, options: { format: 'json' | 'text'; expected?: string | null; createMode?: number }) => unknown;
+type Writer = (file: string, content: string, options: { format: 'json' | 'text'; expected?: string | null; createMode?: number; backup?: false }) => unknown;
 
 interface Fixture {
   name: string;
@@ -88,6 +89,8 @@ const canLink = ((): boolean => {
     return true;
   } catch {
     return false;
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
   }
 })();
 
@@ -95,6 +98,12 @@ let root: string;
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-write-parity-')));
+  vi.stubEnv('ACC_HOME', path.join(root, '.acc'));
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
 });
 
 function prepare(fixture: Fixture, name: string): string {
@@ -133,7 +142,7 @@ function snapshot(base: string, result: unknown): Snapshot {
 
 function run(writer: Writer, fixture: Fixture, name: string): Snapshot {
   const base = prepare(fixture, name);
-  const result = writer(path.join(base, ...fixture.target.split('/')), fixture.content, fixture.options);
+  const result = writer(path.join(base, ...fixture.target.split('/')), fixture.content, { ...fixture.options, backup: false });
   return snapshot(base, result);
 }
 
@@ -156,6 +165,19 @@ describe('hot writeSafe against writeFileSafe in @acc/core', () => {
     expect(statSync(file).mtime.getTime()).toBe(old.getTime());
   });
 
+  it('uses the same bytes, index metadata and deduplication in both writers', () => {
+    const file = path.join(root, 'mcp.json');
+    const home = path.join(root, '.acc');
+    const options = { format: 'json' as const, backup: { accHome: home, by: 'test', reason: 'mcp' } };
+    writeFileSync(file, '{}\r\n');
+    const core = writeFileSafe(file, '{"new":true}\n', options);
+    writeFileSync(file, '{}\r\n');
+    expect(safeWriteFile(file, '{"new":true}\n', options)).toEqual(core);
+    const rows = listConfigBackups(home, file);
+    expect(rows).toHaveLength(1);
+    expect(readConfigBackup(home, rows[0]!).toString()).toBe('{}\r\n');
+  });
+
   it('removes its temp file when the rename throws', () => {
     const file = path.join(root, 'mcp.json');
     writeFileSync(file, '{"old":true}\n');
@@ -165,7 +187,7 @@ describe('hot writeSafe against writeFileSafe in @acc/core', () => {
       },
     };
     expect(() => safeWriteFile(file, '{"new":true}\n', { format: 'json', io })).toThrow('boom');
-    expect(readdirSync(root)).toEqual(['mcp.json']);
+    expect(readdirSync(root).sort()).toEqual(['.acc', 'mcp.json']);
     expect(readFileSync(file, 'utf8')).toBe('{"old":true}\n');
   });
 

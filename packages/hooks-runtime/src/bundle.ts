@@ -13,6 +13,7 @@ export const HOT_MODULES = [
   'kiro',
   'hermes',
   'spool',
+  'config-backup',
   'writeSafe',
   'mcpRepair',
   'handoff',

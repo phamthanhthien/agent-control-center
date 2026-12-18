@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { contentHash, trimTrailingSlashes } from '@acc/core';
+import { contentHash, pruneConfigBackups, trimTrailingSlashes } from '@acc/core';
 import type { AgentEvent } from '@acc/core';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
@@ -855,7 +855,8 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
 }
 
 function maybePrune(db: AccDatabase, options: IngestOptions, now: number): PruneResult | null {
-  const stamp = path.join(options.stateDir ?? path.dirname(options.spoolDir), 'prune.stamp');
+  const stateDir = options.stateDir ?? path.dirname(options.spoolDir);
+  const stamp = path.join(stateDir, 'prune.stamp');
   try {
     const last = Number(readFileSync(stamp, 'utf8').trim());
     if (Number.isFinite(last) && now - last < 86_400_000) return null;
@@ -864,9 +865,10 @@ function maybePrune(db: AccDatabase, options: IngestOptions, now: number): Prune
   }
   const pruned = pruneTelemetry(db, { days: options.retentionDays ?? DEFAULT_RETENTION_DAYS, now });
   try {
+    pruneConfigBackups(stateDir, now);
     writeFileSync(stamp, String(now));
   } catch {
-    // A read-only state dir only means we prune again next time.
+    // Telemetry is already pruned. Retry backup pruning on the next ingest if the state dir could not be updated.
   }
   return pruned;
 }
