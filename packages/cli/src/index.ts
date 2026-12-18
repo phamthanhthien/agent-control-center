@@ -33,6 +33,7 @@ import { serverCommand } from './commands/server-command.js';
 import { accBinPath } from './accBin.js';
 import { experimentalCommand, runCommand } from './acp/run.js';
 import { syncUser } from './commands/userInstall.js';
+import { configCommand } from './commands/config-restore.js';
 import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './commands/engine.js';
 import { doctorChecks } from './doctor/doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
@@ -261,6 +262,9 @@ export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
   acc init [--no-user] [--target t] [--no-menu] [--yes]
+  acc config backups [<path>] [--json] [--rescan]
+  acc config restore <path> [--id <id>] [--yes]
+  acc config diff <path> [--id <id>]
   acc sync [repo] [--dry-run] [--quiet] [--if-registered] [--tools codegraph,archify] [--skip-tools]
   acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
@@ -380,6 +384,10 @@ export async function run(args: string[]): Promise<void> {
   const dryRun = rest.includes('--dry-run');
   const quiet = rest.includes('--quiet');
   const yes = rest.includes('--yes');
+  if (command === 'config') {
+    process.stdout.write(await configCommand(rest));
+    return;
+  }
   if (command === 'db') {
     const sub = positional[0] ?? 'path';
     if (sub === 'path') {
@@ -806,7 +814,7 @@ export async function run(args: string[]): Promise<void> {
     // New installs are user-level: one MCP entry, hooks and the handoff rule in the home folder (opt out with --no-user).
     if (!rest.includes('--no-user')) {
       try {
-        for (const action of syncUser({ dryRun }))
+        for (const action of syncUser({ dryRun, by: 'acc init' }))
           if (action.status !== 'unchanged') process.stdout.write(`${action.status} ${action.path}${action.note ? ` (${action.note})` : ''}\n`);
       } catch (error) {
         process.stderr.write(`user install skipped: ${error instanceof Error ? error.message : String(error)}\n`);

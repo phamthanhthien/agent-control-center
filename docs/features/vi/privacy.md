@@ -19,6 +19,7 @@ Thư mục dữ liệu mặc định. Đổi bằng biến `ACC_HOME`. Thư mụ
 | `roles.yaml` | Role preset: lựa chọn model, effort và chỉ-đọc cho từng vai trò. Không chứa nội dung phiên hay bí mật (vai trò định nghĩa ở đó có thể kèm nội dung prompt riêng) và không rời khỏi máy |
 | `content/` | Nội dung phiên, nén gzip, mỗi phiên một thư mục (`content/<yyyy-mm>/<session-id>/content.ndjson.gz`) |
 | `content-spool/`, `spool/` | Hàng đợi hook ghi tạm trước khi ingest |
+| `backups/` | Nội dung file cấu hình trước khi ghi và nhật ký siêu dữ liệu `index.jsonl` |
 | `content.json` | Danh sách repo đang ghi nội dung, hook đọc file này |
 | `bin/` | Script hook (`acc-hook.mjs`) và `acc-cli.json` (node và `acc.js` đã ghi) |
 | `models/` | Mô hình embedding của memory, tải về khi cần |
@@ -88,7 +89,16 @@ Che tên và đường dẫn của workspace, repo và máy trên giao diện, d
 - **Mở ở đâu:** Không có
 - **CLI / MCP:** `acc db backup [--with-content]`
 - **Cài đặt:** Không có
-- **Giới hạn:** Không có lệnh khôi phục; để khôi phục, tự chép file `.bak` lại thành `acc.db` khi không có tiến trình ACC nào đang chạy. Lệnh lỗi nếu chưa có `acc.db` (chạy `acc init`). Riêng file MCP cấp người dùng, ACC tự sao lưu mỗi file một lần trước khi sửa lần đầu
+- **Giới hạn:** Để khôi phục cơ sở dữ liệu, chép file `.bak` lại thành `acc.db` khi mọi tiến trình ACC đã dừng. Chạy `acc init` để tạo cơ sở dữ liệu nếu chưa có
+
+## Sao lưu file cấu hình
+
+Trước khi ghi đè file cấu hình hiện có bên ngoài `ACC_HOME`, ACC lưu nội dung trước đó vào `<ACC_HOME>/backups/<yyyy-mm-dd>/<id>-<tên-file>`. Quy tắc này áp dụng cả khi hook sửa MCP đầu phiên. Trên hệ thống dùng quyền Unix, thư mục sao lưu có quyền `0700`, còn bản sao và file chỉ mục có quyền `0600`. Bản sao có thể chứa token trong cấu hình.
+
+- **Mở ở đâu:** Trong terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Cài đặt:** `ACC_HOME` quyết định nơi lưu các bản sao và `index.jsonl`
+- **Giới hạn:** Khi ingest dọn dẹp hằng ngày, ACC giữ 10 bản mới nhất cho mỗi đường dẫn và mọi bản chưa đủ 30 ngày. Nếu bản gần nhất có cùng nội dung, ACC dùng lại bản đó. Các bản sao lưu kiểu cũ được giữ ở thế hệ 0
 
 ## Thùng rác workspace (30 ngày)
 `acc workspace delete` gỡ file ACC đã ghi vào repo, bỏ repo khỏi các file hook, rồi chuyển phiên, memory, lịch sử sync, drift, công tắc và handoff của repo ra khỏi `acc.db` vào `trash/<id>@<thời điểm>.db`. Sau 30 ngày mục đó bị xoá hẳn. Trong thời gian đó có thể hoàn tác.

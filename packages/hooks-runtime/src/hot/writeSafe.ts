@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { closeSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import path from 'node:path';
+import { backupBeforeWrite, type BackupContext } from './config-backup.js';
 
 /*
  * Hot-path copy of `writeFileSafe` (packages/core/src/fs/write-safe.ts). The hook bundle is one file with only `node:`
@@ -8,7 +9,7 @@ import path from 'node:path';
  * new text, write a temp file next to the target with the old mode, `fsync`, rename (retried on Windows), sync the
  * folder, and remove the temp file on any failure. `writeSafe.test.ts` runs both on the same fixtures.
  *
- * Only `json` and `text` are checked here (a TOML region is checked by the caller). No backup yet: phase 2.
+ * Only `json` and `text` are supported here (a TOML region is checked by the caller).
  */
 
 export type SafeWriteFormat = 'json' | 'text';
@@ -23,6 +24,7 @@ export interface SafeWriteIo {
 export interface SafeWriteOptions {
   format: SafeWriteFormat;
   expected?: string | null;
+  backup?: BackupContext | false;
   validate?: (next: unknown, previous: unknown) => void;
   createMode?: number;
   linkRoots?: string[];
@@ -30,7 +32,9 @@ export interface SafeWriteOptions {
 }
 
 export type SafeWriteResult =
-  { status: 'unchanged' } | { status: 'written' } | { status: 'refused'; reason: 'changed-underneath' | 'invalid-output' | 'not-a-file'; detail: string };
+  | { status: 'unchanged' }
+  | { status: 'written'; backupId: string | null }
+  | { status: 'refused'; reason: 'changed-underneath' | 'invalid-output' | 'not-a-file'; detail: string };
 
 const SAFE_RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const SAFE_RENAME_WAITS_MS = [20, 40, 80, 160, 320];
@@ -61,9 +65,9 @@ function safeParseOld(text: string | null, format: SafeWriteFormat): unknown {
   }
 }
 
-function safeReadOrNull(file: string): string | null {
+function safeReadOrNull(file: string): Buffer | null {
   try {
-    return readFileSync(file, 'utf8');
+    return readFileSync(file);
   } catch (error) {
     if (safeCodeOf(error) === 'ENOENT') return null;
     throw error;
@@ -128,12 +132,14 @@ export function safeWriteFile(file: string, content: string, options: SafeWriteO
   if ('refused' in resolved) return { status: 'refused', reason: 'not-a-file', detail: resolved.refused };
   const target = resolved.target;
   const current = safeReadOrNull(target);
-  if (current === content) return { status: 'unchanged' };
-  if (options.expected !== undefined && options.expected !== current)
+  const bytes = Buffer.from(content, 'utf8');
+  if (current?.equals(bytes)) return { status: 'unchanged' };
+  const expected = options.expected;
+  if (expected !== undefined && (expected === null ? current !== null : !current?.equals(Buffer.from(expected, 'utf8'))))
     return { status: 'refused', reason: 'changed-underneath', detail: `${target} changed since it was read` };
   try {
     const next = safeParse(content, options.format);
-    options.validate?.(next, safeParseOld(current, options.format));
+    options.validate?.(next, safeParseOld(current?.toString('utf8') ?? null, options.format));
   } catch (error) {
     return { status: 'refused', reason: 'invalid-output', detail: error instanceof Error ? error.message : String(error) };
   }
@@ -141,12 +147,13 @@ export function safeWriteFile(file: string, content: string, options: SafeWriteO
   const dir = path.dirname(target);
   mkdirSync(dir, { recursive: true });
   const existingMode = current === null ? undefined : statSync(target).mode & 0o777;
+  const backupId =
+    current === null || options.backup === false ? null : backupBeforeWrite(target, current, options.backup ?? { by: 'acc', reason: 'config-write' });
   const temporary = path.join(dir, `.${path.basename(target)}.acc-${process.pid}-${randomBytes(3).toString('hex')}.tmp`);
   let fd: number | undefined;
   try {
     fd = openSync(temporary, 'wx', existingMode ?? options.createMode ?? 0o666);
     if (existingMode !== undefined && io.platform !== 'win32') fchmodSync(fd, existingMode);
-    const bytes = Buffer.from(content, 'utf8');
     for (let written = 0; written < bytes.length;) written += writeSync(fd, bytes, written);
     io.fsyncSync(fd);
     closeSync(fd);
@@ -157,5 +164,5 @@ export function safeWriteFile(file: string, content: string, options: SafeWriteO
     rmSync(temporary, { force: true });
   }
   safeSyncFolder(dir, io);
-  return { status: 'written' };
+  return { status: 'written', backupId };
 }

@@ -19,6 +19,7 @@ The default data folder. Change it with the `ACC_HOME` variable. The `~/.acc` fo
 | `roles.yaml` | Role presets: model, effort and read-only choices per role. It holds no session content and no secrets (a role defined there may carry its own prompt text), and never leaves the machine |
 | `content/` | Session content, gzip-compressed, one folder per session (`content/<yyyy-mm>/<session-id>/content.ndjson.gz`) |
 | `content-spool/`, `spool/` | Hook queues written temporarily before ingest |
+| `backups/` | Previous config file contents and the `index.jsonl` metadata log |
 | `content.json` | List of repos that record content, read by the hook |
 | `bin/` | Hook script (`acc-hook.mjs`) and `acc-cli.json` (the recorded node and `acc.js`) |
 | `models/` | The memory embedding model, downloaded when needed |
@@ -88,7 +89,16 @@ Masks the names and paths of workspaces, repos and machines in the UI. Use it be
 - **Where to open:** None
 - **CLI / MCP:** `acc db backup [--with-content]`
 - **Settings:** None
-- **Limits:** There is no restore command. To restore, copy the `.bak` file back to `acc.db` yourself while no ACC process is running. The command fails if `acc.db` does not exist yet (run `acc init`). For user-level MCP files only, ACC backs up each file once before the first edit
+- **Limits:** To restore the database, copy the `.bak` file back to `acc.db` while all ACC processes are stopped. Run `acc init` to create the database if it is missing
+
+## Config file backups
+
+Before replacing an existing config file outside `ACC_HOME`, ACC saves its previous contents to `<ACC_HOME>/backups/<yyyy-mm-dd>/<id>-<filename>`. This includes hook repairs at session start. The folders use mode `0700` and the copies and index use mode `0600` on systems with Unix permissions. The copies can contain tokens from your config.
+
+- **Where to open:** In a terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Settings:** `ACC_HOME` controls where the copies and `index.jsonl` are stored
+- **Limits:** Daily ingest keeps the newest 10 copies per path and every copy younger than 30 days. ACC reuses the latest backup if its bytes match. Legacy copies stay as generation 0
 
 ## Workspace trash (30 days)
 `acc workspace delete` removes the files ACC wrote into the repo, removes the repo from the hook files, then moves the repo's sessions, memory, sync history, drift, switches and handoff out of `acc.db` into `trash/<id>@<timestamp>.db`. After 30 days the entry is deleted for good. Until then it can be undone.

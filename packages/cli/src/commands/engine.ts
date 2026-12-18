@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readlinkSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import path from 'node:path';
 import {
@@ -42,6 +42,7 @@ import {
   toolEnabled,
   joinInside,
   updateExcludeBlock,
+  writeFileSafeOrThrow,
   resolveGitExcludePath,
   type ArtifactSwitch,
   type CanonicalRule,
@@ -358,26 +359,17 @@ function isAccServe(entry: unknown): boolean {
   return Array.isArray(args) && args.includes('mcp') && args.includes('serve');
 }
 
-/** Copy the file to `~/.acc/backups/` once, before ACC changes a file that already exists. Nothing is added next to the file, so a repo stays clean. */
-export function backupOnce(file: string): void {
-  if (!existsSync(file)) return;
-  ensureAccHome();
-  const dir = path.join(accHome(), 'backups');
-  const backup = path.join(dir, `${contentHash(path.resolve(file)).slice(0, 10)}-${path.basename(file)}.bak`);
-  if (existsSync(backup)) return;
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  copyFileSync(file, backup);
-}
-
 /**
  * Drop the old `acc` MCP entry from a config file when it is the ACC server. Keeps a backup, never rewrites an
  * unchanged file. Returns true when the file changed.
  */
-export function removeOldMcpKey(file: string, dryRun = false): boolean {
+export function removeOldMcpKey(file: string, dryRun = false, by = 'acc sync'): boolean {
   if (!existsSync(file)) return false;
   let parsed: { mcpServers?: Record<string, unknown> };
+  let text: string;
   try {
-    parsed = JSON.parse(readFileSync(file, 'utf8')) as { mcpServers?: Record<string, unknown> };
+    text = readFileSync(file, 'utf8');
+    parsed = JSON.parse(text) as { mcpServers?: Record<string, unknown> };
   } catch {
     return false;
   }
@@ -385,8 +377,11 @@ export function removeOldMcpKey(file: string, dryRun = false): boolean {
   if (!entry || !isAccServe(entry)) return false;
   if (dryRun) return true;
   delete parsed.mcpServers?.[OLD_MCP_KEY];
-  backupOnce(file);
-  return writeAtomic(file, `${JSON.stringify(parsed, null, 2)}\n`);
+  return writeFileSafeOrThrow(file, `${JSON.stringify(parsed, null, 2)}\n`, {
+    format: 'json',
+    expected: text,
+    backup: { by, reason: 'remove-old-mcp-key' },
+  });
 }
 
 /** What a planned file holds, for callers that measure the plan (`SyncOptions.detail`). Content is what ACC writes, before it is merged into a shared file. */

@@ -38,6 +38,7 @@
     "@acc/mcp": "workspace:*",
     "@acc/server": "workspace:*",
     "cross-spawn": "^8.0.0",
+    "diff": "^9.0.0",
     "drizzle-orm": "catalog:",
     "yaml": "^2.8.2"
   },

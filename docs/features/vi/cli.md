@@ -349,6 +349,15 @@ Mô tả: Bật, tắt hoặc xem tính năng thử nghiệm ACP (chạy agent q
 - **Cài đặt:** khóa `experimental.acp` trong `<ACC_HOME>/machine.yaml`; thiếu file hoặc khóa nghĩa là tắt
 - **Giới hạn:** Chỉ có tính năng `acp`. Đối số khác in cách dùng và thoát mã 2.
 
+## `acc config`
+
+Liệt kê, so sánh hoặc khôi phục các bản sao trước đó của file cấu hình. Lệnh restore sao lưu file hiện tại trước nếu có.
+
+- **Mở ở đâu:** Trong terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Cài đặt:** `ACC_HOME` quyết định nơi lưu các bản sao và `index.jsonl`
+- **Giới hạn:** Diff và restore mặc định dùng bản sao mới nhất của đường dẫn. Lệnh restore hỏi xác nhận trừ khi bạn truyền `--yes`
+
 ## `acc db`
 
 Mô tả: Quản lý file SQLite `acc.db`. Xem [Dữ liệu và quyền riêng tư](./privacy.md).

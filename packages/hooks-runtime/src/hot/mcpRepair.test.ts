@@ -1,8 +1,22 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { listConfigBackups, readConfigBackup } from '@acc/core';
 import { bundleHook } from '../bundle.js';
 import { mcpNoteStdout, mcpRepairNote, repairUserMcp } from './mcpRepair.js';
 
@@ -14,9 +28,16 @@ interface Env {
   bin: string;
 }
 
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
 /** A temp HOME and ACC_HOME with a fake node and a fake acc.js that both exist. Nothing here touches the real home folder. */
 function setup(): Env {
-  const root = mkdtempSync(path.join(tmpdir(), 'acc-mcprepair-'));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-mcprepair-')));
+  roots.push(root);
   const home = path.join(root, 'home');
   const accHome = path.join(root, 'acc-home');
   const node = path.join(root, 'new bin', 'node');
@@ -213,11 +234,15 @@ describe('acc-hook bundle', () => {
       return result.stdout;
     };
     writeJson(file, { mcpServers: { 'agent-control-center': stale } });
+    const before = readFileSync(file);
     const cursor = run(['cursor', 'sessionStart']);
     expect(JSON.parse(cursor) as { additional_context: string }).toMatchObject({
       additional_context: expect.stringContaining('ACC repaired its MCP entry') as unknown,
     });
     expect(readJson(file).mcpServers['agent-control-center']?.command).toBe(env.node);
+    const rows = listConfigBackups(env.accHome, file);
+    expect(rows).toEqual([expect.objectContaining({ path: file, by: 'hook repair', reason: 'user-mcp' })]);
+    expect(readConfigBackup(env.accHome, rows[0]!)).toEqual(before);
     // Happy path: nothing printed beyond the tool's default output.
     expect(run(['cursor', 'sessionStart'])).toBe('{}\n');
     writeJson(file, { mcpServers: { 'agent-control-center': stale } });
@@ -228,5 +253,6 @@ describe('acc-hook bundle', () => {
     writeJson(file, { mcpServers: { 'agent-control-center': stale } });
     run(['cursor', 'postToolUse']);
     expect(readJson(file).mcpServers['agent-control-center']?.command).toBe(stale.command);
+    expect(listConfigBackups(env.accHome, file)).toEqual(rows);
   });
 });

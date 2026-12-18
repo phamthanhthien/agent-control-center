@@ -3,6 +3,7 @@ import { closeSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { parseJsonc } from '../registry/scan.js';
+import { backupBeforeWrite, type BackupContext } from './config-backups.js';
 
 /*
  * The one way ACC replaces a file it does not fully own (docs/design/safe-config-writes.md, phase 1): a user-level MCP
@@ -34,7 +35,9 @@ export interface WriteSafeOptions {
    * The bytes the caller read before it computed `content`, or `null` when it saw no file. When the file on disk
    * differs now, the write is refused (`changed-underneath`). Omit for a file nobody else edits.
    */
-  expected?: string | null;
+  expected?: string | Buffer | null;
+  /** Existing files outside ACC_HOME are backed up by default. Supply metadata or disable explicitly. */
+  backup?: BackupContext | false;
   /** Extra check of the parsed new value (and the parsed old one, when it parses). Throw to refuse. */
   validate?: (next: unknown, previous: unknown) => void;
   /** Mode of a file that does not exist yet. Default `0o666`, which the umask narrows (what `writeFileSync` did). */
@@ -46,7 +49,9 @@ export interface WriteSafeOptions {
 }
 
 export type WriteSafeResult =
-  { status: 'unchanged' } | { status: 'written' } | { status: 'refused'; reason: 'changed-underneath' | 'invalid-output' | 'not-a-file'; detail: string };
+  | { status: 'unchanged' }
+  | { status: 'written'; backupId: string | null }
+  | { status: 'refused'; reason: 'changed-underneath' | 'invalid-output' | 'not-a-file'; detail: string };
 
 const RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const RENAME_WAITS_MS = [20, 40, 80, 160, 320];
@@ -80,9 +85,9 @@ function parseOld(text: string | null, format: ConfigFormat): unknown {
   }
 }
 
-function readOrNull(file: string): string | null {
+function readOrNull(file: string): Buffer | null {
   try {
-    return readFileSync(file, 'utf8');
+    return readFileSync(file);
   } catch (error) {
     if (codeOf(error) === 'ENOENT') return null;
     throw error;
@@ -147,18 +152,20 @@ function syncFolder(dir: string, io: WriteSafeIo): void {
  * `refused` for a file it will not touch safely. A real I/O failure (no permission, disk full) throws, after the temp
  * file is removed.
  */
-export function writeFileSafe(file: string, content: string, options: WriteSafeOptions): WriteSafeResult {
+export function writeFileSafe(file: string, content: string | Buffer, options: WriteSafeOptions): WriteSafeResult {
   const io: WriteSafeIo = { renameSync, fsyncSync, sleep: realSleep, platform: process.platform, ...options.io };
   const resolved = resolveTarget(file, options.linkRoots);
   if ('refused' in resolved) return { status: 'refused', reason: 'not-a-file', detail: resolved.refused };
   const target = resolved.target;
   const current = readOrNull(target);
-  if (current === content) return { status: 'unchanged' };
-  if (options.expected !== undefined && options.expected !== current)
+  const bytes = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
+  if (current?.equals(bytes)) return { status: 'unchanged' };
+  const expected = typeof options.expected === 'string' ? Buffer.from(options.expected, 'utf8') : options.expected;
+  if (expected !== undefined && (expected === null ? current !== null : !current?.equals(expected)))
     return { status: 'refused', reason: 'changed-underneath', detail: `${target} changed since it was read` };
   try {
-    const next = parseNew(content, options.format);
-    options.validate?.(next, parseOld(current, options.format));
+    const next = parseNew(typeof content === 'string' ? content : content.toString('utf8'), options.format);
+    options.validate?.(next, parseOld(current?.toString('utf8') ?? null, options.format));
   } catch (error) {
     return { status: 'refused', reason: 'invalid-output', detail: error instanceof Error ? error.message : String(error) };
   }
@@ -166,13 +173,14 @@ export function writeFileSafe(file: string, content: string, options: WriteSafeO
   const dir = path.dirname(target);
   mkdirSync(dir, { recursive: true });
   const existingMode = current === null ? undefined : statSync(target).mode & 0o777;
+  const backupId =
+    current === null || options.backup === false ? null : backupBeforeWrite(target, current, options.backup ?? { by: 'acc', reason: 'config-write' });
   const temporary = path.join(dir, `.${path.basename(target)}.acc-${process.pid}-${randomBytes(3).toString('hex')}.tmp`);
   let fd: number | undefined;
   try {
     fd = openSync(temporary, 'wx', existingMode ?? options.createMode ?? 0o666);
     // `open` applies the umask, so a file kept at 0664 would come back as 0644 without this.
     if (existingMode !== undefined && io.platform !== 'win32') fchmodSync(fd, existingMode);
-    const bytes = Buffer.from(content, 'utf8');
     for (let written = 0; written < bytes.length;) written += writeSync(fd, bytes, written);
     io.fsyncSync(fd);
     closeSync(fd);
@@ -183,7 +191,7 @@ export function writeFileSafe(file: string, content: string, options: WriteSafeO
     rmSync(temporary, { force: true });
   }
   syncFolder(dir, io);
-  return { status: 'written' };
+  return { status: 'written', backupId };
 }
 
 /** The same call for a file ACC owns: a refusal becomes an error, `true` means the file changed. */

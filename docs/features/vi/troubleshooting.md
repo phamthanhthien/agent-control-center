@@ -52,6 +52,15 @@ ACC lưu hash của mỗi file nó ghi. Nếu file trên đĩa khác hash thì �
 - **Cài đặt:** Không có
 - **Giới hạn:** Restore ghi đè các file ACC quản lý đã bị sửa tay (trừ file đã nằm trong git, báo `tracked-skipped`, và link hay file bị sửa tay mà ACC không thay, báo `kept-modified`). Chạy `acc sync <repo> --dry-run` trước nếu muốn xem. Muốn giữ chỉnh sửa, đưa nó vào registry (rule, skill) thay vì sửa file sinh ra. Sự kiện drift lưu trong bảng `drift_events` và hiện ở tab drift của trang repo
 
+## Khôi phục file cấu hình từ bản sao lưu
+
+Dùng `acc config backups <path>` để liệt kê các bản sao của file và `acc config diff <path>` để xem thay đổi. Khôi phục bằng `acc config restore <path>`. Thêm `--id <id>` vào lệnh diff hoặc restore để chọn một bản cụ thể. Lệnh restore hỏi xác nhận, sao lưu file hiện tại nếu có, rồi cho biết `acc sync --user --dry-run` có định sửa lại file vừa khôi phục hay không.
+
+- **Mở ở đâu:** Trong terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Cài đặt:** Các bản sao nằm trong `<ACC_HOME>/backups/`. Thêm `--rescan` khi liệt kê để tìm cả bản ngoài chỉ mục. Truyền đường dẫn gốc để tìm bản sao lưu kiểu cũ của file
+- **Giới hạn:** Diff có thể hiển thị bí mật trong cấu hình. Dùng `--yes` để xác nhận khôi phục trong script
+
 ## Lệnh MCP cũ
 Sau khi nâng Node dưới nvm hoặc dời gói, lệnh đã ghi trong file MCP trỏ tới đường dẫn không còn. Hook đầu phiên so entry cấp người dùng với `~/.acc/bin/acc-cli.json` và tự ghi lại entry khi lệnh hoặc script thiếu hay khác. Hook chỉ chạm vào entry `agent-control-center` ở bốn file người dùng, không động tới file repo, file đã nằm trong git hay server khác.
 

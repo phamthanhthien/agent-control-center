@@ -1,9 +1,20 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { closeDatabase, openDatabase } from '@acc/db';
-import { contentHash, loadConfig, loadMcpServers, loadRegistry, materialize, YamlRegionConflict, type McpServer, type OutputFile } from '@acc/core';
+import {
+  contentHash,
+  loadConfig,
+  loadMcpServers,
+  loadRegistry,
+  materialize,
+  writeFileSafe,
+  YamlRegionConflict,
+  type McpServer,
+  type OutputFile,
+} from '@acc/core';
+import { shimPath } from '@acc/hooks-runtime';
 import { renderClaudeMcp } from '@acc/adapters-claude-code';
 import { renderCodexMcp } from '@acc/adapters-codex';
 import { renderHermesMcp } from '@acc/adapters-hermes';
@@ -13,7 +24,6 @@ import { guardRenderOptions } from '../hooks/guard.js';
 import {
   MCP_KEY,
   accHome,
-  backupOnce,
   destinationFor,
   installShimOnce,
   kiroCliAgent,
@@ -21,7 +31,6 @@ import {
   removeOldMcpKey,
   resolveAccRoot,
   resolveMcpServers,
-  writeAtomic,
   writeCliPointer,
 } from './engine.js';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
@@ -29,6 +38,7 @@ import { filterTargetIds } from './tool-detect.js';
 
 export interface UserInstallOptions {
   dryRun?: boolean;
+  by?: 'acc init' | 'acc sync --user';
   home?: string;
   accRoot?: string;
   /** Targets to install for. Default: cursor and kiro for the handoff rule and hooks, every enabled target for the MCP entry. */
@@ -180,7 +190,8 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
   const servers = userMcpServers(resolveMcpServers(loadMcpServers(accRoot)));
   const registry = loadRegistry(accRoot);
   const handoff = registry.rules.filter((rule) => rule.id === 'session-handoff');
-  const telemetry = readTelemetryConfig().enabled ? { node: hookNode(), shim: installShimOnce() } : undefined;
+  const telemetry = readTelemetryConfig().enabled ? { node: hookNode(), shim: options.dryRun ? shimPath(accHome()) : installShimOnce() } : undefined;
+  const by = options.by ?? 'acc sync --user';
   const files: OutputFile[] = userMcpFiles(servers).filter((file) => mcpTargets.has(file.targetId));
   if (targets.has('kiro')) {
     files.push(...renderKiro(handoff).map((file) => ({ ...file, scope: 'user' as const })));
@@ -210,7 +221,8 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
       actions.push({ path: destination, status: 'manual', note: 'Hermes has no config.yaml here yet: run `hermes setup`, then `acc sync --user`' });
       continue;
     }
-    const existing = existsSync(destination) ? readFileSync(destination, 'utf8') : '';
+    const previous = existsSync(destination) ? readFileSync(destination, 'utf8') : null;
+    const existing = previous ?? '';
     let next: string;
     try {
       next = materialize(existing, file);
@@ -219,18 +231,22 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
       actions.push({ path: destination, status: 'manual', note: error.message });
       continue;
     }
-    if (file.mergeKey === 'mcpServers' || file.format === 'yaml-region' || file.path === '.codex/config.toml')
-      mcpRecords.push({ file, destination, before: existing, after: next });
-    if (next === existing) {
-      actions.push({ path: destination, status: 'unchanged' });
-      continue;
+    const mcp = file.mergeKey === 'mcpServers' || file.format === 'yaml-region' || file.path === '.codex/config.toml';
+    let status: 'written' | 'unchanged' = next === existing ? 'unchanged' : 'written';
+    if (status === 'written' && !options.dryRun) {
+      const result = writeFileSafe(destination, next, {
+        format: 'text',
+        expected: previous,
+        backup: { by, reason: mcp ? 'user-mcp' : 'user-config' },
+      });
+      if (result.status === 'refused') {
+        actions.push({ path: destination, status: 'manual', note: result.detail });
+        continue;
+      }
+      status = result.status;
     }
-    if (!options.dryRun) {
-      backupOnce(destination);
-      mkdirSync(path.dirname(destination), { recursive: true });
-      writeAtomic(destination, next);
-    }
-    actions.push({ path: destination, status: 'written' });
+    if (mcp) mcpRecords.push({ file, destination, before: existing, after: next });
+    actions.push({ path: destination, status });
   }
   if (!options.dryRun && mcpRecords.length > 0) {
     // The hook repairs the entries from this pointer when the node or the package moves (see hot/mcpRepair.ts).
@@ -239,10 +255,10 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
   }
   for (const file of userMcpFiles(servers).filter((item) => item.format === 'json-merge' && mcpTargets.has(item.targetId))) {
     const destination = destinationFor(file, home, home);
-    if (removeOldMcpKey(destination, options.dryRun)) actions.push({ path: destination, status: 'removed-old-key' });
+    if (removeOldMcpKey(destination, options.dryRun, by)) actions.push({ path: destination, status: 'removed-old-key' });
   }
   // A workspace install made before the key was renamed still carries an `acc` entry. The user-level server serves every repo
-  // now, so the stale entry would start a second server under the old name. Backed up once; a clean file is not rewritten.
+  // now, so the stale entry would start a second server under the old name.
   const relatives = userMcpFiles(servers)
     .filter((item) => (item.targetId === 'cursor' || item.targetId === 'kiro') && mcpTargets.has(item.targetId))
     .map((item) => item.path);
@@ -250,7 +266,7 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
     if (!existsSync(folder)) continue;
     for (const relative of relatives) {
       const destination = path.join(folder, ...relative.split('/'));
-      if (removeOldMcpKey(destination, options.dryRun)) actions.push({ path: destination, status: 'removed-old-key' });
+      if (removeOldMcpKey(destination, options.dryRun, by)) actions.push({ path: destination, status: 'removed-old-key' });
     }
   }
   return actions;
