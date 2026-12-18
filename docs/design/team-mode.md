@@ -1,11 +1,12 @@
 # Team mode and the Sessions watchdog
 
-Version 0.1 (2026-12-18). Status: proposed, not implemented. Target release: 0.3.0. Scope: `@acc/core`, `@acc/db`,
-`@acc/mcp`, `@acc/acp`, `@acc/cli`, `@acc/server` and the dashboard (`apps/dashboard`).
+Version 0.2 (2026-12-18). Status: proposed; phase 1 is implemented (#59). Target release: 0.3.0. Scope: `@acc/core`,
+`@acc/db`, `@acc/mcp`, `@acc/acp`, `@acc/cli`, `@acc/server` and the dashboard (`apps/dashboard`).
 
-Every path and function named here was checked against `origin/develop` at `87bca39`. Names marked **new** do not exist
-yet. "Team" in this document means a set of agent roles that work together on one task. It does not mean several
-people sharing one ACC server; that is the README's "team mode is on the roadmap" and stays out of scope (§1.4).
+Every path and function named here was checked against `origin/develop` at `87bca39`, and the 0.2 additions (§2.5,
+§6.3) at `7c89f59`. Names marked **new** do not exist yet. "Team" in this document means a set of agent roles that
+work together on one task. It does not mean several people sharing one ACC server; that is the README's "team mode is
+on the roadmap" and stays out of scope (§1.4).
 
 ---
 
@@ -42,6 +43,8 @@ The two are not connected:
    preview and apply, with personal overrides still winning.
 4. **Watchdog.** ACC flags sessions that are stuck, looping or drifting, shows why on the Sessions page, and, for child
    sessions ACC itself hosts, can nudge or stop them.
+5. **Workflow graph.** One live picture of a team run on the dashboard: which steps are done, which role and model run
+   now (parallel worktree branches included), what is queued next and what waits on a person.
 
 ### 1.3 Targets
 
@@ -51,6 +54,7 @@ The two are not connected:
 | Cost of a typical chief → 2 directors → 4 specialists run against the same run with every agent on `strong` | at least 50% lower (measured from `agent_sessions.cost_amount` and `tokens_*`) |
 | Time from a loop starting to the alert on the Sessions page | under 60 s with the server running |
 | False alerts on the 30-session fixture of normal work | zero `stuck` or `looping`, at most one `drifting` |
+| Time from a child session changing state to the workflow graph showing it | under 2 s with the server running |
 
 ### 1.4 Non-goals
 
@@ -101,16 +105,60 @@ Tiers already resolve per tool through `mergeTiers` and `resolveModel`. `DEFAULT
 
 ### 2.4 Starter roles
 
-`registry/agents/` gains three files (**new**), each a short body that states the position's job and when to delegate:
+`registry/agents/` gains five files, each a short body that states the role's job and when to delegate. Phase 1 shipped
+the first three; `explore.md` and `verifier.md` are **new** (§2.5):
 
-| File | `roleType` | `position` |
-| --- | --- | --- |
-| `chief.md` | `planner` | `chief` |
-| `director.md` | `worker` | `director` |
-| `specialist.md` | `worker` | `specialist` |
+| File | `roleType` | `position` | Model and effort | Read-only |
+| --- | --- | --- | --- | --- |
+| `chief.md` | `planner` | `chief` | position default (`strong`, `high`) | yes, from `planner` |
+| `director.md` | `worker` | `director` | position default (`balanced`, `medium`) | no |
+| `specialist.md` | `worker` | `specialist` | position default (`fast`, `low`) | no |
+| `explore.md` | `explorer` | `specialist` | position default (`fast`, `low`) | yes, from `explorer` |
+| `verifier.md` | `reviewer` | `specialist` | `balanced`, `medium`, set in the file | yes, runs commands (§2.5) |
 
 The existing six (`advisor`, `explorer`, `planner`, `researcher`, `reviewer`, `worker`) get no position, so nothing
 changes for a person who does not turn team mode on.
+
+### 2.5 `explore` and `verifier`
+
+Two jobs come up in almost every team run and fit none of the three generic roles well: reading code to answer a
+question, and checking that finished work does what was asked. Both are specialists, so a chief or a director can start
+them and they cannot start anyone.
+
+**`explore`** keeps the caller's context clean. Instead of reading twenty files itself, a chief or director asks
+`explore` "where is X and how does it work" and gets back paths, line numbers and a short answer. It runs on the `fast`
+tier (`haiku` for `claude-code` through `DEFAULT_TIERS`), with the `explorer` defaults: `readOnly: true` and tools
+`read`, `grep`, `glob`. The child starts on the `readonly` policy (`SessionPolicy` in `packages/acp/src/policy.ts`), in
+the shared workspace, and its answer is capped by `RESULT_MAX_BYTES` (4 KiB) in `get_session_result`. The body says to
+answer with paths and line numbers, never edit, and say so when something was not found. It differs from the existing
+`explorer.md` only in having a position; `explorer` stays unchanged for people who do not use team mode.
+
+**`verifier`** gives a second opinion from a fresh context. It gets only the brief (what was asked, what changed, how to
+check it), never the caller's transcript, so it cannot inherit the caller's assumptions. It runs the app or the tests
+and reports; it never fixes. Its result starts with one line, `PASS` or `FAIL`, followed by one entry per checked claim
+with the command, its exit code and the output lines that prove it. A `FAIL` goes back to the caller, which decides who
+fixes it.
+
+Running tests needs a shell, and the `readonly` policy denies every `execute` call ("a command line cannot be proven
+free of writes"). The verifier therefore gets a third policy mode, `verify` (**new** value of `PolicyMode`):
+
+| Tool kind | `readonly` | `verify` (**new**) |
+| --- | --- | --- |
+| `read`, `search`, `think` inside the folder | allow | allow |
+| `execute` | deny | allow when the program (`programOf`) is in the role's `commands` list, deny otherwise |
+| `edit`, `delete`, `move`, `fetch` | deny | deny |
+
+`commands` is a **new** optional role field, a list of program names, valid only with `readOnly: true` and a shell tool
+(`usesShell`), and it may not name a shell itself (§8). `verifier.md` sets `tools: [read, grep, glob, shell]` and
+`commands: [pnpm, npm, npx, node]`. A program on the list can still write files (a test cache, a build output,
+`pnpm add`), so the list is a guard, not a sandbox. The backstop is a check at the end of each turn: the ACP host
+compares `dirtyPaths` with what `captureStart` recorded at the start (`packages/acp/src/changes.ts`) and writes a
+**new** `scope.dirty` event (path count and hashes, never content) for tracked paths that became dirty while the
+read-only role ran. That event opens `drift.outside-scope` (§7.2), which the workflow graph shows on the verifier's node
+(§6.3). Ignored files, such as test caches, do not count.
+
+`verifier` runs on `balanced`, set in its file, because weighing evidence needs more than the `fast` default of a
+specialist. A team file can move it to `strong` for release checks.
 
 ---
 
@@ -138,7 +186,8 @@ With `role`:
    specialist, reviewer-s.`
 4. It starts the child with the role's model and effort for that agent CLI (`resolveModel`, `resolveEffort` with tool
    `acp`), the role body as a prompt prefix, `readonly` forced to `true` when the role is read-only (an explicit
-   `readonly: false` cannot widen it), and the tool list mapped by `mapTools`.
+   `readonly: false` cannot widen it), and the tool list mapped by `mapTools`. A read-only role with a `commands` list
+   starts on the `verify` policy instead of `readonly` (§2.5).
 5. It records `team_role` and `team_position` on the child row.
 
 The model is set through the ACP session's model option (`readModelOption` in `packages/acp/src/models.ts`). When the
@@ -249,7 +298,8 @@ Columns go into `COLUMN_UPGRADES` and the table into `MIGRATION` in `packages/db
 
 The hot path writes nothing to the database. To let the watchdog see guard blocks, `hot/guard.ts` adds a spool event of
 a **new** type `guard.block` (with `tool`, the call hash and the failure count, never the command) when it blocks. It
-joins `KNOWN_TYPES` in `ingest.ts` and `AgentEventType` in `packages/core/src/registry/events.ts`.
+joins `KNOWN_TYPES` in `ingest.ts` and `AgentEventType` in `packages/core/src/registry/events.ts`. The ACP host's
+`scope.dirty` event (§2.5) joins both lists the same way.
 
 ---
 
@@ -274,7 +324,93 @@ acc sessions watch [--interval 30s]            # runs the watchdog without the s
   `drifting`) using the status colors of `design-system.md` §2.4, and a filter "Needs attention".
 - **Session detail** (`SessionDetail.tsx`, `SessionTimeline.tsx`): the alert with its evidence (the repeated events are
   highlighted in the timeline), and for ACC-hosted sessions the actions **Nudge** and **Stop**, both behind the confirm
-  dialog of `design-system.md` §15. Children are shown as a tree with their position.
+  dialog of `design-system.md` §15. Children are shown in the workflow graph (§6.3).
+
+### 6.3 Workflow graph
+
+A team run is a tree of sessions that can run in parallel, and the timeline of one session cannot show it. The
+workflow graph (**new**) draws the whole run as one left-to-right flow, after the flow diagram of Anthropic's AI-native
+SDLC playbook: the chief on the left, the steps it delegated to the right, parallel branches stacked, and the next step
+or the human approval gate at the end of each branch. It answers four questions at a glance: what is done, which role
+and model is running now, what runs next, and what waits on a person.
+
+**Where it shows.**
+
+| Place | File | Scope |
+| --- | --- | --- |
+| Session detail | `features/sessions/components/SessionDetail.tsx` | A card above the timeline for any session with children or a `team_role`. Scope: the whole tree of its root. |
+| Chat turn | `features/agents/components/ChatThread.tsx`, next to `ChildrenStrip` | A compact graph under the turn that started children. Scope: the children of that turn. |
+| Spec task | `features/speckit/components/SpecFlowView.tsx` | Inside a task row whose related sessions include a session tree. Scope: that tree. |
+
+**Data.** `GET /api/v1/sessions/:id/graph` (**new**) returns the output of `sessionGraph(db, rootId)` (**new**,
+`packages/db/src/sessions/graph.ts`), a read of `listDescendants`, queued `session_requests`, open `acp_permissions` and
+open `session_alerts`:
+
+```ts
+interface WorkflowNode {
+  id: string;                         // session id, request id (queued) or permission id (gate)
+  kind: 'session' | 'queued' | 'gate';
+  parentId: string | null;
+  role: string | null;                // team_role
+  position: Position | null;          // team_position
+  agent: string;                      // agent CLI id
+  model: { requested: string | null; running: string | null };
+  state: 'done' | 'running' | 'waiting' | 'failed' | 'next';
+  branch: string | null;              // worktree branch when the child runs in a worktree
+  alerts: { id: string; kind: 'stuck' | 'looping' | 'drifting'; severity: 'info' | 'warn' | 'critical' }[];
+  startedAt: string | null;
+  endedAt: string | null;
+}
+// → { rootId: string; stamp: string; nodes: WorkflowNode[] }
+```
+
+States come from `ChildStatus` and reuse the workflow vocabulary of `design-system.md` §5: `ended` and `idle` are done
+(`synced`), `working` is running (`running`, cyan), `failed` is failed (`error`), `waiting_permission` and an open
+permission card are waiting (`disabled` color, `clock` icon, label "Waiting for you"), and a queued request is next
+(`disabled` color, `circle-dashed` icon, label "Next"). The graph holds metadata only: no prompt, no answer, no command
+text.
+
+**Drawing.** Hand-drawn SVG per `design-system.md` §8.5, with no graph library (no React Flow, `dagre`, `elk` or `d3`).
+A pure `layoutWorkflow(nodes)` (**new**, `features/sessions/lib/workflow-layout.ts`, beside the existing
+`speckit/lib/spec-flow-layout.ts`) puts nodes in columns by depth (0, 1, 2) and in rows by start time. Each child that
+runs in a worktree gets its own lane with a `git-branch` label, so parallel branches read as parallel. Queued and gate
+nodes sit at the end of their parent's lane. Above 30 nodes, finished siblings fold into one "+N done" node.
+
+| Part | Look |
+| --- | --- |
+| Node | `rect` 176 × 48, `rounded-lg`, fill `var(--card)`, 1 px stroke in the state's token; StatusChip icon, role id, position as a Micro label, model in mono (`opus`, `sonnet`, `haiku`), and `requested opus, running default` when they differ (§3.1) |
+| Edge | cubic `path`, stroke `var(--border)`; the edge into a running node uses `var(--running)` |
+| Lane | `muted` band behind a worktree branch, branch name in mono, middle-truncated |
+| Alert badge | pill on the node corner in `drift` (magenta) with `triangle-alert` and the alert kind as text; `critical` uses `error` |
+| Selection and focus | `primary` (navy) stroke and the 2 px `ring` |
+
+Colors come only from CSS variables (the `design-system.md` §12 lint rule bans hex), so both themes work unchanged.
+Motion follows `design-system.md` §6: a node cross-fades its state in 200 ms when it changes, a new node fades in with
+an 8 px shift, and a running node pulses its dot; nothing moves on a refresh that changed nothing, and under reduced
+motion every change is instant.
+
+**Clicks.** Every node is an SVG `<a>` that goes somewhere:
+
+| Target | Opens |
+| --- | --- |
+| Session node | `/sessions/<id>` for that child |
+| Gate node | the session's permission card (`PermissionCard.tsx`), where the person approves or rejects |
+| Alert badge | the alert evidence in the session detail, with the repeated events highlighted (§6.2) |
+| Lane label | the worktree's Changes panel (`ChangesPanel.tsx`) |
+| "+N done" | expands the folded siblings in place |
+
+**Live updates.** The graph rides the existing session stream, `GET /api/v1/live/stream?session=<root>`
+(`packages/server/src/live/stream.ts`). `LiveSource` gains `treeMark(rootId)` (**new**), a digest of the stamps of the
+root's descendants plus the counts of their queued requests, open permission cards and open alerts. When it changes,
+the hub sends a **new** `tree` frame with the stamp, and the client refetches the graph, at most once per 500 ms. Since
+the watchdog runs before `hub.notify()` (§7.1), an alert and the state change that caused it reach the graph in the
+same refetch.
+
+**Accessibility.** The SVG has `role="group"` and an `aria-label` that counts the states ("Workflow: 3 done, 2
+running, 1 waiting for you"). Tab moves through nodes in flow order, arrow keys move along and across lanes, and Enter
+opens the target. Each node has a tooltip (§Hints in `design-system.md`) with the full role, model, duration and cost. A
+"View as list" toggle shows the same nodes in the dashboard `DataTable`. State changes go to the `aria-live="polite"`
+region, at most one announcement per 2 s.
 
 ---
 
@@ -306,7 +442,7 @@ Each detector has an id, a kind, a default threshold and the evidence it stores.
 | `loop.edit-churn` | looping | The same file edited N times in one turn with `added` and `removed` cancelling out (±10%). | 6 |
 | `loop.tool-storm` | looping | More than N `tool.call` events in one turn. | 150 |
 | `drift.locked-edit` | drifting | A `policy.locked_edit` event (already derived at ingest). | 1 |
-| `drift.outside-scope` | drifting | A child in a worktree edits a path outside `worktree_path`, or a `readOnly` role's session has a `file.edit`. | 1, `critical` |
+| `drift.outside-scope` | drifting | A child in a worktree edits a path outside `worktree_path`, a `readOnly` role's session has a `file.edit`, or a `scope.dirty` event arrives (§2.5). | 1, `critical` |
 | `drift.compaction` | drifting | N `context.compact` events, or `context_peak_pct` at or above P. | 2, 90% |
 | `drift.over-budget` | drifting | `cost_amount` or `tokens_input + tokens_output` passes the session cap of the team file. | off unless set |
 
@@ -345,20 +481,39 @@ Every action is a `session_alerts.closed_by` value and a timeline row, so the pe
 - Actions never reach a session ACC does not host, and are off by default.
 - `drift.outside-scope` uses `isInside` from `packages/acp/src/pathGuard.ts` (`isPathInside` in `@acc/core`), which
   resolves `..` and symbolic links, so neither can hide an edit.
+- The `verify` policy (§2.5) widens `readonly` by named programs only. `commands` cannot name a shell (`bash`, `sh`,
+  `pwsh`, `cmd`), so a role cannot get a general shell through it, and the dirty-path check catches what a listed
+  program writes.
+- The workflow graph endpoint (§6.3) sits behind the same token and host checks as the rest of `/api/v1`, and returns
+  ids, roles, models, states, branch names and alert kinds only.
 
 ---
 
 ## 9. Test plan
 
 - **Roles** (`packages/core/src/config/roles.test.ts`): position defaults fill only unset fields; the team layer sits
-  between registry and machine; a team file cannot raise limits.
+  between registry and machine; a team file cannot raise limits; `explore` resolves to `fast`, `low`, read-only;
+  `verifier` keeps `balanced` from its file; `commands` is refused without `readOnly: true` and a shell tool, and
+  refused when it names a shell.
 - **Delegation** (`packages/mcp/src/children.test.ts`, `packages/acp/src/children.test.ts`): director → director
-  refused with the allowed list; specialist cannot start anyone; read-only role forces `readonly`; unknown model
-  reported in the result.
+  refused with the allowed list; specialist cannot start anyone; read-only role forces `readonly`; a read-only role with
+  `commands` starts on `verify`; unknown model reported in the result.
+- **Policy** (`packages/acp/src/policy.test.ts`): `verify` allows reads and listed programs, and denies unlisted
+  programs, edits, deletes, moves and fetches without a card.
 - **Watchdog** (`packages/db/src/sessions/watchdog.test.ts`, **new**): one fixture per detector that fires and one
-  that must not; alerts close on their own; the 30-session normal-work fixture produces no `stuck` or `looping` alert.
-- **Ingest**: `guard.block` events are accepted and counted.
-- **Server** (`packages/server/src/live/stream.test.ts`): an alert opened during ingest is in the next stream message.
+  that must not; alerts close on their own; the 30-session normal-work fixture produces no `stuck` or `looping` alert;
+  a verifier that leaves a tracked file dirty opens `drift.outside-scope`, one that only writes ignored files does not.
+- **Ingest**: `guard.block` and `scope.dirty` events are accepted and counted.
+- **Server** (`packages/server/src/live/stream.test.ts`): an alert opened during ingest is in the next stream message;
+  a child changing state sends one `tree` frame on its root's stream, and a tick with no change sends none.
+- **Workflow graph data** (`packages/db/src/sessions/graph.test.ts`, **new**): a chief with two parallel worktree
+  children, a queued request and an open permission card gives the expected nodes, states and branches; no prompt,
+  answer or command text appears in the output.
+- **Workflow graph layout** (`apps/dashboard/src/features/sessions/lib/workflow-layout.test.ts`, **new**): columns by
+  depth, one lane per worktree branch, queued and gate nodes at the end of their lane, folding above 30 nodes, stable
+  positions when a state changes.
+- **Workflow graph UI**: axe-core on the session detail with a graph in both themes; a keyboard pass (Tab, arrows,
+  Enter reach every node and its target); "View as list" shows the same nodes; no hex color in the component.
 
 ---
 
@@ -367,12 +522,16 @@ Every action is a `session_alerts.closed_by` value and a timeline row, so the pe
 | Phase | PR | Contents |
 | --- | --- | --- |
 | 1 | `feat(core): Add role positions and the team layer` | `position`, defaults, `team-schema.ts`, team layer in `resolveRoles`, starter roles, `acc team list|use|show`. |
-| 2 | `feat(mcp): Start child sessions by role` | `role` on `start_session`, `list_team_roles`, `team_mode`, `team_role` columns, model set through ACP. |
-| 3 | `feat(db): Flag stuck, looping and drifting sessions` | `session_alerts`, `evaluateWatchdog`, `guard.block`, server hook, `acc sessions alerts|watch`, `watchdog.json`. |
-| 4 | `feat(dashboard): Show team roles and session alerts` | Agents page position and team picker, Sessions badges and filter, detail evidence. |
+| 2 | `feat(mcp): Start child sessions by role` | `role` on `start_session`, `list_team_roles`, `team_mode`, `team_role` columns, model set through ACP; `explore` and `verifier` starter roles, the `commands` field and the `verify` policy (§2.5). |
+| 3 | `feat(db): Flag stuck, looping and drifting sessions` | `session_alerts`, `evaluateWatchdog`, `guard.block`, server hook, `acc sessions alerts|watch`, `watchdog.json`; `scope.dirty` and its check in `drift.outside-scope`. |
+| 4 | `feat(dashboard): Show team roles, session alerts and the workflow graph` | Agents page position and team picker, Sessions badges and filter, detail evidence; `sessionGraph`, `GET /api/v1/sessions/:id/graph`, `treeMark` and the `tree` frame, `layoutWorkflow` and the graph in session detail, chat turns and spec tasks (§6.3). |
 | 5 | `feat(acp): Nudge or stop a hosted session the watchdog flagged` | Actions, per-workspace switch, timeline rows. |
 
-`docs/features/en/agents.md`, `sessions.md` and their `vi/` copies are updated in phases 1 and 3.
+Phase 4 reads what phases 2 and 3 write (`team_role`, `team_position`, `session_alerts`) and adds no column, so phases 1
+to 3 ship and work without it. Before phase 3 the graph simply shows no alert badges, and between phases 2 and 3 a
+verifier runs on the `verify` policy without the `scope.dirty` backstop.
+
+`docs/features/en/agents.md`, `sessions.md` and their `vi/` copies are updated in phases 1, 2, 3 and 4.
 
 ---
 
@@ -385,3 +544,9 @@ Every action is a `session_alerts.closed_by` value and a timeline row, so the pe
    default model. The team view says so; whether to block Cursor as a child agent in team mode is a product call.
 3. **Edit churn threshold.** Six edits with cancelling diffs is a guess; phase 3 tunes it on imported sessions before
    it can trigger actions.
+4. **Planned steps in the graph.** The graph shows as "next" only what is already queued (`session_requests`). A chief
+   that has planned four more steps but not started them shows none. A **new** MCP tool for the chief to declare its
+   plan would fill the graph ahead of time, at the cost of one more tool call per run; decide after phase 4 shows
+   whether people miss it.
+5. **Verifier commands.** `pnpm`, `npm`, `npx` and `node` cover this repo. Repos on other stacks need their own list
+   in the team file; whether ACC should guess one from the repo profile is open.
