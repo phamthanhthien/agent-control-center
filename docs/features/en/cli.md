@@ -393,7 +393,7 @@ Description: Lists, shows, creates and changes role presets (agent profiles with
 
 | Syntax | What it does |
 | --- | --- |
-| `acc agent list [--workspace <id>] [--json]` | One row per role: type, model, effort, read-only, enabled, and the model each tool gets. Fields set in the machine or workspace layer are marked. Exit code 1 when `roles.yaml` is invalid |
+| `acc agent list [--workspace <id>] [--json]` | One row per role: type, position, model, effort, read-only, enabled, and the model each tool gets. Fields set in the machine or workspace layer are marked. Exit code 1 when `roles.yaml` is invalid |
 | `acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]` | The resolved role, the layer of each field, and per tool the model, effort, advisor, read-only state, launch flags and warnings |
 | `acc agent new <id> [--role <roleType>]` | Creates a new agent in the registry, then lints it. `--role` prefills model, effort, read-only and tools from the role type |
 | `acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>\|--no-advisor] [--read-only\|--no-read-only] [--tool <tool>] [--workspace <id>]` | Writes the machine layer of `roles.yaml`, the workspace layer with `--workspace`, or `overrides.<tool>` with `--tool`. Validates first and keeps the file unchanged on an error |
@@ -407,6 +407,21 @@ Description: Lists, shows, creates and changes role presets (agent profiles with
 - **CLI / MCP:** `acc agent list`, `acc agent show`, `acc agent new`, `acc agent set`, `acc agent unset`, `acc agent flags`, `acc agent export`, `acc agent enable`, `acc agent disable`, `acc agent sync`. `acc restore [repo] [--force-agents]` takes the same flag
 - **Settings:** `registry/agents/` and `<ACC_HOME>/roles.yaml`
 - **Limits:** `acc agent sync` is a full `acc sync` underneath, one pipeline and one hash table. `set`, `unset`, `enable` and `disable` write only `<ACC_HOME>/roles.yaml` and the repo. An unknown subcommand prints the usage and exits with code 1. `acc agent new` exits with code 1 when lint reports a problem, after printing each one. `--shell cmd` refuses a value with `%` or `!`. Cursor results are marked untested.
+
+## `acc team`
+
+Description: Lists, applies and shows a team file: a set of agent roles that work together on one task, each with a position (`chief`, `director` or `specialist`). Phase 1 of team mode changes only which roles, models and prompts `acc agent` resolves; it starts no session and changes no MCP tool. See [Agents](./agents.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc team list [--json]` | One row per file in `<ACC_HOME>/teams`: id, title, number of roles and where it is in use (`machine` or `ws:<id>`). An invalid file is listed as `invalid` with its error on stderr and exit code 1 |
+| `acc team use <id\|file\|url> [--workspace <id>] [--yes] [--dry-run]` | Reads a team (an id in `<ACC_HOME>/teams`, a local file, or an HTTPS URL), checks it, and prints its sha256, the resolved roles per tool, the changes to your roles and every prompt it adds. It then asks before it applies, unless `--yes`. Applying copies the file to `<ACC_HOME>/teams/<id>.yaml` and writes `team: <id>` into `roles.yaml` (the workspace entry with `--workspace`, else the machine default). `--dry-run` prints and writes nothing. Without a terminal and without `--yes` nothing is applied and the exit code is 1 |
+| `acc team show [--workspace <id>] [--tool <tool>] [--json]` | The team in use and its roles: position, model, effort, read-only and the model each tool gets. A tool with no model for a tier (Codex and Cursor have none built in) shows `inherit` and a warning |
+
+- **Where to open:** None yet (the dashboard gets a team picker in a later release).
+- **CLI / MCP:** `acc team list`, `acc team use`, `acc team show`. No MCP tool yet.
+- **Settings:** `<ACC_HOME>/teams/<id>.yaml` and the `team:` key of `<ACC_HOME>/roles.yaml` (top level, or under `workspaces.<id>`).
+- **Limits:** A team file is data only: `schemaVersion`, `id`, `title`, `roles`, `tiers`, `limits` and `watchdog`. It cannot carry hooks, MCP servers or rules. `limits.maxLive` is 1 to 3 and `watchdog.stuckMinutes` is 2 to 120; a value outside refuses the file. A file larger than 256 KB is refused. A URL must be HTTPS (plain HTTP only for `localhost`). The `id` must equal the file name. To stop using a team, delete the `team:` key from `roles.yaml`. Reading a team from the home repo is not available yet. The limits and the watchdog are checked and shown but nothing enforces them yet.
 
 ## `acc target`
 

@@ -19,10 +19,13 @@ describe('renderClaudeAgents', () => {
     const files = render();
     expect(files.map((file) => file.path)).toEqual([
       '.claude/agents/advisor.md',
+      '.claude/agents/chief.md',
+      '.claude/agents/director.md',
       '.claude/agents/explorer.md',
       '.claude/agents/planner.md',
       '.claude/agents/researcher.md',
       '.claude/agents/reviewer.md',
+      '.claude/agents/specialist.md',
       '.claude/agents/worker.md',
     ]);
     for (const file of files) {

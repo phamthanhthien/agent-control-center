@@ -55,14 +55,17 @@ describe('role schema', () => {
   it('parses every agent file of the registry, new presets and the old reviewer', () => {
     expect(registry.map((agent) => agent.name)).toEqual([
       'advisor',
+      'chief',
       'code-reviewer',
       'debugger',
+      'director',
       'explorer',
       'frontend-architect',
       'planner',
       'researcher',
       'reviewer',
       'security-auditor',
+      'specialist',
       'test-engineer',
       'worker',
     ]);
@@ -220,7 +223,15 @@ describe('role precedence', () => {
     expect(claudeExportOn(data, 'other')).toBe(false);
     expect(claudeExportOn(data, '__proto__')).toBe(false);
     expect(exportedRoles(roles, data, 'shop').map((item) => item.name)).toEqual(['planner', 'worker']);
-    expect(exportedRoles(roles, data, 'other').map((item) => item.name)).toEqual(['advisor', 'planner', 'researcher', 'worker']);
+    expect(exportedRoles(roles, data, 'other').map((item) => item.name)).toEqual([
+      'advisor',
+      'chief',
+      'director',
+      'planner',
+      'researcher',
+      'specialist',
+      'worker',
+    ]);
   });
 });
 

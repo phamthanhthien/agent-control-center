@@ -134,3 +134,5 @@ Description: Thời gian và token của agent đi đâu, tính từ các phiên
 ## Chưa có
 
 - Bộ lọc **Refine** (Mode, Scope, Adapter) ở trang Search: ô chọn có nhưng chưa lọc.
+- Vai trò trong team trên phiên: một phiên chưa ghi vai trò hay vị trí, nên trang Sessions chưa hiện gì. Vai trò có vị trí (`chief`, `director`, `specialist`) gộp được bằng `acc team` và `acc agent` (xem [Agents](./agents.md)), nhưng `start_session` chưa nhận vai trò, và chưa có gì quyết định phiên nào được mở phiên nào.
+- Cảnh báo phiên bị kẹt, lặp hoặc lệch hướng, và cách nhắc hay dừng một phiên: trang Sessions chỉ hiện `running`, `idle`, `ended` và `error`, theo tuổi của sự kiện cuối.

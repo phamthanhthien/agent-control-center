@@ -60,6 +60,7 @@ import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand } from '
 import { loadTools } from '@acc/core';
 import { workspaceCommand } from './commands/workspaceCommand.js';
 import { agentCommand } from './commands/agent-command.js';
+import { teamCommand } from './commands/team-command.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
@@ -297,6 +298,9 @@ Usage:
   acc agent export <name>|--all --tool claude-code [--out <dir>] [--dry-run]
   acc agent enable|disable [--workspace <id>] [--tool claude-code] [--only <a,b>] [--no-sync]
   acc agent sync [repo] [--dry-run] [--force-agents]
+  acc team list [--json]
+  acc team use <id|file|url> [--workspace <id>] [--yes] [--dry-run]
+  acc team show [--workspace <id>] [--tool <tool>] [--json]
   acc target list|enable <id>|disable <id>
   acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>
   acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--no-loop-guard] [--dry-run]
@@ -426,6 +430,13 @@ export async function run(args: string[]): Promise<void> {
       for (const message of error.errors) process.stderr.write(`${message}\n`);
       process.exitCode = 1;
     }
+    return;
+  }
+  if (command === 'team') {
+    const output = await teamCommand(rest);
+    if (output.stdout) process.stdout.write(output.stdout);
+    if (output.stderr) process.stderr.write(output.stderr);
+    if (output.code !== 0) process.exitCode = output.code;
     return;
   }
   if (command === 'agent' && positional[0] !== 'new') {

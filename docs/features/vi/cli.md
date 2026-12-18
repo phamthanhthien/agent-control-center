@@ -395,7 +395,7 @@ Mô tả: Liệt kê, xem, tạo và đổi role preset (hồ sơ agent có mode
 
 | Cú pháp | Chức năng |
 | --- | --- |
-| `acc agent list [--workspace <id>] [--json]` | Mỗi vai trò một dòng: loại, model, effort, chỉ-đọc, bật/tắt và model mỗi tool nhận. Trường đặt ở lớp máy hoặc workspace được đánh dấu. Mã thoát 1 khi `roles.yaml` không hợp lệ |
+| `acc agent list [--workspace <id>] [--json]` | Mỗi vai trò một dòng: loại, vị trí, model, effort, chỉ-đọc, bật/tắt và model mỗi tool nhận. Trường đặt ở lớp máy hoặc workspace được đánh dấu. Mã thoát 1 khi `roles.yaml` không hợp lệ |
 | `acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]` | Vai trò đã gộp, lớp của từng trường, và theo từng tool: model, effort, advisor, trạng thái chỉ-đọc, cờ khởi chạy và cảnh báo |
 | `acc agent new <id> [--role <roleType>]` | Tạo agent mới trong registry rồi lint. `--role` điền sẵn model, effort, chỉ-đọc và tool theo loại vai trò |
 | `acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>\|--no-advisor] [--read-only\|--no-read-only] [--tool <tool>] [--workspace <id>]` | Ghi lớp máy của `roles.yaml`, lớp workspace với `--workspace`, hoặc `overrides.<tool>` với `--tool`. Kiểm tra trước và giữ nguyên file khi có lỗi |
@@ -409,6 +409,21 @@ Mô tả: Liệt kê, xem, tạo và đổi role preset (hồ sơ agent có mode
 - **CLI / MCP:** `acc agent list`, `acc agent show`, `acc agent new`, `acc agent set`, `acc agent unset`, `acc agent flags`, `acc agent export`, `acc agent enable`, `acc agent disable`, `acc agent sync`. `acc restore [repo] [--force-agents]` nhận cùng cờ
 - **Cài đặt:** `registry/agents/` và `<ACC_HOME>/roles.yaml`
 - **Giới hạn:** `acc agent sync` bên dưới là một `acc sync` đầy đủ, một đường xử lý và một bảng hash. `set`, `unset`, `enable` và `disable` chỉ ghi `<ACC_HOME>/roles.yaml` và repo. Lệnh con không biết in cách dùng và thoát mã 1. `acc agent new` thoát mã 1 khi lint báo vấn đề, sau khi in từng dòng. `--shell cmd` từ chối giá trị có `%` hoặc `!`. Kết quả cho Cursor được đánh dấu chưa kiểm thử.
+
+## `acc team`
+
+Mô tả: Liệt kê, áp dụng và xem một file team: tập các vai trò agent cùng làm một việc, mỗi vai trò có một vị trí (`chief`, `director` hoặc `specialist`). Giai đoạn 1 của team mode chỉ đổi vai trò, model và prompt mà `acc agent` gộp ra; nó không mở session nào và không đổi tool MCP nào. Xem [Agents](./agents.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc team list [--json]` | Mỗi file trong `<ACC_HOME>/teams` một dòng: id, tiêu đề, số vai trò và nơi đang dùng (`machine` hoặc `ws:<id>`). File không hợp lệ hiện là `invalid`, lỗi in ra stderr và mã thoát 1 |
+| `acc team use <id\|file\|url> [--workspace <id>] [--yes] [--dry-run]` | Đọc một team (id trong `<ACC_HOME>/teams`, file cục bộ hoặc URL HTTPS), kiểm tra, rồi in sha256, các vai trò đã gộp theo từng tool, thay đổi so với vai trò hiện tại của bạn và mọi prompt nó thêm vào. Sau đó hỏi trước khi áp dụng, trừ khi có `--yes`. Áp dụng là chép file vào `<ACC_HOME>/teams/<id>.yaml` và ghi `team: <id>` vào `roles.yaml` (mục workspace với `--workspace`, nếu không thì mặc định của máy). `--dry-run` chỉ in, không ghi gì. Không có terminal và không có `--yes` thì không áp dụng gì và mã thoát là 1 |
+| `acc team show [--workspace <id>] [--tool <tool>] [--json]` | Team đang dùng và các vai trò của nó: vị trí, model, effort, chỉ-đọc và model mỗi tool nhận. Tool không có model cho một bậc (Codex và Cursor không có sẵn) hiện `inherit` kèm cảnh báo |
+
+- **Mở ở đâu:** Chưa có (dashboard sẽ có bộ chọn team ở bản sau).
+- **CLI / MCP:** `acc team list`, `acc team use`, `acc team show`. Chưa có tool MCP.
+- **Cài đặt:** `<ACC_HOME>/teams/<id>.yaml` và khoá `team:` trong `<ACC_HOME>/roles.yaml` (ở cấp trên cùng, hoặc dưới `workspaces.<id>`).
+- **Giới hạn:** File team chỉ chứa dữ liệu: `schemaVersion`, `id`, `title`, `roles`, `tiers`, `limits` và `watchdog`. Nó không thể mang hook, MCP server hay rule. `limits.maxLive` từ 1 đến 3 và `watchdog.stuckMinutes` từ 2 đến 120; giá trị ngoài khoảng làm file bị từ chối. File lớn hơn 256 KB bị từ chối. URL phải là HTTPS (HTTP thường chỉ cho `localhost`). `id` phải trùng tên file. Muốn thôi dùng team, xoá khoá `team:` khỏi `roles.yaml`. Đọc team từ home repo chưa có. Giới hạn và watchdog được kiểm tra và hiển thị nhưng chưa có gì thực thi chúng.
 
 ## `acc target`
 
