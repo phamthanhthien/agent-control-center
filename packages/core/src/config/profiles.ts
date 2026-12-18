@@ -34,6 +34,24 @@ export function machineProfiles(env: NodeJS.ProcessEnv = process.env): ProfileMa
   }
 }
 
+/** The `gateway:` block of `<ACC_HOME>/machine.yaml`: limits of the tool gateway. A value that is not a positive whole number is ignored. */
+export interface MachineGatewaySettings {
+  /** Largest tool result `call_tool` returns, in bytes (default 24 KB in the MCP package). */
+  maxResultBytes?: number;
+}
+
+export function machineGatewaySettings(env: NodeJS.ProcessEnv = process.env): MachineGatewaySettings {
+  try {
+    const file = machineFilePath(env);
+    if (!existsSync(file)) return {};
+    const raw = parseYaml(readFileSync(file, 'utf8')) as { gateway?: { maxResultBytes?: unknown } | null } | null;
+    const value = raw?.gateway?.maxResultBytes;
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? { maxResultBytes: value } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Personal profiles win over the ones in the root `acc.config.yaml`, per profile id (no field merge). */
 export function mergeProfiles(fromConfig: unknown, personal: ProfileMap): ProfileMap {
   return { ...asProfiles(fromConfig), ...personal };

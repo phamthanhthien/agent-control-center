@@ -28,6 +28,8 @@ export interface PlanInput {
   /** Reads `SKILL.md` of a skill folder outside the repo (a registry tool's skills). */
   readSkill?: (dir: string) => string | null;
   unknownServerTokens?: number;
+  /** What a server's tool list costs natively, from the gateway catalog (`server id -> tokens`). A listed server is not `estimated`. */
+  serverTokens?: Record<string, number>;
 }
 
 interface Frontmatter {
@@ -216,8 +218,12 @@ export function planAgentBudgets(input: PlanInput): AgentSummary[] {
           tokens: input.accTools.tokens,
           movable: false,
         });
-      for (const id of facts.servers.filter((server) => !ACC_SERVER_IDS.includes(server)))
-        add({ part: 'mcp', kind: 'mcp-server', id, name: id, tokens: input.unknownServerTokens ?? UNKNOWN_SERVER_TOKENS, movable: false, estimated: true });
+      for (const id of facts.servers.filter((server) => !ACC_SERVER_IDS.includes(server))) {
+        const listed = input.serverTokens?.[id];
+        if (listed !== undefined) add({ part: 'mcp', kind: 'mcp-server', id, name: id, tokens: listed, movable: false });
+        else
+          add({ part: 'mcp', kind: 'mcp-server', id, name: id, tokens: input.unknownServerTokens ?? UNKNOWN_SERVER_TOKENS, movable: false, estimated: true });
+      }
     }
 
     if (hasHooks && input.inject) {

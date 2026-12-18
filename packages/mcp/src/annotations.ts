@@ -46,9 +46,12 @@ export const TOOL_ANNOTATIONS = {
   memory_save: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   // Forgets a memory the connection saved, or flags another one for deletion.
   memory_forget: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-  // Lists the tools of gateway MCP servers, which may start those servers.
+  // Lists the tools of gateway MCP servers, which may start those servers. The catalog rows it stores in acc.db are a cache of
+  // what the server lists, rebuilt on demand, so they do not count as a change (the recall log does: it is history).
+  find_mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   acc_search_tool: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   // Forwards a call to any tool of a gateway MCP server; ACC cannot know what it does.
+  call_tool: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   acc_call_tool: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   // Runs a repo command (build, test, a custom one) after the person approves it.
   run_command: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },

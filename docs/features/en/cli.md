@@ -177,7 +177,7 @@ Description: Manages tools (CodeGraph, Archify, Spec Kit, Figma MCP...) installe
 | `acc tools help` | Prints the usage |
 
 - **Where to open:** [Tools](/library/tools); the **Add workspace** dialog and the workspace Tools tab
-- **CLI / MCP:** `acc tools list`, `acc tools install`, `acc tools enable`, `acc tools disable`, `acc tools help`; MCP has `acc_search_tool` and `acc_call_tool` for tools with `gateway: true`
+- **CLI / MCP:** `acc tools list`, `acc tools install`, `acc tools enable`, `acc tools disable`, `acc tools help`; MCP has `find_mcp` and `call_tool` (and the older `acc_search_tool`, `acc_call_tool`) for tools with `gateway: true`
 - **Settings:** `registry/tools/<id>.yaml` (version, install method, privacy)
 - **Limits:** An unknown tool id prints `Unknown tool` with the usage. The confirmation prompt only runs when there is a terminal; without a terminal the default answer is no.
 

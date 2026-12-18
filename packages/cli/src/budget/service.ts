@@ -24,6 +24,7 @@ import {
   previewInject,
   readBudgetCache,
   readBudgetThresholds,
+  readGatewayServerTokens,
   readLoadOverrides,
   readProjectOnly,
   readSwitches,
@@ -188,7 +189,9 @@ export async function measureBudget(
     memory: stored.injectMemory ? block.memory : '',
     handoff: stored.injectHandoff ? block.handoff : '',
   };
-  const summaries: AgentSummary[] = planAgentBudgets({ files: plan.files, facts, estimator, accTools, inject, readSkill: readSkillDir });
+  // What each listed gateway server costs natively, from the catalog; a server never listed keeps the flat estimate.
+  const serverTokens = withDb((db) => readGatewayServerTokens(db));
+  const summaries: AgentSummary[] = planAgentBudgets({ files: plan.files, facts, estimator, accTools, inject, readSkill: readSkillDir, serverTokens });
   const ruleSkillItems = summaries.flatMap((summary) => summary.items.filter((item) => item.kind === 'rule' || item.kind === 'skill'));
   const loaded = [...new Map(ruleSkillItems.map((item) => [`${item.kind}:${item.id}`, { kind: item.kind as 'rule' | 'skill', id: item.id }])).values()];
   const { used, calls, since } = withDb((db) => ({

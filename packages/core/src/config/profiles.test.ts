@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadProfiles, machineProfiles, unknownProfileWarnings } from './profiles.js';
+import { loadProfiles, machineGatewaySettings, machineProfiles, unknownProfileWarnings } from './profiles.js';
 
 const BASE = 'schemaVersion: 1\nrulesVersion: 1.0.0\nowner: team\nsource: { type: local }\n';
 
@@ -58,5 +58,15 @@ describe('personal profiles', () => {
     expect(unknownProfileWarnings(rows, { known: {} })).toEqual([expect.stringContaining('workspace c uses profile gone')]);
     expect(unknownProfileWarnings([{ id: 'a', profileId: null }], {})).toEqual([]);
     expect(unknownProfileWarnings(rows, { known: {} })[0]).toContain('machine.yaml');
+  });
+});
+
+describe('machine gateway settings', () => {
+  it('reads gateway.maxResultBytes and ignores anything that is not a positive whole number', () => {
+    expect(machineGatewaySettings(setup('').env)).toEqual({});
+    expect(machineGatewaySettings(setup('', 'gateway:\n  maxResultBytes: 4096\n').env)).toEqual({ maxResultBytes: 4096 });
+    for (const bad of ['0', '-5', '1.5', '"big"', 'null'])
+      expect(machineGatewaySettings(setup('', `gateway:\n  maxResultBytes: ${bad}\n`).env), bad).toEqual({});
+    expect(machineGatewaySettings(setup('', 'gateway: [\n').env)).toEqual({});
   });
 });
