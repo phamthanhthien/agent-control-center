@@ -37,8 +37,10 @@ pnpm --filter @acc/dashboard dev
 ## acc init
 Chạy một lần cho mỗi máy. Lệnh ghi `~/.acc/machine.yaml`, tạo `~/.acc/acc.db` và (trừ khi có `--no-user`) chạy cài đặt cấp người dùng. Chạy lại không đổi gì nếu không có thay đổi.
 
+Lệnh chỉ cài đặt các công cụ AI có trên máy: Cursor, Kiro, Claude Code, Codex và Hermes. Một công cụ được coi là đã cài khi file chạy của nó nằm trong `PATH` (`cursor`, `kiro`, `claude`, `codex`, `hermes`, thêm `cursor-agent` và `kiro-cli`) hoặc ứng dụng nằm ở chỗ quen thuộc (`/Applications` hoặc `~/Applications` trên macOS, `%LOCALAPPDATA%\Programs` trên Windows, `/opt` và `/usr/share` trên Linux). Thư mục cấu hình như `~/.cursor` không được tính, vì chính ACC tạo ra nó. Lệnh in một dòng cho mỗi công cụ (`use kiro (found ...)`, `skip cursor (not installed)`) và lưu danh sách đã chọn thành `targets` trong `machine.yaml`. Các lần sync, `acc hooks install` và cài đặt cấp người dùng sau đó bỏ qua các công cụ còn lại và không tạo file hay thư mục cho chúng. `--target cursor,kiro` tự chỉ định công cụ và thắng việc dò tìm, nên bạn có thể cài đặt trước khi cài công cụ. Cài công cụ sau này thì chạy lại `acc init`, hoặc chạy `acc target enable <id>`.
+
 - **Mở ở đâu:** Không có. Thông tin máy hiển thị ở [Machines](/settings/machines) và [Paths & database](/settings/system)
-- **CLI / MCP:** `acc init [--no-user]`
+- **CLI / MCP:** `acc init [--no-user] [--target <ids>]`
 - **Cài đặt:** `ACC_HOME` đổi thư mục dữ liệu (mặc định `~/.acc`). `accPath` trong `machine.yaml` ghi registry đang dùng; chạy từ gói đã cài mà không có clone thì `accPath` là thư mục `pack/` của gói
 - **Giới hạn:** Chạy lại sau khi đổi hoặc cài lại ACC, hoặc sau khi nâng Node dưới nvm, để entry MCP cấp người dùng trỏ đúng
 

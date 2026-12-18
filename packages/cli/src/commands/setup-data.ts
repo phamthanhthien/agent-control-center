@@ -7,6 +7,7 @@ import { closeDatabase, openDatabase, readDashboardSnapshot } from '@acc/db';
 import type { LocalMachineFacts, MachinesReport, OnboardingInitResult, OnboardingReport, OnboardingToolRow } from '@acc/server/setup';
 import { accHome, initAcc, resolveAccRoot } from './engine.js';
 import { tildify } from './privacy-data.js';
+import { chooseTargets, detectInstalledTools } from './tool-detect.js';
 import { readMachineFacts } from './system-data.js';
 
 /*
@@ -175,8 +176,10 @@ export async function readOnboardingCore(options: { home?: string; root?: string
 /** Same as `acc init` run from the server's folder (the web action did the same from the Next.js process). */
 export function runInitCore(): OnboardingInitResult {
   try {
-    const machine = initAcc(process.cwd());
-    return { ok: true, message: `Initialized machine ${machine.machineId} (${machine.platform}).` };
+    const choice = chooseTargets(detectInstalledTools());
+    const machine = initAcc(process.cwd(), { targets: choice.chosen });
+    const tools = choice.chosen.length > 0 ? ` Tools: ${choice.chosen.join(', ')}.` : ' No AI tool found.';
+    return { ok: true, message: `Initialized machine ${machine.machineId} (${machine.platform}).${tools}` };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'init failed' };
   }
