@@ -7,7 +7,7 @@ summary: Tham chiếu máy chủ MCP của ACC (acc mcp serve): từng tool, res
 
 # MCP
 
-ACC chạy một máy chủ MCP qua stdio (`acc mcp serve`, tên server `agent-control-center`, phiên bản khai báo `0.0.0`). Agent gọi nó để lấy rule, skill, prompt, handoff, memory và trạng thái Spec Kit. Mọi tool trả về một khối `text` chứa JSON. Mọi tool ghi một dòng vào `mcp_calls`. Trang này liệt kê 26 tool trong `packages/mcp/src/server.ts`, rồi resource, prompt, gateway, cách chọn repo và cách ghi cấu hình cho từng agent.
+ACC chạy một máy chủ MCP qua stdio (`acc mcp serve`, tên server `agent-control-center`, phiên bản khai báo `0.0.0`). Agent gọi nó để lấy rule, skill, prompt, handoff, memory và trạng thái Spec Kit. Mọi tool trả về một khối `text` chứa JSON. Mọi tool ghi một dòng vào `mcp_calls`. Trang này liệt kê 31 tool trong `packages/mcp/src/server.ts`, rồi resource, prompt, gateway, cách chọn repo và cách ghi cấu hình cho từng agent.
 
 ## `get_rules`
 
@@ -26,20 +26,21 @@ Mô tả: trả các rule áp dụng cho một file. Rule `always` không kèm n
 
 ## `get_skill`
 
-Mô tả: trả một skill theo id, đủ nội dung. Kết quả: `{ rulesVersion, name, description, body, speckit? }`, hoặc `{ rulesVersion, error: "unknown skill <id>" }`. `speckit` (`source`, `version`, `sourcePath`) có khi skill do Spec Kit cài trong repo.
+Mô tả: trả một skill theo id, đủ nội dung, hoặc tối đa 5 skill cùng lúc với `ids`. Kết quả khi dùng `id`: `{ rulesVersion, name, description, body, speckit? }`, hoặc `{ rulesVersion, error: "unknown skill <id>" }`. Kết quả khi dùng `ids`: `{ rulesVersion, skills: [...], notLoaded? }`. `skills` có một mục cho mỗi id theo thứ tự đã hỏi (id lặp bị bỏ), mỗi mục giống kết quả một skill nhưng không có `rulesVersion`, hoặc `{ id, error }` với skill không tồn tại. Id từ thứ sáu trở đi không được nạp và nằm trong `notLoaded`. `speckit` (`source`, `version`, `sourcePath`) có khi skill do Spec Kit cài trong repo.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
-| `id` | string, bắt buộc | Tên skill (`name`). |
+| `id` | string, tùy chọn | Tên skill (`name`). |
+| `ids` | string[], tùy chọn | Tối đa 5 tên skill, nạp trong một lần gọi. Khi không rỗng thì `id` bị bỏ qua. Không có cái nào thì trả `{ error }`. |
 
 - **Mở ở đâu:** Không có. Số lần gọi hiện ở trang chi tiết skill, mục MCP usage ([Skills](/library/skills)).
-- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<tên>`. CLI: `acc skill list`.
+- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<tên>`. Muốn tìm id trước thì gọi `find_skill`. CLI: `acc skill list`.
 - **Cài đặt:** công tắc skill (`acc skill on|off|inherit`).
 - **Giới hạn:** skill Spec Kit được đọc từ file của repo lúc gọi, nên nâng cấp Spec Kit có hiệu lực ngay, không cần khởi động lại. Nếu file nguồn mất, `body` là `Source file <đường dẫn> is missing. Run acc sync.`
 
 ## `search`
 
-Mô tả: tìm trong rule, skill và prompt của registry bằng chỉ mục FTS. Kết quả: `{ hits: [{ id, kind, title, description, snippet }] }`, tối đa 20 dòng, khớp nhất xếp trước. `description` là mô tả trong front matter (rule không có thì lấy dòng đầu), cắt còn 200 ký tự, hoặc chuỗi rỗng. `snippet` là khoảng 30 từ văn bản thuần quanh chỗ khớp. Mỗi lần gọi ACC dựng lại chỉ mục trong `acc.db` từ nội dung đang bật cho repo.
+Mô tả: đã bị loại bỏ dần, giữ thêm một bản phát hành; hãy dùng `find_skill`, `find_rule` hoặc `find_mcp`. Tool tìm trong rule, skill và prompt của registry bằng chỉ mục FTS. Kết quả: `{ hits: [{ id, kind, title, description, snippet }] }`, tối đa 20 dòng, khớp nhất xếp trước. `description` là mô tả trong front matter (rule không có thì lấy dòng đầu), cắt còn 200 ký tự, hoặc chuỗi rỗng. `snippet` là khoảng 30 từ văn bản thuần quanh chỗ khớp. Chỉ mục trong `acc.db` là chỉ mục `find_skill` dùng, và chỉ được dựng lại khi nội dung đổi. Vai trò agent không nằm trong tool này.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -50,6 +51,65 @@ Mô tả: tìm trong rule, skill và prompt của registry bằng chỉ mục FT
 - **CLI / MCP:** MCP `search`.
 - **Cài đặt:** không có.
 - **Giới hạn:** tối đa 20 kết quả. Ký tự không phải chữ hoặc số bị bỏ khỏi câu hỏi (chữ CJK và chữ không phải Latin không tìm được). Snippet cắt từ văn bản đã lập chỉ mục nên `đ` hiện là `d`. Muốn đọc đầy đủ hãy gọi `get_skill`, `get_prompt` hoặc resource.
+
+## `find_skill`
+
+Mô tả: tìm một skill (hướng dẫn làm một loại việc: quy trình, framework, công cụ). Agent gọi nó trước khi bắt đầu loại việc chưa có skill nào được nạp, và trước khi kết luận không có skill. Kết quả: `{ hits: [{ id, kind: "skill", title, description, snippet, delivery, source }], hint? }`. Mỗi kết quả không có nội dung: nạp nó bằng `get_skill`. `description` cắt còn 200 ký tự. `snippet` là khoảng 30 từ quanh chỗ khớp. `delivery` là `native` khi skill là file trong repo của agent và `gateway` khi workspace này nạp nó theo yêu cầu. `source` là `registry`, `library` hoặc `speckit:<source>`. `hint` gợi ý cách thử tiếp khi không có kết quả.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, tùy chọn | Từ khóa, khớp như `search` (bỏ dấu, khớp tiền tố, phải khớp hết các từ). Câu hỏi rỗng thì liệt kê skill theo tên. |
+| `queries` | string[], tùy chọn | Thêm câu hỏi trong cùng lần gọi, tối đa 5 câu kể cả `query`. Kết quả được gộp và bỏ trùng. |
+| `limit` | số nguyên 1 đến 20, tùy chọn | Số kết quả trả về. Mặc định 8. |
+
+- **Mở ở đâu:** Không có. Rule `acc-bootstrap` nhắc tên các tool tìm khi gateway bật cho workspace.
+- **CLI / MCP:** MCP `find_skill`, rồi `get_skill`. CLI: `acc skill list`.
+- **Cài đặt:** công tắc skill và chế độ chỉ dùng project quyết định skill nào tìm được, giống `get_skill`.
+- **Giới hạn:** chỉ mục giữ một bản nội dung cho mỗi workspace và chỉ được dựng lại khi registry, library, rule của project, `roles.yaml`, các công tắc, cài đặt chỉ dùng project hoặc lựa chọn nạp theo yêu cầu đổi. Chỉ tìm được chữ và số. Repo tắt ACC thì trả rỗng.
+
+## `find_rule`
+
+Mô tả: tìm một rule theo chủ đề khi agent chưa đụng tới file nào ("có rule nào về X không"). Kết quả: `{ hits: [{ id, kind: "rule", title, description, snippet, delivery, source }], hint? }`. Kết quả không có nội dung nên mỗi lần tìm tốn khoảng 60 token cho một kết quả: đọc rule của một file bằng `get_rules`, hoặc một rule bằng resource `acc://rules/<id>`. `source` là `registry`, `library` hoặc `project` (rule chỉ của repo này).
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, tùy chọn | Từ khóa, khớp với tiêu đề, mô tả và nội dung. Câu hỏi rỗng thì liệt kê rule theo tiêu đề. |
+| `queries` | string[], tùy chọn | Thêm câu hỏi, tối đa 5 câu kể cả `query`. |
+| `limit` | số nguyên 1 đến 20, tùy chọn | Mặc định 8. |
+| `path` | string, tùy chọn | Giữ rule áp dụng cho file này, khớp giống `get_rules` (rule `glob` theo `globs`, rule `always` và `auto` luôn khớp, rule `manual` không bao giờ). |
+
+- **Mở ở đâu:** Không có. Xem [Library › Rules](/library/rules).
+- **CLI / MCP:** MCP `find_rule`, rồi `get_rules`. CLI: `acc rule list`.
+- **Cài đặt:** công tắc rule, chế độ chỉ dùng project và lựa chọn nạp theo yêu cầu (`delivery: gateway`).
+- **Giới hạn:** `get_rules` vẫn là cửa vào theo đường dẫn. Rule chỉ tìm được khi đang bật cho repo.
+
+## `find_agent`
+
+Mô tả: tìm một vai trò agent, tức bộ cấu hình sẵn như planner, reviewer hay explorer, cho một việc con. Vai trò đến từ `registry/agents/*.md` cùng các lớp machine, team và workspace của `roles.yaml`. Nó không phải chương trình agent như `kiro` hay `claude`: `start_session` nhận những tên đó. Kết quả: `{ hits: [{ id, kind: "agent", title, description, snippet, delivery, source }], hint? }`. `delivery` là `native` khi `acc sync` ghi vai trò thành file agent của Claude Code trong workspace này, ngược lại là `gateway`. `source` là lớp đặt mô tả: `registry`, `team`, `machine` hoặc `workspace`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, tùy chọn | Từ khóa, khớp với tên vai trò, loại vai trò và mô tả. Câu hỏi rỗng thì liệt kê vai trò theo tiêu đề. |
+| `queries` | string[], tùy chọn | Thêm câu hỏi, tối đa 5 câu kể cả `query`. |
+| `limit` | số nguyên 1 đến 20, tùy chọn | Mặc định 8. |
+
+- **Mở ở đâu:** Không có. Xem [Agents](./agents.md).
+- **CLI / MCP:** MCP `find_agent`, rồi `get_agent`. CLI: `acc agent` (xem [Agents](./agents.md)).
+- **Cài đặt:** `roles.yaml` (`enabled: false` ẩn một vai trò).
+- **Giới hạn:** nội dung hướng dẫn của vai trò không được tìm, chỉ tên, loại và mô tả. Vai trò đã tắt không được trả.
+
+## `get_agent`
+
+Mô tả: trả một vai trò agent theo id. Kết quả: `{ id, roleType, description, body, model, effort, tools, readonly, use }`, hoặc `{ error: "unknown agent <id>" }`. `body` là hướng dẫn của vai trò. `model` và `effort` là giá trị của chính vai trò (một tier như `strong`, một id model, hoặc `inherit`). `use` cho biết cách dùng vai trò từ chỗ này: `{ native: "<tên>" }` khi bên gọi là Claude Code và vai trò được ghi thành file agent của Claude Code trong workspace này, còn lại là `{ startSession: { agent, readonly, promptPrefix } }`. `agent` là chương trình đang gọi (`claude`, `kiro`, `cursor`, `codex`) và là `claude` khi không biết, `readonly` là cài đặt của vai trò, và `promptPrefix` là hướng dẫn của vai trò để đặt trước prompt của `start_session`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `id` | string, bắt buộc | Tên vai trò, như `find_agent` trả về. |
+
+- **Mở ở đâu:** Không có. Xem [Agents](./agents.md).
+- **CLI / MCP:** MCP `get_agent`, `start_session`. CLI: `acc agent show <tên>`.
+- **Cài đặt:** `roles.yaml`. Workspace chọn dùng file agent của Claude Code bằng `export: claude-code: true`.
+- **Giới hạn:** tool chỉ đọc, không khởi động gì. `use.native` chỉ có cho Claude Code. Repo tắt ACC thì trả `{ error: "ACC is off for this repo." }`.
 
 ## `list_prompts`
 
@@ -404,7 +464,7 @@ Mô tả: mỗi yêu cầu được gắn với một repo để áp công tắc
 
 ## Nhật ký mcp_calls
 
-Mô tả: mỗi lần gọi tool của ACC được ghi một dòng vào bảng `mcp_calls` trong `~/.acc/acc.db`: tên tool, tên các tham số (không có giá trị), id rule hoặc skill trong kết quả (cho `get_rules`, `get_skill`, `get_prompt`), tên và phiên bản client lấy từ `initialize`, workspace, thời gian chạy và thời điểm gọi. Dùng để đếm tool được gọi, ghép với phiên agent và hiện số lần dùng của skill.
+Mô tả: mỗi lần gọi tool của ACC được ghi một dòng vào bảng `mcp_calls` trong `~/.acc/acc.db`: tên tool, tên các tham số (không có giá trị), id rule, skill hoặc agent trong kết quả (cho `get_rules`, `get_skill`, `get_prompt`, `get_agent`, và các kết quả của `find_skill`, `find_rule`, `find_agent`; chỉ ba tool đầu được tính là dùng rule hay skill), tên và phiên bản client lấy từ `initialize`, workspace, thời gian chạy và thời điểm gọi. Dùng để đếm tool được gọi, ghép với phiên agent và hiện số lần dùng của skill.
 
 - **Mở ở đâu:** [Health](/settings/health) (`MCP calls today`), trang chi tiết skill (MCP usage), và liên kết lệnh gọi với phiên ở [Sessions](/sessions).
 - **CLI / MCP:** `acc sessions prune` xóa dữ liệu quá hạn, gồm `mcp_calls`. Không có tool MCP đọc nhật ký.

@@ -1,21 +1,26 @@
 export { createServer, serveStdio } from './server.js';
 export {
+  findContent,
   findRoot,
   generateRepoRules,
+  getAgent,
   getConstitution,
   getPrompt,
   getRules,
   getSkill,
+  getSkills,
   getWorkflow,
   listPrompts,
   readResource,
   scopedRegistry,
   searchContent,
+  type FindableKind,
   type Scope,
   syncStatus,
   workflowStatus,
   type WorkflowStatus,
 } from './tools.js';
+export type { AgentCard } from './agents.js';
 export { artifactIdsOf, recordCall } from './telemetry.js';
 export { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
 export { configureMcpServer, mcpModeOf, callServer, type McpMode, type ViaServerOptions } from './via-server.js';

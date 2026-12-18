@@ -38,7 +38,7 @@ const DOUBLE_FIRE_MS = 2000;
 const LIFECYCLE_TYPES = new Set(['session.start', 'session.end', 'turn.start', 'turn.stop', 'context.compact']);
 export const INFER_GAP_MS = 30 * 60_000;
 export const SPOOL_MAX_BYTES = 50 * 1024 * 1024;
-const RULE_TOOLS = new Set(['get_rules', 'get_skill', 'search']);
+const RULE_TOOLS = new Set(['get_rules', 'get_skill', 'search', 'find_skill', 'find_rule']);
 const KNOWN_TYPES = new Set([
   'session.start',
   'session.end',

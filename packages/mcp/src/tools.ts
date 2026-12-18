@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { requestServerIngest } from '@acc/server/control';
@@ -8,6 +9,7 @@ import {
   hiddenByProjectOnly,
   homeLayers,
   machineHomes,
+  libraryDir,
   loadConfig,
   loadRegistry,
   buildRuleBrief,
@@ -15,8 +17,11 @@ import {
   readSpeckitSkillFile,
   resolveAccRoot,
   resolveArtifactState,
+  rolesFilePath,
   ruleAppliesTo,
   ruleSubject,
+  stamp,
+  teamsDir,
   type ArtifactSwitch,
   type CanonicalRule,
   type ProjectOnlySetting,
@@ -53,10 +58,14 @@ import {
   readWorkspaceHome,
   repoRootOf,
   readWorkspaceSpeckitSkills,
-  replaceRegistryIndex,
+  ensureRegistryIndex,
   searchRegistryIndex,
   workspaces,
+  type SearchDoc,
 } from '@acc/db';
+import { servedRoles, agentCard, type AgentCard } from './agents.js';
+import { limitOf, queriesOf, type FindArgs } from './find-args.js';
+import type { FindHit, FindResult } from './gateway/types.js';
 
 const BODY_LIMIT = 800;
 
@@ -132,13 +141,18 @@ export function storedProjectOnly(workspaceId: string | undefined): ProjectOnlyS
 
 /** Rule ids this workspace loads on demand: no file is written for them, so the server hands out their full text. */
 function onDemandRules(workspaceId: string | undefined): Set<string> {
+  return onDemandIds(workspaceId, 'rule');
+}
+
+/** Ids of one kind (`rule` or `skill`) this workspace loads on demand. */
+function onDemandIds(workspaceId: string | undefined, kind: 'rule' | 'skill'): Set<string> {
   const file = accDbFile();
   if (!workspaceId || !existsSync(file)) return new Set();
   const db = openDatabase(file);
   try {
     return new Set(
       readLoadOverrides(db, workspaceId)
-        .filter((item) => item.kind === 'rule')
+        .filter((item) => item.kind === kind)
         .map((item) => item.artifactId)
     );
   } finally {
@@ -152,6 +166,8 @@ export interface ServedSkill {
   description: string;
   /** Full text, read when asked for. */
   read: () => string;
+  /** `registry` for a skill of the registry folder, `library` for one installed into `<ACC_HOME>/library`. */
+  source?: 'registry' | 'library';
   speckit?: { source: string; version: string | null; sourcePath: string };
 }
 
@@ -210,7 +226,12 @@ function registrySource(root: string, workspaceId: string | undefined): string |
 function scopedRegistry(root: string, scope: Scope) {
   const registry = loadRegistry(registrySource(root, scope.workspaceId));
   const workspaceId = scope.workspaceId;
-  const own: ServedSkill[] = registry.skills.map((skill) => ({ name: skill.name, description: skill.description, read: () => skill.body.trim() }));
+  const own: ServedSkill[] = registry.skills.map((skill) => ({
+    name: skill.name,
+    description: skill.description,
+    read: () => skill.body.trim(),
+    source: skill.sourcePath.startsWith('registry/') ? 'registry' : 'library',
+  }));
   if (scope.off) return { ...registry, rules: [], prompts: [], skills: [] };
   if (scope.global && !workspaceId) return { ...registry, rules: registry.rules.filter((rule: CanonicalRule) => !rule.workspaceId), skills: own };
   if (!workspaceId) return { ...registry, skills: own };
@@ -303,13 +324,35 @@ export function getSkill(root: string, id: string, scope: Scope = {}) {
   const skill = scopedRegistry(root, scope).skills.find((item) => item.name === id);
   if (!skill) return { rulesVersion: config.rulesVersion, error: `unknown skill ${id}` };
   // A single item is returned whole. Only lists and search results are clipped.
+  return { rulesVersion: config.rulesVersion, ...skillBody(skill) };
+}
+
+function skillBody(skill: ServedSkill) {
   return {
-    rulesVersion: config.rulesVersion,
     name: skill.name,
     description: skill.description,
     ...(skill.speckit ? { speckit: skill.speckit } : {}),
     body: skill.read(),
   };
+}
+
+/** Most skills one `get_skill` call loads with `ids`. */
+export const GET_SKILL_MAX_IDS = 5;
+
+/**
+ * `get_skill` with `ids`: related skills in one round trip. `skills` has one entry per id in the order asked, each the same
+ * as a single `get_skill` answer without `rulesVersion`, or `{ id, error }` for an unknown one. Ids past the fifth are not
+ * loaded and are listed in `notLoaded`.
+ */
+export function getSkills(root: string, ids: string[], scope: Scope = {}) {
+  const config = loadConfig(path.join(root, 'acc.config.yaml'));
+  const wanted = [...new Set(ids)];
+  const registry = scopedRegistry(root, scope);
+  const skills = wanted.slice(0, GET_SKILL_MAX_IDS).map((id) => {
+    const skill = registry.skills.find((item) => item.name === id);
+    return skill ? skillBody(skill) : { id, error: `unknown skill ${id}` };
+  });
+  return { rulesVersion: config.rulesVersion, skills, ...(wanted.length > GET_SKILL_MAX_IDS ? { notLoaded: wanted.slice(GET_SKILL_MAX_IDS) } : {}) };
 }
 
 export function listPrompts(root: string, scope: Scope = {}) {
@@ -411,22 +454,174 @@ function firstLine(text: string): string {
   );
 }
 
-export function searchContent(root: string, query: string, kind?: string, scope: Scope = {}) {
+/** Name of the index a scope searches: one per workspace, one for work outside a repo, one for "everything" (no scope given). */
+function indexKey(scope: Scope): string {
+  if (scope.workspaceId) return `workspace:${scope.workspaceId}`;
+  return scope.global ? 'global' : 'all';
+}
+
+/**
+ * A digest of everything the search index is built from, computed without reading any content: the `stamp` of the registry,
+ * `acc.config.yaml`, the library, the project rules, `roles.yaml` and the team files, the stamp of each Spec Kit skill file
+ * of the repo, and the stored switches, project-only setting, on-demand choices and Spec Kit rows of the workspace. The index
+ * is rebuilt only when this digest differs from the one stored with it.
+ */
+function indexFingerprint(root: string, scope: Scope): string {
+  const workspaceId = scope.workspaceId;
+  const paths = [
+    path.join(root, 'registry'),
+    path.join(root, 'acc.config.yaml'),
+    libraryDir(),
+    path.join(accHomeDir(), 'project'),
+    rolesFilePath(),
+    teamsDir(),
+  ];
+  let stored: unknown = null;
+  const file = accDbFile();
+  if (existsSync(file)) {
+    const db = openDatabase(file);
+    try {
+      const speckit = workspaceId ? readWorkspaceSpeckitSkills(db, workspaceId) : [];
+      const repo = workspaceId
+        ? ((db.$sqlite.prepare('SELECT path FROM workspaces WHERE id = ?').get(workspaceId) as { path: string } | undefined)?.path ?? null)
+        : null;
+      if (repo) for (const row of speckit) paths.push(path.join(repo, row.sourcePath));
+      stored = {
+        switches: readSwitches(db),
+        projectOnly: workspaceId ? readProjectOnly(db, workspaceId) : null,
+        overrides: workspaceId ? readLoadOverrides(db, workspaceId) : [],
+        speckit,
+        repo,
+      };
+    } finally {
+      closeDatabase(db);
+    }
+  }
+  const parts = { key: indexKey(scope), off: Boolean(scope.off), stored, files: stamp(paths) };
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24);
+}
+
+/** Everything one scope can search: its rules, skills, prompts and agent roles, each with where it comes from. */
+function indexDocs(root: string, scope: Scope): SearchDoc[] {
   const registry = scopedRegistry(root, scope);
-  const docs = [
-    ...registry.rules.map((rule) => ({ id: rule.id, kind: 'rule', title: rule.title, description: rule.description ?? firstLine(rule.body), body: rule.body })),
+  const onDemandRule = onDemandRules(scope.workspaceId);
+  const onDemandSkill = onDemandIds(scope.workspaceId, 'skill');
+  const { roles, exported } = servedRoles(root, scope.workspaceId);
+  return [
+    ...registry.rules.map((rule) => ({
+      id: rule.id,
+      kind: 'rule',
+      title: rule.title,
+      description: rule.description ?? firstLine(rule.body),
+      body: rule.body,
+      source: rule.workspaceId ? 'project' : rule.sourcePath.startsWith('registry/') ? 'registry' : 'library',
+      delivery: onDemandRule.has(rule.id) ? 'gateway' : 'native',
+    })),
     ...registry.skills.map((skill) => ({
       id: skill.name,
       kind: 'skill',
       title: skill.name,
       description: skill.description,
       body: skill.read(),
+      source: skill.speckit ? `speckit:${skill.speckit.source}` : (skill.source ?? 'registry'),
+      delivery: onDemandSkill.has(skill.name) ? 'gateway' : 'native',
     })),
-    ...registry.prompts.map((prompt) => ({ id: prompt.id, kind: 'prompt', title: prompt.title, description: prompt.description ?? '', body: prompt.body })),
-  ].filter((doc) => !kind || doc.kind === kind);
-  const file = path.join(process.env.ACC_HOME ?? path.join(homedir(), '.acc'), 'acc.db');
-  replaceRegistryIndex(file, docs);
-  return { hits: searchRegistryIndex(file, query) };
+    ...registry.prompts.map((prompt) => ({
+      id: prompt.id,
+      kind: 'prompt',
+      title: prompt.title,
+      description: prompt.description ?? '',
+      body: prompt.body,
+      source: 'registry',
+      delivery: 'gateway',
+    })),
+    // The name and role type are searchable; the instructions are not, so a search matches what a role is, not what it says.
+    ...roles.map((role) => ({
+      id: role.name,
+      kind: 'agent',
+      title: role.title,
+      description: role.description,
+      body: `${role.name} ${role.roleType}`,
+      source: role.sources.description ?? 'registry',
+      delivery: exported.has(role.name) ? 'native' : 'gateway',
+    })),
+  ];
+}
+
+/** Bring the index of a scope up to date. It is rebuilt only when `indexFingerprint` changed. Returns the index name. */
+function readyIndex(root: string, scope: Scope): { file: string; key: string } {
+  const file = accDbFile();
+  const key = indexKey(scope);
+  ensureRegistryIndex(file, key, indexFingerprint(root, scope), () => indexDocs(root, scope));
+  return { file, key };
+}
+
+const LEGACY_KINDS = ['rule', 'skill', 'prompt'];
+
+/** `search` (deprecated): rules, skills and prompts, in the shape it always had. Agent roles are not part of it. */
+export function searchContent(root: string, query: string, kind?: string, scope: Scope = {}) {
+  const kinds = LEGACY_KINDS.filter((item) => !kind || item === kind);
+  if (scope.off || kinds.length === 0) return { hits: [] };
+  const { file, key } = readyIndex(root, scope);
+  return {
+    hits: searchRegistryIndex(file, query, { kind: kinds, scopeKey: key }).map((hit) => ({
+      id: hit.id,
+      kind: hit.kind,
+      title: hit.title,
+      description: hit.description,
+      snippet: hit.snippet,
+    })),
+  };
+}
+
+export type FindableKind = 'skill' | 'rule' | 'agent';
+
+export interface FindContentArgs extends FindArgs {
+  /** `find_rule` only: keep the rules that apply to this file (the same match as `get_rules`). */
+  path?: string | undefined;
+}
+
+/**
+ * `find_skill`, `find_rule` and `find_agent`: search one kind of the scoped content. Each hit has no body: the agent loads
+ * one with `get_skill`, `get_rules` or `get_agent`. An empty query lists the items by title. Several `queries` are merged
+ * without repeats. The index is built on the first call and again only when its content changed.
+ */
+export function findContent(root: string, kind: FindableKind, args: FindContentArgs, scope: Scope = {}): FindResult {
+  if (scope.off) return { hits: [], hint: 'ACC is off for this repo.' };
+  const { file, key } = readyIndex(root, scope);
+  const limit = limitOf(args.limit);
+  const byPath = kind === 'rule' && args.path ? args.path : undefined;
+  const rules = byPath ? new Map(scopedRegistry(root, scope).rules.map((rule) => [rule.id, rule])) : null;
+  const hits: FindHit[] = [];
+  const seen = new Set<string>();
+  for (const query of queriesOf(args)) {
+    // With a path the list is cut after the path filter, so the search must not cut it first.
+    for (const hit of searchRegistryIndex(file, query, { kind, scopeKey: key, listWhenEmpty: true, limit: byPath ? 500 : limit })) {
+      if (seen.has(hit.id)) continue;
+      const rule = rules?.get(hit.id);
+      if (byPath && (!rule || !matchesPath(rule, byPath))) continue;
+      seen.add(hit.id);
+      hits.push({
+        id: hit.id,
+        kind,
+        title: hit.title,
+        description: hit.description,
+        snippet: hit.snippet,
+        delivery: hit.delivery === 'gateway' ? 'gateway' : 'native',
+        source: hit.source ?? 'registry',
+      });
+    }
+  }
+  const result: FindResult = { hits: hits.slice(0, limit) };
+  if (result.hits.length === 0)
+    result.hint = `Nothing matched. Try other words, or call find_${kind} with an empty query to list them${byPath ? ' (without path to ignore the file)' : ''}.`;
+  return result;
+}
+
+/** `get_agent`: the card of one agent role. `client` is the MCP client name, which says whether the role is native for the caller. */
+export function getAgent(root: string, id: string, scope: Scope = {}, client?: string): AgentCard | { error: string } {
+  if (scope.off) return { error: 'ACC is off for this repo.' };
+  return agentCard(servedRoles(root, scope.workspaceId), id, toolOf(client).tool);
 }
 
 export interface WorkflowStatus {

@@ -33,7 +33,15 @@ export {
   type PlanCategory,
   type PlanConflict,
 } from './registry/merge.js';
-export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './registry/search.js';
+export {
+  ensureRegistryIndex,
+  registryIndexInfo,
+  replaceRegistryIndex,
+  searchRegistryIndex,
+  type SearchDoc,
+  type SearchHit,
+  type SearchOptions,
+} from './registry/search.js';
 export {
   GATEWAY_ERROR_MAX,
   readGatewayServer,

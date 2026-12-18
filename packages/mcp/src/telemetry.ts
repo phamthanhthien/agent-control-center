@@ -27,13 +27,24 @@ export function telemetryOn(): boolean {
   return existsSync(path.join(accHome(), 'telemetry.on'));
 }
 
-/** Ids of the rules or skills a tool result carries, for the mcp_calls row. */
+/** Ids of the rules, skills and agents a tool result carries, for the mcp_calls row. */
 export function artifactIdsOf(tool: string, args: Record<string, unknown> | undefined, result: unknown): string[] {
-  const value = result as { rules?: { id?: string }[]; name?: string; id?: string; error?: string } | null;
+  const value = result as {
+    rules?: { id?: string }[];
+    hits?: { id?: string }[];
+    skills?: { name?: string }[];
+    name?: string;
+    id?: string;
+    error?: string;
+  } | null;
   if (!value || typeof value !== 'object' || value.error) return [];
-  if (tool === 'get_rules') return (value.rules ?? []).map((rule) => rule.id).filter((id): id is string => typeof id === 'string');
-  if (tool === 'get_skill') return value.name ? [value.name] : [];
-  if (tool === 'get_prompt') return value.id ? [value.id] : [];
+  const strings = (items: (string | undefined)[]): string[] => items.filter((id): id is string => typeof id === 'string');
+  if (tool === 'get_rules') return strings((value.rules ?? []).map((rule) => rule.id));
+  // `ids` asks for several skills: the entries that were found carry a name, an unknown one only carries `error`.
+  if (tool === 'get_skill') return Array.isArray(value.skills) ? strings(value.skills.map((skill) => skill.name)) : value.name ? [value.name] : [];
+  if (tool === 'get_prompt' || tool === 'get_agent') return value.id ? [value.id] : [];
+  // The ids a search offered. They are not counted as use: only get_rules, get_skill and get_prompt are (`lastUsedArtifacts`).
+  if (tool === 'find_skill' || tool === 'find_rule' || tool === 'find_agent') return Array.isArray(value.hits) ? strings(value.hits.map((hit) => hit.id)) : [];
   return [];
 }
 
