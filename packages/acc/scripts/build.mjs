@@ -120,6 +120,7 @@ if (existsSync(path.join(spa, 'index.html'))) {
   process.stderr.write(`${path.join(spa, 'index.html')} is missing after the dashboard build\n`);
   process.exit(1);
 } else {
-  process.stdout.write('dashboard skipped: no apps/dashboard/dist (run `pnpm --filter @ptthien/acc pack` to build it)\n');
+  // stderr: `npm pack --json` must keep a clean stdout for pack-install-check.mjs
+  process.stderr.write('dashboard skipped: no apps/dashboard/dist (run `pnpm --filter @ptthien/acc pack` to build it)\n');
 }
-process.stdout.write(`built ${path.relative(repo, dist)} and ${path.relative(repo, pack)}\n`);
+process.stderr.write(`built ${path.relative(repo, dist)} and ${path.relative(repo, pack)}\n`);

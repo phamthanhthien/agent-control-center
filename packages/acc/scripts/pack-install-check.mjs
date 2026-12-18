@@ -73,6 +73,26 @@ function run(command, args, options = {}) {
   return { status: out.status, stdout: out.stdout ?? '', stderr: out.stderr ?? '' };
 }
 
+/** Last JSON value in `text` (array or object). Ignores leading prepack / npm log lines on stdout. */
+function extractJson(text) {
+  const trimmed = text.trim();
+  const starts = [];
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === '[' || ch === '{') starts.push(i);
+  }
+  for (let s = starts.length - 1; s >= 0; s -= 1) {
+    const slice = trimmed.slice(starts[s]);
+    try {
+      JSON.parse(slice);
+      return slice;
+    } catch {
+      // Try an earlier start.
+    }
+  }
+  return trimmed;
+}
+
 function step(name, command, args, expectation = {}) {
   const out = run(command, args, expectation);
   const text = `${out.stdout}${out.stderr}`;
@@ -97,10 +117,20 @@ if (!tarball && tarballDir) {
 if (!tarball) {
   const packed = run('npm', ['pack', '--pack-destination', work, '--json'], { cwd: pkgDir });
   if (packed.status !== 0) {
-    process.stderr.write(packed.stderr);
+    process.stderr.write(packed.stderr || packed.stdout);
     process.exit(1);
   }
-  tarball = path.join(work, JSON.parse(packed.stdout)[0].filename.replace(/^.*\//, ''));
+  // prepack may still print progress on stdout; take the last JSON array/object in the stream.
+  const jsonText = extractJson(packed.stdout);
+  let rows;
+  try {
+    rows = JSON.parse(jsonText);
+  } catch {
+    process.stderr.write(`npm pack --json did not return JSON:\n${packed.stdout.slice(0, 2000)}\n`);
+    process.exit(1);
+  }
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  tarball = path.join(work, String(row.filename).replace(/^.*\//, ''));
 }
 tarball = path.resolve(tarball);
 process.stdout.write(`tarball ${tarball} (${statSync(tarball).size} bytes)\nwork dir ${work}\n`);
