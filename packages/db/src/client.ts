@@ -462,6 +462,15 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
     column: 'summarize_tool',
     ddl: "ALTER TABLE handoff_settings ADD COLUMN summarize_tool text CHECK (summarize_tool IS NULL OR summarize_tool IN ('kiro', 'cursor', 'off'))",
   },
+  // Team mode: whether child sessions must start with a role, and which role/position a session runs as.
+  {
+    table: 'workspaces',
+    column: 'team_mode',
+    ddl: "ALTER TABLE workspaces ADD COLUMN team_mode text NOT NULL DEFAULT 'off' CHECK (team_mode IN ('off', 'on'))",
+  },
+  { table: 'workspaces', column: 'team_id', ddl: 'ALTER TABLE workspaces ADD COLUMN team_id text' },
+  { table: 'agent_sessions', column: 'team_role', ddl: 'ALTER TABLE agent_sessions ADD COLUMN team_role text' },
+  { table: 'agent_sessions', column: 'team_position', ddl: 'ALTER TABLE agent_sessions ADD COLUMN team_position text' },
 ];
 
 function upgradeColumns(sqlite: DatabaseSync): void {

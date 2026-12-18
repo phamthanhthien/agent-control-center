@@ -54,7 +54,7 @@ describe('MCP tool annotations', () => {
   it('emits the expected hints for representative tools', async () => {
     const byName = new Map((await listed()).map((tool) => [tool.name, tool.annotations]));
     const local = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-    for (const name of ['get_rules', 'search', 'find_repo', 'workflow_status', 'read_run_output', 'list_child_sessions'])
+    for (const name of ['get_rules', 'search', 'find_repo', 'workflow_status', 'read_run_output', 'list_child_sessions', 'list_team_roles'])
       expect(byName.get(name), name).toEqual(local);
     expect(byName.get('memory_save')).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
     expect(byName.get('memory_search')).toMatchObject({ readOnlyHint: false, destructiveHint: false });

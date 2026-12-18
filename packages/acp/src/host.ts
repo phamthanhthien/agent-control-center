@@ -89,6 +89,10 @@ export interface HostOptions {
   depth?: number;
   /** The id the new session row gets. ACC's MCP server is told it before the agent starts, so the agent's tools find the session. */
   sessionId?: string;
+  /** Role id the session was started with (team mode). Recorded on the session row. */
+  teamRole?: string;
+  /** Team position of the session (`chief` | `director` | `specialist`). Recorded on the session row. */
+  teamPosition?: string;
   /** `readonly` denies everything but reads inside the folder, with no card (side chats). Default `normal`. */
   policy?: PolicyMode;
   /** Stop the session by itself after this many ms with no turn running and no card open. Default: never. */
@@ -403,6 +407,8 @@ export class AcpHost {
           : {}),
         mode: created.modes?.currentModeId ?? null,
         model: this.currentModel,
+        ...(this.options.teamRole ? { teamRole: this.options.teamRole } : {}),
+        ...(this.options.teamPosition ? { teamPosition: this.options.teamPosition } : {}),
         now: this.now(),
       });
     }

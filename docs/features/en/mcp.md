@@ -207,19 +207,33 @@ Description: the last lines of a run that `run_command` started in this session,
 
 ## `start_session`
 
-Description: hands a sub-task to another agent as a **child session** and returns its id at once. The person approves every start first, on a card in the parent session (**Allow once**, **Always allow in this session**, **Reject**); nothing starts before that. The child gets `prompt` as its first message and works on its own. Result when it started: `{ id, agent, depth, workspace, readonly, status, branch?, path?, note }`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), and `{ error }` for a request that cannot start: unknown agent, empty or too long prompt (over 8 000 characters), too deep, too many children, too many agents, an agent that is switched off, or no dashboard running.
+Description: hands a sub-task to another agent as a **child session** and returns its id at once. The person approves every start first, on a card in the parent session (**Allow once**, **Always allow in this session**, **Reject**); nothing starts before that. The child gets `prompt` as its first message and works on its own. With `role`, ACC resolves that role, checks that the caller's position may start it, prefixes the role body onto the prompt, forces `readonly` when the role is read-only, asks ACP for the role's model, and records `team_role` / `team_position` on the child. Result when it started: `{ id, agent, depth, workspace, readonly, status, branch?, path?, role?, position?, model?, note }`. When the agent CLI does not offer the resolved model, `model` is `requested <id>, running <default>`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), and `{ error }` for a request that cannot start: unknown agent or role, empty or too long prompt (over 8 000 characters), a role the caller may not start, team mode on without `role`, too deep, too many children, too many agents, an agent that is switched off, or no dashboard running.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
 | `agent` | string, required | Id of the agent that does the task: `kiro`, `cursor`, `claude`, `codex` or `hermes`, when switched on in Settings. |
 | `prompt` | string, required | What the child should do and what to report back. |
 | `workspace` | `shared` or `worktree`, optional | `shared` (default) works in the folder of the calling session; children that may change files take turns. `worktree` gives the child its own git worktree on a new branch. |
-| `readonly` | boolean, optional | `true` lets the child read and search only; ACC refuses everything else with no card. Default `false`. |
+| `readonly` | boolean, optional | `true` lets the child read and search only; ACC refuses everything else with no card. Default `false`. A read-only role forces `true` even when this is `false`. |
+| `role` | string, optional | Role id from `list_team_roles` / `resolveRoles`. Required when the workspace `team_mode` is `on`. |
 
 - **Where to open:** The card, the child in the session list and its card in the thread show on the [Agents](/console) page, see [Child sessions](./agents.md).
 - **CLI / MCP:** MCP `start_session`. No CLI command.
-- **Settings:** `experimental.acp` on. `experimental.acpMaxHosts` in `machine.yaml` (Settings → Display) caps the agents that run at once, default 6. The session passes its id in `ACC_SESSION_ID` when it hands the ACC MCP server to the agent.
-- **Limits:** Works only in a session started from the Agents page of a running dashboard, not in `acc run`. A depth over 2, a fourth live child of one session, and agents over the cap are refused before any card opens. The dashboard checks again when it starts the child and checks that the card was allowed for the same session. "Always allow" is remembered by this MCP connection only. A child stops with its parent, and by itself after 15 minutes idle.
+- **Settings:** `experimental.acp` on. `experimental.acpMaxHosts` in `machine.yaml` (Settings → Display) caps the agents that run at once, default 6. Workspace `team_mode` (`off` \| `on`) in `acc.db`. The session passes its id in `ACC_SESSION_ID` when it hands the ACC MCP server to the agent.
+- **Limits:** Works only in a session started from the Agents page of a running dashboard, not in `acc run`. A depth over 2, a fourth live child of one session, and agents over the cap are refused before any card opens. With team mode on, a main session with no role counts as `chief`; a director may start specialist roles only; a specialist starts nobody. The dashboard checks again when it starts the child and checks that the card was allowed for the same session. "Always allow" is remembered by this MCP connection only. A child stops with its parent, and by itself after 15 minutes idle.
+
+## `list_team_roles`
+
+Description: roles the calling session may start as child sessions, with position, resolved model, effort and whether each is read-only. Result: `{ position, teamMode, roles: [{ id, title, position, model, effort, readOnly, description }] }`. A main session with no role counts as `chief` when `teamMode` is `on`. Optional `agent` picks which CLI the model tier is resolved for (`claude` → Claude Code tiers, and so on).
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `agent` | string, optional | Agent CLI id used to resolve model tiers (`kiro`, `cursor`, `claude`, `codex`, …). |
+
+- **Where to open:** None. The list is for the agent that calls `start_session`.
+- **CLI / MCP:** MCP `list_team_roles`. No CLI command.
+- **Settings:** Workspace `team_mode` and the roles resolved for that workspace (registry, team file, `roles.yaml`).
+- **Limits:** Only roles the caller's position may start. Roles without a position are omitted. Works only in a session started from the Agents page.
 
 ## `send_to_session`
 

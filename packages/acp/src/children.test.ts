@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import {
   createSessionRequest,
   getChildSession,
   getSessionRequest,
+  getSessionTeam,
   listChildSessions,
   openDatabase,
   readBrokerBeat,
@@ -23,9 +24,11 @@ import { AcpManager } from './manager.js';
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'testing', 'fake-agent.mjs');
 const managers: AcpManager[] = [];
 const brokers: ChildBroker[] = [];
+const homes: string[] = [];
 
 function setup(env: Record<string, string> = {}, pollMs = 20, beforeOpen?: () => Promise<void>) {
   const home = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-acp-children-')));
+  homes.push(home);
   const cwd = path.join(home, 'repo');
   mkdirSync(cwd);
   const dbFile = path.join(home, 'acc.db');
@@ -55,13 +58,22 @@ function setup(env: Record<string, string> = {}, pollMs = 20, beforeOpen?: () =>
     open: async (input) => {
       opened.push(input);
       await beforeOpen?.();
+      const extras = {
+        ...(input.model ? { model: input.model } : {}),
+        ...(input.teamRole ? { teamRole: input.teamRole } : {}),
+        ...(input.teamPosition ? { teamPosition: input.teamPosition } : {}),
+      };
       // A worktree child gets its own folder, so it needs no turn in the line of the others.
       if (input.workspace === 'worktree') {
         const folder = path.join(home, `wt-${input.id.slice(-6)}`);
         mkdirSync(folder);
-        return { ...base(input.agent, folder), worktree: { path: folder, branch: `acc/${input.id.slice(-6)}`, baseRef: 'main', baseSha: 'abc' } };
+        return {
+          ...base(input.agent, folder),
+          ...extras,
+          worktree: { path: folder, branch: `acc/${input.id.slice(-6)}`, baseRef: 'main', baseSha: 'abc' },
+        };
       }
-      return base(input.agent);
+      return { ...base(input.agent), ...extras };
     },
   });
   brokers.push(broker);
@@ -126,6 +138,13 @@ const answer = async (s: Setup, id: string): Promise<SessionRequest> => {
 afterEach(async () => {
   for (const broker of brokers.splice(0)) broker.stop();
   await Promise.all(managers.splice(0).map((manager) => manager.stopAll('test')));
+  for (const home of homes.splice(0)) {
+    try {
+      rmSync(home, { recursive: true, force: true });
+    } catch {
+      // Windows can keep a handle open briefly after the agent process exits.
+    }
+  }
 });
 
 describe('starting a child', () => {
@@ -418,6 +437,51 @@ describe('writing in a shared folder', () => {
     ) as { status: string; by: string }[];
     expect(cards.every((card) => card.status === 'rejected')).toBe(true);
     expect(cards[0]?.by).toBe('read-only');
+  });
+});
+
+describe('starting a child with a team role', () => {
+  it('sets the model through ACP when the agent offers it, and records team_role and team_position', async () => {
+    const s = setup({ FAKE_MODELS: 'haiku,sonnet,opus' });
+    const main = await parent(s);
+    const request = await answer(
+      s,
+      ask(s, main.sessionId, {
+        agent: 'cursor',
+        prompt: 'say hello',
+        model: 'opus',
+        teamRole: 'specialist',
+        teamPosition: 'specialist',
+      })
+    );
+    expect(request).toMatchObject({
+      status: 'done',
+      result: { role: 'specialist', position: 'specialist', model: 'opus' },
+    });
+    expect(peek(s.dbFile, (db) => getSessionTeam(db, request.targetId!))).toEqual({
+      teamRole: 'specialist',
+      teamPosition: 'specialist',
+    });
+    expect(s.manager.get(request.targetId!)?.model).toBe('opus');
+    expect(s.opened[0]).toMatchObject({ model: 'opus', teamRole: 'specialist', teamPosition: 'specialist' });
+  });
+
+  it('reports when the requested model is missing and the child runs on the default', async () => {
+    const s = setup({ FAKE_MODELS: 'haiku,sonnet' });
+    const main = await parent(s);
+    const request = await answer(
+      s,
+      ask(s, main.sessionId, {
+        agent: 'cursor',
+        prompt: 'say hello',
+        model: 'opus',
+        teamRole: 'specialist',
+        teamPosition: 'specialist',
+      })
+    );
+    expect(request.status).toBe('done');
+    expect(request.result?.model).toBe('requested opus, running haiku');
+    expect(s.manager.get(request.targetId!)?.model).toBe('haiku');
   });
 });
 

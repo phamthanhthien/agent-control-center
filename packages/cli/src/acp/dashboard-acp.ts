@@ -257,7 +257,14 @@ export function createDashboardAcp(options: DashboardAcpOptions = {}): AcpServic
       }
     }
     const prepared = prepareAcpSession({ agent: input.agent, cwd, workspaceId: input.parent.workspaceId, sessionId: input.id });
-    return { ...prepared.options, decidedBy: DECIDED_BY, ...(worktree ? { worktree } : {}) };
+    return {
+      ...prepared.options,
+      decidedBy: DECIDED_BY,
+      ...(worktree ? { worktree } : {}),
+      ...(input.model ? { model: input.model } : {}),
+      ...(input.teamRole ? { teamRole: input.teamRole } : {}),
+      ...(input.teamPosition ? { teamPosition: input.teamPosition } : {}),
+    };
   }
 
   /** The broker answers the `start_session` requests the agents of this process leave in acc.db. Safe to call on every start. */

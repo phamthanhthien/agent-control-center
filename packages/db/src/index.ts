@@ -293,6 +293,7 @@ export {
   type SessionRequest,
   type StartPayload,
 } from './sessions/children.js';
+export { getSessionTeam, getWorkspaceTeamMode, setSessionTeam, setWorkspaceTeamMode, type TeamMode } from './sessions/team-mode.js';
 export { backfillMemorySources, type SourcesBackfillResult } from './memory/sourcesBackfill.js';
 export { MATCH_WINDOW_MS, attributeMcpRecalls, logMcpCall, matchMcpCalls, type McpCallInput } from './sessions/mcp.js';
 export {

@@ -37,6 +37,7 @@ export const TOOL_ANNOTATIONS = {
   read_run_output: READ_LOCAL,
   get_session_result: READ_LOCAL,
   list_child_sessions: READ_LOCAL,
+  list_team_roles: READ_LOCAL,
   // Reads that also import session history and append recall-log rows, so a repeat adds rows.
   resume_context: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   memory_search: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

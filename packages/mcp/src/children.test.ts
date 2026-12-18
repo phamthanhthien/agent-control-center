@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,12 +15,14 @@ import {
   listAcpPermissions,
   openDatabase,
   readBrokerBeat,
+  setWorkspaceTeamMode,
   writeBrokerBeat,
   type AccDatabase,
 } from '@acc/db';
-import { getSessionResultTool, listChildSessionsTool, sendToSessionTool, startSessionTool, type ChildToolEnv } from './children.js';
+import { getSessionResultTool, listChildSessionsTool, listTeamRolesTool, sendToSessionTool, startSessionTool, type ChildToolEnv } from './children.js';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'acp', 'src', 'testing', 'fake-agent.mjs');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 let home = '';
 let cwd = '';
@@ -63,6 +65,7 @@ beforeEach(() => {
   // pickupMs is the real 10 s window: on a loaded Windows runner a fake or real dashboard can miss 400 ms.
   env = {
     accHome: home,
+    accRoot: ROOT,
     sessionId: undefined,
     sessionCwd: undefined,
     remembered: { cardId: null },
@@ -84,10 +87,31 @@ afterEach(async () => {
   for (const db of open.splice(0)) closeDatabase(db);
   for (const broker of brokers.splice(0)) broker.stop();
   await Promise.all(managers.splice(0).map((manager) => manager.stopAll('test')));
+  for (const dir of [home, cwd]) {
+    if (!dir) continue;
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Windows can keep a handle open briefly after the agent process exits.
+    }
+  }
+  home = '';
+  cwd = '';
 });
 
+function ensureWorkspace(teamMode: 'off' | 'on' = 'off') {
+  peek((db) => {
+    db.$sqlite
+      .prepare(
+        "INSERT OR IGNORE INTO workspaces (id, path, profile_id, delivery, content_mode, updated_at) VALUES ('app', ?, NULL, 'local', 'hybrid', '2026-12-01T00:00:00Z')"
+      )
+      .run(cwd);
+    setWorkspaceTeamMode(db, 'app', teamMode);
+  });
+}
+
 /** A main session row, as the dashboard records it, without an agent process behind it. */
-function seed(nativeId = 'native-parent', depth = 0, parentId?: string) {
+function seed(nativeId = 'native-parent', depth = 0, parentId?: string, team?: { role?: string; position?: string }) {
   return recorder({
     workspaceId: 'app',
     machineId: 'm1',
@@ -95,6 +119,8 @@ function seed(nativeId = 'native-parent', depth = 0, parentId?: string) {
     nativeId,
     cwd,
     ...(parentId ? { kind: 'child' as const, parentSessionId: parentId, depth } : {}),
+    ...(team?.role ? { teamRole: team.role } : {}),
+    ...(team?.position ? { teamPosition: team.position } : {}),
     now: Date.parse('2026-12-01T05:00:00Z') + Math.floor(Math.random() * 1000),
   }).id;
 }
@@ -447,12 +473,21 @@ async function world() {
     dbFile: dbFile(),
     pollMs: 20,
     open: async (input) => {
+      const extras = {
+        ...(input.model ? { model: input.model } : {}),
+        ...(input.teamRole ? { teamRole: input.teamRole } : {}),
+        ...(input.teamPosition ? { teamPosition: input.teamPosition } : {}),
+      };
       if (input.workspace === 'worktree') {
         const folder = path.join(home, `wt-${input.id.slice(-6)}`);
         mkdirSync(folder, { recursive: true });
-        return { ...base(input.agent, folder), worktree: { path: folder, branch: `acc/${input.id.slice(-6)}`, baseRef: 'main', baseSha: 'abc' } };
+        return {
+          ...base(input.agent, folder),
+          ...extras,
+          worktree: { path: folder, branch: `acc/${input.id.slice(-6)}`, baseRef: 'main', baseSha: 'abc' },
+        };
       }
-      return base(input.agent);
+      return { ...base(input.agent), ...extras };
     },
   });
   brokers.push(broker);
@@ -545,5 +580,78 @@ describe('a parent agent and its children, end to end', () => {
     expect(w.manager.liveHostCount()).toBe(0);
     const live = peek((db) => db.$sqlite.prepare("SELECT COUNT(*) AS n FROM agent_sessions WHERE kind = 'child' AND ended_at IS NULL").get()) as { n: number };
     expect(live.n).toBe(0);
+  });
+});
+
+describe('start_session: team roles', () => {
+  it('requires role when team mode is on', async () => {
+    ensureWorkspace('on');
+    env.sessionId = seed();
+    beat();
+    expect(await startSessionTool({ agent: 'cursor', prompt: 'x' }, env)).toMatchObject({
+      error: expect.stringContaining('pass role'),
+    });
+    expect(cards(env.sessionId)).toHaveLength(0);
+  });
+
+  it('refuses a director starting a director, and lists the roles it may start', async () => {
+    ensureWorkspace('on');
+    const parent = seed('native-director', 0, undefined, { role: 'director', position: 'director' });
+    env.sessionId = parent;
+    beat();
+    expect(await startSessionTool({ agent: 'cursor', prompt: 'x', role: 'director' }, env)).toMatchObject({
+      error: expect.stringMatching(/director may start specialist/i),
+    });
+    expect(await startSessionTool({ agent: 'cursor', prompt: 'x', role: 'director' }, env)).toMatchObject({
+      error: expect.stringContaining('Roles you can start:'),
+    });
+    expect(cards(parent)).toHaveLength(0);
+    const listed = (await listTeamRolesTool({}, env)) as { position: string; roles: { id: string; position: string }[] };
+    expect(listed.position).toBe('director');
+    expect(listed.roles.every((role) => role.position === 'specialist')).toBe(true);
+    expect(listed.roles.some((role) => role.id === 'specialist')).toBe(true);
+  });
+
+  it('refuses a specialist starting anyone', async () => {
+    ensureWorkspace('on');
+    env.sessionId = seed('native-spec', 0, undefined, { role: 'specialist', position: 'specialist' });
+    beat();
+    expect(await startSessionTool({ agent: 'cursor', prompt: 'x', role: 'specialist' }, env)).toMatchObject({
+      error: expect.stringMatching(/specialist may start nobody/i),
+    });
+    expect(cards(env.sessionId)).toHaveLength(0);
+  });
+
+  it('forces readonly when the role is read-only, even if the caller passes false', async () => {
+    ensureWorkspace('off');
+    const parent = seed();
+    env.sessionId = parent;
+    beat();
+    const stop = fakeDashboard();
+    const answered = answerNext('allow_once', parent);
+    const result = await startSessionTool({ agent: 'kiro', prompt: 'review', role: 'chief', readonly: false }, env);
+    await answered;
+    stop();
+    expect(result).toMatchObject({ id: 'CHILD1' });
+    const [row] = peek((db) => db.$sqlite.prepare('SELECT payload_json AS payload FROM session_requests').all()) as { payload: string }[];
+    const payload = JSON.parse(row!.payload) as { readonly: boolean; teamRole: string; teamPosition: string; model?: string };
+    expect(payload).toMatchObject({ readonly: true, teamRole: 'chief', teamPosition: 'chief' });
+    expect(payload.model).toBeTruthy();
+  });
+
+  it('prefixes the role body onto the child prompt', async () => {
+    ensureWorkspace('off');
+    const parent = seed();
+    env.sessionId = parent;
+    beat();
+    const stop = fakeDashboard();
+    const answered = answerNext('allow_once', parent);
+    await startSessionTool({ agent: 'cursor', prompt: 'do the step', role: 'specialist' }, env);
+    await answered;
+    stop();
+    const [row] = peek((db) => db.$sqlite.prepare('SELECT payload_json AS payload FROM session_requests').all()) as { payload: string }[];
+    const payload = JSON.parse(row!.payload) as { prompt: string };
+    expect(payload.prompt).toContain('do the step');
+    expect(payload.prompt.length).toBeGreaterThan('do the step'.length);
   });
 });

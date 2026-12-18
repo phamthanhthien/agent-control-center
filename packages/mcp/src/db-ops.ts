@@ -11,6 +11,7 @@ import {
   getAcpPermission,
   getChildSession,
   getSessionRequest,
+  getWorkspaceTeamMode,
   listChildSessions,
   openDatabase,
   readBrokerBeat,
@@ -32,21 +33,67 @@ type Args = Record<string, unknown>;
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
+export interface OpenSessionRow {
+  id: string;
+  cwd: string;
+  depth: number;
+  workspaceId: string;
+  teamRole: string | null;
+  teamPosition: string | null;
+}
+
 /** Session of the Agents page by id, with the working folder it was started in. */
-const OPEN_SESSION = "SELECT id, origin_path AS cwd, depth FROM agent_sessions WHERE id = ? AND source = 'acp' AND ended_at IS NULL";
+const OPEN_SESSION = `SELECT id, origin_path AS cwd, depth, workspace_id AS workspaceId, team_role AS teamRole, team_position AS teamPosition
+  FROM agent_sessions WHERE id = ? AND source = 'acp' AND ended_at IS NULL`;
+
+function toOpenSession(row: {
+  id: string;
+  cwd: string | null;
+  depth: number;
+  workspaceId: string;
+  teamRole: string | null;
+  teamPosition: string | null;
+}): OpenSessionRow {
+  return {
+    id: row.id,
+    cwd: row.cwd ?? '',
+    depth: row.depth,
+    workspaceId: row.workspaceId,
+    teamRole: row.teamRole,
+    teamPosition: row.teamPosition,
+  };
+}
 
 export const DB_OPS = {
-  /** An open ACP session by id: `{ id, cwd, depth }` or null. */
+  /** An open ACP session by id: `{ id, cwd, depth, workspaceId, teamRole, teamPosition }` or null. */
   sessionById: (db: AccDatabase, args: Args) => {
-    const row = db.$sqlite.prepare(OPEN_SESSION).get(text(args.id)) as { id: string; cwd: string | null; depth: number } | undefined;
-    return row ? { id: row.id, cwd: row.cwd ?? '', depth: row.depth } : null;
+    const row = db.$sqlite.prepare(OPEN_SESSION).get(text(args.id)) as
+      | {
+          id: string;
+          cwd: string | null;
+          depth: number;
+          workspaceId: string;
+          teamRole: string | null;
+          teamPosition: string | null;
+        }
+      | undefined;
+    return row ? toOpenSession(row) : null;
   },
-  /** The open ACP session that works in a folder: `{ id, cwd, depth }` or null. */
+  /** The open ACP session that works in a folder: `{ id, cwd, depth, workspaceId, teamRole, teamPosition }` or null. */
   sessionByCwd: (db: AccDatabase, args: Args) => {
     const open = findOpenAcpSessionByCwd(db, text(args.cwd));
     if (!open) return null;
-    const row = db.$sqlite.prepare('SELECT depth FROM agent_sessions WHERE id = ?').get(open.id) as { depth: number } | undefined;
-    return { id: open.id, cwd: open.cwd, depth: row?.depth ?? 0 };
+    const row = db.$sqlite
+      .prepare('SELECT depth, workspace_id AS workspaceId, team_role AS teamRole, team_position AS teamPosition FROM agent_sessions WHERE id = ?')
+      .get(open.id) as { depth: number; workspaceId: string; teamRole: string | null; teamPosition: string | null } | undefined;
+    return {
+      id: open.id,
+      cwd: open.cwd,
+      depth: row?.depth ?? 0,
+      workspaceId: row?.workspaceId ?? '',
+      teamRole: row?.teamRole ?? null,
+      teamPosition: row?.teamPosition ?? null,
+    };
   },
   createPermission: (db: AccDatabase, args: Args) => createAcpPermission(db, args.input as Parameters<typeof createAcpPermission>[1]),
   getPermission: (db: AccDatabase, args: Args) => getAcpPermission(db, text(args.id)),
@@ -61,6 +108,8 @@ export const DB_OPS = {
   childResult: (db: AccDatabase, args: Args, accHome: string) => childResult(db, accHome, text(args.id)),
   /** Tool switches stored for a workspace (the gateway filters its tools with them). */
   workspaceTools: (db: AccDatabase, args: Args) => readWorkspaceTools(db, text(args.workspaceId)),
+  /** Team mode of a workspace: `off` or `on`. */
+  workspaceTeamMode: (db: AccDatabase, args: Args) => getWorkspaceTeamMode(db, text(args.workspaceId)),
 } satisfies Record<string, (db: AccDatabase, args: Args, accHome: string) => unknown>;
 
 export type DbOpName = keyof typeof DB_OPS;
