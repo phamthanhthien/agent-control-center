@@ -68,10 +68,12 @@ function SubnavRoute(props: SubnavProps) {
 }
 
 /** A page that is a tab of an item (Hooks of MCP, a spec of Spec Kit, About of System) keeps that item lit. */
-export function isSubItemActive(rest: string, slug: string): boolean {
+export function isSubItemActive(rest: string, slug: string, tabs: typeof SUB_TABS = SUB_TABS): boolean {
+  // The index item of the docs has an empty slug and is lit only on its own path.
+  if (slug === '') return rest === '';
   const own = rest === slug || rest.startsWith(`${slug}/`);
   if (own) return true;
-  return Object.entries(SUB_TABS).some(([prefix, tab]) => tab.parent === slug && (rest === prefix || rest.startsWith(`${prefix}/`)));
+  return Object.entries(tabs).some(([prefix, tab]) => tab.parent === slug && (rest === prefix || rest.startsWith(`${prefix}/`)));
 }
 
 // Open and closed share one duration and curve; only width (and opacity of the text) animates.
@@ -79,12 +81,12 @@ const MOTION = 'duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:tran
 // Same rules as `.subi` in globals.css, written as utilities so the row layout lives next to the markup. The active
 // background is a `NavPill` that slides between items.
 const ITEM =
-  'relative isolate flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-foreground/80 not-aria-[current=page]:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground';
+  'relative isolate flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-foreground/80 not-aria-[current=page]:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground';
 // Collapsed, a row is only as wide as the rail, so its tooltip opens next to the icon like the sidebar's.
 const ROW_WIDTH = cn('transition-[width] group-data-[open=false]/subnav:w-9', MOTION);
 const FADE = cn('transition-opacity group-data-[open=false]/subnav:opacity-0', MOTION);
 
-function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Omit<SubnavProps, 'children'> & { rest: string }) {
+function SubnavRail({ title, base, groups, counts = {}, rest, defaultOpen = true }: Omit<SubnavProps, 'children'> & { rest: string }) {
   const t = useT();
   const [open, setOpen] = useState(defaultOpen);
   const toggle = useCallback(() => {
@@ -93,7 +95,8 @@ function SubnavRail({ title, groups, counts = {}, rest, defaultOpen = true }: Om
       return !value;
     });
   }, []);
-  const active = (slug: string) => isSubItemActive(rest, slug);
+  // SUB_TABS maps Library and Settings sub-pages (e.g. `hooks`) to a parent item; docs slugs are unrelated to them.
+  const active = (slug: string) => isSubItemActive(rest, slug, base === '/docs' ? {} : SUB_TABS);
   const label = (item: SubItem) => item.label ?? t(item.key);
   return (
     // The outer box animates its width and clips; the inner nav keeps the full width, so labels never re-wrap mid-way.
