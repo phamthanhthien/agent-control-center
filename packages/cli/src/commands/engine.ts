@@ -64,6 +64,7 @@ import { renderCursor, renderCursorHooks, renderCursorMcp, renderCursorSkills } 
 import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@acc/adapters-kiro';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { accBinPath } from '../accBin.js';
+import { filterTargetIds } from './tool-detect.js';
 import { decideOwned, ownedRemovable, scanUnmanagedAgents } from './agent-files.js';
 import { cliDb, EMPTY_SNAPSHOT, hasDatabase, type ManagedRow, type SyncCommit, type SyncSnapshot } from './cli-db.js';
 import {
@@ -89,6 +90,8 @@ export interface MachineInfo {
   telemetry?: Record<string, unknown>;
   /** kiro-cli agent that receives ACC's hooks (`~/.kiro/agents/<name>.json`). Unset: no kiro-cli hooks are written. */
   kiroCliAgent?: string;
+  /** Tools this machine is set up for (detected by `acc init`, or chosen with `--target`). Unset: the config alone decides. */
+  targets?: string[];
   /** Personal profiles (display-only), kept as the user wrote them. Merged over `profiles:` of acc.config.yaml by `loadProfiles`. */
   profiles?: Record<string, unknown>;
   /** Features that are still being tried, off unless switched on. `acp`: run Kiro or Cursor over ACP (Agents page, `acc run`). */
@@ -144,6 +147,7 @@ export function readMachine(): MachineInfo | null {
     accPath: raw.accPath,
     ...(raw.telemetry && typeof raw.telemetry === 'object' ? { telemetry: raw.telemetry as Record<string, unknown> } : {}),
     ...(typeof raw.kiroCliAgent === 'string' && raw.kiroCliAgent ? { kiroCliAgent: raw.kiroCliAgent } : {}),
+    ...(Array.isArray(raw.targets) ? { targets: raw.targets.filter((item): item is string => typeof item === 'string') } : {}),
     ...(raw.profiles && typeof raw.profiles === 'object' ? { profiles: raw.profiles as Record<string, unknown> } : {}),
     ...(raw.experimental && typeof raw.experimental === 'object' && !Array.isArray(raw.experimental)
       ? {
@@ -245,6 +249,8 @@ export interface InitOptions {
   env?: NodeJS.ProcessEnv;
   /** Module URL the packaged `pack/` is located from. Tests pass a fake package. */
   packagedFrom?: string;
+  /** Tools to record in `machine.yaml`. Unset: keep what is there. */
+  targets?: string[];
 }
 
 /**
@@ -265,9 +271,11 @@ export function initRoot(start: string, options: InitOptions = {}): string {
 export function initAcc(start: string, options: InitOptions = {}): MachineInfo {
   const root = initRoot(start, options);
   const current = readMachine();
+  const targets = options.targets ?? current?.targets;
   const info = {
     ...detectMachine(root, current?.machineId, current?.telemetry),
     ...(current?.kiroCliAgent ? { kiroCliAgent: current.kiroCliAgent } : {}),
+    ...(targets ? { targets } : {}),
     ...(current?.profiles ? { profiles: current.profiles } : {}),
     ...(current?.experimental ? { experimental: current.experimental } : {}),
   };
@@ -717,7 +725,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const allToolPlan = planTools(toolsActive ? toolDefs : [], { home: accHome(), delivery });
   const servers = [...mcpServersFor(mcpServersForDelivery(loadMcpServers(accRoot), delivery), workspaceId), ...toolPlan.servers];
   const hooks = loadHooks(accRoot);
-  const enabled = config.targets.filter((target) => target.enabled);
+  const enabled = filterTargetIds(config.targets, readMachine()?.targets);
   // Telemetry hooks follow the machine switch: `acc hooks install` / `acc telemetry on` turn it on.
   const telemetry = readTelemetryConfig().enabled ? { node: hookNode(), shim: installShimOnce() } : undefined;
   // Per-tool files are links into `.acc/` only when ACC keeps them out of git. Committed files must stay real files.

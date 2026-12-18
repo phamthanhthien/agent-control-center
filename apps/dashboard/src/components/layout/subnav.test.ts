@@ -31,6 +31,20 @@ describe('isSubItemActive', () => {
     expect(lit(SETTINGS_NAV, 'onboarding')).toEqual(['health']);
   });
 });
+describe('isSubItemActive in the docs', () => {
+  const docs = ['', 'mcp', 'hooks', 'settings'];
+  const litDocs = (rest: string) => docs.filter((slug) => isSubItemActive(rest, slug, {}));
+  it('lights only the open page, even when its slug is a Library tab', () => {
+    expect(litDocs('hooks')).toEqual(['hooks']);
+    expect(litDocs('mcp')).toEqual(['mcp']);
+  });
+  it('lights the index only on /docs', () => {
+    expect(litDocs('')).toEqual(['']);
+  });
+  it('still maps the Library hooks tab to MCP', () => {
+    expect(isSubItemActive('hooks', 'mcp')).toBe(true);
+  });
+});
 describe('menu', () => {
   it('has seven sidebar items, without Docs and Agents', () => {
     expect(NAV.map((item) => item.id)).toEqual(['overview', 'sessions', 'workspaces', 'memory', 'library', 'insights', 'settings']);

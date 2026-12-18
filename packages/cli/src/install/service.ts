@@ -26,6 +26,7 @@ import {
 } from '@acc/core';
 import { closeDatabase, openDatabase, removeSwitch, setLoadOverride, setSwitch, type AccDatabase } from '@acc/db';
 import { accHome, readMachine, resolveAccRoot } from '../commands/engine.js';
+import { filterTargetIds } from '../commands/tool-detect.js';
 import { fetchSource, fromUpload, hashFiles, latestCommit, type FetchContext, type Fetched } from './fetch.js';
 import {
   entryKey,
@@ -195,7 +196,7 @@ function clashFor(kind: InstallKind, id: string, ctx: InstallContext, taken: Map
 function enabledTargets(ctx: InstallContext): { id: string; use: string }[] {
   try {
     return loadConfig(path.join(root(ctx), 'acc.config.yaml'))
-      .targets.filter((target) => target.enabled)
+      .targets.filter((target) => filterTargetIds([target], readMachine()?.targets).length > 0)
       .map((target) => ({ id: target.id, use: target.use }));
   } catch {
     return [];

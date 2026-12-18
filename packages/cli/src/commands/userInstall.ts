@@ -25,6 +25,7 @@ import {
   writeCliPointer,
 } from './engine.js';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
+import { filterTargetIds } from './tool-detect.js';
 
 export interface UserInstallOptions {
   dryRun?: boolean;
@@ -85,12 +86,18 @@ function userMcpFiles(servers: McpServer[]): OutputFile[] {
 function enabledMcpTargets(accRoot: string): string[] {
   try {
     const config = loadConfig(path.join(accRoot, 'acc.config.yaml'));
-    return config.targets
-      .filter((target) => target.enabled)
-      .map((target) => (target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id));
+    return filterTargetIds(config.targets, readMachine()?.targets).map((target) =>
+      target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id
+    );
   } catch {
-    return ['cursor', 'kiro'];
+    return machineDefaultTargets();
   }
+}
+
+/** Cursor and Kiro get the handoff rule and hooks, but only when this machine has them (`machine.yaml` `targets`). */
+function machineDefaultTargets(): string[] {
+  const chosen = readMachine()?.targets;
+  return ['cursor', 'kiro'].filter((id) => !chosen || chosen.includes(id));
 }
 
 /** The part of an MCP file ACC owns: the ACC server entry (JSON) or the marked region (TOML). Other servers never count as drift. */
@@ -168,7 +175,7 @@ function registeredWorkspacePaths(): string[] {
 export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] {
   const home = options.home ?? homedir();
   const accRoot = options.accRoot ?? resolveAccRoot(process.cwd());
-  const targets = new Set(options.targets ?? ['cursor', 'kiro']);
+  const targets = new Set(options.targets ?? machineDefaultTargets());
   const mcpTargets = new Set(options.targets ?? enabledMcpTargets(accRoot));
   const servers = userMcpServers(resolveMcpServers(loadMcpServers(accRoot)));
   const registry = loadRegistry(accRoot);

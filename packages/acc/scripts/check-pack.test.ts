@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error The rules file is plain ESM JavaScript shared with the check-pack script.
 import { findProblems } from './check-pack-rules.mjs';
 
-const base = ['bin/acc.js', 'dist/bin.js', 'pack/acc.config.yaml', 'package.json'];
+const base = ['bin/acc.js', 'dist/bin.js', 'pack/acc.config.yaml', 'package.json', 'docs/features/vi/index.md', 'docs/features/en/index.md'];
 const problems = (...extra: string[]): string[] => findProblems([...base, ...extra]);
 
 describe('check-pack rules', () => {
@@ -22,6 +22,16 @@ describe('check-pack rules', () => {
   it('refuses a docs/ folder at the package root or directly under pack/', () => {
     expect(problems('docs/notes.md')).toEqual(['docs/notes.md: docs/ at the package root']);
     expect(problems('pack/docs/notes.md')).toEqual(['pack/docs/notes.md: docs/ at the package root']);
+  });
+
+  it('accepts the Docs pages and requires both languages', () => {
+    expect(problems('docs/features/vi/cli.md')).toEqual([]);
+    expect(findProblems(['bin/acc.js', 'dist/bin.js', 'pack/acc.config.yaml', 'package.json'])).toEqual([
+      'docs/features/vi/*.md is missing (the dashboard Docs page would be empty)',
+      'docs/features/en/*.md is missing (the dashboard Docs page would be empty)',
+    ]);
+    expect(problems('docs/features/vi/x.png')).toEqual(['docs/features/vi/x.png: docs/ at the package root']);
+    expect(problems('docs/features/vi/sub/x.md')).toEqual(['docs/features/vi/sub/x.md: docs/ at the package root']);
   });
 
   it('keeps the other rules', () => {

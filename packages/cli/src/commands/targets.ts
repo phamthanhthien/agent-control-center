@@ -1,7 +1,8 @@
 import { readFileSync, realpathSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from '@acc/core';
-import { resolveAccRoot } from './engine.js';
+import { readMachine, resolveAccRoot, writeMachine } from './engine.js';
+import { DETECTABLE_TARGETS } from './tool-detect.js';
 import { assertWorkspaceId } from './guard.js';
 
 export interface TargetState {
@@ -29,4 +30,8 @@ export function setTargetEnabled(start: string, id: string, enabled: boolean): v
   const temporary = `${file}.${process.pid}.acc-tmp`;
   writeFileSync(temporary, next);
   renameSync(temporary, file);
+  // A tool the machine was set up without stays off until someone enables it, so enabling it adds it to the machine's list.
+  const machine = readMachine();
+  if (enabled && machine?.targets && (DETECTABLE_TARGETS as readonly string[]).includes(targetId) && !machine.targets.includes(targetId))
+    writeMachine({ ...machine, targets: [...machine.targets, targetId] });
 }

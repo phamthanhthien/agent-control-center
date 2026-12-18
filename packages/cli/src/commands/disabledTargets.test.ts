@@ -74,4 +74,12 @@ describe('files of a disabled target', () => {
     expect(existsSync(path.join(repo, '.claude/rules/acc/acc-bootstrap.md'))).toBe(true);
     rmSync(path.join(repo, '.claude'), { recursive: true, force: true });
   });
+
+  it('are never written when the machine was set up without that tool', async () => {
+    initAcc(root, { targets: ['kiro'] });
+    await syncRepo(repo, { accRoot: root });
+    expect(existsSync(path.join(repo, '.kiro/steering/acc-acc-bootstrap.md'))).toBe(true);
+    expect(existsSync(path.join(repo, '.cursor'))).toBe(false);
+    expect(existsSync(path.join(repo, '.claude'))).toBe(false);
+  });
 });

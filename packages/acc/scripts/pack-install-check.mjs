@@ -117,9 +117,20 @@ record(
   existsSync(path.join(installed, 'pack', 'acc.config.yaml')) && existsSync(path.join(installed, 'dist', 'bin.js'))
 );
 
+const docsFiles = ['vi', 'en'].map((locale) => {
+  const folder = path.join(installed, 'docs', 'features', locale);
+  return existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.md')).length : 0;
+});
+record(
+  'installed package has the docs markdown (vi and en)',
+  docsFiles.every((count) => count > 0),
+  `vi ${docsFiles[0]}, en ${docsFiles[1]}`
+);
+
 // 3. CLI from the install.
 step('acc --help', ...acc('--help'), { includes: ['acc init', 'acc dashboard'] });
-step('acc init', ...acc('init'));
+// CI has no AI tool installed, so init would skip them all. Name the tools to set up.
+step('acc init', ...acc('init', '--target', 'cursor,kiro'));
 const machine = readFileSync(path.join(accHome, 'machine.yaml'), 'utf8');
 record('machine.yaml accPath is the packaged pack/', machine.includes('pack') && !machine.includes('agent-control-center'), machine);
 
@@ -148,6 +159,13 @@ if (serverStart.status === 0) {
     const health = await res.json().catch(() => ({}));
     record('server /api/v1/health answers ok with the token', res.status === 200 && health.status === 'ok', JSON.stringify(health));
     const anonymous = await fetch(`http://127.0.0.1:${info.port}/api/v1/health`);
+    const docsRes = await fetch(`http://127.0.0.1:${info.port}/api/v1/docs`, { headers: { authorization: `Bearer ${info.token}` } });
+    const docs = await docsRes.json().catch(() => ({}));
+    record(
+      'server /api/v1/docs returns the bundled docs',
+      docsRes.status === 200 && Array.isArray(docs.files) && docs.files.length > 0,
+      `status ${docsRes.status}, ${docs.files?.length ?? 0} files`
+    );
     record('server /api/v1/health refuses a request without the token', anonymous.status === 401, `status ${anonymous.status}`);
   } catch (error) {
     record('server /api/v1/health answers ok with the token', false, String(error));

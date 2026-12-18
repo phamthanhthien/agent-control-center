@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { loadConfig, loadRegistry } from '@acc/core';
 import type { ApplySwitchesReport, RuleDetailReport, SkillDetailReport, SkillFileReport, SwitchChangeInput } from '@acc/server/dashboard';
-import { loadBootstrap, resolveAccRoot } from './engine.js';
+import { loadBootstrap, readMachine, resolveAccRoot } from './engine.js';
+import { filterTargetIds } from './tool-detect.js';
 import { ruleExtras, skillExtras } from './library-detail.js';
 import { applySwitchChanges, SwitchValidationError } from './switches.js';
 
@@ -32,7 +33,7 @@ function readText(file: string): string {
 function enabledTargetIds(root: string): string[] {
   try {
     return loadConfig(path.join(root, 'acc.config.yaml'))
-      .targets.filter((target) => target.enabled)
+      .targets.filter((target) => filterTargetIds([target], readMachine()?.targets).length > 0)
       .map((target) => target.id);
   } catch {
     return [];
