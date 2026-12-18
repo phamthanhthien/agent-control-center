@@ -23,10 +23,10 @@ across a group of related repos on several machines, or with the other people wo
   `<ACC_HOME>/project/<workspace-id>/`. That is right for personal notes, but a team's rules for a repo cannot live
   there.
 - **Workspace ids are folder names.** `syncRepo` uses `path.basename(repo)` (`packages/cli/src/commands/engine.ts`).
-  The same repo cloned as `web` on one machine and `vnm-eshop-d2c` on another is two workspaces, and
+  The same repo cloned as `web` on one machine and `shop-web` on another is two workspaces, and
   `acc workspace merge` exists to repair that after the fact.
 - **Memory stays in one `acc.db`.** `acc memory export` and `acc memory import` (`packages/db/src/memory/export.ts`,
-  `import.ts`, format `acc-memory`) move memories by hand. A fix one person's agent learned in `vnm-seller-center` does
+  `import.ts`, format `acc-memory`) move memories by hand. A fix one person's agent learned in `seller-portal` does
   not reach a colleague's agent in the same repo.
 - **Related repos are a hint only.** The session-start profile prints `related: …` (`relatedRepos` in
   `packages/core/src/memory/graph/profile.ts`), but nothing records that three repos form one product and should share a
@@ -88,10 +88,10 @@ definitions and no tool definitions in this version (§7.2).
 
 ```yaml
 schemaVersion: 1
-id: vnm-web                    # kebab-case, unique on this machine
-title: VNM web products
+id: acme-web                    # kebab-case, unique on this machine
+title: Acme web products
 groups:                        # optional: names for sets of member repos
-  eshop: [vnm-eshop-d2c, vnm-eshop-d2c-global, vnm-seller-center]
+  eshop: [shop-web, shop-global, seller-portal]
 defaults:                      # optional: fills unset manifest fields
   targets: [cursor, kiro, claude-code]
   tools: [codegraph]
@@ -104,11 +104,11 @@ Schema: `homeConfigSchema` (**new**, `packages/core/src/config/home-schema.ts`),
 ### 2.2 Workspace manifest
 
 ```yaml
-# workspaces/vnm-eshop-d2c.yaml
-id: vnm-eshop-d2c
+# workspaces/shop-web.yaml
+id: shop-web
 match:
-  remotes: [github.com/vnm/vnm-eshop-d2c]   # normalized: host/path, no scheme, no .git, no user
-  folder: vnm-eshop-d2c                     # fallback when the clone has no remote
+  remotes: [github.com/acme/shop-web]   # normalized: host/path, no scheme, no .git, no user
+  folder: shop-web                     # fallback when the clone has no remote
 group: eshop
 profile: web-ts                             # a profile id, see README "Personal profiles"
 targets: [cursor, kiro]                     # overrides defaults.targets
@@ -211,9 +211,9 @@ acc home memory propose [<id>] [--workspace <ws>]   # write publishable memories
 
 ```yaml
 homes:
-  - id: vnm-web
-    dir: /Users/me/.acc/home/vnm-web    # or the local folder given to acc home add
-    url: git@github.com:vnm/acc-home.git
+  - id: acme-web
+    dir: /Users/me/.acc/home/acme-web    # or the local folder given to acc home add
+    url: git@github.com:acme/acc-home.git
     ref: main
     sha: 4f1c2e9…                        # the commit ACC last applied
 ```
