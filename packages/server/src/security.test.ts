@@ -174,3 +174,56 @@ async function rawGet(port: number, host: string, authorization: string): Promis
     request.end();
   });
 }
+
+describe('cross-site request guard', () => {
+  const auth = { host: 'localhost:4321', authorization: `Bearer ${TOKEN}` };
+  const post = (app: ReturnType<typeof build>, headers: Record<string, string>) =>
+    app.request('http://localhost/api/v1/workspaces/sync', { method: 'POST', headers: { ...auth, ...headers }, body: '{}' });
+
+  it('lets same-origin browser requests and Bearer-only CLI calls through the guard', async () => {
+    const app = build({ port: () => 4321 });
+    const same = { origin: 'http://localhost:4321', 'sec-fetch-site': 'same-origin' };
+    expect((await get(app, { ...auth, ...same })).status).toBe(200);
+    expect((await get(app, { ...auth, referer: 'http://localhost:4321/sessions' })).status).toBe(200);
+    expect((await get(app, auth)).status).toBe(200);
+    expect((await post(app, { 'content-type': 'application/json' })).status).not.toBe(403);
+    expect((await post(app, {})).status).not.toBe(403);
+  });
+
+  it('blocks foreign and null Origin and a foreign Referer, even with a valid token', async () => {
+    const app = build({ port: () => 4321 });
+    for (const headers of [{ origin: 'https://evil.example' }, { origin: 'null' }, { referer: 'https://evil.example/x' }, { referer: '%%%' }]) {
+      expect((await get(app, { ...auth, ...headers })).status, JSON.stringify(headers)).toBe(403);
+    }
+  });
+
+  it('blocks Sec-Fetch-Site other than same-origin', async () => {
+    const app = build({ port: () => 4321 });
+    for (const site of ['cross-site', 'same-site', 'none']) {
+      expect((await post(app, { 'sec-fetch-site': site, 'content-type': 'application/json' })).status, site).toBe(403);
+    }
+    expect((await get(app, { ...auth, 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    expect((await get(app, { ...auth, 'sec-fetch-site': 'none' })).status).toBe(200);
+  });
+
+  it('blocks simple form posts from a browser and accepts the custom header', async () => {
+    const app = build({ port: () => 4321 });
+    const browser = { origin: 'http://localhost:4321', 'sec-fetch-site': 'same-origin' };
+    for (const type of ['application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'text/plain']) {
+      expect((await post(app, { ...browser, 'content-type': type })).status, type).toBe(403);
+    }
+    expect((await post(app, { ...browser, 'content-type': 'text/plain', 'x-acc-request': '1' })).status).not.toBe(403);
+  });
+
+  it('never sends CORS headers, also on preflight', async () => {
+    const app = build({ port: () => 4321 });
+    const preflight = await app.request('http://localhost/api/v1/workspaces/sync', {
+      method: 'OPTIONS',
+      headers: { host: 'localhost:4321', origin: 'https://evil.example', 'access-control-request-method': 'POST' },
+    });
+    expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
+    expect(preflight.headers.get('access-control-allow-credentials')).toBeNull();
+    const response = await get(app, { ...auth, origin: 'https://evil.example' });
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});

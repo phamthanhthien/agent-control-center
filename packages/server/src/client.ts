@@ -17,7 +17,7 @@ export function createLocalServerClient(origin: string, token: string, fetcher?:
     throw new Error('Local server origin must be an HTTP loopback origin');
   }
   if (!token) throw new Error('A server token is required');
-  return hc<AppType>(url.origin, { headers: { authorization: `Bearer ${token}` }, ...(fetcher ? { fetch: fetcher } : {}) });
+  return hc<AppType>(url.origin, { headers: { authorization: `Bearer ${token}`, 'x-acc-request': '1' }, ...(fetcher ? { fetch: fetcher } : {}) });
 }
 
 /** Authenticate and check the server identity before handing the client to a caller. */

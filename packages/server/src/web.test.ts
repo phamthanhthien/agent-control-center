@@ -47,7 +47,7 @@ describe('checkApiRequest', () => {
     method: 'GET',
     url: '/api/v1/summary',
     ...over,
-    headers: { host: '127.0.0.1:3456', ...over.headers },
+    headers: { host: '127.0.0.1:3456', ...((over.method ?? 'GET') === 'GET' ? {} : { 'content-type': 'application/json' }), ...over.headers },
   });
 
   it('lets same-origin reads and the known writes through', () => {
@@ -99,6 +99,38 @@ describe('checkApiRequest', () => {
   });
 });
 
+describe('checkApiRequest CSRF guard', () => {
+  const base = { host: '127.0.0.1:3456' };
+  it('blocks foreign and null Origin, foreign Referer and non-same-origin Sec-Fetch-Site', () => {
+    for (const headers of [
+      { origin: 'null' },
+      { origin: 'https://evil.example' },
+      { origin: 'http://localhost:3456' },
+      { referer: 'https://evil.example/x' },
+      { 'sec-fetch-site': 'cross-site' },
+      { 'sec-fetch-site': 'same-site' },
+    ]) {
+      expect(checkApiRequest({ method: 'GET', url: '/api/v1/summary', headers: { ...base, ...headers } }), JSON.stringify(headers)).toMatchObject({
+        ok: false,
+        status: 403,
+      });
+    }
+    expect(
+      checkApiRequest({ method: 'GET', url: '/api/v1/summary', headers: { ...base, origin: 'http://127.0.0.1:3456', 'sec-fetch-site': 'same-origin' } })
+    ).toEqual({ ok: true });
+  });
+
+  it('blocks simple form and beacon POSTs, allows JSON or X-ACC-Request writes', () => {
+    const send = (headers: Record<string, string>) =>
+      checkApiRequest({ method: 'POST', url: '/api/v1/memory/item', headers: { ...base, origin: 'http://127.0.0.1:3456', ...headers } });
+    for (const type of ['application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'text/plain', '']) {
+      expect(send({ 'content-type': type }), type).toMatchObject({ ok: false, status: 403 });
+    }
+    expect(send({ 'content-type': 'application/json' })).toEqual({ ok: true });
+    expect(send({ 'content-type': 'text/plain', 'x-acc-request': '1' })).toEqual({ ok: true });
+  });
+});
+
 describe('web host', () => {
   it('serves index.html at / and for client routes, and assets with long caching', async () => {
     const base = await host();
@@ -121,6 +153,24 @@ describe('web host', () => {
     const traversal = await fetch(`${base}/..%2fsecret.txt`);
     expect(await traversal.text()).not.toContain('secret');
     expect((await fetch(base, { method: 'POST' })).status).toBe(405);
+  });
+
+  it('rejects a cross-site simple form POST over HTTP before it reaches the server', async () => {
+    const url = `${await host()}/api/v1/memory/item`;
+    const form = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://evil.example' },
+      body: 'a=1',
+    });
+    expect(form.status).toBe(403);
+    expect(form.headers.get('access-control-allow-origin')).toBeNull();
+    const nullOrigin = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' }, body: '{}' });
+    expect(nullOrigin.status).toBe(403);
+    const preflight = await fetch(url, { method: 'OPTIONS', headers: { origin: 'https://evil.example', 'access-control-request-method': 'POST' } });
+    expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
+    // Same-origin JSON passes the guard and reaches the proxy (503: no server runs for this home).
+    const ok = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    expect(ok.status).toBe(503);
   });
 
   it('answers 503 on /api when no server runs, and refuses other Host headers', async () => {

@@ -73,19 +73,45 @@ const WRITE_ROUTES: Record<string, readonly string[]> = {
 /** Writes that run a sync, install a tool or call an LLM CLI: they get the long timeout. */
 const SLOW_WRITE = /^\/api\/v1\/(?:acp\/|workspaces\/(?:add|tools|project-only|sync|merge)$|memory\/review$)/;
 
+const SAFE_METHODS = new Set(['GET', 'HEAD']);
+
+/** Origin, Referer and Sec-Fetch-Site must say same-origin; a write needs a JSON content type or `X-ACC-Request: 1`. */
+function crossSiteViolation(method: string, host: string, headers: Record<string, string | string[] | undefined>): string | null {
+  const own = `http://${host.toLowerCase()}`;
+  const origin = headers.origin;
+  if (origin !== undefined && (typeof origin !== 'string' || origin.toLowerCase() !== own)) return 'Cross-origin request';
+  const referer = headers.referer;
+  if (referer !== undefined) {
+    try {
+      if (typeof referer !== 'string' || new URL(referer).origin.toLowerCase() !== own) return 'Cross-origin request';
+    } catch {
+      return 'Cross-origin request';
+    }
+  }
+  const safe = SAFE_METHODS.has(method);
+  const site = headers['sec-fetch-site'];
+  if (site !== undefined && site !== 'same-origin' && !(site === 'none' && safe)) return 'Cross-site request';
+  if (!safe) {
+    const type = String(headers['content-type'] ?? '')
+      .split(';')[0]
+      ?.trim()
+      .toLowerCase();
+    if (type !== 'application/json' && headers['x-acc-request'] !== '1') return 'Missing request header';
+  }
+  return null;
+}
+
 export type ProxyVerdict = { ok: true } | { ok: false; status: 403 | 405; error: string };
 
 /** Decide whether a request may go through with the server credential. Pure, for tests. */
 export function checkRequest(req: { method?: string; url?: string; headers: Record<string, string | string[] | undefined> }): ProxyVerdict {
   const host = String(req.headers.host ?? '');
   if (!LOOPBACK.test(host)) return { ok: false, status: 403, error: 'Forbidden host' };
-  const origin = req.headers.origin;
-  if (typeof origin === 'string' && origin !== `http://${host}`) return { ok: false, status: 403, error: 'Cross-origin request' };
-  const site = req.headers['sec-fetch-site'];
-  if (site === 'cross-site' || site === 'same-site') return { ok: false, status: 403, error: 'Cross-site request' };
+  const method = (req.method ?? 'GET').toUpperCase();
+  const violation = crossSiteViolation(method, host, req.headers);
+  if (violation) return { ok: false, status: 403, error: violation };
   const pathname = (req.url ?? '').split('?')[0] ?? '';
   if (!pathname.startsWith('/api/v1/')) return { ok: false, status: 403, error: 'Unknown route' };
-  const method = (req.method ?? 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD') return { ok: true };
   if (method === 'POST' && (POST_ALLOWED.has(pathname) || POST_PREFIXES.some((prefix) => pathname.startsWith(prefix)))) return { ok: true };
   if (WRITE_ROUTES[pathname]?.includes(method)) return { ok: true };
@@ -153,6 +179,7 @@ export function middleware(home: string, start: (() => Promise<void>) | false = 
             // Only what the server needs: its own Host is set by fetch, Origin and cookies stay behind.
             headers: {
               authorization: `Bearer ${destination.token}`,
+              'x-acc-request': '1',
               accept: String(req.headers.accept ?? 'application/json'),
               ...(body ? { 'content-type': String(req.headers['content-type'] ?? 'application/json') } : {}),
             },

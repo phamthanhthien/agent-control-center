@@ -7,7 +7,7 @@ import { checkRequest, readServerTarget } from './acc-server-proxy';
 const req = (patch: { method?: string; url?: string; headers?: Record<string, string> }) => ({
   method: patch.method ?? 'GET',
   url: patch.url ?? '/api/v1/overview',
-  headers: { host: 'localhost:5173', ...patch.headers },
+  headers: { host: 'localhost:5173', ...((patch.method ?? 'GET') === 'GET' ? {} : { 'content-type': 'application/json' }), ...patch.headers },
 });
 
 describe('dashboard proxy checks', () => {
@@ -65,6 +65,39 @@ describe('dashboard proxy checks', () => {
     expect(checkRequest(req({ headers: { 'sec-fetch-site': 'cross-site' } }))).toMatchObject({ ok: false, status: 403 });
     expect(checkRequest(req({ headers: { host: 'evil.example:5173' } }))).toMatchObject({ ok: false, status: 403 });
     expect(checkRequest(req({ url: '/api/v2/x' }))).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it('blocks cross-site browser requests: foreign, null and same-site Origin, Referer and Sec-Fetch-Site', () => {
+    const blocked: Array<Record<string, string>> = [
+      { origin: 'null' },
+      { origin: 'http://localhost:9999' },
+      { origin: 'http://127.0.0.1:5173' },
+      { referer: 'https://evil.example/page' },
+      { referer: 'not a url' },
+      { 'sec-fetch-site': 'cross-site' },
+      { 'sec-fetch-site': 'same-site' },
+    ];
+    for (const headers of blocked) {
+      expect(checkRequest(req({ headers })), JSON.stringify(headers)).toMatchObject({ ok: false, status: 403 });
+      expect(checkRequest(req({ method: 'POST', url: '/api/v1/memory/item', headers })), JSON.stringify(headers)).toMatchObject({ ok: false, status: 403 });
+    }
+    expect(checkRequest(req({ headers: { referer: 'http://localhost:5173/memory', 'sec-fetch-site': 'same-origin' } }))).toEqual({ ok: true });
+    expect(checkRequest(req({ headers: { 'sec-fetch-site': 'none' } }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/memory/item', headers: { 'sec-fetch-site': 'none' } }))).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it('blocks simple form and beacon writes that carry no non-simple header', () => {
+    const write = { method: 'POST', url: '/api/v1/memory/item' };
+    for (const type of ['application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'text/plain', 'text/plain;charset=UTF-8', '']) {
+      const verdict = checkRequest({ ...write, headers: { host: 'localhost:5173', origin: 'http://localhost:5173', 'content-type': type } });
+      expect(verdict, type).toMatchObject({ ok: false, status: 403 });
+    }
+    expect(checkRequest({ ...write, headers: { host: 'localhost:5173', 'content-type': 'text/plain', 'x-acc-request': '1' } })).toEqual({ ok: true });
+    expect(checkRequest({ ...write, headers: { host: 'localhost:5173', 'content-type': 'application/json; charset=utf-8' } })).toEqual({ ok: true });
+  });
+
+  it('answers no CORS headers and rejects preflight', () => {
+    expect(checkRequest(req({ method: 'OPTIONS' }))).toMatchObject({ ok: false, status: 405 });
   });
 
   it('reads the port and token from server.json', () => {

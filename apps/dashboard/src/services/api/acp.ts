@@ -49,7 +49,7 @@ export function getAgentModels(agent: string, refresh: boolean, signal?: AbortSi
 const post = (url: URL, body?: unknown) =>
   fetch(url, {
     method: 'POST',
-    headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    headers: { accept: 'application/json', 'x-acc-request': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
