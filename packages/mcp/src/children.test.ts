@@ -240,7 +240,10 @@ describe('start_session: the approval card', () => {
     stop();
     expect(cards(parent)).toHaveLength(1);
     expect(requests()).toHaveLength(2);
-    // Another connection has to ask again.
+    // Another connection has to ask again. Refresh the broker beat: on a slow Windows
+    // runner the opening beat can go stale (BROKER_FRESH_MS) before this call, which
+    // would return "No ACC dashboard" instead of waiting out approvalMs for not-answered.
+    beat();
     const other: ChildToolEnv = { ...env, remembered: { cardId: null }, approvalMs: 150 };
     expect(await startSessionTool({ agent: 'cursor', prompt: 'three' }, other)).toMatchObject({ status: 'not-answered' });
   });

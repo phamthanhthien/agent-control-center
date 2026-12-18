@@ -47,11 +47,12 @@ Mô tả: rule chỉ áp dụng cho một repo (quy ước thư mục, lệnh te
 
 ## Skills
 
-Mô tả: trang liệt kê skill của ACC (`registry/skills/<tên>/SKILL.md`) và một nhóm riêng cho skill Spec Kit mà Spec Kit cài trong từng repo. Dùng cùng bộ công tắc như rule. Nhóm Spec Kit có bộ lọc nguồn (`core` hoặc tên extension), cột repo và phiên bản Spec Kit, ngăn bên phải cho biết từng tool nhận skill bằng cách nào. Trang chi tiết có frontmatter, hướng dẫn, danh sách file trong thư mục skill, cách mỗi adapter nhận skill và số lần agent gọi skill qua MCP (đọc từ `mcp_calls`, chỉ metadata).
+Mô tả: trang liệt kê skill của ACC (`registry/skills/<tên>/SKILL.md`) và một nhóm riêng cho skill Spec Kit mà Spec Kit cài trong từng repo. Dùng cùng bộ công tắc như rule. Nhóm Spec Kit có bộ lọc nguồn (`core` hoặc tên extension), cột repo và phiên bản Spec Kit, ngăn bên phải cho biết từng tool nhận skill bằng cách nào. Trang chi tiết có frontmatter, hướng dẫn, danh sách file trong thư mục skill, cách mỗi adapter nhận skill và số lần agent gọi skill qua MCP (đọc từ `mcp_calls`, chỉ metadata). Skill chọn thêm kèm theo gồm **shadcn** (quy trình shadcn/ui; mặc định tắt) và **pstack** (playbook kỹ thuật poteto-mode; manual, mặc định tắt).
 
 - **Mở ở đâu:** [Library › Skills](/library/skills). Chi tiết ở `/library/skills/<id>`.
 - **CLI / MCP:** `acc skill new <id>`, `acc skill on|off|inherit <id> [--workspace <id>]`, `acc skill list`. MCP: `get_skill`, `get_prompt`, `list_prompts`, resource `acc://skills/<tên>`.
 - **Cài đặt:** frontmatter: `name`, `description`, `tags`, `scope`, `invocation` (`auto|manual`, mặc định `auto`), `enabled`, `targets`. Key lạ bị từ chối (schema `strict`). Chế độ `defaults.contentMode` (`files`, `hybrid`, `mcp-only`) trong `acc.config.yaml` quyết định skill có ghi ra file hay chỉ qua MCP.
+- **Phiên và skill đã chọn:** Console / `acc run` chọn hồ sơ **agent**, không phải id skill. Để dùng skill trong Library cho một phiên: bật skill cho workspace (`acc skill on <id> --workspace <id>`), chạy `acc sync`, rồi mở hoặc tiếp tục phiên để agent nạp từ thư mục skill hoặc qua MCP `get_skill`. Với **shadcn**, kèm `acc tools enable shadcn` khi cần server MCP shadcn.
 - **Giới hạn:** không có nút tạo skill trên giao diện. Skill Spec Kit chỉ hiện khi repo có `.specify/` và đã chạy `acc sync` hoặc `acc speckit status`. Muốn đổi nội dung skill Spec Kit phải dùng `specify` và preset.
 
 ## Prompts
@@ -65,7 +66,7 @@ Mô tả: prompt là file `registry/prompts/<id>.md` (frontmatter `id`, `title`,
 
 ## Agents
 
-Mô tả: trang liệt kê hồ sơ subagent trong `registry/agents/<tên>.md` (frontmatter `name`, `description`, `tools`, `model`). Chọn một dòng để xem mô tả, danh sách tool, gợi ý model, nội dung prompt. Cuối trang có bảng mức hỗ trợ subagent theo từng adapter.
+Mô tả: trang liệt kê hồ sơ subagent trong `registry/agents/<tên>.md` (frontmatter `name`, `description`, `tools`, `model`). Chọn một dòng để xem mô tả, danh sách tool, gợi ý model, nội dung prompt. Cuối trang có bảng mức hỗ trợ subagent theo từng adapter. Bộ preset lõi (`advisor`, `explorer`, `planner`, `researcher`, `reviewer`, `worker`) mặc định bật. Bộ agency-agents chọn lọc (`code-reviewer`, `frontend-architect`, `security-auditor`, `test-engineer`, `debugger`) đi kèm `enabled: false` cho đến khi bạn bật role trong `roles.yaml` hoặc xuất cho workspace.
 
 - **Mở ở đâu:** [Library › Agents](/library/agents). Nút **Manage adapters** mở [Settings › AI tools](/settings/ai-tools).
 - **CLI / MCP:** `acc agent new <id>` và các lệnh `acc agent` khác (xem [Agents](./agents.md)). Không có tool MCP riêng.
@@ -74,7 +75,7 @@ Mô tả: trang liệt kê hồ sơ subagent trong `registry/agents/<tên>.md` (
 
 ## Tools
 
-Mô tả: tool hub là lớp công cụ bên thứ ba mà ACC có thể cài vào repo, mô tả ở `registry/tools/<id>.yaml`. Có bốn công cụ: **CodeGraph** (mặc định bật, đồ thị mã cục bộ qua MCP, cài bằng npm, bản ghim `1.1.0`), **Archify** (mặc định bật, skill vẽ sơ đồ, bản `3.3.4` đi kèm trong repo ACC), **Spec Kit** (mặc định tắt, CLI `specify`, cần `uv`, bản ghim `1.4.6`) và **Figma MCP** (mặc định tắt, server do Figma host, ACC không lưu token). Trang hiện bản ghim, bản đã cài trên máy, mặc định, cách cài, MCP (qua gateway hay ghi vào file MCP của từng agent) và workspace nào đang bật hay tắt. Tắt công cụ ở một repo thì xóa mục MCP, skill và link do ACC ghi. Dữ liệu `.acc/codegraph` chỉ bị xóa khi chọn xóa dữ liệu.
+Mô tả: tool hub là lớp công cụ bên thứ ba mà ACC có thể cài vào repo, mô tả ở `registry/tools/<id>.yaml`. Có năm công cụ: **CodeGraph** (mặc định bật, đồ thị mã cục bộ qua MCP, cài bằng npm, bản ghim `1.1.0`), **Archify** (mặc định bật, skill vẽ sơ đồ, bản `3.3.4` đi kèm trong repo ACC), **Spec Kit** (mặc định tắt, CLI `specify`, cần `uv`, bản ghim `1.4.6`), **Figma MCP** (mặc định tắt, server do Figma host, ACC không lưu token) và **shadcn/ui MCP** (mặc định tắt, chạy `npx shadcn@latest mcp`, không cần cài thêm). Trang hiện bản ghim, bản đã cài trên máy, mặc định, cách cài, MCP (qua gateway hay ghi vào file MCP của từng agent) và workspace nào đang bật hay tắt. Tắt công cụ ở một repo thì xóa mục MCP, skill và link do ACC ghi. Dữ liệu `.acc/codegraph` chỉ bị xóa khi chọn xóa dữ liệu.
 
 - **Mở ở đâu:** [Library › Tools](/library/tools) (nhóm Wiring). Công tắc theo workspace nằm ở hộp thoại **Add workspace** và tab Tools của một [Workspace](/workspaces).
 - **CLI / MCP:** `acc tools list [--workspace <id>]`, `acc tools install <id>`, `acc tools enable <id...> [--workspace <id>]`, `acc tools disable <id...> [--workspace <id>] [--delete-data] [--yes]`, `acc sync [repo] --tools codegraph,archify`, `acc sync [repo] --skip-tools`. MCP: `acc_search_tool`, `acc_call_tool` cho tool đánh dấu `gateway: true`.

@@ -4,7 +4,8 @@ import { loadRegistry, mergeTiers, resolveRoles, type ResolvedRole } from '@acc/
 import { renderClaudeAgents } from './index.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../../../..');
-const roles = resolveRoles(loadRegistry(ROOT).agents, null).roles;
+/** Enabled registry roles only — mirrors what sync exports when no workspace `only` list is set. */
+const roles = resolveRoles(loadRegistry(ROOT).agents, null).roles.filter((role) => role.enabled);
 const byName = (name: string): ResolvedRole => {
   const found = roles.find((role) => role.name === name);
   if (!found) throw new Error(`no role ${name}`);

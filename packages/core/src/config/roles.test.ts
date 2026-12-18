@@ -53,8 +53,22 @@ const role = (name: string, data = overrides('schemaVersion: 1\n'), workspaceId?
 
 describe('role schema', () => {
   it('parses every agent file of the registry, new presets and the old reviewer', () => {
-    expect(registry.map((agent) => agent.name)).toEqual(['advisor', 'explorer', 'planner', 'researcher', 'reviewer', 'worker']);
+    expect(registry.map((agent) => agent.name)).toEqual([
+      'advisor',
+      'code-reviewer',
+      'debugger',
+      'explorer',
+      'frontend-architect',
+      'planner',
+      'researcher',
+      'reviewer',
+      'security-auditor',
+      'test-engineer',
+      'worker',
+    ]);
     expect(registry.find((agent) => agent.name === 'reviewer')?.model).toBe('inherit');
+    expect(registry.find((agent) => agent.name === 'code-reviewer')?.enabled).toBe(false);
+    expect(registry.find((agent) => agent.name === 'debugger')?.readOnly).toBe(true);
   });
 
   it('keeps an old file with only name, description, tools and model valid', () => {
