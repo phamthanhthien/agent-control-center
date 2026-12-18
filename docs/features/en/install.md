@@ -90,7 +90,7 @@ Agents run the MCP server with their own PATH, which often has no `acc`. So ACC 
 - **Where to open:** the browser at `http://127.0.0.1:3456`
 - **CLI / MCP:** `acc dashboard [--port 3456] [--no-open]`; from a clone run `pnpm --filter @acc/dashboard build` and then `acc dashboard`, or `pnpm --filter @acc/dashboard dev` for hot reload
 - **Settings:** `--port` takes an integer from 1 to 65535. The default is 3456
-- **Limits:** It does not change the port when the port is taken. The dashboard binds only `127.0.0.1`. It needs an install that has a `dashboard/` folder; in a clone without `apps/dashboard/dist` the command prints instructions to build it instead of opening the dashboard. `apps/dashboard` is the default UI; `apps/web` stays in the repository as a legacy reference only
+- **Limits:** It does not change the port when the port is taken. The dashboard binds only `127.0.0.1`. It needs an install that has a `dashboard/` folder; in a clone without `apps/dashboard/dist` the command prints instructions to build it instead of opening the dashboard.
 
 ## Install the dashboard as an app
 The dashboard has a web app manifest, so the browser can install it as its own window without an address bar. There is no service worker: the app still needs the dashboard to be running.

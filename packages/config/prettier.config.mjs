@@ -13,7 +13,7 @@ const config = {
   bracketSpacing: true,
   plugins: ['prettier-plugin-tailwindcss'],
   // Resolved from this file at runtime so the path is not tied to one machine.
-  tailwindStylesheet: fileURLToPath(new URL('../../apps/web/src/app/globals.css', import.meta.url)),
+  tailwindStylesheet: fileURLToPath(new URL('../../apps/dashboard/src/styles/globals.css', import.meta.url)),
   tailwindFunctions: ['clsx', 'cn', 'tw', 'twMerge'],
   overrides: [
     {

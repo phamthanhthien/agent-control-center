@@ -1,5 +1,5 @@
 /*
- * File-name convention for .ts/.tsx files in apps/web and packages/*: kebab-case.
+ * File-name convention for .ts/.tsx files in packages/*: kebab-case.
  *
  * The owner decided to keep kebab-case names and not to rename files (component identifiers stay
  * PascalCase). This is a small local rule instead of eslint-plugin-unicorn `filename-case`, so no

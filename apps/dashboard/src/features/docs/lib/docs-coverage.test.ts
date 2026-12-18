@@ -2,19 +2,19 @@ import { ICONS } from '@/components/common/icon-paths';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseDoc } from '@/features/docs/lib/markdown';
+import { parseDoc } from './markdown';
 
 /*
  * Keeps docs/features in step with the code. It reads source files as text, so it needs no build:
  * Every check runs for both languages: docs/features/vi (Vietnamese) and docs/features/en (English).
  * - every `acc <command> <sub>` of the CLI help and usage strings is written in cli.md,
  * - every MCP tool registered in packages/mcp/src/server.ts has its own section in mcp.md,
- * - every static dashboard route is mentioned somewhere in the docs,
+ * - every static dashboard route (the TanStack Router tree of apps/dashboard) is mentioned somewhere in the docs,
  * - every link in the docs points to a file or a route that exists.
  */
 
 const ROOT = path.resolve(import.meta.dirname, '../../../../../..');
-const APP = path.join(ROOT, 'apps', 'web', 'src', 'app');
+const ROUTE_TREE = path.join(ROOT, 'apps', 'dashboard', 'src', 'routeTree.gen.ts');
 
 type Lang = { name: string; dir: string; closing: string; labels: string[] };
 const LANGS: Lang[] = [
@@ -73,16 +73,21 @@ function mcpTools(): string[] {
   return [...source.matchAll(/\btool\(\s*'([a-z_]+)'/g)].map((m) => m[1] ?? '').filter(Boolean);
 }
 
-/** `/library/rules/[id]` style routes of the dashboard, as URL paths. */
-function appRoutes(dir: string = APP, prefix = ''): string[] {
-  const routes: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (entry.name === 'api') continue;
-      routes.push(...appRoutes(path.join(dir, entry.name), `${prefix}/${entry.name}`));
-    } else if (entry.name === 'page.tsx') routes.push(prefix || '/');
+/**
+ * The URL paths of the dashboard, read from the generated route tree (`FileRoutesByFullPath`), written in the `[id]`
+ * style the docs use: `/library/rules/$id` becomes `/library/rules/[id]`. The index twin of a layout (`/docs/`) is dropped.
+ */
+function appRoutes(): string[] {
+  const source = read(ROUTE_TREE);
+  const block = /export interface FileRoutesByFullPath \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+  const routes = new Set<string>();
+  for (const match of block.matchAll(/^\s*'([^']+)':/gm)) {
+    const route = (match[1] ?? '').replace(/\/$/, '').replace(/\$([A-Za-z]+)/g, '[$1]');
+    routes.add(route || '/');
   }
-  return routes;
+  // Guards the extraction itself: a changed generator output must not make the route checks pass on an empty list.
+  if (routes.size < 20) throw new Error(`Found ${routes.size} routes in routeTree.gen.ts; update docs-coverage.test.ts`);
+  return [...routes].sort();
 }
 
 describe.each(LANGS)('docs/features coverage ($name)', (lang) => {
@@ -137,7 +142,8 @@ describe.each(LANGS)('docs/features coverage ($name)', (lang) => {
     const all = docFiles(lang)
       .map((file) => doc(lang, file))
       .join('\n');
-    const skip = new Set(['/states', '/docs']);
+    // /library and /library/speckit only redirect to their first page (/library/rules, /library/speckit/preset).
+    const skip = new Set(['/states', '/docs', '/library', '/library/speckit']);
     const missing = appRoutes()
       .filter((route) => !route.includes('[') && !skip.has(route))
       .filter((route) => !all.includes(`](${route})`) && !all.includes(`\`${route}\``) && !all.includes(`](${route}?`) && !all.includes(`](${route}#`));

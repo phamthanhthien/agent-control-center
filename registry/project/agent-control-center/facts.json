@@ -24,19 +24,6 @@
   },
   "packages": [
     {
-      "path": "apps/web",
-      "name": "@acc/web",
-      "frameworks": ["next", "react"],
-      "tooling": ["typescript", "tailwind", "eslint", "zod"],
-      "scripts": {
-        "dev": "next dev",
-        "build": "next build",
-        "start": "next start",
-        "lint": "eslint .",
-        "typecheck": "next typegen && tsc --noEmit"
-      }
-    },
-    {
       "path": "packages/adapters/agents-md",
       "name": "@acc/adapters-agents-md",
       "frameworks": [],
@@ -172,16 +159,6 @@
   ],
   "tsconfigs": [
     {
-      "file": "apps/web/tsconfig.json",
-      "extends": "@acc/config/tsconfig/next.json",
-      "baseUrl": null,
-      "strict": null,
-      "jsx": null,
-      "paths": {
-        "@/*": ["./src/*"]
-      }
-    },
-    {
       "file": "packages/adapters/agents-md/tsconfig.json",
       "extends": "@acc/config/tsconfig/base.json",
       "baseUrl": null,
@@ -287,38 +264,6 @@
     "options": {}
   },
   "layout": [
-    {
-      "dir": "apps/web/src",
-      "children": [
-        "app",
-        "app/api",
-        "app/console",
-        "app/library",
-        "app/memory",
-        "app/search",
-        "app/sessions",
-        "app/settings",
-        "app/states",
-        "app/threads",
-        "app/workspaces",
-        "components",
-        "components/common",
-        "components/layout",
-        "features",
-        "features/console",
-        "features/library",
-        "features/memory",
-        "features/overview",
-        "features/search",
-        "features/sessions",
-        "features/settings",
-        "features/states",
-        "features/workspaces",
-        "lib",
-        "lib/i18n",
-        "lib/server"
-      ]
-    },
     {
       "dir": "packages/adapters",
       "children": ["agents-md", "agents-md/src", "claude-code", "claude-code/src", "codex", "codex/src", "cursor", "cursor/src", "kiro", "kiro/src"]

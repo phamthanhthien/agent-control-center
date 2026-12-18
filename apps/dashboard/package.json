@@ -2,7 +2,7 @@
   "name": "@acc/dashboard",
   "version": "0.0.0",
   "private": true,
-  "description": "Vite + React SPA dashboard for ACC (gradual replacement of apps/web, served by @acc/server)",
+  "description": "Vite + React SPA dashboard for ACC (served by @acc/server)",
   "type": "module",
   "scripts": {
     "dev": "vite",

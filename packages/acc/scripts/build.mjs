@@ -107,8 +107,8 @@ for (const name of readdirSync(hotFrom)) {
   if (name.endsWith('.ts') && !name.endsWith('.test.ts')) copyFileSync(path.join(hotFrom, name), path.join(hotTo, name));
 }
 
-// The dashboard: the built Vite SPA of apps/dashboard (plain static files, served by `acc dashboard`). apps/web is not
-// part of the package. `--web` (prepack) builds the SPA first and fails when it is missing.
+// The dashboard: the built Vite SPA of apps/dashboard (plain static files, served by `acc dashboard`).
+// `--web` (prepack) builds the SPA first and fails when it is missing.
 if (withWeb) {
   const built = spawnSync('pnpm', ['--filter', '@acc/dashboard', 'build'], { cwd: repo, stdio: 'inherit', shell: process.platform === 'win32' });
   if (built.status !== 0) process.exit(built.status ?? 1);

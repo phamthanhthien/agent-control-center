@@ -12,7 +12,6 @@
     },
     "./tsconfig/base.json": "./tsconfig/base.json",
     "./tsconfig/react-library.json": "./tsconfig/react-library.json",
-    "./tsconfig/next.json": "./tsconfig/next.json",
     "./eslint": "./eslint.shared.mjs",
     "./eslint-file-names": "./eslint-file-names.mjs",
     "./prettier": "./prettier.config.mjs"
