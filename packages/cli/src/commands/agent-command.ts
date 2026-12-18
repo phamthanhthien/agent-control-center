@@ -14,6 +14,7 @@ import {
   formatArgv,
   hasManagedMarker,
   joinInside,
+  loadActiveTeam,
   loadRegistry,
   loadRoleOverrides,
   mergeTiers,
@@ -26,6 +27,7 @@ import {
   type ResolvedRole,
   type RoleTool,
   type RolesFile,
+  type TeamFile,
 } from '@acc/core';
 import { flagValues, parseArgs, type ParsedArgs } from '../args.js';
 import { resolveAccRoot, syncRepo } from './engine.js';
@@ -63,8 +65,10 @@ function flag(parsed: ParsedArgs, name: string): string | undefined {
   return Array.isArray(value) ? value[value.length - 1] : undefined;
 }
 
-interface Loaded {
+export interface Loaded {
   root: string;
+  /** The team file in use for the workspace, when there is one and it is valid. */
+  team: TeamFile | null;
   registryAgents: ReturnType<typeof loadRegistry>['agents'];
   load: ReturnType<typeof loadRoleOverrides>;
   roles: ResolvedRole[];
@@ -72,13 +76,18 @@ interface Loaded {
   tiers: ReturnType<typeof mergeTiers>;
 }
 
-function loadAll(cwd: string, workspaceId?: string): Loaded {
+/** Roles of a workspace with every layer applied, including the team file in use. Shared with `acc team`. */
+export function loadRoleContext(cwd: string, workspaceId?: string): Loaded {
   const root = resolveAccRoot(cwd);
   const registryAgents = loadRegistry(root).agents;
   const load = loadRoleOverrides();
-  const { roles, issues } = resolveRoles(registryAgents, load.data, workspaceId);
-  return { root, registryAgents, load, roles, issues, tiers: mergeTiers(load.data?.tiers) };
+  const active = loadActiveTeam(load.data, workspaceId);
+  const { roles, issues } = resolveRoles(registryAgents, load.data, workspaceId, active.team);
+  // A team that is named but unreadable is reported, and the roles resolve without it.
+  if (active.error) issues.push({ file: 'roles.yaml', message: `team ${active.id ?? ''} is not applied: ${active.error}`, severity: 'warn' });
+  return { root, team: active.team, registryAgents, load, roles, issues, tiers: mergeTiers(load.data?.tiers, active.team?.tiers) };
 }
+const loadAll = loadRoleContext;
 
 function parseRef<T>(schema: { safeParse: (value: unknown) => { success: true; data: T } | { success: false } }, value: string, label: string): T {
   const parsed = schema.safeParse(value);
@@ -106,7 +115,7 @@ function describeFlags(role: ResolvedRole, tool: LaunchTool, tiers: Loaded['tier
 
 function layerNote(role: ResolvedRole, field: string): string {
   const source = role.sources[field];
-  return source === 'machine' || source === 'workspace' ? ` [${source}]` : '';
+  return source === 'team' || source === 'machine' || source === 'workspace' ? ` [${source}]` : '';
 }
 
 function list(parsed: ParsedArgs, cwd: string): AgentOutput {
@@ -123,6 +132,7 @@ function list(parsed: ParsedArgs, cwd: string): AgentOutput {
     return {
       name: role.name,
       roleType: role.roleType,
+      position: role.position,
       model: role.model,
       effort: role.effort,
       readOnly: role.readOnly,
@@ -136,7 +146,7 @@ function list(parsed: ParsedArgs, cwd: string): AgentOutput {
     return { stdout: `${JSON.stringify(body, null, 2)}\n`, stderr: '', code: all.load.error ? 1 : 0 };
   }
   const lines: string[] = [];
-  const header = ['NAME', 'TYPE', 'MODEL', 'EFFORT', 'READ-ONLY', 'ENABLED', 'CLAUDE-CODE', 'KIRO'];
+  const header = ['NAME', 'TYPE', 'POSITION', 'MODEL', 'EFFORT', 'READ-ONLY', 'ENABLED', 'CLAUDE-CODE', 'KIRO'];
   const table = all.roles.map((role) => {
     const row = rows.find((item) => item.name === role.name);
     const show = (tool: LaunchTool): string => {
@@ -146,6 +156,7 @@ function list(parsed: ParsedArgs, cwd: string): AgentOutput {
     return [
       role.name,
       role.roleType,
+      role.position ? `${role.position}${layerNote(role, 'position')}` : '-',
       `${role.model}${layerNote(role, 'model')}`,
       `${role.effort}${layerNote(role, 'effort')}`,
       `${role.readOnly}${layerNote(role, 'readOnly')}`,
@@ -192,12 +203,14 @@ function show(parsed: ParsedArgs, cwd: string): AgentOutput {
   });
   if (parsed.flags.json === true) return { stdout: `${JSON.stringify({ role, tools: perTool }, null, 2)}\n`, stderr: '', code: 0 };
   const lines = [
-    `${role.name} (${role.roleType})${role.enabled ? '' : ' [disabled]'}`,
+    `${role.name} (${role.roleType}${role.position ? `, ${role.position}` : ''})${role.enabled ? '' : ' [disabled]'}`,
     `  description: ${role.description}`,
-    ...(['model', 'effort', 'readOnly', 'advisorModel', 'tools', 'disallowedTools', 'enabled'] as const).map((field) => {
-      const value = role[field];
-      return `  ${field}: ${Array.isArray(value) ? `[${value.join(', ')}]` : String(value)} (${role.sources[field] ?? 'registry'})`;
-    }),
+    ...(['position', 'model', 'effort', 'readOnly', 'advisorModel', 'tools', 'disallowedTools', 'enabled'] as const)
+      .filter((field) => field !== 'position' || role.position !== null)
+      .map((field) => {
+        const value = role[field];
+        return `  ${field}: ${Array.isArray(value) ? `[${value.join(', ')}]` : String(value)} (${role.sources[field] ?? 'registry'})`;
+      }),
   ];
   for (const flags of perTool) {
     lines.push(
@@ -212,14 +225,17 @@ function show(parsed: ParsedArgs, cwd: string): AgentOutput {
 /** Message when the roles of the changed file do not all resolve: the edit is refused and the file stays as it was. */
 function checkRoles(all: Loaded, name: string, workspaceId: string | undefined): (data: RolesFile) => string | null {
   return (data) => {
-    const result = resolveRoles(all.registryAgents, data, workspaceId);
+    const result = resolveRoles(all.registryAgents, data, workspaceId, all.team);
     const problem = result.issues.find((issue) => issue.severity !== 'warn' && issue.message.includes(`role ${name}`));
     return problem ? problem.message : null;
   };
 }
 
 function assertKnownRole(all: Loaded, name: string): void {
-  const known = all.registryAgents.some((agent) => agent.name === name) || Object.keys(all.load.data?.roles ?? {}).includes(name);
+  const known =
+    all.registryAgents.some((agent) => agent.name === name) ||
+    Object.keys(all.load.data?.roles ?? {}).includes(name) ||
+    Object.keys(all.team?.roles ?? {}).includes(name);
   if (!known) fail(`Unknown role ${name}. Run acc agent list.`);
 }
 

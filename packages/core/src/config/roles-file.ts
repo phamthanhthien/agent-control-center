@@ -41,7 +41,7 @@ export function loadRoleOverrides(env: Record<string, string | undefined> = proc
   return { file, data: parsed.data };
 }
 
-function writeFileAtomic(file: string, text: string): void {
+export function writeFileAtomic(file: string, text: string): void {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   writeFileSafeOrThrow(file, text, { format: 'yaml', createMode: 0o600 });
 }

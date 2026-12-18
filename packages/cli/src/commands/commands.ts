@@ -6,6 +6,7 @@ import {
   ROLE_TYPES,
   ROLE_TYPE_DEFAULTS,
   loadRegistry,
+  loadActiveTeam,
   loadRoleOverrides,
   resolveRoles,
   lintRegistry,
@@ -160,7 +161,9 @@ export function lintRoles(root: string): LintIssue[] {
   const load = loadRoleOverrides();
   if (load.error) issues.push({ file: 'roles.yaml', message: load.error });
   try {
-    issues.push(...resolveRoles(loadRegistry(root).agents, load.data).issues);
+    const team = loadActiveTeam(load.data, undefined);
+    if (team.error) issues.push({ file: 'roles.yaml', message: `team ${team.id ?? ''} is not applied: ${team.error}`, severity: 'warn' });
+    issues.push(...resolveRoles(loadRegistry(root).agents, load.data, undefined, team.team).issues);
   } catch (error) {
     issues.push({ file: 'registry/agents', message: error instanceof Error ? error.message : String(error) });
   }

@@ -8,6 +8,8 @@ import { z } from 'zod';
 export const ROLE_TYPES = ['planner', 'worker', 'explorer', 'researcher', 'advisor', 'reviewer', 'custom'] as const;
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export const MODEL_TIERS = ['fast', 'balanced', 'strong'] as const;
+/** Team positions: who may delegate to whom, and the default model tier and effort of a role. */
+export const POSITIONS = ['chief', 'director', 'specialist'] as const;
 /** Tools a role can be rendered or resolved for. `acp` is the ACC host (`acc run`, the Agents page). */
 export const ROLE_TOOLS = ['claude-code', 'kiro', 'codex', 'cursor', 'acp'] as const;
 /** Tools that have a command line. `acp` has none. */
@@ -17,6 +19,7 @@ export const CANONICAL_TOOLS = ['read', 'grep', 'glob', 'edit', 'write', 'shell'
 export type RoleType = (typeof ROLE_TYPES)[number];
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 export type ModelTier = (typeof MODEL_TIERS)[number];
+export type Position = (typeof POSITIONS)[number];
 export type RoleTool = (typeof ROLE_TOOLS)[number];
 export type LaunchTool = (typeof LAUNCH_TOOLS)[number];
 export type CanonicalTool = (typeof CANONICAL_TOOLS)[number];
@@ -103,6 +106,7 @@ export const roleFields = {
   description: z.string().min(1).max(300),
   title: z.string().min(1).max(80),
   roleType: z.enum(ROLE_TYPES),
+  position: z.enum(POSITIONS),
   tools: z.array(canonicalToolSchema),
   model: modelRefSchema,
   effort: effortRefSchema,
@@ -121,6 +125,7 @@ export const agentFrontmatterSchema = z
     model: roleFields.model.optional(),
     title: roleFields.title.optional(),
     roleType: roleFields.roleType.default('custom'),
+    position: roleFields.position.optional(),
     effort: roleFields.effort.optional(),
     readOnly: roleFields.readOnly.optional(),
     disallowedTools: roleFields.disallowedTools.optional(),
@@ -152,10 +157,16 @@ const workspaceKey = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/, 'not a workspace id')
   .refine((id) => id !== '__proto__' && id !== 'constructor' && id !== 'prototype');
 
+/** `tiers:` block of `roles.yaml` and of a team file: model id per tool and tier. */
+/** A partial record: a zod 4 `z.record` over an enum would demand every tool. */
+export const tiersSchema = z.partialRecord(z.enum(ROLE_TOOLS), toolTierMap);
+
 export const rolesFileSchema = z
   .object({
     schemaVersion: z.literal(1),
-    tiers: z.record(z.enum(ROLE_TOOLS), toolTierMap).optional(),
+    /** Id of the team file (`<ACC_HOME>/teams/<id>.yaml`) used by every workspace that does not name its own. */
+    team: roleNameSchema.optional(),
+    tiers: tiersSchema.optional(),
     roles: z.record(roleNameSchema, roleLayerSchema).optional(),
     workspaces: z
       .record(
@@ -164,6 +175,7 @@ export const rolesFileSchema = z
           .object({
             export: z.object({ 'claude-code': z.boolean().optional() }).strict().optional(),
             only: z.array(roleNameSchema).max(100).optional(),
+            team: roleNameSchema.optional(),
             roles: z.record(roleNameSchema, roleLayerSchema).optional(),
           })
           .strict()

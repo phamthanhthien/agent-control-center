@@ -13,6 +13,7 @@ import {
   hiddenByProjectOnly,
   claudeExportOn,
   exportedRoles,
+  loadActiveTeam,
   loadRoleOverrides,
   mergeTiers,
   resolveRoles,
@@ -740,8 +741,10 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   let agentsAll: OutputFile[] = [];
   if (rolesLoad.error) warnings.push(`roles.yaml is invalid, so no agent files were written or removed: ${rolesLoad.error}`);
   else {
-    const resolved = resolveRoles(registry.agents, rolesLoad.data, workspaceId);
-    const tiers = mergeTiers(rolesLoad.data?.tiers);
+    const team = loadActiveTeam(rolesLoad.data, workspaceId);
+    if (team.error) warnings.push(`team ${team.id ?? ''} is not applied: ${team.error}`);
+    const resolved = resolveRoles(registry.agents, rolesLoad.data, workspaceId, team.team);
+    const tiers = mergeTiers(rolesLoad.data?.tiers, team.team?.tiers);
     agentsAll = renderClaudeAgents(resolved.roles, tiers);
     if (claudeExportOn(rolesLoad.data, workspaceId)) agentsSelected = renderClaudeAgents(exportedRoles(resolved.roles, rolesLoad.data, workspaceId), tiers);
   }
