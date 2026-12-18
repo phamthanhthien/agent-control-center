@@ -18,6 +18,7 @@ import type { ServerContainer } from './container.js';
 import type { DashboardServices, SwitchChangeInput } from './dashboard.js';
 import { ARCHIFY_FILE, FLOW_FEATURE_ID, FLOW_WORKSPACE_ID, parseArchifyBuild, parseDefaultChange, parseNodeChange, type FlowServices } from './flow.js';
 import { ITEM_KEY, TRASH_ID, UPDATE_TOKEN, type PackageResult, type PackageServices } from './packages.js';
+import { INSTALL_MAX_BODY_BYTES, parseConfirmRequest, readPrepareForm, type InstallServices } from './install.js';
 import type { IndexStatus } from './indexer/indexer.js';
 import type { ReadServices } from './reads.js';
 import type { SetupServices } from './setup.js';
@@ -507,6 +508,8 @@ export interface AppHooks {
   setup?: SetupServices;
   /** Library > Packages services (installed items, their updates, the trash, versions) behind /library/{installed,trash,versions}. Unset answers 503. */
   packages?: PackageServices;
+  /** Library Quick install (multipart prepare + confirm) behind /install/*. Unset answers 503. */
+  install?: InstallServices;
   /** Architecture (Archify) and Spec Kit flow services behind /archify*, /speckit/defaults and /speckit/specs/*. Unset answers 503. */
   flow?: FlowServices;
   /** Agents page (ACP) services behind /acp/*. Unset answers 503. */
@@ -681,6 +684,27 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       .get('/api/v1/library/versions', async (c) => {
         const data = hooks.packages ? await hooks.packages.versions() : null;
         return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .post('/api/v1/install/prepare', async (c) => {
+        if (!hooks.install) return c.json({ status: 'unavailable' as const }, 503);
+        const declared = Number(c.req.header('content-length') ?? 0);
+        if (declared > INSTALL_MAX_BODY_BYTES) return c.json({ status: 'rejected' as const, error: 'That is larger than 64 MB.' }, 413);
+        let form: FormData;
+        try {
+          form = await c.req.formData();
+        } catch {
+          return c.json({ status: 'invalid' as const }, 400);
+        }
+        const input = await readPrepareForm(form);
+        if ('error' in input) return c.json({ status: 'rejected' as const, error: input.error }, 422);
+        return packageAnswer(c, await hooks.install.prepare(input));
+      })
+      .post('/api/v1/install/confirm', async (c) => {
+        if (!hooks.install) return c.json({ status: 'unavailable' as const }, 503);
+        const parsed = parseConfirmRequest(await c.req.json().catch(() => null));
+        if (!parsed) return c.json({ status: 'invalid' as const }, 400);
+        const { token, ...request } = parsed;
+        return packageAnswer(c, await hooks.install.confirm(token, request));
       })
       .get('/api/v1/settings/privacy', async (c) => {
         if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);

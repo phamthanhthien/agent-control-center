@@ -58,7 +58,14 @@ describe('checkApiRequest', () => {
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/privacy/telemetry' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/acp/sessions' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/speckit/defaults' }))).toEqual({ ok: true });
-    for (const url of ['/api/v1/library/installed/check', '/api/v1/library/installed/update/apply', '/api/v1/library/trash/purge', '/api/v1/onboarding/init']) {
+    for (const url of [
+      '/api/v1/library/installed/check',
+      '/api/v1/library/installed/update/apply',
+      '/api/v1/library/trash/purge',
+      '/api/v1/onboarding/init',
+      '/api/v1/install/prepare',
+      '/api/v1/install/confirm',
+    ]) {
       expect(checkApiRequest(req({ method: 'POST', url })), url).toEqual({ ok: true });
     }
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/speckit/specs/demo/001-login/agent' }))).toEqual({ ok: true });

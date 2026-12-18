@@ -6,6 +6,7 @@ import type { DashboardServices } from './dashboard.js';
 import type { FlowServices } from './flow.js';
 import type { SetupServices } from './setup.js';
 import type { PackageServices } from './packages.js';
+import type { InstallServices } from './install.js';
 import { createApp, type CliServices, type McpServices, type WriteServices } from './app.js';
 import type { ReadCacheStats } from './cache.js';
 import type { IndexChangeEvent, IndexStatus } from './indexer/indexer.js';
@@ -40,6 +41,8 @@ export interface StartOptions {
   flow?: FlowServices;
   /** Handlers of the Library > Packages routes (installed, trash, versions). */
   packages?: PackageServices;
+  /** Handlers of the Library Quick install routes (prepare, confirm). */
+  install?: InstallServices;
   /** Agents page (ACP) services. While they run an agent, the server does not exit when idle. */
   acp?: AcpServices;
   /** Handlers of the CLI routes (sync, status and workspace database operations). */
@@ -50,6 +53,8 @@ export interface StartOptions {
   indexStatus?: () => IndexStatus;
   /** Read cache counters shown in /health. */
   cacheStats?: () => ReadCacheStats;
+  /** Request body cap in bytes (default 1 MiB; Quick install prepare needs up to ~70 MiB). */
+  maxBodyBytes?: number;
 }
 
 export async function startServer(container: ServerContainer, options: StartOptions = {}) {
@@ -88,11 +93,13 @@ export async function startServer(container: ServerContainer, options: StartOpti
     setup: options.setup,
     flow: options.flow,
     packages: options.packages,
+    install: options.install,
     acp: options.acp,
     cli: options.cli,
     writes: options.writes,
     indexStatus: options.indexStatus,
     cacheStats: options.cacheStats,
+    maxBodyBytes: options.maxBodyBytes,
   });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
   await new Promise<void>((resolve, reject) => {
@@ -184,9 +191,11 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       setup: options.setup,
       flow: options.flow,
       packages: options.packages,
+      install: options.install,
       acp: options.acp,
       cli: options.cli,
       writes: options.writes,
+      maxBodyBytes: options.maxBodyBytes,
       ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,
       onStopped: (reason) => done(reason),
     });
