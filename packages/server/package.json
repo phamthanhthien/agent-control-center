@@ -74,6 +74,11 @@
       "source": "./src/acp.ts",
       "import": "./dist/acp.js"
     },
+    "./console": {
+      "types": "./src/console.ts",
+      "source": "./src/console.ts",
+      "import": "./dist/console.js"
+    },
     "./web": {
       "types": "./src/web.ts",
       "source": "./src/web.ts",

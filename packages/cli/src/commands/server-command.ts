@@ -22,6 +22,7 @@ import {
   resumeContextTool,
   saveHandoffTool,
 } from '@acc/mcp';
+import { createConsoleServices } from '../acp/console-services.js';
 import { createDashboardAcp } from '../acp/dashboard-acp.js';
 import { accBinPath } from '../accBin.js';
 import { isCliDbOp, runCliDbOp } from './cli-db.js';
@@ -166,6 +167,8 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       flow: createFlowServices(),
       // The Agents page of apps/dashboard: this process hosts the agents it starts (sessions, cards, the stream).
       acp: createDashboardAcp(),
+      // Console of the Agents page: Changes, Run dock, Children, Side chat and worktree actions.
+      console: createConsoleServices(),
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
     });

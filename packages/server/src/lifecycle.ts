@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { withIngestLock, type IngestResult } from '@acc/db';
 import { serve } from '@hono/node-server';
 import type { AcpServices } from './acp.js';
+import type { ConsoleServices } from './console.js';
 import type { DashboardServices } from './dashboard.js';
 import type { FlowServices } from './flow.js';
 import type { SetupServices } from './setup.js';
@@ -42,6 +43,8 @@ export interface StartOptions {
   packages?: PackageServices;
   /** Agents page (ACP) services. While they run an agent, the server does not exit when idle. */
   acp?: AcpServices;
+  /** Console services (Changes, Run dock, Children, Side chat, worktree actions). */
+  console?: ConsoleServices;
   /** Handlers of the CLI routes (sync, status and workspace database operations). */
   cli?: CliServices;
   /** Handlers of the mutation routes (budget limits). */
@@ -89,6 +92,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     flow: options.flow,
     packages: options.packages,
     acp: options.acp,
+    console: options.console,
     cli: options.cli,
     writes: options.writes,
     indexStatus: options.indexStatus,
@@ -185,6 +189,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       flow: options.flow,
       packages: options.packages,
       acp: options.acp,
+      console: options.console,
       cli: options.cli,
       writes: options.writes,
       ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,

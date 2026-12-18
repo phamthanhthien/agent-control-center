@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeDatabase, handoffSettings, openDatabase, readBudgetThresholds, readMemorySettings, type AccDatabase } from '@acc/db';
+import { AcpRecorder, closeDatabase, handoffSettings, openDatabase, readBudgetThresholds, readMemorySettings, type AccDatabase } from '@acc/db';
 import { initAcc } from './engine.js';
 import { createWriteServices } from './writes-data.js';
 
@@ -106,5 +106,19 @@ describe('server write services', () => {
     expect(await writes.setWorkspaceEnabled('app', true)).toBe(true);
     expect(await writes.setWorkspaceEnabled('missing', true)).toBe(false);
     expect(await writes.syncWorkspace('missing', false)).toEqual({ ok: false, message: 'Unknown workspace: missing' });
+  });
+
+  it('delete an ended Agents-page session, with the option for its children, and refuse an unknown id', async () => {
+    const { home, repo } = setup();
+    const writes = createWriteServices(home);
+    const id = read(
+      home,
+      (db) => AcpRecorder.start(db, home, { workspaceId: 'app', machineId: 'm1', target: 'kiro', nativeId: 'n1', cwd: repo, now: Date.now() }).id
+    );
+    read(home, (db) => db.$sqlite.prepare("UPDATE agent_sessions SET status = 'ended' WHERE id = ?").run(id));
+    const result = await writes.deleteSessions([id, 'ghost'], { withChildren: true });
+    expect(result.deleted).toEqual([id]);
+    expect(result.refused).toEqual([{ id: 'ghost', reason: 'unknown' }]);
+    expect(read(home, (db) => db.$sqlite.prepare('SELECT COUNT(*) AS n FROM agent_sessions WHERE id = ?').get(id))).toEqual({ n: 0 });
   });
 });

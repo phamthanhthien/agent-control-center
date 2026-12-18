@@ -12,6 +12,19 @@ import {
 } from '@acc/db';
 import type { ReadCacheStats } from './cache.js';
 import type { AcpServices } from './acp.js';
+import type { ConsoleServices } from './console.js';
+import {
+  isChangePath,
+  parseCommit,
+  parseDiscard,
+  parseIdList,
+  parseOrphan,
+  parseRevert,
+  parseRunsQuery,
+  parseSideAsk,
+  parseStartRun,
+  parseSuggest,
+} from './console-input.js';
 import { isAcpId, parseDecision, parsePromptInput, parseSessionList, parseStartInput } from './acp-input.js';
 import { acpStreamResponse, createAcpHub, type AcpHub } from './acp-stream.js';
 import type { ServerContainer } from './container.js';
@@ -72,7 +85,7 @@ export interface WriteServices {
   /** Hide sessions from the Agents list, or bring them back. Answers how many changed. */
   archiveSessions(op: 'archive' | 'unarchive', ids: string[]): Promise<number>;
   /** Delete ended Agents-page sessions and their rows and files. Sessions that are live, unknown or keep a worktree come back as refused. */
-  deleteSessions(ids: string[]): Promise<SessionDeleteResult>;
+  deleteSessions(ids: string[], options?: { withChildren?: boolean }): Promise<SessionDeleteResult>;
   /** Remove ACC's files from a repo and move the workspace data to the trash. Unknown workspaces and failures come back as ok:false. */
   deleteWorkspace(id: string): Promise<WorkspaceDeleteResult>;
   /** Switch tools on or off for a workspace and sync it. Data is deleted only for the ids in purge. */
@@ -511,6 +524,8 @@ export interface AppHooks {
   flow?: FlowServices;
   /** Agents page (ACP) services behind /acp/*. Unset answers 503. */
   acp?: AcpServices;
+  /** Console services (Changes, Run dock, Children, Side chat, worktree actions) behind /acp/sessions/:id/* and /acp/side/*. Unset answers 503. */
+  console?: ConsoleServices;
   /** Poll period of the ACP stream hub in ms (default 500). */
   acpStreamMs?: number;
   /** CLI database operations behind /cli/db-op. Unset answers 503. */
@@ -869,7 +884,9 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         const ids = body?.ids;
         const valid = Array.isArray(ids) && ids.length >= 1 && ids.length <= 200 && ids.every((id) => typeof id === 'string' && SESSION_ID.test(id));
         if (!valid) return c.json({ status: 'invalid' as const }, 400);
-        const result = await hooks.writes.deleteSessions([...new Set(ids as string[])]);
+        const withChildren = (body as { withChildren?: unknown }).withChildren;
+        if (withChildren !== undefined && typeof withChildren !== 'boolean') return c.json({ status: 'invalid' as const }, 400);
+        const result = await hooks.writes.deleteSessions([...new Set(ids as string[])], withChildren ? { withChildren: true } : undefined);
         return c.json({ status: 'ok' as const, deleted: result.deleted, refused: result.refused });
       })
       .put('/api/v1/workspaces/enabled', async (c) => {
@@ -1236,6 +1253,140 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         const decision = parseDecision(await c.req.json().catch(() => null));
         if (!isAcpId(id) || !decision) return c.json(invalid, 400);
         return c.json(await acp.answer(id, decision));
+      })
+      // Console (ACP): Changes panel, Run dock, Children, Side chat and worktree actions. Local-only like every /acp route.
+      .get('/api/v1/acp/sessions/children-count', (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const ids = parseIdList(c.req.query('ids'));
+        return ids ? c.json({ count: hooks.console.countChildren(ids) }) : c.json(invalid, 400);
+      })
+      .get('/api/v1/acp/sessions/:id/changes', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        if (!isAcpId(id)) return c.json(invalid, 400);
+        const result = await hooks.console.changes(id);
+        return result.ok ? c.json(result.data) : c.json({ status: 'not-found' as const, message: result.message }, 404);
+      })
+      .get('/api/v1/acp/sessions/:id/changes/diff', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        const file = c.req.query('path');
+        if (!isAcpId(id) || !isChangePath(file)) return c.json(invalid, 400);
+        const result = await hooks.console.diff(id, file, c.req.query('force') === '1');
+        return result.ok ? c.json(result.data) : c.json({ status: 'not-found' as const, message: result.message }, 404);
+      })
+      .get('/api/v1/acp/sessions/:id/changes/history', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        if (!isAcpId(id)) return c.json(invalid, 400);
+        const result = await hooks.console.history(id);
+        return result.ok ? c.json({ commits: result.data }) : c.json({ status: 'not-found' as const, message: result.message }, 404);
+      })
+      .post('/api/v1/acp/sessions/:id/changes/revert', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        const input = parseRevert(await c.req.json().catch(() => null));
+        return isAcpId(id) && input ? c.json(await hooks.console.revert({ sessionId: id, ...input })) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/sessions/:id/changes/commit', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        const input = parseCommit(await c.req.json().catch(() => null));
+        return isAcpId(id) && input ? c.json(await hooks.console.commit({ sessionId: id, ...input })) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/sessions/:id/changes/suggest', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        const input = parseSuggest(await c.req.json().catch(() => null));
+        return isAcpId(id) && input ? c.json(await hooks.console.suggestCommit({ sessionId: id, ...input })) : c.json(invalid, 400);
+      })
+      .get('/api/v1/acp/sessions/:id/runs', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        const query = parseRunsQuery({ commands: c.req.query('commands'), run: c.req.query('run'), after: c.req.query('after') });
+        if (!isAcpId(id) || !query) return c.json(invalid, 400);
+        const result = await hooks.console.runs(id, query);
+        return result.ok ? c.json(result.data) : c.json({ status: 'not-found' as const, message: result.message }, 404);
+      })
+      .post('/api/v1/acp/sessions/:id/runs', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        const input = parseStartRun(await c.req.json().catch(() => null));
+        return isAcpId(id) && input ? c.json(await hooks.console.startRun({ sessionId: id, ...input })) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/sessions/:id/runs/:run/:action', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const [id, run, action] = [c.req.param('id'), c.req.param('run'), c.req.param('action')];
+        if (!isAcpId(id) || !isAcpId(run)) return c.json(invalid, 400);
+        const input = { sessionId: id, runId: run };
+        if (action === 'stop') return c.json(await hooks.console.stopRun(input));
+        if (action === 'restart') return c.json(await hooks.console.restartRun(input));
+        if (action === 'failure') return c.json(await hooks.console.runFailure(input));
+        return c.json(invalid, 400);
+      })
+      .get('/api/v1/acp/sessions/:id/children', (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        return isAcpId(id) ? c.json(hooks.console.children(id)) : c.json(invalid, 400);
+      })
+      .get('/api/v1/acp/sessions/:id/side', (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        return isAcpId(id) ? c.json(hooks.console.sideChats(id)) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/sessions/:id/side', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        const input = parseSideAsk(await c.req.json().catch(() => null));
+        return isAcpId(id) && input ? c.json(await hooks.console.askSide({ parentId: id, ...input })) : c.json(invalid, 400);
+      })
+      .get('/api/v1/acp/side/:side', (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('side');
+        if (!isAcpId(id)) return c.json(invalid, 400);
+        const thread = hooks.console.sideChat(id);
+        return thread ? c.json(thread) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .post('/api/v1/acp/side/:side/close', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('side');
+        return isAcpId(id) ? c.json(await hooks.console.closeSide(id)) : c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/side/:side/delete', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('side');
+        return isAcpId(id) ? c.json(await hooks.console.deleteSide(id)) : c.json(invalid, 400);
+      })
+      .get('/api/v1/acp/sessions/:id/worktree', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        if (!isAcpId(id)) return c.json(invalid, 400);
+        const info = await hooks.console.worktree(id);
+        return info ? c.json(info) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .post('/api/v1/acp/sessions/:id/worktree/:action', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const [id, action] = [c.req.param('id'), c.req.param('action')];
+        if (!isAcpId(id)) return c.json(invalid, 400);
+        if (action === 'keep') return c.json(await hooks.console.keepWorktree(id));
+        if (action === 'merge') return c.json(await hooks.console.mergeWorktree(id));
+        if (action === 'discard') {
+          const input = parseDiscard(await c.req.json().catch(() => null));
+          return input ? c.json(await hooks.console.discardWorktree({ sessionId: id, ...input })) : c.json(invalid, 400);
+        }
+        return c.json(invalid, 400);
+      })
+      .post('/api/v1/acp/worktrees/discard-orphan', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const input = parseOrphan(await c.req.json().catch(() => null));
+        return input ? c.json(await hooks.console.discardOrphanWorktree(input)) : c.json(invalid, 400);
+      })
+      .get('/api/v1/acp/sessions/:id/files', async (c) => {
+        if (!hooks.console) return c.json(unavailable, 503);
+        const id = c.req.param('id');
+        const query = c.req.query('q') ?? '';
+        if (!isAcpId(id) || query.length > 200) return c.json(invalid, 400);
+        return c.json(await hooks.console.mentionFiles(id, query));
       })
       .post('/api/v1/mcp/memory/search', async (c) => {
         if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);
