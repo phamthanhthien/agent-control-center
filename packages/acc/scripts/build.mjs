@@ -3,7 +3,7 @@
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { builtinModules } from 'node:module';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, copyFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -14,6 +14,7 @@ const pkg = JSON.parse(readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
 const dist = path.join(pkgDir, 'dist');
 const pack = path.join(pkgDir, 'pack');
 const dashboard = path.join(pkgDir, 'dashboard');
+const docs = path.join(pkgDir, 'docs');
 const spa = path.join(repo, 'apps', 'dashboard', 'dist');
 // `--web` (used by prepack) builds the dashboard first and fails when it is missing; a plain build copies it when present.
 const withWeb = process.argv.includes('--web');
@@ -24,6 +25,7 @@ const external = [...Object.keys(pkg.dependencies), 'sqlite-vec-*'];
 rmSync(dist, { recursive: true, force: true });
 rmSync(pack, { recursive: true, force: true });
 rmSync(dashboard, { recursive: true, force: true });
+rmSync(docs, { recursive: true, force: true });
 
 const common = {
   bundle: true,
@@ -84,6 +86,17 @@ const projectRules = path.join(repo, 'registry', 'project');
 cpSync(path.join(repo, 'registry'), path.join(pack, 'registry'), {
   recursive: true,
   filter: (source) => path.basename(source) !== '.DS_Store' && source !== projectRules && !source.startsWith(`${projectRules}${path.sep}`),
+});
+
+// The Docs pages of the dashboard (markdown, both languages). The server finds them next to dist/ in an installed package.
+const docsFrom = path.join(repo, 'docs', 'features');
+if (!existsSync(path.join(docsFrom, 'vi'))) {
+  process.stderr.write(`${docsFrom}/vi is missing\n`);
+  process.exit(1);
+}
+cpSync(docsFrom, path.join(docs, 'features'), {
+  recursive: true,
+  filter: (source) => !statSync(source).isFile() || source.endsWith('.md'),
 });
 
 // Sources of the hook shim: `bundleHook()` concatenates them at run time, so they ship next to the bundle.

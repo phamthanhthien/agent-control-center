@@ -68,7 +68,7 @@ import {
 import { withReadCache, type ReadCache } from './read-cache.js';
 
 import type { McpData, SwitchDataPage } from './dashboard.js';
-import { findDocsDir, readDocFiles, type DocFile } from './docs-files.js';
+import { findDocsDir, moduleStartDir, readDocFiles, type DocFile } from './docs-files.js';
 
 export type HealthLevel = 'ok' | 'warn' | 'fail';
 
@@ -471,7 +471,7 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       return { tools, workspaceCount: ids.length, error: null };
     },
     insights: (range) => withDb((db) => readUsageInsights(db, range), null),
-    docs: async () => ({ files: readDocFiles(findDocsDir([options.root, process.cwd()])) }),
+    docs: async () => ({ files: readDocFiles(findDocsDir([options.root, moduleStartDir(), process.cwd()])) }),
     budgetThresholds: () => withDb((db) => readBudgetThresholds(db), null),
     budgetTrend: (workspaceId) => withDb((db) => ({ workspaceId, trend: readBudgetTrend(db, workspaceId, now()) }), null),
     integrationsTargets: () => integration((readers, dash) => readers.targets(dash)),

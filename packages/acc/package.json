@@ -31,7 +31,8 @@
     "bin",
     "dist",
     "pack",
-    "dashboard"
+    "dashboard",
+    "docs"
   ],
   "engines": {
     "node": ">=22.16.0"

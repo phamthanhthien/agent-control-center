@@ -16,8 +16,8 @@ export function DocPageView({ pages, slug, locale }: { pages: DocPage[]; slug: s
   const page = pages[index];
   if (!page) return null;
   return (
-    <div className="flex gap-10">
-      <SectionMotion as="article" index={0} className="max-w-3xl min-w-0 flex-1">
+    <div className="flex min-w-0 gap-10">
+      <SectionMotion as="article" index={0} className="max-w-3xl min-w-0 flex-1 [overflow-wrap:anywhere] break-words">
         {page.locale !== locale ? <DocNotice /> : null}
         <DocSearch hits={docHits(pages)} />
         <DocBody blocks={page.parsed.blocks} />

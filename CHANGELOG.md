@@ -9,6 +9,8 @@
 ### Fixed
 
 - **`acc init` no longer sets up AI tools that are not installed.** It looks for Cursor, Kiro, Claude Code, Codex and Hermes (an executable on `PATH`, or the usual app folder on macOS, Linux and Windows), configures only those, prints `skip cursor (not installed)` for the others, and records the choice as `targets` in `machine.yaml`. Later syncs, `acc hooks install` and the user-level install follow that list, so a Kiro-only machine gets no Cursor files. `--target a,b` still sets up a tool before you install it, and `acc target enable <id>` adds it back. The dashboard onboarding Init uses the same detection.
+- **Docs page layout.** The article column and the heading search now fit their container, inline code wraps and code blocks scroll inside themselves. The docs sidebar no longer lights "MCP" on the "Hooks and ingest" page, and hover is lighter than the active item.
+- **Docs pages in the npm package.** `@ptthien/acc` now ships `docs/features` (vi and en), and the server finds it next to the installed bundle, so `/docs` in a global install no longer says "No docs found". `check:pack` and `check:install` fail when the docs are missing.
 
 ## 0.2.0
 
