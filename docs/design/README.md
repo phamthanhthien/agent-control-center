@@ -5,6 +5,7 @@ The design sources the dashboard (`apps/web`) is built from.
 | Path | What it is |
 |---|---|
 | `design-system.md` | Principles, color, typography, spacing, status semantics, motion, icons, components, accessibility, screen map, i18n, redact, write actions. Code comments cite its sections as `design-system.md §x`. |
+| `tool-gateway.md` | Proposed architecture of the ACC Tool Gateway: `find_*` meta-tools, `call_tool` proxy, pinned native set, secrets, approval policy, budget measurement and rollout phases. |
 | `tokens.css` | shadcn-compatible CSS variables (`:root` and `.dark`), OKLCH with hex comments. `apps/web/src/app/globals.css` follows it 1:1. |
 | `source/shell.js` | Source for the shell icon set (`I`), the shell strings (`T`), the glossary (`GL`) and the confirm dialog copy (`CONFIRM`), including the Vietnamese UI copy. `apps/web/scripts/gen-shell.mjs` reads it. |
 | `source/shell.css` | Shared shell styles (switch, skeleton, dialog, density, redact). Copied into `globals.css`. |
