@@ -9,6 +9,7 @@ import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
 import { combineGeneration, createDataVersionProbe, createReadCache } from '@acc/server/cache';
 import { createLiveHub, createLiveSource, createLiveStream } from '@acc/server/live';
 import { createReadServices } from '@acc/server/reads';
+import { INSTALL_MAX_BODY_BYTES } from '@acc/server/install';
 import { runServer } from '@acc/server/lifecycle';
 import {
   findRepos,
@@ -33,6 +34,7 @@ import { createFlowServices } from './flow-data.js';
 import { applySwitchesCore, readRuleDetailCore, readSkillDetailCore } from './library-data.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
 import { createPackageServices } from './packages-data.js';
+import { createInstallServices } from './install-data.js';
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
 import { readPrivacyCore, setContentCore, setTelemetryCore } from './privacy-data.js';
 import { readSystemCore } from './system-data.js';
@@ -156,6 +158,10 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       },
       // Library > Packages (Installed, Versions, Trash) of apps/dashboard.
       packages: createPackageServices(),
+      // Library Quick install (prepare + confirm) of apps/dashboard.
+      install: createInstallServices(),
+      // Uploads for Quick install prepare (folder / zip); other routes stay under this cap.
+      maxBodyBytes: INSTALL_MAX_BODY_BYTES,
       // Settings > Machines and Onboarding of apps/dashboard.
       setup: {
         machines: () => readMachinesCore({ version }),

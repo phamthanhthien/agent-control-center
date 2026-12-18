@@ -93,6 +93,11 @@
       "types": "./src/setup.ts",
       "source": "./src/setup.ts",
       "import": "./dist/setup.js"
+    },
+    "./install": {
+      "types": "./src/install.ts",
+      "source": "./src/install.ts",
+      "import": "./dist/install.js"
     }
   },
   "scripts": {

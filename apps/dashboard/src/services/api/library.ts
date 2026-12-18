@@ -3,7 +3,10 @@ import type {
   LibraryAgentsResponse,
   LibraryPromptsResponse,
   LibraryToolsResponse,
+  InstallConfirmRequest,
   InstalledRow,
+  InstallPreview,
+  InstallResultView,
   McpData,
   RuleDetailReport,
   SkillDetailReport,
@@ -139,4 +142,22 @@ export async function postPurgeTrash(): Promise<void> {
 /** GET /api/v1/library/versions: rule set releases and where each version is deployed. */
 export function getVersions(signal?: AbortSignal): Promise<VersionsData> {
   return unwrap<VersionsData>(api().api.v1.library.versions.$get(undefined, { init: { signal } }));
+}
+
+/** POST /api/v1/install/prepare: read a link or upload and return the preview. Nothing is installed. */
+export async function postInstallPrepare(form: FormData): Promise<InstallPreview> {
+  const response = await api().api.v1.install.prepare.$post(undefined, { init: { body: form } });
+  if (response.status === 413) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(413, 'rejected', body?.error ?? 'That is larger than 64 MB.');
+  }
+  return (await writeResult<{ preview: InstallPreview }>(response)).preview;
+}
+
+/** POST /api/v1/install/confirm: install what the prepare token staged. */
+export async function postInstallConfirm(token: string, request: InstallConfirmRequest): Promise<InstallResultView> {
+  const response = await api().api.v1.install.confirm.$post(undefined, {
+    init: { body: JSON.stringify({ token, ...request }), headers: JSON_HEADERS },
+  });
+  return (await writeResult<{ result: InstallResultView }>(response)).result;
 }

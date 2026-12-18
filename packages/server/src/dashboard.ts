@@ -379,3 +379,14 @@ export type {
   UpdateView,
   VersionsData,
 } from './packages.js';
+
+export type {
+  InstallClash,
+  InstallConfirmRequest,
+  InstallPreview,
+  InstallPreviewItem,
+  InstallPrepareInput,
+  InstallResultView,
+  InstallSafety,
+  InstallServices,
+} from './install.js';

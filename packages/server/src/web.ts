@@ -34,7 +34,7 @@ const POST_ALLOWED = new Set([
   '/api/v1/onboarding/init',
 ]);
 /** Agents page writes (start, prompt, cancel, stop, resume, answer a card), the Spec Kit flow writes and the Archify build. */
-const POST_PREFIXES = ['/api/v1/acp/', '/api/v1/speckit/', '/api/v1/archify/', '/api/v1/library/installed/', '/api/v1/library/trash/'];
+const POST_PREFIXES = ['/api/v1/acp/', '/api/v1/speckit/', '/api/v1/archify/', '/api/v1/library/installed/', '/api/v1/library/trash/', '/api/v1/install/'];
 /** The Memory, Workspaces and Settings writes of the dashboard, with the methods each one takes. */
 const WRITE_ROUTES: Record<string, readonly string[]> = {
   '/api/v1/budget/thresholds': ['PUT', 'DELETE'],
@@ -58,7 +58,7 @@ const WRITE_ROUTES: Record<string, readonly string[]> = {
   '/api/v1/workspaces/project-only/preview': ['POST'],
 };
 /** Writes that run a sync, install a tool or call an LLM CLI: they get the long timeout. */
-const SLOW_WRITE = /^\/api\/v1\/(?:acp\/|workspaces\/(?:add|tools|project-only|sync|merge)$|memory\/review$)/;
+const SLOW_WRITE = /^\/api\/v1\/(?:acp\/|install\/|workspaces\/(?:add|tools|project-only|sync|merge)$|memory\/review$)/;
 
 export type ProxyVerdict = { ok: true } | { ok: false; status: 403 | 405; error: string };
 
