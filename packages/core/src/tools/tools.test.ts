@@ -18,12 +18,19 @@ describe('tool registry', () => {
   it('loads the tools of this repo with the owner defaults', () => {
     const tools = loadTools(process.cwd());
     const byId = Object.fromEntries(tools.map((tool) => [tool.id, tool]));
-    expect(Object.keys(byId)).toEqual(['archify', 'codegraph', 'figma', 'speckit']);
-    expect([byId.codegraph?.default, byId.archify?.default, byId.speckit?.default, byId.figma?.default]).toEqual([true, true, false, false]);
+    expect(Object.keys(byId)).toEqual(['archify', 'codegraph', 'figma', 'shadcn', 'speckit']);
+    expect([byId.codegraph?.default, byId.archify?.default, byId.speckit?.default, byId.figma?.default, byId.shadcn?.default]).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
     expect(toolMcpArgs(byId.codegraph as never)).toEqual(['serve', '--mcp']);
     expect(byId.codegraph?.privacy.env).toMatchObject({ CODEGRAPH_TELEMETRY: '0' });
     expect(byId.figma?.mcp?.gateway).toBe(true);
     expect(byId.speckit?.prereqs).toEqual(['uv']);
+    expect(byId.shadcn?.mcp).toEqual({ command: 'npx', args: ['shadcn@latest', 'mcp'], gateway: false });
   });
 
   it('vendors Archify 3.3.4 with its licence files and the update switches off', () => {

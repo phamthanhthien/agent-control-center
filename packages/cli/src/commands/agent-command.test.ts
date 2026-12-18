@@ -47,13 +47,26 @@ afterEach(() => {
 const cmd = (...args: string[]) => agentCommand(args, { cwd: repo });
 
 describe('acc agent list and show', () => {
-  it('lists the six registry roles with the model each tool gets', async () => {
+  it('lists the registry roles with the model each tool gets', async () => {
     const out = await cmd('list');
     expect(out.code).toBe(0);
     const lines = out.stdout.trimEnd().split('\n');
     expect(lines[0]).toMatch(/^NAME\s+TYPE\s+MODEL\s+EFFORT\s+READ-ONLY\s+ENABLED\s+CLAUDE-CODE\s+KIRO$/);
-    expect(lines.slice(1).map((line) => line.split(/\s+/)[0])).toEqual(['advisor', 'explorer', 'planner', 'researcher', 'reviewer', 'worker']);
+    expect(lines.slice(1).map((line) => line.split(/\s+/)[0])).toEqual([
+      'advisor',
+      'code-reviewer',
+      'debugger',
+      'explorer',
+      'frontend-architect',
+      'planner',
+      'researcher',
+      'reviewer',
+      'security-auditor',
+      'test-engineer',
+      'worker',
+    ]);
     expect(lines.find((line) => line.startsWith('worker'))).toMatch(/balanced\s+medium\s+false\s+true\s+sonnet\/medium\s+claude-sonnet-5\.5\/medium/);
+    expect(lines.find((line) => line.startsWith('code-reviewer'))).toMatch(/\sfalse\s/);
   });
 
   it('prints JSON and marks a field changed in the machine layer', async () => {

@@ -84,6 +84,7 @@ describe('tools in sync', () => {
       ['archify', true],
       ['codegraph', true],
       ['figma', false],
+      ['shadcn', false],
       ['speckit', false],
     ]);
     const npm = calls.find((call) => call.command === 'npm');
@@ -109,7 +110,7 @@ describe('tools in sync', () => {
     const db = openDatabase(path.join(accHome(), 'acc.db'));
     const stored = readWorkspaceTools(db, path.basename(repo));
     closeDatabase(db);
-    expect(stored).toEqual({ archify: true, codegraph: true, figma: false, speckit: false });
+    expect(stored).toEqual({ archify: true, codegraph: true, figma: false, shadcn: false, speckit: false });
     const again: Call[] = [];
     const second = await syncRepo(repo, { accRoot: cwd, skipTools: false, run: fakeRunner(again) });
     expect(again.filter((call) => call.command === 'npm' || call.args[0] === 'init')).toEqual([]);
