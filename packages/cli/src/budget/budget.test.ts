@@ -308,6 +308,20 @@ describe('planAgentBudgets (pure)', () => {
     expect(agentsMd?.total).toBe(0);
   });
 
+  it('charges a server the size of its catalog entry and keeps the flat estimate for one that was never listed', () => {
+    const summaries = planAgentBudgets({
+      files: [mcp],
+      facts: { ...facts, servers: ['agent-control-center', 'codegraph', 'github'] },
+      accTools: { tokens: 700, count: 10 },
+      serverTokens: { codegraph: 3200 },
+    });
+    const cursor = summaries.find((entry) => entry.agentId === 'cursor');
+    expect(cursor?.parts.mcp).toBe(700 + 3200 + 800);
+    expect(cursor?.items.find((item) => item.id === 'codegraph')).toMatchObject({ tokens: 3200 });
+    expect(cursor?.items.find((item) => item.id === 'codegraph')?.estimated).toBeUndefined();
+    expect(cursor?.items.find((item) => item.id === 'github')).toMatchObject({ tokens: 800, estimated: true });
+  });
+
   it('skips the block when injection is off, and uses the estimator it is given', () => {
     const fixed = planAgentBudgets({ files: [hooks], facts, accTools: { tokens: 0, count: 0 }, inject: null, estimator: { id: 'x', estimate: () => 7 } });
     expect(fixed.find((entry) => entry.agentId === 'cursor')?.parts.memory).toBe(0);

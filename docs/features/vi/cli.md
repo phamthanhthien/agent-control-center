@@ -179,7 +179,7 @@ Mô tả: Quản lý tool (CodeGraph, Archify, Spec Kit, Figma MCP...) cài ở 
 | `acc tools help` | In cách dùng |
 
 - **Mở ở đâu:** [Tools](/library/tools); hộp thoại **Add workspace** và tab Tools của workspace
-- **CLI / MCP:** `acc tools list`, `acc tools install`, `acc tools enable`, `acc tools disable`, `acc tools help`; MCP có `acc_search_tool` và `acc_call_tool` cho tool `gateway: true`
+- **CLI / MCP:** `acc tools list`, `acc tools install`, `acc tools enable`, `acc tools disable`, `acc tools help`; MCP có `find_mcp` và `call_tool` (và tên cũ `acc_search_tool`, `acc_call_tool`) cho tool `gateway: true`
 - **Cài đặt:** `registry/tools/<id>.yaml` (phiên bản, cách cài, quyền riêng tư)
 - **Giới hạn:** Id tool lạ in `Unknown tool` kèm cách dùng. Hỏi xác nhận chỉ chạy khi có terminal; không có terminal thì mặc định là không.
 

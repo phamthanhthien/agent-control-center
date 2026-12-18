@@ -22,7 +22,7 @@ import {
   workflowStatus,
 } from './tools.js';
 import { annotationsOf } from './annotations.js';
-import { callGatewayTool, gatewayToolsVia, searchGatewayTools } from './gateway.js';
+import { createGateway, gatewayToolsVia, serverDefOf, type Gateway } from './gateway/tools.js';
 import { findReposVia, memoryForgetVia, memorySaveVia, memorySearchVia, recordCallVia, resumeContextVia, saveHandoffVia } from './via-server.js';
 import { childToolEnv, getSessionResultTool, listChildSessionsTool, sendToSessionTool, startSessionTool } from './children.js';
 import { mcpRunManager, readRunOutputTool, runCommandTool, runToolEnv } from './runs.js';
@@ -200,30 +200,67 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     },
     async (args) => text(generateRepoRules(root, String(args.workspace)))
   );
+  // One gateway per connection, created on the first call: it keeps the downstream servers warm until the connection ends.
+  let gatewayRef: Gateway | null = null;
+  const gateway = (): Gateway => (gatewayRef ??= createGateway({ processHooks: true }));
+  const previousOnClose = server.server.onclose;
+  server.server.onclose = () => {
+    previousOnClose?.();
+    const open = gatewayRef;
+    gatewayRef = null;
+    void open?.close();
+  };
+  const gatewayDefs = async (ctx: RepoContext) => (await gatewayToolsVia(root, ctx.scope.workspaceId)).map((def) => serverDefOf(def));
+  const callArgs = { server: z.string(), tool: z.string(), args: z.record(z.string(), z.unknown()).optional() };
+  tool(
+    'find_mcp',
+    {
+      description:
+        'Find a tool of the MCP servers ACC serves for this repo (for example Figma, GitHub, a database). Returns server, tool, input schema and whether it needs approval. Then run it with call_tool.',
+      inputSchema: {
+        query: z.string().optional(),
+        queries: z.array(z.string()).optional(),
+        limit: z.number().int().optional(),
+        server: z.string().optional(),
+      },
+    },
+    async (args, ctx) =>
+      text(
+        await gateway().findMcp(await gatewayDefs(ctx), {
+          query: typeof args.query === 'string' ? args.query : '',
+          queries: Array.isArray(args.queries) ? args.queries.filter((item): item is string => typeof item === 'string') : undefined,
+          limit: typeof args.limit === 'number' ? args.limit : undefined,
+          server: typeof args.server === 'string' ? args.server : undefined,
+        })
+      )
+  );
+  tool(
+    'call_tool',
+    {
+      description:
+        "Run one tool found with find_mcp: server, tool and its arguments. Tools that change things may need the person's approval first; the result says so.",
+      inputSchema: callArgs,
+    },
+    async (args, ctx) =>
+      text(await gateway().callTool(await gatewayDefs(ctx), String(args.server), String(args.tool), args.args as Record<string, unknown> | undefined))
+  );
   tool(
     'acc_search_tool',
     {
       description:
-        'Search the tools of large MCP servers that ACC serves for this repo (for example Figma). Words are matched against server, tool name and description. Then call one with acc_call_tool.',
+        'Deprecated: use find_mcp. Search the tools of large MCP servers that ACC serves for this repo (for example Figma). Words are matched against server, tool name and description. Then call one with acc_call_tool.',
       inputSchema: { query: z.string() },
     },
-    async (args, ctx) => text(await searchGatewayTools(await gatewayToolsVia(root, ctx.scope.workspaceId), String(args.query ?? '')))
+    async (args, ctx) => text(await gateway().searchLegacy(await gatewayDefs(ctx), String(args.query ?? '')))
   );
   tool(
     'acc_call_tool',
     {
-      description: 'Call one tool of a gateway MCP server found with acc_search_tool: server id, tool name and its arguments.',
-      inputSchema: { server: z.string(), tool: z.string(), args: z.record(z.string(), z.unknown()).optional() },
+      description: 'Deprecated: use call_tool. Call one tool of a gateway MCP server found with acc_search_tool: server id, tool name and its arguments.',
+      inputSchema: callArgs,
     },
     async (args, ctx) =>
-      text(
-        await callGatewayTool(
-          await gatewayToolsVia(root, ctx.scope.workspaceId),
-          String(args.server),
-          String(args.tool),
-          args.args as Record<string, unknown> | undefined
-        )
-      )
+      text(await gateway().callLegacy(await gatewayDefs(ctx), String(args.server), String(args.tool), args.args as Record<string, unknown> | undefined))
   );
   // Created on the first call: a connection that never runs a command does not touch the process signals.
   let runEnv: ReturnType<typeof runToolEnv> | null = null;

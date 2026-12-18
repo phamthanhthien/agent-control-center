@@ -25,12 +25,12 @@ const DESCRIPTION_MAX = 200;
 const COLUMN_TEXT = 4;
 
 /** The unicode61 tokenizer folds accents but not `đ`, so it is mapped by hand in the indexed text and the query. */
-function foldStroke(text: string): string {
+export function foldStroke(text: string): string {
   return text.replace(/đ/g, 'd').replace(/Đ/g, 'D');
 }
 
 /** Query keywords: NFKD, no combining marks, `đ` -> `d`, lowercase, `[a-z0-9]` words only. */
-function keywords(query: string): string[] {
+export function keywords(query: string): string[] {
   return (
     foldStroke(query.normalize('NFKD').replace(/\p{M}/gu, ''))
       .toLowerCase()
@@ -38,7 +38,7 @@ function keywords(query: string): string[] {
   );
 }
 
-function trimmed(text: string): string {
+export function trimmed(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   return flat.length > DESCRIPTION_MAX ? `${flat.slice(0, DESCRIPTION_MAX - 1).trimEnd()}…` : flat;
 }

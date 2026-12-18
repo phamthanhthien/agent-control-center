@@ -7,7 +7,7 @@ summary: Reference for the ACC MCP server (acc mcp serve): each tool, resource, 
 
 # MCP
 
-ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 22 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
+ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 26 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
 
 ## `get_rules`
 
@@ -284,22 +284,25 @@ Description: a document bundle for an agent to draft repo-specific rules for one
 - **Settings:** `ACC_HOME` changes the `project/` folder.
 - **Limits:** error `unknown workspace <id>` when the id is not in `workspaces` of `acc.config.yaml`. Error `has not been synced on this machine` when the repo has not been `acc sync`ed or the folder is gone. `acc rules brief` does not check the `workspaces` list of `acc.config.yaml` and uses the workspace stored in `acc.db`. The tool writes no files, the agent does the writing.
 
-## `acc_search_tool`
+## `find_mcp`
 
-Description: finds tools in the large MCP servers that ACC serves for this repo (for example Figma). The keywords are matched against the server name, tool name and description, and then you call the tool you found with `acc_call_tool`. Result: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+Description: finds a tool of the MCP servers that ACC serves for this repo (for example Figma). The words are matched against the server name, tool name, title and description of the catalog ACC keeps in `acc.db`, accents ignored. Then you run the tool you found with `call_tool`. Result: `{ hits: [{ id, kind: "mcp", title, description, snippet, delivery: "gateway", source, server, tool, inputSchema, access, approval }], hint?, errors?: [{ source, error }] }`. `access` is `write` or `destructive` (a tool is `destructive` when its server says so, and `write` otherwise). `approval` is `allow` for every tool until the per-tool policy is added.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
-| `query` | string, required | All words (`a-z`, `0-9`, `_`) must appear. If empty, it lists everything. |
+| `query` | string, optional | Words to match (every word is a prefix, `a-z`, `0-9`, accents ignored). Empty lists the tools. |
+| `queries` | string[], optional | Up to 5 more queries in one call. The hits are merged without repeats. |
+| `limit` | integer, optional | 1 to 20, default 8. |
+| `server` | string, optional | Only this server. With an empty `query` it lists the tools of that server. |
 
 - **Where to open:** None. The gateway switch is in [Library › Tools](/library/tools).
-- **CLI / MCP:** MCP `acc_search_tool`.
+- **CLI / MCP:** MCP `find_mcp`.
 - **Settings:** the tool has `mcp.gateway: true` in `registry/tools/<id>.yaml` and is enabled for the workspace.
-- **Limits:** at most 20 results. Each search starts every server, asks for its tool list, then closes it, with a 60 second timeout per server. A failing server is listed in `errors` and does not break the whole result. Without a workspace, the gateway is empty.
+- **Limits:** a server is listed once (it starts, answers `tools/list`, and stays warm), and its tools are stored in the catalog tables `gateway_servers`, `gateway_tools` and `gateway_tools_fts`. Later searches start nothing. The list is refreshed when it is older than 24 hours (in the background, the stored list answers the current call), when the server's start config changed, and when the server sends a `tools/list_changed` notice. A server that fails keeps its last list, and its error is in `errors`; it is not started again for 30 seconds. Without a workspace, the gateway is empty. The catalog sizes are what the [context budget](/workspaces) charges for a listed server instead of its flat estimate.
 
-## `acc_call_tool`
+## `call_tool`
 
-Description: calls a tool of a gateway server found with `acc_search_tool`. Result: `{ server, tool, isError, content }`. Connection or call error: `{ server, tool, error }`. Server missing or disabled: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+Description: runs one tool found with `find_mcp`, on a server that ACC keeps warm. Result: `{ server, tool, isError, content }`, plus `truncated: true` and `originalBytes` when the content was cut. Connection or call error: `{ server, tool, error }`. Server missing or disabled: `{ server, tool, refused: true, reason, approval: "deny", servers: [...] }`.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
@@ -308,9 +311,37 @@ Description: calls a tool of a gateway server found with `acc_search_tool`. Resu
 | `args` | object, optional | Arguments of the tool. |
 
 - **Where to open:** None.
-- **CLI / MCP:** MCP `acc_call_tool`.
-- **Settings:** same as `acc_search_tool`.
-- **Limits:** 60 second timeout per call. The gateway is not a way around the switches: a server not enabled for the workspace is refused. ACC stores no tokens. For the Figma server (HTTP), sign in through the agent when it asks.
+- **CLI / MCP:** MCP `call_tool`.
+- **Settings:** same as `find_mcp`. `gateway.maxResultBytes` in `<ACC_HOME>/machine.yaml` changes the result cap.
+- **Limits:** 60 second timeout per call. The result text is cut at 24 KB by default; an image or resource that does not fit in what is left is replaced by a one-line note. A call that was running when its server died reports the error and is not repeated; the next call starts the server again. The gateway is not a way around the switches: a server not enabled for the workspace is refused. ACC stores no tokens. For the Figma server (HTTP), sign in through the agent when it asks.
+
+## `acc_search_tool`
+
+Description: deprecated alias of `find_mcp`, kept for one minor release. It reads the same catalog and returns the old shape: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, required | All words must appear (each as a prefix). If empty, it lists everything. |
+
+- **Where to open:** None. The gateway switch is in [Library › Tools](/library/tools).
+- **CLI / MCP:** MCP `acc_search_tool`. Use `find_mcp`.
+- **Settings:** same as `find_mcp`.
+- **Limits:** at most 20 results and no `limit`, `queries` or `server` parameter. Errors are `{ server, error }`.
+
+## `acc_call_tool`
+
+Description: deprecated alias of `call_tool`, kept for one minor release. Result: `{ server, tool, isError, content }`. Connection or call error: `{ server, tool, error }`. Server missing or disabled: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `server` | string, required | Tool id (for example `figma`). |
+| `tool` | string, required | Tool name on that server. |
+| `args` | object, optional | Arguments of the tool. |
+
+- **Where to open:** None.
+- **CLI / MCP:** MCP `acc_call_tool`. Use `call_tool`.
+- **Settings:** same as `call_tool`.
+- **Limits:** same as `call_tool`, including the result cap.
 
 ## `get_constitution`
 
@@ -341,12 +372,12 @@ Description: ACC publishes MCP prompts: `generate_repo_rules` (parameter `worksp
 
 ## Gateway
 
-Description: tools with `mcp.gateway: true` (currently Figma MCP) are not written to each agent's MCP file, because their tool lists are too long. Agents reach them through `acc_search_tool` and `acc_call_tool`. On each call ACC starts the server (the tool's stdio command, or an HTTP URL), queries it, then closes it. The tool's `privacy.env` variables are passed to that process.
+Description: tools with `mcp.gateway: true` (currently Figma MCP) are not written to each agent's MCP file, because their tool lists are too long. Agents reach them through `find_mcp` and `call_tool` (the older names `acc_search_tool` and `acc_call_tool` still work for one minor release). ACC starts the server on first use (the tool's stdio command, or an HTTP URL) and keeps it warm for the next calls: at most 4 servers at once, each closed after 5 minutes without a call, the least recently used one first when there is no room. The tools it lists are kept in a catalog in `acc.db`, so a search starts nothing. The tool's `privacy.env` variables are passed to that process. The servers end with the MCP connection.
 
 - **Where to open:** [Library › Tools](/library/tools) shows which tools go through the gateway (`through the ACC gateway`) and which workspaces have them enabled.
-- **CLI / MCP:** MCP `acc_search_tool`, `acc_call_tool`. CLI: `acc tools enable|disable <id> --workspace <id>`.
+- **CLI / MCP:** MCP `find_mcp`, `call_tool` (aliases `acc_search_tool`, `acc_call_tool`). CLI: `acc tools enable|disable <id> --workspace <id>`.
 - **Settings:** `mcp.gateway` in `registry/tools/<id>.yaml`. Tools with `gateway: false` (CodeGraph) are still declared directly in each agent's MCP file.
-- **Limits:** only tools enabled for the session's workspace. 60 second timeout.
+- **Limits:** only tools enabled for the session's workspace. 60 second timeout per call and 20 seconds to start a server. One pool per agent connection.
 
 ## Choosing the repo and workspace
 

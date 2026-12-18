@@ -84,7 +84,7 @@ Description: the tool hub is the layer of third-party tools that ACC can install
 
 ### Gateway
 
-A tool with `gateway: true` (currently Figma MCP) is not written into each agent's MCP file. The ACC MCP server reaches it through `acc_search_tool` and `acc_call_tool`. Each call starts the server, asks, then closes it. Details are on the MCP page.
+A tool with `gateway: true` (currently Figma MCP) is not written into each agent's MCP file. The ACC MCP server reaches it through `find_mcp` and `call_tool`. It starts the server on first use and keeps it warm. Details are on the MCP page.
 
 ## The `.acc/` folder and symlinks
 

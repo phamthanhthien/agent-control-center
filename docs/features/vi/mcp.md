@@ -7,7 +7,7 @@ summary: Tham chiếu máy chủ MCP của ACC (acc mcp serve): từng tool, res
 
 # MCP
 
-ACC chạy một máy chủ MCP qua stdio (`acc mcp serve`, tên server `agent-control-center`, phiên bản khai báo `0.0.0`). Agent gọi nó để lấy rule, skill, prompt, handoff, memory và trạng thái Spec Kit. Mọi tool trả về một khối `text` chứa JSON. Mọi tool ghi một dòng vào `mcp_calls`. Trang này liệt kê 18 tool trong `packages/mcp/src/server.ts`, rồi resource, prompt, gateway, cách chọn repo và cách ghi cấu hình cho từng agent.
+ACC chạy một máy chủ MCP qua stdio (`acc mcp serve`, tên server `agent-control-center`, phiên bản khai báo `0.0.0`). Agent gọi nó để lấy rule, skill, prompt, handoff, memory và trạng thái Spec Kit. Mọi tool trả về một khối `text` chứa JSON. Mọi tool ghi một dòng vào `mcp_calls`. Trang này liệt kê 26 tool trong `packages/mcp/src/server.ts`, rồi resource, prompt, gateway, cách chọn repo và cách ghi cấu hình cho từng agent.
 
 ## `get_rules`
 
@@ -284,22 +284,25 @@ Mô tả: gói tài liệu để agent soạn rule riêng cho một workspace: s
 - **Cài đặt:** `ACC_HOME` đổi thư mục `project/`.
 - **Giới hạn:** lỗi `unknown workspace <id>` khi id không có trong `workspaces` của `acc.config.yaml`. Lỗi `has not been synced on this machine` khi repo chưa `acc sync` hoặc thư mục không còn. `acc rules brief` không kiểm tra danh sách `workspaces` của `acc.config.yaml` mà dùng workspace đã lưu trong `acc.db`. Tool không ghi file, agent mới là bên viết.
 
-## `acc_search_tool`
+## `find_mcp`
 
-Mô tả: tìm tool trong các server MCP lớn mà ACC phục vụ cho repo này (ví dụ Figma). Từ khóa được khớp với tên server, tên tool và mô tả, sau đó gọi tool tìm được bằng `acc_call_tool`. Kết quả: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+Mô tả: tìm một tool của các server MCP mà ACC phục vụ cho repo này (ví dụ Figma). Từ khóa được khớp với tên server, tên tool, tiêu đề và mô tả trong catalog mà ACC giữ trong `acc.db`, bỏ qua dấu. Sau đó chạy tool tìm được bằng `call_tool`. Kết quả: `{ hits: [{ id, kind: "mcp", title, description, snippet, delivery: "gateway", source, server, tool, inputSchema, access, approval }], hint?, errors?: [{ source, error }] }`. `access` là `write` hoặc `destructive` (tool là `destructive` khi server của nó khai báo như vậy, còn lại là `write`). `approval` là `allow` cho mọi tool cho tới khi có chính sách theo từng tool.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
-| `query` | string, bắt buộc | Tất cả các từ (`a-z`, `0-9`, `_`) phải xuất hiện. Rỗng thì liệt kê hết. |
+| `query` | string, tùy chọn | Từ cần khớp (mỗi từ là một tiền tố, `a-z`, `0-9`, bỏ qua dấu). Rỗng thì liệt kê tool. |
+| `queries` | string[], tùy chọn | Tối đa 5 truy vấn nữa trong một lần gọi. Kết quả được gộp, không lặp. |
+| `limit` | integer, tùy chọn | 1 đến 20, mặc định 8. |
+| `server` | string, tùy chọn | Chỉ server này. Với `query` rỗng thì liệt kê tool của server đó. |
 
 - **Mở ở đâu:** Không có. Công tắc gateway ở [Library › Tools](/library/tools).
-- **CLI / MCP:** MCP `acc_search_tool`.
+- **CLI / MCP:** MCP `find_mcp`.
 - **Cài đặt:** công cụ có `mcp.gateway: true` trong `registry/tools/<id>.yaml` và đang bật cho workspace.
-- **Giới hạn:** tối đa 20 kết quả. Mỗi lần tìm khởi động từng server, hỏi danh sách tool rồi đóng, thời hạn 60 giây mỗi server. Server lỗi nằm trong `errors`, không làm hỏng cả kết quả. Không có workspace thì gateway rỗng.
+- **Giới hạn:** một server được liệt kê một lần (khởi động, trả lời `tools/list` rồi giữ nóng), và tool của nó được lưu vào các bảng catalog `gateway_servers`, `gateway_tools` và `gateway_tools_fts`. Các lần tìm sau không khởi động gì. Danh sách được làm mới khi cũ hơn 24 giờ (chạy nền, danh sách đã lưu trả lời lần gọi hiện tại), khi cấu hình khởi động của server đổi, và khi server gửi thông báo `tools/list_changed`. Server lỗi giữ danh sách tốt gần nhất, lỗi nằm trong `errors`, và không được khởi động lại trong 30 giây. Không có workspace thì gateway rỗng. Kích thước trong catalog là số mà [ngân sách context](/workspaces) tính cho server đã liệt kê, thay cho ước lượng cố định.
 
-## `acc_call_tool`
+## `call_tool`
 
-Mô tả: gọi một tool của server gateway đã tìm bằng `acc_search_tool`. Kết quả: `{ server, tool, isError, content }`. Lỗi kết nối hay lỗi gọi: `{ server, tool, error }`. Server không có hoặc đã tắt: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+Mô tả: chạy một tool tìm được bằng `find_mcp`, trên server mà ACC giữ nóng. Kết quả: `{ server, tool, isError, content }`, thêm `truncated: true` và `originalBytes` khi nội dung bị cắt. Lỗi kết nối hay lỗi gọi: `{ server, tool, error }`. Server không có hoặc đã tắt: `{ server, tool, refused: true, reason, approval: "deny", servers: [...] }`.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -308,9 +311,37 @@ Mô tả: gọi một tool của server gateway đã tìm bằng `acc_search_too
 | `args` | object, tùy chọn | Tham số của tool. |
 
 - **Mở ở đâu:** Không có.
-- **CLI / MCP:** MCP `acc_call_tool`.
-- **Cài đặt:** như `acc_search_tool`.
-- **Giới hạn:** thời hạn 60 giây mỗi lần gọi. Gateway không phải đường vòng qua công tắc: server không bật cho workspace bị từ chối. ACC không lưu token. Với server Figma (HTTP), đăng nhập qua agent khi nó hỏi.
+- **CLI / MCP:** MCP `call_tool`.
+- **Cài đặt:** như `find_mcp`. `gateway.maxResultBytes` trong `<ACC_HOME>/machine.yaml` đổi giới hạn kích thước kết quả.
+- **Giới hạn:** thời hạn 60 giây mỗi lần gọi. Văn bản kết quả bị cắt ở 24 KB theo mặc định; ảnh hay resource không vừa phần còn lại được thay bằng một dòng ghi chú. Lần gọi đang chạy khi server chết sẽ báo lỗi và không được lặp lại; lần gọi sau khởi động lại server. Gateway không phải đường vòng qua công tắc: server không bật cho workspace bị từ chối. ACC không lưu token. Với server Figma (HTTP), đăng nhập qua agent khi nó hỏi.
+
+## `acc_search_tool`
+
+Mô tả: tên cũ của `find_mcp`, giữ thêm một bản phát hành nhỏ. Nó đọc cùng catalog và trả về dạng cũ: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, bắt buộc | Tất cả các từ phải xuất hiện (mỗi từ là một tiền tố). Rỗng thì liệt kê hết. |
+
+- **Mở ở đâu:** Không có. Công tắc gateway ở [Library › Tools](/library/tools).
+- **CLI / MCP:** MCP `acc_search_tool`. Hãy dùng `find_mcp`.
+- **Cài đặt:** như `find_mcp`.
+- **Giới hạn:** tối đa 20 kết quả, không có tham số `limit`, `queries` hay `server`. Lỗi có dạng `{ server, error }`.
+
+## `acc_call_tool`
+
+Mô tả: tên cũ của `call_tool`, giữ thêm một bản phát hành nhỏ. Kết quả: `{ server, tool, isError, content }`. Lỗi kết nối hay lỗi gọi: `{ server, tool, error }`. Server không có hoặc đã tắt: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `server` | string, bắt buộc | Id công cụ (ví dụ `figma`). |
+| `tool` | string, bắt buộc | Tên tool của server đó. |
+| `args` | object, tùy chọn | Tham số của tool. |
+
+- **Mở ở đâu:** Không có.
+- **CLI / MCP:** MCP `acc_call_tool`. Hãy dùng `call_tool`.
+- **Cài đặt:** như `call_tool`.
+- **Giới hạn:** như `call_tool`, kể cả giới hạn kích thước kết quả.
 
 ## `get_constitution`
 
@@ -341,12 +372,12 @@ Mô tả: ACC công bố prompt MCP: `generate_repo_rules` (tham số `workspace
 
 ## Gateway
 
-Mô tả: công cụ có `mcp.gateway: true` (hiện là Figma MCP) không bị ghi vào file MCP của từng agent, vì danh sách tool của chúng quá dài. Agent tới chúng qua `acc_search_tool` và `acc_call_tool`. Mỗi lần gọi ACC khởi động server (lệnh stdio của công cụ, hoặc URL HTTP), hỏi, rồi đóng. Biến `privacy.env` của công cụ được truyền cho tiến trình đó.
+Mô tả: công cụ có `mcp.gateway: true` (hiện là Figma MCP) không bị ghi vào file MCP của từng agent, vì danh sách tool của chúng quá dài. Agent tới chúng qua `find_mcp` và `call_tool` (tên cũ `acc_search_tool` và `acc_call_tool` vẫn dùng được thêm một bản phát hành nhỏ). ACC khởi động server ở lần dùng đầu (lệnh stdio của công cụ, hoặc URL HTTP) và giữ nóng cho các lần sau: tối đa 4 server cùng lúc, mỗi server đóng sau 5 phút không có lần gọi nào, và khi hết chỗ thì đóng server ít dùng gần đây nhất. Các tool server liệt kê được lưu trong catalog ở `acc.db`, nên một lần tìm không khởi động gì. Biến `privacy.env` của công cụ được truyền cho tiến trình đó. Server kết thúc cùng kết nối MCP.
 
 - **Mở ở đâu:** [Library › Tools](/library/tools) cho biết công cụ nào đi qua gateway (`through the ACC gateway`) và workspace nào đang bật.
-- **CLI / MCP:** MCP `acc_search_tool`, `acc_call_tool`. CLI: `acc tools enable|disable <id> --workspace <id>`.
+- **CLI / MCP:** MCP `find_mcp`, `call_tool` (tên cũ `acc_search_tool`, `acc_call_tool`). CLI: `acc tools enable|disable <id> --workspace <id>`.
 - **Cài đặt:** `mcp.gateway` trong `registry/tools/<id>.yaml`. Công cụ `gateway: false` (CodeGraph) vẫn khai báo thẳng trong file MCP của từng agent.
-- **Giới hạn:** chỉ công cụ đang bật cho workspace của phiên. Thời hạn 60 giây.
+- **Giới hạn:** chỉ công cụ đang bật cho workspace của phiên. Thời hạn 60 giây mỗi lần gọi và 20 giây để khởi động server. Mỗi kết nối agent có một pool riêng.
 
 ## Chọn repo và workspace
 

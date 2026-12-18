@@ -61,8 +61,10 @@ describe('MCP tool annotations', () => {
     expect(byName.get('save_handoff')).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
     expect(byName.get('memory_forget')).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
     expect(byName.get('run_command')).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
-    expect(byName.get('acc_search_tool')).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true });
-    expect(byName.get('acc_call_tool')).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
+    const gatewayRead = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+    const gatewayCall = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
+    for (const name of ['find_mcp', 'acc_search_tool']) expect(byName.get(name), name).toEqual(gatewayRead);
+    for (const name of ['call_tool', 'acc_call_tool']) expect(byName.get(name), name).toEqual(gatewayCall);
     expect(byName.get('start_session')).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true });
     expect(byName.get('send_to_session')).toMatchObject({ readOnlyHint: false, openWorldHint: true });
   });

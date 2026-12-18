@@ -34,6 +34,22 @@ export {
   type PlanConflict,
 } from './registry/merge.js';
 export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './registry/search.js';
+export {
+  GATEWAY_ERROR_MAX,
+  readGatewayServer,
+  readGatewayServers,
+  readGatewayServerTokens,
+  readGatewayTool,
+  recordGatewayError,
+  removeGatewayServer,
+  replaceGatewayCatalog,
+  searchGatewayCatalog,
+  type GatewaySearchOptions,
+  type GatewayServerInput,
+  type GatewayServerRow,
+  type GatewayToolInput,
+  type GatewayToolRow,
+} from './gateway/store.js';
 export { driftEvents, managedFiles, syncRuns, workspaces } from './schema.js';
 export { sessionParticipants } from './schema.js';
 export {
