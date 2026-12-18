@@ -48,6 +48,8 @@ const WRITE_ROUTES: Record<string, readonly string[]> = {
   '/api/v1/memory/unassigned': ['POST'],
   '/api/v1/memory/review': ['POST'],
   '/api/v1/settings': ['POST'],
+  '/api/v1/sessions/archive': ['POST'],
+  '/api/v1/sessions/delete': ['POST'],
   '/api/v1/workspaces/enabled': ['PUT'],
   '/api/v1/workspaces/sync': ['POST'],
   '/api/v1/workspaces/delete': ['POST'],

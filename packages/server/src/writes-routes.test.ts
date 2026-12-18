@@ -23,8 +23,8 @@ function fake(): { services: WriteServices; calls: unknown[] } {
       ),
       archiveSessions: async (op, ids) => (calls.push(['archive', op, ids]), ids.length),
       saveSetting: async (change) => void calls.push(['setting-change', change]),
-      deleteSessions: async (ids) => (
-        calls.push(['delete', ids]),
+      deleteSessions: async (ids, options) => (
+        calls.push(options ? ['delete', ids, options] : ['delete', ids]),
         { deleted: ids.filter((id) => id !== 'live1'), refused: ids.includes('live1') ? [{ id: 'live1', reason: 'live' as const }] : [] }
       ),
       mergeWorkspace: async (input) => (
@@ -502,6 +502,14 @@ describe('session delete route', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok', deleted: ['s1'], refused: [{ id: 'live1', reason: 'live' }] });
     expect(calls).toEqual([['delete', ['s1', 'live1']]]);
+  });
+
+  it('passes withChildren on and refuses a non-boolean one', async () => {
+    const { services, calls } = fake();
+    const app = createApp(container, 'secret', { writes: services });
+    expect((await postJson(app, url, { ids: ['s1'], withChildren: 'yes' })).status).toBe(400);
+    expect((await postJson(app, url, { ids: ['s1'], withChildren: true })).status).toBe(200);
+    expect(calls).toEqual([['delete', ['s1'], { withChildren: true }]]);
   });
 });
 

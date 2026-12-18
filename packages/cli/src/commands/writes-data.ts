@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { sharedAcpManager } from '@acc/acp';
 import { THRESHOLD_KEYS } from '@acc/core';
 import {
   MemoryError,
@@ -8,6 +9,7 @@ import {
   archiveSessions,
   closeDatabase,
   deleteSessions,
+  descendantsOf,
   llmUsage,
   openDatabase,
   planImport,
@@ -189,7 +191,19 @@ export function createWriteServices(home: string): WriteServices {
       if (change.op === 'handoff-switch') ingestNow({ autoPrune: false, handoff: 'always' });
     },
     archiveSessions: async (op, ids) => withDb((db) => (op === 'archive' ? archiveSessions(db, ids) : unarchiveSessions(db, ids))),
-    deleteSessions: async (ids) => withDb((db) => deleteSessions(db, home, ids)),
+    deleteSessions: async (ids, options) =>
+      withDb((db) => {
+        // A session this server hosts is refused before the database is asked: the person stops it first.
+        const manager = sharedAcpManager();
+        const wanted = options?.withChildren ? [...new Set([...ids, ...descendantsOf(db, ids)])] : ids;
+        const running = wanted.filter((id) => manager.get(id));
+        const done = deleteSessions(
+          db,
+          home,
+          wanted.filter((id) => !running.includes(id))
+        );
+        return { deleted: done.deleted, refused: [...running.map((id) => ({ id, reason: 'live' as const })), ...done.refused] };
+      }),
     syncWorkspace: async (id, restore) => {
       try {
         const row = readWorkspace(id);
