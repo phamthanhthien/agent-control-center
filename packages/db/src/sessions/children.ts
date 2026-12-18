@@ -264,6 +264,14 @@ export interface StartPayload {
   prompt: string;
   workspace: 'shared' | 'worktree';
   readonly: boolean;
+  /** Role id from resolveRoles, when the parent asked for one. */
+  role?: string;
+  /** Model id to ask the agent for after session/new (ACP setConfigOption). Absent when the role has no resolvable model. */
+  model?: string;
+  /** Role id recorded on the child session row. */
+  teamRole?: string;
+  /** Position recorded on the child session row. */
+  teamPosition?: string;
 }
 
 export interface SendPayload {

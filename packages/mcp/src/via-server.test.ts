@@ -271,7 +271,7 @@ describe('run_command, child session and gateway database work through the local
     await waitForServer(home);
     const direct = await mcpDb(home, 'sessionById', { id: 's1' }, { mode: 'direct' });
     const via = await mcpDb(home, 'sessionById', { id: 's1' }, { mode: 'server' });
-    expect(direct).toEqual({ id: 's1', cwd: '/work', depth: 0 });
+    expect(direct).toEqual({ id: 's1', cwd: '/work', depth: 0, workspaceId: 'app', teamRole: null, teamPosition: null });
     expect(via).toEqual(direct);
     expect(seen).toEqual(['sessionById']);
     // A null answer is a real answer, not a reason to ask twice.

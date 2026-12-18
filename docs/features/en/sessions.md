@@ -134,5 +134,5 @@ Description: Where agent time and tokens go, from the sessions ACC recorded. Num
 ## Not yet available
 
 - The **Refine** filters (Mode, Scope, Adapter) on the Search page: the boxes exist but do not filter yet.
-- Team roles on sessions: a session does not record a role or a position yet, so the Sessions page shows none. Roles with a position (`chief`, `director`, `specialist`) can be resolved with `acc team` and `acc agent` (see [Agents](./agents.md)), but `start_session` takes no role, and nothing decides which session may start which.
+- Team roles on the Sessions page: child sessions started with `role` record `team_role` and `team_position` in `acc.db`, but the Sessions page does not show them yet. Delegation rules and `list_team_roles` are live (see [Agents](./agents.md) and [MCP](./mcp.md)).
 - Alerts for stuck, looping or drifting sessions, and a way to nudge or stop one: the Sessions page shows only `running`, `idle`, `ended` and `error`, from the age of the last event.

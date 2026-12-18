@@ -24,7 +24,7 @@ import {
 import { annotationsOf } from './annotations.js';
 import { createGateway, gatewayToolsVia, serverDefOf, type Gateway } from './gateway/tools.js';
 import { findReposVia, memoryForgetVia, memorySaveVia, memorySearchVia, recordCallVia, resumeContextVia, saveHandoffVia } from './via-server.js';
-import { childToolEnv, getSessionResultTool, listChildSessionsTool, sendToSessionTool, startSessionTool } from './children.js';
+import { childToolEnv, getSessionResultTool, listChildSessionsTool, listTeamRolesTool, sendToSessionTool, startSessionTool } from './children.js';
 import { mcpRunManager, readRunOutputTool, runCommandTool, runToolEnv } from './runs.js';
 
 function text(value: unknown) {
@@ -285,20 +285,30 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
   );
   // The child-session tools read acc.db on every call and hold nothing else, so they need no setup on connect.
   let childEnv: ReturnType<typeof childToolEnv> | null = null;
-  const children = () => (childEnv ??= childToolEnv());
+  const children = () => (childEnv ??= childToolEnv(root));
   tool(
     'start_session',
     {
       description:
-        'Hand a sub-task to another agent as a child session and get its id back at once. The person approves each start on a card. The child gets your prompt and works on its own; read its answer with get_session_result. workspace is "shared" (this folder; children that may change files take turns) or "worktree" (its own git worktree, which you may suggest merging when it is done). readonly: true lets the child read and search only. Limits: a child may start children down to depth 2, at most 3 live children per session, and a cap on all agents together.',
+        'Hand a sub-task to another agent as a child session and get its id back at once. The person approves each start on a card. The child gets your prompt and works on its own; read its answer with get_session_result. workspace is "shared" (this folder; children that may change files take turns) or "worktree" (its own git worktree, which you may suggest merging when it is done). readonly: true lets the child read and search only. Pass role (see list_team_roles) when team mode is on. Limits: a child may start children down to depth 2, at most 3 live children per session, and a cap on all agents together.',
       inputSchema: {
         agent: z.string(),
         prompt: z.string(),
         workspace: z.enum(['shared', 'worktree']).optional(),
         readonly: z.boolean().optional(),
+        role: z.string().optional(),
       },
     },
     async (args) => text(await startSessionTool(args, children()))
+  );
+  tool(
+    'list_team_roles',
+    {
+      description:
+        'Roles you may start as child sessions, with position, model and whether they are read-only. Optional agent picks which CLI the model tier is resolved for.',
+      inputSchema: { agent: z.string().optional() },
+    },
+    async (args) => text(await listTeamRolesTool(args, children()))
   );
   tool(
     'send_to_session',

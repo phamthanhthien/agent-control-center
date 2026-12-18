@@ -207,19 +207,33 @@ Mô tả: các dòng cuối của một lần chạy mà `run_command` đã bắ
 
 ## `start_session`
 
-Mô tả: giao một việc con cho agent khác dưới dạng **phiên con** và trả id của nó ngay. Mỗi lần bắt đầu đều cần người dùng duyệt trước, trên một thẻ trong phiên cha (**Allow once**, **Always allow in this session**, **Reject**); chưa duyệt thì chưa có gì chạy. Phiên con nhận `prompt` làm tin nhắn đầu và tự làm việc. Kết quả khi đã bắt đầu: `{ id, agent, depth, workspace, readonly, status, branch?, path?, note }`. Kết quả khác: `{ status: "rejected" }`, `{ status: "not-answered" }` (không ai trả lời trong 5 phút, thẻ bị đóng), và `{ error }` cho yêu cầu không thể bắt đầu: agent không biết, prompt rỗng hoặc quá dài (hơn 8 000 ký tự), quá sâu, quá nhiều phiên con, quá nhiều agent, agent đang tắt, hoặc không có dashboard nào đang chạy.
+Mô tả: giao một việc con cho agent khác dưới dạng **phiên con** và trả id của nó ngay. Mỗi lần bắt đầu đều cần người dùng duyệt trước, trên một thẻ trong phiên cha (**Allow once**, **Always allow in this session**, **Reject**); chưa duyệt thì chưa có gì chạy. Phiên con nhận `prompt` làm tin nhắn đầu và tự làm việc. Với `role`, ACC gộp vai trò đó, kiểm tra vị trí của phiên gọi có được mở vai trò đó không, thêm thân vai trò vào đầu prompt, buộc `readonly` khi vai trò chỉ đọc, nhờ ACP chọn model của vai trò, và ghi `team_role` / `team_position` lên phiên con. Kết quả khi đã bắt đầu: `{ id, agent, depth, workspace, readonly, status, branch?, path?, role?, position?, model?, note }`. Khi CLI agent không có model đã chọn, `model` là `requested <id>, running <default>`. Kết quả khác: `{ status: "rejected" }`, `{ status: "not-answered" }` (không ai trả lời trong 5 phút, thẻ bị đóng), và `{ error }` cho yêu cầu không thể bắt đầu: agent hoặc vai trò không biết, prompt rỗng hoặc quá dài (hơn 8 000 ký tự), vai trò phiên gọi không được mở, team mode bật mà thiếu `role`, quá sâu, quá nhiều phiên con, quá nhiều agent, agent đang tắt, hoặc không có dashboard nào đang chạy.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
 | `agent` | string, bắt buộc | Id agent làm việc: `kiro`, `cursor`, `claude`, `codex` hoặc `hermes`, khi đã bật ở Settings. |
 | `prompt` | string, bắt buộc | Việc phiên con cần làm và cần báo lại điều gì. |
 | `workspace` | `shared` hoặc `worktree`, tùy chọn | `shared` (mặc định) làm trong thư mục của phiên gọi; các phiên con được sửa file thì lần lượt ghi. `worktree` cho phiên con một git worktree riêng trên nhánh mới. |
-| `readonly` | boolean, tùy chọn | `true` chỉ cho phiên con đọc và tìm kiếm; ACC từ chối mọi thứ khác mà không hiện thẻ. Mặc định `false`. |
+| `readonly` | boolean, tùy chọn | `true` chỉ cho phiên con đọc và tìm kiếm; ACC từ chối mọi thứ khác mà không hiện thẻ. Mặc định `false`. Vai trò chỉ đọc buộc `true` dù tham số này là `false`. |
+| `role` | string, tùy chọn | Id vai trò từ `list_team_roles` / `resolveRoles`. Bắt buộc khi workspace có `team_mode` là `on`. |
 
 - **Mở ở đâu:** Thẻ duyệt, phiên con trong danh sách và thẻ của nó trong luồng hiện ở trang [Agents](/console), xem [Phiên con](./agents.md).
 - **CLI / MCP:** MCP `start_session`. Không có lệnh CLI.
-- **Cài đặt:** Bật `experimental.acp`. `experimental.acpMaxHosts` trong `machine.yaml` (Cài đặt → Hiển thị) giới hạn số agent chạy cùng lúc, mặc định 6. Phiên truyền id của nó qua `ACC_SESSION_ID` khi đưa MCP server của ACC cho agent.
-- **Giới hạn:** Chỉ dùng được trong phiên bắt đầu từ trang Agents của một dashboard đang chạy, không dùng trong `acc run`. Độ sâu quá 2, phiên con thứ tư đang chạy của một phiên, và số agent vượt mức đều bị từ chối trước khi mở thẻ. Dashboard kiểm tra lại khi bắt đầu phiên con và kiểm tra thẻ đã được cho phép đúng cho phiên đó. "Always allow" chỉ nhớ trong kết nối MCP này. Phiên con dừng cùng phiên cha, và tự dừng sau 15 phút rảnh.
+- **Cài đặt:** Bật `experimental.acp`. `experimental.acpMaxHosts` trong `machine.yaml` (Cài đặt → Hiển thị) giới hạn số agent chạy cùng lúc, mặc định 6. `team_mode` của workspace (`off` \| `on`) trong `acc.db`. Phiên truyền id của nó qua `ACC_SESSION_ID` khi đưa MCP server của ACC cho agent.
+- **Giới hạn:** Chỉ dùng được trong phiên bắt đầu từ trang Agents của một dashboard đang chạy, không dùng trong `acc run`. Độ sâu quá 2, phiên con thứ tư đang chạy của một phiên, và số agent vượt mức đều bị từ chối trước khi mở thẻ. Khi team mode bật, phiên chính không có vai trò được coi là `chief`; director chỉ được mở specialist; specialist không mở ai. Dashboard kiểm tra lại khi bắt đầu phiên con và kiểm tra thẻ đã được cho phép đúng cho phiên đó. "Always allow" chỉ nhớ trong kết nối MCP này. Phiên con dừng cùng phiên cha, và tự dừng sau 15 phút rảnh.
+
+## `list_team_roles`
+
+Mô tả: các vai trò mà phiên gọi được mở thành phiên con, kèm vị trí, model đã gộp, effort và có chỉ đọc hay không. Kết quả: `{ position, teamMode, roles: [{ id, title, position, model, effort, readOnly, description }] }`. Phiên chính không có vai trò được coi là `chief` khi `teamMode` là `on`. Tham số `agent` tùy chọn chọn CLI để gộp bậc model (`claude` → bậc Claude Code, …).
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `agent` | string, tùy chọn | Id CLI agent dùng để gộp bậc model (`kiro`, `cursor`, `claude`, `codex`, …). |
+
+- **Mở ở đâu:** Không. Danh sách dành cho agent gọi `start_session`.
+- **CLI / MCP:** MCP `list_team_roles`. Không có lệnh CLI.
+- **Cài đặt:** `team_mode` của workspace và các vai trò đã gộp cho workspace đó (registry, file team, `roles.yaml`).
+- **Giới hạn:** Chỉ các vai trò vị trí của phiên gọi được mở. Vai trò không có vị trí bị bỏ. Chỉ dùng trong phiên bắt đầu từ trang Agents.
 
 ## `send_to_session`
 

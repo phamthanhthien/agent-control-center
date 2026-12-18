@@ -189,6 +189,10 @@ export interface AcpSessionInit {
   depth?: number;
   /** Use this id for the new session row. The agent's MCP server is told the id before the agent starts, so it can find its session. */
   id?: string;
+  /** Role id the session was started with (team mode). */
+  teamRole?: string | null;
+  /** Team position of the session (`chief` | `director` | `specialist`). */
+  teamPosition?: string | null;
   /** Epoch ms, for tests. */
   now?: number;
 }
@@ -277,8 +281,8 @@ export class AcpRecorder {
         if (init.kind === 'child' && !init.parentSessionId) throw new Error('A child session needs the session it belongs to');
         sqlite
           .prepare(
-            `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path, kind, parent_session_id, depth)
-             VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)`
+            `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path, kind, parent_session_id, depth, team_role, team_position)
+             VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             id,
@@ -295,7 +299,9 @@ export class AcpRecorder {
             init.cwd,
             init.kind ?? 'main',
             init.kind === 'side' || init.kind === 'child' ? (init.parentSessionId ?? null) : null,
-            init.kind === 'child' ? Math.max(1, Math.floor(init.depth ?? 1)) : 0
+            init.kind === 'child' ? Math.max(1, Math.floor(init.depth ?? 1)) : 0,
+            init.teamRole ?? null,
+            init.teamPosition ?? null
           );
         recorder = new AcpRecorder(db, accHome, id, init.cwd, init.target, init.nativeId, iso, init.agentId ?? init.target, false, init.model ?? null);
       }

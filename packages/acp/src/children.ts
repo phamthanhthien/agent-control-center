@@ -47,6 +47,12 @@ export interface ChildOpenInput {
   depth: number;
   workspace: 'shared' | 'worktree';
   readonly: boolean;
+  /** Model id to ask the agent for after it starts, when the parent passed a role. */
+  model?: string;
+  /** Role id recorded on the child session row. */
+  teamRole?: string;
+  /** Team position recorded on the child session row. */
+  teamPosition?: string;
 }
 
 /** Everything a `HostOptions` needs except what the broker sets itself (kind, parent, depth, policy, idle stop, session id). */
@@ -216,6 +222,9 @@ export class ChildBroker {
     const prompt = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
     const workspace = payload.workspace === 'worktree' ? 'worktree' : 'shared';
     const readonly = payload.readonly === true;
+    const model = typeof payload.model === 'string' && payload.model.trim() ? payload.model.trim() : undefined;
+    const teamRole = typeof payload.teamRole === 'string' && payload.teamRole.trim() ? payload.teamRole.trim() : undefined;
+    const teamPosition = typeof payload.teamPosition === 'string' && payload.teamPosition.trim() ? payload.teamPosition.trim() : undefined;
     if (!isAgentId(agent)) return this.fail(db, request, `Unknown agent "${agent}"`);
     if (!prompt) return this.fail(db, request, 'Give the child a prompt');
     const parent = this.parentOf(db, request);
@@ -240,6 +249,9 @@ export class ChildBroker {
       depth,
       workspace,
       readonly,
+      ...(model ? { model } : {}),
+      ...(teamRole ? { teamRole } : {}),
+      ...(teamPosition ? { teamPosition } : {}),
     });
     const host = await manager.start({
       ...options,
@@ -251,6 +263,9 @@ export class ChildBroker {
       sessionId: id,
       policy: readonly ? 'readonly' : 'normal',
       idleMs: CHILD_IDLE_MS,
+      ...(model ? { model } : {}),
+      ...(teamRole ? { teamRole } : {}),
+      ...(teamPosition ? { teamPosition } : {}),
     });
     // The parent may have stopped while the child started.
     const alive = manager.get(request.parentId);
@@ -265,6 +280,8 @@ export class ChildBroker {
       return this.fail(db, request, error instanceof Error ? error.message : 'The child could not take its first message');
     }
     const info = getChildSession(db, host.sessionId);
+    const running = host.model;
+    const modelNote = model && running !== model ? `requested ${model}, running ${running ?? 'default'}` : model ? model : running ? running : undefined;
     finishSessionRequest(
       db,
       request.id,
@@ -278,6 +295,9 @@ export class ChildBroker {
           workspace: options.worktree ? 'worktree' : 'shared',
           readonly,
           ...(options.worktree ? { branch: options.worktree.branch, path: options.worktree.path } : {}),
+          ...(teamRole ? { role: teamRole } : {}),
+          ...(teamPosition ? { position: teamPosition } : {}),
+          ...(modelNote ? { model: modelNote } : {}),
           status: info?.status ?? 'queued',
         },
       },
