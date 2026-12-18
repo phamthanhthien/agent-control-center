@@ -1,11 +1,21 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export interface DocFile {
   slug: string;
   locale: 'vi' | 'en';
   /** The markdown source, front matter included. */
   raw: string;
+}
+
+/**
+ * The start folder of the module itself. In an installed package the bundle lives in `<package>/dist`, so walking up
+ * from here finds the `<package>/docs/features` copy made by `packages/acc/scripts/build.mjs`; in a clone it finds the
+ * repository `docs/features`.
+ */
+export function moduleStartDir(): string {
+  return path.dirname(fileURLToPath(import.meta.url));
 }
 
 /** The `docs/features` folder, found from each start folder upwards (apps/web did this from its working directory). */
@@ -25,7 +35,7 @@ export function findDocsDir(starts: readonly string[]): string | null {
 
 /**
  * Every markdown file of both languages. The files in `vi/` are the canonical list; `en/` only holds the pages that
- * are translated. A missing folder is an empty list (a packaged install has no docs).
+ * are translated. A missing folder is an empty list.
  */
 export function readDocFiles(dir: string | null): DocFile[] {
   if (!dir || !existsSync(path.join(dir, 'vi'))) return [];

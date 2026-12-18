@@ -5,6 +5,7 @@
 ### Fixed
 
 - **Docs page layout.** The article column and the heading search now fit their container, inline code wraps and code blocks scroll inside themselves. The docs sidebar no longer lights "MCP" on the "Hooks and ingest" page, and hover is lighter than the active item.
+- **Docs pages in the npm package.** `@ptthien/acc` now ships `docs/features` (vi and en), and the server finds it next to the installed bundle, so `/docs` in a global install no longer says "No docs found". `check:pack` and `check:install` fail when the docs are missing.
 
 ## 0.2.0
 

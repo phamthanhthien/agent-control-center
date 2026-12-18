@@ -1,7 +1,17 @@
 // What `npm pack` may and may not ship. Used by check-pack.mjs and its test.
 
 /** Only these top-level entries may ship (`package.json` and the README/licence npm always adds). */
-export const ALLOWED = [/^bin\//, /^dist\//, /^pack\//, /^dashboard\//, /^package\.json$/, /^README(\.md)?$/i, /^LICENSE(\.[a-z]+)?$/i, /^CHANGELOG(\.md)?$/i];
+export const ALLOWED = [
+  /^bin\//,
+  /^dist\//,
+  /^pack\//,
+  /^dashboard\//,
+  /^docs\/features\/(vi|en)\/[^/]+\.md$/,
+  /^package\.json$/,
+  /^README(\.md)?$/i,
+  /^LICENSE(\.[a-z]+)?$/i,
+  /^CHANGELOG(\.md)?$/i,
+];
 
 /** Paths that must never ship, wherever they appear. */
 export const DENIED = [
@@ -14,9 +24,10 @@ export const DENIED = [
   [/(^|\/)apps\/web(\/|$)/, 'apps/web'],
   [/(^|\/)registry\/project(\/|$)/, 'project rules folder'],
   [/(^|\/)project\/[^/]+\/facts\.json$/, 'project facts'],
-  // Personal notes live in a docs/ folder at the package root (or directly under pack/). A docs/ folder further down is
-  // content: the vendored Archify skill reads its own docs/ at run time.
-  [/^(pack\/)?docs\//, 'docs/ at the package root'],
+  // Personal notes live in a docs/ folder at the package root (or directly under pack/). The one allowed exception is the
+  // dashboard Docs pages, docs/features/{vi,en}/*.md. A docs/ folder further down is content: the vendored Archify skill
+  // reads its own docs/ at run time.
+  [/^(pack\/docs\/|docs\/(?!features\/(vi|en)\/[^/]+\.md$))/, 'docs/ at the package root'],
   [/\.(test|spec)\.[cm]?[jt]sx?$/, 'test file'],
   [/(^|\/)node_modules\//, 'node_modules'],
   [/\.(node|dylib|so|dll)$/, 'native binary'],
@@ -38,5 +49,9 @@ export function findProblems(files) {
   for (const file of files) if (file.endsWith('acc.config.yaml') && file !== 'pack/acc.config.yaml') problems.push(`${file}: acc.config.yaml outside pack/`);
   if (!files.includes('pack/acc.config.yaml') || !files.includes('dist/bin.js') || !files.includes('bin/acc.js'))
     problems.push('pack/acc.config.yaml, dist/bin.js or bin/acc.js is missing');
+  // The dashboard Docs page reads these; without them /docs says "No docs found".
+  for (const locale of ['vi', 'en'])
+    if (!files.some((file) => file.startsWith(`docs/features/${locale}/`) && file.endsWith('.md')))
+      problems.push(`docs/features/${locale}/*.md is missing (the dashboard Docs page would be empty)`);
   return problems;
 }
