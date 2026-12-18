@@ -21,6 +21,7 @@ import {
   syncStatus,
   workflowStatus,
 } from './tools.js';
+import { annotationsOf } from './annotations.js';
 import { callGatewayTool, gatewayToolsVia, searchGatewayTools } from './gateway.js';
 import { findReposVia, memoryForgetVia, memorySaveVia, memorySearchVia, recordCallVia, resumeContextVia, saveHandoffVia } from './via-server.js';
 import { childToolEnv, getSessionResultTool, listChildSessionsTool, sendToSessionTool, startSessionTool } from './children.js';
@@ -59,8 +60,8 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
   ) => unknown;
   type Handler = (args: Record<string, unknown>, ctx: RepoContext) => Promise<unknown>;
   // Every ACC tool is logged to mcp_calls with the client from `initialize`.
-  const tool = (name: string, config: unknown, handler: Handler): unknown =>
-    baseRegister(name, config, async (args: Record<string, unknown>) => {
+  const tool = (name: string, config: object, handler: Handler): unknown =>
+    baseRegister(name, { ...config, annotations: annotationsOf(name) }, async (args: Record<string, unknown>) => {
       const started = Date.now();
       const ctx = await context();
       const result = await handler(args, ctx);
