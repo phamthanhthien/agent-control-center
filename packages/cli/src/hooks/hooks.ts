@@ -9,6 +9,7 @@ import {
   updateExcludeBlock,
   EXCLUDE_BEGIN,
   EXCLUDE_END,
+  resolveGitExcludePath,
   type HookPolicy,
   type HooksFormat,
   type OutputFile,
@@ -246,9 +247,8 @@ export function duplicateNote(files: string[]): string {
 }
 
 function addToExclude(repo: string, relPath: string): void {
-  const gitDir = path.join(repo, '.git');
-  if (!existsSync(gitDir)) return;
-  const excludePath = path.join(gitDir, 'info', 'exclude');
+  const excludePath = resolveGitExcludePath(repo);
+  if (!excludePath) return;
   const current = readIfExists(excludePath) ?? '';
   const block = new RegExp(`${EXCLUDE_BEGIN}\\n([\\s\\S]*?)${EXCLUDE_END}`).exec(current);
   const lines = block?.[1]?.split('\n').filter(Boolean) ?? [];

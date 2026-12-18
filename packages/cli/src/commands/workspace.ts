@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { EXCLUDE_BEGIN, EXCLUDE_END, sameLinkTarget } from '@acc/core';
+import { EXCLUDE_BEGIN, EXCLUDE_END, resolveGitExcludePath, sameLinkTarget } from '@acc/core';
 import { archiveWorkspace, closeDatabase, openDatabase, purgeTrash, readTrash, setWorkspaceDisabled, undeleteWorkspace, type TrashEntry } from '@acc/db';
 import { uninstallHooks } from '../hooks/hooks.js';
 import { cleanAccFile, dropEmptyDirs, writeAtomic } from './accFiles.js';
@@ -124,8 +124,8 @@ export function removeAccFilesOf(rows: ManagedRow[], repo: string): RemovedFile[
     rmSync(path.join(repo, MANIFEST_PATH), { force: true });
     dropEmptyDirs(repo, MANIFEST_PATH);
   }
-  const exclude = path.join(repo, '.git', 'info', 'exclude');
-  if (existsSync(exclude)) {
+  const exclude = resolveGitExcludePath(repo);
+  if (exclude && existsSync(exclude)) {
     const text = readFileSync(exclude, 'utf8');
     const pattern = new RegExp(`\\n*${EXCLUDE_BEGIN}[\\s\\S]*?${EXCLUDE_END}\\n?`, 'm');
     if (pattern.test(text)) {

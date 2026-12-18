@@ -189,6 +189,7 @@ export {
   type ManagedRecord,
   type OutputFile,
 } from './config/delivery.js';
+export { resolveGitExcludePath } from './config/git-path.js';
 export type {
   AgentEvent,
   AgentEventType,

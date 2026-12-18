@@ -40,6 +40,7 @@ import {
   toolEnabled,
   joinInside,
   updateExcludeBlock,
+  resolveGitExcludePath,
   type ArtifactSwitch,
   type CanonicalRule,
   type CanonicalSkill,
@@ -926,9 +927,8 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     ))
       removeOldMcpKey(destinationFor(item.file, repo));
     removeLegacyKiroHooks(repo);
-    const gitDir = path.join(repo, '.git');
-    if (existsSync(gitDir) && delivery === 'local') {
-      const excludePath = path.join(gitDir, 'info', 'exclude');
+    const excludePath = resolveGitExcludePath(repo);
+    if (excludePath && delivery === 'local') {
       const current = existsSync(excludePath) ? readFileSync(excludePath, 'utf8') : '';
       mkdirSync(path.dirname(excludePath), { recursive: true });
       writeAtomic(
