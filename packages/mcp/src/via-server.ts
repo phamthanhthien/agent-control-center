@@ -50,6 +50,7 @@ export async function callServer<T>(route: string, init: { method: 'GET' | 'POST
       method: init.method,
       headers: {
         authorization: `Bearer ${connection.info.token}`,
+        'x-acc-request': '1',
         ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),

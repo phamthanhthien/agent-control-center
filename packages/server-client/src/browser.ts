@@ -63,7 +63,8 @@ export type {
 
 /** Typed client for the same-origin `/api/v1` routes. `origin` is the page origin, e.g. `window.location.origin`. */
 export function createBrowserClient(origin: string, init?: { fetch?: typeof fetch }) {
-  return hc<AppType>(origin, init?.fetch ? { fetch: init.fetch } : undefined);
+  // `X-ACC-Request` is a non-simple header: an HTML form or sendBeacon from another site cannot send it.
+  return hc<AppType>(origin, { headers: { 'x-acc-request': '1' }, ...(init?.fetch ? { fetch: init.fetch } : {}) });
 }
 
 export type BrowserClient = ReturnType<typeof createBrowserClient>;
