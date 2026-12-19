@@ -549,3 +549,4 @@ export {
 } from './registry/workspaces-read.js';
 
 export { evaluateWatchdog, finishChildWait, listSessionAlerts, recordChildWait, type SessionAlert } from './sessions/watchdog.js';
+export * from './gateway/calls.js';

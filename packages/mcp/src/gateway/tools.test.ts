@@ -1,4 +1,7 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { decideAcpPermission, gatewayCalls, listAcpPermissions, writeBrokerBeat } from '@acc/db';
+import { vi } from 'vitest';
+import { writeGatewayPolicy } from '@acc/core';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -35,10 +38,12 @@ function gateway(options: Parameters<typeof createGateway>[0] = {}): Gateway {
 
 beforeEach(() => {
   home = mkdtempSync(path.join(tmpdir(), 'acc-gw-tools-'));
+  writeGatewayPolicy(home, { defaults: { write: 'allow' } });
 });
 afterEach(async () => {
   await Promise.all(gateways.map((item) => item.close()));
   gateways = [];
+  rmSync(home, { recursive: true, force: true });
 });
 
 describe('find_mcp', () => {
@@ -327,3 +332,42 @@ async function vi_waitFor(check: () => boolean): Promise<void> {
   }
   throw new Error('condition not met');
 }
+
+it('refuses without an approver, accepts a dashboard grant and cancels expired cards', async () => {
+  writeGatewayPolicy(home, {});
+  const defs = [server('big')];
+  const gw = gateway();
+  const db = openDatabase(path.join(home, 'acc.db'));
+  try {
+    const call = () => gw.callTool(defs, 'big', 'read_data', {}, 'app');
+    expect(await call()).toMatchObject({
+      refused: true,
+      approval: 'ask',
+      reason: expect.stringContaining('acc gateway policy set big/read_data allow --workspace app'),
+    });
+    writeBrokerBeat(db, { beatAt: Date.now(), pid: 1, maxHosts: 6, liveHosts: 1 });
+    const pending = call();
+    const card = await vi.waitFor(
+      () => {
+        const card = listAcpPermissions(db, { status: 'pending' })[0];
+        expect(card?.kind).toBe('gateway');
+        return card!;
+      },
+      { timeout: 5000 }
+    );
+    decideAcpPermission(db, card.id, 'allow_session', 'web');
+    expect(await pending).toMatchObject({ isError: false });
+    expect(await call()).toMatchObject({ isError: false });
+    expect((await gw.findMcp(defs, { query: 'read data' }, 'app')).hits[0]?.approval).toBe('allow');
+    expect(await gateway({ approvalMs: 0 }).callTool(defs, 'big', 'read_data', {}, 'app')).toMatchObject({ refused: true });
+    expect(listAcpPermissions(db, { status: 'pending' })).toHaveLength(0);
+    expect(gatewayCalls(db)).toMatchObject([
+      { decidedBy: 'no-approver' },
+      { decidedBy: 'card', permissionId: card.id },
+      { decidedBy: 'session' },
+      { decidedBy: 'timeout' },
+    ]);
+  } finally {
+    closeDatabase(db);
+  }
+});

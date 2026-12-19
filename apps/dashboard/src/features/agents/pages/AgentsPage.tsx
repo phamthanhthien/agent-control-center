@@ -7,6 +7,9 @@ import { Card } from '@/components/ui/card';
 import { SectionMotion } from '@/components/common/SectionMotion';
 import { useI18n } from '@/hooks/useI18n';
 import { useAcpPageQuery } from '@/services/queries/acp/useAcpPageQuery';
+import { useAcpApprovals } from '@/hooks/useAcpApprovals';
+import { useAnswerPermissionMutation } from '@/services/mutations/acp/useAnswerPermissionMutation';
+import { PermissionCard } from '../components/PermissionCard';
 import { SessionsList } from '../components/SessionsList';
 import { SessionView } from '../components/SessionView';
 import { StartPanel } from '../components/StartPanel';
@@ -23,6 +26,8 @@ export function AgentsPage() {
   const search = route.useSearch();
   const selected = search.session ?? null;
   const page = useAcpPageQuery();
+  const approvals = useAcpApprovals(page.data?.enabled === true);
+  const answer = useAnswerPermissionMutation(selected ?? 'gateway');
   const session = useAcpSession(page.data?.enabled ? selected : null);
 
   if (page.isPending) return <PageSkeleton cards={0} rows={8} />;
@@ -44,12 +49,22 @@ export function AgentsPage() {
   }
   const item = data.sessions.find((s) => s.id === selected) ?? null;
   const state = session.state.data;
+  const pending = approvals?.items.flatMap((item) => (item.gateway && !state?.permissions.some((card) => card.id === item.id) ? [item.gateway] : [])) ?? [];
   return (
     // Flush with the shell, like apps/web: the sessions column on the left, the page next to it.
     <div data-page="agents" className="-m-6 flex h-[calc(100svh-3.25rem)] min-h-[480px] flex-col lg:flex-row">
       <SessionsList sessions={data.sessions} selected={selected} archived={search.archived === 1} nowMs={Date.now()} />
       <SectionMotion index={1} className="flex min-h-0 min-w-0 flex-1 flex-col p-4 lg:p-6">
         <Card size="flat" render={<section aria-label={t('v.acp_back_aria')} />} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {pending.length > 0 && (
+            <ul className="max-h-[40vh] shrink-0 space-y-2 overflow-y-auto p-3">
+              {pending.map((card) => (
+                <PermissionCard key={card.id} card={card} busy={answer.isPending} onAnswer={(id, decision) => answer.mutate({ id, decision })} />
+              ))}
+              {answer.isError && <li role="alert">{answer.error.message}</li>}
+              {answer.data && !answer.data.ok && <li role="alert">{answer.data.message}</li>}
+            </ul>
+          )}
           {!selected ? (
             <StartPanel data={data} />
           ) : session.state.isPending ? (

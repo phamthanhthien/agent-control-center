@@ -818,3 +818,13 @@ Mô tả: Cách các lệnh báo kết quả cho script. Dùng chung cho mọi n
 | `--quiet` | Không in gì | `acc sync` (lỗi cũng bị nuốt), `acc sync --user` |
 
 Thông báo lỗi và cách dùng đi ra stderr; kết quả đi ra stdout.
+
+### Phê duyệt gateway
+
+Xem chính sách, đặt quy tắc cho một hoặc mọi tool, hoặc xem các lần gọi trong bảy ngày gần nhất. Xem [MCP](./mcp.md).
+
+```sh
+acc gateway policy list [--workspace <id>]
+acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
+acc gateway calls [--workspace <id>] [--since 7d]
+```

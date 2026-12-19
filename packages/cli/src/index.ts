@@ -61,6 +61,7 @@ import { disabledWorkspaceAt } from './commands/workspace.js';
 import { workflowCommand } from './commands/workflow.js';
 import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand } from './commands/toolsCommand.js';
 import { loadTools } from '@acc/core';
+import { gatewayCommand, gatewayDiagnostics } from './commands/gateway.js';
 import { homeCommand } from './commands/home-command.js';
 import { manifestToolsFor } from './commands/home-match.js';
 import { workspaceCommand } from './commands/workspaceCommand.js';
@@ -287,6 +288,9 @@ Usage:
   acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
   acc doctor [--fix]   --fix removes temp files an interrupted write left next to config files
   acc lint
+  acc gateway policy list [--workspace <id>]
+  acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
+  acc gateway calls [--workspace <id>] [--since 7d]
   acc dashboard [--port 3456] [--no-open]
   acc server start|stop|status|run   the local ACC server (acc server help)
   acc mcp serve [--workspace <id>]
@@ -856,9 +860,9 @@ export async function run(args: string[]): Promise<void> {
     }
     return;
   }
-  if (command === 'home') {
+  if (command === 'home' || command === 'gateway') {
     try {
-      process.stdout.write(await homeCommand(rest, { yes }));
+      process.stdout.write(command === 'gateway' ? gatewayCommand(rest) : await homeCommand(rest, { yes }));
     } catch (error) {
       process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       process.exitCode = 1;
@@ -955,6 +959,7 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'lint') {
+    for (const message of gatewayDiagnostics(process.cwd(), true)) process.stdout.write('warn gateway/policy.yaml: ' + message + '\n');
     const issues = [...lintAll(process.cwd()), ...lintStoredSwitches(process.cwd())];
     const errors = issues.filter((issue) => issue.severity !== 'warn');
     for (const issue of issues) process.stdout.write(`${issue.severity === 'warn' ? 'warn ' : ''}${issue.file}: ${issue.message}\n`);
@@ -1001,7 +1006,7 @@ export async function run(args: string[]): Promise<void> {
     const extra = await doctorChecks({ fix: rest.includes('--fix') }).catch((error: unknown) => [
       `warn extra checks failed: ${error instanceof Error ? error.message : String(error)}`,
     ]);
-    process.stdout.write(`${[...doctorReport(process.cwd()), ...extra].join('\n')}\n`);
+    process.stdout.write(`${[...doctorReport(process.cwd()), ...extra, ...gatewayDiagnostics(process.cwd(), false)].join('\n')}\n`);
     return;
   }
   process.stderr.write(`Unknown command: ${command}\n\n${CLI_HELP}`);

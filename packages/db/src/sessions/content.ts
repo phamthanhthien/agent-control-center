@@ -574,6 +574,11 @@ export function purgeContent(db: AccDatabase, accHome: string, options: PurgeOpt
     where.push('c.session_id IN (SELECT value FROM json_each(?))');
     args.push(JSON.stringify(options.sessionIds));
   }
+  // Audit rows also exist for sessions with content recording switched off.
+  const auditFilter = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  sqlite
+    .prepare(`DELETE FROM gateway_calls WHERE id IN (SELECT c.id FROM gateway_calls c JOIN agent_sessions s ON s.id=c.session_id ${auditFilter})`)
+    .run(...args);
   // Index rows whose session is already gone (metadata pruned) are always removed.
   const orphan = options.sessionIds ? '' : ' OR s.id IS NULL';
   const filter = where.length > 0 ? `WHERE (${where.join(' AND ')})${orphan}` : '';

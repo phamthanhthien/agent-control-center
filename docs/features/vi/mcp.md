@@ -375,7 +375,7 @@ Mô tả: gói tài liệu để agent soạn rule riêng cho một workspace: s
 
 ## `find_mcp`
 
-Mô tả: tìm một tool của các server MCP mà ACC phục vụ cho repo này (ví dụ Figma). Từ khóa được khớp với tên server, tên tool, tiêu đề và mô tả trong catalog mà ACC giữ trong `acc.db`, bỏ qua dấu. Sau đó chạy tool tìm được bằng `call_tool`. Kết quả: `{ hits: [{ id, kind: "mcp", title, description, snippet, delivery: "gateway", source, server, tool, inputSchema, access, approval }], hint?, errors?: [{ source, error }] }`. `access` là `write` hoặc `destructive` (tool là `destructive` khi server của nó khai báo như vậy, còn lại là `write`). `approval` là `allow` cho mọi tool cho tới khi có chính sách theo từng tool.
+Mô tả: tìm một tool của các server MCP mà ACC phục vụ cho repo này (ví dụ Figma). Từ khóa được khớp với tên server, tên tool, tiêu đề và mô tả trong catalog mà ACC giữ trong `acc.db`, bỏ qua dấu. Sau đó chạy tool tìm được bằng `call_tool`. Kết quả: `{ hits: [{ id, kind: "mcp", title, description, snippet, delivery: "gateway", source, server, tool, inputSchema, access, approval }], hint?, errors?: [{ source, error }] }`. `access` cho biết quyền read, write hoặc destructive. `approval` cho biết quyết định allow, ask hoặc deny cho workspace này.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -511,3 +511,25 @@ Mô tả: `acc sync` ghi một entry tên `agent-control-center` vào file MCP c
 - **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc doctor`, `acc hooks install`.
 - **Cài đặt:** `delivery` trong `acc.config.yaml` hoặc của workspace. `local` (mặc định) ghi `<node tuyệt đối> <acc.js tuyệt đối> mcp serve --workspace <id>` và loại file khỏi git qua `.git/info/exclude`. `commit` ghi `acc mcp serve --workspace <id>` (không có đường dẫn máy, cần `acc` trên PATH của agent). File MCP của repo đã được git theo dõi thì bị bỏ qua (`tracked-skipped`).
 - **Giới hạn:** khi cả file repo và file người dùng định nghĩa `agent-control-center`, entry của repo thắng và dùng nguyên, không gộp từng trường. Hermes không có file theo repo, nên chỉ `acc init` và `acc sync --user` ghi, và chỉ khi adapter `hermes` bật và `config.yaml` đã có (chạy `hermes setup` trước). ACC đặt entry trong một khối có đánh dấu dưới `mcp_servers:`, giữ nguyên phần còn lại và comment, và in `manual` thay vì ghi khi `mcp_servers` không phải khối thường hoặc đã có entry `agent-control-center` do bạn viết. Hermes đọc rule từ `AGENTS.md` (bật adapter `agents-md`) và skill từ `~/.hermes/skills/`; ACC không ghi cả hai. Codex ghi khối giữa `# >>> agent-control-center` và `# <<< agent-control-center`. Khi đường dẫn cũ hỏng (nâng cấp node, đổi chỗ cài), `acc doctor` báo và chỉ cách sửa (`acc init` cho file người dùng, `acc sync` cho file repo). Hook đầu phiên tự sửa entry cấp người dùng theo `~/.acc/bin/acc-cli.json` và ghi `~/.acc/mcp-repair.log`, không đụng file repo, file đã git theo dõi hay server khác, và để nguyên entry `acc` trần. Nếu chính binary node không còn, hook không chạy được và không ai sửa.
+
+## Phê duyệt gateway
+
+`acc gateway policy list [--workspace <id>]` hiển thị cấu hình trong `<ACC_HOME>/gateway/policy.yaml`.
+Dùng `acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]` để sửa một quy tắc.
+Ví dụ, `acc gateway policy set figma/get_design_context allow --workspace shop-web` cho phép tool đó trong shop-web.
+Quy tắc workspace được ưu tiên trước quy tắc máy. Trong mỗi phạm vi, tên tool cụ thể được ưu tiên trước `*`.
+Có thể dùng `{access: read, approval: ask}`. Chỉ server có `trustAnnotations: true` mới được tự khai báo quyền đọc.
+Mặc định ACC cho phép đọc và hỏi trước khi ghi, xóa hoặc gọi tool chưa biết. Nếu tệp lỗi, ACC luôn hỏi.
+
+Cả `call_tool` và `acc_call_tool` đều hỏi qua MCP trước, sau đó qua dashboard nếu ứng dụng không hỗ trợ.
+Bạn có thể cho phép một lần, cho phép tool đó trong kết nối này hoặc từ chối. Thẻ hết hạn sau năm phút.
+Nếu không có nơi phê duyệt, kết quả từ chối kèm lệnh cấp quyền.
+
+`acc gateway calls [--workspace <id>] [--since 7d]` liệt kê cả lần bị từ chối dù đã tắt telemetry.
+Sessions hiển thị quyền, quyết định và nguồn phê duyệt. ACC chỉ lưu tóm tắt đối số đã che thông tin nhạy cảm khi bật ghi nội dung.
+Bản ghi không có phiên bị xóa sau 90 ngày.
+
+- **Mở ở đâu:** Sessions để xem lịch sử, Agents để duyệt yêu cầu.
+- **CLI / MCP:** `acc gateway policy`, `acc gateway calls`, `find_mcp`, `call_tool`.
+- **Cài đặt:** Quy tắc máy và workspace trong `gateway/policy.yaml`.
+- **Giới hạn:** Quyền theo phiên chỉ áp dụng cho một tool trên một kết nối.

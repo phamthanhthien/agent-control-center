@@ -1113,6 +1113,7 @@
   "v.acp_global": "Global (no repo)",
   "v.acp_global_hint": "No repository or workspace. The agent works in ~/.acc/scratch and reaches every registered repo through ACC MCP (find_repo, memory, sessions, rules, skills).",
   "v.acp_intro_short": "Start an agent in a repository. The session keeps running when you close this tab.",
+  "v.acp_kind_gateway": "Gateway tool",
   "v.acp_kind_delegate": "Start an agent",
   "v.acp_kind_delete": "Delete files",
   "v.acp_kind_edit": "Edit files",

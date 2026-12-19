@@ -816,3 +816,13 @@ Description: How commands report results to scripts. Shared by every command gro
 | `--quiet` | Prints nothing | `acc sync` (errors are also swallowed), `acc sync --user` |
 
 Error and usage messages go to stderr; results go to stdout.
+
+### Gateway approvals
+
+List policy, set an exact or wildcard rule, or review the last seven days of calls. See [MCP](./mcp.md).
+
+```sh
+acc gateway policy list [--workspace <id>]
+acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
+acc gateway calls [--workspace <id>] [--since 7d]
+```

@@ -335,7 +335,12 @@ export function createDashboardAcp(options: DashboardAcpOptions = {}): AcpServic
       (db) => ({
         enabled,
         count: pendingAcpPermissionCount(db),
-        items: listAcpPermissions(db, { status: 'pending', limit: 50 }).map((row) => ({ id: row.id, sessionId: row.sessionId, title: row.title })),
+        items: listAcpPermissions(db, { status: 'pending', limit: 50 }).map((row) => ({
+          id: row.id,
+          sessionId: row.sessionId,
+          title: row.title,
+          ...(row.kind === 'gateway' ? { gateway: card(row) } : {}),
+        })),
       }),
       { enabled, count: 0, items: [] }
     );
