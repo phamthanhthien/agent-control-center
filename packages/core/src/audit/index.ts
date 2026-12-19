@@ -8,6 +8,8 @@ export {
   type AuditRule,
   type AuditSummary,
 } from './audit.js';
+export { checkPresent } from './enforcement.js';
+export { auditAnswer } from './answer.js';
 export { CATALOG, catalogVerdict, foldText, type CatalogContext, type CatalogEntry, type CatalogVerdict } from './catalog.js';
 export { FLAT_CONFIG_NOT_READ } from './eslint.js';
 export { factsHash } from './facts.js';

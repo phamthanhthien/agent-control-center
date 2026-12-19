@@ -60,6 +60,7 @@ export interface ShortenView {
   path: string;
   /** 1-based line of the first removed line. */
   startLine: number;
+  added?: string;
   removed: string[];
   /** True when the file was written; false for a preview. */
   applied: boolean;
@@ -84,7 +85,7 @@ export interface AuditServices {
   /** The findings stored by the last audit, with their status. Runs nothing. */
   read(query: AuditQuery): Promise<AuditView>;
   /** Run the audit like `acc rules audit`, store the findings and answer them. */
-  run(query: AuditQuery): Promise<Outcome<{ view: AuditView }>>;
+  run(query: AuditQuery & { resolve?: boolean }): Promise<Outcome<{ view: AuditView }>>;
   /** Same as `acc rules audit dismiss <statement-id> --workspace <id>`. */
   dismiss(statementId: string, workspace: string | null): Promise<Outcome<object>>;
   /** Corrections people made to agents, newest first. */

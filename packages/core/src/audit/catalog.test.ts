@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PackageFacts, RepoFacts } from '../registry/scan.js';
 import { CATALOG, catalogVerdict, foldText } from './catalog.js';
+import { checkPresent } from './enforcement.js';
 import { FLAT_CONFIG_NOT_READ } from './eslint.js';
 
 const pkg = (over: Partial<PackageFacts> = {}): PackageFacts => ({ name: 'app', frameworks: [], tooling: [], scripts: {}, ...over });
@@ -25,6 +26,23 @@ function facts(over: Partial<RepoFacts> = {}): RepoFacts {
 }
 
 const eslintJson = (rules: string[]) => ({ files: ['.eslintrc.json'], options: { rules } });
+
+it('rechecks every catalog enforcement reference and detects removed checks', () => {
+  const repo = facts({
+    eslint: eslintJson(['no-console']),
+    root: pkg({ tooling: ['commitlint'] }),
+    tsconfigs: [{ file: 'tsconfig.json', strict: true, extends: null, baseUrl: null, jsx: null, paths: {} }],
+    packageManager: 'pnpm@10',
+    gitattributes: ['* text=auto eol=lf'],
+  });
+  for (const text of ['No console.log', 'Strict mode', 'Use pnpm', 'LF line endings', 'Conventional commits']) {
+    const refs = catalogVerdict(text, repo).enforcedBy;
+    expect(refs).toHaveLength(1);
+    expect(checkPresent(refs![0]!, repo)).toBe(true);
+    expect(checkPresent(refs![0]!, facts())).toBe(false);
+  }
+  expect(checkPresent({ kind: 'acc-guard', ref: 'proposal' }, repo)).toBe(false);
+});
 
 describe('foldText', () => {
   it('lowercases, folds accents and removes code ticks and emphasis', () => {

@@ -295,7 +295,7 @@ function prettierFacts(repo: string, pkg: Record<string, unknown> | null): ToolC
 }
 
 /** Names of the ESLint rules a JSON config turns on (severity other than `off` or `0`), sorted. */
-function enabledEslintRules(config: Record<string, unknown>): string[] {
+export function enabledEslintRules(config: Record<string, unknown>): string[] {
   const rules = config.rules;
   if (!rules || typeof rules !== 'object' || Array.isArray(rules)) return [];
   const names: string[] = [];

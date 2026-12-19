@@ -60,6 +60,7 @@ export function auditRules(input: AuditInput): Finding[] {
         workspaceId: input.workspaceId,
         text: statement.text,
         verdict: answer.verdict,
+        ...(answer.enforcedBy ? { enforcedBy: answer.enforcedBy } : {}),
         suggestions: answer.suggestions,
         basis: answer.basis,
         corrections: recent.get(statement.id) ?? 0,

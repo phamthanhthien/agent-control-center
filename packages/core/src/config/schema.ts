@@ -11,6 +11,9 @@ export const ruleFrontmatterSchema = z
     title: z.string().min(1),
     description: z.string().optional(),
     activation: activationSchema,
+    enforcedBy: z
+      .array(z.object({ kind: z.enum(['lint', 'types', 'test', 'format', 'git', 'hook', 'ci', 'acc-guard']), ref: z.string().trim().min(1) }))
+      .optional(),
     globs: z.array(z.string()).optional(),
     tags: z.array(z.string()).default([]),
     scope: scopeSchema.default('workspace'),

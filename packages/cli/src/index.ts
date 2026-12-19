@@ -318,7 +318,7 @@ Usage:
   acc team use <id|file|url> [--workspace <id>] [--yes] [--dry-run]
   acc team show [--workspace <id>] [--tool <tool>] [--json]
   acc target list|enable <id>|disable <id>
-  acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>\n  acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]\n  acc rules audit [<workspace>] [--rule <id>] [--json]\n  acc rules audit dismiss <statement-id> [--workspace <id>]
+  acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>\n  acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]\n  acc rules audit [<workspace>] [--rule <id>] [--llm] [--resolve] [--json] (resolve runs repo code)\n  acc rules audit dismiss <statement-id> [--workspace <id>]
   acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--no-loop-guard] [--dry-run]
   acc hooks install --target hermes [--hermes-home dir] [--dry-run]   (opt-in, user level, untested with real Hermes)
   acc hooks uninstall [ws...|--all] [--target t]

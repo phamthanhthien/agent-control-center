@@ -212,13 +212,16 @@ describe('shortening a project rule', () => {
     expect(readFileSync(projectFile(), 'utf8')).toBe(before);
   });
 
-  it('writes the cut, leaves the frontmatter and the other statements, and drops the finding of the statement', async () => {
+  it('writes the cut, records enforcement and the other statements, and drops the finding of the statement', async () => {
     await services().run({ workspace: 'alpha' });
     const target = idOf('team-style', 'No console.log in app code.');
     expect((await services().read({ workspace: 'alpha' })).findings.some((item) => item.statementId === target)).toBe(true);
     const done = await services().shorten(input('No console.log in app code.', true));
     expect(done).toMatchObject({ ok: true, shorten: { applied: true } });
-    expect(readFileSync(projectFile(), 'utf8')).toBe(TEAM.replace('- No console.log in app code.\n', ''));
+    const written = readFileSync(projectFile(), 'utf8');
+    expect(written).toContain('ref: no-console');
+    expect(written).not.toContain('No console.log in app code.');
+    expect(written).toContain('Use pnpm.');
     expect((await services().read({ workspace: 'alpha' })).findings.some((item) => item.statementId === target)).toBe(false);
   });
 

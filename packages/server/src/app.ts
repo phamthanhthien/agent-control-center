@@ -711,10 +711,12 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       })
       .post('/api/v1/library/rules/audit/run', async (c) => {
         if (!hooks.audit) return c.json({ status: 'unavailable' as const }, 503);
-        const body = (await c.req.json().catch(() => null)) as { workspace?: unknown; rule?: unknown } | null;
+        const body = (await c.req.json().catch(() => null)) as { workspace?: unknown; rule?: unknown; resolve?: unknown } | null;
         const query = body && !Array.isArray(body) ? parseAuditQuery(body.workspace, body.rule) : null;
         if (!query) return c.json({ status: 'invalid' as const }, 400);
-        return outcome(c, await hooks.audit.run(query));
+        if (body?.resolve !== undefined && (typeof body.resolve !== 'boolean' || (body.resolve && !query.workspace)))
+          return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.audit.run(body?.resolve ? { ...query, resolve: true } : query));
       })
       .post('/api/v1/library/rules/audit/dismiss', async (c) => {
         if (!hooks.audit) return c.json({ status: 'unavailable' as const }, 503);

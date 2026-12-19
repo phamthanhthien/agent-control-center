@@ -1,6 +1,6 @@
 import type { RepoFacts } from '../registry/scan.js';
 import { execBin, hasScript, runScript } from './facts.js';
-import type { Suggestion, Verdict } from './types.js';
+import type { Enforcement, Suggestion, Verdict } from './types.js';
 
 /*
  * ESLint checks of the catalog (docs/design/rules-audit.md §3.3): is a rule listed in the repo's config, and if not, the
@@ -27,6 +27,7 @@ export interface EslintCheck {
 }
 
 export interface CheckOutcome {
+  reference?: Enforcement;
   verdict: Verdict;
   suggestions: Suggestion[];
   basis: string[];
@@ -76,7 +77,8 @@ export function eslintOutcome(check: EslintCheck, facts: RepoFacts | null): Chec
   const listed = facts.eslint.options.rules;
   if (Array.isArray(listed)) {
     const found = check.names.find((name) => (listed as unknown[]).includes(name));
-    if (found) return { verdict: 'enforced', suggestions: [], basis: [`eslint.options.rules: ${found}`], confidence: 0.9 };
+    if (found)
+      return { verdict: 'enforced', reference: { kind: 'lint', ref: found }, suggestions: [], basis: [`eslint.options.rules: ${found}`], confidence: 0.9 };
     return { verdict: 'enforceable', suggestions: [suggestion], basis: ['eslint.options.rules: not listed'], confidence: 0.7 };
   }
   if (facts.eslint.files.length > 0) {

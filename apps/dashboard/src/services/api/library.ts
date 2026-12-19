@@ -189,9 +189,9 @@ async function auditWrite<T>(response: Response): Promise<T> {
 }
 
 /** POST /api/v1/library/rules/audit/run: run the audit like acc rules audit and store the findings. */
-export async function postAuditRun(workspace: string | null, rule?: string): Promise<AuditView> {
+export async function postAuditRun(workspace: string | null, rule?: string, resolve?: boolean): Promise<AuditView> {
   const response = await api().api.v1.library.rules.audit.run.$post(undefined, {
-    init: { body: JSON.stringify({ workspace, ...(rule ? { rule } : {}) }), headers: JSON_HEADERS },
+    init: { body: JSON.stringify({ workspace, ...(resolve ? { resolve } : {}), ...(rule ? { rule } : {}) }), headers: JSON_HEADERS },
   });
   return (await auditWrite<{ view: AuditView }>(response)).view;
 }

@@ -1,7 +1,7 @@
 import type { RepoFacts } from '../registry/scan.js';
 import { eslintOutcome, type CheckOutcome } from './eslint.js';
 import { execBin, hasScript, hasTooling, packageManagerName, runScript } from './facts.js';
-import type { Suggestion, Verdict } from './types.js';
+import type { Enforcement, Suggestion, Verdict } from './types.js';
 
 /*
  * The catalog (docs/design/rules-audit.md §3.3): known kinds of rule statements, how to recognize them in English and
@@ -85,7 +85,7 @@ const prettierSuggestion: Suggestion = {
   verify: 'npx prettier --check .',
 };
 
-function lineEndings({ facts, norm }: CatalogContext): CheckOutcome {
+export function lineEndings({ facts, norm }: CatalogContext): CheckOutcome {
   const hashClause = HASH_CLAUSE.test(norm);
   const extra = hashClause ? [hashTestSuggestion(facts)] : [];
   if (facts === null) return { verdict: 'enforceable', suggestions: [gitattributesSuggestion, prettierSuggestion, ...extra], basis: [], confidence: 0.6 };
@@ -106,7 +106,7 @@ function lineEndings({ facts, norm }: CatalogContext): CheckOutcome {
   const basis = gitLine ? [`gitattributes: ${gitLine}`] : ['gitattributes: no eol=lf for *'];
   if (prettierUsed && (endOfLine === undefined || endOfLine === 'lf')) basis.push(`prettier.options.endOfLine: ${endOfLine === 'lf' ? 'lf' : 'default (lf)'}`);
   if (gitLine) {
-    if (!hashClause) return { verdict: 'enforced', suggestions: [], basis, confidence: 0.9 };
+    if (!hashClause) return { verdict: 'enforced', reference: { kind: 'git', ref: 'eol=lf' }, suggestions: [], basis, confidence: 0.9 };
     return { verdict: 'partly', suggestions: extra, basis: [...basis, 'the hashing half of the statement has no check'], confidence: 0.8 };
   }
   return {
@@ -119,7 +119,7 @@ function lineEndings({ facts, norm }: CatalogContext): CheckOutcome {
 
 /* ------------------------------------------------------------------ TypeScript */
 
-function strictMode({ facts }: CatalogContext): CheckOutcome {
+export function strictMode({ facts }: CatalogContext): CheckOutcome {
   const suggest = (file: string): Suggestion => ({
     kind: 'types',
     title: 'tsconfig: compilerOptions.strict',
@@ -141,7 +141,13 @@ function strictMode({ facts }: CatalogContext): CheckOutcome {
       confidence: 0.9,
     };
   if (missing.length === 0 && on.length > 0)
-    return { verdict: 'enforced', suggestions: [], basis: on.map((item) => `tsconfigs: ${item.file} has strict true`), confidence: 0.9 };
+    return {
+      verdict: 'enforced',
+      reference: { kind: 'types', ref: 'compilerOptions.strict' },
+      suggestions: [],
+      basis: on.map((item) => `tsconfigs: ${item.file} has strict true`),
+      confidence: 0.9,
+    };
   const basis = missing.map((item) => `tsconfigs: ${item.file} sets no strict`);
   if (on.length > 0) return { verdict: 'partly', suggestions: missing.map((item) => suggest(item.file)), basis, confidence: 0.8 };
   return { verdict: 'enforceable', suggestions: missing.map((item) => suggest(item.file)), basis, confidence: 0.7 };
@@ -186,7 +192,13 @@ function packageManagerEntry({ facts, norm }: CatalogContext): CheckOutcome {
     const actual = packageManagerName(facts);
     if ((chosen !== null && actual !== chosen) || (actual !== null && forbidden.includes(actual)))
       return { verdict: 'conflict', suggestions: [suggestions[0]!], basis: [`packageManager: ${field}`], confidence: 0.9 };
-    return { verdict: 'enforced', suggestions: [], basis: [`packageManager: ${field}`], confidence: 0.9 };
+    return {
+      verdict: 'enforced',
+      reference: { kind: 'ci', ref: 'packageManager=' + actual },
+      suggestions: [],
+      basis: [`packageManager: ${field}`],
+      confidence: 0.9,
+    };
   }
   return {
     verdict: 'enforceable',
@@ -215,7 +227,8 @@ function conventionalCommits({ facts }: CatalogContext): CheckOutcome {
     needs: ['husky'],
   };
   if (facts === null) return { verdict: 'enforceable', suggestions: [config, hook], basis: [], confidence: 0.6 };
-  if (hasTooling(facts, 'commitlint')) return { verdict: 'enforced', suggestions: [], basis: ['tooling: commitlint'], confidence: 0.9 };
+  if (hasTooling(facts, 'commitlint'))
+    return { verdict: 'enforced', reference: { kind: 'hook', ref: 'commitlint' }, suggestions: [], basis: ['tooling: commitlint'], confidence: 0.9 };
   return { verdict: 'enforceable', suggestions: [config, hook], basis: ['tooling: no commitlint'], confidence: 0.7 };
 }
 
@@ -347,6 +360,7 @@ export const CATALOG: readonly CatalogEntry[] = [
 ];
 
 export interface CatalogVerdict {
+  enforcedBy?: Enforcement[];
   verdict: Verdict;
   suggestions: Suggestion[];
   basis: string[];
@@ -376,5 +390,7 @@ export function catalogVerdict(text: string, facts: RepoFacts | null): CatalogVe
       if (!suggestions.some((known) => known.kind === item.kind && known.file === item.file && known.title === item.title)) suggestions.push(item);
   const basis = used.flatMap((hit) => [`catalog: ${hit.entry.id}`, ...hit.outcome.basis]);
   const confidence = Math.min(...outcomes.map((outcome) => outcome.confidence));
-  return { verdict, suggestions: verdict === 'enforced' ? [] : suggestions, basis, confidence };
+  if (verdict === 'enforced')
+    return { verdict, suggestions: [], basis, confidence, enforcedBy: outcomes.flatMap((item) => (item.reference ? [item.reference] : [])) };
+  return { verdict, suggestions, basis, confidence };
 }

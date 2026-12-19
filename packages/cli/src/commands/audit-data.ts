@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { loadProjectRules, parseRule, projectRuleFiles, rankFindings, removeStatement, summarizeFindings } from '@acc/core';
+import { parseDocument } from 'yaml';
+import { workspacePath } from './rulesScan.js';
+import { scanWorkspace, auditRules, loadProjectRules, parseRule, projectRuleFiles, rankFindings, removeStatement, summarizeFindings } from '@acc/core';
 import { FindingNotFoundError, closeDatabase, dismissFinding, listFindings, openDatabase, readLoadOverrides, type AccDatabase } from '@acc/db';
 import type { AuditQuery, AuditRow, AuditServices, AuditView, CorrectionsQuery, CorrectionsView, ShortenView } from '@acc/server/audit';
 import { applyBudgetChange } from '../budget/service.js';
@@ -114,7 +116,10 @@ export function createAuditServices(home: string = accHome(), start: () => strin
     read: async (query) => readAuditView(query, home, start()),
     run: async (query) => {
       try {
-        await rulesAudit({ ...(query.workspace ? { workspace: query.workspace } : {}), ...(query.rule ? { rule: query.rule } : {}), start: start() }, home);
+        await rulesAudit(
+          { resolve: query.resolve, ...(query.workspace ? { workspace: query.workspace } : {}), ...(query.rule ? { rule: query.rule } : {}), start: start() },
+          home
+        );
         return { ok: true, view: readAuditView(query, home, start()) };
       } catch (error) {
         return { ok: false, message: message(error, 'The audit failed.') };
@@ -148,12 +153,36 @@ export function createAuditServices(home: string = accHome(), start: () => strin
         if (typeof target === 'string') return { ok: false, message: target };
         const cut = removeStatement(target.source, rule, statementId);
         if (!cut) return { ok: false, message: `${statementId} cannot be cut out automatically. Edit ${target.display} by hand.` };
+        const parsed = parseRule(target.source, target.display);
+        const facts = scanWorkspace(workspacePath(start(), workspace), workspace);
+        const current = auditRules({ rules: [parsed], workspaceId: workspace, facts }).find((item) => item.statementId === statementId);
+        const stored = readAuditView({ workspace, rule }, home, start()).findings.find((item) => item.statementId === statementId);
+        // A flat config was resolved during an earlier opt-in run. Never execute it while previewing a cut.
+        const finding = current?.verdict === 'partly' && current.basis.includes('flat config not read') ? stored : current;
+        if (finding?.verdict !== 'enforced' || !finding.enforcedBy?.length)
+          return { ok: false, message: 'Run the audit and confirm enforcement before shortening.' };
+        const refs = [...(parsed.enforcedBy ?? [])];
+        for (const ref of finding.enforcedBy) if (!refs.some((item) => item.kind === ref.kind && item.ref === ref.ref)) refs.push(ref);
+        const added = 'enforcedBy: ' + JSON.stringify(refs);
+        const updated = cut.text.replace(/^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/, (_match, open: string, header: string, close: string) => {
+          const doc = parseDocument(header);
+          doc.set('enforcedBy', refs);
+          return (
+            open +
+            doc
+              .toString()
+              .trimEnd()
+              .replace(/\n/g, open.includes('\r') ? '\r\n' : '\n') +
+            close
+          );
+        });
+        if (!parseRule(updated, target.display).enforcedBy?.length) throw new Error('Cannot update enforcedBy.');
         if (apply) {
-          writeFileSync(target.file, cut.text);
+          writeFileSync(target.file, updated);
           // The stored finding is for a statement that no longer exists: look at the rule again.
           await rulesAudit({ workspace, rule, start: start() }, home).catch(() => undefined);
         }
-        const shorten: ShortenView = { ruleId: rule, statementId, path: target.display, startLine: cut.startLine, removed: cut.removed, applied: apply };
+        const shorten: ShortenView = { ruleId: rule, statementId, path: target.display, startLine: cut.startLine, added, removed: cut.removed, applied: apply };
         return { ok: true, shorten };
       } catch (error) {
         return { ok: false, message: message(error, 'The rule could not be shortened.') };

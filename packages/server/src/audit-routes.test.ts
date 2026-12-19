@@ -112,13 +112,21 @@ describe('rules audit routes', () => {
   it('runs the audit and answers the view, or why it could not run', async () => {
     const calls: string[] = [];
     const app = createApp(container, 'secret', { audit: services(calls) });
+    expect((await app.request(url('audit/run'), post({ workspace: 'alpha', resolve: 'true' }))).status).toBe(400);
+    expect((await app.request(url('audit/run'), post({ resolve: true }))).status).toBe(400);
     const ok = await app.request(url('audit/run'), post({ workspace: 'alpha' }));
     expect(await ok.json()).toMatchObject({ status: 'ok', view: { workspace: 'alpha' } });
+    expect((await app.request(url('audit/run'), post({ workspace: 'alpha', resolve: true }))).status).toBe(200);
     const global = await app.request(url('audit/run'), post({}));
     expect(await global.json()).toMatchObject({ status: 'ok', view: { workspace: null } });
     const failed = await app.request(url('audit/run'), post({ workspace: 'alpha', rule: 'missing' }));
     expect(await failed.json()).toEqual({ status: 'failed', message: 'Rule missing is not one of the rules.' });
-    expect(calls).toEqual(['run:{"workspace":"alpha"}', 'run:{"workspace":null}', 'run:{"workspace":"alpha","rule":"missing"}']);
+    expect(calls).toEqual([
+      'run:{"workspace":"alpha"}',
+      'run:{"workspace":"alpha","resolve":true}',
+      'run:{"workspace":null}',
+      'run:{"workspace":"alpha","rule":"missing"}',
+    ]);
   });
 
   it('dismisses a finding by statement id', async () => {

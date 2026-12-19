@@ -12,7 +12,7 @@ import { overviewKeys } from '@/services/queries/overview/query-keys';
 export function useRunAuditMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ workspace, rule }: { workspace: string | null; rule?: string }) => postAuditRun(workspace, rule),
+    mutationFn: ({ workspace, rule, resolve }: { workspace: string | null; rule?: string; resolve?: boolean }) => postAuditRun(workspace, rule, resolve),
     meta: { ignoreError: true },
     onSettled: () => queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
   });
