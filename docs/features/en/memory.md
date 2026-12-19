@@ -219,7 +219,7 @@ Description: a correction is a record that a person told an agent "that was wron
 - **Where to open:** none yet. Use `acc rules corrections`.
 - **CLI / MCP:** `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]`; MCP `record_correction`.
 - **Settings:** `acc content on` for detection from prompts. Corrections are kept for the telemetry retention (180 days by default), are removed by `acc sessions prune --all`, and move with the repo on `acc workspace merge`; `acc workspace delete` takes them to the trash with the workspace.
-- **Limits:** each side is at most 300 characters, cleaned like a memory (`<private>` removed, secrets redacted), at most 10 paths. A correction is never turned into a memory by itself.
+- **Limits:** each side is at most 300 characters, cleaned like a memory (`<private>` removed, secrets redacted), at most 10 paths. A correction is never turned into a memory by itself. `acc rules audit` splits each rule into statements and counts the corrections of the last 30 days per statement (by the share of the correction's keywords found in the statement), so the rules people keep correcting come first.
 
 ## Memory MCP tools
 Description: agents read and write memory through three ACC MCP tools. They return an empty result with a reason instead of an error when ACC is off for the repo, the database is missing or memory is off.

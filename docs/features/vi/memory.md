@@ -219,7 +219,7 @@ Mô tả: correction là bản ghi rằng người dùng đã nói với agent "
 - **Mở ở đâu:** chưa có. Dùng `acc rules corrections`.
 - **CLI / MCP:** `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]`; MCP `record_correction`.
 - **Cài đặt:** `acc content on` để phát hiện từ prompt. Correction được giữ theo thời hạn telemetry (mặc định 180 ngày), bị xoá bởi `acc sessions prune --all`, đi theo repo khi `acc workspace merge`; `acc workspace delete` đưa chúng vào thùng rác cùng workspace.
-- **Giới hạn:** mỗi vế tối đa 300 ký tự, được làm sạch như memory (bỏ `<private>`, che secret), tối đa 10 path. Correction không tự biến thành memory.
+- **Giới hạn:** mỗi vế tối đa 300 ký tự, được làm sạch như memory (bỏ `<private>`, che secret), tối đa 10 path. Correction không tự biến thành memory. `acc rules audit` tách mỗi rule thành các câu và đếm correction của 30 ngày qua theo từng câu (theo tỉ lệ từ khóa của correction có trong câu), nên rule bị sửa nhiều nhất được xếp lên đầu.
 
 ## Công cụ MCP của trí nhớ
 

@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, readFileSync, readdirSync, rmSync, s
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { hermesHome, hooksFileEntryCount, loadProfiles, readSpeckitInstall, SPECKIT_NOT_SET_UP, unknownProfileWarnings } from '@acc/core';
-import { openDatabase } from '@acc/db';
+import { openDatabase, rulesNeedingAudit } from '@acc/db';
 import { accBinPath, accHome, kiroCliAgent, resolveAccRoot } from '../commands/engine.js';
 import { hooksStatus, listWorkspaces, type WorkspaceRef } from '../hooks/hooks.js';
 
@@ -245,6 +245,24 @@ function profileChecks(start: string): string[] {
   }
 }
 
+/** A rule people keep correcting is the best candidate for a check: say so until `acc rules audit` has looked at it. */
+function auditChecks(now: number): string[] {
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return [];
+  try {
+    const db = openDatabase(file);
+    try {
+      return rulesNeedingAudit(db, { now }).map(
+        (item) => `warn rule ${item.ruleId} was corrected ${item.count} times: acc rules audit${item.workspaceId ? ` ${item.workspaceId}` : ''}`
+      );
+    } finally {
+      db.$sqlite.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
 /** Checks that need the workspace list and the DB; `doctor()` in engine.ts stays synchronous and file-only. */
 export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<string[]> {
   const workspaces = options.workspaces ?? (await listWorkspaces());
@@ -259,6 +277,7 @@ export async function doctorChecks(options: DoctorCheckOptions = {}): Promise<st
     );
   lines.push(...strayTempChecks(workspaces, home, hermesHome(options.home !== undefined ? { home } : {}), options.now ?? Date.now(), options.fix === true));
   lines.push(...profileChecks(process.cwd()));
+  lines.push(...auditChecks(options.now ?? Date.now()));
   lines.push(...(await silenceChecks(workspaces, home, options.now ?? Date.now())));
   return lines;
 }

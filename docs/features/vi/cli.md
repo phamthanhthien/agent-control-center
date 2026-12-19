@@ -226,7 +226,7 @@ Mô tả: Kiểm tra cài đặt: MCP entry, hook, registry đang dùng, phiên 
 
 | Cú pháp | Chức năng |
 | --- | --- |
-| `acc doctor` | In từng dòng kiểm tra, dòng `warn ...` là cảnh báo. File tạm mà một lần ghi bị ngắt để lại cạnh file cấu hình (cũ hơn một phút) được liệt kê |
+| `acc doctor` | In từng dòng kiểm tra, dòng `warn ...` là cảnh báo. File tạm mà một lần ghi bị ngắt để lại cạnh file cấu hình (cũ hơn một phút) được liệt kê. Rule bị sửa từ 3 lần trở lên trong 30 ngày qua mà chưa có lần `acc rules audit` nào xem lại sau đó thì có một dòng: `warn rule line-endings was corrected 3 times: acc rules audit <workspace>` |
 | `acc doctor --fix` | Như trên, và xóa các file tạm đó |
 
 - **Mở ở đâu:** [Health](/settings/health)
@@ -499,10 +499,12 @@ Mô tả: Quét repo để tạo rule riêng của repo. Rule riêng nằm ở `
 | `acc rules brief <workspace>` | In bản brief JSON, giống MCP tool `generate_repo_rules` |
 | `acc rules migrate` | Chép `registry/project/` cũ sang `<ACC_HOME>/project/`, không ghi đè file có sẵn |
 | `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]` | Liệt kê các lần người dùng sửa lỗi agent, mới nhất trước, kèm số lần theo từng rule. `--since` nhận `7d`, `12h`, `2w`, `30m` hoặc ngày ISO. `--limit` mặc định 50 |
+| `acc rules audit [<workspace>] [--rule <id>] [--json]` | Tách rule thành các câu (mỗi mục danh sách, mỗi đoạn văn) và cho từng câu một kết luận: `enforced` (repo đã kiểm tra rồi), `enforceable` (có thể giữ bằng một công cụ kiểm tra), `partly`, `prose` (không công cụ nào kiểm tra được) hoặc `conflict` (cấu hình repo mâu thuẫn với rule). Khi có cách kiểm tra, lệnh in gợi ý kèm file cần sửa, đoạn cần thêm và lệnh để xác nhận. Có workspace thì dùng các rule workspace đó nhận được và dữ kiện repo của nó; không có thì kiểm các rule registry và thư viện, không có dữ kiện repo. Thứ tự: `conflict` trước, rồi câu bị sửa nhiều nhất trong 30 ngày, rồi theo kết luận và số token |
+| `acc rules audit dismiss <statement-id> [--workspace <id>]` | Đánh dấu một kết quả là `dismissed`. Kết quả đó ẩn đi khi câu rule và dữ kiện repo không đổi. Chỉ cần `--workspace` khi nhiều workspace cùng có câu đó |
 - **Mở ở đâu:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`, `acc rules corrections`; MCP có `generate_repo_rules` và `record_correction`
+- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`, `acc rules corrections`, `acc rules audit`; MCP có `generate_repo_rules` và `record_correction`
 - **Cài đặt:** `ACC_HOME`
-- **Giới hạn:** `scan` và `brief` cần id workspace. Thiếu thì in `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections` và thoát mã 1. `migrate` giữ nguồn. `corrections` chỉ đọc `acc.db`, không có dữ liệu thì in `No corrections yet.`
+- **Giới hạn:** `scan` và `brief` cần id workspace. Thiếu thì in `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections | audit` và thoát mã 1. `migrate` giữ nguồn. `corrections` chỉ đọc `acc.db`, không có dữ liệu thì in `No corrections yet.` `audit` không bao giờ sửa file lint, kiểu hay test: chỉ gợi ý. Kết quả lưu trong `acc.db` (bảng `rule_audit_findings`) khi file đó đã có; chưa có thì không lưu gì. Workspace phải được ACC biết (chạy `acc sync` trong repo). `--llm` và `--resolve` chưa có, lệnh từ chối chúng.
 
 ## `acc hooks`
 

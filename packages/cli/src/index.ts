@@ -43,6 +43,7 @@ import { chooseWithMenu, shouldShowMenu, summarize } from './commands/init-menu.
 import { budgetCommand } from './budget/command.js';
 import { installCommand, trashCommand, uninstallCommand } from './install/command.js';
 import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './commands/rulesScan.js';
+import { rulesAuditCommand } from './commands/rules-audit.js';
 import { rulesCorrectionsCommand } from './commands/rules-corrections.js';
 import { speckitRepoStatusVia } from './commands/speckit.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks/hooks.js';
@@ -317,7 +318,7 @@ Usage:
   acc team use <id|file|url> [--workspace <id>] [--yes] [--dry-run]
   acc team show [--workspace <id>] [--tool <tool>] [--json]
   acc target list|enable <id>|disable <id>
-  acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>\n  acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]
+  acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>\n  acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]\n  acc rules audit [<workspace>] [--rule <id>] [--json]\n  acc rules audit dismiss <statement-id> [--workspace <id>]
   acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--no-loop-guard] [--dry-run]
   acc hooks install --target hermes [--hermes-home dir] [--dry-run]   (opt-in, user level, untested with real Hermes)
   acc hooks uninstall [ws...|--all] [--target t]
@@ -534,6 +535,10 @@ export async function run(args: string[]): Promise<void> {
   }
   if (command === 'rules') {
     const parsed = parseArgs(rest, ['workspace', 'rule', 'since', 'limit']);
+    if (parsed.positional[0] === 'audit') {
+      process.stdout.write(`${await rulesAuditCommand(parsed)}\n`);
+      return;
+    }
     if (parsed.positional[0] === 'corrections') {
       process.stdout.write(`${rulesCorrectionsCommand(parsed)}\n`);
       return;
@@ -554,7 +559,7 @@ export async function run(args: string[]): Promise<void> {
       );
       return;
     }
-    process.stderr.write('Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections\n');
+    process.stderr.write('Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections | audit\n');
     process.exitCode = 1;
     return;
   }

@@ -224,7 +224,7 @@ Description: Checks the install: MCP entry, hooks, the registry in use, tool ver
 
 | Syntax | What it does |
 | --- | --- |
-| `acc doctor` | Prints one line per check; a line starting with `warn ...` is a warning. Temp files an interrupted write left next to a config file (older than one minute) are listed |
+| `acc doctor` | Prints one line per check; a line starting with `warn ...` is a warning. Temp files an interrupted write left next to a config file (older than one minute) are listed. A rule corrected 3 times or more in the last 30 days that no `acc rules audit` has looked at since gets one line: `warn rule line-endings was corrected 3 times: acc rules audit <workspace>` |
 | `acc doctor --fix` | The same, and deletes those temp files |
 
 - **Where to open:** [Health](/settings/health)
@@ -497,10 +497,12 @@ Description: Scans a repo to create repo-specific rules. Repo-specific rules liv
 | `acc rules brief <workspace>` | Prints the JSON brief, same as the MCP tool `generate_repo_rules` |
 | `acc rules migrate` | Copies the old `registry/project/` to `<ACC_HOME>/project/`, without overwriting existing files |
 | `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]` | Lists the corrections people made to agents, newest first, with a count per rule. `--since` takes `7d`, `12h`, `2w`, `30m` or an ISO date. `--limit` defaults to 50 |
+| `acc rules audit [<workspace>] [--rule <id>] [--json]` | Splits the rules into statements (each list item, each paragraph) and gives each a verdict: `enforced` (the repo already checks it), `enforceable` (a check can hold it), `partly`, `prose` (no tool can check it) or `conflict` (the repo config contradicts it). Where a check exists it prints a suggestion with the file, the snippet to add and a command to verify it. With a workspace it uses the rules that workspace receives and its repo facts; without one it audits the registry and library rules with no repo facts. Findings are listed with conflicts first, then the most corrected in the last 30 days, then by verdict and token cost |
+| `acc rules audit dismiss <statement-id> [--workspace <id>]` | Marks a finding `dismissed`. It stays hidden while the statement and the repo facts do not change. `--workspace` is needed only when several workspaces have the statement |
 - **Where to open:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`, `acc rules corrections`; MCP has `generate_repo_rules` and `record_correction`
+- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`, `acc rules corrections`, `acc rules audit`; MCP has `generate_repo_rules` and `record_correction`
 - **Settings:** `ACC_HOME`
-- **Limits:** `scan` and `brief` need a workspace id. If it is missing, the command prints `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections` and exits with code 1. `migrate` keeps the source. `corrections` only reads `acc.db` and prints `No corrections yet.` when there is none.
+- **Limits:** `scan` and `brief` need a workspace id. If it is missing, the command prints `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections | audit` and exits with code 1. `migrate` keeps the source. `corrections` only reads `acc.db` and prints `No corrections yet.` when there is none. `audit` never edits lint, type or test files: it only suggests. It stores its findings in `acc.db` (table `rule_audit_findings`) when that file exists; without it nothing is stored. The workspace must be known to ACC (`acc sync` in the repo). `--llm` and `--resolve` are not available yet and the command refuses them.
 
 ## `acc hooks`
 
