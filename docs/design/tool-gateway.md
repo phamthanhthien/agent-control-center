@@ -43,7 +43,7 @@ through compact meta-tools (§3).
 | Measure | Target | How it is checked |
 | --- | --- | --- |
 | Session-start tokens for a workspace with 30 skills and 5 MCP servers (about 120 tools) | at least 70% lower than without the gateway | Context budget report, `gateway` section (§7.3) |
-| Gateway meta-tool descriptions added to the ACC tool list | at most 900 tokens for all `find_*`, `get_agent` and `call_tool` | `accToolDescriptors` measured by `heuristicEstimator` |
+| Gateway meta-tool descriptions added to the ACC tool list | at most 900 tokens for all `find_*`, `get_agent` and `call_tool` (phase 2 measured about 1050: the whole descriptor counts, and the `query`, `queries` and `limit` schema of each finder plus the SDK's `$schema` URL cost about 100 each; `descriptors.test.ts` enforces 1100 until the schemas shrink) | `accToolDescriptors` measured by `heuristicEstimator` |
 | `find_*` latency, warm | p95 under 150 ms | bench in `packages/mcp/scripts/` (**new**) |
 | `call_tool` overhead on top of the downstream call, warm server | p95 under 50 ms | same bench |
 | Secret values in repo files, MCP files, tool results or `acc.db` | zero | leak test (§10.4) |

@@ -7,7 +7,7 @@ summary: Reference for the ACC MCP server (acc mcp serve): each tool, resource, 
 
 # MCP
 
-ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 26 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
+ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 31 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
 
 ## `get_rules`
 
@@ -26,20 +26,21 @@ Description: returns the rules that apply to a file. `always` rules come without
 
 ## `get_skill`
 
-Description: returns one skill by id, with the full body. Result: `{ rulesVersion, name, description, body, speckit? }`, or `{ rulesVersion, error: "unknown skill <id>" }`. `speckit` (`source`, `version`, `sourcePath`) is present when the skill was installed in the repo by Spec Kit.
+Description: returns one skill by id, with the full body, or up to 5 skills at once with `ids`. Result for `id`: `{ rulesVersion, name, description, body, speckit? }`, or `{ rulesVersion, error: "unknown skill <id>" }`. Result for `ids`: `{ rulesVersion, skills: [...], notLoaded? }`. `skills` has one entry per id in the order asked (repeats dropped), each the same as the single result without `rulesVersion`, or `{ id, error }` for an unknown skill. Ids after the fifth are not loaded and are listed in `notLoaded`. `speckit` (`source`, `version`, `sourcePath`) is present when the skill was installed in the repo by Spec Kit.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
-| `id` | string, required | Skill name (`name`). |
+| `id` | string, optional | Skill name (`name`). |
+| `ids` | string[], optional | Up to 5 skill names, loaded in one call. When it is not empty, `id` is ignored. With neither, the answer is `{ error }`. |
 
 - **Where to open:** None. The call count shows on the skill detail page, in the MCP usage section ([Skills](/library/skills)).
-- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<name>`. CLI: `acc skill list`.
+- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<name>`. To find the id first, call `find_skill`. CLI: `acc skill list`.
 - **Settings:** the skill switch (`acc skill on|off|inherit`).
 - **Limits:** Spec Kit skills are read from the repo files at call time, so a Spec Kit upgrade takes effect at once, with no restart. If the source file is missing, `body` is `Source file <path> is missing. Run acc sync.`
 
 ## `search`
 
-Description: searches the registry's rules, skills and prompts with the FTS index. Result: `{ hits: [{ id, kind, title, description, snippet }] }`, at most 20 rows, best match first. `description` is the front-matter description (for a rule without one, its first line), cut to 200 characters, or an empty string. `snippet` is about 30 words of plain text around the match. On every call ACC rebuilds the index in `acc.db` from the content enabled for the repo.
+Description: deprecated, kept for one release; use `find_skill`, `find_rule` or `find_mcp`. It searches the registry's rules, skills and prompts with the FTS index. Result: `{ hits: [{ id, kind, title, description, snippet }] }`, at most 20 rows, best match first. `description` is the front-matter description (for a rule without one, its first line), cut to 200 characters, or an empty string. `snippet` is about 30 words of plain text around the match. The index in `acc.db` is the one `find_skill` uses and is rebuilt only when the content changed. Agent roles are not part of this tool.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
@@ -50,6 +51,65 @@ Description: searches the registry's rules, skills and prompts with the FTS inde
 - **CLI / MCP:** MCP `search`.
 - **Settings:** none.
 - **Limits:** at most 20 hits. Characters other than letters and digits are dropped from the query (CJK and other non-Latin words are not searchable). The snippet is cut from the indexed text, so `đ` shows as `d` in it. To read the full content, call `get_skill`, `get_prompt` or a resource.
+
+## `find_skill`
+
+Description: finds a skill (a how-to for a task: a workflow, a framework, a tool). The agent calls it before starting a task type it has no skill loaded for, and before saying no skill exists. Result: `{ hits: [{ id, kind: "skill", title, description, snippet, delivery, source }], hint? }`. A hit has no body: load it with `get_skill`. `description` is cut to 200 characters. `snippet` is about 30 words around the match. `delivery` is `native` when the skill is a file in the agent's repo and `gateway` when this workspace loads it on demand. `source` is `registry`, `library` or `speckit:<source>`. `hint` says what to try when nothing matched.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, optional | Keywords, matched like `search` (accents ignored, prefix match, every word must match). An empty query lists the skills by name. |
+| `queries` | string[], optional | More queries in the same call, at most 5 in all with `query`. The results are merged and repeats are dropped. |
+| `limit` | integer 1 to 20, optional | Hits to return. Default 8. |
+
+- **Where to open:** None. The `acc-bootstrap` rule names the finders once the gateway is on for a workspace.
+- **CLI / MCP:** MCP `find_skill`, then `get_skill`. CLI: `acc skill list`.
+- **Settings:** the skill switch and project-only mode decide which skills can be found, as for `get_skill`.
+- **Limits:** the index holds one copy of the content per workspace and is rebuilt only when the registry, the library, the project rules, `roles.yaml`, the switches, the project-only setting or the on-demand choices changed. Only letters and digits are searchable. Answers empty when ACC is off for the repo.
+
+## `find_rule`
+
+Description: finds a rule by topic when the agent is not touching a file yet ("is there a rule about X"). Result: `{ hits: [{ id, kind: "rule", title, description, snippet, delivery, source }], hint? }`. A hit has no body, so a search costs about 60 tokens per hit: read the rules for a file with `get_rules`, or one rule with the resource `acc://rules/<id>`. `source` is `registry`, `library` or `project` (a rule of this repo only).
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, optional | Keywords, matched against the title, description and body. An empty query lists the rules by title. |
+| `queries` | string[], optional | More queries, at most 5 in all. |
+| `limit` | integer 1 to 20, optional | Default 8. |
+| `path` | string, optional | Keep the rules that apply to this file, with the same match as `get_rules` (`glob` rules by `globs`, `always` and `auto` rules always, `manual` never). |
+
+- **Where to open:** None. See [Library › Rules](/library/rules).
+- **CLI / MCP:** MCP `find_rule`, then `get_rules`. CLI: `acc rule list`.
+- **Settings:** the rule switch, project-only mode and the load-on-demand choice (`delivery: gateway`).
+- **Limits:** `get_rules` stays the entry point that works by path. A rule is found only when it is on for the repo.
+
+## `find_agent`
+
+Description: finds an agent role, a preset such as a planner, reviewer or explorer, for a sub-task. A role comes from `registry/agents/*.md` with the machine, team and workspace layers of `roles.yaml` applied. It is not an agent program such as `kiro` or `claude`: `start_session` takes those. Result: `{ hits: [{ id, kind: "agent", title, description, snippet, delivery, source }], hint? }`. `delivery` is `native` when `acc sync` writes the role as a Claude Code agent file in this workspace, else `gateway`. `source` is the layer that set the description: `registry`, `team`, `machine` or `workspace`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, optional | Keywords, matched against the role name, role type and description. An empty query lists the roles by title. |
+| `queries` | string[], optional | More queries, at most 5 in all. |
+| `limit` | integer 1 to 20, optional | Default 8. |
+
+- **Where to open:** None. See [Agents](./agents.md).
+- **CLI / MCP:** MCP `find_agent`, then `get_agent`. CLI: `acc agent` (see [Agents](./agents.md)).
+- **Settings:** `roles.yaml` (`enabled: false` hides a role).
+- **Limits:** the instructions of a role are not searched, only its name, type and description. A role that is switched off is not returned.
+
+## `get_agent`
+
+Description: returns one agent role by id. Result: `{ id, roleType, description, body, model, effort, tools, readonly, use }`, or `{ error: "unknown agent <id>" }`. `body` is the role's instructions. `model` and `effort` are the role's own values (a tier such as `strong`, a model id, or `inherit`). `use` says how to use the role from here: `{ native: "<name>" }` when the caller is Claude Code and the role is written as a Claude Code agent file in this workspace, otherwise `{ startSession: { agent, readonly, promptPrefix } }`. `agent` is the program that is calling (`claude`, `kiro`, `cursor`, `codex`) and `claude` when it is not known, `readonly` is the role's setting, and `promptPrefix` is the role's instructions to put in front of the task prompt of `start_session`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | Role name, as returned by `find_agent`. |
+
+- **Where to open:** None. See [Agents](./agents.md).
+- **CLI / MCP:** MCP `get_agent`, `start_session`. CLI: `acc agent show <name>`.
+- **Settings:** `roles.yaml`. A workspace opts in to Claude Code agent files with `export: claude-code: true`.
+- **Limits:** nothing is started: the tool only reads. `use.native` is set for Claude Code only. When ACC is off for the repo, the answer is `{ error: "ACC is off for this repo." }`.
 
 ## `list_prompts`
 
@@ -404,7 +464,7 @@ Description: each request is tied to a repo so that the rule, skill and memory s
 
 ## The mcp_calls log
 
-Description: every ACC tool call writes one row to the `mcp_calls` table in `~/.acc/acc.db`: the tool name, the parameter names (no values), the rule or skill ids in the result (for `get_rules`, `get_skill`, `get_prompt`), the client name and version taken from `initialize`, the workspace, the run time and the call time. It is used to count tool calls, match them to agent sessions and show a skill's usage count.
+Description: every ACC tool call writes one row to the `mcp_calls` table in `~/.acc/acc.db`: the tool name, the parameter names (no values), the rule, skill or agent ids in the result (for `get_rules`, `get_skill`, `get_prompt`, `get_agent`, and the hits of `find_skill`, `find_rule`, `find_agent`; only the first three count as use of a rule or skill), the client name and version taken from `initialize`, the workspace, the run time and the call time. It is used to count tool calls, match them to agent sessions and show a skill's usage count.
 
 - **Where to open:** [Health](/settings/health) (`MCP calls today`), the skill detail page (MCP usage), and the link between calls and sessions in [Sessions](/sessions).
 - **CLI / MCP:** `acc sessions prune` deletes expired data, including `mcp_calls`. No MCP tool reads the log.

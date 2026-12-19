@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   evaluateBudget,
   heuristicEstimator,
+  stamp,
   type AgentSummary,
   type BudgetEvaluation,
   type BudgetItem,
@@ -102,25 +103,6 @@ function workspacePath(db: AccDatabase, workspaceId: string): string {
   const row = db.$sqlite.prepare('SELECT path FROM workspaces WHERE id = ?').get(workspaceId) as { path: string } | undefined;
   if (!row) throw new Error(`Unknown workspace: ${workspaceId}`);
   return row.path;
-}
-
-/** Newest mtime and file count under the given folders and files: a cheap fingerprint of registry content. */
-function stamp(paths: string[]): string {
-  let newest = 0;
-  let count = 0;
-  const visit = (target: string): void => {
-    let stat;
-    try {
-      stat = statSync(target);
-    } catch {
-      return;
-    }
-    count += 1;
-    newest = Math.max(newest, stat.mtimeMs);
-    if (stat.isDirectory()) for (const name of readdirSync(target)) if (name !== 'node_modules' && name !== '.git') visit(path.join(target, name));
-  };
-  for (const target of paths) visit(target);
-  return `${count}:${Math.floor(newest)}`;
 }
 
 /** Everything that changes a budget, hashed. A new sync, switch, override, limit, memory or registry edit gives a new one. */

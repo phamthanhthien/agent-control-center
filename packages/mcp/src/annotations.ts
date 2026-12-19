@@ -25,6 +25,12 @@ export const TOOL_ANNOTATIONS = {
   get_rules: READ_LOCAL,
   get_skill: READ_LOCAL,
   search: READ_LOCAL,
+  // Find and read registry content. A find tool may rebuild its search index in acc.db first; like the gateway catalog it is
+  // a cache of the registry, rebuilt on demand, so it does not count as a change.
+  find_skill: READ_LOCAL,
+  find_rule: READ_LOCAL,
+  find_agent: READ_LOCAL,
+  get_agent: READ_LOCAL,
   list_prompts: READ_LOCAL,
   get_prompt: READ_LOCAL,
   get_workflow: READ_LOCAL,

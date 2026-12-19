@@ -4,12 +4,15 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import {
+  findContent,
   findRoot,
   generateRepoRules,
+  getAgent,
   getConstitution,
   getPrompt,
   getRules,
   getSkill,
+  getSkills,
   getWorkflow,
   listPrompts,
   readResource,
@@ -21,6 +24,7 @@ import {
   syncStatus,
   workflowStatus,
 } from './tools.js';
+import { findArgsOf } from './find-args.js';
 import { annotationsOf } from './annotations.js';
 import { createGateway, gatewayToolsVia, serverDefOf, type Gateway } from './gateway/tools.js';
 import { findReposVia, memoryForgetVia, memorySaveVia, memorySearchVia, recordCallVia, resumeContextVia, saveHandoffVia } from './via-server.js';
@@ -93,17 +97,64 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     },
     async (args, ctx) => text(getRules(root, args, ctx.scope))
   );
-  tool('get_skill', { description: 'One skill by id.', inputSchema: { id: z.string() } }, async (args, ctx) =>
-    text(getSkill(root, String(args.id), ctx.scope))
+  tool(
+    'get_skill',
+    {
+      description: 'One skill by id, or up to 5 related skills at once with ids.',
+      inputSchema: { id: z.string().optional(), ids: z.array(z.string()).optional() },
+    },
+    async (args, ctx) => {
+      const ids = Array.isArray(args.ids) ? args.ids.filter((item): item is string => typeof item === 'string') : [];
+      if (ids.length > 0) return text(getSkills(root, ids, ctx.scope));
+      if (typeof args.id !== 'string' || args.id === '') return text({ error: 'Pass id (one skill) or ids (up to 5 skills).' });
+      return text(getSkill(root, args.id, ctx.scope));
+    }
   );
   tool(
     'search',
     {
       description:
-        'Search rules, skills and prompts by keyword. Returns up to 20 hits { id, kind, title, description, snippet }, best first, so you can pick one without opening each. Accents are ignored ("thiết kế" = "thiet ke"); optional kind: rule, skill or prompt.',
+        'Deprecated: use find_skill, find_rule or find_mcp. Search rules, skills and prompts by keyword. Returns up to 20 hits { id, kind, title, description, snippet }, best first, so you can pick one without opening each. Accents are ignored ("thiết kế" = "thiet ke"); optional kind: rule, skill or prompt.',
       inputSchema: { query: z.string(), kind: z.string().optional() },
     },
     async (args, ctx) => text(searchContent(root, String(args.query), typeof args.kind === 'string' ? args.kind : undefined, ctx.scope))
+  );
+  const findShape = {
+    query: z.string().optional(),
+    queries: z.array(z.string()).optional(),
+    limit: z.number().int().min(1).max(20).optional(),
+  };
+  tool(
+    'find_skill',
+    {
+      description: 'Find a skill (a how-to) before a task type you have none for. Load it with get_skill.',
+      inputSchema: findShape,
+    },
+    async (args, ctx) => text(findContent(root, 'skill', findArgsOf(args), ctx.scope))
+  );
+  tool(
+    'find_rule',
+    {
+      description: 'Find a rule by topic (no body). Read the rules for a file with get_rules.',
+      inputSchema: { ...findShape, path: z.string().optional() },
+    },
+    async (args, ctx) => text(findContent(root, 'rule', { ...findArgsOf(args), path: typeof args.path === 'string' ? args.path : undefined }, ctx.scope))
+  );
+  tool(
+    'find_agent',
+    {
+      description: 'Find an agent role (planner, reviewer...) for a sub-task. Read it with get_agent.',
+      inputSchema: findShape,
+    },
+    async (args, ctx) => text(findContent(root, 'agent', findArgsOf(args), ctx.scope))
+  );
+  tool(
+    'get_agent',
+    {
+      description: 'One agent role: instructions, model, tools, how to use it here.',
+      inputSchema: { id: z.string() },
+    },
+    async (args, ctx) => text(getAgent(root, String(args.id), ctx.scope, server.server.getClientVersion()?.name))
   );
   tool('list_prompts', { description: 'Prompt and skill ids.', inputSchema: {} }, async (_args, ctx) => text(listPrompts(root, ctx.scope)));
   tool('get_prompt', { description: 'One prompt or skill body.', inputSchema: { id: z.string() } }, async (args, ctx) =>
@@ -215,12 +266,11 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
   tool(
     'find_mcp',
     {
-      description:
-        'Find a tool of the MCP servers ACC serves for this repo (for example Figma, GitHub, a database). Returns server, tool, input schema and whether it needs approval. Then run it with call_tool.',
+      description: 'Find a tool of the MCP servers ACC serves here (Figma, GitHub...). Run it with call_tool.',
       inputSchema: {
         query: z.string().optional(),
         queries: z.array(z.string()).optional(),
-        limit: z.number().int().optional(),
+        limit: z.number().int().min(1).max(20).optional(),
         server: z.string().optional(),
       },
     },
@@ -237,8 +287,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
   tool(
     'call_tool',
     {
-      description:
-        "Run one tool found with find_mcp: server, tool and its arguments. Tools that change things may need the person's approval first; the result says so.",
+      description: 'Run a tool found with find_mcp. Tools that change things may need approval.',
       inputSchema: callArgs,
     },
     async (args, ctx) =>

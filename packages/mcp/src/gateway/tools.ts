@@ -5,6 +5,7 @@ import { loadTools, machineGatewaySettings, toolEnabled, toolMcpArgs, toolMcpCom
 import { capBytes, closeDatabase, openDatabase, readWorkspaceTools, type GatewayToolRow } from '@acc/db';
 import { mcpDb } from '../db-ops.js';
 import { mcpModeOf } from '../via-server.js';
+import { FIND_DEFAULT_LIMIT, FIND_MAX_LIMIT, FIND_MAX_QUERIES, limitOf, queriesOf } from '../find-args.js';
 import { createCatalog, type Catalog } from './catalog.js';
 import { createPool, type CreatePoolOptions, type Pool } from './pool.js';
 import type { FindResult, GatewayServerDef, McpAccess, McpHit } from './types.js';
@@ -21,9 +22,7 @@ const accHome = (): string => process.env.ACC_HOME ?? path.join(homedir(), '.acc
 
 /** Largest tool result `call_tool` returns, in bytes. `gateway.maxResultBytes` of machine.yaml changes it. */
 export const DEFAULT_MAX_RESULT_BYTES = 24 * 1024;
-export const FIND_DEFAULT_LIMIT = 8;
-export const FIND_MAX_LIMIT = 20;
-export const FIND_MAX_QUERIES = 5;
+export { FIND_DEFAULT_LIMIT, FIND_MAX_LIMIT, FIND_MAX_QUERIES };
 const DESCRIPTION_MAX = 200;
 
 /* ---------------------------------------------------------------------------------------------------- which servers */
@@ -124,13 +123,6 @@ function hitOf(row: GatewayToolRow, defs: Map<string, GatewayServerDef>): McpHit
     access: accessOf(row.annotations),
     approval: 'allow',
   };
-}
-
-/** The queries of one call: `query` first, then `queries`, trimmed, without repeats, at most five. An empty list means "list". */
-function queriesOf(args: FindMcpArgs): string[] {
-  const all = [args.query ?? '', ...(args.queries ?? [])].map((item) => item.trim());
-  const seen = [...new Set(all.filter((item) => item !== ''))].slice(0, FIND_MAX_QUERIES);
-  return seen.length > 0 ? seen : [''];
 }
 
 export interface CappedContent {
@@ -250,7 +242,7 @@ export function createGateway(options: GatewayOptions = {}): Gateway {
     catalog,
     async findMcp(defs, args) {
       remember(defs);
-      const limit = Math.max(1, Math.min(Math.floor(args.limit ?? FIND_DEFAULT_LIMIT) || FIND_DEFAULT_LIMIT, FIND_MAX_LIMIT));
+      const limit = limitOf(args.limit);
       if (args.server !== undefined && !defs.some((def) => def.id === args.server))
         return { hits: [], hint: `Unknown or disabled gateway server: ${args.server}. Servers: ${idsOf(defs).join(', ') || 'none'}.` };
       const active = args.server === undefined ? defs : defs.filter((def) => def.id === args.server);
