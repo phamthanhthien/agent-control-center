@@ -138,11 +138,20 @@ ACC kiểm tra phiên đang chạy hoặc chờ để phát hiện lượt bị 
 Server ACC kiểm tra sau khi nạp sự kiện và theo lịch định kỳ. Khi server chưa chạy, dùng `acc sessions watch --interval 30s`. Nếu thiếu file cấu hình, ACC dùng ngưỡng mặc định. Đặt ngưỡng trong `<ACC_HOME>/watchdog.json`, ví dụ `{"stuckMinutes":15}`, hoặc đặt `enabled` thành `false` để tắt kiểm tra. `acc doctor` báo nếu cấu hình không hợp lệ. Khối `watchdog` của team có thể đặt ngưỡng riêng cho workspace và giới hạn `maxCost` hoặc `maxTokens`.
 
 - **Mở ở đâu:** Chọn Needs attention trong Sessions để xem các cảnh báo đang mở. Mở phiên để xem bằng chứng và các sự kiện được tô sáng. Sơ đồ trực tiếp hiển thị các nhánh song song, việc đang chờ và yêu cầu phê duyệt. Dùng phím mũi tên và Enter hoặc chọn View as list. Các lượt chat và bước Spec Kit khi mở rộng cũng hiện sơ đồ liên quan. Chat turns and expanded Spec Kit steps show related workflows.
-- **CLI / MCP:** `acc sessions alerts [--open] [--workspace <id>] [--json]`, `acc sessions watch [--interval 30s]`.
-- **Cài đặt:** Dùng `watchdog.json` hoặc file team đang áp dụng.
+- **CLI / MCP:** `acc sessions alerts [--open] [--workspace <id>] [--json]`, `acc sessions watch [--interval 30s]`, `acc sessions actions [off|nudge|nudge-then-stop] [--workspace <id>] [--json]`.
+- **Cài đặt:** Dùng `watchdog.json` hoặc file team đang áp dụng. Chọn hành động cho từng workspace bằng `acc sessions actions`.
 - **Giới hạn:** Mỗi lần kiểm tra xét tối đa 500 sự kiện gần nhất của mỗi phiên đang chạy hoặc chờ.
+
+### Hành động của watchdog
+
+Mặc định watchdog chỉ đánh dấu phiên. Với từng workspace, bạn có thể cho phép nó tác động lên phiên có cảnh báo mà chính server ACC đang chạy (phiên con, chat phụ và chat mở từ trang Agents hoặc `acc run`). Chạy `acc sessions actions nudge --workspace <id>` để cho phép nhắc việc, hoặc `acc sessions actions nudge-then-stop --workspace <id>` để cho phép cả dừng phiên. Mặc định là `off`. Khi không có chế độ, lệnh liệt kê các workspace và chế độ của chúng.
+
+- **Nhắc việc (nudge):** một tin nhắn cho mỗi cảnh báo, viết theo từng bộ phát hiện, ví dụ "Cùng một lệnh gọi tool đã lỗi 3 lần liên tiếp. Hãy dừng lại, giải thích lỗi ở đâu, rồi thử cách khác hoặc hỏi người dùng." Lượt đang chạy bị huỷ trước, vì tin nhắn không thể chen vào lượt đó. Cảnh báo đang chờ người (`stuck.waiting-approval`) hoặc chờ phiên con (`stuck.child-waiting`) và cảnh báo `info` không được nhắc. Mỗi phiên chỉ nhận một lời nhắc tại một thời điểm: cảnh báo khác của cùng phiên phải chờ đến khi lời nhắc trước đủ năm phút.
+- **Dừng (stop):** chỉ với `nudge-then-stop`, và chỉ khi phiên đã được nhắc mà năm phút sau vẫn chưa kết thúc lượt nào. ACC dừng phiên cùng các phiên con với lý do `watchdog`. Cảnh báo đóng với `closed_by` là `action:stop`. Cảnh báo tự hết sau lời nhắc đóng với `action:nudge`.
+- **Timeline:** mỗi lần nhắc hoặc dừng là một dòng Watchdog trong timeline của phiên, kèm mã bộ phát hiện. Dòng đánh dấu "chưa gửi được" nghĩa là tin nhắn không đi được, ví dụ lượt không kết thúc trong mười giây. Nội dung tin nhắn không lưu trong dòng này.
+- **Không tác động:** phiên mà server không chạy, như chat Cursor IDE hay phiên terminal Claude Code, không bao giờ bị nhắc hay dừng. Hành động chỉ chạy khi server ACC đang chạy và khi `watchdog.json` không tắt watchdog.
 
 ## Chưa có
 
 - Bộ lọc **Refine** (Mode, Scope, Adapter) ở trang Search: ô chọn có nhưng chưa lọc.
-- Thao tác nhắc hoặc dừng phiên có cảnh báo.
+- Nút Nhắc và Dừng trên trang phiên. Hiện hành động của watchdog được bật bằng CLI.

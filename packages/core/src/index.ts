@@ -379,5 +379,13 @@ export { writeFileSafe, writeFileSafeOrThrow, type ConfigFormat, type WriteSafeI
 export { listConfigBackups, pruneConfigBackups, readConfigBackup, type BackupContext } from './fs/config-backups.js';
 export { stamp } from './fs/stamp.js';
 
-export { DEFAULT_WATCHDOG_SETTINGS, loadWatchdogSettings, type WatchdogSettings } from './config/watchdog.js';
+export {
+  DEFAULT_WATCHDOG_SETTINGS,
+  NUDGE_STOP_AFTER_MS,
+  WATCHDOG_ACTIONS,
+  isWatchdogActionMode,
+  loadWatchdogSettings,
+  type WatchdogActionMode,
+  type WatchdogSettings,
+} from './config/watchdog.js';
 export * from './gateway/policy.js';

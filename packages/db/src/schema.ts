@@ -18,6 +18,8 @@ export const workspaces = sqliteTable('workspaces', {
   teamMode: text('team_mode').notNull().default('off'),
   /** Id of the team file in use for this workspace, when recorded in the database. */
   teamId: text('team_id'),
+  /** 'off' (default), 'nudge' or 'nudge-then-stop': what the watchdog may do to a flagged session ACC hosts. */
+  watchdogActions: text('watchdog_actions').notNull().default('off'),
 });
 
 export const syncRuns = sqliteTable('sync_runs', {

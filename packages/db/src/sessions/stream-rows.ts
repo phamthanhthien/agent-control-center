@@ -5,7 +5,7 @@ import { listSessionEventsAfter, listSessionFiles, type AgentEventRow } from './
 /* Timeline rows of a session's events, shared by the web app (direct mode, live stream) and the local server
  * (GET /api/v1/sessions/:id/events), so both modes return the same values. */
 
-export type TimelineKind = 'tool' | 'mcp' | 'file' | 'shell' | 'sub' | 'compact';
+export type TimelineKind = 'tool' | 'mcp' | 'file' | 'shell' | 'sub' | 'compact' | 'watchdog';
 
 export interface TimelineEvent {
   highlighted?: boolean;
@@ -97,6 +97,7 @@ export const KIND: Record<string, TimelineKind> = {
   'shell.exec': 'shell',
   'subagent.stop': 'sub',
   'context.compact': 'compact',
+  'watchdog.action': 'watchdog',
 };
 
 /** One timeline row from a tool, MCP, file, shell, subagent or compact event. The page and the live stream share it. */
@@ -110,13 +111,16 @@ export function timelineEvent(e: AgentEventRow, meta: Record<string, unknown>): 
         ? [str(meta.server), e.tool].filter(Boolean).join('.')
         : kind === 'sub'
           ? (str(sub.type) ?? 'subagent')
-          : (e.tool ?? e.type);
+          : kind === 'watchdog'
+            ? (str(meta.action) ?? 'action')
+            : (e.tool ?? e.type);
   return {
     seq: e.seq,
     kind,
     at: e.ts,
     name,
-    detail: kind === 'mcp' ? (e.tool ?? '') : '',
+    // A watchdog row names the detector (loop.same-failure), never any text of the session.
+    detail: kind === 'mcp' ? (e.tool ?? '') : kind === 'watchdog' ? (str(meta.reason) ?? '') : '',
     ok: e.type === 'tool.failed' ? false : e.ok,
     // A tool call that an ACP session started and has not finished yet; the end updates the same row.
     running: e.type === 'tool.call' && e.ok === null && meta.running === true,

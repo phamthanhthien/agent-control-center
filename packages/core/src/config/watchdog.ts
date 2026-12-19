@@ -13,6 +13,13 @@ export const WATCHDOG_THRESHOLDS = {
   contextPct: [1, 100, 90],
 } as const;
 
+/** What ACC may do to a hosted session the watchdog flagged (design section 7.4). Set per workspace; 'off' is the default. */
+export const WATCHDOG_ACTIONS = ['off', 'nudge', 'nudge-then-stop'] as const;
+export type WatchdogActionMode = (typeof WATCHDOG_ACTIONS)[number];
+export const isWatchdogActionMode = (value: unknown): value is WatchdogActionMode => WATCHDOG_ACTIONS.some((mode) => mode === value);
+/** A nudged session that has not finished a turn after this long is stopped (only with nudge-then-stop). */
+export const NUDGE_STOP_AFTER_MS = 5 * 60_000;
+
 type Threshold = keyof typeof WATCHDOG_THRESHOLDS;
 const thresholds = Object.entries(WATCHDOG_THRESHOLDS) as [Threshold, readonly [number, number, number]][];
 export const watchdogThresholdSchema = z

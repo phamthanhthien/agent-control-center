@@ -24,7 +24,9 @@ export type AgentEventType =
   // Derived at ingest time, never sent by a hook:
   | 'rules.fetched'
   | 'policy.locked_edit'
-  | 'policy.managed_edit';
+  | 'policy.managed_edit'
+  // Written by the ACP host when the watchdog nudges or stops a session:
+  | 'watchdog.action';
 
 export type ToolCategory = 'read' | 'write' | 'shell' | 'search' | 'web' | 'mcp' | 'task' | 'other';
 

@@ -1,7 +1,16 @@
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { loadWatchdogSettings } from '@acc/core';
-import { closeDatabase, evaluateWatchdog, listSessionAlerts, openDatabase, withIngestLock } from '@acc/db';
+import { WATCHDOG_ACTIONS, isWatchdogActionMode, loadWatchdogSettings } from '@acc/core';
+import {
+  closeDatabase,
+  evaluateWatchdog,
+  getWorkspaceWatchdogActions,
+  listSessionAlerts,
+  listWorkspaceWatchdogActions,
+  openDatabase,
+  setWorkspaceWatchdogActions,
+  withIngestLock,
+} from '@acc/db';
 import { serverStatus } from '@acc/server/control';
 import { flagValues, parseArgs } from '../args.js';
 import { accHome } from '../commands/engine.js';
@@ -24,6 +33,38 @@ export function sessionsAlertsCommand(args: string[], home = accHome()): string 
   }
 }
 
+/**
+ * `acc sessions actions [off|nudge|nudge-then-stop] [--workspace <id>] [--json]`: what the watchdog may do to a flagged session
+ * the ACC server hosts. Without a mode it lists the workspaces (or shows one); with a mode it sets it for one workspace.
+ */
+export function sessionsActionsCommand(args: string[], home = accHome()): string {
+  const parsed = parseArgs(args, ['workspace']);
+  const workspaceId = flagValues(parsed, 'workspace')[0];
+  if (parsed.flags.workspace && !workspaceId) throw new Error('--workspace needs a workspace id');
+  const [mode, ...extra] = parsed.positional;
+  const json = parsed.flags.json === true;
+  if (extra.length || Object.keys(parsed.flags).some((name) => name !== 'workspace' && name !== 'json')) {
+    throw new Error('Usage: acc sessions actions [' + WATCHDOG_ACTIONS.join('|') + '] [--workspace <id>] [--json]');
+  }
+  if (mode !== undefined && !isWatchdogActionMode(mode)) throw new Error('Unknown mode "' + mode + '". Use ' + WATCHDOG_ACTIONS.join(', ') + '.');
+  const db = openDatabase(path.join(home, 'acc.db'));
+  try {
+    const known = listWorkspaceWatchdogActions(db);
+    if (workspaceId && !known.some((item) => item.workspaceId === workspaceId)) throw new Error('Unknown workspace "' + workspaceId + '".');
+    if (mode !== undefined) {
+      if (!workspaceId) throw new Error('--workspace <id> is required to set a mode.');
+      setWorkspaceWatchdogActions(db, workspaceId, mode);
+    }
+    const rows = workspaceId ? [{ workspaceId, mode: getWorkspaceWatchdogActions(db, workspaceId) }] : known;
+    if (json) return JSON.stringify(rows, null, 2);
+    if (!rows.length) return 'No workspaces.';
+    const lines = rows.map((row) => row.workspaceId + '\t' + row.mode);
+    if (mode !== undefined) lines.push('Actions run in the ACC server and only on sessions it hosts.');
+    return lines.join('\n');
+  } finally {
+    closeDatabase(db);
+  }
+}
 export function watchInterval(args: string[]): number {
   const { flags, positional } = parseArgs(args, ['interval']);
   const raw = Array.isArray(flags.interval) ? flags.interval[0] : flags.interval ? '' : '30s';

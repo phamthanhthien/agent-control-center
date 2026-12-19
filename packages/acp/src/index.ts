@@ -40,6 +40,15 @@ export { Conversation, type ConversationSnapshot, type HostFactory, type MemberS
 export { routeMention, type Routed } from './router.js';
 export { AcpManager, sharedAcpManager, type HostSummary } from './manager.js';
 export {
+  WatchdogActions,
+  createWatchdogActions,
+  managerTargets,
+  nudgeText,
+  type WatchdogActionsOptions,
+  type WatchdogTarget,
+  type WatchdogTick,
+} from './watchdog-actions.js';
+export {
   WorktreeError,
   copyIntoWorktree,
   createWorktree,
