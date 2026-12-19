@@ -203,6 +203,15 @@ Mô tả: "quên" chuyển mục sang `forgotten`: ẩn khỏi tìm kiếm, kh�
 - **Cài đặt:** không có. Thời hạn 30 ngày là `FORGET_RETENTION_DAYS`.
 - **Giới hạn:** `acc memory purge` xoá mục `forgotten` đã quá hạn và dòng log nạp cũ. Trên web có hộp xác nhận trước khi quên hoặc xoá. Trạng thái `forgotten` thấy được ở tab **Archive** bằng bộ lọc trạng thái.
 
+## Corrections
+
+Mô tả: correction là bản ghi rằng người dùng đã nói với agent "cái đó sai, cái này mới đúng". Nó không phải memory: nó nằm trong bảng riêng `rule_corrections` với hai câu, rule liên quan (khi có rule khớp), các file và phiên. Có ba đường thêm một correction. MCP prompt `correct` (ví dụ `/mcp__agent-control-center__correct` trong Claude Code) bảo agent nói lại lỗi rồi gọi `record_correction` (method `prompt`). Agent có thể tự gọi `record_correction` (method `tool`). Khi repo giữ nội dung phiên, tầng luật của rút trích còn đọc các prompt bắt đầu bằng `/correct`, `correction:`, `sửa lại:` hoặc `sai rồi` (method `detected`). Viết `sai -> đúng` (cũng nhận `=>` hoặc `→`) sau dấu hiệu để điền cả hai vế; không có mũi tên thì toàn bộ văn bản là vế `right`. Dấu hiệu nằm trong khối code bị bỏ qua. Prompt phát hiện được không lưu lại lần nữa nếu agent đã ghi correction trong cùng phiên trong 10 phút sau đó. Correction phát hiện được chưa có rule, và theo cùng điều kiện với rút trích: phiên dưới 3 lượt hoặc repo tắt memory thì bị bỏ qua.
+
+- **Mở ở đâu:** chưa có. Dùng `acc rules corrections`.
+- **CLI / MCP:** `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]`; MCP `record_correction`.
+- **Cài đặt:** `acc content on` để phát hiện từ prompt. Correction được giữ theo thời hạn telemetry (mặc định 180 ngày), bị xoá bởi `acc sessions prune --all`, đi theo repo khi `acc workspace merge`; `acc workspace delete` đưa chúng vào thùng rác cùng workspace.
+- **Giới hạn:** mỗi vế tối đa 300 ký tự, được làm sạch như memory (bỏ `<private>`, che secret), tối đa 10 path. Correction không tự biến thành memory.
+
 ## Công cụ MCP của trí nhớ
 
 Mô tả: agent đọc và ghi trí nhớ qua ba công cụ MCP của ACC. Chúng trả kết quả rỗng kèm lý do thay vì báo lỗi khi ACC tắt cho repo, thiếu database hoặc memory tắt.

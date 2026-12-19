@@ -28,8 +28,12 @@ import { findArgsOf } from './find-args.js';
 import { annotationsOf } from './annotations.js';
 import { createGateway, gatewayToolsVia, serverDefOf, type Gateway } from './gateway/tools.js';
 import { findReposVia, memoryForgetVia, memorySaveVia, memorySearchVia, recordCallVia, resumeContextVia, saveHandoffVia } from './via-server.js';
+import { recordCorrectionTool, type RecordCorrectionArgs } from './corrections.js';
 import { childToolEnv, getSessionResultTool, listChildSessionsTool, listTeamRolesTool, sendToSessionTool, startSessionTool } from './children.js';
 import { mcpRunManager, readRunOutputTool, runCommandTool, runToolEnv } from './runs.js';
+
+/** The record_correction call that follows a fetch of the correct prompt within this time came from that prompt. */
+const CORRECT_PROMPT_WINDOW_MS = 10 * 60_000;
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }] };
@@ -233,6 +237,30 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     },
     async (args, ctx) => text(await memoryForgetVia(ctx.scope, args, savedByAgent))
   );
+  // Set when the `correct` prompt is fetched: the next record_correction of this connection is then stored as `prompt`.
+  let correctPromptAt = 0;
+  tool(
+    'record_correction',
+    {
+      description:
+        'Record that the person corrected you: what you did, what is right instead, and the rule id if a rule covers it. One sentence each, no secrets or code longer than one line. The answer lists the rules the correction falls under.',
+      inputSchema: {
+        wrong: z.string().max(300),
+        right: z.string().max(300),
+        ruleId: z.string().optional(),
+        paths: z.array(z.string()).max(10).optional(),
+      },
+    },
+    async (args, ctx) => {
+      const prompted = Date.now() - correctPromptAt < CORRECT_PROMPT_WINDOW_MS;
+      correctPromptAt = 0;
+      return text(
+        await recordCorrectionTool(root, ctx.scope, args as RecordCorrectionArgs, server.server.getClientVersion()?.name, {
+          method: prompted ? 'prompt' : 'tool',
+        })
+      );
+    }
+  );
   tool(
     'find_repo',
     {
@@ -410,6 +438,17 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     async (args) => ({ messages: [{ role: 'user', content: { type: 'text', text: JSON.stringify(generateRepoRules(root, String(args.workspace))) } }] })
   );
   for (const prompt of listPrompts(root, listed).prompts) {
+    if (prompt.id === 'correct') {
+      // The prompt a person runs as a slash command. The note is what they typed after it.
+      server.registerPrompt(prompt.id, { description: prompt.description || prompt.title, argsSchema: { note: z.string().optional() } }, async (args) => {
+        correctPromptAt = Date.now();
+        const body = getPrompt(root, 'correct', listed);
+        const note = typeof args.note === 'string' ? args.note.trim() : '';
+        const instructions = 'body' in body && typeof body.body === 'string' ? body.body : '';
+        return { messages: [{ role: 'user', content: { type: 'text', text: note ? `${instructions}\n\nThe person says: ${note}` : instructions } }] };
+      });
+      continue;
+    }
     server.registerPrompt(prompt.id, { description: prompt.description || prompt.title }, async () => ({
       messages: [{ role: 'user', content: { type: 'text', text: JSON.stringify(getPrompt(root, prompt.id, listed)) } }],
     }));

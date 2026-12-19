@@ -237,8 +237,23 @@ Mô tả: quên một memory. Memory do chính kết nối này lưu thì bị q
 - **Cài đặt:** không có.
 - **Giới hạn:** không có id thì `reason: Pass the memory id.`, không tìm thấy thì `No memory <id>.` Quên là xóa mềm, bản ghi bị dọn sau 30 ngày. Danh sách "memory do kết nối này lưu" mất khi server dừng.
 
-## `run_command`
+## `record_correction`
 
+Mô tả: ghi lại việc người dùng sửa lỗi agent: agent đã làm gì, điều đúng là gì, và rule liên quan. Agent gọi tool này sau khi người dùng chạy prompt `correct` (xem mục Prompts bên dưới), hoặc tự gọi khi người dùng nói "không, sai vì ...". Văn bản được làm sạch như memory (bỏ khối `<private>`, che secret). Khi thiếu `ruleId` hoặc id không phải rule repo này có, ACC so khớp văn bản với nội dung các rule và trả về ba rule khớp nhất; rule tốt nhất có điểm từ 0.5 trở lên được lưu làm rule của correction. Điểm là tỉ lệ từ khoá của correction xuất hiện trong rule (0 đến 1). Kết quả: `{ recorded: true, id, ruleId?, matchedRules: [{ id, title, score }] }`, hoặc `{ recorded: false, reason }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `wrong` | string, bắt buộc | Agent đã làm gì, một câu, tối đa 300 ký tự. |
+| `right` | string, bắt buộc | Điều đúng là gì, một câu, tối đa 300 ký tự. |
+| `ruleId` | string, tùy chọn | Id của rule liên quan. |
+| `paths` | string[], tùy chọn | File liên quan, tối đa 10. |
+
+- **Mở ở đâu:** chưa có. `acc rules corrections` liệt kê chúng.
+- **CLI / MCP:** MCP `record_correction`. CLI: `acc rules corrections`.
+- **Cài đặt:** không có. Correction được lưu theo repo và, khi tool của client có phiên đang chạy trong repo, theo phiên đó. Được giữ bằng thời hạn của telemetry phiên (mặc định 180 ngày).
+- **Giới hạn:** `wrong` hoặc `right` rỗng thì trả `recorded: false` kèm lý do. Mỗi lần gọi thêm một dòng, gọi hai lần thì lưu hai correction. Tool không chạy khi ACC tắt cho repo hoặc thiếu `acc.db` (`Run acc init`). Correction không khớp rule nào thì lưu không kèm rule.
+
+## `run_command`
 Mô tả: chạy một lệnh của repo (`dev`, `test`, `lint`, `typecheck`, `build`, lệnh của workspace như `web:test`, hoặc lệnh trong `.acc/run.json`) trong thư mục của phiên rồi trả về kết quả. Người dùng duyệt trước trên đúng thẻ duyệt của lệnh shell (**Allow once**, **Always allow in this session**, **Reject**); chưa duyệt thì chưa chạy. Kết quả khi đã chạy: `{ runId, command, status, exitCode, output, port?, url? }`, trong đó `status` là `passed`, `failed`, `stopped`, `timeout` hoặc `running`, còn `output` là 80 dòng cuối (đã che bí mật, tối đa 6000 ký tự). Dev server (lệnh có `port: true`) trả lời ngay với `status: running`. Kết quả khác: `{ status: "rejected" }`, `{ status: "not-answered" }` (không ai trả lời trong 5 phút, thẻ bị đóng), `{ error, available? }`.
 
 | Tham số | Kiểu | Ý nghĩa |
@@ -437,7 +452,7 @@ Mô tả: ACC công bố nội dung dạng resource `text/markdown`: `acc://rule
 
 ## Prompts
 
-Mô tả: ACC công bố prompt MCP: `generate_repo_rules` (tham số `workspace`, nội dung là JSON của bản brief) và mỗi prompt hay skill trong registry là một prompt cùng id, nội dung là JSON `{ id, title, body }`. Đây là chỗ agent có slash command (Cursor, Kiro, Claude Code). Codex không có MCP prompt.
+Mô tả: ACC công bố prompt MCP: `generate_repo_rules` (tham số `workspace`, nội dung là JSON của bản brief) và mỗi prompt hay skill trong registry là một prompt cùng id, nội dung là JSON `{ id, title, body }`. Prompt `correct` là ngoại lệ: có tham số tùy chọn `note` và nội dung là văn bản thường, bảo agent nói lại lỗi rồi gọi `record_correction`. Claude Code hiện nó là `/mcp__agent-control-center__correct`. Lần `record_correction` kế tiếp trên cùng kết nối trong 10 phút được lưu với method `prompt`. Đây là chỗ agent có slash command (Cursor, Kiro, Claude Code). Codex không có MCP prompt.
 
 - **Mở ở đâu:** [Library › Prompts](/library/prompts) có bảng tên lệnh từng agent.
 - **CLI / MCP:** MCP `prompts/list`, `prompts/get`.

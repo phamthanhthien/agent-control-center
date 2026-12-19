@@ -496,11 +496,11 @@ Mô tả: Quét repo để tạo rule riêng của repo. Rule riêng nằm ở `
 | `acc rules scan <workspace> --json` | In dữ kiện dạng JSON |
 | `acc rules brief <workspace>` | In bản brief JSON, giống MCP tool `generate_repo_rules` |
 | `acc rules migrate` | Chép `registry/project/` cũ sang `<ACC_HOME>/project/`, không ghi đè file có sẵn |
-
+| `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]` | Liệt kê các lần người dùng sửa lỗi agent, mới nhất trước, kèm số lần theo từng rule. `--since` nhận `7d`, `12h`, `2w`, `30m` hoặc ngày ISO. `--limit` mặc định 50 |
 - **Mở ở đâu:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`; MCP có `generate_repo_rules`
+- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`, `acc rules corrections`; MCP có `generate_repo_rules` và `record_correction`
 - **Cài đặt:** `ACC_HOME`
-- **Giới hạn:** `scan` và `brief` cần id workspace. Thiếu thì in `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate` và thoát mã 1. `migrate` giữ nguồn.
+- **Giới hạn:** `scan` và `brief` cần id workspace. Thiếu thì in `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections` và thoát mã 1. `migrate` giữ nguồn. `corrections` chỉ đọc `acc.db`, không có dữ liệu thì in `No corrections yet.`
 
 ## `acc hooks`
 

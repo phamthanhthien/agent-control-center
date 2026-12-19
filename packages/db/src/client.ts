@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
+import { CORRECTIONS_DDL } from './corrections/ddl.js';
 import { GATEWAY_DDL } from './gateway/ddl.js';
 import { MEMORY_DDL, assertFts5 } from './memory/ddl.js';
 import { loadVectorExtension } from './memory/vector/vec.js';
@@ -530,7 +531,7 @@ export function databaseSchemaVersion(sqlite: DatabaseSync): string {
 /** Identifies the bundled base schema definitions; this does not inspect a database. */
 export function schemaDefinitionFingerprint(): string {
   return createHash('sha256')
-    .update(JSON.stringify([MIGRATION, MEMORY_DDL, GATEWAY_DDL, COLUMN_UPGRADES]))
+    .update(JSON.stringify([MIGRATION, MEMORY_DDL, GATEWAY_DDL, CORRECTIONS_DDL, COLUMN_UPGRADES]))
     .digest('hex');
 }
 
@@ -573,6 +574,7 @@ export function openDatabase(file: string, options: OpenDatabaseOptions = {}): A
       sqlite.exec(MIGRATION);
       sqlite.exec(MEMORY_DDL);
       sqlite.exec(GATEWAY_DDL);
+      sqlite.exec(CORRECTIONS_DDL);
       upgradeColumns(sqlite);
       // Needs the memory tables above. A failure leaves vectors off and search on BM25.
       loadVectorExtension(sqlite);

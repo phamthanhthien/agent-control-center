@@ -494,11 +494,11 @@ Description: Scans a repo to create repo-specific rules. Repo-specific rules liv
 | `acc rules scan <workspace> --json` | Prints the facts as JSON |
 | `acc rules brief <workspace>` | Prints the JSON brief, same as the MCP tool `generate_repo_rules` |
 | `acc rules migrate` | Copies the old `registry/project/` to `<ACC_HOME>/project/`, without overwriting existing files |
-
+| `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]` | Lists the corrections people made to agents, newest first, with a count per rule. `--since` takes `7d`, `12h`, `2w`, `30m` or an ISO date. `--limit` defaults to 50 |
 - **Where to open:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`; MCP has `generate_repo_rules`
+- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`, `acc rules corrections`; MCP has `generate_repo_rules` and `record_correction`
 - **Settings:** `ACC_HOME`
-- **Limits:** `scan` and `brief` need a workspace id. If it is missing, the command prints `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate` and exits with code 1. `migrate` keeps the source.
+- **Limits:** `scan` and `brief` need a workspace id. If it is missing, the command prints `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections` and exits with code 1. `migrate` keeps the source. `corrections` only reads `acc.db` and prints `No corrections yet.` when there is none.
 
 ## `acc hooks`
 

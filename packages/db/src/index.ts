@@ -43,6 +43,22 @@ export {
   type SearchOptions,
 } from './registry/search.js';
 export {
+  CORRECTION_METHODS,
+  CORRECTION_PATHS_MAX,
+  CORRECTION_TEXT_MAX,
+  CorrectionError,
+  addCorrection,
+  cleanCorrectionText,
+  countCorrectionsByRule,
+  listCorrections,
+  type Correction,
+  type CorrectionCount,
+  type CorrectionFilter,
+  type CorrectionInput,
+  type CorrectionMethod,
+} from './corrections/store.js';
+export { RULE_MATCH_MIN, correctionKeywords, scoreRuleText } from './corrections/match.js';
+export {
   GATEWAY_ERROR_MAX,
   readGatewayServer,
   readGatewayServers,

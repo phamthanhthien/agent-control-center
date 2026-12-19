@@ -29,6 +29,8 @@ export interface SearchHit {
 }
 
 export interface SearchOptions {
+  /** Match any query term instead of requiring all terms. */
+  any?: boolean;
   /** Only items of this kind (or of one of these kinds), filtered in SQL. */
   kind?: string | string[];
   /** Hits to return, 1 to 500. Default 20. */
@@ -174,7 +176,7 @@ export function searchRegistryIndex(file: string, query: string, options: Search
   const params: (string | number)[] = [];
   if (terms.length > 0) {
     where.unshift('registry_fts MATCH ?');
-    params.push(terms.map((term) => `"${term}"*`).join(' '));
+    params.push(terms.map((term) => `"${term}"*`).join(options.any ? ' OR ' : ' '));
   }
   params.push(options.scopeKey ?? DEFAULT_SCOPE_KEY);
   if (kinds.length > 0) {

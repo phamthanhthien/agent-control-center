@@ -62,7 +62,7 @@ Mô tả: prompt là file `registry/prompts/<id>.md` (frontmatter `id`, `title`,
 - **Mở ở đâu:** [Library › Prompts](/library/prompts). Nút **Run in console** mở [Console](/console).
 - **CLI / MCP:** không có lệnh CLI. MCP: `list_prompts`, `get_prompt`, prompt MCP cùng tên với `id`.
 - **Cài đặt:** không có. Công tắc của adapter ở [Settings › AI tools](/settings/ai-tools) chỉ đổi nhãn `Available` hay `Adapter off`.
-- **Giới hạn:** nút **Edit prompt** và **New prompt** chưa dùng được (nhãn `Coming later`). Cột `0 runs` là chữ cố định, chưa đếm. Prompt không có công tắc bật tắt, `get_prompt` trả cả prompt lẫn skill.
+- **Giới hạn:** nút **Edit prompt** và **New prompt** chưa dùng được (nhãn `Coming later`). Cột `0 runs` là chữ cố định, chưa đếm. Prompt không có công tắc bật tắt, `get_prompt` trả cả prompt lẫn skill. Prompt `correct` là prompt người dùng chạy sau khi agent vi phạm một rule: nó bảo agent gọi `record_correction` (xem [MCP](./mcp.md)).
 
 ## Agents
 

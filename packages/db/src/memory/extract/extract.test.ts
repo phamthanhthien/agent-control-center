@@ -4,6 +4,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase, type AccDatabase } from '../../client.js';
+import { addCorrection, listCorrections } from '../../corrections/store.js';
 import { setContentState } from '../../sessions/content.js';
 import { addMemory, approveMemory, getMemory, listMemories, listSources, pinMemory, recordRecalls, setMemorySetting, type MemoryRow } from '../index.js';
 import { addMemoryChecked, contradicts, listOpenConflicts, resolveConflict, scanNewMemory, settlePair } from './conflicts.js';
@@ -11,7 +12,7 @@ import { ARCHIVE_BELOW, archiveStalePending, decayMemories, detectStale, maintai
 import { buildExcerpt, buildPrompt, parseItems, providerAvailable, type Runner } from './llm.js';
 import { withExtractLock, extractRunning } from './lock.js';
 import { backfill, extractSession, llmCallsToday, makeContext, parseVerdicts, pendingSessions, runPending, storeFacts } from './pipeline.js';
-import { detectExplicit, detectFixes } from './rules.js';
+import { detectCorrections, detectExplicit, detectFixes } from './rules.js';
 import { loadSlice, normalizeCommand } from './slice.js';
 
 const DAY = 86_400_000;
@@ -300,6 +301,90 @@ describe('rule tier: remember and facts', () => {
     const again = storeFacts(db, 'repo-a', NOW + 1000);
     expect(again.updated).toBe(1);
     expect(memories().filter((memory) => memory.text.startsWith('Commands of repo-a:'))).toHaveLength(1);
+  });
+});
+
+/* ------------------------------------------------------------------ trigger and idempotence */
+
+describe('rule tier: corrections', () => {
+  const corrections = () => listCorrections(db, { limit: 50 });
+
+  it('finds prompts that start with a correction marker, with and without a wrong -> right split', () => {
+    const { id: sid } = session({
+      events: [turnStart(T0), turnStart(T0 + 1000), turnStart(T0 + 2000), turnStart(T0 + 3000), turnStart(T0 + 4000)],
+      content: [
+        { at: T0, kind: 'prompt', text: '/correct used npm install -> use pnpm install', event: 0 },
+        { at: T0 + 1000, kind: 'prompt', text: 'Sửa lại: hash the file after converting CRLF to LF', event: 1 },
+        { at: T0 + 2000, kind: 'prompt', text: 'sai rồi, test phải nằm cạnh file nguồn', event: 2 },
+        { at: T0 + 3000, kind: 'prompt', text: '/mcp__agent-control-center__correct do not use any', event: 3 },
+        { at: T0 + 4000, kind: 'prompt', text: 'That was not a correction: you were right', event: 4 },
+      ],
+    });
+    const found = detectCorrections(loadSlice(db, sid, { accHome: dir })!);
+    expect(found.map((item) => [item.wrong, item.right])).toEqual([
+      ['used npm install', 'use pnpm install'],
+      ['', 'hash the file after converting CRLF to LF'],
+      ['', 'test phải nằm cạnh file nguồn'],
+      ['', 'do not use any'],
+    ]);
+    extractSession(db, sid, ctxOf(undefined, { llm: 'off' }));
+    expect(corrections().map((item) => item.method)).toEqual(['detected', 'detected', 'detected', 'detected']);
+    expect(corrections().every((item) => item.workspaceId === 'repo-a' && item.sessionId === sid)).toBe(true);
+  });
+
+  it('ignores a marker inside a code fence and a prompt that starts with a fence', () => {
+    const { id: sid } = session({
+      events: [turnStart(T0), turnStart(T0 + 1000), turnStart(T0 + 2000)],
+      content: [
+        { at: T0, kind: 'prompt', text: '```\n/correct this is a pasted log line\n```', event: 0 },
+        { at: T0 + 1000, kind: 'prompt', text: 'Here is the output:\n```\n/correct this is output\n```', event: 1 },
+        { at: T0 + 2000, kind: 'prompt', text: '/correct use LF\n```\nsai rồi: code sample\n```\nand keep it short', event: 2 },
+      ],
+    });
+    expect(detectCorrections(loadSlice(db, sid, { accHome: dir })!).map((item) => item.right)).toEqual(['use LF and keep it short']);
+  });
+
+  it('drops <private> text and secrets before storing, and finds nothing when content is off', () => {
+    const { id: sid } = session({
+      events: [turnStart(T0), turnStart(T0 + 1000), turnStart(T0 + 2000)],
+      content: [{ at: T0, kind: 'prompt', text: `/correct never print ${FAKE_TOKEN} <private>my password is ${FAKE_PASSWORD}</private> in logs`, event: 0 }],
+    });
+    extractSession(db, sid, ctxOf(undefined, { llm: 'off' }));
+    const [stored] = corrections();
+    expect(stored!.right).toContain('in logs');
+    expect(JSON.stringify(stored)).not.toContain(FAKE_TOKEN);
+    expect(JSON.stringify(stored)).not.toContain(FAKE_PASSWORD);
+
+    setContentState(db, 'repo-a', 'off');
+    const off = session({ events: [turnStart(T0), turnStart(T0 + 1000), turnStart(T0 + 2000)] });
+    expect(detectCorrections(loadSlice(db, off.id, { accHome: dir })!)).toEqual([]);
+  });
+
+  it('does not store a prompt twice when the agent recorded the correction itself right after it', () => {
+    const { id: sid } = session({
+      events: [turnStart(T0), turnStart(T0 + 1000), turnStart(T0 + 2000)],
+      content: [{ at: T0, kind: 'prompt', text: '/correct commit messages use Sentence case', event: 0 }],
+    });
+    addCorrection(db, {
+      workspaceId: 'repo-a',
+      sessionId: sid,
+      wrong: 'Wrote a lowercase subject',
+      right: 'Use Sentence case',
+      method: 'prompt',
+      now: T0 + 30_000,
+    });
+    extractSession(db, sid, ctxOf(undefined, { llm: 'off' }));
+    expect(corrections().map((item) => item.method)).toEqual(['prompt']);
+  });
+
+  it('reads a session once: a second run adds nothing', () => {
+    const { id: sid } = session({
+      events: [turnStart(T0), turnStart(T0 + 1000), turnStart(T0 + 2000)],
+      content: [{ at: T0, kind: 'prompt', text: '/correct use pnpm', event: 0 }],
+    });
+    extractSession(db, sid, ctxOf(undefined, { llm: 'off' }));
+    extractSession(db, sid, ctxOf(undefined, { llm: 'off' }));
+    expect(corrections()).toHaveLength(1);
   });
 });
 

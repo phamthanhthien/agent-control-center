@@ -52,6 +52,8 @@ export const TOOL_ANNOTATIONS = {
   save_handoff: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   // Adds a memory, or folds a repeat into an existing one and bumps its count.
   memory_save: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  // Adds a correction row; the same call twice adds two.
+  record_correction: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   // Forgets a memory the connection saved, or flags another one for deletion.
   memory_forget: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   // Lists the tools of gateway MCP servers, which may start those servers. The catalog rows it stores in acc.db are a cache of
