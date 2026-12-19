@@ -1,6 +1,6 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { inspectHome, lintHome, machineHomes, type HomeEntry, type HomeSummary, type LintIssue } from '@acc/core';
+import { homeRemoteClashes, inspectHome, lintHome, machineHomes, type HomeEntry, type HomeSummary, type LintIssue } from '@acc/core';
 import { readMachine, resolveAccRoot, writeMachine } from './engine.js';
 
 /** A git remote (`https://…`, `ssh://…`, `git@host:path`). Cloning is not available yet; only local folders are. */
@@ -45,6 +45,12 @@ export function previewHomeAdd(input: string, existing: HomeEntry[], start: stri
   if (same) throw new Error(`${dir} is already added as ${same.id}.`);
   const entry: HomeEntry = { id, dir };
   const issues = lintHome(resolveAccRoot(start), entry);
+  for (const clash of homeRemoteClashes([...existing, entry]).filter((item) => item.homes.includes(entry.id)))
+    issues.push({
+      file: 'homes',
+      message: `remote ${clash.remote} is also claimed by ${clash.homes.filter((id) => id !== entry.id).join(', ')}: a repo with it matches none until acc home attach picks one`,
+      severity: 'warn',
+    });
   const errors = issues.filter((issue) => issue.severity !== 'warn');
   if (errors.length > 0) throw new Error(`${dir} cannot be added:\n${errors.map((issue) => `  ${issue.file}: ${issue.message}`).join('\n')}`);
   return { entry, summary, issues };

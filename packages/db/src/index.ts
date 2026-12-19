@@ -88,6 +88,14 @@ export {
 } from './registry/switches.js';
 export { readAllProjectOnly, readProjectOnly, writeProjectOnly } from './registry/project-only.js';
 export { readActiveWorkspaceIds, readAllWorkspaceTools, readWorkspaceTools, setWorkspaceTools } from './registry/tools.js';
+export {
+  deleteWorkspaceHome,
+  readAllWorkspaceHomes,
+  readWorkspaceHome,
+  writeWorkspaceHome,
+  type HomeMatchKind,
+  type WorkspaceHomeRow,
+} from './registry/homes.js';
 export { workspaceTools } from './schema.js';
 export {
   clearFlowOverride,

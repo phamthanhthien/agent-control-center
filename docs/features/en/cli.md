@@ -110,11 +110,16 @@ Description: Registers, lists and forgets home repos: folders with an `acc.home.
 | `acc home add <path> [--yes]` | Checks the folder, shows what it holds and the rules that apply on every prompt, asks, then adds it to `homes:` of `machine.yaml`. Without a terminal and without `--yes` it adds nothing |
 | `acc home list [--json]` | Lists the homes with their folder, their counts and whether the folder is still there |
 | `acc home remove <id>` | Forgets the home. The folder is never deleted |
+| `acc home status [<workspace>] [--all] [--json]` | Shows the home manifest a workspace matched (default: the repo you are in; a folder that is not registered yet is shown as it would match) and where this machine differs from it. `--all` prints one line per registered workspace |
+| `acc home attach <workspace> <home> [--manifest <id>]` | Uses this home for the workspace even when another one matches. The manifest is the one that matches the repo, or `--manifest`. It stays until `acc home detach` |
+| `acc home detach <workspace>` | Forgets the recorded match. A repo that still matches by remote or folder is recorded again by the next `acc sync` |
+| `acc home reset <workspace>` | Writes the manifest's profile, tool choices and switches into this machine again. Run `acc sync` afterwards |
+| `acc home init <dir> [--id <id>]` | Writes a starter home: `acc.home.yaml` and one manifest per registered workspace (git remotes, folder name, profile, enabled tools). Never overwrites a file |
 
 - **Where to open:** There is no web page yet.
-- **CLI / MCP:** `acc home add`, `acc home list`, `acc home remove`
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home remove`, `acc home status`, `acc home attach`, `acc home detach`, `acc home reset`, `acc home init`
 - **Settings:** None
-- **Limits:** Needs `acc init` first. Only local folders: a git URL and `--ref` are refused for now. The folder must hold a valid `acc.home.yaml` and no `registry/hooks`, `registry/mcp` or `registry/tools`, and its rules must not replace a locked rule. A duplicate id or folder is refused.
+- **Limits:** Needs `acc init` first. Only local folders: a git URL and `--ref` are refused for now. The folder must hold a valid `acc.home.yaml` and no `registry/hooks`, `registry/mcp` or `registry/tools`, its rules must not replace a locked rule, and its manifests must parse. A duplicate id or folder is refused; a remote that another home also claims is a warning. `attach`, `detach` and `reset` need a registered workspace (`acc sync <repo>` first) and `reset` needs a home that matches. `acc home init` refuses a folder that already has an `acc.home.yaml`.
 
 ## `acc budget`
 

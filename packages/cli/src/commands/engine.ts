@@ -23,8 +23,11 @@ import {
   loadMcpServers,
   loadTools,
   resolveToolBin,
+  homeLayers,
   linkifyRules,
   loadRegistry,
+  machineHomes,
+  manifestSwitches,
   materialize,
   parseHomeEntries,
   packagedAccRoot,
@@ -48,12 +51,13 @@ import {
   type CanonicalRule,
   type CanonicalSkill,
   type HomeEntry,
+  type ManifestDefaults,
   type McpServer,
   type OutputFile,
   type ProjectOnlySetting,
   sameLinkTarget,
 } from '@acc/core';
-import { closeDatabase, openDatabase, readWorkspaceTools } from '@acc/db';
+import { closeDatabase, openDatabase, readWorkspaceHome, readWorkspaceTools } from '@acc/db';
 import { builtShimSource, hookCommand, installShim, shimPath } from '@acc/hooks-runtime';
 import { guardRenderOptions } from '../hooks/guard.js';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
@@ -70,6 +74,7 @@ import { renderKiro, renderKiroHooks, renderKiroMcp, renderKiroSkills } from '@a
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { accBinPath } from '../accBin.js';
 import { filterTargetIds } from './tool-detect.js';
+import { defaultsOf, readHomeSources, resolveHome, type HomeResolution } from './home-match.js';
 import { decideOwned, ownedRemovable, scanUnmanagedAgents } from './agent-files.js';
 import { cliDb, EMPTY_SNAPSHOT, hasDatabase, type ManagedRow, type SyncCommit, type SyncSnapshot } from './cli-db.js';
 import {
@@ -426,6 +431,8 @@ export interface SyncResult {
   facts?: PlanFacts;
   /** Things the sync skipped or could not read, one line each. */
   warnings?: string[];
+  /** The home workspace manifest this repo matched (docs/design/home-repo.md §4.1). */
+  home?: { homeId: string; manifestId: string; matchedBy: 'remote' | 'folder' | 'manual' };
 }
 
 export function loadBootstrap(root: string): CanonicalRule | null {
@@ -614,6 +621,8 @@ export interface SyncOptions {
   projectOnly?: ProjectOnlySetting;
   /** Replace an exported agent file that was edited by hand but still carries the managed marker. */
   forceAgents?: boolean;
+  /** `false`: ignore the added homes for this run (no match, no manifest values). */
+  home?: boolean;
 }
 
 export interface ToolOutcome {
@@ -634,19 +643,47 @@ function realDirExists(repo: string, dir: string): boolean {
   }
 }
 
+/** True when a configured target is one of the ids a manifest lists (by target id or by its builtin name). */
+function targetWanted(target: { id: string; use: string }, ids: string[]): boolean {
+  const builtin = target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id;
+  return ids.includes(target.id) || ids.includes(builtin);
+}
+
+/** The switches a manifest asks for that this workspace has no stored choice for. */
+export function manifestSwitchGaps(
+  values: ManifestDefaults,
+  workspaceId: string,
+  stored: ArtifactSwitch[]
+): { kind: 'rule' | 'skill'; id: string; state: 'on' | 'off' }[] {
+  return manifestSwitches(values).filter(
+    (item) => !stored.some((own) => own.workspaceId === workspaceId && own.kind === item.kind && own.artifactId === item.id)
+  );
+}
+
 export async function syncRepo(repoInput: string, options: SyncOptions = {}): Promise<SyncResult> {
   const repo = path.resolve(repoInput);
   const accRoot = options.accRoot ?? resolveAccRoot(repo);
   const config = loadConfig(path.join(accRoot, 'acc.config.yaml'));
-  const registry = loadRegistry(accRoot);
-  const mode = config.defaults.contentMode;
   const workspaceId = path.basename(repo);
   // One database read for the whole plan (through the local server with ACC_CLI_MODE=server). A missing database means
   // nothing is stored yet; this never creates the file.
   const stored: SyncSnapshot = hasDatabase(accHome()) ? await cliDb(accHome(), 'syncRead', { workspaceId, repo }) : EMPTY_SNAPSHOT;
+  // The home workspace manifest of this repo (docs/design/home-repo.md §4.1): read from the added homes, no git call on them.
+  const resolved: HomeResolution = options.home === false ? { match: null, record: undefined, warnings: [] } : resolveHome(repo, stored.home);
+  const homeMatch = resolved.match;
+  const homeValues: ManifestDefaults | undefined = homeMatch ? defaultsOf(homeMatch) : undefined;
+  const registry = loadRegistry(homeMatch ? homeLayers(accRoot, homeMatch.entry, { manifestId: homeMatch.manifest.id, workspaceId }) : accRoot);
+  // The manifest's content mode replaces the config default for this workspace only.
+  const mode = homeValues?.contentMode ?? config.defaults.contentMode;
+  const configProfile = config.workspaces.find((item) => item.id === workspaceId)?.profile;
   const off = stored.disabledId;
   if (off) throw new Error(`${off} is disabled: run acc workspace enable ${off} first`);
-  const switches = stored.switches;
+  // Manifest switches fill only what this workspace has no choice for; a stored choice (dashboard, CLI) wins.
+  const switchDefaults = homeValues ? manifestSwitchGaps(homeValues, workspaceId, stored.switches) : [];
+  const switches: ArtifactSwitch[] = [
+    ...stored.switches,
+    ...switchDefaults.map((item): ArtifactSwitch => ({ kind: item.kind, artifactId: item.id, workspaceId, state: item.state })),
+  ];
   const scopedRules = registry.rules.filter((rule) => !rule.workspaceId || rule.workspaceId === workspaceId);
   const allRules = withBootstrap(accRoot, rulesForMode(scopedRules, mode), mode);
   const allSkills = skillsForMode(registry.skills, mode);
@@ -683,11 +720,12 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   // no stored choice, is left alone until the owner enables a tool (`acc tools enable`).
   const skipTools = options.skipTools ?? process.env.ACC_SKIP_TOOLS === '1';
   const toolDefs = skipTools ? [] : loadTools(accRoot);
+  // Tools of the manifest apply once, to a workspace with no stored tool choice; after that a choice made here wins.
+  const toolsOption = options.tools ?? (homeValues?.tools && Object.keys(stored.toolChoices).length === 0 ? homeValues.tools : undefined);
   const toolStored = skipTools ? { choices: {}, registered: true } : { choices: stored.toolChoices, registered: stored.registered };
-  const toolsActive =
-    !skipTools && toolDefs.length > 0 && (options.tools !== undefined || Object.keys(toolStored.choices).length > 0 || !toolStored.registered);
-  const toolChoices: Record<string, boolean> = options.tools
-    ? Object.fromEntries(toolDefs.map((def) => [def.id, options.tools?.includes(def.id) === true]))
+  const toolsActive = !skipTools && toolDefs.length > 0 && (toolsOption !== undefined || Object.keys(toolStored.choices).length > 0 || !toolStored.registered);
+  const toolChoices: Record<string, boolean> = toolsOption
+    ? Object.fromEntries(toolDefs.map((def) => [def.id, toolsOption.includes(def.id)]))
     : Object.fromEntries(toolDefs.map((def) => [def.id, toolEnabled(def, toolStored.choices)]));
   const toolOutcomes: ToolOutcome[] = [];
   let readyTools = toolsActive ? toolDefs.filter((def) => toolChoices[def.id]) : [];
@@ -728,7 +766,9 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const allToolPlan = planTools(toolsActive ? toolDefs : [], { home: accHome(), delivery });
   const servers = [...mcpServersFor(mcpServersForDelivery(loadMcpServers(accRoot), delivery), workspaceId), ...toolPlan.servers];
   const hooks = loadHooks(accRoot);
-  const enabled = filterTargetIds(config.targets, readMachine()?.targets);
+  // A manifest narrows the targets of this workspace; the machine's own choice (machine.yaml) still decides what is installed here.
+  const machineTargets = filterTargetIds(config.targets, readMachine()?.targets);
+  const enabled = homeValues?.targets ? machineTargets.filter((target) => targetWanted(target, homeValues.targets ?? [])) : machineTargets;
   // Telemetry hooks follow the machine switch: `acc hooks install` / `acc telemetry on` turn it on.
   const telemetry = readTelemetryConfig().enabled ? { node: hookNode(), shim: installShimOnce() } : undefined;
   // Per-tool files are links into `.acc/` only when ACC keeps them out of git. Committed files must stay real files.
@@ -736,7 +776,9 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const linkMode = options.link ?? config.defaults.link;
   const enabledIds = enabled.map((target) => (target.use.startsWith('builtin:') ? target.use.slice('builtin:'.length) : target.id));
   // Role presets: `.claude/agents/<role>.md` is written only for a workspace that opted in (`roles.yaml`).
-  const warnings: string[] = [];
+  const warnings: string[] = [...resolved.warnings];
+  for (const id of homeValues?.targets ?? [])
+    if (!config.targets.some((target) => targetWanted(target, [id]))) warnings.push(`home: target ${id} of the manifest is not in acc.config.yaml`);
   const rolesLoad = loadRoleOverrides();
   let agentsSelected: OutputFile[] = [];
   let agentsAll: OutputFile[] = [];
@@ -950,10 +992,24 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
         repo,
         delivery,
         contentMode: mode,
-        profileId: config.workspaces.find((item) => item.id === workspaceId)?.profile ?? null,
+        profileId: configProfile ?? homeValues?.profile ?? null,
+        ...(homeValues?.profile && !configProfile ? { profileDefault: homeValues.profile } : {}),
+        ...(switchDefaults.length > 0 ? { switchDefaults } : {}),
+        ...(resolved.record === undefined
+          ? {}
+          : {
+              home: resolved.record
+                ? {
+                    homeId: resolved.record.entry.id,
+                    manifestId: resolved.record.manifest.id,
+                    matchedBy: resolved.record.matchedBy,
+                    sha: resolved.record.entry.sha ?? null,
+                  }
+                : null,
+            }),
         speckitInstall: speckit.install,
         // A new workspace keeps the registry defaults it was started with; an explicit list is the owner's choice.
-        tools: toolsActive && (options.tools !== undefined || !toolStored.registered) ? toolChoices : null,
+        tools: toolsActive && (toolsOption !== undefined || !toolStored.registered) ? toolChoices : null,
         machineId: machine.machineId,
         rulesVersion: config.rulesVersion,
         planned: planned.map((item) => ({
@@ -1029,6 +1085,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     ...(toolsActive ? { tools: toolOutcomes } : {}),
     ...(facts ? { facts } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
+    ...(homeMatch ? { home: { homeId: homeMatch.entry.id, manifestId: homeMatch.manifest.id, matchedBy: homeMatch.matchedBy } } : {}),
     files: [
       ...planned.map((item, index) => ({
         path: item.file.path,
@@ -1141,6 +1198,32 @@ export function doctorRoles(): string[] {
   ];
 }
 
+/** Homes for `acc doctor`: silent without homes. A repo that matches several homes is an error: none is applied to it. */
+export function doctorHomes(): string[] {
+  const sources = readHomeSources();
+  const added = machineHomes();
+  if (added.length === 0) return [];
+  const lines = [`ok homes ${sources.length} of ${added.length} readable`];
+  for (const entry of added) if (!sources.some((source) => source.entry.id === entry.id)) lines.push(`warn home ${entry.id} cannot be read (acc home list)`);
+  const file = path.join(accHome(), 'acc.db');
+  if (!existsSync(file)) return lines;
+  try {
+    const db = openDatabase(file);
+    try {
+      for (const workspace of doctorWorkspaces()) {
+        const resolution = resolveHome(workspace.path, readWorkspaceHome(db, workspace.id), sources);
+        if (resolution.problem === 'ambiguous') lines.push(`fail workspace ${workspace.id}: ${resolution.warnings.join(' ')}`);
+        else if (resolution.problem === 'unavailable') lines.push(`warn workspace ${workspace.id}: ${resolution.warnings.join(' ')}`);
+      }
+    } finally {
+      db.$sqlite.close();
+    }
+  } catch {
+    // No readable database: nothing recorded to check.
+  }
+  return lines;
+}
+
 export function doctor(start: string, options: { packagedFrom?: string; env?: NodeJS.ProcessEnv } = {}): string[] {
   const lines: string[] = [];
   const major = Number(process.versions.node.split('.')[0]);
@@ -1157,6 +1240,7 @@ export function doctor(start: string, options: { packagedFrom?: string; env?: No
     lines.push(`fail ${error instanceof Error ? error.message : String(error)}`);
   }
   lines.push(...doctorRoles());
+  lines.push(...doctorHomes());
   lines.push(...doctorTools(start, options));
   lines.push(readMachine() ? `ok machine ${readMachine()?.machineId}` : 'warn machine not initialized (acc init)');
   lines.push(...doctorHooks());
