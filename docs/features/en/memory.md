@@ -203,8 +203,16 @@ Description: "forget" moves an entry to `forgotten`: hidden from search, the inj
 - **Settings:** none. The 30-day period is `FORGET_RETENTION_DAYS`.
 - **Limits:** `acc memory purge` deletes `forgotten` entries past their time and old recall log rows. The web page shows a confirmation box before forgetting or deleting. The `forgotten` status is visible on the **Archive** tab with the status filter.
 
-## Memory MCP tools
+## Corrections
 
+Description: a correction is a record that a person told an agent "that was wrong, this is right". It is not a memory: it is stored in its own table `rule_corrections` with the two sentences, the rule it concerns (when one matches), the files and the session. Three paths add one. The MCP prompt `correct` (for example `/mcp__agent-control-center__correct` in Claude Code) makes the agent restate the mistake and call `record_correction` (method `prompt`). An agent can call `record_correction` by itself (method `tool`). When a repo keeps session content, the rule tier of extraction also reads prompts that start with `/correct`, `correction:`, `sửa lại:` or `sai rồi` (method `detected`). Write `wrong -> right` (also `=>` or `→`) after the marker to fill both sides; without the arrow the whole text is the `right` side. A marker inside a code fence is ignored. A detected prompt is not stored again when the agent already recorded a correction in the same session within 10 minutes after it. Detected corrections carry no rule yet, and they follow the same rules as extraction: a session under 3 turns, or a repo with memory off, is skipped.
+
+- **Where to open:** none yet. Use `acc rules corrections`.
+- **CLI / MCP:** `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]`; MCP `record_correction`.
+- **Settings:** `acc content on` for detection from prompts. Corrections are kept for the telemetry retention (180 days by default), are removed by `acc sessions prune --all`, and move with the repo on `acc workspace merge`; `acc workspace delete` takes them to the trash with the workspace.
+- **Limits:** each side is at most 300 characters, cleaned like a memory (`<private>` removed, secrets redacted), at most 10 paths. A correction is never turned into a memory by itself.
+
+## Memory MCP tools
 Description: agents read and write memory through three ACC MCP tools. They return an empty result with a reason instead of an error when ACC is off for the repo, the database is missing or memory is off.
 
 | Tool | Parameters | Behavior |

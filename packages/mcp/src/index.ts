@@ -23,6 +23,7 @@ export {
 export type { AgentCard } from './agents.js';
 export { artifactIdsOf, recordCall } from './telemetry.js';
 export { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
+export { matchRules, recordCorrectionTool, type MatchedRule, type RecordCorrectionArgs } from './corrections.js';
 export { configureMcpServer, mcpModeOf, callServer, type McpMode, type ViaServerOptions } from './via-server.js';
 export { callRow, recordCallRow, type CallRow } from './telemetry.js';
 export { DB_OPS, isDbOp, runDbOp, mcpDb, type DbOpName } from './db-ops.js';

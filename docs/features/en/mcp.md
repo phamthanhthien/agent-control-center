@@ -237,8 +237,23 @@ Description: forgets a memory. A memory saved by this same connection is forgott
 - **Settings:** none.
 - **Limits:** without an id, `reason: Pass the memory id.`, and when not found `No memory <id>.` Forgetting is a soft delete, and the record is purged after 30 days. The list of "memories saved by this connection" is lost when the server stops.
 
-## `run_command`
+## `record_correction`
 
+Description: records that the person corrected the agent: what it did, what is right instead, and the rule it concerns. Agents call it after the person runs the `correct` prompt (see the Prompts section below), or on their own when the person says "no, that is wrong because ...". The text is cleaned like a memory (`<private>` blocks removed, secrets redacted). When `ruleId` is missing or not a rule this repo serves, ACC matches the text against the rule texts and returns the three best rules; the best one with a score of at least 0.5 is stored as the rule of the correction. The score is the share of the correction's keywords found in the rule (0 to 1). Result: `{ recorded: true, id, ruleId?, matchedRules: [{ id, title, score }] }`, or `{ recorded: false, reason }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `wrong` | string, required | What the agent did, one sentence, at most 300 characters. |
+| `right` | string, required | What is right instead, one sentence, at most 300 characters. |
+| `ruleId` | string, optional | Id of the rule that covers it. |
+| `paths` | string[], optional | Files involved, at most 10. |
+
+- **Where to open:** none yet. `acc rules corrections` lists them.
+- **CLI / MCP:** MCP `record_correction`. CLI: `acc rules corrections`.
+- **Settings:** none. A correction is stored with the repo and, when the client's tool has a running session in it, that session. It is kept as long as session telemetry (180 days by default).
+- **Limits:** an empty `wrong` or `right` gives `recorded: false` with a reason. The tool adds a row each time, so calling it twice stores two corrections. It does not run when ACC is off for the repo or `acc.db` is missing (`Run acc init`). A correction with no matching rule is stored with no rule.
+
+## `run_command`
 Description: runs one of the repo's commands (`dev`, `test`, `lint`, `typecheck`, `build`, a workspace command like `web:test`, or one from `.acc/run.json`) in the folder of the session, and returns how it ended. The person approves it first on the same approval card as a shell command (**Allow once**, **Always allow in this session**, **Reject**); nothing runs before that. Result when it ran: `{ runId, command, status, exitCode, output, port?, url? }`, where `status` is `passed`, `failed`, `stopped`, `timeout` or `running`, and `output` holds the last 80 lines (secrets masked, at most 6000 characters). A dev server (a command with `port: true`) answers at once with `status: running`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), `{ error, available? }`.
 
 | Parameter | Type | Meaning |
@@ -437,7 +452,7 @@ Description: ACC publishes content as `text/markdown` resources: `acc://rules/<i
 
 ## Prompts
 
-Description: ACC publishes MCP prompts: `generate_repo_rules` (parameter `workspace`, the content is the JSON of the brief) and every prompt or skill in the registry is a prompt with the same id, and its content is the JSON `{ id, title, body }`. This is where agents with slash commands (Cursor, Kiro, Claude Code) get them. Codex has no MCP prompts.
+Description: ACC publishes MCP prompts: `generate_repo_rules` (parameter `workspace`, the content is the JSON of the brief) and every prompt or skill in the registry is a prompt with the same id, and its content is the JSON `{ id, title, body }`. The prompt `correct` is the exception: it has an optional parameter `note` and its content is plain text that tells the agent to restate the mistake and call `record_correction`. Claude Code shows it as `/mcp__agent-control-center__correct`. The next `record_correction` on that connection within 10 minutes is stored with method `prompt`. This is where agents with slash commands (Cursor, Kiro, Claude Code) get them. Codex has no MCP prompts.
 
 - **Where to open:** [Library › Prompts](/library/prompts) has a table of command names per agent.
 - **CLI / MCP:** MCP `prompts/list`, `prompts/get`.

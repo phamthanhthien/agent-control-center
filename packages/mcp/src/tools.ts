@@ -549,7 +549,7 @@ function indexDocs(root: string, scope: Scope): SearchDoc[] {
 }
 
 /** Bring the index of a scope up to date. It is rebuilt only when `indexFingerprint` changed. Returns the index name. */
-function readyIndex(root: string, scope: Scope): { file: string; key: string } {
+export function readyIndex(root: string, scope: Scope): { file: string; key: string } {
   const file = accDbFile();
   const key = indexKey(scope);
   ensureRegistryIndex(file, key, indexFingerprint(root, scope), () => indexDocs(root, scope));

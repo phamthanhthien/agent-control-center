@@ -62,7 +62,7 @@ Description: a prompt is a file `registry/prompts/<id>.md` (frontmatter `id`, `t
 - **Where to open:** [Library › Prompts](/library/prompts). The **Run in console** button opens the [Console](/console).
 - **CLI / MCP:** no CLI command. MCP: `list_prompts`, `get_prompt`, and an MCP prompt with the same name as the `id`.
 - **Settings:** none. The adapter switch in [Settings › AI tools](/settings/ai-tools) only changes the label between `Available` and `Adapter off`.
-- **Limits:** the **Edit prompt** and **New prompt** buttons cannot be used yet (label `Coming later`). The `0 runs` column is fixed text and does not count yet. Prompts have no on/off switch, and `get_prompt` returns both prompts and skills.
+- **Limits:** the **Edit prompt** and **New prompt** buttons cannot be used yet (label `Coming later`). The `0 runs` column is fixed text and does not count yet. Prompts have no on/off switch, and `get_prompt` returns both prompts and skills. The prompt `correct` is the one a person runs after an agent broke a rule: it tells the agent to call `record_correction` (see [MCP](./mcp.md)).
 
 ## Agents
 

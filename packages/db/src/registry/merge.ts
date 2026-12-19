@@ -50,7 +50,10 @@ const SPECS: Record<MergeCategory, { primary: Spec[]; follow: Spec[] }> = {
       { table: 'memories', column: 'origin_workspace' },
       { table: 'memory_settings', column: 'workspace_id' },
     ],
-    follow: [{ table: 'memory_extract_runs', column: 'workspace_id' }],
+    follow: [
+      { table: 'memory_extract_runs', column: 'workspace_id' },
+      { table: 'rule_corrections', column: 'workspace_id' },
+    ],
   },
   profile: {
     primary: [
@@ -385,6 +388,7 @@ function moveMemories(db: AccDatabase, from: string, to: string, choices: Partia
   // The source graph is not moved: relink to the target's graph (a scan of the target fills it).
   for (const id of kept) linkMemoryEntities(db, id, []);
   sqlite.prepare('UPDATE memory_extract_runs SET workspace_id = ? WHERE workspace_id = ?').run(to, from);
+  sqlite.prepare('UPDATE rule_corrections SET workspace_id = ? WHERE workspace_id = ?').run(to, from);
   moveSingleton(db, 'memory-settings', from, to, choices['memory-settings'] ?? 'target');
   return { folded };
 }

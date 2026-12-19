@@ -19,7 +19,8 @@ import {
   type Provider,
   type Runner,
 } from './llm.js';
-import { detectExplicit, detectFixes, factsFromProfile, type Candidate } from './rules.js';
+import { addCorrection } from '../../corrections/store.js';
+import { detectCorrections, detectExplicit, detectFixes, factsFromProfile, type Candidate, type CorrectionCandidate } from './rules.js';
 import { UNASSIGNED_WORKSPACE } from '../../import/write.js';
 import { extractCursor, getSessionInfo, loadSlice, type SessionInfo, type SessionSlice } from './slice.js';
 
@@ -244,6 +245,40 @@ export function storeCandidates(db: AccDatabase, candidates: Candidate[], now: n
   return result;
 }
 
+/** A correction the agent already recorded this long around the person's prompt is the same correction. */
+export const CORRECTION_DUPLICATE_WINDOW_MS = 10 * 60_000;
+
+/**
+ * Store the corrections found in prompts (method `detected`). When the agent recorded one itself (`record_correction`, by tool
+ * or after the `correct` prompt) within ten minutes after the prompt in the same session, the prompt is that correction and
+ * is not stored a second time. Returns how many were stored.
+ */
+export function storeDetectedCorrections(db: AccDatabase, candidates: CorrectionCandidate[]): number {
+  const near = db.$sqlite.prepare(
+    "SELECT 1 FROM rule_corrections WHERE session_id = ? AND method IN ('tool', 'prompt') AND created_at >= ? AND created_at <= ? LIMIT 1"
+  );
+  let stored = 0;
+  for (const candidate of candidates) {
+    const from = new Date(candidate.ts - 60_000).toISOString();
+    const to = new Date(candidate.ts + CORRECTION_DUPLICATE_WINDOW_MS).toISOString();
+    if (near.get(candidate.sessionId, from, to)) continue;
+    try {
+      addCorrection(db, {
+        workspaceId: candidate.workspace,
+        sessionId: candidate.sessionId,
+        wrong: candidate.wrong,
+        right: candidate.right,
+        method: 'detected',
+        now: candidate.ts,
+      });
+      stored += 1;
+    } catch {
+      // A text that is empty once cleaned is dropped, not fatal.
+    }
+  }
+  return stored;
+}
+
 function profileOf(db: AccDatabase, workspaceId: string): ProjectProfileAuto | null {
   const stored = getProjectProfile(db, workspaceId);
   if (stored) return stored.auto;
@@ -421,6 +456,7 @@ function ruleTier(db: AccDatabase, ctx: ExtractContext, session: SessionInfo): R
   if (!slice || slice.eventCount === 0) return null;
   const candidates = [...detectFixes(slice), ...detectExplicit(slice)];
   const stored = storeCandidates(db, candidates, ctx.now);
+  storeDetectedCorrections(db, detectCorrections(slice));
   if (cursor === null) storeFacts(db, session.workspaceId, ctx.now);
   const provider = providerFor(db, session);
   judgePairs(db, ctx, stored.ambiguous, { sessionId: session.id, workspaceId: session.workspaceId, provider });

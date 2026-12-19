@@ -6,6 +6,7 @@
 
 - **`acc init` shows a checkbox menu of AI tools in a terminal.** Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code, Codex and Hermes; installed ones are ticked and marked `(detected)`. Arrows, space, `a` and Enter work as expected, and Esc or Ctrl+C cancels with nothing written. `--target`, `--yes`, `--json`, `CI`, a non-terminal stdin or stdout, and the new `--no-menu` flag skip it and keep the detection behavior. No new dependency.
 - **`acc doctor` lists stray temp files** an interrupted config write left next to a config file, and `acc doctor --fix` removes them.
+- **Record corrections with `/correct`.** The MCP prompt `correct` makes an agent restate what it got wrong and call the new tool `record_correction`, which stores the two sentences in `rule_corrections` with the rule they fall under (the best match of at least 0.5 by keyword share). Memory extraction also reads prompts that start with `/correct`, `correction:`, `sửa lại:` or `sai rồi` (outside code fences). `acc rules corrections [--workspace] [--rule] [--since 30d] [--json]` lists them. First part of the rules audit (`docs/design/rules-audit.md`).
 
 ### Changed
 

@@ -53,6 +53,8 @@ export function pruneTelemetry(db: AccDatabase, options: PruneOptions = {}): Pru
   result.files += deleteBatches(db, `agent_session_files WHERE session_id IN ${old}`, [cutoff, cutoff], 'agent_session_files');
   result.driftEvents += deleteBatches(db, `drift_events WHERE detected_by = 'agent-session' AND session_id IN ${old}`, [cutoff, cutoff], 'drift_events');
   deleteBatches(db, `session_usage WHERE session_id IN ${old}`, [cutoff, cutoff], 'session_usage');
+  // Corrections keep the retention of the session content they came from (docs/design/rules-audit.md §2.3).
+  deleteBatches(db, 'rule_corrections WHERE created_at < ?', [cutoff], 'rule_corrections');
   result.mcpCalls += deleteBatches(db, 'mcp_calls WHERE ts < ?', [cutoff], 'mcp_calls');
   if (options.all) {
     result.driftEvents += deleteBatches(db, "drift_events WHERE detected_by = 'agent-session'", [], 'drift_events');
