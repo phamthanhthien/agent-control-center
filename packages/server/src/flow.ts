@@ -62,6 +62,7 @@ export interface SpecFlowRow {
   enabled: boolean;
   source: 'override' | 'default' | 'implicit';
   status: FlowStepStatus | null;
+  sessionIds?: string[];
   observed: string[];
   assigned: { agent: string | null; source: 'step' | 'flow' | 'none' };
   hasOverride: boolean;

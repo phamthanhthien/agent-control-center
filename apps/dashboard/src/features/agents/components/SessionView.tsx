@@ -140,6 +140,9 @@ export function SessionView({
   const [changesSaved, saveChanges] = useLocalSetting(CHANGES_OPEN_KEY, '0');
   const changesOpen = changesSaved === '1';
   const setChangesOpen = useCallback((next: boolean) => saveChanges(next ? '1' : '0'), [saveChanges]);
+  useEffect(() => {
+    if (window.location.hash === '#changes') setChangesOpen(true);
+  }, [setChangesOpen]);
   const narrow = useMediaQuery('(max-width: 1023px)');
   const changesSignal = `${state.edits}:${state.hostState ?? ''}:${state.turnOpen ? 1 : 0}:${state.status}`;
   const changes = useChanges(id, changesSignal);
@@ -304,7 +307,7 @@ export function SessionView({
         <ResizablePanel id="agent-chat" minSize="30%">
           <div className="flex h-full min-h-0 flex-col">
             <div className="flex min-h-0 flex-1 flex-col">
-              <ChatThread turns={turns} live={running} />
+              <ChatThread sessionId={id} turns={turns} live={running} />
             </div>
             {state.permissions.length > 0 || children.length > 0 ? (
               <div className="max-h-[40%] shrink-0 space-y-2 overflow-y-auto border-t px-4 py-2">

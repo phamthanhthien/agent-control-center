@@ -10,6 +10,7 @@ export interface LiveSource {
   /** Cheap digest of the whole sessions table (aggregate query). */
   listMark(): Promise<string | null>;
   /** Row stamp, status, counters and highest event seq of one session. Null when it does not exist. */
+  treeMark(id: string): Promise<string | null>;
   sessionMark(id: string): Promise<({ stamp: string } & SessionLive) | null>;
   /** Events after `after`, shaped like timeline rows, and the highest seq read. */
   rows(id: string, after: number): Promise<{ rows: StreamRow[]; last: number }>;
@@ -28,6 +29,7 @@ export interface SessionLive {
 
 /** `session` data of a list stream carries only the stamp; the one of a session stream also carries the live header numbers. */
 export type LiveMessage =
+  | { event: 'tree'; data: { stamp: string } }
   | { event: 'session'; data: { id?: string; stamp: string } & Partial<SessionLive> }
   | { event: 'event'; id: number; data: StreamRow }
   | { event: 'update'; data: StreamRow };
@@ -40,6 +42,7 @@ export interface LiveSubscriber {
   send(message: LiveMessage): void;
   /** Set by the hub once the client got the current state of its session. */
   primed?: boolean;
+  treeStamp?: string;
   /** Seqs of rows the client shows as running. When one of them ends, the client gets the updated row. */
   open?: Set<number>;
   /** What the client was last sent for each open row, as JSON. A running reply that grew is sent again as an update. */
@@ -110,6 +113,12 @@ export function createLiveHub(source: LiveSource, options: HubOptions = {}): Liv
         if (!mark) continue;
         if (mark.status === 'running') anyRunning = true;
         const targets = snapshot.filter((s) => s.session === id && subs.has(s));
+        const tree = await source.treeMark(id);
+        for (const sub of targets)
+          if (tree && tree !== sub.treeStamp) {
+            if (sub.treeStamp !== undefined) deliver(sub, { event: 'tree', data: { stamp: tree } });
+            sub.treeStamp = tree;
+          }
         const prev = sessionStamp.get(id);
         const changed = prev !== undefined && prev !== mark.stamp;
         // A new client first gets the current header numbers, so it never has to ask the page for them.

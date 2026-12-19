@@ -137,7 +137,7 @@ ACC kiểm tra phiên đang chạy hoặc chờ để phát hiện lượt bị 
 
 Server ACC kiểm tra sau khi nạp sự kiện và theo lịch định kỳ. Khi server chưa chạy, dùng `acc sessions watch --interval 30s`. Nếu thiếu file cấu hình, ACC dùng ngưỡng mặc định. Đặt ngưỡng trong `<ACC_HOME>/watchdog.json`, ví dụ `{"stuckMinutes":15}`, hoặc đặt `enabled` thành `false` để tắt kiểm tra. `acc doctor` báo nếu cấu hình không hợp lệ. Khối `watchdog` của team có thể đặt ngưỡng riêng cho workspace và giới hạn `maxCost` hoặc `maxTokens`.
 
-- **Mở ở đâu:** Xem cảnh báo phiên trong CLI.
+- **Mở ở đâu:** Chọn Needs attention trong Sessions để xem các cảnh báo đang mở. Mở phiên để xem bằng chứng và các sự kiện được tô sáng. Sơ đồ trực tiếp hiển thị các nhánh song song, việc đang chờ và yêu cầu phê duyệt. Dùng phím mũi tên và Enter hoặc chọn View as list. Các lượt chat và bước Spec Kit khi mở rộng cũng hiện sơ đồ liên quan. Chat turns and expanded Spec Kit steps show related workflows.
 - **CLI / MCP:** `acc sessions alerts [--open] [--workspace <id>] [--json]`, `acc sessions watch [--interval 30s]`.
 - **Cài đặt:** Dùng `watchdog.json` hoặc file team đang áp dụng.
 - **Giới hạn:** Mỗi lần kiểm tra xét tối đa 500 sự kiện gần nhất của mỗi phiên đang chạy hoặc chờ.
@@ -145,5 +145,4 @@ Server ACC kiểm tra sau khi nạp sự kiện và theo lịch định kỳ. Kh
 ## Chưa có
 
 - Bộ lọc **Refine** (Mode, Scope, Adapter) ở trang Search: ô chọn có nhưng chưa lọc.
-- Vai trò team trên trang Sessions: phiên con khởi động với `role` đã ghi `team_role` và `team_position` trong `acc.db`, nhưng trang Sessions chưa hiện chúng. Quy tắc ủy quyền và `list_team_roles` đã chạy (xem [Agents](./agents.md) và [MCP](./mcp.md)).
-- Nhãn cảnh báo trên dashboard và thao tác nhắc hoặc dừng phiên có cảnh báo.
+- Thao tác nhắc hoặc dừng phiên có cảnh báo.

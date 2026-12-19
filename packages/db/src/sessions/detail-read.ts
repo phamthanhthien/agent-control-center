@@ -1,3 +1,4 @@
+import { listSessionAlerts, type SessionAlert } from './watchdog.js';
 import type { AccDatabase } from '../client.js';
 import { contentExpired, contentStateOf, readSessionContent } from './content.js';
 import { liveStamp, tokenCounts, tokenTotal, type RulesSource, type SessionStatus, type TokenCounts } from './page-read.js';
@@ -59,6 +60,7 @@ export interface SessionFile {
 }
 
 export interface SessionDetailData {
+  alerts?: SessionAlert[];
   id: string;
   tool: string;
   surface: string;
@@ -169,6 +171,8 @@ export async function readSessionDetailCore(db: AccDatabase, home: string, id: s
     ms: e.durationMs,
   }));
   const stored = readSessionContent(db, home, s.id);
+  const alerts = listSessionAlerts(db, { open: true, sessionId: id });
+  const evidence = new Set(alerts.flatMap((a) => (Array.isArray(a.evidence.eventIds) ? a.evidence.eventIds : [])));
   const tlById = new Map<string, TimelineEvent>();
   const turnById = new Map<string, TimelineTurn>();
   const blank = (at: string): TimelineTurn => ({ start: at, end: null, key: null, events: [], prompt: null, reply: null, thoughts: [] });
@@ -212,6 +216,7 @@ export async function readSessionDetailCore(db: AccDatabase, home: string, id: s
         turns.push(turn);
       }
       const row = timelineEvent(e, meta);
+      if (evidence.has(e.id)) row.highlighted = true;
       turn.events.push(row);
       tlById.set(e.id, row);
       turnById.set(e.id, turn);
@@ -308,7 +313,8 @@ export async function readSessionDetailCore(db: AccDatabase, home: string, id: s
     events: debug,
     content: { state: contentStateOf(db, s.workspaceId), expired: contentExpired(s.lastEventAt, nowMs), records: stored.length },
     fileEventsOnly: s.targetId === 'kiro' && s.surface === 'ide' && s.toolCalls === 0 && s.fileEdits > 0,
-    stamp: liveStamp([s]),
+    alerts,
+    stamp: liveStamp([s], alerts),
     nowMs,
   };
 }

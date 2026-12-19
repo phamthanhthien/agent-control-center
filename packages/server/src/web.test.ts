@@ -54,6 +54,7 @@ describe('checkApiRequest', () => {
     expect(checkApiRequest(req({}))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/ingest/once' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/library/switches' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/library/team' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/privacy/content' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/privacy/telemetry' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/acp/sessions' }))).toEqual({ ok: true });

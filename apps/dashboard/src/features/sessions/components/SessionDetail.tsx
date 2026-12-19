@@ -1,3 +1,5 @@
+import { scrollToFragment } from '@/lib/scroll-to-fragment';
+import { LiveWorkflow } from './WorkflowGraph';
 import { AppLink as Link } from '@/components/common/AppLink';
 import { useCallback, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -460,6 +462,19 @@ export function SessionDetailView({
             />
             {q && turns.length === 0 ? <p className="text-xs text-muted-foreground">{s('c.nomatch')}</p> : null}
             {data.fileEventsOnly ? <L t={S['d.nocall']!} as="p" className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" /> : null}
+            <LiveWorkflow id={data.id} />
+            {data.alerts?.map((a) => (
+              <aside ref={scrollToFragment} key={a.id} id={'alert-' + a.id} className="rounded-lg border p-3 text-xs">
+                <strong className={a.severity === 'critical' ? 'text-error' : 'text-drift'}>
+                  {a.kind} · {a.reason}
+                </strong>
+                {Object.entries(a.evidence).map(([k, v]) => (
+                  <p key={k} className="break-all">
+                    {k} · {Array.isArray(v) ? v.join(', ') : v}
+                  </p>
+                ))}
+              </aside>
+            ))}
             <TimelineViewer
               fill={fill}
               turns={turns}

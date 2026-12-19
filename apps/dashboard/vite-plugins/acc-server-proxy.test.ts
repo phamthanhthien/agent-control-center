@@ -47,6 +47,7 @@ describe('dashboard proxy checks', () => {
   it('allows only the ingest, switch and Agents page POSTs', () => {
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/ingest/once' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/library/switches' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/library/team' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/acp/sessions' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/speckit/defaults' }))).toEqual({ ok: true });
     for (const url of [

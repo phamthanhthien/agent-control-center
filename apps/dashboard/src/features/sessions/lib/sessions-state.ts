@@ -19,7 +19,7 @@ export function repoOptions(health: readonly HookHealthRow[], facetRepos: readon
 }
 
 const RANGES = [0, 7, 30, 180];
-const STATUSES = ['running', 'idle', 'ended', 'error'];
+const STATUSES = ['running', 'idle', 'ended', 'error', 'attention'];
 const SIZES = [25, 50, 100];
 
 /** The filters of a query, as the server reads them (@acc/db sessionsFilters), for the page shown without a database. */

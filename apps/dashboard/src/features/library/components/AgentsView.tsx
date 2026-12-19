@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
+import type { TeamPreview } from '@acc/server-client/browser';
+import { api, unwrap } from '@/services/api/client';
 import { AppLink as Link } from '@/components/common/AppLink';
 import { useState } from 'react';
 import { Tag } from '@/components/ui/tag';
@@ -35,6 +38,11 @@ const AGENT_COLUMNS: DataTableColumnDef<AgentRow>[] = [
         <p className="text-xs text-muted-foreground">{row.original.description}</p>
       </>
     ),
+  },
+  {
+    id: 'position',
+    header: 'Position',
+    accessorFn: (x) => x.position ?? '—',
   },
   {
     id: 'tools',
@@ -130,7 +138,16 @@ const SUPPORT_COLUMNS: DataTableColumnDef<SupportRow>[] = [
 
 export function AgentsView({ data }: { data: AgentsData }) {
   const [sel, setSel] = useState(data.agents[0]?.name ?? '');
-  const a = data.agents.find((x) => x.name === sel) ?? data.agents[0];
+  const [selection, select] = useState<Record<string, string>>({});
+  const [error, report] = useState('');
+  const query = useQuery({
+    queryKey: ['team', selection],
+    retry: false,
+    queryFn: () => unwrap<TeamPreview>(api().api.v1.library.team.$get({ query: selection })),
+  });
+  const preview = query.data;
+  const agents = preview?.roles ?? data.agents;
+  const a = agents.find((x) => x.name === sel) ?? agents[0];
   const on = (id: TargetKey) => data.enabled.includes(id);
   // An adapter that is off is not listed.
   const support = SUPPORT.filter((s) => on(s.id));
@@ -159,6 +176,75 @@ export function AgentsView({ data }: { data: AgentsData }) {
           </SoonButton>
         </div>
       </SectionMotion>
+      {preview ? (
+        <Card className="space-y-3 p-4 text-sm">
+          <div className="flex flex-wrap items-center gap-4">
+            <label>
+              Workspace{' '}
+              <select value={preview.workspace} onChange={(e) => select({ workspace: e.target.value })}>
+                {preview.workspaces.map((id) => (
+                  <option key={id}>{id}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Team{' '}
+              <select value={preview.selected ?? ''} onChange={(e) => select({ workspace: preview.workspace, team: e.target.value })}>
+                {!preview.active && <option value="">Registry defaults</option>}
+                {preview.teams.map((id) => (
+                  <option key={id}>{id}</option>
+                ))}
+              </select>
+            </label>
+            {preview.selected && preview.active !== preview.selected && (
+              <Button
+                onClick={async () => {
+                  try {
+                    await unwrap(
+                      api().api.v1.library.team.$post(undefined, {
+                        init: {
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ workspace: preview.workspace, team: preview.selected, digest: preview.digest }),
+                        },
+                      })
+                    );
+                    report('');
+                    select({ workspace: preview.workspace });
+                    await query.refetch();
+                  } catch {
+                    report('Team changed or could not be saved. Review the preview again.');
+                    void query.refetch();
+                  }
+                }}
+              >
+                Apply team
+              </Button>
+            )}
+          </div>
+          {error && <p role="alert">{error}</p>}
+          {preview.selected !== preview.active &&
+            preview.roles.map((r) => (
+              <details key={r.name}>
+                <summary>
+                  {r.name} · {r.position}
+                </summary>
+                <pre className="whitespace-pre-wrap">{r.body}</pre>
+              </details>
+            ))}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {preview.roles
+              .find((r) => r.name === a?.name)
+              ?.models.map((m) => (
+                <div key={m.tool}>
+                  {m.tool} · <code>{m.model}</code>
+                  {m.warning && <p className="text-xs text-drift">{m.warning}</p>}
+                </div>
+              ))}
+          </div>
+        </Card>
+      ) : query.isError && selection.workspace ? (
+        <button onClick={() => select({})}>Preview unavailable. Reset selection</button>
+      ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
         <SectionMotion index={1} className="min-w-0">
@@ -167,12 +253,12 @@ export function AgentsView({ data }: { data: AgentsData }) {
               <h2 id="h-list" className="text-[15px] font-semibold">
                 Profiles
               </h2>
-              <span className="text-xs text-muted-foreground">{data.agents.length} agents</span>
+              <span className="text-xs text-muted-foreground">{agents.length} agents</span>
             </div>
             <DataTable
               layout="auto"
               columns={AGENT_COLUMNS}
-              data={data.agents}
+              data={agents}
               getRowId={(x) => x.name}
               onRowClick={(x) => setSel(x.name)}
               rowClassName={(x) => (x.name === a?.name ? 'bg-accent/60' : 'hover:bg-accent/50')}

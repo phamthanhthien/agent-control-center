@@ -1,3 +1,5 @@
+import { LAUNCH_TOOLS, activeTeamId, buildLaunchFlags, listTeams, loadRoleOverrides, mergeTiers, resolveRoles, setActiveTeam, contentHash } from '@acc/core';
+import { sessionGraph } from '@acc/db';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -112,7 +114,17 @@ export interface LibraryPromptItem {
   body: string;
   args: string[];
 }
+interface TeamPreview {
+  workspaces: string[];
+  workspace: string;
+  teams: string[];
+  active: string | null;
+  selected: string | null;
+  digest: string;
+  roles: (LibraryAgentItem & { models: { tool: string; model: string; warning: string | null }[] })[];
+}
 export interface LibraryAgentItem {
+  position?: string | null;
   name: string;
   description: string;
   tools: string[];
@@ -212,6 +224,7 @@ export function buildCatalogReport(root: string, registry: Registry, config: Acc
 
 /** The read side of the server. Each call is one request; nothing is cached yet. */
 export interface ReadServices {
+  team(workspace?: string, team?: string, apply?: string): Promise<TeamPreview | null>;
   summary(): Promise<DashboardSnapshot>;
   shell(): Promise<ShellReport>;
   health(): Promise<HealthReport>;
@@ -225,6 +238,7 @@ export interface ReadServices {
   /** One bounded page of a session's timeline rows after the `after` seq. Null when there is no database yet. */
   sessionEvents(id: string, after: number, limit: number): Promise<SessionEventsPage | null>;
   /** Digest of the whole sessions table, for the live poller. */
+  sessionGraph(id: string): Promise<ReturnType<typeof sessionGraph>>;
   sessionsStamp(): Promise<{ stamp: string } | null>;
   /** Workspace rows, runs, drift and per-target counts computed in SQL. With an id, only that workspace's rows. Null when there is no database yet. */
   workspaces(workspaceId?: string): Promise<WorkspacesCore | null>;
@@ -383,6 +397,7 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
     sessionSummary: (id) => withDb((db) => readSessionSummary(db, id, now().getTime()), null),
     sessionDetail: (id) => withDb((db) => readSessionDetailCore(db, options.home, id, now().getTime()), null),
     sessionEvents: (id, after, limit) => withDb((db) => readSessionEventsPage(db, options.home, id, after, limit), null),
+    sessionGraph: (id) => withDb((db) => sessionGraph(db, id), null),
     sessionsStamp: () => withDb((db) => ({ stamp: sessionsWatermark(db) }), null),
     workspaces: (workspaceId) => withDb((db) => readWorkspacesCore(db, { workspaceId }), null),
     async switches(offset, limit) {
@@ -418,12 +433,52 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
         return null;
       }
     },
+    async team(workspace, team, apply) {
+      const workspaces = await withDb((db) => readActiveWorkspaceIds(db), [] as string[]);
+      const id = workspace ?? workspaces[0];
+      if (!id || !workspaces.includes(id)) return null;
+      const env = { ACC_HOME: options.home };
+      const overrides = loadRoleOverrides(env);
+      if (overrides.error) return null;
+      const active = activeTeamId(overrides.data, id);
+      const selected = team ?? active;
+      const files = listTeams(env).flatMap((file) => (file.data ? [file.data] : []));
+      const file = files.find((t) => t.id === selected);
+      if (selected && !file) return null;
+      const agents = loadRegistry(options.root).agents;
+      const resolved = resolveRoles(agents, overrides.data, id, file);
+      if (resolved.issues.some((i) => i.severity !== 'warn')) return null;
+      const tiers = mergeTiers(overrides.data?.tiers, file?.tiers);
+      const roles = resolved.roles.map((r) => {
+        const source = agents.find((a) => a.name === r.name);
+        return {
+          name: r.name,
+          description: r.description,
+          position: r.position,
+          model: r.model,
+          tools: r.tools,
+          body: r.body,
+          path: source ? relSource(options.root, source.sourcePath) : (r.sources.prompt ?? 'team'),
+          models: LAUNCH_TOOLS.map((tool) => {
+            const flags = buildLaunchFlags(r, tool, { tiers });
+            return { tool, model: flags.effective.model ?? 'inherit', warning: flags.warnings.find((w) => w.code === 'tier-unmapped')?.message ?? null };
+          }),
+        };
+      });
+      const digest = contentHash(JSON.stringify([id, selected, file, roles]));
+      if (apply !== undefined) {
+        if (!file || digest !== apply) return null;
+        setActiveTeam(file.id, { workspaceId: id, env });
+      }
+      return { workspaces, workspace: id, teams: files.map((t) => t.id), active: apply ? selected : active, selected, digest, roles };
+    },
     async libraryAgents() {
       try {
         const reg = loadRegistry(options.root);
         const agents = reg.agents
           .map((a) => ({
             name: a.name,
+            position: a.position ?? null,
             description: a.description,
             tools: a.tools,
             model: a.model ?? null,

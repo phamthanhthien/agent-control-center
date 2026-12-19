@@ -75,15 +75,21 @@ function parseMeta(json: string | null): Record<string, unknown> {
   }
 }
 
-export function listSessionAlerts(db: AccDatabase, filter: { open?: boolean; workspaceId?: string } = {}): SessionAlert[] {
+export function listSessionAlerts(db: AccDatabase, filter: { open?: boolean; workspaceId?: string; sessionId?: string } = {}): SessionAlert[] {
   const rows = db.$sqlite
     .prepare(
       'SELECT a.id, a.session_id AS sessionId, s.workspace_id AS workspaceId, a.kind, a.reason, a.severity, a.evidence_json AS json, ' +
         'a.opened_at AS openedAt, a.last_seen_at AS lastSeenAt, a.closed_at AS closedAt, a.closed_by AS closedBy ' +
         'FROM session_alerts a JOIN agent_sessions s ON s.id = a.session_id ' +
-        'WHERE (? = 0 OR a.closed_at IS NULL) AND (? IS NULL OR s.workspace_id = ?) ORDER BY a.last_seen_at DESC, a.id DESC'
+        'WHERE (? = 0 OR a.closed_at IS NULL) AND (? IS NULL OR s.workspace_id = ?) AND (? IS NULL OR a.session_id=?) ORDER BY a.last_seen_at DESC, a.id DESC'
     )
-    .all(Number(Boolean(filter.open)), filter.workspaceId ?? null, filter.workspaceId ?? null) as unknown as (Omit<SessionAlert, 'evidence'> & {
+    .all(
+      Number(Boolean(filter.open)),
+      filter.workspaceId ?? null,
+      filter.workspaceId ?? null,
+      filter.sessionId ?? null,
+      filter.sessionId ?? null
+    ) as unknown as (Omit<SessionAlert, 'evidence'> & {
     json: string;
   })[];
   return rows.map(({ json, ...row }) => ({ ...row, evidence: parseMeta(json) as Evidence }));

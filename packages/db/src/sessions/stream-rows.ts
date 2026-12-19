@@ -8,6 +8,7 @@ import { listSessionEventsAfter, listSessionFiles, type AgentEventRow } from './
 export type TimelineKind = 'tool' | 'mcp' | 'file' | 'shell' | 'sub' | 'compact';
 
 export interface TimelineEvent {
+  highlighted?: boolean;
   seq: number;
   kind: TimelineKind;
   at: string;
