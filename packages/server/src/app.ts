@@ -12,6 +12,7 @@ import {
 } from '@acc/db';
 import type { ReadCacheStats } from './cache.js';
 import type { AcpServices } from './acp.js';
+import type { AuditServices } from './audit.js';
 import type { ConsoleServices } from './console.js';
 import {
   isChangePath,
@@ -522,6 +523,8 @@ export interface AppHooks {
   setup?: SetupServices;
   /** Config file history and restore behind /settings/config-files*. Unset answers 503. */
   configFiles?: ConfigFileServices;
+  /** Rules audit services behind /library/rules/audit* and /library/rules/corrections. Unset answers 503. */
+  audit?: AuditServices;
   /** Library > Packages services (installed items, their updates, the trash, versions) behind /library/{installed,trash,versions}. Unset answers 503. */
   packages?: PackageServices;
   /** Library Quick install (multipart prepare + confirm) behind /install/*. Unset answers 503. */
@@ -564,6 +567,9 @@ const WORKSPACE_ID = /^[A-Za-z0-9._-]{1,100}$/;
 /** Rule ids and skill names are kebab-case file names. */
 const ARTIFACT_ID = /^[a-z0-9][a-z0-9._-]{0,119}$/i;
 
+/** Statement ids: <rule id>#<10 hex characters>. */
+const STATEMENT_ID = /^[a-z0-9][a-z0-9._-]{0,119}#[0-9a-f]{10}$/i;
+
 const SWITCH_BATCH_MAX = 500;
 
 /** A batch of switch changes from a request body, or null when any part is malformed. */
@@ -582,6 +588,16 @@ function parseSwitchBatch(body: unknown): SwitchChangeInput[] | null {
   return out;
 }
 
+/** `7d`, `12h`, `2w`, `30m` or a day or time in ISO form (what acc rules corrections --since takes). */
+const SINCE = /^(?:\d{1,4}[mhdw]|\d{4}-\d{2}-\d{2}(?:T[\d:.]{3,12}Z?)?)$/;
+
+/** The workspace (empty or missing: the global audit) and the rule of an audit request, or null when one is not an id. */
+function parseAuditQuery(workspace: unknown, rule: unknown): { workspace: string | null; rule?: string } | null {
+  if (workspace !== undefined && workspace !== null && typeof workspace !== 'string') return null;
+  if (rule !== undefined && rule !== null && (typeof rule !== 'string' || (rule !== '' && !ARTIFACT_ID.test(rule)))) return null;
+  if (typeof workspace === 'string' && workspace !== '' && !WORKSPACE_ID.test(workspace)) return null;
+  return { workspace: workspace || null, ...(rule ? { rule: rule as string } : {}) };
+}
 /** A real calendar day written `YYYY-MM-DD`. */
 function isDay(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
@@ -645,6 +661,74 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       .get('/api/v1/hooks/health', async (c) => {
         const data = hooks.dashboard ? await hooks.dashboard.hookHealth() : null;
         return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/library/rules/audit', async (c) => {
+        if (!hooks.audit) return c.json({ status: 'unavailable' as const }, 503);
+        const query = parseAuditQuery(c.req.query('workspace'), c.req.query('rule'));
+        if (!query) return c.json({ status: 'invalid' as const }, 400);
+        return c.json(await hooks.audit.read(query));
+      })
+      .post('/api/v1/library/rules/audit/run', async (c) => {
+        if (!hooks.audit) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { workspace?: unknown; rule?: unknown } | null;
+        const query = body && !Array.isArray(body) ? parseAuditQuery(body.workspace, body.rule) : null;
+        if (!query) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.audit.run(query));
+      })
+      .post('/api/v1/library/rules/audit/dismiss', async (c) => {
+        if (!hooks.audit) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { statementId?: unknown; workspace?: unknown } | null;
+        const query = body && !Array.isArray(body) ? parseAuditQuery(body.workspace, undefined) : null;
+        if (!body || !query || typeof body.statementId !== 'string' || !STATEMENT_ID.test(body.statementId)) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.audit.dismiss(body.statementId, query.workspace));
+      })
+      .post('/api/v1/library/rules/audit/on-demand', async (c) => {
+        if (!hooks.audit) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { rule?: unknown; workspace?: unknown } | null;
+        if (
+          !body ||
+          typeof body.rule !== 'string' ||
+          !ARTIFACT_ID.test(body.rule) ||
+          typeof body.workspace !== 'string' ||
+          !WORKSPACE_ID.test(body.workspace)
+        ) {
+          return c.json({ status: 'invalid' as const }, 400);
+        }
+        return outcome(c, await hooks.audit.onDemand(body.rule, body.workspace));
+      })
+      .post('/api/v1/library/rules/audit/shorten', async (c) => {
+        if (!hooks.audit) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { rule?: unknown; statementId?: unknown; workspace?: unknown; apply?: unknown } | null;
+        if (
+          !body ||
+          typeof body.rule !== 'string' ||
+          !ARTIFACT_ID.test(body.rule) ||
+          typeof body.statementId !== 'string' ||
+          !STATEMENT_ID.test(body.statementId) ||
+          typeof body.workspace !== 'string' ||
+          !WORKSPACE_ID.test(body.workspace) ||
+          typeof body.apply !== 'boolean'
+        ) {
+          return c.json({ status: 'invalid' as const }, 400);
+        }
+        return outcome(c, await hooks.audit.shorten({ rule: body.rule, statementId: body.statementId, workspace: body.workspace, apply: body.apply }));
+      })
+      .get('/api/v1/library/rules/corrections', async (c) => {
+        if (!hooks.audit) return c.json({ status: 'unavailable' as const }, 503);
+        const { workspace, rule, since } = c.req.query();
+        if (
+          (workspace !== undefined && !WORKSPACE_ID.test(workspace)) ||
+          (rule !== undefined && !ARTIFACT_ID.test(rule)) ||
+          (since !== undefined && !SINCE.test(since))
+        ) {
+          return c.json({ status: 'invalid' as const }, 400);
+        }
+        try {
+          return c.json(await hooks.audit.corrections({ ...(workspace ? { workspace } : {}), ...(rule ? { rule } : {}), ...(since ? { since } : {}) }));
+        } catch {
+          // A since that has the right shape but is not a time (99999d).
+          return c.json({ status: 'invalid' as const }, 400);
+        }
       })
       .get('/api/v1/library/rules/:id', async (c) => {
         if (!hooks.dashboard) return c.json({ status: 'unavailable' as const }, 503);

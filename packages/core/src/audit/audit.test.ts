@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RepoFacts } from '../registry/scan.js';
-import { auditRules, summarizeFindings, type AuditRule } from './audit.js';
+import { auditRules, rankFindings, summarizeFindings, type AuditRule } from './audit.js';
 import { factsHash } from './facts.js';
 import { splitStatements } from './statements.js';
 
@@ -112,6 +112,30 @@ describe('auditRules', () => {
   });
 });
 
+describe('rankFindings', () => {
+  it('orders findings read back from storage like a fresh audit, without touching the input', () => {
+    const fresh = auditRules({ rules: RULES, facts: facts({ packageManager: 'yarn@4.0.0' }), workspaceId: 'app', now: NOW });
+    const shuffled = [...fresh].reverse();
+    const ranked = rankFindings(shuffled);
+    expect(ranked.map((item) => item.verdict)).toEqual(fresh.map((item) => item.verdict));
+    expect(ranked[0]?.verdict).toBe('conflict');
+    expect(shuffled[0]).toBe(fresh[fresh.length - 1]);
+  });
+
+  it('uses the rule cost when it is given and falls back to the statement id', () => {
+    const findings = auditRules({
+      rules: [
+        { id: 'a', body: 'Be kind.' },
+        { id: 'b', body: 'Be brave.' },
+      ],
+      facts: null,
+      workspaceId: null,
+    });
+    expect(rankFindings(findings, new Map([['b', 9]])).map((item) => item.ruleId)).toEqual(['b', 'a']);
+    const plain = rankFindings(findings).map((item) => item.statementId);
+    expect(plain).toEqual([...plain].sort());
+  });
+});
 describe('summarizeFindings', () => {
   it('counts per verdict and the tokens of enforced statements', () => {
     const findings = auditRules({ rules: RULES, facts: facts(), workspaceId: 'app', now: NOW });

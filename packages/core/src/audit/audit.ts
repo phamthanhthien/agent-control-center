@@ -68,7 +68,15 @@ export function auditRules(input: AuditInput): Finding[] {
       });
     }
   }
-  return findings.sort(
+  return rankFindings(findings, cost);
+}
+
+/**
+ * The order a person should look at findings in (A3.5): conflicts, then the most corrected, then by verdict, then by the
+ * token cost of the rule (`cost` by rule id; a rule it does not list costs 0). Sorts a copy.
+ */
+export function rankFindings(findings: readonly Finding[], cost: ReadonlyMap<string, number> = new Map()): Finding[] {
+  return [...findings].sort(
     (left, right) =>
       Number(right.verdict === 'conflict') - Number(left.verdict === 'conflict') ||
       right.corrections - left.corrections ||

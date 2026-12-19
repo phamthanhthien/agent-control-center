@@ -67,6 +67,10 @@ describe('checkApiRequest', () => {
       '/api/v1/library/installed/check',
       '/api/v1/library/installed/update/apply',
       '/api/v1/library/trash/purge',
+      '/api/v1/library/rules/audit/run',
+      '/api/v1/library/rules/audit/dismiss',
+      '/api/v1/library/rules/audit/on-demand',
+      '/api/v1/library/rules/audit/shorten',
       '/api/v1/onboarding/init',
       '/api/v1/install/prepare',
       '/api/v1/install/confirm',
@@ -96,6 +100,10 @@ describe('checkApiRequest', () => {
     expect(checkApiRequest(req({ method: 'DELETE', url: '/api/v1/memory/item' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/cli/db-op' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/mcp/db-op' }))).toMatchObject({ ok: false, status: 405 });
+    // The audit and corrections lists are reads.
+    expect(checkApiRequest(req({ method: 'GET', url: '/api/v1/library/rules/audit?workspace=alpha' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/library/rules/audit' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/library/rules/corrections' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'GET', url: '/api/v1/sessions/delete' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'PUT', url: '/api/v1/sessions/delete' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'DELETE', url: '/api/v1/sessions/archive' }))).toMatchObject({ ok: false, status: 405 });

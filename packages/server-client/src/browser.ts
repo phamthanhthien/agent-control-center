@@ -27,6 +27,21 @@ export type {
   ConfigRestoreResult,
   ConfigWriteRow,
 } from '@acc/server/config-files';
+export type {
+  AuditQuery,
+  AuditRow,
+  AuditServices,
+  AuditSummary,
+  AuditView,
+  CheckKind,
+  CorrectionRow,
+  CorrectionsView,
+  Finding,
+  FindingStatus,
+  ShortenView,
+  Suggestion,
+  Verdict,
+} from '@acc/server/audit';
 
 export type { LocalMachineFacts, MachinesReport, OnboardingInitResult, OnboardingReport, OnboardingToolRow } from '@acc/server/setup';
 

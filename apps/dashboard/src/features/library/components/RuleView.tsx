@@ -19,6 +19,8 @@ import type { RuleDetail } from '@/services/api/types';
 import { REGISTRY_DICT } from '@/features/library/dict';
 import { Segmented } from '@/components/common/Segmented';
 import { useEnabledAgents } from '@/components/layout/EnabledAgents';
+import { useAuditText } from '../hooks/useAuditText';
+import { AuditPanel } from './AuditPanel';
 import { Markdown, ModeTag } from './Parts';
 import { PropertyTable, type PropertyRow } from './PropertyTable';
 
@@ -171,6 +173,7 @@ function ruleFrontmatter(detail: RuleDetail): PropertyRow[] {
 
 export function RuleView({ detail }: { detail: RuleDetail }) {
   const { rule } = detail;
+  const audit = useAuditText();
   const frontmatter = useMemo(() => ruleFrontmatter(detail), [detail]);
   // One segment per adapter that is switched on; an adapter that is off has no tab.
   const enabled = useEnabledAgents();
@@ -258,6 +261,18 @@ export function RuleView({ detail }: { detail: RuleDetail }) {
               <Tag>Rendered markdown</Tag>
             </div>
             <Markdown html={rule.bodyHtml} className="max-w-[72ch] space-y-3 p-5 text-sm leading-6" />
+          </Card>
+
+          <Card size="flat" render={<section />} aria-labelledby="h-audit">
+            <div className="border-b px-4 py-3">
+              <h2 id="h-audit" className="text-[15px] font-semibold">
+                {audit('au.rule.title')}
+              </h2>
+              <p className="text-xs text-muted-foreground">{audit('au.rule.sub')}</p>
+            </div>
+            <div className="p-4">
+              <AuditPanel rule={rule.id} workspaces={detail.workspaces.map((w) => w.id)} initialWorkspace={detail.workspaces.find((w) => w.via)?.id ?? null} />
+            </div>
           </Card>
 
           <Card size="flat" render={<section />} className="overflow-hidden" aria-labelledby="h-out">
