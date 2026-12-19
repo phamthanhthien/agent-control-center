@@ -521,7 +521,8 @@ describe('AcpHost live reply', () => {
     const { options, dbFile } = setup({}, { FAKE_STREAM_LOG: log });
     const host = await start(options);
     const seen = new Map<number, number>();
-    const turn = host.prompt('stream 8 200');
+    // Leave a polling window after the 250 ms write throttle before the next chunk.
+    const turn = host.prompt('stream 8 500');
     const until = Date.now() + 8000;
     let done = false;
     void turn.then(() => (done = true));

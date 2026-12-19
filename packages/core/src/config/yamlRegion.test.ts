@@ -42,6 +42,7 @@ describe('mergeYamlRegion', () => {
     for (const empty of ['mcp_servers: {}', 'mcp_servers: null', 'mcp_servers: ~ # none yet', 'mcp_servers:']) {
       const next = mergeYamlRegion(`${empty}\nother: 1\n`, 'mcp_servers', ENTRY);
       expect(parse(next)).toMatchObject({ other: 1, mcp_servers: { 'agent-control-center': { command: '/usr/bin/node' } } });
+      if (empty.includes('#')) expect(next).toContain('mcp_servers: # none yet');
     }
   });
 
@@ -61,6 +62,17 @@ describe('mergeYamlRegion', () => {
   it('is what `materialize` does for a yaml-region file', () => {
     const file: OutputFile = { path: 'config.yaml', scope: 'user', targetId: 'hermes', format: 'yaml-region', mergeKey: 'mcp_servers', content: ENTRY };
     expect(parse(materialize('a: 1\n', file))).toMatchObject({ a: 1, mcp_servers: { 'agent-control-center': { command: '/usr/bin/node' } } });
+  });
+
+  it('preserves bytes outside an existing region and refuses an invalid MCP entry', () => {
+    const file: OutputFile = { path: 'config.yaml', scope: 'user', targetId: 'hermes', format: 'yaml-region', mergeKey: 'mcp_servers', content: ENTRY };
+    const prefix = '# Hermes\r\nmodel: x\nmcp_servers:\r\n';
+    const suffix = '\r\nother: true';
+    const original = `${prefix}  # >>> agent-control-center\n  agent-control-center:\n    command: old\n  # <<< agent-control-center${suffix}`;
+    const next = materialize(original, file);
+    expect(next.startsWith(prefix)).toBe(true);
+    expect(next.endsWith(suffix)).toBe(true);
+    expect(() => materialize(original, { ...file, content: 'agent-control-center:\n  args: [mcp, serve]' })).toThrow(/invalid MCP entry/);
   });
 });
 

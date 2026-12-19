@@ -75,6 +75,18 @@ describe('repairUserMcp', () => {
     expect(parsed.keep).toEqual({ a: 1 });
   });
 
+  it('keeps tabs, CRLF and personal options while repairing a JSON entry', () => {
+    const env = setup();
+    const file = path.join(env.home, '.cursor', 'mcp.json');
+    mkdirSync(path.dirname(file), { recursive: true });
+    const entry = { ...stale, disabledTools: ['search'], env: { KEEP: 'value' } };
+    const render = (server: typeof entry): string =>
+      JSON.stringify({ mcpServers: { 'agent-control-center': server } }, null, '\t').replace(/\n/g, '\r\n') + '\r\n';
+    writeFileSync(file, render(entry));
+    expect(repairUserMcp({ home: env.home, accHome: env.accHome })).toEqual(['.cursor/mcp.json']);
+    expect(readFileSync(file, 'utf8')).toBe(render({ ...entry, command: env.node, args: [env.bin, 'mcp', 'serve'] }));
+  });
+
   it.skipIf(process.platform === 'win32')('keeps the 0600 mode of a user file and leaves no temp file behind', () => {
     const env = setup();
     const file = path.join(env.home, '.claude.json');
@@ -157,12 +169,29 @@ describe('repairUserMcp', () => {
     expect([workspaceFile, mcpJson].map((file) => readFileSync(file, 'utf8'))).toEqual(before);
   });
 
-  it('repairs the marked region of ~/.codex/config.toml and leaves the rest of the file alone', () => {
+  it.each(['\n', '\r\n'])('repairs the Codex table in the marked region with line endings %j', (eol) => {
     const env = setup();
     const file = path.join(env.home, '.codex', 'config.toml');
     mkdirSync(path.dirname(file), { recursive: true });
     const text = (command: string, script: string): string =>
-      `model = "x"\n\n[mcp_servers.mine]\ncommand = "/gone/mine"\nargs = ["a"]\n\n# >>> agent-control-center\n[mcp_servers.agent-control-center]\ncommand = ${JSON.stringify(command)}\nargs = ${JSON.stringify([script, 'mcp', 'serve'])}\n# <<< agent-control-center\n`;
+      [
+        'model = "x"',
+        '',
+        '[mcp_servers.mine]',
+        'command = "/gone/mine"',
+        'args = ["a"]',
+        '',
+        '# >>> agent-control-center',
+        '[mcp_servers.library]',
+        'command = "/gone/library"',
+        'args = ["mcp", "serve"]',
+        '',
+        '[mcp_servers.agent-control-center]',
+        `command = ${JSON.stringify(command)}`,
+        `args = ${JSON.stringify([script, 'mcp', 'serve'])}`,
+        '# <<< agent-control-center',
+        '',
+      ].join(eol);
     writeFileSync(file, text('/gone/node', '/gone/acc.js'));
     expect(repairUserMcp({ home: env.home, accHome: env.accHome })).toEqual(['.codex/config.toml']);
     expect(readFileSync(file, 'utf8')).toBe(text(env.node, env.bin));

@@ -10,6 +10,17 @@ import { runDataMigrations, tightenPermissions } from './migrations.js';
 import * as schema from './schema.js';
 
 const MIGRATION = `
+CREATE TABLE IF NOT EXISTS config_writes (
+  id text PRIMARY KEY NOT NULL,
+  path text NOT NULL,
+  at text NOT NULL,
+  "by" text NOT NULL,
+  status text NOT NULL CHECK (status IN ('written', 'unchanged', 'refused')),
+  reason text,
+  backup_id text,
+  owned_json text
+);
+CREATE INDEX IF NOT EXISTS config_writes_path ON config_writes (path, at);
 CREATE TABLE IF NOT EXISTS workspaces (
   id text PRIMARY KEY NOT NULL,
   path text NOT NULL,

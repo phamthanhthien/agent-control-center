@@ -78,7 +78,10 @@ function mcpRepairJson(text: string, node: string, bin: string): string | null {
   if (entry.command === node && entry.args[0] === bin) return null;
   entry.command = node;
   entry.args = [bin, ...entry.args.slice(1)];
-  return `${JSON.stringify(parsed, null, 2)}\n`;
+  const indent = /^[\t ]+(?="|[}\]])/m.exec(text)?.[0] ?? '  ';
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const finalNewline = text.endsWith('\n') ? eol : '';
+  return JSON.stringify(parsed, null, indent).replace(/\n/g, eol) + finalNewline;
 }
 
 /** Same for the marked region `acc init` writes into `~/.codex/config.toml`. Lines outside the region are never read. */
@@ -87,15 +90,20 @@ function mcpRepairToml(text: string, node: string, bin: string): string | null {
   const end = text.indexOf(MCP_TOML_END);
   if (begin < 0 || end < begin) return null;
   const region = text.slice(begin, end);
-  const command = /^command = (".*")$/m.exec(region);
-  const args = /^args = (\[.*\])$/m.exec(region);
+  const table = /^\[mcp_servers\.agent-control-center\]\r?\n((?:(?!\[)[^\r\n]+\r?\n)*)/m.exec(region);
+  if (!table?.[1]) return null;
+  const command = /^command = (".*")\r?$/m.exec(table[1]);
+  const args = /^args = (\[.*\])\r?$/m.exec(table[1]);
   if (!command?.[1] || !args?.[1]) return null;
   const currentCommand = JSON.parse(command[1]) as string;
   const currentArgs = JSON.parse(args[1]) as unknown;
   if (!path.isAbsolute(currentCommand) || !mcpIsServe(currentArgs)) return null;
   if (currentCommand === node && currentArgs[0] === bin) return null;
-  const fixed = region.replace(command[0], `command = ${JSON.stringify(node)}`).replace(args[0], `args = ${JSON.stringify([bin, ...currentArgs.slice(1)])}`);
-  return `${text.slice(0, begin)}${fixed}${text.slice(end)}`;
+  const fixed = table[0]
+    .replace(/^command = ".*"(?=\r?$)/m, () => `command = ${JSON.stringify(node)}`)
+    .replace(/^args = \[.*\](?=\r?$)/m, () => `args = ${JSON.stringify([bin, ...currentArgs.slice(1)])}`);
+  const start = begin + table.index;
+  return `${text.slice(0, start)}${fixed}${text.slice(start + table[0].length)}`;
 }
 
 /** User-level MCP files, relative to the home folder. */

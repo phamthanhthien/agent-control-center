@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { closeSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { parseJsonc } from '../registry/scan.js';
+import { parseConfigJson } from '../config/json-config.js';
+import { LostConfigKeys } from '../config/mcp-file-schema.js';
 import { backupBeforeWrite, type BackupContext } from './config-backups.js';
 
 /*
@@ -51,7 +52,7 @@ export interface WriteSafeOptions {
 export type WriteSafeResult =
   | { status: 'unchanged' }
   | { status: 'written'; backupId: string | null }
-  | { status: 'refused'; reason: 'changed-underneath' | 'invalid-output' | 'not-a-file'; detail: string };
+  | { status: 'refused'; reason: 'changed-underneath' | 'invalid-output' | 'lost-keys' | 'not-a-file'; detail: string };
 
 const RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const RENAME_WAITS_MS = [20, 40, 80, 160, 320];
@@ -71,7 +72,7 @@ function isInside(root: string, target: string): boolean {
 
 function parseNew(content: string, format: ConfigFormat): unknown {
   if (format === 'json') return JSON.parse(content) as unknown;
-  if (format === 'jsonc') return parseJsonc(content) as unknown;
+  if (format === 'jsonc') return parseConfigJson(content);
   if (format === 'yaml') return parseYaml(content) as unknown;
   return content;
 }
@@ -167,7 +168,11 @@ export function writeFileSafe(file: string, content: string | Buffer, options: W
     const next = parseNew(typeof content === 'string' ? content : content.toString('utf8'), options.format);
     options.validate?.(next, parseOld(current?.toString('utf8') ?? null, options.format));
   } catch (error) {
-    return { status: 'refused', reason: 'invalid-output', detail: error instanceof Error ? error.message : String(error) };
+    return {
+      status: 'refused',
+      reason: error instanceof LostConfigKeys ? 'lost-keys' : 'invalid-output',
+      detail: error instanceof Error ? error.message : String(error),
+    };
   }
 
   const dir = path.dirname(target);

@@ -85,6 +85,32 @@ describe('writeAtomic', () => {
 });
 
 describe('acc sync', () => {
+  it('leaves a malformed workspace MCP file for manual repair and merges the other target', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'acc-sync-mcp-'));
+    try {
+      process.env.ACC_HOME = path.join(root, 'acc-home');
+      const repo = path.join(root, 'repo');
+      mkdirSync(path.join(repo, '.cursor'), { recursive: true });
+      mkdirSync(path.join(repo, '.kiro', 'settings'), { recursive: true });
+      execFileSync('git', ['init'], { cwd: repo });
+      initAcc(process.cwd(), { targets: ['cursor', 'kiro'] });
+      const cursor = path.join(repo, '.cursor', 'mcp.json');
+      const kiro = path.join(repo, '.kiro', 'settings', 'mcp.json');
+      writeFileSync(cursor, '{\n  "broken": }\n');
+      writeFileSync(kiro, '{\n  // keep my preferences\n  "mcpServers": {"agent-control-center":{"command":"old","disabledTools":["search"]}},\n}\n');
+      const result = await syncRepo(repo, { accRoot: process.cwd() });
+      expect(result.files.find((file) => file.path === '.cursor/mcp.json')?.status).toBe('manual');
+      expect(result.warnings).toContainEqual(expect.stringMatching(/\.cursor\/mcp\.json: not valid JSON \(line 2, column \d+\)/));
+      expect(readFileSync(cursor, 'utf8')).toBe('{\n  "broken": }\n');
+      const written = readFileSync(kiro, 'utf8');
+      expect(written).toContain('// keep my preferences');
+      expect(written).toContain('"disabledTools"');
+      expect(written).not.toContain('"command":"old"');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('writes managed files and hides them with git exclude', async () => {
     const home = mkdtempSync(path.join(tmpdir(), 'acc-home-'));
     const repo = mkdtempSync(path.join(tmpdir(), 'acc-repo-'));
