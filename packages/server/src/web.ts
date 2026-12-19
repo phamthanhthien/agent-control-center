@@ -36,7 +36,15 @@ const POST_ALLOWED = new Set([
   '/api/v1/onboarding/init',
 ]);
 /** Agents page writes (start, prompt, cancel, stop, resume, answer a card), the Spec Kit flow writes and the Archify build. */
-const POST_PREFIXES = ['/api/v1/acp/', '/api/v1/speckit/', '/api/v1/archify/', '/api/v1/library/installed/', '/api/v1/library/trash/', '/api/v1/install/'];
+const POST_PREFIXES = [
+  '/api/v1/acp/',
+  '/api/v1/speckit/',
+  '/api/v1/archify/',
+  '/api/v1/library/installed/',
+  '/api/v1/library/trash/',
+  '/api/v1/library/rules/audit/',
+  '/api/v1/install/',
+];
 /** The Memory, Workspaces and Settings writes of the dashboard, with the methods each one takes. */
 const WRITE_ROUTES: Record<string, readonly string[]> = {
   '/api/v1/budget/thresholds': ['PUT', 'DELETE'],

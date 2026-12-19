@@ -10,6 +10,7 @@ import type { HomeServices } from './homes.js';
 import type { SetupServices } from './setup.js';
 import type { PackageServices } from './packages.js';
 import type { InstallServices } from './install.js';
+import type { AuditServices } from './audit.js';
 import { createApp, type CliServices, type McpServices, type WriteServices } from './app.js';
 import type { ReadCacheStats } from './cache.js';
 import type { IndexChangeEvent, IndexStatus } from './indexer/indexer.js';
@@ -50,6 +51,8 @@ export interface StartOptions {
   packages?: PackageServices;
   /** Handlers of the Library Quick install routes (prepare, confirm). */
   install?: InstallServices;
+  /** Handlers of the rules audit routes (Library > Rules > Audit). */
+  audit?: AuditServices;
   /** Agents page (ACP) services. While they run an agent, the server does not exit when idle. */
   acp?: AcpServices;
   /** Console services (Changes, Run dock, Children, Side chat, worktree actions). */
@@ -105,6 +108,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     homes: options.homes,
     packages: options.packages,
     install: options.install,
+    audit: options.audit,
     acp: options.acp,
     console: options.console,
     cli: options.cli,
@@ -209,6 +213,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       homes: options.homes,
       packages: options.packages,
       install: options.install,
+      audit: options.audit,
       acp: options.acp,
       console: options.console,
       cli: options.cli,

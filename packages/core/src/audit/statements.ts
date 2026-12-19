@@ -13,6 +13,11 @@ const LIST_ITEM = /^\s*(?:[-*+]|\d{1,3}[.)])\s+/;
 const RULE_LINE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 const HTML_COMMENT = /<!--[\s\S]*?-->/g;
 
+/** A blank line, a code fence, a heading or a rule line: never part of a statement's own text. */
+export function isStructuralLine(line: string): boolean {
+  return line.trim() === '' || FENCE.test(line) || HEADING.test(line) || RULE_LINE.test(line);
+}
+
 /** Statement id of a rule and the text of one statement. The text is trimmed and its whitespace collapsed first. */
 export function statementId(ruleId: string, text: string): string {
   const normalized = text.normalize('NFC').replace(/\s+/g, ' ').trim();

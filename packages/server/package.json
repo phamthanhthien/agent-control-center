@@ -109,6 +109,11 @@
       "source": "./src/setup.ts",
       "import": "./dist/setup.js"
     },
+    "./audit": {
+      "types": "./src/audit.ts",
+      "source": "./src/audit.ts",
+      "import": "./dist/audit.js"
+    },
     "./install": {
       "types": "./src/install.ts",
       "source": "./src/install.ts",

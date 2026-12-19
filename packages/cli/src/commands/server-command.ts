@@ -46,6 +46,7 @@ import { readSystemCore } from './system-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
 import { createWriteServices } from './writes-data.js';
+import { createAuditServices } from './audit-data.js';
 
 export const DEFAULT_IDLE_EXIT_MINUTES = 10;
 
@@ -164,6 +165,8 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       },
       // Settings > Config files of apps/dashboard: the copies kept before each config write, their diff and restore.
       configFiles: createConfigFileServices(home),
+      // The Audit tab of Library > Rules (apps/dashboard): findings, a run, dismiss, corrections and the actions on a finding.
+      audit: createAuditServices(home),
       // Library > Packages (Installed, Versions, Trash) of apps/dashboard.
       packages: createPackageServices(),
       // Library Quick install (prepare + confirm) of apps/dashboard.
