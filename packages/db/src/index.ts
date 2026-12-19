@@ -550,3 +550,18 @@ export {
 
 export { evaluateWatchdog, finishChildWait, listSessionAlerts, recordChildWait, type SessionAlert } from './sessions/watchdog.js';
 export * from './gateway/calls.js';
+export {
+  CLOSED_BY_NUDGE,
+  CLOSED_BY_STOP,
+  answeredSince,
+  claimNudge,
+  claimStop,
+  finishNudge,
+  getWorkspaceWatchdogActions,
+  listActionableAlerts,
+  listWorkspaceWatchdogActions,
+  recordStop,
+  setWorkspaceWatchdogActions,
+  type ActionableAlert,
+  type WatchdogActionKind,
+} from './sessions/watchdog-actions.js';

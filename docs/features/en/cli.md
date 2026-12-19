@@ -573,6 +573,7 @@ Description: Views, imports and cleans up agent sessions. See [Sessions](./sessi
 | `acc sessions ingest` | Loads the spooled hook data into the DB, prints the result |
 | `acc sessions alerts [--open] [--workspace <id>] [--json]` | Lists alerts. Use JSON for evidence. |
 | `acc sessions watch [--interval 30s]` | Runs the watchdog without the ACC server. |
+| `acc sessions actions [off\|nudge\|nudge-then-stop] [--workspace <id>] [--json]` | Shows or sets what the watchdog may do to a flagged session the ACC server hosts. `--workspace` is required to set a mode. `off` is the default. |
 | `acc sessions prune` | Cleans up old sessions according to the retention policy |
 | `acc sessions prune --all --yes` | Deletes every session, event, MCP call and stored content |
 | `acc sessions import` | Imports the chat history that the agents keep for themselves |

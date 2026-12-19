@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createWatchdogActions, sharedAcpManager } from '@acc/acp';
 import { loadWatchdogSettings } from '@acc/core';
 import { closeDatabase, evaluateWatchdog, ingestModeOf, openDatabase } from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
@@ -96,6 +97,7 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
     const hub = createLiveHub(createLiveSource(home));
     const live = { hub, stream: createLiveStream(hub) };
     const container = createDatabaseContainer({ home, appVersion: version, sqlite: db.$sqlite });
+    const actions = createWatchdogActions({ manager: sharedAcpManager(), db, onError: (message) => process.stderr.write(message + '\n') });
     await runServer(container, {
       home,
       appVersion: version,
@@ -178,11 +180,12 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       console: createConsoleServices(),
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
+      // Alerts first, then the actions the person allowed on the sessions this server hosts (nudge, stop).
       watchdog: (now) => {
         const { settings } = loadWatchdogSettings(home);
         if (!settings) return false;
         const { opened, closed, updated } = evaluateWatchdog(db, now, { home, settings });
-        return opened + closed + updated > 0;
+        return opened + closed + updated + actions.tick(now).acted > 0;
       },
     });
   } finally {

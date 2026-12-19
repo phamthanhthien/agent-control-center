@@ -306,7 +306,12 @@ export function evaluateWatchdog(db: AccDatabase, now = Date.now(), options: Wat
         'ON CONFLICT(session_id, reason, opened_at) DO UPDATE SET last_seen_at = excluded.last_seen_at, evidence_json = excluded.evidence_json, closed_at = NULL, closed_by = NULL'
     );
     const update = sqlite.prepare('UPDATE session_alerts SET last_seen_at = MAX(last_seen_at, ?), evidence_json = ? WHERE id = ? AND last_seen_at <= ?');
-    const close = sqlite.prepare("UPDATE session_alerts SET closed_at = ?, closed_by = 'auto' WHERE id = ? AND last_seen_at <= ?");
+    // An alert that cleared after its nudge is credited to the nudge.
+    const close = sqlite.prepare(
+      'UPDATE session_alerts SET closed_at = ?, closed_by = CASE WHEN EXISTS (' +
+        "SELECT 1 FROM agent_events n WHERE n.session_id = session_alerts.session_id AND n.type = 'watchdog.action' AND n.tool = 'nudge' " +
+        "AND json_extract(n.meta_json, '$.alertId') = session_alerts.id) THEN 'action:nudge' ELSE 'auto' END WHERE id = ? AND last_seen_at <= ?"
+    );
     const result = { opened: 0, closed: 0, updated: 0 };
     for (const [id, items] of findings) {
       for (const item of items) {

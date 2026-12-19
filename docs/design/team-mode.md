@@ -1,6 +1,6 @@
 # Team mode and the Sessions watchdog
 
-Version 0.2 (2026-12-18). Status: proposed; phase 1 is implemented (#59). Target release: 0.3.0. Scope: `@acc/core`,
+Version 0.2 (2026-12-18). Status: proposed; phases 1 to 5 are implemented. Target release: 0.3.0. Scope: `@acc/core`,
 `@acc/db`, `@acc/mcp`, `@acc/acp`, `@acc/cli`, `@acc/server` and the dashboard (`apps/dashboard`).
 
 Every path and function named here was checked against `origin/develop` at `87bca39`, and the 0.2 additions (§2.5,
@@ -314,6 +314,7 @@ acc team show [--workspace <id>] [--tool <tool>] [--json]
 acc team on|off [--workspace <id>]
 acc sessions alerts [--open] [--workspace <id>] [--json]
 acc sessions watch [--interval 30s]            # runs the watchdog without the server (§7.1)
+acc sessions actions [off|nudge|nudge-then-stop] [--workspace <id>]   # §7.4
 ```
 
 ### 6.2 Dashboard
@@ -470,6 +471,15 @@ the person turns them on per workspace (`watchdog.actions: off | nudge | nudge-t
 
 Every action is a `session_alerts.closed_by` value and a timeline row, so the person sees what ACC did.
 
+As built (phase 5): the switch is the `workspaces.watchdog_actions` column, set with `acc sessions actions`, not a key
+of the team file, because a shared team file must not be able to let ACC stop a person's sessions. Detectors that wait on
+a person or a child (`stuck.waiting-approval`, `stuck.child-waiting`) and `info` alerts get no action. A message cannot
+join a turn in progress, so a nudge first cancels the open turn. A session gets one nudge at a time (no second nudge until
+the first is 5 minutes old). The nudge is the `watchdog.action` event itself (alert id in its meta), which makes "one per
+alert" a single atomic insert; a stop closes its alert with `action:stop`, and an alert that clears after a nudge closes
+with `action:nudge`. The server runs the actions in the same pass as the watchdog; `acc sessions watch` has no hosted
+sessions and never acts.
+
 ---
 
 ## 8. Security and privacy
@@ -525,7 +535,7 @@ Every action is a `session_alerts.closed_by` value and a timeline row, so the pe
 | 2 | `feat(mcp): Start child sessions by role` | `role` on `start_session`, `list_team_roles`, `team_mode`, `team_role` columns, model set through ACP; `explore` and `verifier` starter roles, the `commands` field and the `verify` policy (§2.5). |
 | 3 | `feat(db): Flag stuck, looping and drifting sessions` | `session_alerts`, `evaluateWatchdog`, `guard.block`, server hook, `acc sessions alerts|watch`, `watchdog.json`; `scope.dirty` and its check in `drift.outside-scope`. |
 | 4 | `feat(dashboard): Show team roles, session alerts and the workflow graph` | Agents page position and team picker, Sessions badges and filter, detail evidence; `sessionGraph`, `GET /api/v1/sessions/:id/graph`, `treeMark` and the `tree` frame, `layoutWorkflow` and the graph in session detail, chat turns and spec tasks (§6.3). |
-| 5 | `feat(acp): Nudge or stop a hosted session the watchdog flagged` | Actions, per-workspace switch, timeline rows. |
+| 5 | `feat(acp): Nudge or stop a hosted session the watchdog flagged` | Actions, per-workspace switch (workspaces.watchdog_actions, cc sessions actions), timeline rows (watchdog.action events). |
 
 Phase 4 reads what phases 2 and 3 write (`team_role`, `team_position`, `session_alerts`) and adds no column, so phases 1
 to 3 ship and work without it. Before phase 3 the graph simply shows no alert badges, and between phases 2 and 3 a

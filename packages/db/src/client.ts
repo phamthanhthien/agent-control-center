@@ -507,6 +507,12 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   { table: 'workspaces', column: 'team_id', ddl: 'ALTER TABLE workspaces ADD COLUMN team_id text' },
   { table: 'agent_sessions', column: 'team_role', ddl: 'ALTER TABLE agent_sessions ADD COLUMN team_role text' },
   { table: 'agent_sessions', column: 'team_position', ddl: 'ALTER TABLE agent_sessions ADD COLUMN team_position text' },
+  // Watchdog actions: what ACC may do to a flagged session it hosts.
+  {
+    table: 'workspaces',
+    column: 'watchdog_actions',
+    ddl: "ALTER TABLE workspaces ADD COLUMN watchdog_actions text NOT NULL DEFAULT 'off' CHECK (watchdog_actions IN ('off', 'nudge', 'nudge-then-stop'))",
+  },
 ];
 
 function upgradeColumns(sqlite: DatabaseSync): void {

@@ -30,7 +30,7 @@ import { Clock, fmtDur, useS } from '@/components/common/SessionsCommon';
 /** Pixels from the bottom that still count as "at the bottom". */
 const BOTTOM_SLACK = 16;
 
-const ICON: Record<TimelineKind, IconName> = { tool: 'wrench', mcp: 'plug', file: 'pencil', shell: 'term', sub: 'bot', compact: 'layers' };
+const ICON: Record<TimelineKind, IconName> = { tool: 'wrench', mcp: 'plug', file: 'pencil', shell: 'term', sub: 'bot', compact: 'layers', watchdog: 'alert' };
 
 /* ----------------------------------------------------------------- ui state */
 
@@ -132,6 +132,15 @@ function StepLabel({ step }: { step: Step }) {
         {e.calls !== null || e.files !== null ? <TraceDescription>{s('d.sub.d', { c: e.calls ?? 0, f: e.files ?? 0 })}</TraceDescription> : null}
       </>
     );
+  if (e.kind === 'watchdog')
+    return (
+      <>
+        <TraceTitle>{s('d.l.watchdog')}</TraceTitle>
+        <TraceDescription>{s(e.name === 'stop' ? 'd.wd.stop' : 'd.wd.nudge')}</TraceDescription>
+        {e.ok === false ? <TraceDescription>{s('d.wd.failed')}</TraceDescription> : null}
+        {e.detail ? <TraceDescription className="mono">{e.detail}</TraceDescription> : null}
+      </>
+    );
   if (e.kind === 'compact')
     return (
       <>
@@ -163,7 +172,7 @@ function traceStatus(step: Step): TraceStatus | undefined {
 /** Diff stat, duration, time and status, right-aligned so they line up across rows. */
 function StepMeta({ step }: { step: Step }) {
   const e = step.e;
-  const secs = e.kind === 'sub' || e.kind === 'compact' ? null : e.ms;
+  const secs = e.kind === 'sub' || e.kind === 'compact' || e.kind === 'watchdog' ? null : e.ms;
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
       {e.kind === 'file' && (e.added !== null || e.removed !== null) ? (

@@ -575,6 +575,7 @@ Mô tả: Xem, nhập và dọn session của agent. Xem [Session](./sessions.md
 | `acc sessions ingest` | Đưa dữ liệu hook đã spool vào DB, in kết quả |
 | `acc sessions alerts [--open] [--workspace <id>] [--json]` | Liệt kê cảnh báo. Dùng JSON để xem bằng chứng. |
 | `acc sessions watch [--interval 30s]` | Chạy watchdog khi server ACC chưa chạy. |
+| `acc sessions actions [off\|nudge\|nudge-then-stop] [--workspace <id>] [--json]` | Xem hoặc đặt việc watchdog được làm với phiên có cảnh báo mà server ACC đang chạy. Cần `--workspace` để đặt chế độ. Mặc định là `off`. |
 | `acc sessions prune` | Dọn session cũ theo chính sách giữ dữ liệu |
 | `acc sessions prune --all --yes` | Xóa mọi session, sự kiện, lời gọi MCP và nội dung đã lưu |
 | `acc sessions import` | Nhập lịch sử chat mà các agent tự lưu |
