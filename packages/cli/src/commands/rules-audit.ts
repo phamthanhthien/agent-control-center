@@ -3,6 +3,8 @@ import path from 'node:path';
 import {
   CORRECTION_WINDOW_DAYS,
   auditRules,
+  rankFindings,
+  heuristicEstimator,
   factsHash,
   loadRegistry,
   scanWorkspace,
@@ -16,6 +18,9 @@ import {
 } from '@acc/core';
 import {
   attributeCorrections,
+  reviewProvider,
+  runProvider,
+  readLoadOverrides,
   closeDatabase,
   dismissFinding,
   listCorrections,
@@ -28,13 +33,14 @@ import {
 } from '@acc/db';
 import { flagValues, type ParsedArgs } from '../args.js';
 import { accHome, resolveAccRoot, syncRepo } from './engine.js';
+import { resolveLint, reviewUnmatched } from './audit-options.js';
 import { workspacePath } from './rulesScan.js';
 
 /*
  * `acc rules audit` (docs/design/rules-audit.md §4.1): each statement of the rules a workspace receives gets a verdict
  * (enforced, enforceable, partly, prose, conflict) and, where a tool could hold it, a suggestion with the exact file and
  * snippet. ACC never writes those files. Results are stored in `rule_audit_findings` when the ACC database exists.
- * `--llm` and `--resolve` belong to phase 4 and are refused here.
+ * Agent review and repository code execution each require explicit opt-in.
  */
 
 export interface AuditOptions {
@@ -45,6 +51,8 @@ export interface AuditOptions {
   /** Folder to look for the ACC root and the workspace from. Default: the current folder. */
   start?: string;
   now?: number;
+  llm?: boolean;
+  resolve?: boolean;
 }
 
 export interface ReportedFinding extends Finding {
@@ -56,6 +64,7 @@ export interface AuditReport {
   /** Hash of the repo facts the verdicts were computed from. */
   factsHash: string;
   rules: number;
+  onDemandSuggestions: string[];
   summary: AuditSummary;
   /** Ranked: conflicts first, then the most corrected, then by verdict and token cost. */
   findings: ReportedFinding[];
@@ -98,6 +107,10 @@ export async function rulesAudit(options: AuditOptions = {}, home: string = accH
       `Rule ${options.rule} is not one of the ${all.length} rules ${options.workspace ? `${options.workspace} receives` : 'in the registry and library'}.`
     );
   const facts = repo && options.workspace ? scanWorkspace(repo, options.workspace) : null;
+  if (options.resolve) {
+    if (!facts || !repo) throw new Error('--resolve requires a workspace and runs repository code.');
+    resolveLint(repo, facts);
+  }
   const workspaceId = options.workspace ?? null;
   const statements = new Map<string, StatementRef[]>(rules.map((rule) => [rule.id, splitStatements(rule.id, rule.body)]));
 
@@ -106,13 +119,32 @@ export async function rulesAudit(options: AuditOptions = {}, home: string = accH
     const corrections = listCorrections(db, { ...(workspaceId ? { workspaceId } : {}), since, limit: 1000 });
     return attributeCorrections(corrections, statements);
   });
-  const findings = auditRules({
+  let findings = auditRules({
     rules: rules.map((rule) => ({ id: rule.id, body: rule.body })),
     facts,
     workspaceId,
     corrections: prepared ?? [],
     now,
   });
+  if (options.llm) {
+    findings = reviewUnmatched(findings, facts, (prompt) => {
+      const provider = existsSync(path.join(home, 'acc.db')) ? withDatabase(home, (db) => reviewProvider(db, workspaceId)) : 'kiro';
+      if (!provider) throw new Error('LLM provider disabled.');
+      const result = runProvider(provider, prompt);
+      if (!result.ok) throw new Error('Audit review failed with ' + provider);
+      return result.stdout;
+    });
+    findings = rankFindings(findings, new Map(rules.map((rule) => [rule.id, heuristicEstimator.estimate(rule.body)])));
+  }
+  const loaded = new Set(
+    workspaceId
+      ? withDatabase(home, (db) =>
+          readLoadOverrides(db, workspaceId)
+            .filter((row) => row.kind === 'rule')
+            .map((row) => row.artifactId)
+        )
+      : []
+  );
   const hash = factsHash(facts);
   const saved = withDatabase(home, (db) => {
     const result = saveFindings(db, { workspaceId, findings, factsHash: hash, scope: options.rule ? [options.rule] : 'all', now });
@@ -123,6 +155,12 @@ export async function rulesAudit(options: AuditOptions = {}, home: string = accH
     workspaceId,
     factsHash: hash,
     rules: rules.length,
+    onDemandSuggestions: workspaceId
+      ? rules.flatMap(({ id }) => {
+          const rows = findings.filter((item) => item.ruleId === id);
+          return !loaded.has(id) && rows.length && rows.every((item) => item.verdict === 'enforced') ? [id] : [];
+        })
+      : [],
     summary: summarizeFindings(findings),
     findings: findings.map((finding) => ({ ...finding, status: saved?.status.get(finding.statementId) ?? 'open' })),
     saved: saved?.result ?? NOTHING_SAVED,
@@ -155,6 +193,7 @@ export function formatAudit(report: AuditReport): string {
     `  ${ORDER.map((verdict) => `${verdict} ${byVerdict[verdict]}`).join(', ')}`,
   ];
   if (byVerdict.enforced > 0) lines.push(`  enforced statements still cost about ${report.summary.enforcedTokens} tokens in every session`);
+  for (const id of report.onDemandSuggestions) lines.push('  suggest: acc budget on-demand rule ' + id + ' --workspace ' + report.workspaceId);
   const prose = visible.filter((finding) => finding.verdict === 'prose');
   const rest = visible.filter((finding) => finding.verdict !== 'prose');
   for (const finding of rest) {
@@ -163,6 +202,8 @@ export function formatAudit(report: AuditReport): string {
       finding.corrections > 0 ? `, corrected ${finding.corrections} time${finding.corrections === 1 ? '' : 's'} in ${CORRECTION_WINDOW_DAYS} days` : '';
     lines.push(`${finding.verdict.padEnd(12)} ${finding.statementId}${finding.status === 'open' ? '' : ` [${finding.status}]`}${corrected}`);
     lines.push(`  ${clip(finding.text)}`);
+    if (finding.enforcedBy) lines.push('  shorten: enforcedBy: ' + JSON.stringify(finding.enforcedBy));
+    if (finding.source === 'llm') lines.push('  LLM confidence: ' + finding.confidence);
     if (finding.basis.length > 0) lines.push(`  basis: ${finding.basis.join('; ')}`);
     for (const item of finding.suggestions) {
       lines.push(`  suggest [${item.kind}] ${item.title} -> ${item.file}`);
@@ -180,12 +221,8 @@ export function formatAudit(report: AuditReport): string {
   return lines.join('\n');
 }
 
-/** Refused until phase 4 of the design (§9). */
-const LATER = ['llm', 'resolve'];
-
 /** Text printed by `acc rules audit` for parsed arguments. `parsed.positional` is `['audit', ...]`. */
 export async function rulesAuditCommand(parsed: ParsedArgs, home: string = accHome()): Promise<string> {
-  for (const flag of LATER) if (parsed.flags[flag] !== undefined) throw new Error(`acc rules audit --${flag} is not available yet.`);
   const [, first, second] = parsed.positional;
   if (first === 'dismiss') {
     if (!second) throw new Error('Usage: acc rules audit dismiss <statement-id> [--workspace <id>]');
@@ -194,6 +231,14 @@ export async function rulesAuditCommand(parsed: ParsedArgs, home: string = accHo
     if (key === null) throw new Error('No ACC database yet: nothing to dismiss. Run acc rules audit first.');
     return `dismissed ${second}${key ? ` in ${key}` : ''}`;
   }
-  const report = await rulesAudit({ workspace: first ?? flagValues(parsed, 'workspace')[0], rule: flagValues(parsed, 'rule')[0] }, home);
+  const report = await rulesAudit(
+    {
+      llm: parsed.flags.llm === true,
+      resolve: parsed.flags.resolve === true,
+      workspace: first ?? flagValues(parsed, 'workspace')[0],
+      rule: flagValues(parsed, 'rule')[0],
+    },
+    home
+  );
   return parsed.flags.json === true ? JSON.stringify(report, null, 2) : formatAudit(report);
 }

@@ -19,6 +19,11 @@ export const VERDICTS: readonly Verdict[] = ['conflict', 'enforceable', 'partly'
 
 export type CheckKind = 'lint' | 'types' | 'test' | 'format' | 'git' | 'hook' | 'ci' | 'acc-guard';
 
+export interface Enforcement {
+  kind: CheckKind;
+  ref: string;
+}
+
 export interface Suggestion {
   kind: CheckKind;
   /** The tool and setting, for example "@typescript-eslint/no-explicit-any: error". */
@@ -34,6 +39,7 @@ export interface Suggestion {
 }
 
 export interface Finding {
+  enforcedBy?: Enforcement[];
   statementId: string;
   ruleId: string;
   /** Null for the global audit (no repo facts). */

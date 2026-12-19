@@ -578,3 +578,5 @@ export {
   type ActionableAlert,
   type WatchdogActionKind,
 } from './sessions/watchdog-actions.js';
+export { runProvider, scrub, LLM_CONFIDENCE_CAP } from './memory/extract/llm.js';
+export { reviewProvider } from './memory/extract/review.js';

@@ -155,6 +155,7 @@ function ShortenDialog({ row, workspace, onClose, onDone }: DialogProps & { row:
           <div className="space-y-1" data-testid="audit-shorten-diff">
             <p className="text-xs text-muted-foreground">{t('au.shorten.file', { path: preview.path, line: preview.startLine })}</p>
             <pre className="mono max-h-60 overflow-auto rounded bg-muted p-2 text-xs leading-snug">
+              {preview.added && <span className="block">+ {preview.added}</span>}
               {removedDiff(preview.removed, preview.startLine).map((line) => (
                 <span key={line.line} className={DIFF_LINE}>
                   {line.text || ' '}

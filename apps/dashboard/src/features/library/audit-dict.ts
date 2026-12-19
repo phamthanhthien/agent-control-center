@@ -18,6 +18,7 @@ export const AUDIT_DICT = {
   },
   'au.workspace': { en: 'Check against', vi: 'Kiểm tra với' },
   'au.global': { en: 'Registry and library rules (no repo facts)', vi: 'Rules registry và thư viện (không có dữ kiện repo)' },
+  'au.resolve': { en: 'Run ESLint to read its config (runs repo code)', vi: 'Chạy ESLint để đọc cấu hình (thực thi mã trong kho)' },
   'au.run': { en: 'Run audit', vi: 'Chạy kiểm tra' },
   'au.rerun': { en: 'Run again', vi: 'Chạy lại' },
   'au.running': { en: 'Running…', vi: 'Đang chạy…' },

@@ -78,6 +78,7 @@ export {
   scanWorkspace,
   redactCommand,
   parseJsonc,
+  enabledEslintRules,
   type RepoFacts,
   type GuidanceFacts,
   type PackageFacts,

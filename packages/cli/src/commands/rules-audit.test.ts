@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addCorrection, closeDatabase, listFindings, openDatabase } from '@acc/db';
+import { lintRegistry, scanWorkspace } from '@acc/core';
+import { resolveLint, reviewUnmatched } from './audit-options.js';
 import { parseArgs } from '../args.js';
 import { doctorChecks } from '../doctor/doctorChecks.js';
 import { run } from '../index.js';
@@ -235,9 +237,50 @@ describe('acc rules audit dismiss', () => {
     await expect(rulesAuditCommand(args('dismiss', 'x#1'), env.home)).rejects.toThrow(/No ACC database yet/);
   });
 
-  it('refuses the phase 4 flags', async () => {
-    await expect(rulesAuditCommand(args('--llm'), env.home)).rejects.toThrow(/--llm is not available yet/);
-    await expect(rulesAuditCommand(args('alpha', '--resolve'), env.home)).rejects.toThrow(/--resolve is not available yet/);
+  it('requires a workspace for resolution and skips JSON configs', async () => {
+    process.chdir(env.root);
+    await expect(rulesAuditCommand(args('--resolve'), env.home)).rejects.toThrow('requires a workspace');
+    expect(await rulesAuditCommand(args('alpha', '--resolve'), env.home)).toContain('no-console');
+  });
+  it('resolves only enabled rules with local tooling', () => {
+    write(path.join(env.repo, 'eslint.config.js'), 'throw Error()');
+    write(path.join(env.repo, 'src/index.ts'), '');
+    const facts = scanWorkspace(env.repo, 'alpha');
+    resolveLint(env.repo, facts, (bin, argv, options) => {
+      expect(bin).toBe('pnpm');
+      expect(argv).toEqual(['exec', 'eslint', '--print-config', path.join(env.repo, 'src/index.ts')]);
+      expect(options).toMatchObject({ timeoutMs: 30000, env: { COREPACK_ENABLE_NETWORK: '0' } });
+      return { status: 0, stderr: '', stdout: JSON.stringify({ rules: { a: [2], b: 'off', c: 0 } }) };
+    });
+    expect(facts.eslint.options.rules).toEqual(['a']);
+    expect(() => resolveLint(env.repo, facts, () => ({ status: 1, stderr: 'timeout', stdout: '' }))).toThrow('timeout');
+  });
+  it('reviews only unmatched statements and rejects unproven enforcement', async () => {
+    const { findings } = await audit({ workspace: 'alpha' });
+    const item = findings.find((row) => row.confidence === 0)!;
+    const facts = scanWorkspace(env.repo, 'alpha');
+    const answer = { statementId: item.statementId, basis: ['a@example.org'], suggestions: [], confidence: 1, verdict: 'prose' };
+    const result = reviewUnmatched(findings, facts, (prompt) => {
+      expect(prompt).toContain(item.text);
+      expect(prompt).not.toContain('No console.log.');
+      expect(prompt).not.toContain('vitest run');
+      return JSON.stringify([answer]);
+    });
+    expect(result.find((row) => row.statementId === item.statementId)).toMatchObject({ source: 'llm', confidence: 0.7, basis: ['[email]'] });
+    for (const output of ['bad', '[{}]', JSON.stringify([{ ...answer, verdict: 'enforced' }])])
+      expect(reviewUnmatched(findings, facts, () => output)).toEqual(findings);
+  });
+  it('suggests on-demand only for complete coverage and warns on drift', async () => {
+    write(
+      path.join(env.root, 'registry/rules/base/style.md'),
+      STYLE.split('# Code')[0]!.replace('title:', 'enforcedBy: [{kind: lint, ref: no-console}]\ntitle:') + 'No console.log.'
+    );
+    expect((await audit({ workspace: 'alpha' })).onDemandSuggestions).toEqual(['style']);
+    const warnings = () => lintRegistry(env.root, { workspacePaths: { alpha: env.repo } }).filter((issue) => issue.message.includes('enforcedBy'));
+    expect(warnings()).toEqual([]);
+    write(path.join(env.repo, '.eslintrc.json'), '{}');
+    expect(warnings()).toMatchObject([{ severity: 'warn' }]);
+    expect((await audit({ workspace: 'alpha' })).onDemandSuggestions).toEqual([]);
   });
 });
 

@@ -43,6 +43,7 @@ export function AuditPanel({ workspaces, rule, initialWorkspace }: { workspaces:
   const t = useAuditText();
   const [workspace, setWorkspace] = useState<string | null>(initialWorkspace === undefined ? (workspaces[0] ?? null) : initialWorkspace);
   const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [resolve, setResolve] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [action, setAction] = useState<AuditAction | null>(null);
@@ -54,7 +55,7 @@ export function AuditPanel({ workspaces, rule, initialWorkspace }: { workspaces:
 
   const picker = useMemo(() => workspaces.map((id) => ({ value: id, label: id })), [workspaces]);
   const view = query.data;
-  const command = `acc rules audit${workspace ? ` ${workspace}` : ''}${rule ? ` --rule ${rule}` : ''}`;
+  const command = `acc rules audit${workspace ? ` ${workspace}` : ''}${rule ? ` --rule ${rule}` : ''}${resolve ? ' --resolve' : ''}`;
 
   const toggle = (id: string) =>
     setOpen((current) => {
@@ -74,6 +75,7 @@ export function AuditPanel({ workspaces, rule, initialWorkspace }: { workspaces:
             id={`audit-ws-${rule ?? 'all'}`}
             value={workspace ?? ''}
             onValueChange={(next) => {
+              setResolve(false);
               setWorkspace(next || null);
               setVerdict(null);
               setNotice(null);
@@ -85,13 +87,20 @@ export function AuditPanel({ workspaces, rule, initialWorkspace }: { workspaces:
             aria-label={t('au.workspace')}
           />
         </div>
+        {workspace && (
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={resolve} onChange={(event) => setResolve(event.target.checked)} />
+            {t('au.resolve')}
+          </label>
+        )}
         <Button
           type="button"
           size="sm"
           disabled={run.isPending}
           onClick={() => {
             setNotice(null);
-            run.mutate({ workspace, ...(rule ? { rule } : {}) });
+            setResolve(false);
+            run.mutate({ workspace, resolve, ...(rule ? { rule } : {}) });
           }}
           data-testid="audit-run"
         >
