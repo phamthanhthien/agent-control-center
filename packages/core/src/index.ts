@@ -372,3 +372,4 @@ export { stamp } from './fs/stamp.js';
 
 export { DEFAULT_WATCHDOG_SETTINGS, loadWatchdogSettings, type WatchdogSettings } from './config/watchdog.js';
 export * from './gateway/policy.js';
+export * from './secrets/index.js';

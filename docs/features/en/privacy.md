@@ -24,6 +24,7 @@ The default data folder. Change it with the `ACC_HOME` variable. The `~/.acc` fo
 | `bin/` | Hook script (`acc-hook.mjs`) and `acc-cli.json` (the recorded node and `acc.js`) |
 | `models/` | The memory embedding model, downloaded when needed |
 | `tools/<id>/` | Tools installed through `acc tools` |
+| `secrets/` | Only when the system has no secret store: MCP server secrets as files with mode 600, or DPAPI cipher text (`<name>.dpapi`) on Windows. Never inside `acc.db` |
 | `archify/` | Diagrams created by `acc archify build` |
 | `trash/` | Deleted workspaces, kept for 30 days |
 | `project/<workspace-id>/` | Rules specific to each repo |
@@ -67,6 +68,13 @@ All content goes through a secret filter before it enters the spool or `content/
 - **Settings:** None
 - **Limits:** Each text field keeps at most 48,000 characters. The excess is cut and marked. Diffs are at most 200,000 characters. Never stored: `.env` files, `~/.ssh`, `~/.aws`, tokens or costs. The filter is pattern-based and does not guarantee it catches every secret
 
+## MCP server secrets
+A token or key that an MCP server needs is kept in the system secret store: the macOS Keychain, the Linux Secret Service or Windows DPAPI. When the system has none, ACC uses files with mode 600 in `<ACC_HOME>/secrets/` and `acc doctor` warns. Server configs hold only a `${secret:<name>}` reference. The value is read when the gateway starts the server and is passed to that process alone (its environment, or an HTTP header). It is replaced by `[secret:<name>]` in what the server returns, and it never goes into a repo file, `<ACC_HOME>/library/`, `registry/`, `acc.db`, a log, a prompt or session content. Tokens of an OAuth sign-in are kept the same way, as `oauth-<server>`.
+
+- **Where to open:** In a terminal
+- **CLI / MCP:** `acc secret set|list|rm <name>`, `acc gateway login <server>`, `acc doctor`; `acc install` of an MCP server moves its credentials into the store
+- **Settings:** `ACC_SECRET_BACKEND=file|keychain|secret-service|dpapi` forces a backend
+- **Limits:** A server that the agent starts itself (not behind the gateway) cannot ask ACC for a secret, so a file ACC keeps out of git (`delivery: local`) holds the value in plain text and `acc doctor` says so; a committed file keeps the reference. A value must be one line of at most 16,384 characters. Removing an installed server leaves its secrets in the store: run `acc secret rm <name>`. The Windows store is readable by your Windows user only, so a file copied to another account or machine cannot be decrypted
 ## Telemetry
 Telemetry records agent sessions (through hooks) and MCP calls into `acc.db` on this machine. When it is off, the hooks and the MCP server record nothing new, so new sessions do not appear on the Sessions page. Drift events are the state of `acc sync` and are recorded whether the switch is on or off. Metadata is cleaned up after 180 days by default.
 

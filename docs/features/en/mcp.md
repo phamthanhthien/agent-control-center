@@ -402,7 +402,7 @@ Description: runs one tool found with `find_mcp`, on a server that ACC keeps war
 - **Where to open:** None.
 - **CLI / MCP:** MCP `call_tool`.
 - **Settings:** same as `find_mcp`. `gateway.maxResultBytes` in `<ACC_HOME>/machine.yaml` changes the result cap.
-- **Limits:** 60 second timeout per call. The result text is cut at 24 KB by default; an image or resource that does not fit in what is left is replaced by a one-line note. A call that was running when its server died reports the error and is not repeated; the next call starts the server again. The gateway is not a way around the switches: a server not enabled for the workspace is refused. ACC stores no tokens. For the Figma server (HTTP), sign in through the agent when it asks.
+- **Limits:** 60 second timeout per call. The result text is cut at 24 KB by default; an image or resource that does not fit in what is left is replaced by a one-line note. A call that was running when its server died reports the error and is not repeated; the next call starts the server again. The gateway is not a way around the switches: a server not enabled for the workspace is refused. Secrets stay out of tool arguments: a `${secret:<name>}` reference in a server config is resolved when the server starts, and a secret value of 8 characters or more in a result is shown as `[secret:<name>]`. A hosted server that signs in with OAuth (Figma) needs `acc gateway login figma` once; until then `find_mcp` lists it in `errors` with that command.
 
 ## `acc_search_tool`
 

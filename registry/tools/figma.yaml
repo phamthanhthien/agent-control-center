@@ -11,4 +11,4 @@ mcp:
   url: https://mcp.figma.com/mcp
   # Large server: reached through acc_search_tool / acc_call_tool instead of its own entry in every agent.
   gateway: true
-notes: Hosted by Figma. ACC stores no token; sign in through the agent when it asks.
+notes: Hosted by Figma. Behind the gateway, sign in once with `acc gateway login figma`; the tokens stay in ACC's secret store, never in a repo file.
