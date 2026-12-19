@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeDatabase, ingestModeOf, openDatabase } from '@acc/db';
+import { loadWatchdogSettings } from '@acc/core';
+import { closeDatabase, evaluateWatchdog, ingestModeOf, openDatabase } from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
 import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
@@ -177,6 +178,12 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       console: createConsoleServices(),
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
+      watchdog: (now) => {
+        const { settings } = loadWatchdogSettings(home);
+        if (!settings) return false;
+        const { opened, closed, updated } = evaluateWatchdog(db, now, { home, settings });
+        return opened + closed + updated > 0;
+      },
     });
   } finally {
     probe.close();

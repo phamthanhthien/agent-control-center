@@ -1,3 +1,4 @@
+import { roleCommandsSchema } from '@acc/core';
 import {
   MAX_CHILD_DEPTH,
   MAX_LIVE_CHILDREN,
@@ -222,6 +223,8 @@ export class ChildBroker {
     const prompt = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
     const workspace = payload.workspace === 'worktree' ? 'worktree' : 'shared';
     const readonly = payload.readonly === true;
+    const parsedCommands = roleCommandsSchema.safeParse(payload.commands);
+    const commands = readonly && parsedCommands.success ? parsedCommands.data : [];
     const model = typeof payload.model === 'string' && payload.model.trim() ? payload.model.trim() : undefined;
     const teamRole = typeof payload.teamRole === 'string' && payload.teamRole.trim() ? payload.teamRole.trim() : undefined;
     const teamPosition = typeof payload.teamPosition === 'string' && payload.teamPosition.trim() ? payload.teamPosition.trim() : undefined;
@@ -261,7 +264,8 @@ export class ChildBroker {
       parentSessionId: request.parentId,
       depth,
       sessionId: id,
-      policy: readonly ? 'readonly' : 'normal',
+      policy: commands.length ? 'verify' : readonly ? 'readonly' : 'normal',
+      ...(commands.length ? { commands } : {}),
       idleMs: CHILD_IDLE_MS,
       ...(model ? { model } : {}),
       ...(teamRole ? { teamRole } : {}),
@@ -274,7 +278,7 @@ export class ChildBroker {
       return this.fail(db, request, 'The session that asked stopped before the child started.');
     }
     try {
-      await manager.conversation(host.sessionId)?.send({ text: prompt, readOnly: readonly });
+      await manager.conversation(host.sessionId)?.send({ text: prompt, readOnly: readonly && commands.length === 0 });
     } catch (error) {
       await manager.stop(host.sessionId, 'start-failed');
       return this.fail(db, request, error instanceof Error ? error.message : 'The child could not take its first message');
@@ -316,7 +320,7 @@ export class ChildBroker {
     if (!conversation || !host || DEAD.includes(host.status))
       return this.fail(db, request, 'That child has ended, so it cannot take a message. Its result can still be read.');
     try {
-      const sent = await conversation.send({ text, readOnly: child.readonly });
+      const sent = await conversation.send({ text, readOnly: child.readonly && !host.verifiesCommands });
       finishSessionRequest(db, request.id, { ok: true, result: { id: targetId, queued: sent.queued } }, this.now());
     } catch (error) {
       this.fail(db, request, error instanceof Error ? error.message : 'The message was not accepted');

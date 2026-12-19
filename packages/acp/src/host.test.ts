@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   closeDatabase,
   decideAcpPermission,
+  evaluateWatchdog,
+  listSessionAlerts,
   getSession,
   getSessionChangeContext,
   listAcpPermissions,
@@ -20,9 +22,11 @@ import { AcpManager } from './manager.js';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'testing', 'fake-agent.mjs');
 const hosts: AcpHost[] = [];
+const homes: string[] = [];
 
 function setup(extra: Partial<HostOptions> = {}, env: Record<string, string> = {}) {
   const home = realpathSync(mkdtempSync(path.join(tmpdir(), 'acc-acp-host-')));
+  homes.push(home);
   const cwd = path.join(home, 'repo');
   mkdirSync(cwd);
   const dbFile = path.join(home, 'acc.db');
@@ -79,10 +83,49 @@ async function waitFor<T>(read: () => T | undefined | false, what: string, ms = 
 const pending = (dbFile: string): AcpPermissionRow | undefined => peek(dbFile, (db) => listAcpPermissions(db, { status: 'pending' })[0]);
 
 afterEach(async () => {
-  await Promise.all(hosts.splice(0).map((host) => host.stop('test')));
+  try {
+    await Promise.all(hosts.splice(0).map((host) => host.stop('test')));
+  } finally {
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 30 });
+  }
 });
 
 describe('AcpHost permission flow', () => {
+  it.each([
+    ['tracked.txt', true],
+    ['cache.log', false],
+  ])('records tracked changes made by verify commands (%s)', async (file, dirty) => {
+    const { cwd, dbFile, options } = setup({ policy: 'verify', commands: ['node'] }, { FAKE_RUN_WRITE: file });
+    const git = (...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' });
+    git('init', '-q');
+    writeFileSync(path.join(cwd, '.gitignore'), 'cache.log\n');
+    writeFileSync(path.join(cwd, 'tracked.txt'), 'tracked\n');
+    writeFileSync(path.join(cwd, 'preexisting.txt'), 'original\n');
+    git('add', '.');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Initial');
+    writeFileSync(path.join(cwd, 'preexisting.txt'), 'changed before the turn\n');
+    const host = await start(options);
+    await host.prompt('run node --version');
+    expect(readFileSync(path.join(cwd, file), 'utf8')).toContain('changed by command');
+    await peekAsync(dbFile, async (db) => {
+      const events = await listSessionEvents(db, host.sessionId);
+      expect(events.filter((event) => event.type === 'scope.dirty')).toHaveLength(dirty ? 1 : 0);
+      evaluateWatchdog(db);
+      const alerts = listSessionAlerts(db, { open: true });
+      expect(alerts).toHaveLength(dirty ? 1 : 0);
+      if (dirty)
+        expect(alerts[0]).toMatchObject({
+          reason: 'drift.outside-scope',
+          severity: 'critical',
+          evidence: {
+            pathCount: 1,
+            pathHashes: [expect.stringMatching(/^[a-f0-9]{16}$/)],
+          },
+        });
+      expect(JSON.stringify(alerts)).not.toContain(file);
+    });
+  });
+
   it('waits for a person, then writes the file when the card is allowed once', async () => {
     const { cwd, dbFile, options } = setup();
     const host = await start(options);
@@ -504,9 +547,7 @@ describe('AcpHost live reply', () => {
     console.log(`reply chunk lag to database, ms: ${lag.join(', ')}`);
     expect(lag).toHaveLength(8);
     // Allow for process and database polling delays under full-suite CI load. The mapper tests cover its 250 ms throttle.
-    // The final chunk can be finalized before the next poll, removing its partial metadata.
-    // Its presence is verified in the persisted final content below.
-    expect(Math.max(...lag.slice(0, -1))).toBeLessThan(1500);
+    expect(Math.max(...lag)).toBeLessThan(1500);
     // The final text is stored once, complete.
     const content = peek(dbFile, (db) => readSessionContent(db, options.accHome!, host.sessionId, {}));
     expect(content.filter((c) => c.kind === 'reply').map((c) => c.text)).toEqual(['c1 c2 c3 c4 c5 c6 c7 c8 ']);

@@ -82,7 +82,18 @@ export function usesShell(tools: readonly string[]): boolean {
   return tools.some((tool) => SHELL_TOOL_NAMES.has(tool.toLowerCase().replace(/\(.*$/, '')));
 }
 
+const SHELL_PROGRAM = /^(?:bash|sh|dash|ash|zsh|fish|ksh|csh|tcsh|pwsh|powershell|cmd|nu|busybox|wsl|env|command|exec)(?:\.|$)/i;
+export const roleCommandsSchema = z
+  .array(
+    z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i, 'expected a program name')
+      .refine((name) => !SHELL_PROGRAM.test(name), 'shells and shell launchers are not allowed')
+  )
+  .max(64);
+
 interface ReadOnlyShape {
+  commands?: readonly string[] | undefined;
   readOnly?: boolean | undefined;
   tools?: readonly string[] | undefined;
   overrides?: RoleOverrides | undefined;
@@ -90,6 +101,9 @@ interface ReadOnlyShape {
 
 /** `readOnly: true` together with a tool that writes files is an error, at the top level and in a per-tool list. */
 export function readOnlyChecks(role: ReadOnlyShape, context: z.RefinementCtx): void {
+  if (role.commands?.length && (role.readOnly === false || (role.tools !== undefined && !usesShell(role.tools)))) {
+    context.addIssue({ code: 'custom', path: ['commands'], message: 'commands requires readOnly: true and a shell tool' });
+  }
   if (role.readOnly === true && writesFiles(role.tools ?? [])) {
     context.addIssue({ code: 'custom', path: ['tools'], message: 'readOnly: true cannot list edit or write' });
   }
@@ -107,6 +121,7 @@ export const roleFields = {
   title: z.string().min(1).max(80),
   roleType: z.enum(ROLE_TYPES),
   position: z.enum(POSITIONS),
+  commands: roleCommandsSchema,
   tools: z.array(canonicalToolSchema),
   model: modelRefSchema,
   effort: effortRefSchema,
@@ -126,6 +141,7 @@ export const agentFrontmatterSchema = z
     title: roleFields.title.optional(),
     roleType: roleFields.roleType.default('custom'),
     position: roleFields.position.optional(),
+    commands: roleFields.commands.optional(),
     effort: roleFields.effort.optional(),
     readOnly: roleFields.readOnly.optional(),
     disallowedTools: roleFields.disallowedTools.optional(),
@@ -134,7 +150,7 @@ export const agentFrontmatterSchema = z
     overrides: roleFields.overrides.optional(),
   })
   .strict()
-  .superRefine(readOnlyChecks);
+  .superRefine((role, context) => readOnlyChecks({ ...role, readOnly: role.readOnly ?? false }, context));
 
 /** One role in `<ACC_HOME>/roles.yaml`: any field of a role, plus `prompt` (the body of a role defined there). */
 export const roleLayerSchema = z

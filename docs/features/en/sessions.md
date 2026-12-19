@@ -131,8 +131,19 @@ Description: Where agent time and tokens go, from the sessions ACC recorded. Num
 - **Settings:** The date range is in the query string: `range=today|7|30|90` (default 30 days) or `from` and `to` (at most one year, not after today). Days are local calendar days. The daily token budget is saved in this browser only (`localStorage` key `acc-usage-budget`). Tools that are switched off are left out of the by-agent table; the totals still count their sessions.
 - **Limits:** Sessions count on the day of their last activity, empty ghost sessions excluded; a sub-agent run adds its turns, calls, edits and tokens but is not counted as a session. Tokens are counted by the time of the usage row, kept in the table `session_usage` (one row per turn, or one row per session when only a total is known). The table and a one-time backfill of older imports are created when the database opens, so no command is needed. Only tools that write tokens to their chat history report them today: Claude Code (per API message) and Codex (session total), read by `acc sessions import`. Kiro, Cursor and Hermes send none, and ACP sessions run by ACC report the context window, not token counts. The per-agent share needs turns that name their agent: until they do, every session counts as one agent and the card says so. Pruning a session deletes its usage rows.
 
+## Session watchdog
+
+ACC checks running and idle sessions for stalled turns, old approvals, waits on stuck children, repeated failures, guard blocks, edit churn, bursts of tool calls, locked or out-of-scope edits, context pressure and team budget caps. Alerts close automatically when the condition clears. Evidence includes event IDs, counts and hashes. Start with `acc sessions alerts --open` to list current alerts. Add `--workspace <id>` to filter by workspace or `--json` to see the evidence.
+
+The ACC server evaluates alerts after ingestion and on its reconciliation timer. Without a server, run `acc sessions watch --interval 30s`. Default thresholds apply without a file. Set thresholds in `<ACC_HOME>/watchdog.json`, for example `{"stuckMinutes":15}`, or set `enabled` to `false` to turn off evaluation. `acc doctor` reports invalid settings. A team's `watchdog` block can override workspace thresholds and set `maxCost` or `maxTokens`.
+
+- **Where to open:** Session alerts are available in the CLI.
+- **CLI / MCP:** `acc sessions alerts [--open] [--workspace <id>] [--json]`, `acc sessions watch [--interval 30s]`.
+- **Settings:** Configure `watchdog.json` or the active team file.
+- **Limits:** Each pass checks up to 500 recent events per running or idle session.
+
 ## Not yet available
 
 - The **Refine** filters (Mode, Scope, Adapter) on the Search page: the boxes exist but do not filter yet.
 - Team roles on the Sessions page: child sessions started with `role` record `team_role` and `team_position` in `acc.db`, but the Sessions page does not show them yet. Delegation rules and `list_team_roles` are live (see [Agents](./agents.md) and [MCP](./mcp.md)).
-- Alerts for stuck, looping or drifting sessions, and a way to nudge or stop one: the Sessions page shows only `running`, `idle`, `ended` and `error`, from the age of the last event.
+- Dashboard alert badges and actions to nudge or stop a flagged session.

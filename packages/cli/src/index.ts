@@ -50,6 +50,7 @@ import { sessionsArchiveCommand } from './sessions/sessions-archive.js';
 import { backupContent, contentStatus, formatContentStatus, parseBefore, purgeNow, refreshContentRoots, setWorkspaceContent } from './sessions/content.js';
 import { IMPORT_USAGE, sessionsImportCommand } from './sessions/sessionsImport.js';
 import { backfillFailureText, sessionsBackfillCommand } from './sessions/sessionsBackfill.js';
+import { sessionsAlertsCommand, sessionsWatchCommand } from './sessions/session-watchdog.js';
 import { sessionsCommand } from './sessions/sessionsView.js';
 import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './hooks/handoff.js';
 import { formatLoopGuardStatus, loopGuardStatus, resetLoopState, setLoopGuard } from './hooks/guard.js';
@@ -324,6 +325,8 @@ Usage:
   acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--subagents] [--limit n] [--json]
   acc sessions show <id> [--json]
   acc sessions ingest|prune [--all --yes]
+  acc sessions alerts [--open] [--workspace <id>] [--json]
+  acc sessions watch [--interval 30s]
   acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]   fill Files touched of old sessions from events and git
   acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]
   acc workflow status [workspace] [--json]
@@ -700,6 +703,12 @@ export async function run(args: string[]): Promise<void> {
   }
   if (command === 'sessions') {
     const sub = positional[0];
+    if (sub === 'alerts' || sub === 'watch') {
+      const args = rest.slice(rest.indexOf(sub) + 1);
+      if (sub === 'alerts') process.stdout.write(sessionsAlertsCommand(args) + '\n');
+      else await sessionsWatchCommand(args);
+      return;
+    }
     if (sub === 'ingest') {
       process.stdout.write(`${formatIngest(ingestNow())}\n`);
       return;

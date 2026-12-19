@@ -1,5 +1,17 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync as renameSyncReal, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync as renameSyncReal,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -453,6 +465,32 @@ describe('storage', () => {
 const stream = (text: string) => Readable.from([text]) as never;
 
 describe('hook entry points', () => {
+  it('spools a failure signature and guard block without the underlying command or error', async () => {
+    const home = tempHome();
+    const env = { ACC_HOME: home };
+    writeFileSync(path.join(home, 'telemetry.on'), JSON.stringify({ shell: 'off' }));
+    for (let i = 0; i < 3; i++) {
+      const events = await runHook(
+        ['claude-code', 'PostToolUseFailure'],
+        env,
+        stream(JSON.stringify(failure('pnpm test PRIVATE_ARGUMENT', 'PRIVATE_ERROR', { tool_use_id: 'call-' + i })))
+      );
+      expect(events.find((event) => event.type === 'tool.failed')?.tool?.sig).toMatch(/^[a-f0-9]{16}$/);
+    }
+    await runGuardDecision(['claude-code', 'PreToolUse'], env, stream(JSON.stringify(bash('pnpm test PRIVATE_ARGUMENT'))));
+    const spool = path.join(home, 'spool');
+    const data = readdirSync(spool)
+      .map((file) => readFileSync(path.join(spool, file), 'utf8'))
+      .join('');
+    const block = data
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+      .find((event) => event.type === 'guard.block');
+    expect(block).toMatchObject({ sessionKey: 's1', guard: { callHash: expect.stringMatching(/^[a-f0-9]{16}$/), failures: 3 } });
+    expect(data).not.toMatch(/PRIVATE_ARGUMENT|PRIVATE_ERROR/);
+  });
+
   it('runGuardDecision blocks the 4th call and allows on every error', async () => {
     const home = tempHome();
     const env = { ACC_HOME: home };

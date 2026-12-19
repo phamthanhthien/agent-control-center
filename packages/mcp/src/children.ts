@@ -188,6 +188,7 @@ async function startSessionToolUnsafe(
       role: resolved.role.name,
       teamRole: resolved.role.name,
       teamPosition: resolved.role.position ?? undefined,
+      ...(resolved.role.commands?.length ? { commands: resolved.role.commands } : {}),
       ...(resolved.model ? { model: resolved.model } : {}),
     };
   }
@@ -297,11 +298,20 @@ async function getSessionResultToolUnsafe(args: { id?: unknown; wait_seconds?: u
   if ('error' in child) return child;
   const wait = typeof args.wait_seconds === 'number' && Number.isFinite(args.wait_seconds) ? Math.min(Math.max(args.wait_seconds, 0), 600) : 0;
   const end = Date.now() + wait * 1000;
-  while (!FINISHED.has(child.status) && Date.now() < end) {
-    await sleep(Math.min(env.pollMs, 100));
-    const next = (await mcpDb(env.accHome, 'getChildSession', { id: (child as ChildItem).id })) as ChildItem | null;
-    if (!next) return { error: 'That child session no longer exists.' };
-    child = next;
+  const childId = child.id;
+  const waitId =
+    wait > 0 && !FINISHED.has(child.status)
+      ? await mcpDb(env.accHome, 'recordChildWait', { parentId: caller.id, childId, deadline: end }).catch(() => null)
+      : null;
+  try {
+    while (!FINISHED.has(child.status) && Date.now() < end) {
+      await sleep(Math.min(env.pollMs, 100));
+      const next = await mcpDb(env.accHome, 'getChildSession', { id: childId });
+      if (!next) return { error: 'That child session no longer exists.' };
+      child = next;
+    }
+  } finally {
+    if (waitId) await mcpDb(env.accHome, 'finishChildWait', { id: waitId }).catch(() => undefined);
   }
   return await describeChild(env, child, true);
 }

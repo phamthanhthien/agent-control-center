@@ -86,6 +86,21 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS agent_sessions_native ON agent_sessions (target_id, machine_id, native_id);
 CREATE INDEX IF NOT EXISTS agent_sessions_ws_started ON agent_sessions (workspace_id, started_at);
+CREATE TABLE IF NOT EXISTS session_alerts (
+  id text PRIMARY KEY NOT NULL,
+  session_id text NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('stuck', 'looping', 'drifting')),
+  reason text NOT NULL,
+  severity text NOT NULL CHECK (severity IN ('info', 'warn', 'critical')),
+  evidence_json text NOT NULL,
+  opened_at text NOT NULL,
+  last_seen_at text NOT NULL,
+  closed_at text,
+  closed_by text,
+  UNIQUE (session_id, reason, opened_at)
+);
+CREATE INDEX IF NOT EXISTS session_alerts_open ON session_alerts (closed_at, last_seen_at);
+CREATE UNIQUE INDEX IF NOT EXISTS session_alerts_active_reason ON session_alerts (session_id, reason) WHERE closed_at IS NULL;
 CREATE TABLE IF NOT EXISTS agent_events (
   id text PRIMARY KEY NOT NULL,
   session_id text NOT NULL,
@@ -306,6 +321,7 @@ CREATE TABLE IF NOT EXISTS session_requests (
 );
 CREATE INDEX IF NOT EXISTS session_requests_status ON session_requests (status, requested_at);
 CREATE INDEX IF NOT EXISTS session_requests_parent ON session_requests (parent_session_id, requested_at);
+CREATE INDEX IF NOT EXISTS session_requests_target ON session_requests (target_session_id) WHERE kind = 'start';
 CREATE TABLE IF NOT EXISTS child_broker (
   id integer PRIMARY KEY NOT NULL CHECK (id = 1),
   beat_at integer NOT NULL,

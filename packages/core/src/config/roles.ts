@@ -103,6 +103,7 @@ export interface ResolvedRole {
   advisorModel: AdvisorRef;
   body: string;
   overrides: RoleOverrides;
+  commands?: string[];
   /** Which layer set each field, for `acc agent show`. */
   sources: Record<string, RoleLayerName>;
 }
@@ -137,6 +138,7 @@ function agentLayer(agent: CanonicalAgent): RoleLayer {
     ...(agent.disallowedTools ? { disallowedTools: agent.disallowedTools } : {}),
     ...(agent.advisorModel !== undefined ? { advisorModel: agent.advisorModel } : {}),
     ...(agent.overrides ? { overrides: agent.overrides } : {}),
+    ...(agent.commands ? { commands: agent.commands } : {}),
     prompt: agent.body,
   };
 }
@@ -188,8 +190,11 @@ function merge(name: string, layers: Layer[]): { role: ResolvedRole | null; issu
     advisorModel: pick('advisorModel'),
     body: normalizeNewlines(set.prompt ?? '').replace(/^\n/, ''),
     overrides,
+    ...(set.commands ? { commands: [...set.commands] } : {}),
     sources,
   };
+  if (role.commands?.length && (!role.readOnly || !usesShell(role.tools)))
+    issues.push({ message: `role ${name}: commands requires readOnly: true and a shell tool`, severity: 'error' });
   if (role.readOnly && writesFiles(role.tools)) issues.push({ message: `role ${name}: readOnly: true cannot list edit or write`, severity: 'error' });
   for (const [tool, override] of Object.entries(role.overrides)) {
     if ((override.readOnly ?? role.readOnly) && writesFiles(override.tools ?? []))

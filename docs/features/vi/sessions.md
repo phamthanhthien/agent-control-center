@@ -131,8 +131,19 @@ Description: Thời gian và token của agent đi đâu, tính từ các phiên
 - **Cài đặt:** Khoảng ngày nằm trong query string: `range=today|7|30|90` (mặc định 30 ngày) hoặc `from` và `to` (tối đa một năm, không quá hôm nay). Ngày là ngày lịch theo giờ máy. Ngân sách token mỗi ngày chỉ lưu trong trình duyệt này (khoá `localStorage` là `acc-usage-budget`). Công cụ đang tắt không có trong bảng theo agent; tổng vẫn tính phiên của chúng.
 - **Giới hạn:** Phiên tính vào ngày hoạt động cuối, phiên rỗng (ghost) bị ẩn; phiên của subagent cộng lượt, lần gọi, lần sửa và token vào nhóm nhưng không đếm là một phiên. Token tính theo thời điểm của dòng usage, lưu trong bảng `session_usage` (mỗi lượt một dòng, hoặc một dòng cho cả phiên khi chỉ biết tổng). Bảng và một lần bù dữ liệu cho các phiên đã nhập được tạo khi mở database, nên không cần chạy lệnh nào. Hiện chỉ công cụ nào ghi token vào lịch sử chat mới có báo: Claude Code (theo từng API message) và Codex (tổng phiên), do `acc sessions import` đọc. Kiro, Cursor và Hermes không gửi, còn phiên ACP do ACC chạy báo cửa sổ context chứ không báo số token. Tỉ lệ theo agent cần lượt ghi rõ agent nào đã làm: khi chưa có, mỗi phiên tính là một agent và thẻ nói rõ điều đó. Xoá phiên (prune) cũng xoá các dòng usage của nó.
 
+## Watchdog phiên
+
+ACC kiểm tra phiên đang chạy hoặc chờ để phát hiện lượt bị kẹt, yêu cầu duyệt quá lâu, phiên con bị kẹt, lỗi lặp lại, lệnh bị guard chặn, chỉnh sửa qua lại, quá nhiều lần gọi tool, sửa file bị khoá hoặc ngoài phạm vi, context gần đầy và vượt ngân sách của team. Cảnh báo tự đóng khi điều kiện đã hết. Bằng chứng gồm ID sự kiện, số đếm và mã băm. Dùng `acc sessions alerts --open` để liệt kê cảnh báo đang mở. Thêm `--workspace <id>` để lọc theo workspace hoặc `--json` để xem bằng chứng.
+
+Server ACC kiểm tra sau khi nạp sự kiện và theo lịch định kỳ. Khi server chưa chạy, dùng `acc sessions watch --interval 30s`. Nếu thiếu file cấu hình, ACC dùng ngưỡng mặc định. Đặt ngưỡng trong `<ACC_HOME>/watchdog.json`, ví dụ `{"stuckMinutes":15}`, hoặc đặt `enabled` thành `false` để tắt kiểm tra. `acc doctor` báo nếu cấu hình không hợp lệ. Khối `watchdog` của team có thể đặt ngưỡng riêng cho workspace và giới hạn `maxCost` hoặc `maxTokens`.
+
+- **Mở ở đâu:** Xem cảnh báo phiên trong CLI.
+- **CLI / MCP:** `acc sessions alerts [--open] [--workspace <id>] [--json]`, `acc sessions watch [--interval 30s]`.
+- **Cài đặt:** Dùng `watchdog.json` hoặc file team đang áp dụng.
+- **Giới hạn:** Mỗi lần kiểm tra xét tối đa 500 sự kiện gần nhất của mỗi phiên đang chạy hoặc chờ.
+
 ## Chưa có
 
 - Bộ lọc **Refine** (Mode, Scope, Adapter) ở trang Search: ô chọn có nhưng chưa lọc.
 - Vai trò team trên trang Sessions: phiên con khởi động với `role` đã ghi `team_role` và `team_position` trong `acc.db`, nhưng trang Sessions chưa hiện chúng. Quy tắc ủy quyền và `list_team_roles` đã chạy (xem [Agents](./agents.md) và [MCP](./mcp.md)).
-- Cảnh báo phiên bị kẹt, lặp hoặc lệch hướng, và cách nhắc hay dừng một phiên: trang Sessions chỉ hiện `running`, `idle`, `ended` và `error`, theo tuổi của sự kiện cuối.
+- Nhãn cảnh báo trên dashboard và thao tác nhắc hoặc dừng phiên có cảnh báo.
