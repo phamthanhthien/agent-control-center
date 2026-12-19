@@ -29,10 +29,17 @@ describe('dashboard proxy checks', () => {
       ['POST', '/api/v1/sessions/archive'],
       ['POST', '/api/v1/sessions/delete'],
       ['POST', '/api/v1/workspaces/project-only/preview'],
+      ['POST', '/api/v1/homes/add'],
+      ['POST', '/api/v1/homes/pull'],
+      ['POST', '/api/v1/homes/remove'],
+      ['POST', '/api/v1/homes/reset'],
     ])
       expect(checkRequest(req({ method, url })), `${method} ${url}`).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/budget/thresholds' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkRequest(req({ method: 'DELETE', url: '/api/v1/memory/item' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkRequest(req({ method: 'GET', url: '/api/v1/homes' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'PUT', url: '/api/v1/homes/remove' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkRequest(req({ method: 'DELETE', url: '/api/v1/homes/add' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/cli/db-op' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/mcp/db-op' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkRequest(req({ method: 'GET', url: '/api/v1/sessions/delete' }))).toEqual({ ok: true });

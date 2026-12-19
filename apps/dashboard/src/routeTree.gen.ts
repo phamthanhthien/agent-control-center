@@ -43,6 +43,7 @@ import { Route as SettingsConfigFilesRouteImport } from './routes/settings/confi
 import { Route as SettingsDisplayRouteImport } from './routes/settings/display';
 import { Route as SettingsHandoffRouteImport } from './routes/settings/handoff';
 import { Route as SettingsHealthRouteImport } from './routes/settings/health';
+import { Route as SettingsHomesRouteImport } from './routes/settings/homes';
 import { Route as SettingsMachinesRouteImport } from './routes/settings/machines';
 import { Route as SettingsOnboardingRouteImport } from './routes/settings/onboarding';
 import { Route as SettingsPrivacyRouteImport } from './routes/settings/privacy';
@@ -229,6 +230,11 @@ const SettingsHealthRoute = SettingsHealthRouteImport.update({
   path: '/health',
   getParentRoute: () => SettingsRouteRoute,
 } as any);
+const SettingsHomesRoute = SettingsHomesRouteImport.update({
+  id: '/homes',
+  path: '/homes',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
 const SettingsMachinesRoute = SettingsMachinesRouteImport.update({
   id: '/machines',
   path: '/machines',
@@ -337,6 +343,7 @@ export interface FileRoutesByFullPath {
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
+  '/settings/homes': typeof SettingsHomesRoute;
   '/settings/machines': typeof SettingsMachinesRoute;
   '/settings/onboarding': typeof SettingsOnboardingRoute;
   '/settings/privacy': typeof SettingsPrivacyRoute;
@@ -385,6 +392,7 @@ export interface FileRoutesByTo {
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
+  '/settings/homes': typeof SettingsHomesRoute;
   '/settings/machines': typeof SettingsMachinesRoute;
   '/settings/onboarding': typeof SettingsOnboardingRoute;
   '/settings/privacy': typeof SettingsPrivacyRoute;
@@ -437,6 +445,7 @@ export interface FileRoutesById {
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
+  '/settings/homes': typeof SettingsHomesRoute;
   '/settings/machines': typeof SettingsMachinesRoute;
   '/settings/onboarding': typeof SettingsOnboardingRoute;
   '/settings/privacy': typeof SettingsPrivacyRoute;
@@ -490,6 +499,7 @@ export interface FileRouteTypes {
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
+    | '/settings/homes'
     | '/settings/machines'
     | '/settings/onboarding'
     | '/settings/privacy'
@@ -538,6 +548,7 @@ export interface FileRouteTypes {
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
+    | '/settings/homes'
     | '/settings/machines'
     | '/settings/onboarding'
     | '/settings/privacy'
@@ -589,6 +600,7 @@ export interface FileRouteTypes {
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
+    | '/settings/homes'
     | '/settings/machines'
     | '/settings/onboarding'
     | '/settings/privacy'
@@ -869,6 +881,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsHealthRouteImport;
       parentRoute: typeof SettingsRouteRoute;
     };
+    '/settings/homes': {
+      id: '/settings/homes';
+      path: '/homes';
+      fullPath: '/settings/homes';
+      preLoaderRoute: typeof SettingsHomesRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
     '/settings/machines': {
       id: '/settings/machines';
       path: '/machines';
@@ -1048,6 +1067,7 @@ interface SettingsRouteRouteChildren {
   SettingsDisplayRoute: typeof SettingsDisplayRoute;
   SettingsHandoffRoute: typeof SettingsHandoffRoute;
   SettingsHealthRoute: typeof SettingsHealthRoute;
+  SettingsHomesRoute: typeof SettingsHomesRoute;
   SettingsMachinesRoute: typeof SettingsMachinesRoute;
   SettingsOnboardingRoute: typeof SettingsOnboardingRoute;
   SettingsPrivacyRoute: typeof SettingsPrivacyRoute;
@@ -1063,6 +1083,7 @@ const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsDisplayRoute: SettingsDisplayRoute,
   SettingsHandoffRoute: SettingsHandoffRoute,
   SettingsHealthRoute: SettingsHealthRoute,
+  SettingsHomesRoute: SettingsHomesRoute,
   SettingsMachinesRoute: SettingsMachinesRoute,
   SettingsOnboardingRoute: SettingsOnboardingRoute,
   SettingsPrivacyRoute: SettingsPrivacyRoute,

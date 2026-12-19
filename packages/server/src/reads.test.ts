@@ -70,7 +70,7 @@ describe('read routes', () => {
     const health = (await (await get(app, 'health/report', auth)).json()) as { counts: unknown };
     expect(health.counts).toEqual({ ok: 1, warn: 2, fail: 0 });
     const search = (await (await get(app, 'search', auth)).json()) as { group: string }[];
-    expect(search.filter((entry) => entry.group === 'k_page')).toHaveLength(10);
+    expect(search.filter((entry) => entry.group === 'k_page')).toHaveLength(11);
   });
 
   it('turns a failing doctor into one failed check', async () => {
@@ -312,6 +312,21 @@ describe('library prompts and agents routes', () => {
     expect(prompts.enabled).toEqual(['cursor', 'kiro']);
     const agents = (await (await get(app, 'library/agents', auth)).json()) as { agents: { name: string; model: string | null; body: string }[] };
     expect(agents.agents).toEqual([expect.objectContaining({ name: 'helper', model: null, body: 'Help.' })]);
+  });
+
+  it('add the prompts of an added home, with their home: path', async () => {
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acc-reads-home-'));
+    try {
+      fs.mkdirSync(path.join(homeDir, 'registry', 'prompts'), { recursive: true });
+      fs.writeFileSync(path.join(homeDir, 'acc.home.yaml'), 'schemaVersion: 1\nid: acme\n');
+      fs.writeFileSync(path.join(homeDir, 'registry', 'prompts', 'shared.md'), '---\nid: shared\ntitle: Shared\ndescription: D\n---\nShare it\n');
+      fs.writeFileSync(path.join(dir, 'machine.yaml'), `homes:\n  - id: acme\n    dir: ${JSON.stringify(homeDir)}\n`);
+      const app = createApp(container(), 't', { reads: services() });
+      const prompts = (await (await get(app, 'library/prompts', auth)).json()) as { prompts: { id: string; path: string }[] };
+      expect(prompts.prompts).toEqual([expect.objectContaining({ id: 'shared', path: 'home:acme/registry/prompts/shared.md' })]);
+    } finally {
+      fs.rmSync(homeDir, { recursive: true, force: true });
+    }
   });
 });
 

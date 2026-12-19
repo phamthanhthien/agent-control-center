@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { loadConfig, loadRegistry, speckitDelivery, type ArtifactState } from '@acc/core';
+import { loadConfig, loadRegistryWithHomes, speckitDelivery, type ArtifactState } from '@acc/core';
 import type {
   ResolveTable,
   SpeckitRepoState,
@@ -153,7 +153,7 @@ function speckitInfo(name: string, speckit: SpeckitInput, catalog: SwitchCatalog
 
 /** `known`: the workspaces synced on this machine. acc.config.yaml may name more; only these can be shown and synced. */
 export function readSwitchDataCore(root: string, known: string[]): SwitchData {
-  const registry = loadRegistry(root);
+  const registry = loadRegistryWithHomes(root);
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
   const targets = listTargets(root);
   const catalog = loadSwitchCatalog(root);

@@ -99,6 +99,11 @@
       "source": "./src/config-files.ts",
       "import": "./dist/config-files.js"
     },
+    "./homes": {
+      "types": "./src/homes.ts",
+      "source": "./src/homes.ts",
+      "import": "./dist/homes.js"
+    },
     "./setup": {
       "types": "./src/setup.ts",
       "source": "./src/setup.ts",

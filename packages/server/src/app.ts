@@ -35,6 +35,7 @@ import { INSTALL_MAX_BODY_BYTES, parseConfirmRequest, readPrepareForm, type Inst
 import type { IndexStatus } from './indexer/indexer.js';
 import type { ReadServices } from './reads.js';
 import type { ConfigFileServices } from './config-files.js';
+import type { HomeAddInput, HomeServices } from './homes.js';
 import type { SetupServices } from './setup.js';
 import { securityMiddleware } from './security.js';
 
@@ -437,6 +438,44 @@ export interface McpTelemetryRow {
   ts: number;
 }
 
+/** Home ids are kebab-case (`homeConfigSchema`). */
+const HOME_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const COMMIT_SHA = /^[0-9a-f]{7,64}$/;
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const HOME_SOURCE_MAX = 4096;
+
+const isHomeId = (v: unknown): v is string => typeof v === 'string' && v.length <= 80 && HOME_ID.test(v);
+const isMode = (v: unknown): v is 'preview' | 'commit' => v === 'preview' || v === 'commit';
+
+/** An add-home body, or null when a field is not allowed. The CLI checks the folder, the URL and the ref again. */
+function parseHomeAdd(raw: unknown): { mode: 'preview' | 'commit'; input: HomeAddInput & { sha?: string } } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  if (!isMode(body.mode)) return null;
+  if (!isText(body.source, HOME_SOURCE_MAX) || CONTROL_CHARS.test(body.source) || body.source !== body.source.trim() || body.source.startsWith('-'))
+    return null;
+  if (body.ref !== undefined && (!isText(body.ref, 200) || CONTROL_CHARS.test(body.ref) || /\s/.test(body.ref) || body.ref.startsWith('-'))) return null;
+  if (body.sha !== undefined && (typeof body.sha !== 'string' || !COMMIT_SHA.test(body.sha))) return null;
+  return {
+    mode: body.mode,
+    input: {
+      source: body.source,
+      ...(body.ref !== undefined ? { ref: body.ref as string } : {}),
+      ...(body.sha !== undefined ? { sha: body.sha as string } : {}),
+    },
+  };
+}
+
+/** A pull body, or null when a field is not allowed. `to` is the commit the preview showed. */
+function parseHomePull(raw: unknown): { mode: 'preview' | 'commit'; id: string; to?: string } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  if (!isHomeId(body.id) || !isMode(body.mode)) return null;
+  if (body.to !== undefined && (typeof body.to !== 'string' || !COMMIT_SHA.test(body.to))) return null;
+  return { mode: body.mode, id: body.id, ...(body.to !== undefined ? { to: body.to as string } : {}) };
+}
+
 const BUDGET_LIMIT_KEYS = ['rules', 'skills', 'total', 'bundleSkills'] as const;
 
 /** The four limits as whole numbers from 0 to 10000000, or null when the body is anything else. */
@@ -518,6 +557,8 @@ export interface AppHooks {
   mcp?: McpServices;
   /** Dashboard view readers behind /overview and /hooks/health. Unset answers 503. */
   dashboard?: DashboardServices;
+  /** Home repo services behind /homes*: the Settings > Homes page and the Home line of a workspace. Unset answers 503. */
+  homes?: HomeServices;
   /** Setup services behind /machines and /onboarding*. Unset answers 503. */
   setup?: SetupServices;
   /** Config file history and restore behind /settings/config-files*. Unset answers 503. */
@@ -788,6 +829,40 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       })
       .get('/api/v1/machines', async (c) => (hooks.setup ? c.json(await hooks.setup.machines()) : c.json({ status: 'unavailable' as const }, 503)))
       .get('/api/v1/onboarding', async (c) => (hooks.setup ? c.json(await hooks.setup.onboarding()) : c.json({ status: 'unavailable' as const }, 503)))
+      .get('/api/v1/homes', async (c) => (hooks.homes ? c.json(await hooks.homes.list()) : c.json({ status: 'unavailable' as const }, 503)))
+      .get('/api/v1/homes/workspaces/:id', async (c) => {
+        if (!hooks.homes) return c.json({ status: 'unavailable' as const }, 503);
+        const id = c.req.param('id');
+        if (!WORKSPACE_ID.test(id)) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.homes.workspace(id));
+      })
+      .post('/api/v1/homes/add', async (c) => {
+        if (!hooks.homes) return c.json({ status: 'unavailable' as const }, 503);
+        const body = parseHomeAdd(await c.req.json().catch(() => null));
+        if (!body) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, body.mode === 'preview' ? await hooks.homes.previewAdd(body.input) : await hooks.homes.add(body.input));
+      })
+      .post('/api/v1/homes/pull', async (c) => {
+        if (!hooks.homes) return c.json({ status: 'unavailable' as const }, 503);
+        const body = parseHomePull(await c.req.json().catch(() => null));
+        if (!body) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(
+          c,
+          body.mode === 'preview' ? await hooks.homes.previewPull(body.id) : await hooks.homes.pull({ id: body.id, ...(body.to ? { to: body.to } : {}) })
+        );
+      })
+      .post('/api/v1/homes/remove', async (c) => {
+        if (!hooks.homes) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { id?: unknown; delete?: unknown } | null;
+        if (!isHomeId(body?.id) || (body.delete !== undefined && typeof body.delete !== 'boolean')) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.homes.remove({ id: body.id, deleteClone: body.delete === true }));
+      })
+      .post('/api/v1/homes/reset', async (c) => {
+        if (!hooks.homes) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { workspace?: unknown } | null;
+        if (typeof body?.workspace !== 'string' || !WORKSPACE_ID.test(body.workspace)) return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.homes.reset(body.workspace));
+      })
       .post('/api/v1/onboarding/init', async (c) => {
         if (!hooks.setup) return c.json({ status: 'unavailable' as const }, 503);
         const result = await hooks.setup.init();

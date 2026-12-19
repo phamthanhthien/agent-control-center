@@ -1,3 +1,4 @@
+import type { HomeAddPreview, HomePullPreview, WorkspaceHomeView } from '@acc/server-client/browser';
 import { ApiError, api, unwrap } from './client';
 
 /*
@@ -133,6 +134,31 @@ export function getMergePlan<T>(from: string, to: string): Promise<{ plan: T; ba
 }
 /** POST /api/v1/workspaces/merge */
 export const postWorkspaceMerge = <T>(input: object) => send<{ summary: T }>('POST', workspace().merge.$url(), input).then((answer) => answer.summary);
+
+/* ---- Homes ---- */
+
+const homes = () => v1().homes;
+
+/** GET /api/v1/homes/workspaces/:id: the home a workspace matched and where this machine differs from its manifest. */
+export const getWorkspaceHome = (id: string) =>
+  send<{ home: WorkspaceHomeView }>('GET', homes().workspaces[':id'].$url({ param: { id } })).then((answer) => answer.home);
+/** POST /api/v1/homes/add (preview): what adding the home would do. Registers nothing; a remote is cloned and the clone thrown away. */
+export const postHomeAddPreview = (input: { source: string; ref?: string }) =>
+  send<{ preview: HomeAddPreview }>('POST', homes().add.$url(), { mode: 'preview', ...input }).then((answer) => answer.preview);
+/** POST /api/v1/homes/add (commit): register the home. `sha` is the commit the preview showed. */
+export const postHomeAdd = (input: { source: string; ref?: string; sha?: string }) =>
+  send<{ id: string; notes: string[] }>('POST', homes().add.$url(), { mode: 'commit', ...input });
+/** POST /api/v1/homes/pull (preview): fetch and say what a pull would change. */
+export const postHomePullPreview = (id: string) =>
+  send<{ pull: HomePullPreview }>('POST', homes().pull.$url(), { mode: 'preview', id }).then((answer) => answer.pull);
+/** POST /api/v1/homes/pull (commit): fast-forward to `to`, the commit the preview showed. */
+export const postHomePull = (id: string, to?: string) =>
+  send<{ sha: string; warnings: string[]; notes: string[] }>('POST', homes().pull.$url(), { mode: 'commit', id, ...(to ? { to } : {}) });
+/** POST /api/v1/homes/remove: forget the home; `deleteClone` also deletes a checkout that ACC made. */
+export const postHomeRemove = (id: string, deleteClone: boolean) =>
+  send<{ id: string; deleted: boolean }>('POST', homes().remove.$url(), { id, ...(deleteClone ? { delete: true } : {}) });
+/** POST /api/v1/homes/reset: take the manifest values of the workspace again, like `acc home reset`. */
+export const postHomeReset = (workspace: string) => send<{ message: string }>('POST', homes().reset.$url(), { workspace });
 
 /** The message to show for a failed write: the server's reason, or the fallback. */
 export function failureMessage(error: unknown, fallback: string): string {

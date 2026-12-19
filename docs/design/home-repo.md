@@ -309,8 +309,12 @@ All reads use `joinInside` and `resolveInside` (exported from `@acc/core` as `jo
   differs from the manifest, with "Use manifest values".
 - **Library**: a source filter `home:<id>` next to registry and library.
 
-Routes: `GET /api/v1/homes`, `POST /api/v1/homes/pull`, `POST /api/v1/homes/add`, `POST /api/v1/homes/remove`
-(**new**), write routes with the existing origin checks of `packages/server/src/security.ts`.
+Routes: `GET /api/v1/homes`, `GET /api/v1/homes/workspaces/:id`, `POST /api/v1/homes/add`, `POST /api/v1/homes/pull`,
+`POST /api/v1/homes/remove` and `POST /api/v1/homes/reset` (**new**). `add` and `pull` take `mode: preview` (show what
+would happen, write nothing) or `mode: commit`; a commit names the commit the preview showed (`sha`, `to`) and is refused
+when the remote moved since. The write routes use the existing origin checks of `packages/server/src/security.ts`. The
+Library source filter covers Rules, Skills and Prompts; Agents is left out because the team preview resolves roles from
+the base registry.
 
 ---
 

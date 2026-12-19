@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './client';
+import { getHomes } from './homes';
 import {
   deleteBudgetLimits,
   failureMessage,
   getBrowse,
   getMergePlan,
+  getWorkspaceHome,
   getWorkspaceTools,
+  postHomeAdd,
+  postHomeAddPreview,
+  postHomePull,
+  postHomePullPreview,
+  postHomeRemove,
+  postHomeReset,
   postMemoryBulk,
   postMemoryItem,
   postProjectOnlyPreview,
@@ -39,6 +47,45 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('home repo requests', () => {
+  it('read the list, and the home of a workspace with its id encoded', async () => {
+    answer = { status: 200, body: { homes: [] } };
+    expect(await getHomes()).toEqual({ homes: [] });
+    answer = { status: 200, body: { status: 'ok', home: { workspace: 'my repo', home: null } } };
+    expect(await getWorkspaceHome('my repo')).toEqual({ workspace: 'my repo', home: null });
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(['GET /api/v1/homes', 'GET /api/v1/homes/workspaces/my%20repo']);
+  });
+
+  it('send a preview before a commit, and the commit names what the preview showed', async () => {
+    answer = { status: 200, body: { status: 'ok', preview: { id: 'acme', sha: 'abc1234' }, pull: { state: 'ready' } } };
+    expect(await postHomeAddPreview({ source: 'git@github.com:acme/home.git', ref: 'main' })).toEqual({ id: 'acme', sha: 'abc1234' });
+    await postHomeAdd({ source: 'git@github.com:acme/home.git', ref: 'main', sha: 'abc1234' });
+    expect(await postHomePullPreview('acme')).toEqual({ state: 'ready' });
+    await postHomePull('acme', 'abc1234');
+    await postHomePull('acme');
+    await postHomeRemove('acme', false);
+    await postHomeRemove('acme', true);
+    await postHomeReset('shop-web');
+    expect(calls).toEqual([
+      { url: '/api/v1/homes/add', method: 'POST', body: '{"mode":"preview","source":"git@github.com:acme/home.git","ref":"main"}' },
+      { url: '/api/v1/homes/add', method: 'POST', body: '{"mode":"commit","source":"git@github.com:acme/home.git","ref":"main","sha":"abc1234"}' },
+      { url: '/api/v1/homes/pull', method: 'POST', body: '{"mode":"preview","id":"acme"}' },
+      { url: '/api/v1/homes/pull', method: 'POST', body: '{"mode":"commit","id":"acme","to":"abc1234"}' },
+      { url: '/api/v1/homes/pull', method: 'POST', body: '{"mode":"commit","id":"acme"}' },
+      { url: '/api/v1/homes/remove', method: 'POST', body: '{"id":"acme"}' },
+      { url: '/api/v1/homes/remove', method: 'POST', body: '{"id":"acme","delete":true}' },
+      { url: '/api/v1/homes/reset', method: 'POST', body: '{"workspace":"shop-web"}' },
+    ]);
+  });
+
+  it('turn a refusal into the server reason', async () => {
+    answer = { status: 200, body: { status: 'failed', message: 'The remote moved since you reviewed the pull. Review it again.' } };
+    const refused = await postHomePull('acme', 'abc1234').catch((caught: unknown) => caught);
+    expect(refused).toBeInstanceOf(WriteRefused);
+    expect(failureMessage(refused, 'fallback')).toBe('The remote moved since you reviewed the pull. Review it again.');
+  });
 });
 
 describe('write requests', () => {

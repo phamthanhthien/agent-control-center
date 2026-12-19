@@ -36,6 +36,15 @@ Mô tả: danh sách các máy dùng chung registry này, chỉ đọc. Mỗi m�
 - **Cài đặt:** không có. Máy được phát hiện tự động khi chạy `acc init` (hostname, OS, machine id); nút **Add machine** bị khoá và ghi "Not available".
 - **Giới hạn:** dashboard chỉ hiện điều mỗi máy đã báo lần sync cuối, không với tới được máy đang tắt. Chạy `acc sync` trên chính máy đó. Máy chưa có lần sync nào không có dòng trong bảng.
 
+## Homes
+
+Mô tả: các home repo đã thêm trên máy này (xem [Home repo](./workspaces.md)). Mỗi thẻ cho biết id và tiêu đề của home, thư mục, git remote, nhánh hoặc tag và commit đã áp dụng gần nhất (với bản clone), nó chứa gì (rule, skill, prompt, role preset, rule theo dự án, manifest workspace, team và file memory) và các workspace đang dùng nó, mỗi workspace kèm manifest đã khớp, cách khớp (git remote, tên thư mục hay gắn thủ công) và số trường khác manifest. **Thêm home** nhận một URL git hoặc đường dẫn thư mục và một nhánh hoặc tag tùy chọn, cho xem home chứa gì cùng các rule áp dụng ở mọi prompt, và chỉ thêm sau khi bạn xác nhận. **Kiểm tra cập nhật** fetch một home đã clone và cho biết có commit mới đang chờ không; **Pull** sau đó liệt kê các commit mới và file thay đổi rồi fast-forward sau khi bạn xác nhận. **Gỡ** làm ACC quên home và có thể xóa luôn bản clone do ACC tạo. Mỗi hộp thoại hiện lệnh `acc home` làm đúng việc đó.
+
+- **Mở ở đâu:** [Settings → Homes](/settings/homes). Trong một thẻ, bấm tên workspace để mở trang repo ở [Workspaces](/workspaces).
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home pull`, `acc home remove`, `acc home status`, `acc home reset` (xem [CLI](./cli.md)). Trang cần server cục bộ (`acc server start`).
+- **Cài đặt:** danh sách `homes:` trong `~/.acc/machine.yaml`, do Thêm home và Gỡ ghi. Bản clone nằm ở `<ACC_HOME>/home/<id>/`.
+- **Giới hạn:** trang liệt kê home từ file và không gọi git khi tải, nên một pull đang chờ chỉ hiện sau khi bấm **Kiểm tra cập nhật**, lệnh này chạy `git fetch`. Một pull không fast-forward được (clone có sửa cục bộ, lịch sử bị viết lại, có thư mục `registry/hooks`, `registry/mcp` hoặc `registry/tools` mới, `acc.home.yaml` hỏng) được hiện kèm lý do và để nguyên. Pull áp dụng đúng commit bạn đã xem: nếu remote đã đổi từ lúc đó, nó yêu cầu xem lại. Thêm home với URL git cũng áp dụng đúng commit đã hiện. Thư mục cục bộ được đọc đúng như trên đĩa, không có gì để pull và không bao giờ bị Gỡ xóa. Memory mà home đã thêm vẫn còn sau khi Gỡ.
+
 ## Onboarding
 
 Mô tả: trình hướng dẫn sáu bước cho lần chạy đầu: **Machine**, **Tools** (công cụ tìm thấy trên máy), **Registry**, **First workspace**, **Targets**, **Finish**. Khung **CLI equivalent** hiện các lệnh tương ứng với lựa chọn hiện tại và nút sao chép.
