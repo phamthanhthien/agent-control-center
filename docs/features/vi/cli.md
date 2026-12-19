@@ -832,3 +832,18 @@ acc gateway policy list [--workspace <id>]
 acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
 acc gateway calls [--workspace <id>] [--since 7d]
 ```
+
+### Secret và đăng nhập của gateway
+
+Secret của MCP server nằm trong kho secret của hệ điều hành, không bao giờ nằm trong file của repo, file thư viện hay `acc.db`. Cấu hình server gọi secret bằng `${secret:<name>}` trong `env` hoặc `headers`; gateway chỉ thay giá trị thật khi khởi động server, và đổi giá trị đó thành `[secret:<name>]` trong mọi thứ server trả về. `acc install` một MCP server sẽ chuyển từng credential (khóa như `TOKEN`, `API_KEY`, `PASSWORD`, `Authorization`, hoặc giá trị trông như token) vào kho và giữ lại tham chiếu. Tên là kebab-case chữ thường. Giá trị đến từ stdin hoặc ô nhập ẩn, không bao giờ từ dòng lệnh.
+
+```sh
+acc secret set <name>        # ô nhập ẩn; pipe vào stdin cũng được
+acc secret list              # tên và backend, không bao giờ in giá trị
+acc secret rm <name>
+acc gateway login <server>   # server OAuth: mở trình duyệt, lưu token thành oauth-<server>
+```
+
+Backend là Keychain của macOS, Secret Service của Linux (`secret-tool`), DPAPI của Windows (bản mã nằm ở `<ACC_HOME>/secrets/<name>.dpapi`, chỉ tài khoản Windows của bạn giải mã được) hoặc, khi không có cái nào, một file mode 600 trong `<ACC_HOME>/secrets/`. `ACC_SECRET_BACKEND=file|keychain|secret-service|dpapi` ép dùng một backend. Giá trị là một dòng, tối đa 16.384 ký tự. `acc doctor` cảnh báo khi một tham chiếu chưa có giá trị, khi backend không chạy hoặc chỉ là file thường, và khi file MCP của agent chứa giá trị thật vì chính agent khởi động server đó.
+
+`acc gateway login <server>` dùng cho server có URL, trong registry (ví dụ `figma`) hoặc đã cài. Lệnh lắng nghe trên `127.0.0.1` để nhận một lần chuyển hướng, chờ tối đa 5 phút và in đường dẫn đăng nhập phòng khi trình duyệt không mở. Trước khi chạy lệnh này, `find_mcp` báo trong `errors`: `<server> needs sign-in. Run: acc gateway login <server>`.

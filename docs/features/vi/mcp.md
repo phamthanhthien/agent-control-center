@@ -402,7 +402,7 @@ Mô tả: chạy một tool tìm được bằng `find_mcp`, trên server mà AC
 - **Mở ở đâu:** Không có.
 - **CLI / MCP:** MCP `call_tool`.
 - **Cài đặt:** như `find_mcp`. `gateway.maxResultBytes` trong `<ACC_HOME>/machine.yaml` đổi giới hạn kích thước kết quả.
-- **Giới hạn:** thời hạn 60 giây mỗi lần gọi. Văn bản kết quả bị cắt ở 24 KB theo mặc định; ảnh hay resource không vừa phần còn lại được thay bằng một dòng ghi chú. Lần gọi đang chạy khi server chết sẽ báo lỗi và không được lặp lại; lần gọi sau khởi động lại server. Gateway không phải đường vòng qua công tắc: server không bật cho workspace bị từ chối. ACC không lưu token. Với server Figma (HTTP), đăng nhập qua agent khi nó hỏi.
+- **Giới hạn:** thời hạn 60 giây mỗi lần gọi. Văn bản kết quả bị cắt ở 24 KB theo mặc định; ảnh hay resource không vừa phần còn lại được thay bằng một dòng ghi chú. Lần gọi đang chạy khi server chết sẽ báo lỗi và không được lặp lại; lần gọi sau khởi động lại server. Gateway không phải đường vòng qua công tắc: server không bật cho workspace bị từ chối. Secret không nằm trong tham số của tool: tham chiếu `${secret:<name>}` trong cấu hình server được thay khi server khởi động, và giá trị secret từ 8 ký tự trở lên trong kết quả hiển thị là `[secret:<name>]`. Server hosted đăng nhập bằng OAuth (Figma) cần chạy `acc gateway login figma` một lần; trước đó `find_mcp` liệt kê server trong `errors` kèm lệnh này.
 
 ## `acc_search_tool`
 

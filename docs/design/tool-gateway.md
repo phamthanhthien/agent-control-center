@@ -718,6 +718,13 @@ client. Phase 4 adds the SDK's OAuth client provider with tokens kept in the sec
 `oauth-<server>`, started by `acc gateway login <server>` (opens the browser). Until then an OAuth server that needs
 sign-in is reported by `find_mcp` in `errors` with that command.
 
+### 9.6 As built in phase 4
+
+- `SecretStore` also has `getSync`, because `acc sync` and `acc sync --user` render config files synchronously. `ACC_SECRET_BACKEND=file|keychain|secret-service|dpapi` forces a backend (tests and CI use `file`). A value is one line of at most 16,384 characters; the OAuth state of a server (client, tokens, verifier) is one JSON line under `oauth-<server>`.
+- Windows DPAPI moves the value as base64 on stdin and back, so non-ASCII text survives the console code page.
+- A server marked `gateway: true` in `<ACC_HOME>/library/mcp/servers.yaml` is served by `find_mcp` and `call_tool` for a workspace and is not written to agent files. Per-workspace switches, pins and `acc gateway on|off` stay in phase 5.
+- A server the agent starts itself keeps working after its credentials moved into the store: `delivery: local` files and the user-level files get the value at render time (§9.3 exception, reported by `acc doctor`), a committed file keeps the `${secret:<name>}` reference.
+- The pool opens a URL server with the stored tokens only when `oauth-<server>` has tokens and no `Authorization` header is configured. A 401 from any other URL server is reported as `<server> needs sign-in. Run: acc gateway login <server>`.
 ---
 
 ## 10. CLI and dashboard

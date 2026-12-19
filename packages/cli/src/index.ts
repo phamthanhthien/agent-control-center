@@ -62,7 +62,9 @@ import { disabledWorkspaceAt } from './commands/workspace.js';
 import { workflowCommand } from './commands/workflow.js';
 import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand } from './commands/toolsCommand.js';
 import { loadTools } from '@acc/core';
-import { gatewayCommand, gatewayDiagnostics } from './commands/gateway.js';
+import { gatewayDiagnostics, gatewayRun } from './commands/gateway.js';
+import { secretCommand } from './commands/secret.js';
+import { secretDiagnostics } from './commands/secret-doctor.js';
 import { homeCommand } from './commands/home-command.js';
 import { manifestToolsFor } from './commands/home-match.js';
 import { workspaceCommand } from './commands/workspaceCommand.js';
@@ -292,6 +294,8 @@ Usage:
   acc gateway policy list [--workspace <id>]
   acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
   acc gateway calls [--workspace <id>] [--since 7d]
+  acc gateway login <server>   sign in to an OAuth MCP server in the browser; tokens go to the secret store
+  acc secret set|list|rm <name>   MCP server secrets in the system store; the value comes from stdin or a prompt
   acc dashboard [--port 3456] [--no-open]
   acc server start|stop|status|run   the local ACC server (acc server help)
   acc mcp serve [--workspace <id>]
@@ -867,7 +871,16 @@ export async function run(args: string[]): Promise<void> {
   }
   if (command === 'home' || command === 'gateway') {
     try {
-      process.stdout.write(command === 'gateway' ? gatewayCommand(rest) : await homeCommand(rest, { yes }));
+      process.stdout.write(command === 'gateway' ? await gatewayRun(rest) : await homeCommand(rest, { yes }));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (command === 'secret') {
+    try {
+      process.stdout.write(await secretCommand(rest));
     } catch (error) {
       process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       process.exitCode = 1;
@@ -1011,7 +1024,10 @@ export async function run(args: string[]): Promise<void> {
     const extra = await doctorChecks({ fix: rest.includes('--fix') }).catch((error: unknown) => [
       `warn extra checks failed: ${error instanceof Error ? error.message : String(error)}`,
     ]);
-    process.stdout.write(`${[...doctorReport(process.cwd()), ...extra, ...gatewayDiagnostics(process.cwd(), false)].join('\n')}\n`);
+    const secrets = await secretDiagnostics(process.cwd()).catch((error: unknown) => [
+      `warn secrets: check failed: ${error instanceof Error ? error.message : String(error)}`,
+    ]);
+    process.stdout.write(`${[...doctorReport(process.cwd()), ...extra, ...gatewayDiagnostics(process.cwd(), false), ...secrets].join('\n')}\n`);
     return;
   }
   process.stderr.write(`Unknown command: ${command}\n\n${CLI_HELP}`);

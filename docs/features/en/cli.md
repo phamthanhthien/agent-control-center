@@ -830,3 +830,18 @@ acc gateway policy list [--workspace <id>]
 acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
 acc gateway calls [--workspace <id>] [--since 7d]
 ```
+
+### Gateway secrets and sign-in
+
+MCP server secrets live in the system secret store, never in a repo file, a library file or `acc.db`. A server config refers to a secret as `${secret:<name>}` in `env` or `headers`; the gateway swaps in the value only when it starts the server, and replaces the value by `[secret:<name>]` in anything the server returns. `acc install` of an MCP server moves each credential (a key such as `TOKEN`, `API_KEY`, `PASSWORD`, `Authorization`, or a value that looks like a token) into the store and keeps the reference. Names are lowercase kebab-case. The value comes from stdin or a hidden prompt, never from the command line.
+
+```sh
+acc secret set <name>        # hidden prompt; a piped stdin works too
+acc secret list              # names and the backend, never values
+acc secret rm <name>
+acc gateway login <server>   # OAuth server: opens the browser, keeps the tokens as oauth-<server>
+```
+
+The backend is the macOS Keychain, the Linux Secret Service (`secret-tool`), Windows DPAPI (cipher text in `<ACC_HOME>/secrets/<name>.dpapi`, readable by your Windows user only) or, when none exists, a file with mode 600 in `<ACC_HOME>/secrets/`. `ACC_SECRET_BACKEND=file|keychain|secret-service|dpapi` forces one. A value is a single line of at most 16,384 characters. `acc doctor` warns when a reference has no stored value, when the backend does not work or is the plain file, and when an agent's MCP file holds a plain value because the agent starts that server itself.
+
+`acc gateway login <server>` works for a server with a URL, from the registry (for example `figma`) or installed. It listens on `127.0.0.1` for the one redirect, waits up to 5 minutes, and prints the sign-in link in case no browser opens. Until you run it, `find_mcp` reports `<server> needs sign-in. Run: acc gateway login <server>` in `errors`.
