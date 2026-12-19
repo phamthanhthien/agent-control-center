@@ -90,13 +90,15 @@ describe('acc home', () => {
 
   it('remove forgets the home and leaves the folder alone', async () => {
     await homeCommand(['add', homeDir, '--yes'], { yes: true });
+    await expect(homeCommand(['remove', 'acme', '--delete', '--yes'], { yes: true })).rejects.toThrow('never deletes');
+    expect(machineHomes()).toHaveLength(1);
     const output = await homeCommand(['remove', 'acme'], { yes: false });
     expect(output).toContain('removed acme');
     expect(machineHomes()).toEqual([]);
     expect(readFileSync(path.join(homeDir, 'acc.home.yaml'), 'utf8')).toContain('acme');
     expect(readFileSync(path.join(process.env.ACC_HOME as string, 'machine.yaml'), 'utf8')).not.toContain('homes');
     await expect(homeCommand(['remove', 'acme'], { yes: false })).rejects.toThrow('Unknown home');
-    await expect(homeCommand(['remove', 'acme', '--delete'], { yes: false })).rejects.toThrow('never deletes');
+    await expect(homeCommand(['remove', 'acme', '--delete'], { yes: false })).rejects.toThrow('Unknown home');
   });
 
   it('refuses a duplicate id, a duplicate folder, a remote, a missing folder and --ref', async () => {
@@ -105,7 +107,7 @@ describe('acc home', () => {
     const other = path.join(path.dirname(homeDir), 'other');
     write(path.join(other, 'acc.home.yaml'), 'schemaVersion: 1\nid: acme\n');
     expect(() => previewHomeAdd(other, machineHomes())).toThrow(/id acme is already added/);
-    expect(() => previewHomeAdd('git@github.com:acme/home.git', [])).toThrow(/not available yet/);
+    expect(() => previewHomeAdd('git@github.com:acme/home.git', [])).toThrow(/is a git remote, not a folder/);
     expect(() => previewHomeAdd(path.join(root, 'nope'), [])).toThrow(/Not a folder/);
     await expect(homeCommand(['add', homeDir, '--ref', 'main'], { yes: true })).rejects.toThrow(/--ref/);
   });
@@ -140,7 +142,7 @@ describe('acc home', () => {
     expect(await homeCommand([], { yes: false })).toBe(HOME_USAGE);
     expect(await homeCommand(['add'], { yes: false })).toBe(HOME_USAGE);
     expect(await homeCommand(['remove'], { yes: false })).toBe(HOME_USAGE);
-    expect(await homeCommand(['pull'], { yes: false })).toBe(HOME_USAGE);
+    expect(await homeCommand(['frobnicate'], { yes: false })).toBe(HOME_USAGE);
   });
 
   it('leaves acc sync alone for a repo that no manifest describes', async () => {

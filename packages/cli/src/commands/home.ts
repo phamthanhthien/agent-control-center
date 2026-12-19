@@ -1,9 +1,9 @@
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { homeRemoteClashes, inspectHome, lintHome, machineHomes, type HomeEntry, type HomeSummary, type LintIssue } from '@acc/core';
-import { readMachine, resolveAccRoot, writeMachine } from './engine.js';
+import { accHome, readMachine, resolveAccRoot, writeMachine } from './engine.js';
 
-/** A git remote (`https://…`, `ssh://…`, `git@host:path`). Cloning is not available yet; only local folders are. */
+/** A git remote (`https://…`, `ssh://…`, `git@host:path`, `file://…`). Anything else is a folder on this machine. */
 export function looksLikeRemote(input: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(input) || /^[\w.-]+@[\w.-]+:/.test(input);
 }
@@ -33,26 +33,34 @@ export interface HomePreview {
  * holds hooks, MCP servers or tools, or files that do not parse.
  */
 export function previewHomeAdd(input: string, existing: HomeEntry[], start: string = process.cwd()): HomePreview {
-  if (looksLikeRemote(input)) throw new Error(`${input} is a git remote. Cloning a home is not available yet: pass a local folder.`);
-  const dir = path.resolve(input);
+  if (looksLikeRemote(input)) throw new Error(`${input} is a git remote, not a folder. Use acc home add with the URL to clone it.`);
+  return previewHomeFolder(path.resolve(input), existing, start);
+}
+
+/**
+ * The checks of `previewHomeAdd` for a folder that is already on disk. `finalDir` is where the home will live when it
+ * is not `dir` itself: a fresh clone is checked in a staging folder and then moved to `<ACC_HOME>/home/<id>`.
+ */
+export function previewHomeFolder(dir: string, existing: HomeEntry[], start: string, finalDir: (id: string) => string = () => dir): HomePreview {
   if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`Not a folder: ${dir}`);
   const summary = inspectHome(dir);
   if (!summary.config.ok) throw new Error(summary.config.error);
   const id = summary.config.config.id;
   const taken = existing.find((item) => item.id === id);
   if (taken) throw new Error(`A home with the id ${id} is already added (${taken.dir}). Remove it first with acc home remove ${id}.`);
-  const same = existing.find((item) => sameFolder(item.dir, dir));
-  if (same) throw new Error(`${dir} is already added as ${same.id}.`);
-  const entry: HomeEntry = { id, dir };
-  const issues = lintHome(resolveAccRoot(start), entry);
-  for (const clash of homeRemoteClashes([...existing, entry]).filter((item) => item.homes.includes(entry.id)))
+  const target = finalDir(id);
+  const same = existing.find((item) => sameFolder(item.dir, target));
+  if (same) throw new Error(`${target} is already added as ${same.id}.`);
+  const entry: HomeEntry = { id, dir: target };
+  const issues = lintHome(resolveAccRoot(start), { id, dir });
+  for (const clash of homeRemoteClashes([...existing, { id, dir }]).filter((item) => item.homes.includes(entry.id)))
     issues.push({
       file: 'homes',
       message: `remote ${clash.remote} is also claimed by ${clash.homes.filter((id) => id !== entry.id).join(', ')}: a repo with it matches none until acc home attach picks one`,
       severity: 'warn',
     });
   const errors = issues.filter((issue) => issue.severity !== 'warn');
-  if (errors.length > 0) throw new Error(`${dir} cannot be added:\n${errors.map((issue) => `  ${issue.file}: ${issue.message}`).join('\n')}`);
+  if (errors.length > 0) throw new Error(`${target} cannot be added:\n${errors.map((issue) => `  ${issue.file}: ${issue.message}`).join('\n')}`);
   return { entry, summary, issues };
 }
 
@@ -61,14 +69,17 @@ export function formatHomePreview(preview: HomePreview): string {
   const { entry, summary } = preview;
   const counts = summary.counts;
   const title = summary.config.ok ? summary.config.config.title : undefined;
+  const where = entry.url
+    ? `${entry.dir} (cloned from ${entry.url}${entry.ref ? `, ref ${entry.ref}` : ''}${entry.sha ? `, commit ${entry.sha.slice(0, 7)}` : ''})`
+    : `${entry.dir} (local folder, read as it is on disk, no remote)`;
   const lines = [
     `home ${entry.id}${title ? ` (${title})` : ''}`,
-    `  folder: ${entry.dir} (local folder, read as it is on disk, no remote)`,
+    `  folder: ${where}`,
     `  holds:  ${counts.rules} rules, ${counts.skills} skills, ${counts.prompts} prompts, ${counts.agents} role presets, ${counts.project} project rules, ${counts.workspaces} workspace manifests, ${counts.teams} teams, ${counts.memory} memory files`,
     `  rules that apply on every prompt (alwaysApply): ${summary.alwaysApply.length > 0 ? summary.alwaysApply.join(', ') : 'none'}`,
   ];
   for (const issue of preview.issues) lines.push(`  warning: ${issue.file}: ${issue.message}`);
-  lines.push('  Everything in a home becomes instructions to your agents: add only a folder you trust.');
+  lines.push('  Everything in a home becomes instructions to your agents: add only a home you trust.');
   return `${lines.join('\n')}\n`;
 }
 
@@ -96,10 +107,40 @@ export function removeHome(id: string): HomeEntry {
   return found;
 }
 
+/** Where ACC keeps the clones it made: `<ACC_HOME>/home/`. */
+export function clonesDir(): string {
+  return path.join(accHome(), 'home');
+}
+
+/** True for a home ACC cloned itself, whose checkout is a direct child of `<ACC_HOME>/home/`. */
+export function isManagedClone(entry: HomeEntry): boolean {
+  if (!entry.url) return false;
+  return sameFolder(path.dirname(path.resolve(entry.dir)), clonesDir());
+}
+
+/** Deletes the checkout of a clone ACC made. Refuses anything else, so a home pointed at your own folder is safe. */
+export function deleteClone(entry: HomeEntry): void {
+  if (!isManagedClone(entry)) throw new Error(`${entry.dir} is not a clone made by acc home add. Delete it yourself if you want it gone.`);
+  rmSync(entry.dir, { recursive: true, force: true });
+}
+
+/** Records a new commit (and ref) of a cloned home in machine.yaml. */
+export function updateHomeEntry(id: string, patch: Pick<HomeEntry, 'sha'> & { ref?: string }): void {
+  const machine = readMachine();
+  if (!machine) throw new Error('Run `acc init` first.');
+  const homes = machine.homes ?? [];
+  if (!homes.some((item) => item.id === id)) throw new Error(`Unknown home: ${id}. See acc home list.`);
+  writeMachine({ ...machine, homes: homes.map((item) => (item.id === id ? { ...item, ...patch } : item)) });
+}
+
 export interface HomeRow {
   id: string;
   dir: string;
   title?: string;
+  /** Git remote, ref and the commit last applied of a cloned home. */
+  url?: string;
+  ref?: string;
+  sha?: string;
   /** `ok`, `missing` (the folder is gone) or `invalid` (acc.home.yaml does not pass). */
   status: 'ok' | 'missing' | 'invalid';
   message?: string;
@@ -122,6 +163,9 @@ export function listHomes(): HomeRow[] {
       id: entry.id,
       dir: entry.dir,
       ...(config.ok && config.config.title ? { title: config.config.title } : {}),
+      ...(entry.url ? { url: entry.url } : {}),
+      ...(entry.ref ? { ref: entry.ref } : {}),
+      ...(entry.sha ? { sha: entry.sha } : {}),
       status,
       ...(message ? { message } : {}),
       counts: summary.counts,
