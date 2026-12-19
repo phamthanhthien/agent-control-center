@@ -1,14 +1,21 @@
 import {
   applySwitchBatch,
   deleteWorkspaceHome,
+  proposeHomeMemories,
   readAllWorkspaceHomes,
   readSwitches,
   readWorkspaceHome,
   readWorkspaceTools,
+  refreshMemoryInject,
   setWorkspaceTools,
+  syncHomeMemories,
   writeWorkspaceHome,
   type AccDatabase,
   type HomeMatchKind,
+  type HomeMemorySyncInput,
+  type HomeMemorySyncResult,
+  type HomeProposal,
+  type HomeProposeInput,
   type WorkspaceHomeRow,
 } from '@acc/db';
 import type { ArtifactSwitch } from '@acc/core';
@@ -57,6 +64,14 @@ function workspaceOf(db: AccDatabase, id: string): HomeWorkspace | null {
 }
 
 export const CLI_HOME_OPS = {
+  /** Import the memory files of a home and forget the memories whose line is gone (docs/design/home-repo.md 6.1). */
+  homeMemorySync: (db: AccDatabase, args: Args, home: string): HomeMemorySyncResult => {
+    const result = syncHomeMemories(db, args.input as HomeMemorySyncInput);
+    if (result.created > 0 || result.removed > 0) refreshMemoryInject(db, home);
+    return result;
+  },
+  /** Lines to publish into the memory files of a home (docs/design/home-repo.md 6.2). Writes nothing. */
+  homeMemoryPropose: (db: AccDatabase, args: Args): HomeProposal[] => proposeHomeMemories(db, args.input as HomeProposeInput),
   /** The stored choices of one workspace next to its home match. */
   homeState: (db: AccDatabase, args: Args): HomeState => {
     const workspaceId = text(args.workspaceId);

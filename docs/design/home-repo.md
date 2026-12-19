@@ -221,7 +221,8 @@ homes:
 ### 4.3 Git use
 
 ACC runs `git` only in `acc home add`, `acc home pull` and `acc home init`: `clone --depth 1 --branch <ref>`,
-`fetch`, `log --oneline <sha>..FETCH_HEAD`, `diff --stat` and `merge --ff-only`. It never commits or pushes. A pull
+`fetch`, `log --oneline <sha>..FETCH_HEAD`, `diff --stat` and `merge --ff-only`. `acc home memory propose` runs
+`diff --stat` on the checkout to show what it wrote. It never commits or pushes. A pull
 that cannot fast-forward (the person edited the clone) is reported and left alone. `acc sync` and the MCP server read
 files from the checkout and never call git on it, so sync stays fast and works offline.
 

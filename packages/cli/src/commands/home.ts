@@ -75,7 +75,7 @@ export function formatHomePreview(preview: HomePreview): string {
   const lines = [
     `home ${entry.id}${title ? ` (${title})` : ''}`,
     `  folder: ${where}`,
-    `  holds:  ${counts.rules} rules, ${counts.skills} skills, ${counts.prompts} prompts, ${counts.agents} role presets, ${counts.project} project rules, ${counts.workspaces} workspace manifests, ${counts.teams} teams, ${counts.memory} memory files`,
+    `  holds:  ${counts.rules} rules, ${counts.skills} skills, ${counts.prompts} prompts, ${counts.agents} role presets, ${counts.project} project rules, ${counts.workspaces} workspace manifests, ${counts.teams} teams, ${counts.memory} memory files${counts.memory > 0 ? ' (their lines become active memories of your agents)' : ''}`,
     `  rules that apply on every prompt (alwaysApply): ${summary.alwaysApply.length > 0 ? summary.alwaysApply.join(', ') : 'none'}`,
   ];
   for (const issue of preview.issues) lines.push(`  warning: ${issue.file}: ${issue.message}`);

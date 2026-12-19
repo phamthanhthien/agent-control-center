@@ -39,6 +39,14 @@ export {
 } from './config/home.js';
 export { HOME_FILE, HOME_FORBIDDEN_DIRS, homeSourcePath, scanHome, type HomeScan } from './config/home-files.js';
 export { homeConfigSchema, homeWorkspaceSchema, type HomeConfig, type HomeWorkspace } from './config/home-schema.js';
+export {
+  HOME_MEMORY_DIR,
+  HOME_MEMORY_GLOBAL,
+  HOME_MEMORY_MAX_BYTES,
+  readHomeMemoryFiles,
+  type HomeMemoryFile,
+  type HomeMemoryFiles,
+} from './config/home-memory-files.js';
 export { normalizeRemote, sameFolderName } from './config/remote.js';
 export {
   HOME_MANIFEST_DIR,

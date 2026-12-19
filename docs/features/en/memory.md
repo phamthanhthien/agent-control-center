@@ -15,7 +15,7 @@ Description: an entry is one self-contained sentence of at most 300 characters (
 
 - Types: `decision`, `fix`, `convention`, `lesson`, `fact`.
 - Scope: `global` (every repo) or `repo` (one repo). An entry always records the repo it came from.
-- Entry source (`originMethod`): `user`, `agent` (via `memory_save`), `auto-rule`, `llm`, `import`.
+- Entry source (`originMethod`): `user`, `agent` (via `memory_save`), `auto-rule`, `llm`, `import`, `home` (shared through a home repo).
 - Status: `active` (confirmed), `pending` (unconfirmed), `archived` (hidden, can be restored), `superseded` (replaced by a newer entry), `forgotten` (forgotten, waiting to be deleted).
 - Text has `<private>…</private>` blocks removed and secrets masked before it is stored.
 
@@ -139,6 +139,15 @@ Description: import entries from a file or from a repo's rules, and export every
 - **CLI / MCP:** `acc memory import <file> [--format markdown|acc-json|agentmemory] [--scope s] [--type t] [--repo <id>] [--yes]`, `acc memory import --from-repo [<id>] [--yes]` (reads the repo's `AGENTS.md`, rules and steering), `acc memory export [--repo <id>] [--format json|md] [--all] [--output <file>]`.
 - **Settings:** none.
 - **Limits:** without `--yes` the CLI only prints a preview (the first 40 lines at most) and writes "Nothing written". Rule files default to type `convention`, other sources default to `fact`. JSON keeps versions, sources and scores and can be re-imported as is; Markdown is for reading only. Export takes `active` and `pending` by default; `--all` adds `archived` and `superseded`; `forgotten` entries are never exported. `--output` writes the file with permission 0600.
+
+## Shared memories (home repo)
+
+Description: a [home repo](./workspaces.md) can carry memories for a group of repos. `memory/global.jsonl` holds memories that belong to no repo and `memory/<manifest id>.jsonl` holds those of one repo, one memory per line in the record shape of `acc memory export --format json`. `acc home add` and each `acc home pull` read the files and add every new line as an `active` entry with source `home`: a repo memory goes to the local workspace that matches the manifest, a global one stays global. Only the `id`, `text` and `type` of a line are used; the status, pin, confidence and scope of an entry are decided on this machine, and the text is redacted like any other entry. A line is added once: a text this machine already has (your own entry, or one added from the home before) is left as it is, and an entry you forgot is not brought back. An entry whose line was deleted from the file is forgotten (it stays 30 days like any forgotten entry). `acc home memory propose` goes the other way: it writes your `active` entries into the checkout so you can review, commit and open a pull request with your own tools.
+
+- **Where to open:** [Memory](/memory), filter **Source** = `home`. The detail page shows the source of an entry.
+- **CLI / MCP:** `acc home memory propose [<id>] [--workspace <ws>] [--global]`, `acc home memory import [<id>]`. Both are described in [CLI](./cli.md). `memory_forget` on a `home` entry only flags it for review, like any entry the agent did not save in this chat; to remove it for everyone, delete its line in the home repo.
+- **Settings:** `memory.publish` in `acc.home.yaml`: `off` (default) or `confirmed`. `acc home memory propose` does nothing while it is `off`.
+- **Limits:** `propose` offers only `active` entries (never `pending` ones), never an entry that came from a home, never a repo entry of a workspace that matches no manifest, and never a line that is already in the file (same id, or same type and text). A line keeps the export record shape with versions, sources and entities left empty and the pin, stale, conflict and delete flags cleared; the manifest id replaces the local folder name. Texts are redacted again before they are written. Lines of a repo this machine has no workspace for wait until `acc sync <repo>` registers it and `acc home memory import` runs. A file larger than 1 MiB, more than 2000 lines in a file, a bad line, or a file named after a manifest the home does not have is skipped with a warning. A file or folder that links outside the home is never read or written. ACC never commits or pushes the home.
 
 ## Unassigned sessions
 

@@ -1,6 +1,7 @@
 import type { AccDatabase } from '../client.js';
 import {
   MEMORY_STATUSES,
+  MEMORY_METHODS,
   MEMORY_TYPES,
   diffVersions,
   getMemory,
@@ -245,7 +246,7 @@ export function readMemoryList(db: AccDatabase | null, params: MemoryParams, sta
     scope: oneOf(params.scope, ['global', 'repo'] as const) ?? '',
     type: oneOf(params.type, MEMORY_TYPES) ?? '',
     status: oneOf(params.status, MEMORY_STATUSES) ?? '',
-    method: oneOf(params.method, ['user', 'agent', 'auto-rule', 'llm', 'import'] as const) ?? '',
+    method: oneOf(params.method, MEMORY_METHODS) ?? '',
     tool: params.tool ?? '',
     pinned: params.pinned === '1' ? '1' : '',
     unassigned: params.unassigned === '1' ? '1' : '',

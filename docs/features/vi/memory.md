@@ -15,7 +15,7 @@ Mô tả: một mục là một câu tự đủ nghĩa, tối đa 300 ký tự (
 
 - Loại: `decision`, `fix`, `convention`, `lesson`, `fact`.
 - Phạm vi: `global` (mọi repo) hoặc `repo` (một repo). Mục luôn ghi repo gốc nơi nó sinh ra.
-- Nguồn tạo mục (`originMethod`): `user`, `agent` (qua `memory_save`), `auto-rule`, `llm`, `import`.
+- Nguồn tạo mục (`originMethod`): `user`, `agent` (qua `memory_save`), `auto-rule`, `llm`, `import`, `home` (chia sẻ qua home repo).
 - Trạng thái: `active` (đã xác nhận), `pending` (chưa xác nhận), `archived` (ẩn, khôi phục được), `superseded` (bị mục mới thay), `forgotten` (đã quên, chờ xoá).
 - Văn bản được bỏ khối `<private>…</private>` và che secret trước khi lưu.
 
@@ -139,6 +139,15 @@ Mô tả: nhập mục từ file hoặc từ rule của repo, xuất toàn bộ 
 - **CLI / MCP:** `acc memory import <file> [--format markdown|acc-json|agentmemory] [--scope s] [--type t] [--repo <id>] [--yes]`, `acc memory import --from-repo [<id>] [--yes]` (đọc `AGENTS.md`, rule và steering của repo), `acc memory export [--repo <id>] [--format json|md] [--all] [--output <file>]`.
 - **Cài đặt:** không có.
 - **Giới hạn:** không có `--yes` thì CLI chỉ in bản xem trước (tối đa 40 dòng đầu) và ghi "Nothing written". File rule mặc định loại `convention`, các nguồn khác mặc định `fact`. JSON giữ phiên bản, nguồn và điểm, nhập lại được y nguyên; Markdown chỉ để đọc. Xuất mặc định lấy `active` và `pending`; `--all` thêm `archived` và `superseded`; mục `forgotten` không bao giờ được xuất. `--output` ghi file với quyền 0600.
+
+## Trí nhớ chia sẻ (home repo)
+
+Mô tả: một [home repo](./workspaces.md) có thể mang trí nhớ cho cả nhóm repo. `memory/global.jsonl` chứa mục không thuộc repo nào và `memory/<id manifest>.jsonl` chứa mục của một repo, mỗi dòng một mục theo dạng bản ghi của `acc memory export --format json`. `acc home add` và mỗi lần `acc home pull` đọc các file này và thêm mọi dòng mới thành mục `active` với nguồn `home`: mục của repo vào workspace cục bộ khớp manifest, mục global vẫn là global. Chỉ `id`, `text` và `type` của dòng được dùng; trạng thái, ghim, độ tin cậy và phạm vi của mục do máy này quyết định, và văn bản được che secret như mọi mục khác. Mỗi dòng chỉ được thêm một lần: văn bản máy này đã có (mục của bạn, hoặc mục đã thêm từ home trước đó) được giữ nguyên, và mục bạn đã quên không bị đưa lại. Mục có dòng bị xoá khỏi file sẽ bị quên (giữ 30 ngày như mọi mục đã quên). `acc home memory propose` đi chiều ngược lại: ghi các mục `active` của bạn vào thư mục checkout để bạn xem lại, commit và mở pull request bằng công cụ của mình.
+
+- **Mở ở đâu:** [Memory](/memory), bộ lọc **Source** = `home`. Trang chi tiết hiện nguồn của mục.
+- **CLI / MCP:** `acc home memory propose [<id>] [--workspace <ws>] [--global]`, `acc home memory import [<id>]`. Cả hai được mô tả ở [CLI](./cli.md). `memory_forget` với mục `home` chỉ đánh dấu để xem lại, như mọi mục agent không lưu trong chat này; muốn gỡ cho mọi người, hãy xoá dòng của nó trong home repo.
+- **Cài đặt:** `memory.publish` trong `acc.home.yaml`: `off` (mặc định) hoặc `confirmed`. `acc home memory propose` không làm gì khi nó là `off`.
+- **Giới hạn:** `propose` chỉ đưa ra mục `active` (không bao giờ mục `pending`), không bao giờ mục đến từ một home, không bao giờ mục repo của workspace không khớp manifest nào, và không bao giờ dòng đã có trong file (cùng id, hoặc cùng loại và văn bản). Dòng giữ dạng bản ghi export với phiên bản, nguồn và thực thể để trống, và các cờ ghim, stale, conflict, đề nghị xoá được xoá; id manifest thay cho tên thư mục cục bộ. Văn bản được che secret lại trước khi ghi. Dòng của repo mà máy này chưa có workspace thì chờ đến khi `acc sync <repo>` đăng ký nó và `acc home memory import` chạy. File lớn hơn 1 MiB, quá 2000 dòng trong một file, một dòng hỏng, hoặc file đặt theo manifest mà home không có đều bị bỏ qua kèm cảnh báo. File hay thư mục là liên kết trỏ ra ngoài home không bao giờ được đọc hay ghi. ACC không bao giờ commit hay push home.
 
 ## Phiên chưa gán repo
 
