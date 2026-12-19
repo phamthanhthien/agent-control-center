@@ -57,6 +57,10 @@ describe('checkApiRequest', () => {
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/library/team' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/privacy/content' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/privacy/telemetry' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/config-files/restore' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'GET', url: '/api/v1/settings/config-files/diff?path=%2Fx' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'PUT', url: '/api/v1/settings/config-files/restore' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/config-files' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/acp/sessions' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/speckit/defaults' }))).toEqual({ ok: true });
     for (const url of [

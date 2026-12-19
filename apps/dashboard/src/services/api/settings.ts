@@ -1,4 +1,4 @@
-import type { PrivacyData, SystemData } from '@acc/server-client/browser';
+import type { ConfigDiffData, ConfigFilesData, ConfigHistoryData, ConfigRestoreResult, PrivacyData, SystemData } from '@acc/server-client/browser';
 import { api, ApiError, unwrap } from './client';
 
 /** GET /api/v1/settings/privacy: the telemetry switch and the session-content switch of every workspace. */
@@ -30,4 +30,31 @@ export async function postTelemetrySwitch(on: boolean): Promise<void> {
 /** GET /api/v1/settings/system: paths, registry, machine and build facts (Settings > Paths & database and About). */
 export function getSystem(signal?: AbortSignal): Promise<SystemData> {
   return unwrap<SystemData>(api().api.v1.settings.system.$get(undefined, { init: { signal } }));
+}
+
+/** GET /api/v1/settings/config-files: the files ACC holds copies of, same as `acc config backups`. */
+export function getConfigFiles(signal?: AbortSignal): Promise<ConfigFilesData> {
+  return unwrap<ConfigFilesData>(api().api.v1.settings['config-files'].$get(undefined, { init: { signal } }));
+}
+
+/** GET /api/v1/settings/config-files/history: the copies and the write log of one file. */
+export function getConfigHistory(path: string, signal?: AbortSignal): Promise<ConfigHistoryData> {
+  return unwrap<ConfigHistoryData>(api().api.v1.settings['config-files'].history.$get({ query: { path } }, { init: { signal } }));
+}
+
+/** GET /api/v1/settings/config-files/diff: a copy against the file now, same as `acc config diff`, secrets masked. */
+export function getConfigDiff(path: string, id: string, signal?: AbortSignal): Promise<ConfigDiffData> {
+  return unwrap<ConfigDiffData>(api().api.v1.settings['config-files'].diff.$get({ query: { path, id } }, { init: { signal } }));
+}
+
+/** POST /api/v1/settings/config-files/restore: same as `acc config restore <path> --id <id> --yes`. */
+export async function postConfigRestore(path: string, id: string): Promise<Extract<ConfigRestoreResult, { ok: true }>> {
+  const response = await api().api.v1.settings['config-files'].restore.$post(undefined, {
+    init: { body: JSON.stringify({ path, id }), headers: JSON_HEADERS },
+  });
+  if (response.status === 422) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(422, 'rejected', body?.error ?? 'The file was not restored');
+  }
+  return unwrap<Extract<ConfigRestoreResult, { ok: true }>>(Promise.resolve(response));
 }

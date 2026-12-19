@@ -18,6 +18,16 @@ export type {
   OverviewRepoStatus,
 } from '@acc/server/dashboard';
 
+export type {
+  ConfigBackupRow,
+  ConfigDiffData,
+  ConfigFileRow,
+  ConfigFilesData,
+  ConfigHistoryData,
+  ConfigRestoreResult,
+  ConfigWriteRow,
+} from '@acc/server/config-files';
+
 export type { LocalMachineFacts, MachinesReport, OnboardingInitResult, OnboardingReport, OnboardingToolRow } from '@acc/server/setup';
 
 export type {

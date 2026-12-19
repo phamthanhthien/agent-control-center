@@ -94,6 +94,11 @@
       "source": "./src/flow.ts",
       "import": "./dist/flow.js"
     },
+    "./config-files": {
+      "types": "./src/config-files.ts",
+      "source": "./src/config-files.ts",
+      "import": "./dist/config-files.js"
+    },
     "./setup": {
       "types": "./src/setup.ts",
       "source": "./src/setup.ts",

@@ -34,6 +34,7 @@ import { ITEM_KEY, TRASH_ID, UPDATE_TOKEN, type PackageResult, type PackageServi
 import { INSTALL_MAX_BODY_BYTES, parseConfirmRequest, readPrepareForm, type InstallServices } from './install.js';
 import type { IndexStatus } from './indexer/indexer.js';
 import type { ReadServices } from './reads.js';
+import type { ConfigFileServices } from './config-files.js';
 import type { SetupServices } from './setup.js';
 import { securityMiddleware } from './security.js';
 
@@ -519,6 +520,8 @@ export interface AppHooks {
   dashboard?: DashboardServices;
   /** Setup services behind /machines and /onboarding*. Unset answers 503. */
   setup?: SetupServices;
+  /** Config file history and restore behind /settings/config-files*. Unset answers 503. */
+  configFiles?: ConfigFileServices;
   /** Library > Packages services (installed items, their updates, the trash, versions) behind /library/{installed,trash,versions}. Unset answers 503. */
   packages?: PackageServices;
   /** Library Quick install (multipart prepare + confirm) behind /install/*. Unset answers 503. */
@@ -543,6 +546,16 @@ export interface AppHooks {
   maxBodyBytes?: number;
   /** Redacted request log sink. */
   log?: (line: string) => void;
+}
+
+/** Backup ids of acc config backups: a ULID for an indexed copy, or the file name of a first-generation copy. */
+const BACKUP_ID = /^(?:[0-7][0-9A-HJKMNP-TV-Z]{25}|[a-f0-9]{10}-[^/\\\0]{1,200}\.bak)$/;
+
+const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|[\\/])/;
+
+/** An absolute path from a query or body: a string with no NUL and a sane length. The services decide which paths hold copies. */
+function configPathParam(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 && value.length <= 4096 && !value.includes('\0') && ABSOLUTE_PATH.test(value) ? value : null;
 }
 
 /** Workspace ids as stored by acc sync (repo folder names). */
@@ -745,6 +758,33 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         if (!body || typeof body.on !== 'boolean') return c.json({ status: 'invalid' as const }, 400);
         const result = await hooks.dashboard.setTelemetry(body.on);
         return result.ok ? c.json({ ok: true as const }) : c.json({ status: 'rejected' as const, error: result.error }, 422);
+      })
+      .get('/api/v1/settings/config-files', async (c) =>
+        hooks.configFiles ? c.json(await hooks.configFiles.files()) : c.json({ status: 'unavailable' as const }, 503)
+      )
+      .get('/api/v1/settings/config-files/history', async (c) => {
+        if (!hooks.configFiles) return c.json({ status: 'unavailable' as const }, 503);
+        const file = configPathParam(c.req.query('path'));
+        if (!file) return c.json({ status: 'invalid' as const }, 400);
+        const data = await hooks.configFiles.history(file);
+        return data ? c.json(data) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .get('/api/v1/settings/config-files/diff', async (c) => {
+        if (!hooks.configFiles) return c.json({ status: 'unavailable' as const }, 503);
+        const file = configPathParam(c.req.query('path'));
+        const id = c.req.query('id');
+        if (!file || (id !== undefined && !BACKUP_ID.test(id))) return c.json({ status: 'invalid' as const }, 400);
+        const data = await hooks.configFiles.diff(file, id ?? null);
+        return data ? c.json(data) : c.json({ status: 'not-found' as const }, 404);
+      })
+      .post('/api/v1/settings/config-files/restore', async (c) => {
+        if (!hooks.configFiles) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { path?: unknown; id?: unknown } | null;
+        const file = configPathParam(body?.path);
+        const id = body?.id;
+        if (!file || (id !== undefined && id !== null && (typeof id !== 'string' || !BACKUP_ID.test(id)))) return c.json({ status: 'invalid' as const }, 400);
+        const result = await hooks.configFiles.restore(file, typeof id === 'string' ? id : null);
+        return result.ok ? c.json(result) : c.json({ status: 'rejected' as const, error: result.error }, 422);
       })
       .get('/api/v1/machines', async (c) => (hooks.setup ? c.json(await hooks.setup.machines()) : c.json({ status: 'unavailable' as const }, 503)))
       .get('/api/v1/onboarding', async (c) => (hooks.setup ? c.json(await hooks.setup.onboarding()) : c.json({ status: 'unavailable' as const }, 503)))

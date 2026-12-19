@@ -32,6 +32,7 @@ const POST_ALLOWED = new Set([
   '/api/v1/library/team',
   '/api/v1/settings/privacy/content',
   '/api/v1/settings/privacy/telemetry',
+  '/api/v1/settings/config-files/restore',
   '/api/v1/onboarding/init',
 ]);
 /** Agents page writes (start, prompt, cancel, stop, resume, answer a card), the Spec Kit flow writes and the Archify build. */

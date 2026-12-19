@@ -367,7 +367,7 @@ export {
   type PathPlatform,
 } from './fs/safe-path.js';
 export { writeFileSafe, writeFileSafeOrThrow, type ConfigFormat, type WriteSafeIo, type WriteSafeOptions, type WriteSafeResult } from './fs/write-safe.js';
-export { listConfigBackups, pruneConfigBackups, readConfigBackup, type BackupContext } from './fs/config-backups.js';
+export { listConfigBackups, pruneConfigBackups, readConfigBackup, type BackupContext, type ConfigBackup } from './fs/config-backups.js';
 export { stamp } from './fs/stamp.js';
 
 export { DEFAULT_WATCHDOG_SETTINGS, loadWatchdogSettings, type WatchdogSettings } from './config/watchdog.js';

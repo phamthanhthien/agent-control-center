@@ -39,6 +39,7 @@ import { Route as SettingsIndexRouteImport } from './routes/settings/index';
 import { Route as SettingsAboutRouteImport } from './routes/settings/about';
 import { Route as SettingsAiToolsRouteImport } from './routes/settings/ai-tools';
 import { Route as SettingsBudgetRouteImport } from './routes/settings/budget';
+import { Route as SettingsConfigFilesRouteImport } from './routes/settings/config-files';
 import { Route as SettingsDisplayRouteImport } from './routes/settings/display';
 import { Route as SettingsHandoffRouteImport } from './routes/settings/handoff';
 import { Route as SettingsHealthRouteImport } from './routes/settings/health';
@@ -208,6 +209,11 @@ const SettingsBudgetRoute = SettingsBudgetRouteImport.update({
   path: '/budget',
   getParentRoute: () => SettingsRouteRoute,
 } as any);
+const SettingsConfigFilesRoute = SettingsConfigFilesRouteImport.update({
+  id: '/config-files',
+  path: '/config-files',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
 const SettingsDisplayRoute = SettingsDisplayRouteImport.update({
   id: '/display',
   path: '/display',
@@ -327,6 +333,7 @@ export interface FileRoutesByFullPath {
   '/settings/about': typeof SettingsAboutRoute;
   '/settings/ai-tools': typeof SettingsAiToolsRoute;
   '/settings/budget': typeof SettingsBudgetRoute;
+  '/settings/config-files': typeof SettingsConfigFilesRoute;
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
@@ -374,6 +381,7 @@ export interface FileRoutesByTo {
   '/settings/about': typeof SettingsAboutRoute;
   '/settings/ai-tools': typeof SettingsAiToolsRoute;
   '/settings/budget': typeof SettingsBudgetRoute;
+  '/settings/config-files': typeof SettingsConfigFilesRoute;
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
@@ -425,6 +433,7 @@ export interface FileRoutesById {
   '/settings/about': typeof SettingsAboutRoute;
   '/settings/ai-tools': typeof SettingsAiToolsRoute;
   '/settings/budget': typeof SettingsBudgetRoute;
+  '/settings/config-files': typeof SettingsConfigFilesRoute;
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
@@ -477,6 +486,7 @@ export interface FileRouteTypes {
     | '/settings/about'
     | '/settings/ai-tools'
     | '/settings/budget'
+    | '/settings/config-files'
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
@@ -524,6 +534,7 @@ export interface FileRouteTypes {
     | '/settings/about'
     | '/settings/ai-tools'
     | '/settings/budget'
+    | '/settings/config-files'
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
@@ -574,6 +585,7 @@ export interface FileRouteTypes {
     | '/settings/about'
     | '/settings/ai-tools'
     | '/settings/budget'
+    | '/settings/config-files'
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
@@ -829,6 +841,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsBudgetRouteImport;
       parentRoute: typeof SettingsRouteRoute;
     };
+    '/settings/config-files': {
+      id: '/settings/config-files';
+      path: '/config-files';
+      fullPath: '/settings/config-files';
+      preLoaderRoute: typeof SettingsConfigFilesRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
     '/settings/display': {
       id: '/settings/display';
       path: '/display';
@@ -1025,6 +1044,7 @@ interface SettingsRouteRouteChildren {
   SettingsAboutRoute: typeof SettingsAboutRoute;
   SettingsAiToolsRoute: typeof SettingsAiToolsRoute;
   SettingsBudgetRoute: typeof SettingsBudgetRoute;
+  SettingsConfigFilesRoute: typeof SettingsConfigFilesRoute;
   SettingsDisplayRoute: typeof SettingsDisplayRoute;
   SettingsHandoffRoute: typeof SettingsHandoffRoute;
   SettingsHealthRoute: typeof SettingsHealthRoute;
@@ -1039,6 +1059,7 @@ const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsAboutRoute: SettingsAboutRoute,
   SettingsAiToolsRoute: SettingsAiToolsRoute,
   SettingsBudgetRoute: SettingsBudgetRoute,
+  SettingsConfigFilesRoute: SettingsConfigFilesRoute,
   SettingsDisplayRoute: SettingsDisplayRoute,
   SettingsHandoffRoute: SettingsHandoffRoute,
   SettingsHealthRoute: SettingsHealthRoute,

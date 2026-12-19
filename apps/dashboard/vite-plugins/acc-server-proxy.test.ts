@@ -50,6 +50,9 @@ describe('dashboard proxy checks', () => {
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/library/team' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/acp/sessions' }))).toEqual({ ok: true });
     expect(checkRequest(req({ method: 'POST', url: '/api/v1/speckit/defaults' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/settings/config-files/restore' }))).toEqual({ ok: true });
+    expect(checkRequest(req({ method: 'PUT', url: '/api/v1/settings/config-files/restore' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkRequest(req({ method: 'POST', url: '/api/v1/settings/config-files' }))).toMatchObject({ ok: false, status: 405 });
     for (const url of [
       '/api/v1/library/installed/check',
       '/api/v1/library/installed/update/apply',

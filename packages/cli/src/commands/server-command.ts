@@ -39,6 +39,7 @@ import { createPackageServices } from './packages-data.js';
 import { createInstallServices } from './install-data.js';
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
 import { readPrivacyCore, setContentCore, setTelemetryCore } from './privacy-data.js';
+import { createConfigFileServices } from './config-files-data.js';
 import { readSystemCore } from './system-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
@@ -158,6 +159,8 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         setTelemetry: async (on) => setTelemetryCore(on),
         system: async () => readSystemCore({ version }),
       },
+      // Settings > Config files of apps/dashboard: the copies kept before each config write, their diff and restore.
+      configFiles: createConfigFileServices(home),
       // Library > Packages (Installed, Versions, Trash) of apps/dashboard.
       packages: createPackageServices(),
       // Library Quick install (prepare + confirm) of apps/dashboard.

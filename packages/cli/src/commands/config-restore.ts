@@ -2,7 +2,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { listConfigBackups, readConfigBackup, writeFileSafe } from '@acc/core';
+import { listConfigBackups, readConfigBackup, writeFileSafe, type ConfigBackup } from '@acc/core';
 import { createTwoFilesPatch } from 'diff';
 import { parseArgs } from '../args.js';
 import { accHome } from './engine.js';
@@ -57,6 +57,52 @@ function restorePreview(target: string): string {
   }
 }
 
+export interface ConfigBackupChoice {
+  /** The file the backup belongs to (its original path when known, else the requested one). */
+  target: string;
+  backup: ConfigBackup;
+  /** The saved bytes, checked against the index row. */
+  saved: Buffer;
+  /** The file as it is now, or null when it does not exist. */
+  current: Buffer | null;
+}
+
+/** The newest backup of `file`, or the one named by `id`, with its bytes. Throws when there is none. */
+export function selectConfigBackup(home: string, file: string, id?: string, listed?: ConfigBackup[]): ConfigBackupChoice {
+  const rows = listed ?? listConfigBackups(home, file, true);
+  const backup = id === undefined ? rows[0] : rows.find((row) => row.id === id);
+  if (!backup) throw new Error(id ? `No backup ${id} for ${file}` : `No config backups for ${file}`);
+  const target = backup.path ?? file;
+  return { target, backup, saved: readConfigBackup(home, backup), current: currentBytes(target) };
+}
+
+/** The unified diff of a backup against the file now, as `acc config diff` prints it. */
+export function configBackupDiff({ target, backup, saved, current }: ConfigBackupChoice): string {
+  if (current?.equals(saved)) return 'No differences.\n';
+  const latest = current?.toString('utf8') ?? '';
+  const earlier = saved.toString('utf8');
+  if (latest === earlier && current !== null) return 'The files differ in bytes that cannot be displayed as UTF-8.\n';
+  return createTwoFilesPatch(`${target} (${backup.id})`, current === null ? '/dev/null' : target, earlier, latest);
+}
+
+/** Put a backup back through the safe writer (the current state is backed up first), record it, and report the sync preview. */
+export function restoreConfigBackup(home: string, { target, backup, saved, current }: ConfigBackupChoice): string {
+  // Restore the exact snapshot, even when it uses comments, a different encoding, or old config syntax.
+  const result = writeFileSafe(target, saved, {
+    format: 'text',
+    expected: current,
+    createMode: 0o600,
+    linkRoots: [path.dirname(target)],
+    backup: { accHome: home, by: 'acc config restore', reason: 'restore' },
+  });
+  withConfigDatabase(home, false, (db) =>
+    recordConfigWrite(db, configWritePath(target), 'acc config restore', result, result.status === 'written' ? {} : undefined)
+  );
+  if (result.status === 'refused') throw new Error(`Could not restore ${target}: ${result.detail}`);
+  const message = result.status === 'unchanged' ? `Already matches backup ${backup.id}` : `Restored ${target} from ${backup.id}`;
+  return `${message}\n${restorePreview(target)}`;
+}
+
 export async function configCommand(args: string[], confirm = confirmRestore): Promise<string> {
   const {
     positional: [sub, input, ...extra],
@@ -84,32 +130,9 @@ export async function configCommand(args: string[], confirm = confirmRestore): P
 
   if (file === undefined) throw new Error(USAGE.trimEnd());
   const id = Array.isArray(flags.id) ? flags.id[0] : undefined;
-  const backup = id === undefined ? rows[0] : rows.find((row) => row.id === id);
-  if (!backup) throw new Error(id ? `No backup ${id} for ${file}` : `No config backups for ${file}`);
-  const target = backup.path ?? file;
-  const saved = readConfigBackup(home, backup);
-  const current = currentBytes(target);
-  if (sub === 'diff') {
-    if (current?.equals(saved)) return 'No differences.\n';
-    const latest = current?.toString('utf8') ?? '';
-    const earlier = saved.toString('utf8');
-    if (latest === earlier && current !== null) return 'The files differ in bytes that cannot be displayed as UTF-8.\n';
-    return createTwoFilesPatch(`${target} (${backup.id})`, current === null ? '/dev/null' : target, earlier, latest);
-  }
+  const choice = selectConfigBackup(home, file, id, rows);
+  if (sub === 'diff') return configBackupDiff(choice);
 
-  if (!flags.yes && !(await confirm(`Restore ${target} from backup ${backup.id}?`))) return 'Restore cancelled.\n';
-  // Restore the exact snapshot, even when it uses comments, a different encoding, or old config syntax.
-  const result = writeFileSafe(target, saved, {
-    format: 'text',
-    expected: current,
-    createMode: 0o600,
-    linkRoots: [path.dirname(target)],
-    backup: { accHome: home, by: 'acc config restore', reason: 'restore' },
-  });
-  withConfigDatabase(home, false, (db) =>
-    recordConfigWrite(db, configWritePath(target), 'acc config restore', result, result.status === 'written' ? {} : undefined)
-  );
-  if (result.status === 'refused') throw new Error(`Could not restore ${target}: ${result.detail}`);
-  const message = result.status === 'unchanged' ? `Already matches backup ${backup.id}` : `Restored ${target} from ${backup.id}`;
-  return `${message}\n${restorePreview(target)}`;
+  if (!flags.yes && !(await confirm(`Restore ${choice.target} from backup ${choice.backup.id}?`))) return 'Restore cancelled.\n';
+  return restoreConfigBackup(home, choice);
 }

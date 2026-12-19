@@ -15,7 +15,7 @@ import { Icon } from './Icon';
 /** Prefer `@/components/common/copy-button`; re-export kept for existing imports. */
 export { CopyButton };
 
-export type ConfirmKey = BaseConfirmKey | 'applySwitches' | 'applySwitch';
+export type ConfirmKey = BaseConfirmKey | 'applySwitches' | 'applySwitch' | 'restoreConfig';
 type ConfirmEntry = { en: readonly string[]; vi: readonly string[]; cli: string; danger?: boolean };
 
 const switchConfirm = (title: 'cf_title' | 'cf_title_one'): ConfirmEntry => ({
@@ -28,6 +28,11 @@ const CONFIRM: Record<ConfirmKey, ConfirmEntry> = {
   ...(BASE_CONFIRM as Record<BaseConfirmKey, ConfirmEntry>),
   applySwitches: switchConfirm('cf_title'),
   applySwitch: switchConfirm('cf_title_one'),
+  restoreConfig: {
+    en: [V.cfg_restore_title.en, V.cfg_restore_body.en, V.cfg_restore_ok.en],
+    vi: [V.cfg_restore_title.vi, V.cfg_restore_body.vi, V.cfg_restore_ok.vi],
+    cli: 'acc config restore <path> --id <id>',
+  },
 };
 
 /** Real values for the placeholders in the confirm copy (see the comment above CONFIRM in `@/lib/shell-dict`). */
