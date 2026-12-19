@@ -206,3 +206,26 @@ describe('tool input helpers', () => {
     expect(programOf(undefined)).toBe('command');
   });
 });
+
+describe('verify policy', () => {
+  const policy = new SessionPolicy(process.cwd(), 'verify', ['pnpm', 'node']);
+  it('allows reads and direct listed commands', () => {
+    expect(policy.evaluate({ kind: 'read', paths: ['src/example.ts'] }).action).toBe('allow');
+    expect(policy.evaluate({ kind: 'execute', paths: [], command: 'pnpm test' }).action).toBe('allow');
+    expect(policy.evaluate({ kind: 'execute', paths: [], command: 'node -e "process.exit(0);"' }).action).toBe('allow');
+  });
+
+  it.each(['edit', 'delete', 'move', 'fetch'])('denies %s without asking', (kind) => {
+    expect(policy.evaluate({ kind, paths: ['file'] }).action).toBe('deny');
+  });
+
+  it.each(['git status', 'node && git status', 'node | git', "node 'hi&git'", 'node > output', 'node %COMSPEC%', 'node $(git)', 'node.exe -v', '/bin/node -v'])(
+    'denies an unlisted or compound call (%s)',
+    (command) => expect(policy.evaluate({ kind: 'execute', paths: [], command }).action).toBe('deny')
+  );
+
+  it('requires actual command input and denies outside paths', () => {
+    expect(policy.evaluate({ kind: 'execute', paths: [], title: 'pnpm test' }).action).toBe('deny');
+    expect(policy.evaluate({ kind: 'execute', command: 'node -v', paths: ['../outside'] }).action).toBe('deny');
+  });
+});

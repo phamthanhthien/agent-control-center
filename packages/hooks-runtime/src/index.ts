@@ -14,7 +14,7 @@ export {
   type HermesHookEvent,
 } from './hermesHooks.js';
 export { GUARD_TIMEOUT_MS, NORMALIZERS, isGuardDecision, runGuardDecision, runHook, stdoutFor, type StdinLike } from './hot/run.js';
-export { canonicalInput, failureSignature, normalizeErrorText, type FailureSignature } from './hot/signature.js';
+export { canonicalInput, failureSignature, normalizeErrorText, sigHash, type FailureSignature } from './hot/signature.js';
 export {
   GUARD_DEFAULT_THRESHOLD,
   GUARD_DEFAULT_TTL_MINUTES,

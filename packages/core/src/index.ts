@@ -130,6 +130,7 @@ export {
   type CanonicalTool,
   type EffortLevel,
   type Position,
+  roleCommandsSchema,
 } from './config/role-schema.js';
 export {
   STARTABLE_POSITIONS,
@@ -366,3 +367,5 @@ export {
 export { writeFileSafe, writeFileSafeOrThrow, type ConfigFormat, type WriteSafeIo, type WriteSafeOptions, type WriteSafeResult } from './fs/write-safe.js';
 export { listConfigBackups, pruneConfigBackups, readConfigBackup, type BackupContext } from './fs/config-backups.js';
 export { stamp } from './fs/stamp.js';
+
+export { DEFAULT_WATCHDOG_SETTINGS, loadWatchdogSettings, type WatchdogSettings } from './config/watchdog.js';

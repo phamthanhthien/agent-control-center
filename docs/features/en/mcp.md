@@ -316,7 +316,7 @@ Description: the result of a child session the caller started. Result: `{ id, ag
 | Parameter | Type | Meaning |
 | --- | --- | --- |
 | `id` | string, required | A child's id. |
-| `wait_seconds` | number, optional | Wait up to this many seconds (0 to 600, default 0) for the child to finish its turn before answering. |
+| `wait_seconds` | number, optional | Wait up to this many seconds (0 to 600, default 0) for the child to finish its turn before answering. When the parent waits, ACC records a local event so the watchdog can flag a parent waiting on a stuck child. |
 
 - **Where to open:** The same result shows on the card of the child in the thread of the [Agents](/console) page.
 - **CLI / MCP:** MCP `get_session_result`. No CLI command.

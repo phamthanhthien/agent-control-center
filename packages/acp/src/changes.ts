@@ -426,13 +426,13 @@ export async function commitsSince(input: { cwd: string; base: string; limit?: n
 }
 
 /** The paths with uncommitted changes (untracked files included) under a folder, relative to the repository root. */
-export async function dirtyPaths(cwd: string): Promise<string[]> {
+export async function dirtyPaths(cwd: string, trackedOnly = false): Promise<string[]> {
   const root = await repoRoot(cwd);
-  return parsePorcelain(await git(root, ['status', '--porcelain', '-z', '--untracked-files=all']));
+  return parsePorcelain(await git(root, ['status', '--porcelain', '-z', trackedOnly ? '--untracked-files=no' : '--untracked-files=all']));
 }
 
 /** What to remember when a session starts: HEAD and the files that are already changed. Null when the folder is not a git repository. */
-export async function captureStart(cwd: string): Promise<{ sha: string | null; dirty: string[] } | null> {
+export async function captureStart(cwd: string, trackedOnly = false): Promise<{ sha: string | null; dirty: string[] } | null> {
   try {
     const root = await repoRoot(cwd);
     let sha: string | null = null;
@@ -441,7 +441,7 @@ export async function captureStart(cwd: string): Promise<{ sha: string | null; d
     } catch {
       // A repository with no commit yet has no HEAD.
     }
-    return { sha, dirty: await dirtyPaths(cwd) };
+    return { sha, dirty: await dirtyPaths(cwd, trackedOnly) };
   } catch {
     return null;
   }

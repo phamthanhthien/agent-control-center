@@ -15,6 +15,7 @@ import {
   exportedRoles,
   loadActiveTeam,
   loadRoleOverrides,
+  loadWatchdogSettings,
   mergeTiers,
   resolveRoles,
   hooksFileEntryCount,
@@ -1241,6 +1242,8 @@ export function doctor(start: string, options: { packagedFrom?: string; env?: No
   }
   lines.push(...doctorRoles());
   lines.push(...doctorHomes());
+  const watchdog = loadWatchdogSettings(accHome());
+  if (watchdog.error) lines.push('warn ' + watchdog.error);
   lines.push(...doctorTools(start, options));
   lines.push(readMachine() ? `ok machine ${readMachine()?.machineId}` : 'warn machine not initialized (acc init)');
   lines.push(...doctorHooks());

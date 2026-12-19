@@ -316,7 +316,7 @@ Mô tả: kết quả của một phiên con mà agent gọi đã khởi động
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
 | `id` | string, bắt buộc | Id của một phiên con. |
-| `wait_seconds` | number, tùy chọn | Chờ tối đa số giây này (0 đến 600, mặc định 0) cho phiên con xong lượt rồi mới trả lời. |
+| `wait_seconds` | number, tùy chọn | Chờ tối đa số giây này (0 đến 600, mặc định 0) cho phiên con xong lượt rồi mới trả lời. Khi phiên cha chờ, ACC ghi một sự kiện cục bộ để watchdog có thể cảnh báo nếu phiên con bị kẹt. |
 
 - **Mở ở đâu:** Kết quả đó cũng hiện trên thẻ của phiên con trong luồng ở trang [Agents](/console).
 - **CLI / MCP:** MCP `get_session_result`. Không có lệnh CLI.

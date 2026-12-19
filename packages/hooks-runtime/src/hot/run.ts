@@ -12,11 +12,13 @@ import {
   guardBlockOutput,
   loopEventKind,
   loopRoot,
+  loopSessionKey,
   readGuardConfig,
   recordLoopEvent,
   type GuardOutcome,
 } from './guard.js';
 import { accHomeDir, appendContent, appendEvents, contentEnabledFor, contentSpoolFile, probeActive, readTelemetryFlag, spoolFile } from './spool.js';
+import { failureSignature, sigHash } from './signature.js';
 import { probeKeysOf, rec } from './util.js';
 
 export const MAX_STDIN = 1 << 20;
@@ -123,6 +125,13 @@ export async function runHook(argv: string[], env: Record<string, string | undef
     const hookMs = Math.round(clock());
     for (const event of events) {
       event.hookMs = hookMs;
+      if (event.type === 'tool.call' && event.tool?.ok === false) {
+        events.push({ ...event, type: 'tool.failed', tool: { ...event.tool } });
+      }
+      if (event.type === 'tool.failed' && event.tool) {
+        const signature = failureSignature(target, payload);
+        event.tool.sig = sigHash(signature.call + ':' + signature.error);
+      }
       if (probe) event.probeKeys = probe;
     }
     if (events.length > 0) appendEvents(spoolFile(home, target, new Date(now), options.platform ?? process.platform, options.pid ?? process.pid), events);
@@ -139,7 +148,7 @@ export function isGuardDecision(target: string, native: string): boolean {
 
 /**
  * Answer a `PreToolUse` style hook: block the call that repeats a failure `threshold` times in a row, else allow.
- * Never throws, writes nothing to the spool, and allows on any error.
+ * A block emits metadata when telemetry is on. Decision and recording failures are handled independently.
  */
 export async function runGuardDecision(
   argv: string[],
@@ -157,7 +166,32 @@ export async function runGuardDecision(
     const payload: unknown = JSON.parse(raw);
     if (!guardAppliesTo(config, loopRoot(target, rec(payload), env))) return guardAllowOutput(target);
     const decision = decideLoop(home, target, native, payload, now, config);
-    return decision.block ? guardBlockOutput(target, decision) : guardAllowOutput(target);
+    if (!decision.block) return guardAllowOutput(target);
+    if (decision.telemetry) {
+      try {
+        const hookPayload = rec(payload);
+        if (readTelemetryFlag(home) && claimCall(home, callKey(target, native, raw))) {
+          const { tool, callHash, failures } = decision.telemetry;
+          appendEvents(spoolFile(home, target, new Date(now), process.platform, process.pid), [
+            {
+              v: 1,
+              target,
+              surface: target === 'cursor' ? 'ide' : 'cli',
+              native,
+              type: 'guard.block',
+              ts: now,
+              sessionKey: loopSessionKey(target, hookPayload),
+              root: loopRoot(target, hookPayload, env) ?? process.cwd(),
+              tool: { name: tool, category: 'other' },
+              guard: { callHash, failures },
+            },
+          ]);
+        }
+      } catch {
+        // Spool errors cannot change the guard's decision.
+      }
+    }
+    return guardBlockOutput(target, decision);
   } catch {
     return guardAllowOutput(target);
   }

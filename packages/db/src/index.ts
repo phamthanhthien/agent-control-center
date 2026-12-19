@@ -530,3 +530,5 @@ export {
   type WorkspaceCoreTarget,
   type WorkspacesCore,
 } from './registry/workspaces-read.js';
+
+export { evaluateWatchdog, finishChildWait, listSessionAlerts, recordChildWait, type SessionAlert } from './sessions/watchdog.js';

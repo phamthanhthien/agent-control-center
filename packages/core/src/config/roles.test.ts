@@ -59,6 +59,7 @@ describe('role schema', () => {
       'code-reviewer',
       'debugger',
       'director',
+      'explore',
       'explorer',
       'frontend-architect',
       'planner',
@@ -67,6 +68,7 @@ describe('role schema', () => {
       'security-auditor',
       'specialist',
       'test-engineer',
+      'verifier',
       'worker',
     ]);
     expect(registry.find((agent) => agent.name === 'reviewer')?.model).toBe('inherit');
@@ -227,9 +229,11 @@ describe('role precedence', () => {
       'advisor',
       'chief',
       'director',
+      'explore',
       'planner',
       'researcher',
       'specialist',
+      'verifier',
       'worker',
     ]);
   });

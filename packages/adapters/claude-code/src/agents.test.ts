@@ -21,11 +21,13 @@ describe('renderClaudeAgents', () => {
       '.claude/agents/advisor.md',
       '.claude/agents/chief.md',
       '.claude/agents/director.md',
+      '.claude/agents/explore.md',
       '.claude/agents/explorer.md',
       '.claude/agents/planner.md',
       '.claude/agents/researcher.md',
       '.claude/agents/reviewer.md',
       '.claude/agents/specialist.md',
+      '.claude/agents/verifier.md',
       '.claude/agents/worker.md',
     ]);
     for (const file of files) {

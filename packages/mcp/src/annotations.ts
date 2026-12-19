@@ -41,7 +41,8 @@ export const TOOL_ANNOTATIONS = {
   generate_repo_rules: READ_LOCAL,
   // Reads of this connection's runs and child sessions.
   read_run_output: READ_LOCAL,
-  get_session_result: READ_LOCAL,
+  // Waiting for a child records a local watchdog event.
+  get_session_result: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   list_child_sessions: READ_LOCAL,
   list_team_roles: READ_LOCAL,
   // Reads that also import session history and append recall-log rows, so a repeat adds rows.

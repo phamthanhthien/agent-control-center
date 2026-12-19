@@ -639,6 +639,28 @@ describe('start_session: team roles', () => {
     expect(payload.model).toBeTruthy();
   });
 
+  it('passes the verifier allowlist to the child broker', async () => {
+    ensureWorkspace('on');
+    const parent = seed();
+    env.sessionId = parent;
+    beat();
+    const stop = fakeDashboard();
+    try {
+      const answered = answerNext('allow_once', parent);
+      expect(await startSessionTool({ agent: 'kiro', prompt: 'check the result', role: 'verifier', readonly: false }, env)).toMatchObject({ id: 'CHILD1' });
+      await answered;
+      const [row] = peek((db) => db.$sqlite.prepare('SELECT payload_json AS payload FROM session_requests').all()) as { payload: string }[];
+      expect(JSON.parse(row!.payload)).toMatchObject({
+        readonly: true,
+        teamRole: 'verifier',
+        teamPosition: 'specialist',
+        commands: ['pnpm', 'npm', 'npx', 'node'],
+      });
+    } finally {
+      stop();
+    }
+  });
+
   it('prefixes the role body onto the child prompt', async () => {
     ensureWorkspace('off');
     const parent = seed();

@@ -255,6 +255,7 @@ export interface LoopDecision {
   block: boolean;
   hint: string;
   userMessage: string;
+  telemetry?: { tool: string; callHash: string; failures: number };
 }
 
 const GUARD_ALLOW: LoopDecision = { block: false, hint: '', userMessage: '' };
@@ -270,7 +271,7 @@ export function loopBlockText(state: LoopState, threshold: number, ttlMs: number
     `This block ends when you change the call, after a successful file edit, after the user's next message, or in ${minutes} minutes.`,
     'The user can turn this off with: acc guard loop off',
   ].join('\n');
-  return { block: true, hint, userMessage: second };
+  return { block: true, hint, userMessage: second, telemetry: { tool: state.tool, callHash: state.call, failures: state.fails } };
 }
 
 /**

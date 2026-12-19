@@ -144,6 +144,7 @@ export interface RunOptions extends Omit<StartOptions, 'onStopped' | 'ingestOnce
   home: string;
   /** One spool pass. When set, the server owns ingest: a reconcile timer plus the ingest route, under the advisory lock. */
   ingest?: SpoolIngest;
+  watchdog?: (now: number) => boolean;
   /** Reconcile period in ms (default 15 s). */
   reconcileMs?: number;
   /** Roots to index (spool, registry). Omit to run without a file index. */
@@ -172,9 +173,11 @@ export async function runServer(container: ServerContainer, options: RunOptions)
     void running?.close().finally(() => done('signal'));
   };
   try {
-    if (options.ingest) {
+    if (options.ingest || options.watchdog) {
       ingester = createIngester({
-        ingest: lockedIngest(options.home, options.ingest),
+        ingest: options.ingest ? lockedIngest(options.home, options.ingest) : emptyResult,
+        now: container.now,
+        afterPass: options.watchdog,
         intervalMs: options.reconcileMs,
         onError: (message) => options.log?.('ingest failed: ' + message),
       });
@@ -201,7 +204,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       cli: options.cli,
       writes: options.writes,
       maxBodyBytes: options.maxBodyBytes,
-      ingestOnce: ingester ? () => ingester?.ingestOnce() ?? null : undefined,
+      ingestOnce: options.ingest && ingester ? () => ingester?.ingestOnce() ?? null : undefined,
       onStopped: (reason) => done(reason),
     });
     writeDiscovery(options.home, {

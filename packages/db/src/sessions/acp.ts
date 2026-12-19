@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
-import { replacePrivateBlocks, trimTrailingSlashes, type ContentEdit, type ContentRecord } from '@acc/core';
-import { capText, firstShell, isSensitivePath, redactJson, redactText } from '@acc/hooks-runtime';
+import { contentHash, replacePrivateBlocks, trimTrailingSlashes, type ContentEdit, type ContentRecord } from '@acc/core';
+import { capText, firstShell, failureSignature, sigHash, isSensitivePath, redactJson, redactText } from '@acc/hooks-runtime';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
 import { CONTENT_DIR, storeSessionContent, toStored, type ContentItem } from './content.js';
@@ -161,7 +161,16 @@ export function toolPending(step: AcpToolStep, cwd: string, turnKey: string): Pe
       });
     }
   } else call.content = { kind: 'tool', tool: step.name, useId: step.id, input, output, ok: step.ok };
-  if (!step.ok) out.push({ type: 'tool.failed', tool: step.name, category, ok: false, meta: { ...meta, failure: 'error' } });
+  if (!step.ok) {
+    const signature = failureSignature('acp', { tool_name: step.name, tool_input: step.command ? { command: step.command } : step.input, error: step.output });
+    out.push({
+      type: 'tool.failed',
+      tool: step.name,
+      category,
+      ok: false,
+      meta: { ...meta, failure: 'error', sig: sigHash(signature.call + ':' + signature.error) },
+    });
+  }
   return out;
 }
 
@@ -547,6 +556,19 @@ export class AcpRecorder {
       this.started.delete(step.id);
     }
     this.write(items, now);
+  }
+
+  /** Only counts and hashes leave the host for the watchdog. */
+  scopeDirty(paths: string[], now = Date.now()): void {
+    this.write(
+      [
+        {
+          type: 'scope.dirty',
+          meta: { turn: this.turnKey, pathCount: paths.length, pathHashes: paths.slice(0, 100).map((file) => contentHash(file).slice(0, 16)) },
+        },
+      ],
+      now
+    );
   }
 
   /** The agent finished the turn (`end_turn`, `cancelled`, `max_tokens` ...). The session waits for the next prompt. */

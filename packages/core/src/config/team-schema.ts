@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WATCHDOG_THRESHOLDS, teamWatchdogSchema } from './watchdog.js';
 import { roleLayerSchema, roleNameSchema, tiersSchema, type Position } from './role-schema.js';
 
 /**
@@ -10,8 +11,7 @@ import { roleLayerSchema, roleNameSchema, tiersSchema, type Position } from './r
 export const TEAM_MAX_LIVE_CEILING = 3;
 export const TEAM_MAX_LIVE_FLOOR = 1;
 /** Bounds of `watchdog.stuckMinutes` (section 7.3 of the design). Values outside them are refused. */
-export const TEAM_STUCK_MINUTES_MIN = 2;
-export const TEAM_STUCK_MINUTES_MAX = 120;
+export const [TEAM_STUCK_MINUTES_MIN, TEAM_STUCK_MINUTES_MAX] = WATCHDOG_THRESHOLDS.stuckMinutes;
 
 export const teamFileSchema = z
   .object({
@@ -25,11 +25,7 @@ export const teamFileSchema = z
       .partial()
       .strict()
       .optional(),
-    watchdog: z
-      .object({ stuckMinutes: z.number().int().min(TEAM_STUCK_MINUTES_MIN).max(TEAM_STUCK_MINUTES_MAX) })
-      .partial()
-      .strict()
-      .optional(),
+    watchdog: teamWatchdogSchema.optional(),
   })
   .strict();
 export type TeamFile = z.infer<typeof teamFileSchema>;
