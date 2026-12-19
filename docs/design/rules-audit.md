@@ -185,7 +185,7 @@ suggestion builder.
 | `package-manager` | "use pnpm", "dùng pnpm" | `packageManager` set | `packageManager` field and `only-allow` preinstall |
 | `conventional-commits` | "Conventional Commits" | `tooling` has commitlint | `commitlint` config and a `commit-msg` hook |
 | `no-verify` | "--no-verify", "git add -A" | a matching pre-commit or server-side check | ACC guard proposal (`acc-guard`, phase 4) |
-| `tests-required` | "add a test", "phải có test" | a `test` script exists | CI step that fails when `src` changes without a `*.test.*` change |
+| `tests-required` | "add a test", "phải có test" | a `test` script exists (the verdict is `partly`: a test script runs tests, nothing in the facts says a change needs one) | CI step that fails when `src` changes without a `*.test.*` change |
 | `comment-language` | "comments in English" | never | `prose` (a lint plugin cannot judge language reliably) |
 
 Entries are data plus small functions, tested one by one, and adding one does not touch the engine. A statement that

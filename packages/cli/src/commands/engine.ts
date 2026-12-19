@@ -430,6 +430,8 @@ export interface SyncResult {
   tools?: ToolOutcome[];
   /** Only with `SyncOptions.detail`. */
   facts?: PlanFacts;
+  /** Only with `SyncOptions.detail`: the rules this workspace receives (after switches, project-only and on-demand choices). */
+  selectedRules?: CanonicalRule[];
   /** Things the sync skipped or could not read, one line each. */
   warnings?: string[];
   /** The home workspace manifest this repo matched (docs/design/home-repo.md §4.1). */
@@ -1084,7 +1086,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     workspaceId,
     dryRun: Boolean(options.dryRun),
     ...(toolsActive ? { tools: toolOutcomes } : {}),
-    ...(facts ? { facts } : {}),
+    ...(facts ? { facts, selectedRules: selected } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     ...(homeMatch ? { home: { homeId: homeMatch.entry.id, manifestId: homeMatch.manifest.id, matchedBy: homeMatch.matchedBy } } : {}),
     files: [

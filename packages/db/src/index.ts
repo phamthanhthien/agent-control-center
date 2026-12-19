@@ -58,6 +58,19 @@ export {
   type CorrectionMethod,
 } from './corrections/store.js';
 export { RULE_MATCH_MIN, correctionKeywords, scoreRuleText } from './corrections/match.js';
+export { attributeCorrections, type StatementRef } from './corrections/attribute.js';
+export {
+  FindingNotFoundError,
+  GLOBAL_AUDIT,
+  dismissFinding,
+  listFindings,
+  rulesNeedingAudit,
+  saveFindings,
+  type FindingFilter,
+  type RuleNeedingAudit,
+  type SaveFindingsInput,
+  type SaveFindingsResult,
+} from './audit/store.js';
 export {
   GATEWAY_ERROR_MAX,
   readGatewayServer,

@@ -306,6 +306,7 @@ export {
   type RepoGraph,
 } from './memory/graph/index.js';
 export * from './budget/index.js';
+export * from './audit/index.js';
 
 export { detectInput, type DetectedInput, type GithubRef } from './install/input.js';
 export { parseMcpInput, serverIdFromPackage, splitCommand, type McpParse } from './install/mcp.js';

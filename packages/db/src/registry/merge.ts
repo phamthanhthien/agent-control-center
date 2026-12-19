@@ -32,6 +32,7 @@ export const MERGE_DROPPED: { table: string; reason: string }[] = [
   { table: 'memory_edges', reason: 'repo graph: rebuilt by acc rules scan' },
   { table: 'context_budget_snapshots', reason: 'derived budget history is not merged' },
   { table: 'context_budget_cache', reason: 'derived budget cache is recomputed for the target' },
+  { table: 'rule_audit_findings', reason: 'derived audit results: acc rules audit rebuilds them for the target' },
 ];
 export const MERGE_DROPPED_TABLES = MERGE_DROPPED.map((item) => item.table);
 

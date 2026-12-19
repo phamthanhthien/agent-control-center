@@ -17,6 +17,8 @@ export interface RepoFacts {
   tsconfigs: TsconfigFacts[];
   prettier: ToolConfigFacts;
   eslint: ToolConfigFacts;
+  /** Non-comment lines of the root .gitattributes (* text=auto eol=lf). Empty when there is none. */
+  gitattributes: string[];
   layout: { dir: string; children: string[] }[];
   existingGuidance: GuidanceFacts[];
   specKit: { present: boolean; constitutionHeadings: ConstitutionHeading[] };
@@ -79,6 +81,8 @@ const TOOLING: [string, string][] = [
   ['@playwright/test', 'playwright'],
   ['cypress', 'cypress'],
   ['eslint', 'eslint'],
+  ['@commitlint/cli', 'commitlint'],
+  ['commitlint', 'commitlint'],
   ['prettier', 'prettier'],
   ['turbo', 'turborepo'],
   ['storybook', 'storybook'],
@@ -290,18 +294,42 @@ function prettierFacts(repo: string, pkg: Record<string, unknown> | null): ToolC
   return { files, options };
 }
 
+/** Names of the ESLint rules a JSON config turns on (severity other than `off` or `0`), sorted. */
+function enabledEslintRules(config: Record<string, unknown>): string[] {
+  const rules = config.rules;
+  if (!rules || typeof rules !== 'object' || Array.isArray(rules)) return [];
+  const names: string[] = [];
+  for (const [name, setting] of Object.entries(rules as Record<string, unknown>)) {
+    const level = Array.isArray(setting) ? setting[0] : setting;
+    if (level === 'off' || level === 0 || level === '0') continue;
+    names.push(name);
+  }
+  return names.sort();
+}
+
 function eslintFacts(repo: string, pkg: Record<string, unknown> | null): ToolConfigFacts {
   const files = findFiles(repo, (name) => /^(\.eslintrc(\..+)?|eslint\.config\.(c|m)?[jt]s)$/.test(name));
   let options: Record<string, unknown> = {};
   const rc = files.find((name) => name === '.eslintrc' || name === '.eslintrc.json');
   if (rc) {
     const json = readJson(path.join(repo, rc));
-    if (json) options = plainOptions(json, ['extends', 'plugins', 'root', 'parser']);
+    if (json) options = { ...plainOptions(json, ['extends', 'plugins', 'root', 'parser']), rules: enabledEslintRules(json) };
   } else if (pkg?.eslintConfig && typeof pkg.eslintConfig === 'object') {
-    options = plainOptions(pkg.eslintConfig as Record<string, unknown>, ['extends', 'plugins', 'root', 'parser']);
+    const config = pkg.eslintConfig as Record<string, unknown>;
+    options = { ...plainOptions(config, ['extends', 'plugins', 'root', 'parser']), rules: enabledEslintRules(config) };
     files.push('package.json#eslintConfig');
   }
   return { files, options };
+}
+
+/** The lines of the root `.gitattributes` that say something: no blanks, no comments. */
+function gitattributesFacts(repo: string): string[] {
+  const text = readText(path.join(repo, '.gitattributes'));
+  if (text === null) return [];
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'));
 }
 
 function layoutOf(repo: string, relative: string): { dir: string; children: string[] } | null {
@@ -372,6 +400,7 @@ export function scanWorkspace(repo: string, workspaceId: string): RepoFacts {
     tsconfigs,
     prettier: prettierFacts(repo, pkg),
     eslint: eslintFacts(repo, pkg),
+    gitattributes: gitattributesFacts(repo),
     layout,
     existingGuidance: guidanceFacts(repo),
     specKit: {
