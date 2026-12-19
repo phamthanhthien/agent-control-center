@@ -8,7 +8,7 @@ import type { SessionsQuery } from '@acc/server-client/browser';
 
 export const SESSION_RANGES = [0, 7, 30, 180] as const;
 export const DEFAULT_RANGE = 30;
-export const SESSION_STATUSES = ['running', 'idle', 'ended', 'error'] as const;
+export const SESSION_STATUSES = ['running', 'idle', 'ended', 'error', 'attention'] as const;
 /** Rows per page and sortable columns, as apps/web lib/sessions-list.ts. */
 export const SESSION_PAGE_SIZES = [25, 50, 100] as const;
 export const SESSION_SORT_KEYS = ['started', 'duration', 'turns', 'calls', 'files', 'tokens'] as const;

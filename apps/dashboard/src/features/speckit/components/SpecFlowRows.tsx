@@ -1,3 +1,4 @@
+import { LiveWorkflow } from '@/features/sessions/components/WorkflowGraph';
 import type { SpecFlowPage } from '@acc/server-client/browser';
 import { FormSelect } from '@/components/common/FormSelect';
 import { Icon } from '@/components/common/Icon';
@@ -247,6 +248,7 @@ export function StepRow({
                 </Button>
               ) : null}
             </div>
+            {open && row.sessionIds?.map((id) => <LiveWorkflow key={id} id={id} />)}
             {group.nested.length > 0 ? (
               <ul className="space-y-1.5" aria-label={t('d.sf.hooks_of', { label: row.label })}>
                 {group.nested.map((nested) => (

@@ -203,6 +203,8 @@ export type HandoffSwitchesResponse = InferResponseType<V1['handoffs']['switches
 export type RepoHandoffResponse = InferResponseType<V1['handoffs']['repos'][':id']['$get'], 200>;
 export type HealthReportResponse = InferResponseType<V1['health']['report']['$get'], 200>;
 /* Session detail, the command palette and the session handoff card. */
+export type TeamPreview = InferResponseType<V1['library']['team']['$get'], 200>;
+export type WorkflowGraphData = InferResponseType<V1['sessions'][':id']['graph']['$get'], 200>;
 export type SessionDetailResponse = Exclude<InferResponseType<V1['sessions'][':id']['detail']['$get'], 200>, { status: 'unavailable' | 'not-found' }>;
 export type SessionEventsResponse = Exclude<InferResponseType<V1['sessions'][':id']['events']['$get'], 200>, { status: 'unavailable' }>;
 export type SessionSummaryResponse = Exclude<InferResponseType<V1['sessions'][':id']['$get'], 200>, { status: 'unavailable' | 'not-found' }>;

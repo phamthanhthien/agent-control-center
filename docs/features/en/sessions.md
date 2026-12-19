@@ -137,7 +137,7 @@ ACC checks running and idle sessions for stalled turns, old approvals, waits on 
 
 The ACC server evaluates alerts after ingestion and on its reconciliation timer. Without a server, run `acc sessions watch --interval 30s`. Default thresholds apply without a file. Set thresholds in `<ACC_HOME>/watchdog.json`, for example `{"stuckMinutes":15}`, or set `enabled` to `false` to turn off evaluation. `acc doctor` reports invalid settings. A team's `watchdog` block can override workspace thresholds and set `maxCost` or `maxTokens`.
 
-- **Where to open:** Session alerts are available in the CLI.
+- **Where to open:** Filter Sessions by Needs attention to see open watchdog alerts. Open a session to inspect evidence and highlighted events. The live workflow shows parallel branches, queued work and approval gates. Use arrow keys and Enter or choose View as list. Chat turns and expanded Spec Kit steps show related workflows.
 - **CLI / MCP:** `acc sessions alerts [--open] [--workspace <id>] [--json]`, `acc sessions watch [--interval 30s]`.
 - **Settings:** Configure `watchdog.json` or the active team file.
 - **Limits:** Each pass checks up to 500 recent events per running or idle session.
@@ -145,5 +145,4 @@ The ACC server evaluates alerts after ingestion and on its reconciliation timer.
 ## Not yet available
 
 - The **Refine** filters (Mode, Scope, Adapter) on the Search page: the boxes exist but do not filter yet.
-- Team roles on the Sessions page: child sessions started with `role` record `team_role` and `team_position` in `acc.db`, but the Sessions page does not show them yet. Delegation rules and `list_team_roles` are live (see [Agents](./agents.md) and [MCP](./mcp.md)).
-- Dashboard alert badges and actions to nudge or stop a flagged session.
+- Actions to nudge or stop a flagged session.

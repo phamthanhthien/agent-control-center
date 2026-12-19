@@ -32,6 +32,40 @@ function seed(events: number) {
 }
 
 describe('createLiveSource', () => {
+  it('publishes a single tree frame for each child or alert change', async () => {
+    seed(1);
+    const hub = createLiveHub(createLiveSource(dir), { intervalMs: 60000, fastMs: 60000 });
+    const frames: string[] = [];
+    const sub = {
+      session: 's1',
+      after: 1,
+      send: (m: import('./hub.js').LiveMessage) => {
+        if (m.event === 'tree') frames.push(m.data.stamp);
+      },
+    };
+    const stop = hub.subscribe(sub);
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    try {
+      await expect.poll(() => sub).toMatchObject({ primed: true });
+      db.$sqlite.exec(
+        "INSERT INTO agent_sessions(id,target_id,workspace_id,machine_id,started_at,last_event_at,status,kind,parent_session_id,source) VALUES('kid','kiro','w','m','1','1','running','child','s1','acp')"
+      );
+      hub.notify();
+      await expect.poll(() => frames.length).toBe(1);
+      hub.notify();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(frames).toHaveLength(1);
+      db.$sqlite.exec(
+        "INSERT INTO session_alerts(id,session_id,kind,reason,severity,evidence_json,opened_at,last_seen_at) VALUES('a','kid','stuck','stuck.open-turn','warn','{}','1','1')"
+      );
+      hub.notify();
+      await expect.poll(() => frames.length).toBe(2);
+      expect(new Set(frames).size).toBe(2);
+    } finally {
+      stop();
+      closeDatabase(db);
+    }
+  });
   it('answers empty before a database exists, then reads marks and rows without writing', async () => {
     const source = createLiveSource(dir);
     expect(await source.listMark()).toBeNull();

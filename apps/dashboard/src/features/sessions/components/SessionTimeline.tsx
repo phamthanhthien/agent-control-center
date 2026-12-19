@@ -56,20 +56,23 @@ function useUi(): Ui {
   return ui;
 }
 
-function useUiState(forced: boolean): Ui {
+function useUiState(forced: boolean, timeline: ShownTurn[]): Ui {
   const [turns, setTurns] = useState<Record<string, boolean>>({});
   const [steps, setSteps] = useState<Record<number, boolean>>({});
   // A turn is open when it first appears if it is one of the last two (or the session is short). It keeps that state
   // afterwards, so a new turn never closes the one the reader is looking at.
   const initial = useRef(new Map<string, boolean>());
-  const base = (id: string, index: number, count: number) => {
-    let v = initial.current.get(id);
-    if (v === undefined) {
-      v = count < 3 || index >= count - 2;
-      initial.current.set(id, v);
-    }
-    return v;
-  };
+  const base = useCallback(
+    (id: string, index: number, count: number) => {
+      let v = initial.current.get(id);
+      if (v === undefined) {
+        v = count < 3 || index >= count - 2 || Boolean(timeline[index]?.events.some((e) => e.highlighted));
+        initial.current.set(id, v);
+      }
+      return v;
+    },
+    [timeline]
+  );
   return useMemo<Ui>(
     () => ({
       forced,
@@ -82,7 +85,7 @@ function useUiState(forced: boolean): Ui {
         setTurns((t) => (t[turnId] === true ? t : { ...t, [turnId]: true }));
       },
     }),
-    [forced, turns, steps]
+    [forced, turns, steps, base]
   );
 }
 
@@ -190,7 +193,10 @@ const StepRow = memo(function StepRow({ step, turnId }: { step: Step; turnId: st
   // The Commit pattern from Trace: a file edit opens its diff in a sheet, so a long diff never stretches the turn.
   const diffSheet = e.kind === 'file' && (detailed.content?.files.length ?? 0) > 0;
   const line = (
-    <TraceLine status={traceStatus(step)} className="text-[13px]">
+    <TraceLine
+      status={traceStatus(step)}
+      className={e.highlighted || step.shells.some((row) => row.highlighted) ? 'rounded-md bg-drift/15 text-[13px] ring-1 ring-drift' : 'text-[13px]'}
+    >
       <TraceIcon title={s(`d.l.${e.kind}`)}>
         <Icon n={ICON[e.kind]} />
       </TraceIcon>
@@ -292,7 +298,7 @@ const TurnSection = memo(function TurnSection({
       render={<section />}
       open={open}
       onOpenChange={() => ui.toggleTurn(id, index, count)}
-      className="overflow-hidden rounded-lg border"
+      className={events.some((e) => e.highlighted) ? 'overflow-hidden rounded-lg border border-drift' : 'overflow-hidden rounded-lg border'}
       aria-label={s('d.turn', { n: index + 1 })}
     >
       <CollapsibleTrigger className="group/turn flex w-full items-center gap-2.5 bg-muted/40 px-3 py-2 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
@@ -500,7 +506,7 @@ export interface TimelineViewerProps {
 export function TimelineViewer({ turns, count, total, ended, searching, head, fill = false }: TimelineViewerProps) {
   const s = useS();
   const [full, setFull] = useState(false);
-  const ui = useUiState(searching);
+  const ui = useUiState(searching, turns);
   return (
     <UiContext.Provider value={ui}>
       <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-2' : 'space-y-2'}>

@@ -1,3 +1,4 @@
+export { sessionGraph, type WorkflowNode } from './sessions/graph.js';
 export {
   closeDatabase,
   databaseSchemaVersion,

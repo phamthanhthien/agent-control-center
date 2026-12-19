@@ -45,6 +45,7 @@ const wait = async (ok: () => boolean, ms = 1000) => {
 describe('live stream frames (golden)', () => {
   it('keeps the frame layout of the dashboard stream and qualifies event ids with the epoch', () => {
     const event: LiveMessage = { event: 'event', id: 7, data: timelineRow(7) };
+    expect(formatMessage({ event: 'tree', data: { stamp: 'child' } }, 'e1')).toBe('event: tree\ndata: {"stamp":"child"}\n\n');
     expect(formatMessage(event, 'e1')).toBe(`id: e1:7\nevent: event\ndata: ${JSON.stringify(timelineRow(7))}\n\n`);
     // Updates carry no id, so they never move the client's Last-Event-ID back.
     expect(formatMessage({ event: 'update', data: timelineRow(7) }, 'e1')).toBe(`event: update\ndata: ${JSON.stringify(timelineRow(7))}\n\n`);
@@ -142,6 +143,7 @@ describe('live stream with a real hub', () => {
     const events: number[] = [1, 2, 3];
     const source: LiveSource = {
       listMark: async () => `n${events.length}`,
+      treeMark: async () => null,
       sessionMark: async (id) =>
         id === 's1'
           ? {

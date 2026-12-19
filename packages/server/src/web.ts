@@ -29,6 +29,7 @@ const LOOPBACK = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 const POST_ALLOWED = new Set([
   '/api/v1/ingest/once',
   '/api/v1/library/switches',
+  '/api/v1/library/team',
   '/api/v1/settings/privacy/content',
   '/api/v1/settings/privacy/telemetry',
   '/api/v1/onboarding/init',

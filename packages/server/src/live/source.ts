@@ -1,3 +1,4 @@
+import { sessionGraph } from '@acc/db';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -33,6 +34,7 @@ export function createLiveSource(home: string): LiveSource {
     }
   }
   return {
+    treeMark: (id) => withDb((db) => sessionGraph(db, id)?.stamp ?? null, null),
     listMark: () => withDb((db) => sessionsWatermark(db), null),
     sessionMark: (id) =>
       withDb(async (db) => {

@@ -774,6 +774,11 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         );
         return page ? c.json(page) : c.json({ status: 'unavailable' as const }, 503);
       })
+      .get('/api/v1/sessions/:id/graph', async (c) => {
+        if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
+        const graph = await hooks.reads.sessionGraph(c.req.param('id'));
+        return graph ? c.json(graph) : c.json({ status: 'not-found' as const }, 404);
+      })
       .get('/api/v1/sessions/:id/detail', async (c) => {
         if (!hooks.reads) return c.json({ status: 'unavailable' as const }, 503);
         const detail = await hooks.reads.sessionDetail(c.req.param('id'));
@@ -812,6 +817,17 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
       .get('/api/v1/library/prompts', async (c) => {
         const data = hooks.reads ? await hooks.reads.libraryPrompts() : null;
         return data ? c.json(data) : c.json({ status: 'unavailable' as const }, 503);
+      })
+      .get('/api/v1/library/team', async (c) => {
+        const preview = await hooks.reads?.team(c.req.query('workspace'), c.req.query('team'));
+        return preview ? c.json(preview) : c.json({ status: 'unavailable' as const }, 404);
+      })
+      .post('/api/v1/library/team', async (c) => {
+        const body = await c.req.json<{ workspace?: unknown; team?: unknown; digest?: unknown }>().catch(() => null);
+        if (typeof body?.workspace !== 'string' || typeof body.team !== 'string' || typeof body.digest !== 'string')
+          return c.json({ status: 'invalid' as const }, 400);
+        const preview = await hooks.reads?.team(body.workspace, body.team, body.digest);
+        return preview ? c.json(preview) : c.json({ status: 'rejected' as const }, 409);
       })
       .get('/api/v1/library/agents', async (c) => {
         const data = hooks.reads ? await hooks.reads.libraryAgents() : null;
