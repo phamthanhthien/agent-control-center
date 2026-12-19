@@ -43,6 +43,16 @@ export function pruneTelemetry(db: AccDatabase, options: PruneOptions = {}): Pru
   const result: PruneResult = { sessions: 0, events: 0, files: 0, mcpCalls: 0, driftEvents: 0 };
   // An imported session is old by definition; its retention counts from the import, not from its last event.
   const old = `(SELECT id FROM agent_sessions WHERE last_event_at < ? AND COALESCE(imported_at, '') < ?)`;
+  deleteBatches(db, `gateway_calls WHERE session_id IN ${old}`, [cutoff, cutoff], 'gateway_calls');
+  const orphanCutoff = new Date((options.now ?? Date.now()) - 90 * 86400000).toISOString();
+  if (options.all) deleteBatches(db, 'gateway_calls', [], 'gateway_calls');
+  else
+    deleteBatches(
+      db,
+      'gateway_calls WHERE ts < ? AND (session_id IS NULL OR NOT EXISTS (SELECT 1 FROM agent_sessions WHERE id=gateway_calls.session_id))',
+      [orphanCutoff],
+      'gateway_calls'
+    );
   result.events += deleteBatches(db, `agent_events WHERE session_id IN ${old}`, [cutoff, cutoff], 'agent_events');
   result.events += deleteBatches(
     db,

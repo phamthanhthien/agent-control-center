@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, realpathSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AcpManager } from '@acc/acp';
-import { closeDatabase, openDatabase, readSessionEventsPage } from '@acc/db';
+import { createAcpPermission, closeDatabase, openDatabase, readSessionEventsPage } from '@acc/db';
 import { initAcc, setAcpEnabled } from '../commands/engine.js';
 import { aggregateState, createDashboardAcp, createModelCache, nestSessions, readableStartError, shortPath, workspaceName } from './dashboard-acp.js';
 
@@ -17,7 +17,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  const home = process.env.ACC_HOME!;
   process.env.ACC_HOME = saved;
+  rmSync(home, { recursive: true, force: true });
 });
 
 /** Turn `experimental.acp` on or off in the test home. */
@@ -113,6 +115,28 @@ describe('dashboard ACP services', () => {
     expect(await acp.answer('p1', 'allow_once')).toEqual({ ok: false, message: 'That request no longer exists' });
     expect(acp.liveHosts()).toBe(0);
     await acp.shutdown();
+  });
+
+  it('answers a gateway card without an ACP chat', async () => {
+    setAcp(true);
+    const acp = services(['kiro']);
+    const db = openDatabase(path.join(process.env.ACC_HOME!, 'acc.db'));
+    try {
+      const id = createAcpPermission(db, {
+        sessionId: 'gateway:external',
+        title: 'big/write (write)',
+        kind: 'gateway',
+        detail: '{}',
+        toolCallId: 'call',
+        options: [],
+      });
+      expect(acp.approvals().items[0]?.gateway).toMatchObject({ id, detail: '{}', kind: 'gateway' });
+      expect((await acp.answer(id, 'allow_once')).ok).toBe(true);
+      expect(acp.approvals().count).toBe(0);
+    } finally {
+      closeDatabase(db);
+      await acp.shutdown();
+    }
   });
 
   it('lists the switched-on agents and the off ones apart, and offers models only for an agent that is on', async () => {

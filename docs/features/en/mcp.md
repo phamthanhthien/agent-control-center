@@ -375,7 +375,7 @@ Description: a document bundle for an agent to draft repo-specific rules for one
 
 ## `find_mcp`
 
-Description: finds a tool of the MCP servers that ACC serves for this repo (for example Figma). The words are matched against the server name, tool name, title and description of the catalog ACC keeps in `acc.db`, accents ignored. Then you run the tool you found with `call_tool`. Result: `{ hits: [{ id, kind: "mcp", title, description, snippet, delivery: "gateway", source, server, tool, inputSchema, access, approval }], hint?, errors?: [{ source, error }] }`. `access` is `write` or `destructive` (a tool is `destructive` when its server says so, and `write` otherwise). `approval` is `allow` for every tool until the per-tool policy is added.
+Description: finds a tool of the MCP servers that ACC serves for this repo (for example Figma). The words are matched against the server name, tool name, title and description of the catalog ACC keeps in `acc.db`, accents ignored. Then you run the tool you found with `call_tool`. Result: `{ hits: [{ id, kind: "mcp", title, description, snippet, delivery: "gateway", source, server, tool, inputSchema, access, approval }], hint?, errors?: [{ source, error }] }`. `access` reports read, write or destructive access. `approval` reports allow, ask or deny for this workspace.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
@@ -511,3 +511,25 @@ Description: `acc sync` writes an entry named `agent-control-center` into the re
 - **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc doctor`, `acc hooks install`.
 - **Settings:** `delivery` in `acc.config.yaml` or per workspace. `local` (default) writes `<absolute node> <absolute acc.js> mcp serve --workspace <id>` and excludes the file from git through `.git/info/exclude`. `commit` writes `acc mcp serve --workspace <id>` (no machine path, needs `acc` on the agent's PATH). A repo MCP file already tracked by git is skipped (`tracked-skipped`).
 - **Limits:** when both the repo file and the user file define `agent-control-center`, the repo entry wins and is used whole, with no field-by-field merge. Hermes has no per-repo file, so only `acc init` and `acc sync --user` write it, and only when the `hermes` adapter is on and `config.yaml` already exists (run `hermes setup` first). ACC puts the entry in a marked block under `mcp_servers:`, keeps the rest of the file and its comments, and prints `manual` instead of writing when `mcp_servers` is not a plain block or already has an `agent-control-center` entry you wrote. Hermes reads rules from `AGENTS.md` (switch on the `agents-md` adapter) and skills from `~/.hermes/skills/`; ACC writes neither. Codex writes a block between `# >>> agent-control-center` and `# <<< agent-control-center`. When an old path breaks (node upgrade, install moved), `acc doctor` reports it and says how to fix it (`acc init` for the user file, `acc sync` for the repo file). The session-start hook repairs the user-level entry by itself from `~/.acc/bin/acc-cli.json` and writes `~/.acc/mcp-repair.log`. It does not touch repo files, git-tracked files or other servers, and it leaves a bare `acc` entry alone. If the node binary itself is gone, the hook cannot run and nothing repairs it.
+
+## Gateway approvals
+
+`acc gateway policy list [--workspace <id>]` shows settings from `<ACC_HOME>/gateway/policy.yaml`.
+Use `acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]` to change one rule.
+For example, `acc gateway policy set figma/get_design_context allow --workspace shop-web` allows only that tool in shop-web.
+Workspace rules take priority over machine rules. An exact tool wins over `*` within each scope.
+A rule may also specify `{access: read, approval: ask}`. Only servers marked `trustAnnotations: true` can declare reads.
+Reads default to allow. Writes, unknown tools and destructive operations require approval. Invalid policy makes every call ask.
+
+Both `call_tool` and `acc_call_tool` ask the MCP client first, then the dashboard if the client lacks support.
+Allow once, allow that tool for this connection, or reject. A card expires after five minutes.
+Without an approver the refusal includes the command to allow the tool.
+
+`acc gateway calls [--workspace <id>] [--since 7d]` lists calls including refusals even with telemetry off.
+Sessions shows access, decision and who decided. Audit summaries are redacted and saved only with content recording on.
+Calls without a session expire after 90 days.
+
+- **Where to open:** Sessions for the audit, Agents for pending approvals.
+- **CLI / MCP:** `acc gateway policy`, `acc gateway calls`, `find_mcp`, `call_tool`.
+- **Settings:** Machine and workspace rules in `gateway/policy.yaml`.
+- **Limits:** A session approval applies to one downstream tool on one connection.

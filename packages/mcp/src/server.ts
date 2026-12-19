@@ -281,7 +281,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
   );
   // One gateway per connection, created on the first call: it keeps the downstream servers warm until the connection ends.
   let gatewayRef: Gateway | null = null;
-  const gateway = (): Gateway => (gatewayRef ??= createGateway({ processHooks: true }));
+  const gateway = (): Gateway => (gatewayRef ??= createGateway({ processHooks: true, client: server.server }));
   const previousOnClose = server.server.onclose;
   server.server.onclose = () => {
     previousOnClose?.();
@@ -289,7 +289,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     gatewayRef = null;
     void open?.close();
   };
-  const gatewayDefs = async (ctx: RepoContext) => (await gatewayToolsVia(root, ctx.scope.workspaceId)).map((def) => serverDefOf(def));
+  const gatewayDefs = async (ctx: RepoContext) => (ctx.scope.off ? [] : (await gatewayToolsVia(root, ctx.scope.workspaceId)).map((def) => serverDefOf(def)));
   const callArgs = { server: z.string(), tool: z.string(), args: z.record(z.string(), z.unknown()).optional() };
   tool(
     'find_mcp',
@@ -304,12 +304,16 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     },
     async (args, ctx) =>
       text(
-        await gateway().findMcp(await gatewayDefs(ctx), {
-          query: typeof args.query === 'string' ? args.query : '',
-          queries: Array.isArray(args.queries) ? args.queries.filter((item): item is string => typeof item === 'string') : undefined,
-          limit: typeof args.limit === 'number' ? args.limit : undefined,
-          server: typeof args.server === 'string' ? args.server : undefined,
-        })
+        await gateway().findMcp(
+          await gatewayDefs(ctx),
+          {
+            query: typeof args.query === 'string' ? args.query : '',
+            queries: Array.isArray(args.queries) ? args.queries.filter((item): item is string => typeof item === 'string') : undefined,
+            limit: typeof args.limit === 'number' ? args.limit : undefined,
+            server: typeof args.server === 'string' ? args.server : undefined,
+          },
+          ctx.scope.workspaceId
+        )
       )
   );
   tool(
@@ -319,7 +323,15 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
       inputSchema: callArgs,
     },
     async (args, ctx) =>
-      text(await gateway().callTool(await gatewayDefs(ctx), String(args.server), String(args.tool), args.args as Record<string, unknown> | undefined))
+      text(
+        await gateway().callTool(
+          await gatewayDefs(ctx),
+          String(args.server),
+          String(args.tool),
+          args.args as Record<string, unknown> | undefined,
+          ctx.scope.workspaceId
+        )
+      )
   );
   tool(
     'acc_search_tool',
@@ -337,7 +349,15 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
       inputSchema: callArgs,
     },
     async (args, ctx) =>
-      text(await gateway().callLegacy(await gatewayDefs(ctx), String(args.server), String(args.tool), args.args as Record<string, unknown> | undefined))
+      text(
+        await gateway().callLegacy(
+          await gatewayDefs(ctx),
+          String(args.server),
+          String(args.tool),
+          args.args as Record<string, unknown> | undefined,
+          ctx.scope.workspaceId
+        )
+      )
   );
   // Created on the first call: a connection that never runs a command does not touch the process signals.
   let runEnv: ReturnType<typeof runToolEnv> | null = null;

@@ -84,6 +84,7 @@ const SPECS: Record<MergeCategory, { primary: Spec[]; follow: Spec[] }> = {
     primary: [
       { table: 'sync_runs', column: 'workspace_id' },
       { table: 'mcp_calls', column: 'workspace_id' },
+      { table: 'gateway_calls', column: 'workspace_id' },
     ],
     follow: [],
   },
@@ -528,6 +529,7 @@ export function mergeWorkspace(db: AccDatabase, from: string, to: string, option
       else if (id === 'history') {
         move(db, 'sync_runs', 'workspace_id', from, to);
         move(db, 'mcp_calls', 'workspace_id', from, to);
+        move(db, 'gateway_calls', 'workspace_id', from, to);
       } else if (id === 'switches') {
         moveKeyed(db, 'switches', from, to, choice('switches'));
         moveKeyed(db, 'tools', from, to, choice('tools'));

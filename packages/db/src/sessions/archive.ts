@@ -128,6 +128,7 @@ export function deleteSessions(db: AccDatabase, accHome: string, ids: string[], 
       for (const table of BY_SESSION) sqlite.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(id);
       sqlite.prepare('DELETE FROM session_requests WHERE parent_session_id = ? OR target_session_id = ?').run(id, id);
       sqlite.prepare("DELETE FROM drift_events WHERE detected_by = 'agent-session' AND session_id = ?").run(id);
+      sqlite.prepare('DELETE FROM gateway_calls WHERE session_id = ?').run(id);
       sqlite.prepare('UPDATE mcp_calls SET session_id = NULL WHERE session_id = ?').run(id);
       // A child of a session that goes away becomes a main session of its own.
       sqlite.prepare("UPDATE agent_sessions SET parent_session_id = NULL, kind = 'main', depth = 0 WHERE parent_session_id = ?").run(id);

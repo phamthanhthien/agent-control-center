@@ -13,6 +13,7 @@ const KIND_LABEL: Record<string, MessageKey> = {
   delete: 'v.acp_kind_delete',
   move: 'v.acp_kind_move',
   execute: 'v.acp_kind_execute',
+  gateway: 'v.acp_kind_gateway',
   delegate: 'v.acp_kind_delegate',
   fetch: 'v.acp_kind_fetch',
   read: 'v.acp_kind_read',

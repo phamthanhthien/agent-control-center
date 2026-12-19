@@ -1,3 +1,4 @@
+import { connectionPolicy, type ApprovalOptions } from './approval.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
@@ -8,7 +9,7 @@ import { mcpModeOf } from '../via-server.js';
 import { FIND_DEFAULT_LIMIT, FIND_MAX_LIMIT, FIND_MAX_QUERIES, limitOf, queriesOf } from '../find-args.js';
 import { createCatalog, type Catalog } from './catalog.js';
 import { createPool, type CreatePoolOptions, type Pool } from './pool.js';
-import type { FindResult, GatewayServerDef, McpAccess, McpHit } from './types.js';
+import type { FindResult, GatewayServerDef, McpHit } from './types.js';
 
 /*
  * The gateway tools (docs/design/tool-gateway.md §3.3, §5): `find_mcp` and `call_tool`, with the old `acc_search_tool`
@@ -94,20 +95,12 @@ export interface LegacySearch {
   errors: { server: string; error: string }[];
 }
 
-/**
- * `read` needs a server whose annotations ACC trusts (§8.1); no server is marked trusted yet, so a tool is `destructive`
- * when it says so and `write` otherwise. An unknown tool is a write: the cautious default.
- */
-export function accessOf(annotations: Record<string, unknown> | null): McpAccess {
-  return annotations?.destructiveHint === true ? 'destructive' : 'write';
-}
-
 function trimmed(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   return flat.length > DESCRIPTION_MAX ? `${flat.slice(0, DESCRIPTION_MAX - 1).trimEnd()}…` : flat;
 }
 
-function hitOf(row: GatewayToolRow, defs: Map<string, GatewayServerDef>): McpHit {
+function hitOf(row: GatewayToolRow, defs: Map<string, GatewayServerDef>, decision: Pick<McpHit, 'access' | 'approval'>): McpHit {
   const def = defs.get(row.serverId);
   return {
     id: `${row.serverId}/${row.tool}`,
@@ -120,8 +113,8 @@ function hitOf(row: GatewayToolRow, defs: Map<string, GatewayServerDef>): McpHit
     server: row.serverId,
     tool: row.tool,
     inputSchema: row.inputSchema,
-    access: accessOf(row.annotations),
-    approval: 'allow',
+    access: decision.access,
+    approval: decision.approval,
   };
 }
 
@@ -170,7 +163,7 @@ export function capContent(content: unknown, maxBytes: number): CappedContent {
   return { content: kept, truncated: true, originalBytes };
 }
 
-export interface GatewayOptions {
+export interface GatewayOptions extends ApprovalOptions {
   /** `<ACC_HOME>/acc.db`, for the catalog. Default: the one of this machine. */
   file?: string;
   pool?: Pool;
@@ -184,12 +177,18 @@ export interface GatewayOptions {
 export interface Gateway {
   readonly pool: Pool;
   readonly catalog: Catalog;
-  findMcp(defs: GatewayServerDef[], args: FindMcpArgs): Promise<FindResult<McpHit>>;
-  callTool(defs: GatewayServerDef[], server: string, tool: string, args: Record<string, unknown> | undefined): Promise<unknown>;
+  findMcp(defs: GatewayServerDef[], args: FindMcpArgs, workspace?: string | undefined): Promise<FindResult<McpHit>>;
+  callTool(defs: GatewayServerDef[], server: string, tool: string, args: Record<string, unknown> | undefined, workspace?: string | undefined): Promise<unknown>;
   /** `acc_search_tool`: the old result shape. */
   searchLegacy(defs: GatewayServerDef[], query: string): Promise<LegacySearch>;
   /** `acc_call_tool`: the old result shape. */
-  callLegacy(defs: GatewayServerDef[], server: string, tool: string, args: Record<string, unknown> | undefined): Promise<unknown>;
+  callLegacy(
+    defs: GatewayServerDef[],
+    server: string,
+    tool: string,
+    args: Record<string, unknown> | undefined,
+    workspace?: string | undefined
+  ): Promise<unknown>;
   /** List servers again now (all of `defs`, or the one named). Returns the error per server that failed. */
   refresh(defs: GatewayServerDef[], server?: string): Promise<{ server: string; error: string }[]>;
   close(): Promise<void>;
@@ -237,10 +236,29 @@ export function createGateway(options: GatewayOptions = {}): Gateway {
     }
   }
 
+  const policy = connectionPolicy(options.file ?? path.join(accHome(), 'acc.db'), options);
+  function checked(defs: GatewayServerDef[], server: string, tool: string, args: Record<string, unknown> | undefined, workspace?: string) {
+    return policy.run(
+      workspace,
+      server,
+      tool,
+      args ?? {},
+      idsOf(defs),
+      async () => {
+        remember(defs);
+        const errors = await catalog.ensure(
+          defs.filter((def) => def.id === server),
+          pool
+        );
+        return errors.length ? null : (catalog.tool(server, tool)?.annotations ?? null);
+      },
+      () => call(defs, server, tool, args)
+    );
+  }
   return {
     pool,
     catalog,
-    async findMcp(defs, args) {
+    async findMcp(defs, args, workspace) {
       remember(defs);
       const limit = limitOf(args.limit);
       if (args.server !== undefined && !defs.some((def) => def.id === args.server))
@@ -249,6 +267,7 @@ export function createGateway(options: GatewayOptions = {}): Gateway {
       if (active.length === 0) return { hits: [], hint: 'No MCP server is served through ACC for this repo.' };
       const errors = await catalog.ensure(active, pool);
       const byId = new Map(active.map((def) => [def.id, def]));
+      const rules = policy.load();
       const hits: McpHit[] = [];
       const seen = new Set<string>();
       for (const query of queriesOf(args))
@@ -256,18 +275,14 @@ export function createGateway(options: GatewayOptions = {}): Gateway {
           const id = `${row.serverId}/${row.tool}`;
           if (seen.has(id)) continue;
           seen.add(id);
-          hits.push(hitOf(row, byId));
+          hits.push(hitOf(row, byId, policy.decide(rules, workspace, row.serverId, row.tool, row.annotations)));
         }
       const result: FindResult<McpHit> = { hits: hits.slice(0, limit) };
       if (result.hits.length === 0) result.hint = 'Nothing matched. Try other words, or pass server with an empty query to list the tools of one server.';
       if (errors.length > 0) result.errors = errors.map((item) => ({ source: `tool:${item.server}`, error: item.error }));
       return result;
     },
-    async callTool(defs, server, tool, args) {
-      const result = await call(defs, server, tool, args);
-      if (result !== undefined) return result;
-      return { server, tool, refused: true, reason: `Unknown or disabled gateway server: ${server}`, approval: 'deny', servers: idsOf(defs) };
-    },
+    callTool: checked,
     async searchLegacy(defs, query) {
       remember(defs);
       const errors = defs.length > 0 ? await catalog.ensure(defs, pool) : [];
@@ -278,9 +293,9 @@ export function createGateway(options: GatewayOptions = {}): Gateway {
         errors,
       };
     },
-    async callLegacy(defs, server, tool, args) {
-      const result = await call(defs, server, tool, args);
-      return result ?? { error: `Unknown or disabled gateway server: ${server}`, servers: idsOf(defs) };
+    async callLegacy(defs, server, tool, args, workspace) {
+      const result = await checked(defs, server, tool, args, workspace);
+      return idsOf(defs).includes(server) ? result : { error: `Unknown or disabled gateway server: ${server}`, servers: idsOf(defs) };
     },
     async refresh(defs, server) {
       remember(defs);

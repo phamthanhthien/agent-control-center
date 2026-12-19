@@ -1113,6 +1113,7 @@
   "v.acp_global": "Toàn cục (không repo)",
   "v.acp_global_hint": "Không cần repo hay workspace. Agent làm việc trong ~/.acc/scratch và truy cập mọi repo đã đăng ký qua ACC MCP (find_repo, memory, sessions, rules, skills).",
   "v.acp_intro_short": "Chạy một agent trong repo. Phiên vẫn chạy khi bạn đóng tab này.",
+  "v.acp_kind_gateway": "Tool qua gateway",
   "v.acp_kind_delegate": "Khởi động một agent",
   "v.acp_kind_delete": "Xóa file",
   "v.acp_kind_edit": "Sửa file",

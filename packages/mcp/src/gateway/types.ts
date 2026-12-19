@@ -66,7 +66,7 @@ export interface McpHit extends FindHit {
   inputSchema: unknown;
   /** From the downstream annotations (§8.1). */
   access: McpAccess;
-  /** What `call_tool` does for this tool right now. Until the policy lands (phase 3) every tool is allowed, as before. */
+  /** What `call_tool` does for this tool right now. */
   approval: 'allow' | 'ask' | 'deny';
 }
 

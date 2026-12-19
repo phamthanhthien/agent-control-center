@@ -1,3 +1,4 @@
+import { gatewayCalls } from '../gateway/calls.js';
 import { listSessionAlerts, type SessionAlert } from './watchdog.js';
 import type { AccDatabase } from '../client.js';
 import { contentExpired, contentStateOf, readSessionContent } from './content.js';
@@ -234,6 +235,40 @@ export async function readSessionDetailCore(db: AccDatabase, home: string, id: s
       }
     }
   }
+
+  // Negative ids keep audit rows out of the hook stream's positive sequence cursor.
+  let auditSeq = 0;
+  let turnIndex = 0;
+  const audited = new Set<TimelineTurn>();
+  for (const call of gatewayCalls(db, { sessionId: s.id })) {
+    if (!turns.length) turns.push(blank(call.ts));
+    while (turnIndex + 1 < turns.length && turns[turnIndex + 1]!.start <= call.ts) turnIndex++;
+    const turn = turns[turnIndex]!;
+    audited.add(turn);
+    turn.events.push({
+      seq: --auditSeq,
+      kind: 'mcp',
+      at: call.ts,
+      name: 'call_tool ' + call.serverId + '/' + call.tool,
+      detail: [call.access, call.decision, call.decidedBy].join(' / '),
+      ok: !call.isError,
+      running: false,
+      ms: call.durationMs,
+      path: null,
+      op: null,
+      added: null,
+      removed: null,
+      locked: false,
+      managed: false,
+      calls: null,
+      files: null,
+      pct: null,
+      useId: null,
+      turn: turn.key,
+      content: null,
+    });
+  }
+  for (const turn of audited) turn.events.sort((a, b) => a.at.localeCompare(b.at));
 
   // Session content: prompts and replies go to the turn, tool input/output and diffs to the call that made them.
   for (const record of stored) {
