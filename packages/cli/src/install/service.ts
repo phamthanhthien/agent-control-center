@@ -15,6 +15,7 @@ import {
   parseMcpInput,
   reshape,
   safeArchivePath,
+  secretStore,
   unifiedDiff,
   type Candidate,
   type Clash,
@@ -23,10 +24,12 @@ import {
   type LoadMode,
   type McpServer,
   type SafetyReport,
+  type SecretStore,
 } from '@acc/core';
 import { closeDatabase, openDatabase, removeSwitch, setLoadOverride, setSwitch, type AccDatabase } from '@acc/db';
 import { accHome, readMachine, resolveAccRoot } from '../commands/engine.js';
 import { filterTargetIds } from '../commands/tool-detect.js';
+import { credentialKeysOf, moveServerSecrets } from './secrets.js';
 import { fetchSource, fromUpload, hashFiles, latestCommit, type FetchContext, type Fetched } from './fetch.js';
 import {
   entryKey,
@@ -59,6 +62,8 @@ export interface InstallContext {
   accRoot?: string;
   fetch?: FetchContext;
   now?: Date;
+  /** Where the credentials of an MCP server go. Default: the secret store of this machine. */
+  secrets?: SecretStore;
 }
 
 const home = (ctx: InstallContext): string => ctx.home ?? accHome();
@@ -236,7 +241,8 @@ export function buildPreview(prepared: Prepared, ctx: InstallContext = {}): Inst
       tokens: 0,
       tokensExtra: 0,
       dropped: [],
-      warnings: [],
+      warnings:
+        credentialKeysOf(server).length > 0 ? [`Moves ${credentialKeysOf(server).join(', ')} into the secret store and keeps a reference in the config.`] : [],
       adapters: adaptersFor('mcp', targets),
       clash: clashFor('mcp', server.id, ctx, mcpTaken),
       scopable: false,
@@ -450,7 +456,10 @@ export async function installPrepared(prepared: Prepared, request: InstallReques
         paths,
       };
     } else if (plan.server) {
-      const rest: Omit<McpServer, 'id'> = { ...plan.server };
+      // Credentials go to the secret store; the library file keeps references only.
+      const { server: safe, moved } = await moveServerSecrets(plan.server, (ctx.secrets ??= secretStore({ home: home(ctx) })));
+      for (const item of moved) result.messages.push(`Moved ${item.key} of ${item.server} to the secret store as ${item.name}.`);
+      const rest: Omit<McpServer, 'id'> = { ...safe };
       delete (rest as { id?: string }).id;
       writeInstalledServers(home(ctx), { ...readInstalledServers(home(ctx)), [plan.id]: rest });
       entry = {

@@ -47,6 +47,9 @@ import {
   skillSourceFiles,
   skillsForMode,
   hermesHome,
+  resolveNativeSecrets,
+  secretStore,
+  withoutGatewayServers,
   toolEnabled,
   joinInside,
   updateExcludeBlock,
@@ -314,7 +317,9 @@ export { accBinPath };
  * usually missing, so the rendered config uses the node binary that runs this sync plus the absolute `acc.js`.
  */
 export function resolveMcpServers(servers: McpServer[], node = process.execPath, bin = accBinPath()): McpServer[] {
-  return servers.map((server) => (server.command === 'acc' ? { ...server, command: node, args: [bin, ...(server.args ?? [])] } : server));
+  const local = servers.map((server) => (server.command === 'acc' ? { ...server, command: node, args: [bin, ...(server.args ?? [])] } : server));
+  // Servers the agent starts need their secrets in the file; servers behind the gateway are not written at all (core/secrets/servers.ts).
+  return resolveNativeSecrets(local, () => secretStore({ home: accHome() })).servers;
 }
 
 /**
@@ -322,7 +327,7 @@ export function resolveMcpServers(servers: McpServer[], node = process.execPath,
  * registry. Everything ACC leaves out of git gets the absolute command.
  */
 export function mcpServersForDelivery(servers: McpServer[], delivery: 'local' | 'commit'): McpServer[] {
-  return delivery === 'commit' ? servers : resolveMcpServers(servers);
+  return delivery === 'commit' ? withoutGatewayServers(servers) : resolveMcpServers(servers);
 }
 
 /** Where the session-start hook finds the CLI that `acc init` / `acc sync --user` last wrote into the user-level MCP files. */

@@ -26,7 +26,7 @@ import {
 } from './tools.js';
 import { findArgsOf } from './find-args.js';
 import { annotationsOf } from './annotations.js';
-import { createGateway, gatewayToolsVia, serverDefOf, type Gateway } from './gateway/tools.js';
+import { createGateway, gatewayServerDefs, type Gateway } from './gateway/tools.js';
 import { findReposVia, memoryForgetVia, memorySaveVia, memorySearchVia, recordCallVia, resumeContextVia, saveHandoffVia } from './via-server.js';
 import { recordCorrectionTool, type RecordCorrectionArgs } from './corrections.js';
 import { childToolEnv, getSessionResultTool, listChildSessionsTool, listTeamRolesTool, sendToSessionTool, startSessionTool } from './children.js';
@@ -289,7 +289,7 @@ export function createServer(root: string, cwd: string = process.cwd(), scope: S
     gatewayRef = null;
     void open?.close();
   };
-  const gatewayDefs = async (ctx: RepoContext) => (ctx.scope.off ? [] : (await gatewayToolsVia(root, ctx.scope.workspaceId)).map((def) => serverDefOf(def)));
+  const gatewayDefs = async (ctx: RepoContext) => (ctx.scope.off ? [] : await gatewayServerDefs(root, ctx.scope.workspaceId));
   const callArgs = { server: z.string(), tool: z.string(), args: z.record(z.string(), z.unknown()).optional() };
   tool(
     'find_mcp',

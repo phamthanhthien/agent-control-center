@@ -1,12 +1,24 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { stringify } from 'yaml';
-import { gatewayDecision, gatewayDecisionFor, gatewayDefaults, loadTools, readGatewayPolicy, writeGatewayPolicy } from '@acc/core';
+import {
+  gatewayDecision,
+  gatewayDecisionFor,
+  gatewayDefaults,
+  loadMcpServers,
+  loadTools,
+  readGatewayPolicy,
+  secretStore,
+  writeGatewayPolicy,
+  type SecretStore,
+} from '@acc/core';
 import { closeDatabase, gatewayCalls, openDatabase, readGatewayServers, readGatewayTool, type AccDatabase } from '@acc/db';
+import { libraryServerDef, loginGatewayServer, serverDefOf, type GatewayServerDef } from '@acc/mcp';
 import { accHome, resolveAccRoot } from './engine.js';
+import { openUrl } from '../open-url.js';
 import { parseArgs, flagValues } from '../args.js';
 
-const usage = 'Usage: acc gateway policy list | policy set <server>/<tool|*> allow|ask|deny | calls [--since 7d] [--workspace <id>]';
+const usage = 'Usage: acc gateway policy list | policy set <server>/<tool|*> allow|ask|deny | calls [--since 7d] [--workspace <id>] | login <server>';
 function withCatalog<T>(fn: (db: AccDatabase) => T): T {
   const file = path.join(accHome(), 'acc.db');
   const db = openDatabase(existsSync(file) ? file : ':memory:');
@@ -98,4 +110,39 @@ export function gatewayDiagnostics(root: string, lint: boolean): string[] {
     }
     return messages;
   });
+}
+
+export interface GatewayLoginOptions {
+  store?: SecretStore;
+  open?: (url: string) => void | Promise<void>;
+  log?: (line: string) => void;
+  timeoutMs?: number;
+}
+
+/** The URL server `acc gateway login` signs in to: a registry tool or a library server with a `url`. */
+function loginTarget(server: string): GatewayServerDef {
+  const root = resolveAccRoot(process.cwd());
+  const tool = loadTools(root).find((def) => def.id === server && def.mcp?.url);
+  if (tool) return serverDefOf(tool);
+  const library = loadMcpServers(root).find((item) => item.id === server && item.url);
+  if (library) return libraryServerDef(library);
+  throw new Error(`No MCP server with a URL is called ${server}. Only a URL server can sign in with OAuth.`);
+}
+
+/** `acc gateway login <server>`: sign in to an OAuth server in the browser; the tokens stay in the secret store. */
+export async function gatewayLogin(args: string[], options: GatewayLoginOptions = {}): Promise<string> {
+  const [server, ...extra] = args;
+  if (!server || extra.length > 0 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(server)) throw new Error('Usage: acc gateway login <server>');
+  const store = options.store ?? secretStore({ home: accHome() });
+  const result = await loginGatewayServer(loginTarget(server), store, {
+    open: options.open ?? openUrl,
+    log: options.log ?? ((line) => process.stderr.write(`${line}\n`)),
+    ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+  });
+  return `Signed in to ${result.server} (${result.tools} tools). The tokens are in the secret store as oauth-${result.server}.\n`;
+}
+
+/** `acc gateway ...`: `login` waits for the browser, so it is the one async subcommand. */
+export async function gatewayRun(args: string[], options: GatewayLoginOptions = {}): Promise<string> {
+  return args[0] === 'login' ? gatewayLogin(args.slice(1), options) : gatewayCommand(args);
 }

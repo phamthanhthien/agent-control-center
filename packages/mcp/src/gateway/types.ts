@@ -1,3 +1,5 @@
+import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
+
 /** One MCP server the gateway can start: a registry tool today, a library server in a later phase. */
 export interface GatewayServerDef {
   /** Registry tool id or library server id. */
@@ -8,8 +10,10 @@ export interface GatewayServerDef {
   /** Stdio server: the executable, resolved on this machine by the caller. */
   command?: string | undefined;
   args: string[];
-  /** Extra environment of the child. The SDK adds its own safe base environment. */
+  /** Extra environment of the child. The SDK adds its own safe base environment. A value may hold a ${secret:<name>} reference. */
   env: Record<string, string>;
+  /** HTTP headers of a URL server. A value may hold a ${secret:<name>} reference. */
+  headers?: Record<string, string> | undefined;
 }
 
 /** One tool as a downstream server lists it. */
@@ -36,6 +40,8 @@ export interface Downstream {
 }
 
 export interface ConnectHooks {
+  /** Signs a URL server in with OAuth, from tokens in the secret store. Absent when the server has none. */
+  authProvider?: OAuthClientProvider | undefined;
   /** The connection ended (crash, or closed from either side). */
   onClosed(): void;
   /** The server sent `notifications/tools/list_changed`. */

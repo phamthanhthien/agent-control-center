@@ -24,6 +24,7 @@ Thư mục dữ liệu mặc định. Đổi bằng biến `ACC_HOME`. Thư mụ
 | `bin/` | Script hook (`acc-hook.mjs`) và `acc-cli.json` (node và `acc.js` đã ghi) |
 | `models/` | Mô hình embedding của memory, tải về khi cần |
 | `tools/<id>/` | Công cụ cài qua `acc tools` |
+| `secrets/` | Chỉ khi hệ thống không có kho secret: secret của MCP server dưới dạng file mode 600, hoặc bản mã DPAPI (`<name>.dpapi`) trên Windows. Không bao giờ nằm trong `acc.db` |
 | `archify/` | Sơ đồ do `acc archify build` tạo |
 | `trash/` | Workspace đã xoá, giữ 30 ngày |
 | `project/<workspace-id>/` | Rule riêng của từng repo |
@@ -67,6 +68,13 @@ Mọi nội dung đi qua bộ lọc secret trước khi vào spool hoặc `conte
 - **Cài đặt:** Không có
 - **Giới hạn:** Mỗi trường văn bản giữ tối đa 48.000 ký tự, phần dư bị cắt và đánh dấu. Diff tối đa 200.000 ký tự. Không bao giờ lưu: file `.env`, `~/.ssh`, `~/.aws`, token hay chi phí. Bộ lọc dựa trên mẫu, không đảm bảo bắt hết mọi secret
 
+## Secret của MCP server
+Token hoặc khóa mà một MCP server cần được giữ trong kho secret của hệ điều hành: Keychain của macOS, Secret Service của Linux hoặc DPAPI của Windows. Khi hệ thống không có kho nào, ACC dùng file mode 600 trong `<ACC_HOME>/secrets/` và `acc doctor` sẽ cảnh báo. Cấu hình server chỉ chứa tham chiếu `${secret:<name>}`. Giá trị được đọc khi gateway khởi động server và chỉ chuyển cho tiến trình đó (biến môi trường hoặc header HTTP). Giá trị bị đổi thành `[secret:<name>]` trong những gì server trả về, và không bao giờ vào file của repo, `<ACC_HOME>/library/`, `registry/`, `acc.db`, log, prompt hay nội dung phiên. Token của lần đăng nhập OAuth cũng được giữ như vậy, dưới tên `oauth-<server>`.
+
+- **Mở ở đâu:** Trong terminal
+- **CLI / MCP:** `acc secret set|list|rm <name>`, `acc gateway login <server>`, `acc doctor`; `acc install` một MCP server sẽ chuyển credential của nó vào kho
+- **Cài đặt:** `ACC_SECRET_BACKEND=file|keychain|secret-service|dpapi` ép dùng một backend
+- **Giới hạn:** Server do chính agent khởi động (không đi qua gateway) không thể hỏi ACC lấy secret, nên file mà ACC giữ ngoài git (`delivery: local`) chứa giá trị ở dạng văn bản thường và `acc doctor` sẽ báo; file được commit giữ nguyên tham chiếu. Giá trị là một dòng, tối đa 16.384 ký tự. Gỡ một server đã cài không xóa secret của nó: chạy `acc secret rm <name>`. Kho của Windows chỉ tài khoản Windows của bạn đọc được, nên file chép sang tài khoản hoặc máy khác không giải mã được
 ## Telemetry
 Telemetry ghi phiên agent (qua hook) và lệnh gọi MCP vào `acc.db` trên máy. Tắt thì hook và máy chủ MCP không ghi gì mới, nên phiên mới không xuất hiện ở trang Sessions. Sự kiện drift là trạng thái của `acc sync`, được ghi dù công tắc bật hay tắt. Metadata được dọn sau 180 ngày mặc định.
 
