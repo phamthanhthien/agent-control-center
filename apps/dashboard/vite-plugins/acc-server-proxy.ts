@@ -12,7 +12,7 @@ import type { Connect, Plugin } from 'vite';
  * The port and bearer token are read from <ACC_HOME>/server.json on every request, because the server binds a fresh
  * port each time it starts. The token is added here, in Node, so it never reaches the browser bundle.
  *
- * The proxy only forwards what the dashboard uses: GET reads, POST /api/v1/ingest/once, POST /api/v1/library/switches, the Privacy switches (POST /api/v1/settings/privacy/*) and the
+ * The proxy only forwards what the dashboard uses: GET reads, POST /api/v1/ingest/once, POST /api/v1/library/switches, the Privacy switches (POST /api/v1/settings/privacy/*), the config file restore (POST /api/v1/settings/config-files/restore) and the
  * Agents page writes (POST /api/v1/acp/*) and the Memory, Workspaces and Settings writes listed in WRITE_ROUTES. Server-Sent Events (/api/v1/acp/stream) are piped as they arrive. It drops cross-site requests
  * (Origin or Sec-Fetch-Site from another site) and requests whose Host is not loopback, so another web page cannot use
  * the injected credential (CSRF, DNS rebinding).
@@ -45,6 +45,7 @@ const POST_ALLOWED = new Set([
   '/api/v1/library/team',
   '/api/v1/settings/privacy/content',
   '/api/v1/settings/privacy/telemetry',
+  '/api/v1/settings/config-files/restore',
   '/api/v1/onboarding/init',
 ]);
 /** Agents page writes (start, prompt, cancel, stop, resume, answer a card), the Spec Kit flow writes and the Archify build. */

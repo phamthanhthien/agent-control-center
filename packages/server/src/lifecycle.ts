@@ -5,6 +5,7 @@ import type { AcpServices } from './acp.js';
 import type { ConsoleServices } from './console.js';
 import type { DashboardServices } from './dashboard.js';
 import type { FlowServices } from './flow.js';
+import type { ConfigFileServices } from './config-files.js';
 import type { SetupServices } from './setup.js';
 import type { PackageServices } from './packages.js';
 import type { InstallServices } from './install.js';
@@ -38,6 +39,8 @@ export interface StartOptions {
   dashboard?: DashboardServices;
   /** Handlers of the setup routes (machines, onboarding). */
   setup?: SetupServices;
+  /** Handlers of the Settings > Config files routes (copies, diff, restore). */
+  configFiles?: ConfigFileServices;
   /** Handlers of the Architecture and Spec Kit flow routes. */
   flow?: FlowServices;
   /** Handlers of the Library > Packages routes (installed, trash, versions). */
@@ -94,6 +97,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     mcp: options.mcp,
     dashboard: options.dashboard,
     setup: options.setup,
+    configFiles: options.configFiles,
     flow: options.flow,
     packages: options.packages,
     install: options.install,
@@ -196,6 +200,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       mcp: options.mcp,
       dashboard: options.dashboard,
       setup: options.setup,
+      configFiles: options.configFiles,
       flow: options.flow,
       packages: options.packages,
       install: options.install,

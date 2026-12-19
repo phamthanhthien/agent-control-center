@@ -123,6 +123,15 @@ Description: a read-only page with information from `acc init`. The **Paths** bl
 - **Settings:** none. Change the path with `acc init --registry <path>` (there is a button to copy the command).
 - **Limits:** MCP runs over stdio, started by each agent as a child process, and opens no port. The **HTTP port** field (3738) is locked and labelled **Later**: the HTTP transport is not part of Phase 1. The **Last call** line is fixed text, "No calls recorded", and reads no real data. The dashboard serves only on `127.0.0.1`.
 
+## Config files
+
+Description: the copies ACC keeps before it changes a config file outside `~/.acc` (the MCP files and hook files of your agents). The page lists each file with its number of copies, the time of the last copy and the last entry of the write log. **History** opens the copies of a file, newest first, and its write log (what ACC did, when, and whether a write was refused). **View diff** compares a copy with the file as it is now; values under keys such as `token`, `secret` or `password` are masked. **Restore** asks for confirmation, then puts the copy back. The confirmation shows the command it runs.
+
+- **Where to open:** [Settings → Config files](/settings/config-files).
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`. Details: [Troubleshooting](./troubleshooting.md) and [Privacy](./privacy.md).
+- **Settings:** none. The copies live in `<ACC_HOME>/backups` (folder mode `0700`, files `0600`). The write log is the `config_writes` table of `acc.db`; writes by the hook repair path are only in the copies.
+- **Limits:** only files ACC holds a copy of appear, and a restore works only for those paths. A restore saves the current file first, so it can be undone, and then reports whether `acc sync --user --dry-run` would change the file again. A copy kept by the first version of ACC (before the index) is labelled **first copy** and has no original path unless it can be matched, so it appears only when its path is known. The dashboard needs the ACC server (`acc server start`).
+
 ## Role presets file (`roles.yaml`)
 
 Description: Personal overrides of role presets live in `<ACC_HOME>/roles.yaml`, next to `acc.db` (default `~/.acc/roles.yaml`), never in a repo or in the registry. Keys: `schemaVersion: 1`; `tiers.<tool>.<fast|balanced|strong>` (model ids per tool, over the built-in ones); `roles.<name>` (a machine-layer override or a new role: `description`, `title`, `roleType`, `model`, `effort`, `readOnly`, `tools`, `disallowedTools`, `advisorModel`, `enabled`, `prompt`, `overrides.<tool>`); `workspaces.<id>.roles.<name>` (the same, for one workspace), `workspaces.<id>.export.claude-code` (`true` to write `.claude/agents/`) and `workspaces.<id>.only` (a subset of roles). Edit it by hand or with `acc agent set|unset|enable|disable`; those commands keep comments and write the file with mode `0600`.
