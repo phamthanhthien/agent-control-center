@@ -90,10 +90,17 @@ describe('checkApiRequest', () => {
       ['POST', '/api/v1/sessions/archive'],
       ['POST', '/api/v1/sessions/delete'],
       ['POST', '/api/v1/workspaces/project-only/preview'],
+      ['POST', '/api/v1/homes/add'],
+      ['POST', '/api/v1/homes/pull'],
+      ['POST', '/api/v1/homes/remove'],
+      ['POST', '/api/v1/homes/reset'],
     ])
       expect(checkApiRequest(req({ method, url })), `${method} ${url}`).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/budget/thresholds' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'DELETE', url: '/api/v1/memory/item' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'GET', url: '/api/v1/homes' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'PUT', url: '/api/v1/homes/remove' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'DELETE', url: '/api/v1/homes/add' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/cli/db-op' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/mcp/db-op' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'GET', url: '/api/v1/sessions/delete' }))).toEqual({ ok: true });

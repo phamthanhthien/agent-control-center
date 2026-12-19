@@ -31,6 +31,18 @@ export type {
 export type { LocalMachineFacts, MachinesReport, OnboardingInitResult, OnboardingReport, OnboardingToolRow } from '@acc/server/setup';
 
 export type {
+  HomeAddPreview,
+  HomeCountsView,
+  HomeDifferenceView,
+  HomePullPreview,
+  HomeServices,
+  HomesReport,
+  HomeView,
+  HomeWorkspaceView,
+  WorkspaceHomeView,
+} from '@acc/server/homes';
+
+export type {
   ArchifyEntry,
   ArchifyPage,
   FlowActionResult,

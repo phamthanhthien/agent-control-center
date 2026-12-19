@@ -9,7 +9,9 @@ import {
   loadMcpServers,
   loadProfiles,
   loadRegistry,
+  loadRegistryWithHomes,
   loadTools,
+  machineHomes,
   readToolState,
   ToolRegistryError,
   toolEnabled,
@@ -417,7 +419,7 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
     },
     async libraryPrompts() {
       try {
-        const reg = loadRegistry(options.root);
+        const reg = loadRegistryWithHomes(options.root, machineHomes({ ACC_HOME: options.home }));
         const prompts = reg.prompts
           .map((p) => ({
             id: p.id,
@@ -612,10 +614,11 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
         { group: 'k_page', icon: 'settings', label: 'pal_health', href: '/settings/health', meta: '' },
         { group: 'k_page', icon: 'settings', label: 'pal_display', href: '/settings/display', meta: '' },
         { group: 'k_page', icon: 'laptop', label: 'set_machines', href: '/settings/machines', meta: '' },
+        { group: 'k_page', icon: 'folder', label: 'set_homes', href: '/settings/homes', meta: '' },
       ];
       let registry: SearchEntryReport[] = [];
       try {
-        const reg = loadRegistry(options.root);
+        const reg = loadRegistryWithHomes(options.root, machineHomes({ ACC_HOME: options.home }));
         registry = [
           ...reg.rules.map((rule) => ({
             group: 'k_rule' as const,

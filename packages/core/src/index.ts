@@ -38,6 +38,7 @@ export {
   type HomeSummary,
 } from './config/home.js';
 export { HOME_FILE, HOME_FORBIDDEN_DIRS, homeSourcePath, scanHome, type HomeScan } from './config/home-files.js';
+export { homeOfSourcePath, homeSourceFile, loadRegistryWithHomes } from './config/home-catalog.js';
 export { homeConfigSchema, homeWorkspaceSchema, type HomeConfig, type HomeWorkspace } from './config/home-schema.js';
 export {
   HOME_MEMORY_DIR,

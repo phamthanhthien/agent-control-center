@@ -11,6 +11,8 @@ import { SoonButton } from '@/components/common/SoonButton';
 import { Icon } from '@/components/common/Icon';
 import type { PromptsData, TargetKey } from '@/services/api/types';
 import { Avatar, TARGET_META } from './Parts';
+import { SourceSelect } from './SourceSelect';
+import { inSource, SOURCE_ALL } from '../lib/source';
 
 const COMMANDS: { id: TargetKey; cmd: (p: string) => string }[] = [
   { id: 'cursor', cmd: (p) => `/acc/${p}` },
@@ -82,9 +84,10 @@ const EXPOSED_COLUMNS: DataTableColumnDef<ExposedRow>[] = [
 
 export function PromptsView({ data }: { data: PromptsData }) {
   const [q, setQ] = useState('');
+  const [source, setSource] = useState(SOURCE_ALL);
   const [sel, setSel] = useState(data.prompts[0]?.id ?? '');
   const query = q.toLowerCase();
-  const list = data.prompts.filter((p) => p.id.includes(query) || p.title.toLowerCase().includes(query));
+  const list = data.prompts.filter((p) => inSource(p.path, source) && (p.id.includes(query) || p.title.toLowerCase().includes(query)));
   const p = data.prompts.find((x) => x.id === sel) ?? data.prompts[0];
   const pid = p?.id;
   // TanStack rows are objects; the API gives the argument names as strings.
@@ -121,6 +124,7 @@ export function PromptsView({ data }: { data: PromptsData }) {
             {data.prompts.length} files in <span className="mono">registry/prompts/</span>. Each one is exposed to agents as an MCP prompt.
           </p>
           <Input className="w-full" placeholder="Filter by name or tagâ€¦" aria-label="Filter prompts" value={q} onChange={(e) => setQ(e.target.value)} />
+          <SourceSelect paths={data.prompts.map((p) => p.path)} value={source} onChange={setSource} />
         </div>
         <div className="flex-1 overflow-auto" role="listbox" aria-label="Prompts">
           {list.map((x) => (

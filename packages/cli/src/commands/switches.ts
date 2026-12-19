@@ -3,7 +3,7 @@ import path from 'node:path';
 import {
   lintSwitches,
   loadConfig,
-  loadRegistry,
+  loadRegistryWithHomes,
   resolveArtifactState,
   ruleSubject,
   type ArtifactKind,
@@ -108,7 +108,7 @@ function speckitCatalogSkills(): CatalogSkill[] {
 export function loadSwitchCatalog(start: string): SwitchCatalog {
   const root = resolveAccRoot(start);
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
-  const registry = loadRegistry(root);
+  const registry = loadRegistryWithHomes(root);
   const bootstrap = loadBootstrap(root);
   const rules = [...(bootstrap ? [bootstrap] : []), ...registry.rules.filter((rule) => rule.id !== bootstrap?.id)];
   const stored = storedWorkspaces();

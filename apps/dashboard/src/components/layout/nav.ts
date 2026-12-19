@@ -51,6 +51,7 @@ export const SETTINGS_NAV: SubGroup[] = [
     items: [
       { slug: 'ai-tools', key: 'set_ai_tools', href: '/settings/ai-tools', icon: 'plug' },
       { slug: 'machines', key: 'set_machines', href: '/settings/machines', icon: 'laptop' },
+      { slug: 'homes', key: 'set_homes', href: '/settings/homes', icon: 'folder' },
     ],
   },
   {

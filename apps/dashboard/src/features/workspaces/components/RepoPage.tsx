@@ -55,6 +55,8 @@ export interface RepoPageData {
   memory: { total: number; tab: ReactNode } | null;
   /** Loaded only for the Context budget tab, built by features/budget for the same reason. */
   budget: ReactNode | null;
+  /** The Home line (features/workspaces), built by the page once the home of the workspace is read. Null when no home describes the repo. */
+  home?: ReactNode;
 }
 
 export function RepoPage({ data }: { data: RepoPageData }) {
@@ -99,6 +101,7 @@ export function RepoPage({ data }: { data: RepoPageData }) {
           <div className="mt-3">
             <ProjectOnlyControl workspaceId={repo.id} state={data.projectOnly.setting} options={data.projectOnly.options} />
           </div>
+          {data.home ? <div className="mt-3">{data.home}</div> : null}{' '}
         </div>
         <Confirm
           k="syncRepo"

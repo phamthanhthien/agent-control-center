@@ -73,9 +73,13 @@ const WRITE_ROUTES: Record<string, readonly string[]> = {
   '/api/v1/workspaces/tools': ['POST'],
   '/api/v1/workspaces/project-only': ['POST'],
   '/api/v1/workspaces/project-only/preview': ['POST'],
+  '/api/v1/homes/add': ['POST'],
+  '/api/v1/homes/pull': ['POST'],
+  '/api/v1/homes/remove': ['POST'],
+  '/api/v1/homes/reset': ['POST'],
 };
-/** Writes that run a sync, install a tool or call an LLM CLI: they get the long timeout. */
-const SLOW_WRITE = /^\/api\/v1\/(?:acp\/|install\/|workspaces\/(?:add|tools|project-only|sync|merge)$|memory\/review$)/;
+/** Writes that run a sync, install a tool, call an LLM CLI or run git (clone, fetch): they get the long timeout. */
+const SLOW_WRITE = /^\/api\/v1\/(?:acp\/|install\/|workspaces\/(?:add|tools|project-only|sync|merge)$|homes\/(?:add|pull)$|memory\/review$)/;
 
 const SAFE_METHODS = new Set(['GET', 'HEAD']);
 

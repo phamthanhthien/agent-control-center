@@ -6,6 +6,7 @@ import type { ConsoleServices } from './console.js';
 import type { DashboardServices } from './dashboard.js';
 import type { FlowServices } from './flow.js';
 import type { ConfigFileServices } from './config-files.js';
+import type { HomeServices } from './homes.js';
 import type { SetupServices } from './setup.js';
 import type { PackageServices } from './packages.js';
 import type { InstallServices } from './install.js';
@@ -43,6 +44,8 @@ export interface StartOptions {
   configFiles?: ConfigFileServices;
   /** Handlers of the Architecture and Spec Kit flow routes. */
   flow?: FlowServices;
+  /** Handlers of the home repo routes (Settings > Homes, the Home line of a workspace). */
+  homes?: HomeServices;
   /** Handlers of the Library > Packages routes (installed, trash, versions). */
   packages?: PackageServices;
   /** Handlers of the Library Quick install routes (prepare, confirm). */
@@ -99,6 +102,7 @@ export async function startServer(container: ServerContainer, options: StartOpti
     setup: options.setup,
     configFiles: options.configFiles,
     flow: options.flow,
+    homes: options.homes,
     packages: options.packages,
     install: options.install,
     acp: options.acp,
@@ -202,6 +206,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
       setup: options.setup,
       configFiles: options.configFiles,
       flow: options.flow,
+      homes: options.homes,
       packages: options.packages,
       install: options.install,
       acp: options.acp,

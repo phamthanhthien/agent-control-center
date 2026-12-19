@@ -65,6 +65,7 @@ export const V = {
   set_g_system: { en: 'System', vi: 'Hệ thống' },
   set_health: { en: 'Health', vi: 'Tình trạng' },
   set_ai_tools: { en: 'AI tools', vi: 'Công cụ AI' },
+  set_homes: { en: 'Homes', vi: 'Home repo' },
   set_machines: { en: 'Machines', vi: 'Máy' },
   set_onboarding: { en: 'Onboarding', vi: 'Làm quen' },
   set_display: { en: 'Display', vi: 'Hiển thị' },

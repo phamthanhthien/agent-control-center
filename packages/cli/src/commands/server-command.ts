@@ -34,6 +34,7 @@ import { ingestNow } from '../sessions/sessions.js';
 import { readMachinesCore, readOnboardingCore, runInitCore } from './setup-data.js';
 import { readHookHealthCore, readOverviewCore } from './dashboard-data.js';
 import { createFlowServices } from './flow-data.js';
+import { createHomeServices } from './home-data.js';
 import { applySwitchesCore, readRuleDetailCore, readSkillDetailCore } from './library-data.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
 import { createPackageServices } from './packages-data.js';
@@ -177,6 +178,8 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       },
       // Architecture (Archify) and the Spec Kit flow screens of apps/dashboard.
       flow: createFlowServices(),
+      // Settings > Homes and the Home line of a workspace (acc home add|pull|remove|status|reset without the prompts).
+      homes: createHomeServices({ onChange: () => readCache.invalidate() }),
       // The Agents page of apps/dashboard: this process hosts the agents it starts (sessions, cards, the stream).
       acp: createDashboardAcp(),
       // Console of the Agents page: Changes, Run dock, Children, Side chat and worktree actions.
