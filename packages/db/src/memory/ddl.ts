@@ -151,6 +151,15 @@ CREATE TABLE IF NOT EXISTS memory_llm_review (
   applied_at text
 );
 CREATE INDEX IF NOT EXISTS memory_llm_review_tag ON memory_llm_review (tag);
+CREATE TABLE IF NOT EXISTS home_memories (
+  home_id text NOT NULL,
+  line_key text NOT NULL,
+  target_workspace text NOT NULL,
+  memory_id text NOT NULL,
+  created_at text NOT NULL,
+  PRIMARY KEY (home_id, line_key, target_workspace)
+);
+CREATE INDEX IF NOT EXISTS home_memories_memory ON home_memories (memory_id);
 CREATE TABLE IF NOT EXISTS memory_settings (
   workspace_id text PRIMARY KEY NOT NULL,
   enabled text CHECK (enabled IS NULL OR enabled IN ('on', 'off')),

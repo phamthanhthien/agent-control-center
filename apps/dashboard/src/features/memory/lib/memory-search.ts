@@ -11,7 +11,7 @@ export type MemoryTab = (typeof MEMORY_TABS)[number];
 export const MEMORY_TYPES = ['decision', 'fix', 'convention', 'lesson', 'fact'] as const;
 export const MEMORY_SCOPES = ['global', 'repo'] as const;
 export const MEMORY_STATUSES = ['active', 'pending', 'archived', 'superseded', 'forgotten'] as const;
-export const MEMORY_METHODS = ['user', 'agent', 'auto-rule', 'llm', 'import'] as const;
+export const MEMORY_METHODS = ['user', 'agent', 'auto-rule', 'llm', 'import', 'home'] as const;
 
 /** The router parses `?q=123` as a number; text filters accept both and keep text. */
 const text = (max: number) => z.union([z.string(), z.number()]).transform(String).pipe(z.string().max(max)).optional().catch(undefined);

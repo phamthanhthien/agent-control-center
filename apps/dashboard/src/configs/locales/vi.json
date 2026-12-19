@@ -305,6 +305,7 @@
   "d.mem.flag.stale_h": "Nó nhắc tới file hoặc package không còn nữa.",
   "d.mem.method.agent": "Agent lưu",
   "d.mem.method.auto-rule": "Trích bằng quy tắc",
+  "d.mem.method.home": "Chia sẻ qua home repo",
   "d.mem.method.import": "Nhập vào",
   "d.mem.method.llm": "Trích bằng LLM",
   "d.mem.method.user": "Bạn viết",

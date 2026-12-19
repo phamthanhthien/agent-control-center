@@ -5,6 +5,7 @@ import { applyPull, cloneHome, formatPullPreview, previewPull } from './home-clo
 import { readMachine } from './engine.js';
 import { machineHomes } from '@acc/core';
 import { askYesNo } from './toolsCommand.js';
+import { importAfter, importCommand, proposeCommand } from './home-memory.js';
 import { attachHome, detachHome, formatHomeOverview, formatHomeStatus, homeOverview, homeStatus, initHome, resetHome } from './home-workspace.js';
 
 export const HOME_USAGE = `Usage:
@@ -27,6 +28,11 @@ export const HOME_USAGE = `Usage:
   acc home reset <workspace>     write the manifest's profile, tools and switches into this machine again
   acc home init <dir> [--id <id>]
                                  write a starter home: acc.home.yaml and one manifest per registered workspace
+  acc home memory propose [<id>] [--workspace <ws>] [--global]
+                                 write the active memories of the repos that match a manifest of the home, and are not yet
+                                 in it, into memory/<manifest id>.jsonl of the checkout. --global adds the global ones to
+                                 memory/global.jsonl. Needs memory.publish: confirmed in acc.home.yaml. Commits nothing
+  acc home memory import [<id>]  read the memory files of a home again: add new lines, forget memories whose line is gone
 `;
 
 async function addRemote(url: string, ref: string | undefined, yes: boolean): Promise<string> {
@@ -42,7 +48,7 @@ async function addRemote(url: string, ref: string | undefined, yes: boolean): Pr
       rmSync(entry.dir, { recursive: true, force: true });
       throw error;
     }
-    return `${text}added ${entry.id}\n`;
+    return `${text}added ${entry.id}\n${await importAfter(entry)}`;
   } finally {
     pending.discard();
   }
@@ -91,14 +97,14 @@ async function pullCommand(id: string | undefined, yes: boolean): Promise<string
     else {
       const applied = applyPull(entry);
       const warnings = applied.issues.map((issue) => `  warning: ${issue.file}: ${issue.message}\n`).join('');
-      out.push(`${text}pulled ${entry.id} to ${applied.sha.slice(0, 7)}\n${warnings}`);
+      out.push(`${text}pulled ${entry.id} to ${applied.sha.slice(0, 7)}\n${warnings}${await importAfter({ ...entry, sha: applied.sha })}`);
     }
   }
   return out.join('');
 }
 
 export async function homeCommand(args: string[], options: { yes: boolean }): Promise<string> {
-  const parsed = parseArgs(args, ['ref', 'manifest', 'id']);
+  const parsed = parseArgs(args, ['ref', 'manifest', 'id', 'workspace']);
   const [sub, target] = parsed.positional;
   if (sub === 'add') {
     if (!target) return HOME_USAGE;
@@ -109,7 +115,7 @@ export async function homeCommand(args: string[], options: { yes: boolean }): Pr
     const text = formatHomePreview(preview);
     if (!options.yes && !(await askYesNo(`${text}Add this home?`))) return `${text}Not added${process.stdin.isTTY ? '' : ' (pass --yes to add)'}.\n`;
     addHome(preview.entry);
-    return `${text}added ${preview.entry.id}\n`;
+    return `${text}added ${preview.entry.id}\n${await importAfter(preview.entry)}`;
   }
   if (sub === 'list') {
     const rows = listHomes();
@@ -145,6 +151,16 @@ export async function homeCommand(args: string[], options: { yes: boolean }): Pr
   }
   if (sub === 'detach') return target ? detachHome(target) : HOME_USAGE;
   if (sub === 'reset') return target ? resetHome(target) : HOME_USAGE;
+  if (sub === 'memory') {
+    const id = parsed.positional[2];
+    if (target === 'propose')
+      return proposeCommand(id, {
+        ...(flagValues(parsed, 'workspace')[0] ? { workspace: flagValues(parsed, 'workspace')[0] as string } : {}),
+        global: parsed.flags.global === true,
+      });
+    if (target === 'import') return importCommand(id);
+    return HOME_USAGE;
+  }
   if (sub === 'init') return target ? initHome(target, { ...(flagValues(parsed, 'id')[0] ? { id: flagValues(parsed, 'id')[0] as string } : {}) }) : HOME_USAGE;
   return HOME_USAGE;
 }

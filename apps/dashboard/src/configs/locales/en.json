@@ -305,6 +305,7 @@
   "d.mem.flag.stale_h": "It names a file or package that is gone.",
   "d.mem.method.agent": "Saved by an agent",
   "d.mem.method.auto-rule": "Extracted by rules",
+  "d.mem.method.home": "Shared by a home repo",
   "d.mem.method.import": "Imported",
   "d.mem.method.llm": "Extracted by an LLM",
   "d.mem.method.user": "Written by you",

@@ -5,7 +5,7 @@ export type MemoryScope = (typeof MEMORY_SCOPES)[number];
 export const MEMORY_STATUSES = ['active', 'pending', 'archived', 'superseded', 'forgotten'] as const;
 export type MemoryStatus = (typeof MEMORY_STATUSES)[number];
 /** How a memory came to exist (spec §2). */
-export const MEMORY_METHODS = ['user', 'agent', 'auto-rule', 'llm', 'import'] as const;
+export const MEMORY_METHODS = ['user', 'agent', 'auto-rule', 'llm', 'import', 'home'] as const;
 export type MemoryMethod = (typeof MEMORY_METHODS)[number];
 export type ChangedBy = 'user' | 'agent' | 'merge' | 'llm' | 'import' | 'rule';
 

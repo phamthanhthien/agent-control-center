@@ -9,6 +9,7 @@ export * from './recallLog.js';
 export * from './usage.js';
 export * from './export.js';
 export * from './import.js';
+export * from './home-memory.js';
 export * from './graph.js';
 export * from './promote.js';
 export * from './unassigned.js';
