@@ -7,6 +7,7 @@ import { createTwoFilesPatch } from 'diff';
 import { parseArgs } from '../args.js';
 import { accHome } from './engine.js';
 import { syncUser } from './userInstall.js';
+import { configWritePath, recordConfigWrite, withConfigDatabase } from './config-writes.js';
 
 const USAGE = `Usage:
   acc config backups [<path>] [--json] [--rescan]
@@ -105,6 +106,9 @@ export async function configCommand(args: string[], confirm = confirmRestore): P
     linkRoots: [path.dirname(target)],
     backup: { accHome: home, by: 'acc config restore', reason: 'restore' },
   });
+  withConfigDatabase(home, false, (db) =>
+    recordConfigWrite(db, configWritePath(target), 'acc config restore', result, result.status === 'written' ? {} : undefined)
+  );
   if (result.status === 'refused') throw new Error(`Could not restore ${target}: ${result.detail}`);
   const message = result.status === 'unchanged' ? `Already matches backup ${backup.id}` : `Restored ${target} from ${backup.id}`;
   return `${message}\n${restorePreview(target)}`;

@@ -262,6 +262,8 @@ export {
   type ManagedRecord,
   type OutputFile,
 } from './config/delivery.js';
+export { ConfigMergeError, editConfigJson, jsonObject, parseConfigJson } from './config/json-config.js';
+export { checkTopLevelKeys, ownedMcpFields, validateMcpJson, type OwnedFields } from './config/mcp-file-schema.js';
 export { resolveGitExcludePath } from './config/git-path.js';
 export type {
   AgentEvent,

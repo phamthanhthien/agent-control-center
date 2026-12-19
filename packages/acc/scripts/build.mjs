@@ -31,6 +31,8 @@ const common = {
   bundle: true,
   format: 'esm',
   platform: 'node',
+  // jsonc-parser's UMD entry uses dynamic relative requires that cannot run in the ESM bundle.
+  mainFields: ['module', 'main'],
   target: 'node22',
   // Workspace packages export their TypeScript sources under the "source" condition, so a stale dist/ never ends up here.
   conditions: ['source'],

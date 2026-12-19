@@ -1,14 +1,18 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { closeDatabase, openDatabase } from '@acc/db';
+import type { AccDatabase } from '@acc/db';
 import {
   contentHash,
+  ConfigMergeError,
+  jsonObject,
   loadConfig,
   loadMcpServers,
   loadRegistry,
   materialize,
+  ownedMcpFields,
+  parseConfigJson,
   writeFileSafe,
   YamlRegionConflict,
   type McpServer,
@@ -31,10 +35,12 @@ import {
   removeOldMcpKey,
   resolveAccRoot,
   resolveMcpServers,
+  withoutOldMcpKey,
   writeCliPointer,
 } from './engine.js';
 import { hookNode, readTelemetryConfig } from '../hooks/telemetry.js';
 import { filterTargetIds } from './tool-detect.js';
+import { configWritePath, readConfigInput, readConfigOwnership, recordConfigWrite, withConfigDatabase } from './config-writes.js';
 
 export interface UserInstallOptions {
   dryRun?: boolean;
@@ -62,7 +68,7 @@ export function userMcpServers(servers: McpServer[]): McpServer[] {
   return servers.map((server) => ({
     ...server,
     id: MCP_KEY,
-    args: (server.args ?? []).filter((arg, index, all) => arg !== '--workspace' && all[index - 1] !== '--workspace'),
+    ...(server.args ? { args: server.args.filter((arg, index, all) => arg !== '--workspace' && all[index - 1] !== '--workspace') } : {}),
   }));
 }
 
@@ -74,7 +80,7 @@ export const USER_WORKSPACE_ID = 'user';
  * (`~/.codex/config.toml`) and Hermes (`mcp_servers:` of `<hermes home>/config.yaml`).
  */
 function userMcpFiles(servers: McpServer[]): OutputFile[] {
-  const patch = Object.fromEntries(servers.map((server) => [server.id, { command: server.command, args: server.args, url: server.url }]));
+  const patch = Object.fromEntries(servers.map((server) => [server.id, { command: server.command, args: server.args, url: server.url, env: server.env }]));
   const json = (path: string, targetId: string): OutputFile => ({
     path,
     scope: 'user',
@@ -117,7 +123,7 @@ function managedPart(file: OutputFile, text: string): string {
     return match?.[0] ?? '';
   }
   try {
-    const entry = (JSON.parse(text) as { mcpServers?: Record<string, unknown> }).mcpServers?.[MCP_KEY];
+    const entry = jsonObject(jsonObject(parseConfigJson(text))?.mcpServers)?.[MCP_KEY];
     return entry === undefined ? '' : JSON.stringify(entry);
   } catch {
     return '';
@@ -125,7 +131,7 @@ function managedPart(file: OutputFile, text: string): string {
 }
 
 /** Record the ACC entry of one user-level MCP file the way workspace files are recorded: a managed row, plus drift events when the entry was changed or lost. */
-function recordUserMcp(db: ReturnType<typeof openDatabase>, file: OutputFile, destination: string, before: string, after: string, machineId: string): void {
+function recordUserMcp(db: AccDatabase, file: OutputFile, destination: string, before: string, after: string, machineId: string): void {
   const hash = contentHash(managedPart(file, after));
   const previous = db.$sqlite.prepare('SELECT hash FROM managed_files WHERE workspace_id = ? AND path = ?').get(USER_WORKSPACE_ID, destination) as
     { hash: string } | undefined;
@@ -147,33 +153,14 @@ function recordUserMcp(db: ReturnType<typeof openDatabase>, file: OutputFile, de
     .run(USER_WORKSPACE_ID, destination, file.targetId, hash);
 }
 
-/** Record the user-level MCP entries in acc.db when it exists. Never creates the database and never fails the install. */
-function recordUserEntries(records: { file: OutputFile; destination: string; before: string; after: string }[]): void {
-  const dbFile = path.join(accHome(), 'acc.db');
-  if (!existsSync(dbFile)) return;
-  let db: ReturnType<typeof openDatabase> | undefined;
-  try {
-    db = openDatabase(dbFile);
-    const machineId = readMachine()?.machineId ?? 'unknown';
-    for (const record of records) recordUserMcp(db, record.file, record.destination, record.before, record.after, machineId);
-  } catch {
-    // The files are already written; recording is best effort.
-  } finally {
-    if (db) closeDatabase(db);
-  }
-}
-
 /** Folders of the registered workspaces, from acc.db. Empty when there is no database yet. */
-function registeredWorkspacePaths(): string[] {
-  const file = path.join(accHome(), 'acc.db');
-  if (!existsSync(file)) return [];
-  const db = openDatabase(file);
+function registeredWorkspacePaths(db: AccDatabase | undefined): string[] {
   try {
-    return (db.$sqlite.prepare('SELECT path FROM workspaces ORDER BY id').all() as { path: string }[]).map((row) => row.path).filter(Boolean);
+    return (
+      (db?.$sqlite.prepare('SELECT path FROM workspaces ORDER BY id').all() as { path: string }[] | undefined)?.map((row) => row.path).filter(Boolean) ?? []
+    );
   } catch {
     return [];
-  } finally {
-    db.$sqlite.close();
   }
 }
 
@@ -213,60 +200,84 @@ export function syncUser(options: UserInstallOptions = {}): UserInstallAction[] 
     if (targets.has('kiro')) files.push(...renderKiroHooks(hooks, { telemetry, guard: guardRenderOptions(), scope: 'user', cliAgent: kiroCliAgent() }));
   }
   const actions: UserInstallAction[] = [];
-  const mcpRecords: { file: OutputFile; destination: string; before: string; after: string }[] = [];
-  for (const file of files) {
-    const destination = destinationFor(file, home, home);
-    // Hermes writes its own config.yaml on first setup. A file ACC creates first would pass for a finished setup.
-    if (file.targetId === 'hermes' && !existsSync(destination)) {
-      actions.push({ path: destination, status: 'manual', note: 'Hermes has no config.yaml here yet: run `hermes setup`, then `acc sync --user`' });
-      continue;
-    }
-    const previous = existsSync(destination) ? readFileSync(destination, 'utf8') : null;
-    const existing = previous ?? '';
-    let next: string;
-    try {
-      next = materialize(existing, file);
-    } catch (error) {
-      if (!(error instanceof YamlRegionConflict)) throw error;
-      actions.push({ path: destination, status: 'manual', note: error.message });
-      continue;
-    }
-    const mcp = file.mergeKey === 'mcpServers' || file.format === 'yaml-region' || file.path === '.codex/config.toml';
-    let status: 'written' | 'unchanged' = next === existing ? 'unchanged' : 'written';
-    if (status === 'written' && !options.dryRun) {
-      const result = writeFileSafe(destination, next, {
-        format: 'text',
-        expected: previous,
-        backup: { by, reason: mcp ? 'user-mcp' : 'user-config' },
-      });
-      if (result.status === 'refused') {
-        actions.push({ path: destination, status: 'manual', note: result.detail });
-        continue;
+  let hasMcp = false;
+  const workspaces = withConfigDatabase(accHome(), options.dryRun === true, (db) => {
+    for (const file of files) {
+      const destination = destinationFor(file, home, home);
+      const jsonMcp = file.mergeKey === 'mcpServers';
+      const mcp = jsonMcp || file.mergeKey === 'mcp_servers' || file.format === 'toml-region';
+      const owned = jsonMcp ? ownedMcpFields(JSON.parse(file.content) as Record<string, unknown>) : undefined;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const canonical = configWritePath(destination);
+        let previous: string | null;
+        let next: string;
+        let removedOldKey = false;
+        try {
+          previous = readConfigInput(destination);
+          // Hermes writes its own config.yaml on first setup. Creating it would pass for a finished setup.
+          if (file.targetId === 'hermes' && previous === null)
+            throw new ConfigMergeError('Hermes has no config.yaml here yet: run `hermes setup`, then `acc sync --user`');
+          if (jsonMcp && previous === '') parseConfigJson(previous);
+          next = materialize(previous ?? '', file, jsonMcp ? readConfigOwnership(db, canonical) : undefined);
+          if (jsonMcp) {
+            const cleaned = withoutOldMcpKey(next);
+            removedOldKey = next !== cleaned;
+            next = cleaned;
+          }
+        } catch (error) {
+          if (!(error instanceof YamlRegionConflict || error instanceof ConfigMergeError || error instanceof SyntaxError)) throw error;
+          if (mcp && !options.dryRun) recordConfigWrite(db, canonical, by, { status: 'refused', reason: 'invalid-output', detail: error.message });
+          actions.push({ path: destination, status: 'manual', note: error.message });
+          break;
+        }
+        if (options.dryRun) {
+          actions.push({ path: destination, status: next === previous ? 'unchanged' : 'written' });
+          if (removedOldKey) actions.push({ path: destination, status: 'removed-old-key' });
+          break;
+        }
+        const result = writeFileSafe(destination, next, {
+          format: jsonMcp ? 'jsonc' : file.format === 'yaml-region' ? 'yaml' : file.format === 'hooks-merge' ? 'json' : 'text',
+          expected: previous,
+          linkRoots: file.targetId === 'hermes' ? [path.dirname(destination), home] : [home],
+          ...(mcp ? { createMode: 0o600 } : {}),
+          backup: { by, reason: mcp ? 'user-mcp' : 'user-config' },
+        });
+        if (result.status === 'refused' && result.reason === 'changed-underneath' && attempt === 0) continue;
+        if (mcp) recordConfigWrite(db, configWritePath(destination), by, result, owned);
+        if (result.status === 'refused') {
+          const note = result.reason === 'changed-underneath' ? 'the file changed while ACC was writing it, run acc init again' : result.detail;
+          actions.push({ path: destination, status: 'manual', note });
+        } else {
+          if (mcp) {
+            hasMcp = true;
+            try {
+              if (db) recordUserMcp(db, file, destination, previous ?? '', next, readMachine()?.machineId ?? 'unknown');
+            } catch {
+              // The file is already written; recording is best effort.
+            }
+          }
+          actions.push({ path: destination, status: result.status });
+          if (removedOldKey && result.status === 'written') actions.push({ path: destination, status: 'removed-old-key' });
+        }
+        break;
       }
-      status = result.status;
     }
-    if (mcp) mcpRecords.push({ file, destination, before: existing, after: next });
-    actions.push({ path: destination, status });
-  }
-  if (!options.dryRun && mcpRecords.length > 0) {
+    return options.workspacePaths ?? registeredWorkspacePaths(db);
+  });
+  if (hasMcp) {
     // The hook repairs the entries from this pointer when the node or the package moves (see hot/mcpRepair.ts).
     writeCliPointer();
-    recordUserEntries(mcpRecords);
-  }
-  for (const file of userMcpFiles(servers).filter((item) => item.format === 'json-merge' && mcpTargets.has(item.targetId))) {
-    const destination = destinationFor(file, home, home);
-    if (removeOldMcpKey(destination, options.dryRun, by)) actions.push({ path: destination, status: 'removed-old-key' });
   }
   // A workspace install made before the key was renamed still carries an `acc` entry. The user-level server serves every repo
   // now, so the stale entry would start a second server under the old name.
   const relatives = userMcpFiles(servers)
     .filter((item) => (item.targetId === 'cursor' || item.targetId === 'kiro') && mcpTargets.has(item.targetId))
     .map((item) => item.path);
-  for (const folder of options.workspacePaths ?? registeredWorkspacePaths()) {
+  for (const folder of workspaces) {
     if (!existsSync(folder)) continue;
     for (const relative of relatives) {
       const destination = path.join(folder, ...relative.split('/'));
-      if (removeOldMcpKey(destination, options.dryRun, by)) actions.push({ path: destination, status: 'removed-old-key' });
+      if (removeOldMcpKey(destination, options.dryRun, by, [folder, home])) actions.push({ path: destination, status: 'removed-old-key' });
     }
   }
   return actions;

@@ -9,6 +9,8 @@ import {
   classifyDisk,
   ACC_EXCLUDE_ENTRY,
   contentHash,
+  ConfigMergeError,
+  editConfigJson,
   findAccRoot,
   hiddenByProjectOnly,
   claudeExportOn,
@@ -30,6 +32,8 @@ import {
   machineHomes,
   manifestSwitches,
   materialize,
+  jsonObject,
+  parseConfigJson,
   parseHomeEntries,
   packagedAccRoot,
   parseRule,
@@ -46,7 +50,9 @@ import {
   toolEnabled,
   joinInside,
   updateExcludeBlock,
-  writeFileSafeOrThrow,
+  validateMcpJson,
+  writeFileSafe,
+  YamlRegionConflict,
   resolveGitExcludePath,
   type ArtifactSwitch,
   type CanonicalRule,
@@ -76,6 +82,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { accBinPath } from '../accBin.js';
 import { filterTargetIds } from './tool-detect.js';
 import { defaultsOf, readHomeSources, resolveHome, type HomeResolution } from './home-match.js';
+import { readConfigInput } from './config-writes.js';
 import { decideOwned, ownedRemovable, scanUnmanagedAgents } from './agent-files.js';
 import { cliDb, EMPTY_SNAPSHOT, hasDatabase, type ManagedRow, type SyncCommit, type SyncSnapshot } from './cli-db.js';
 import {
@@ -365,29 +372,43 @@ function isAccServe(entry: unknown): boolean {
   return Array.isArray(args) && args.includes('mcp') && args.includes('serve');
 }
 
+export function withoutOldMcpKey(text: string): string {
+  const parsed = parseConfigJson(text);
+  const entry = jsonObject(jsonObject(parsed)?.mcpServers)?.[OLD_MCP_KEY];
+  if (!isAccServe(entry)) return text;
+  const next = editConfigJson(text, ['mcpServers', OLD_MCP_KEY], undefined);
+  const after = parseConfigJson(next);
+  if (Object.hasOwn(jsonObject(jsonObject(after)?.mcpServers) ?? {}, OLD_MCP_KEY))
+    throw new ConfigMergeError(`could not safely remove the old ${OLD_MCP_KEY} MCP entry`);
+  validateMcpJson(after, parsed, {}, [OLD_MCP_KEY]);
+  return next;
+}
+
 /**
  * Drop the old `acc` MCP entry from a config file when it is the ACC server. Keeps a backup, never rewrites an
  * unchanged file. Returns true when the file changed.
  */
-export function removeOldMcpKey(file: string, dryRun = false, by = 'acc sync'): boolean {
-  if (!existsSync(file)) return false;
-  let parsed: { mcpServers?: Record<string, unknown> };
-  let text: string;
+export function removeOldMcpKey(file: string, dryRun = false, by = 'acc sync', linkRoots?: string[]): boolean {
+  let text: string | null;
+  let next: string;
   try {
-    text = readFileSync(file, 'utf8');
-    parsed = JSON.parse(text) as { mcpServers?: Record<string, unknown> };
-  } catch {
+    text = readConfigInput(file);
+    if (text === null) return false;
+    next = withoutOldMcpKey(text);
+    if (next === text) return false;
+  } catch (error) {
+    if (!(error instanceof ConfigMergeError)) throw error;
     return false;
   }
-  const entry = parsed.mcpServers?.[OLD_MCP_KEY];
-  if (!entry || !isAccServe(entry)) return false;
   if (dryRun) return true;
-  delete parsed.mcpServers?.[OLD_MCP_KEY];
-  return writeFileSafeOrThrow(file, `${JSON.stringify(parsed, null, 2)}\n`, {
-    format: 'json',
-    expected: text,
-    backup: { by, reason: 'remove-old-mcp-key' },
-  });
+  return (
+    writeFileSafe(file, next, {
+      format: 'jsonc',
+      expected: text,
+      ...(linkRoots ? { linkRoots } : {}),
+      backup: { by, reason: 'remove-old-mcp-key' },
+    }).status === 'written'
+  );
 }
 
 /** What a planned file holds, for callers that measure the plan (`SyncOptions.detail`). Content is what ACC writes, before it is merged into a shared file. */
@@ -866,6 +887,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const prior = new Map(stored.managed.map((row) => [row.path, row.hash]));
   const manifest = readManifest(repo);
   const unmanagedAgents = agentsSelected.length > 0 ? scanUnmanagedAgents(repo) : [];
+  const mergeInputs = new Map<string, string | null>();
   const planned = files.map((file) => {
     const tracked = trackedFiles.has(file.path.replace(/\\/g, '/'));
     if (file.ownership === 'marker') {
@@ -901,8 +923,25 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
       return { file, hash, actual, drifted, status, state, replaceable };
     }
     const full = destinationFor(file, repo);
-    const existing = existsSync(/* turbopackIgnore: true */ full) ? readFileSync(/* turbopackIgnore: true */ full, 'utf8') : '';
-    const content = materialize(existing, file);
+    const merged = file.format && file.format !== 'text';
+    let existing = '';
+    let content: string;
+    try {
+      const previous = merged
+        ? readConfigInput(full)
+        : existsSync(/* turbopackIgnore: true */ full)
+          ? readFileSync(/* turbopackIgnore: true */ full, 'utf8')
+          : null;
+      existing = previous ?? '';
+      if (merged) mergeInputs.set(full, previous);
+      if (file.mergeKey === 'mcpServers' && previous === '') parseConfigJson(previous);
+      content = materialize(existing, file);
+      if (file.mergeKey === 'mcpServers' && !Object.hasOwn(JSON.parse(file.content) as object, OLD_MCP_KEY)) content = withoutOldMcpKey(content);
+    } catch (error) {
+      if (!(error instanceof ConfigMergeError || error instanceof YamlRegionConflict || error instanceof SyntaxError)) throw error;
+      warnings.push(`${file.path}: ${error.message}`);
+      return { file, hash: contentHash(existing), actual: null, drifted: false, status: 'manual', state: undefined, replaceable: false };
+    }
     const hash = contentHash(content);
     const actual = existing ? contentHash(existing) : null;
     const drifted = actual !== null && actual !== hash;
@@ -943,7 +982,26 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     }
     const writable = planned.filter((item) => item.status === 'managed');
     // Sources first: a link made before its source exists would dangle.
-    for (const item of writable.filter((entry) => !entry.file.linkTo)) writeAtomic(destinationFor(item.file, repo), item.file.content);
+    for (const item of writable.filter((entry) => !entry.file.linkTo)) {
+      const destination = destinationFor(item.file, repo);
+      const expected = mergeInputs.get(destination);
+      if (expected === undefined) {
+        writeAtomic(destination, item.file.content);
+        continue;
+      }
+      const result = writeFileSafe(destination, item.file.content, {
+        expected,
+        format:
+          item.file.format === 'json-merge' ? 'jsonc' : item.file.format === 'hooks-merge' ? 'json' : item.file.format === 'yaml-region' ? 'yaml' : 'text',
+        linkRoots: [repo, homedir()],
+        backup: { by: 'acc sync', reason: 'workspace-config' },
+      });
+      if (result.status === 'refused') {
+        item.status = 'manual';
+        item.drifted = false;
+        warnings.push(`${item.file.path}: ${result.detail}`);
+      }
+    }
     const outcomes = new Map<string, LinkOutcome>();
     for (const item of writable.filter((entry) => entry.file.linkTo && entry.state))
       outcomes.set(
@@ -965,14 +1023,6 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
       }
       writeAtomic(path.join(repo, MANIFEST_PATH), manifestText({ version: 1, link: linkMode, entries }));
     }
-    // The MCP server key was `acc` before the rename: drop the old entry next to the new one.
-    for (const item of writable.filter(
-      (entry) =>
-        entry.file.format === 'json-merge' &&
-        entry.file.mergeKey === 'mcpServers' &&
-        !(OLD_MCP_KEY in ((JSON.parse(entry.file.content) as { mcpServers?: object }).mcpServers ?? {}))
-    ))
-      removeOldMcpKey(destinationFor(item.file, repo));
     removeLegacyKiroHooks(repo);
     const excludePath = resolveGitExcludePath(repo);
     if (excludePath && delivery === 'local') {
@@ -1013,16 +1063,18 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
         tools: toolsActive && (toolsOption !== undefined || !toolStored.registered) ? toolChoices : null,
         machineId: machine.machineId,
         rulesVersion: config.rulesVersion,
-        planned: planned.map((item) => ({
-          path: item.file.path,
-          targetId: item.file.targetId,
-          scope: item.file.scope,
-          hash: item.hash,
-          actual: item.actual,
-          drifted: item.drifted,
-          status: item.status,
-          ...(item.file.ownership === 'marker' ? { marker: true } : {}),
-        })),
+        planned: planned
+          .filter((item) => item.status !== 'manual')
+          .map((item) => ({
+            path: item.file.path,
+            targetId: item.file.targetId,
+            scope: item.file.scope,
+            hash: item.hash,
+            actual: item.actual,
+            drifted: item.drifted,
+            status: item.status,
+            ...(item.file.ownership === 'marker' ? { marker: true } : {}),
+          })),
         // A hand-edited file stays on disk and keeps its row, so the next sync reports it again.
         dropPaths: [
           ...removals.filter((entry) => entry.status === 'remove').map((item) => item.file.path),

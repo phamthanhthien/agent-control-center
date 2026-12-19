@@ -1,23 +1,39 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { openDatabase } from '@acc/db';
+import { writeFileSafe } from '@acc/core';
 import { initAcc, removeOldMcpKey } from './engine.js';
 import { syncUser } from './userInstall.js';
 
-const previous = process.env.ACC_HOME;
+vi.mock('@acc/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@acc/core')>();
+  return { ...actual, writeFileSafe: vi.fn(actual.writeFileSafe) };
+});
+
+const directories: string[] = [];
+
+function tempDir(prefix: string): string {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+  directories.push(dir);
+  return dir;
+}
 
 afterEach(() => {
-  if (previous === undefined) delete process.env.ACC_HOME;
-  else process.env.ACC_HOME = previous;
+  vi.unstubAllEnvs();
+  vi.mocked(writeFileSafe).mockReset();
+  for (const dir of directories.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 function setup(): { home: string; accHome: string } {
-  const home = mkdtempSync(path.join(tmpdir(), 'acc-uhome-'));
-  const accHome = mkdtempSync(path.join(tmpdir(), 'acc-uacc-'));
-  process.env.ACC_HOME = accHome;
+  const home = tempDir('acc-uhome-');
+  const accHome = tempDir('acc-uacc-');
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  vi.stubEnv('ACC_HOME', accHome);
+  vi.stubEnv('HERMES_HOME', path.join(home, '.hermes'));
   initAcc(process.cwd());
   return { home, accHome };
 }
@@ -71,7 +87,7 @@ describe('syncUser', () => {
 
   it('removes the old `acc` entry from the MCP files of registered repos, with a backup, and rewrites nothing that is clean', () => {
     const { home, accHome } = setup();
-    const repo = mkdtempSync(path.join(tmpdir(), 'acc-uws-'));
+    const repo = tempDir('acc-uws-');
     const stale = path.join(repo, '.cursor', 'mcp.json');
     const clean = path.join(repo, '.kiro', 'settings', 'mcp.json');
     const foreign = path.join(repo, 'other', 'mcp.json');
@@ -99,7 +115,7 @@ describe('syncUser', () => {
 
   it('reads the registered repos from acc.db when no folders are passed', () => {
     const { home } = setup();
-    const repo = mkdtempSync(path.join(tmpdir(), 'acc-uws2-'));
+    const repo = tempDir('acc-uws2-');
     const file = path.join(repo, '.cursor', 'mcp.json');
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify({ mcpServers: { acc: { command: 'node', args: ['/x/acc.js', 'mcp', 'serve'] } } }));
@@ -116,11 +132,102 @@ describe('syncUser', () => {
     expect(actions.map((action) => action.path)).toContain(file);
     expect(json(file).mcpServers.acc).toBeUndefined();
   });
+
+  it('reports malformed user JSON and continues with the other targets and rules', () => {
+    const { home, accHome } = setup();
+    const file = path.join(home, '.cursor', 'mcp.json');
+    mkdirSync(path.dirname(file), { recursive: true });
+    const malformed = '{\r\n  "mcpServers": [}\r\n';
+    writeFileSync(file, malformed);
+    const options = { home, accRoot: process.cwd(), targets: ['cursor', 'kiro'], workspacePaths: [] };
+    const actions = syncUser(options);
+    expect(actions.find((item) => item.path === file)).toMatchObject({
+      status: 'manual',
+      note: expect.stringMatching(/not valid JSON \(line 2, column \d+\)/),
+    });
+    expect(actions.find((item) => item.path === path.join(home, '.kiro', 'settings', 'mcp.json'))?.status).toBe('written');
+    expect(readFileSync(file, 'utf8')).toBe(malformed);
+    const db = openDatabase(path.join(accHome, 'acc.db'));
+    try {
+      expect(db.$sqlite.prepare('SELECT status, reason, owned_json FROM config_writes WHERE path = ?').get(file)).toEqual({
+        status: 'refused',
+        reason: 'invalid-output',
+        owned_json: null,
+      });
+    } finally {
+      db.$sqlite.close();
+    }
+  });
+
+  it('uses prior ownership to remove stale fields after switching transport and records the backup', () => {
+    const { home, accHome } = setup();
+    const accRoot = tempDir('acc-mcp-registry-');
+    const registry = path.join(accRoot, 'registry', 'mcp', 'servers.yaml');
+    mkdirSync(path.dirname(registry), { recursive: true });
+    writeFileSync(registry, 'servers:\n  agent-control-center:\n    url: https://example.com/mcp\n    env: { ACC_SETTING: old }\n');
+    const file = path.join(home, '.cursor', 'mcp.json');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      '{\n  // personal settings\n  "mcpServers": {"agent-control-center":{"command":"old","autoApprove":["search"],"env":{"PERSONAL":"yes"}}},\n}\n'
+    );
+    const options = { home, accRoot, targets: ['cursor'], workspacePaths: [] };
+    expect(syncUser({ ...options, by: 'acc init' }).find((item) => item.path === file)?.status).toBe('written');
+    writeFileSync(registry, 'servers:\n  agent-control-center:\n    command: acc\n    args: [mcp, serve]\n');
+    expect(syncUser({ ...options, dryRun: true }).find((item) => item.path === file)?.status).toBe('written');
+    expect(readFileSync(file, 'utf8')).toContain('https://example.com/mcp');
+    expect(syncUser(options).find((item) => item.path === file)?.status).toBe('written');
+    expect(syncUser(options).find((item) => item.path === file)?.status).toBe('unchanged');
+    const next = readFileSync(file, 'utf8');
+    expect(next).toContain('// personal settings');
+    expect(next).toContain('"PERSONAL": "yes"');
+    expect(next).toContain('"autoApprove"');
+    expect(next).not.toContain('https://example.com/mcp');
+    expect(next).not.toContain('ACC_SETTING');
+    const db = openDatabase(path.join(accHome, 'acc.db'));
+    try {
+      const rows = db.$sqlite.prepare('SELECT id, status, "by", backup_id, owned_json FROM config_writes WHERE path = ? ORDER BY rowid').all(file);
+      expect(rows).toEqual([
+        expect.objectContaining({ id: expect.stringMatching(/^[A-Z0-9]{26}$/), status: 'written', by: 'acc init', backup_id: expect.any(String) }),
+        expect.objectContaining({
+          status: 'written',
+          by: 'acc sync --user',
+          backup_id: expect.any(String),
+          owned_json: '{"agent-control-center":["command","args"]}',
+        }),
+        expect.objectContaining({ status: 'unchanged', backup_id: null }),
+      ]);
+    } finally {
+      db.$sqlite.close();
+    }
+  });
+
+  it.each([1, 2])('re-reads on a concurrent change, allowing exactly one retry (%i changes)', async (conflicts) => {
+    const { home } = setup();
+    const file = path.join(home, '.cursor', 'mcp.json');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, '{}');
+    const actual = await vi.importActual<typeof import('@acc/core')>('@acc/core');
+    let writes = 0;
+    vi.mocked(writeFileSafe).mockImplementation((destination, content, options) => {
+      if (destination === file && ++writes <= conflicts) writeFileSync(file, JSON.stringify({ concurrent: writes }));
+      return actual.writeFileSafe(destination, content, options);
+    });
+    const action = syncUser({ home, accRoot: process.cwd(), targets: ['cursor'], workspacePaths: [] }).find((item) => item.path === file);
+    expect(writes).toBe(2);
+    if (conflicts === 1) {
+      expect(action?.status).toBe('written');
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ concurrent: 1, mcpServers: { 'agent-control-center': { command: expect.any(String) } } });
+    } else {
+      expect(action).toMatchObject({ status: 'manual', note: expect.stringContaining('run acc init again') });
+      expect(readFileSync(file, 'utf8')).toBe('{"concurrent":2}');
+    }
+  });
 });
 
 describe('syncUser: Hermes', () => {
   const enableHermes = (): string => {
-    const root = mkdtempSync(path.join(tmpdir(), 'acc-uroot-'));
+    const root = tempDir('acc-uroot-');
     const config = readFileSync(path.join(process.cwd(), 'acc.config.yaml'), 'utf8').replace(
       '{ id: hermes, use: builtin:hermes, enabled: false }',
       '{ id: hermes, use: builtin:hermes, enabled: true }'
