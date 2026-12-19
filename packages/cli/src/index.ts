@@ -275,7 +275,8 @@ Usage:
   acc workspace undelete <id> | deleted
   acc workspace set <id> --project-only on|off [--keep <item,...>] [--yes]
   acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]
-  acc home add <path> [--yes] | list [--json] | remove <id>   shared setup of a group of repos
+  acc home add <path|git-url> [--ref r] [--yes] | list [--json] | pull [<id>] [--yes] | remove <id> [--delete]
+                                          shared setup of a group of repos
   acc home status [<workspace>] | attach <workspace> <home> | detach <workspace> | reset <workspace> | init <dir>
   acc tools list|install|enable|disable   (acc tools help)
   acc budget [workspace] | on-demand|restore|disable <rule|skill> <id> | thresholds   (acc budget help)

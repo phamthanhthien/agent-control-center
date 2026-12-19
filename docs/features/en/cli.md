@@ -103,13 +103,14 @@ Description: Disables, enables, deletes, restores and merges registered workspac
 
 ## `acc home`
 
-Description: Registers, lists and forgets home repos: folders with an `acc.home.yaml` that hold rules, skills, prompts and role presets shared by a group of repos. See [Home repo](./workspaces.md#home-repo).
+Description: Registers, lists, pulls and forgets home repos: folders or git repositories with an `acc.home.yaml` that hold rules, skills, prompts and role presets shared by a group of repos. See [Home repo](./workspaces.md#home-repo).
 
 | Syntax | What it does |
 | --- | --- |
-| `acc home add <path> [--yes]` | Checks the folder, shows what it holds and the rules that apply on every prompt, asks, then adds it to `homes:` of `machine.yaml`. Without a terminal and without `--yes` it adds nothing |
-| `acc home list [--json]` | Lists the homes with their folder, their counts and whether the folder is still there |
-| `acc home remove <id>` | Forgets the home. The folder is never deleted |
+| `acc home add <path\|git-url> [--ref <branch\|tag>] [--yes]` | A folder: checks it, shows what it holds and the rules that apply on every prompt, asks, then adds it to `homes:` of `machine.yaml`. A git URL: clones it (`--depth 1`, at `--ref` or the default branch) into `<ACC_HOME>/home/<id>/`, shows the same preview with the commit, asks, then adds it with `url`, `ref` and `sha`. Without a terminal and without `--yes` it adds nothing and removes the clone |
+| `acc home list [--json]` | Lists the homes with their folder, remote, ref and commit, their counts and whether the folder is still there |
+| `acc home pull [<id>] [--yes]` | Fetches a cloned home (every cloned home without `<id>`), shows the new commits and the changed files, asks, then fast-forwards and records the new `sha`. It leaves a clone alone when it has local edits, when the remote history was rewritten, or when the new commit holds `registry/hooks`, `registry/mcp` or `registry/tools`, or an `acc.home.yaml` that is broken or renamed. Without a terminal and without `--yes` it only shows the preview |
+| `acc home remove <id> [--delete] [--yes]` | Forgets the home. A local folder is never deleted. `--delete` also deletes a clone that `acc home add` made in `<ACC_HOME>/home/`, after asking |
 | `acc home status [<workspace>] [--all] [--json]` | Shows the home manifest a workspace matched (default: the repo you are in; a folder that is not registered yet is shown as it would match) and where this machine differs from it. `--all` prints one line per registered workspace |
 | `acc home attach <workspace> <home> [--manifest <id>]` | Uses this home for the workspace even when another one matches. The manifest is the one that matches the repo, or `--manifest`. It stays until `acc home detach` |
 | `acc home detach <workspace>` | Forgets the recorded match. A repo that still matches by remote or folder is recorded again by the next `acc sync` |
@@ -117,9 +118,9 @@ Description: Registers, lists and forgets home repos: folders with an `acc.home.
 | `acc home init <dir> [--id <id>]` | Writes a starter home: `acc.home.yaml` and one manifest per registered workspace (git remotes, folder name, profile, enabled tools). Never overwrites a file |
 
 - **Where to open:** There is no web page yet.
-- **CLI / MCP:** `acc home add`, `acc home list`, `acc home remove`, `acc home status`, `acc home attach`, `acc home detach`, `acc home reset`, `acc home init`
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home pull`, `acc home remove`, `acc home status`, `acc home attach`, `acc home detach`, `acc home reset`, `acc home init`
 - **Settings:** None
-- **Limits:** Needs `acc init` first. Only local folders: a git URL and `--ref` are refused for now. The folder must hold a valid `acc.home.yaml` and no `registry/hooks`, `registry/mcp` or `registry/tools`, its rules must not replace a locked rule, and its manifests must parse. A duplicate id or folder is refused; a remote that another home also claims is a warning. `attach`, `detach` and `reset` need a registered workspace (`acc sync <repo>` first) and `reset` needs a home that matches. `acc home init` refuses a folder that already has an `acc.home.yaml`.
+- **Limits:** Needs `acc init` first. `--ref` applies to a git URL only. ACC runs `git` only in `add` and `pull` (`clone`, `fetch`, `log`, `diff --stat`, `merge --ff-only`); it never commits or pushes, and `acc sync` and the MCP server read the checkout without calling git, so they work offline. Git never asks for a password: use an SSH key or a git credential helper, and a URL that holds a password or token is refused. The folder must hold a valid `acc.home.yaml` and no `registry/hooks`, `registry/mcp` or `registry/tools`, its rules must not replace a locked rule, and its manifests must parse. A duplicate id, URL or folder is refused; a remote that another home also claims is a warning. `attach`, `detach` and `reset` need a registered workspace (`acc sync <repo>` first) and `reset` needs a home that matches. `acc home init` refuses a folder that already has an `acc.home.yaml`. `acc home pull` of a local folder is an error, and without an id it skips local folders.
 
 ## `acc budget`
 

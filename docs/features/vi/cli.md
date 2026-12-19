@@ -105,13 +105,14 @@ Mô tả: Tắt, bật, xóa, khôi phục và gộp workspace đã đăng ký. 
 
 ## `acc home`
 
-Mô tả: Đăng ký, liệt kê và bỏ các home repo: thư mục có `acc.home.yaml`, chứa rule, skill, prompt và role preset dùng chung cho một nhóm repo. Xem [Home repo](./workspaces.md#home-repo).
+Mô tả: Đăng ký, liệt kê, kéo cập nhật và bỏ các home repo: thư mục hoặc kho git có `acc.home.yaml`, chứa rule, skill, prompt và role preset dùng chung cho một nhóm repo. Xem [Home repo](./workspaces.md#home-repo).
 
 | Cú pháp | Tác dụng |
 | --- | --- |
-| `acc home add <path> [--yes]` | Kiểm tra thư mục, cho xem nó chứa gì và các rule áp dụng ở mọi prompt, hỏi xác nhận rồi thêm vào `homes:` của `machine.yaml`. Không có terminal và không có `--yes` thì không thêm gì |
-| `acc home list [--json]` | Liệt kê các home cùng thư mục, số lượng mục và việc thư mục còn hay mất |
-| `acc home remove <id>` | Bỏ home khỏi danh sách. Không bao giờ xoá thư mục |
+| `acc home add <path\|git-url> [--ref <branch\|tag>] [--yes]` | Thư mục: kiểm tra, cho xem nó chứa gì và các rule áp dụng ở mọi prompt, hỏi xác nhận rồi thêm vào `homes:` của `machine.yaml`. URL git: clone (`--depth 1`, tại `--ref` hoặc nhánh mặc định) vào `<ACC_HOME>/home/<id>/`, cho xem bản xem trước tương tự kèm commit, hỏi xác nhận rồi thêm với `url`, `ref` và `sha`. Không có terminal và không có `--yes` thì không thêm gì và xoá bản clone |
+| `acc home list [--json]` | Liệt kê các home cùng thư mục, remote, ref và commit, số lượng mục và việc thư mục còn hay mất |
+| `acc home pull [<id>] [--yes]` | Fetch một home đã clone (mọi home đã clone nếu bỏ `<id>`), cho xem các commit mới và file thay đổi, hỏi xác nhận rồi fast-forward và ghi `sha` mới. Bản clone được để nguyên khi nó có sửa đổi cục bộ, khi lịch sử trên remote bị viết lại, hoặc khi commit mới có `registry/hooks`, `registry/mcp` hay `registry/tools`, hoặc có `acc.home.yaml` hỏng hay đổi id. Không có terminal và không có `--yes` thì chỉ cho xem bản xem trước |
+| `acc home remove <id> [--delete] [--yes]` | Bỏ home khỏi danh sách. Không bao giờ xoá thư mục cục bộ. `--delete` xoá thêm bản clone mà `acc home add` đã tạo trong `<ACC_HOME>/home/`, sau khi hỏi xác nhận |
 | `acc home status [<workspace>] [--all] [--json]` | Cho xem manifest home mà workspace đã khớp (mặc định: repo bạn đang đứng; thư mục chưa đăng ký được hiển thị như khi nó khớp) và chỗ máy này khác manifest. `--all` in một dòng cho mỗi workspace đã đăng ký |
 | `acc home attach <workspace> <home> [--manifest <id>]` | Dùng home này cho workspace dù home khác cũng khớp. Manifest là cái khớp với repo, hoặc cái chỉ định bằng `--manifest`. Giữ nguyên cho đến khi `acc home detach` |
 | `acc home detach <workspace>` | Bỏ kết quả ghép đã ghi. Repo vẫn khớp theo remote hoặc thư mục thì lần `acc sync` sau ghi lại |
@@ -119,9 +120,9 @@ Mô tả: Đăng ký, liệt kê và bỏ các home repo: thư mục có `acc.ho
 | `acc home init <dir> [--id <id>]` | Ghi một home khởi đầu: `acc.home.yaml` và một manifest cho mỗi workspace đã đăng ký (git remote, tên thư mục, profile, tool đang bật). Không bao giờ ghi đè file |
 
 - **Mở ở đâu:** Chưa có trang web.
-- **CLI / MCP:** `acc home add`, `acc home list`, `acc home remove`, `acc home status`, `acc home attach`, `acc home detach`, `acc home reset`, `acc home init`
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home pull`, `acc home remove`, `acc home status`, `acc home attach`, `acc home detach`, `acc home reset`, `acc home init`
 - **Cài đặt:** Không có
-- **Giới hạn:** Cần chạy `acc init` trước. Chỉ nhận thư mục cục bộ: URL git và `--ref` tạm thời bị từ chối. Thư mục phải có `acc.home.yaml` hợp lệ, không có `registry/hooks`, `registry/mcp` hay `registry/tools`, rule của nó không được thay rule bị khoá, và các manifest phải đọc được. Id hoặc thư mục trùng bị từ chối; remote mà home khác cũng nhận chỉ là cảnh báo. `attach`, `detach` và `reset` cần workspace đã đăng ký (chạy `acc sync <repo>` trước), và `reset` cần một home đang khớp. `acc home init` từ chối thư mục đã có `acc.home.yaml`.
+- **Giới hạn:** Cần chạy `acc init` trước. `--ref` chỉ dùng cho URL git. ACC chỉ chạy `git` trong `add` và `pull` (`clone`, `fetch`, `log`, `diff --stat`, `merge --ff-only`); nó không bao giờ commit hay push, còn `acc sync` và MCP server đọc thẳng thư mục checkout mà không gọi git nên chạy được khi offline. Git không bao giờ hỏi mật khẩu: dùng SSH key hoặc git credential helper, và URL có sẵn mật khẩu hay token bị từ chối. Thư mục phải có `acc.home.yaml` hợp lệ, không có `registry/hooks`, `registry/mcp` hay `registry/tools`, rule của nó không được thay rule bị khoá, và các manifest phải đọc được. Id, URL hoặc thư mục trùng bị từ chối; remote mà home khác cũng nhận chỉ là cảnh báo. `attach`, `detach` và `reset` cần workspace đã đăng ký (chạy `acc sync <repo>` trước), và `reset` cần một home đang khớp. `acc home init` từ chối thư mục đã có `acc.home.yaml`. `acc home pull` một thư mục cục bộ là lỗi, còn khi bỏ id thì các thư mục cục bộ được bỏ qua.
 
 ## `acc budget`
 
