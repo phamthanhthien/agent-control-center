@@ -1,3 +1,4 @@
+import { gatewayDatabase } from './database.js';
 import { existsSync } from 'node:fs';
 import { heuristicEstimator, type TokenEstimator } from '@acc/core';
 import {
@@ -59,6 +60,7 @@ export interface Catalog {
 const messageOf = (error: unknown): string => redactText(error instanceof Error ? error.message : String(error));
 
 export function createCatalog(options: CatalogOptions): Catalog {
+  const open = gatewayDatabase(options.file);
   const ttl = options.ttlMs ?? CATALOG_TTL_MS;
   const retryAfter = options.retryAfterMs ?? RETRY_AFTER_MS;
   const now = options.now ?? Date.now;
@@ -74,7 +76,7 @@ export function createCatalog(options: CatalogOptions): Catalog {
       memory ??= openDatabase(':memory:');
       return fn(memory);
     }
-    const db = openDatabase(options.file);
+    const db = open();
     try {
       return fn(db);
     } finally {

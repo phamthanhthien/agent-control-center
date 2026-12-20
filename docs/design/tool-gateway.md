@@ -892,6 +892,29 @@ Docs: `docs/features/en/mcp.md` and `docs/features/vi/mcp.md` are updated in pha
 
 ---
 
+### Phase 6 decision (2026-12-20)
+
+Keep `defaults.gateway: off` for new workspaces and keep skill stubs enabled for opted-in workspaces.
+On Windows with Node 22.24, `node packages/mcp/scripts/gateway-bench.mjs --enforce` measured 200 warm
+requests per operation against 300 skills and one shared stdio fixture.
+
+| Operation | p50 (ms) | p95 (ms) | Failed or missing results |
+| --- | ---: | ---: | ---: |
+| find_skill | 25.54 | 29.47 | 0/200 |
+| find_mcp | 4.22 | 4.89 | 0/200 |
+| call_tool including the echo | 15.44 | 18.17 | 0/200 |
+
+Moving the fixture behind the gateway removes 193 native descriptor tokens per agent before shared
+gateway and stub costs. The 400 known-match searches had zero misses. The benchmark always searches,
+so it cannot estimate how often agents skip discovery (?6.4). Neither the net savings target for five
+servers nor the effect of removing stubs is established by this sample. Revisit both defaults with
+representative workspace budgets and session miss rates.
+
+The local server owns one pool through the MCP service hook. Clients send workspace and server ids
+and a configuration hash. The server resolves the definition locally. Approval and audit stay on the
+agent connection. Local fallback covers unavailable services and safe retries. A lost response after
+dispatch reports an unknown outcome because repeating a write could apply it twice.
+
 ## 15. Open questions
 
 1. **Stub default.** Is the one-line stub list (§6.3) worth its tokens for every agent, or only for agents that showed

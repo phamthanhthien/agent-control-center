@@ -1,15 +1,27 @@
+import { gatewayDatabase } from './database.js';
 import { workspaceDelivery } from './delivery.js';
 import { connectionPolicy, type ApprovalOptions } from './approval.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { loadMcpServers, loadTools, machineGatewaySettings, toolEnabled, toolMcpArgs, toolMcpCommand, type McpServer, type ToolDef } from '@acc/core';
-import { capBytes, closeDatabase, openDatabase, readWorkspaceTools, type GatewayToolRow } from '@acc/db';
+import {
+  resolveDelivery,
+  loadMcpServers,
+  loadTools,
+  machineGatewaySettings,
+  toolEnabled,
+  toolMcpArgs,
+  toolMcpCommand,
+  type McpServer,
+  type ToolDef,
+} from '@acc/core';
+import { capBytes, gatewayState, closeDatabase, openDatabase, readWorkspaceTools, type GatewayToolRow } from '@acc/db';
 import { mcpDb } from '../db-ops.js';
-import { mcpModeOf } from '../via-server.js';
+import type { GatewayService } from '@acc/server';
+import { callServer, mcpModeOf } from '../via-server.js';
 import { FIND_DEFAULT_LIMIT, FIND_MAX_LIMIT, FIND_MAX_QUERIES, limitOf, queriesOf } from '../find-args.js';
 import { createCatalog, type Catalog } from './catalog.js';
-import { createPool, type CreatePoolOptions, type Pool } from './pool.js';
+import { serverConfigHash, createPool, type CreatePoolOptions, type Pool } from './pool.js';
 import type { FindResult, GatewayServerDef, McpHit } from './types.js';
 
 /*
@@ -93,16 +105,19 @@ export function libraryServerDef(server: McpServer): GatewayServerDef {
 /** The servers `find_mcp` and `call_tool` reach for a workspace: the enabled registry tools, then the library servers marked `gateway: true`. */
 export async function gatewayServerDefs(root: string, workspaceId: string | undefined): Promise<GatewayServerDef[]> {
   if (!workspaceId) return [];
-  const defs = (await gatewayToolsVia(root, workspaceId)).map((def) => serverDefOf(def));
+  return combinedDefs(root, workspaceId, await gatewayToolsVia(root, workspaceId), workspaceDelivery(workspaceId));
+}
+
+function combinedDefs(root: string, workspaceId: string, tools: ToolDef[], delivery: ReturnType<typeof workspaceDelivery>): GatewayServerDef[] {
+  const defs = tools.map((def) => serverDefOf(def));
   const taken = new Set(defs.map((def) => def.id));
-  const delivery = workspaceDelivery(workspaceId);
   const library = loadMcpServers(root).filter(
     (server) =>
       delivery({ kind: 'mcp', source: 'library', id: server.id, registryGateway: !!server.gateway }) === 'gateway' &&
       (server.command || server.url) &&
       !taken.has(server.id)
   );
-  return [...defs, ...library.map(libraryServerDef)];
+  return [...defs, ...library.map(libraryServerDef)].map((def) => ({ ...def, workspace: workspaceId }));
 }
 
 /* ------------------------------------------------------------------------------------------------------ the answers */
@@ -235,7 +250,7 @@ export function createGateway(options: GatewayOptions = {}): Gateway {
   const catalogRef: { current: Catalog | null } = { current: null };
   const catalog = options.catalog ?? createCatalog({ file: options.file ?? path.join(accHome(), 'acc.db') });
   catalogRef.current = catalog;
-  const pool =
+  const direct =
     options.pool ??
     createPool({
       ...options.poolOptions,
@@ -246,6 +261,7 @@ export function createGateway(options: GatewayOptions = {}): Gateway {
         if (def) void catalog.refresh(def, pool).catch(() => undefined);
       },
     });
+  const pool = mcpModeOf() === 'server' && !options.pool ? viaPool(direct) : direct;
   const maxBytes = options.maxResultBytes ?? machineGatewaySettings().maxResultBytes ?? DEFAULT_MAX_RESULT_BYTES;
 
   const idsOf = (defs: GatewayServerDef[]): string[] => defs.map((def) => def.id);
@@ -387,4 +403,66 @@ export function callGatewayTool(defs: ToolDef[], server: string, tool: string, a
     tool,
     args
   );
+}
+/** The server resolves its own definitions. No command, environment or secret is accepted over HTTP. */
+export function createGatewayService(root: string): GatewayService {
+  const catalog = createCatalog({ file: path.join(accHome(), 'acc.db') });
+  const open = gatewayDatabase(path.join(accHome(), 'acc.db'));
+  const known = new Map<string, GatewayServerDef>();
+  const pool = createPool({
+    onToolsChanged(id) {
+      const def = known.get(id);
+      if (def) void catalog.refresh(def, pool).catch(() => undefined);
+    },
+  });
+  return {
+    async run(workspace, server, hash, call) {
+      const db = open();
+      let defs: GatewayServerDef[];
+      try {
+        const state = gatewayState(db, workspace);
+        const stored = readWorkspaceTools(db, workspace);
+        const delivery: ReturnType<typeof workspaceDelivery> = (input) => resolveDelivery(input, state.mode, state.choices[input.kind + ':' + input.id]);
+        const tools = loadTools(root).filter(
+          (def) => def.mcp && toolEnabled(def, stored) && delivery({ kind: 'mcp', source: 'tool', id: def.id, registryGateway: def.mcp.gateway }) === 'gateway'
+        );
+        defs = combinedDefs(root, workspace, tools, delivery);
+      } finally {
+        closeDatabase(db);
+      }
+      const def = defs.find((item) => item.id === server);
+      if (!def || serverConfigHash(def) !== hash) return null;
+      known.set(server, def);
+      try {
+        return { result: call ? await pool.call(def, call.tool, call.args) : await pool.list(def) };
+      } catch (error) {
+        return { error: error instanceof Error ? error.message : 'Downstream failed' };
+      }
+    },
+    async close() {
+      await pool.close();
+      await catalog.settled();
+      catalog.close();
+    },
+  };
+}
+
+function viaPool(local: Pool): Pool {
+  async function request<T>(def: GatewayServerDef, fallback: () => Promise<T>, call?: { tool: string; args: Record<string, unknown> }): Promise<T> {
+    if (!def.workspace) return fallback();
+    const answer = await callServer<{ result: T } | { error: string }>(call ? '/api/v1/gateway/call' : '/api/v1/gateway/list', {
+      method: 'POST',
+      body: { workspace: def.workspace, server: def.id, hash: serverConfigHash(def), ...call },
+      timeoutMs: 90_000,
+      once: !!call,
+    });
+    if (!answer) return fallback();
+    if ('error' in answer) throw new Error(answer.error);
+    return answer.result;
+  }
+  return {
+    ...local,
+    list: (def) => request(def, () => local.list(def)),
+    call: (def, tool, args) => request(def, () => local.call(def, tool, args), { tool, args }),
+  };
 }

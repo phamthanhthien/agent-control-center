@@ -1,8 +1,9 @@
+import { gatewayDatabase } from './database.js';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { gatewayDecisionFor, heuristicEstimator, readGatewayPolicy, type GatewayPolicy } from '@acc/core';
-import { closeDatabase, contentStateOf, latestActiveSession, openDatabase, recordGatewayCall, type GatewayCall } from '@acc/db';
+import { closeDatabase, contentStateOf, latestActiveSession, recordGatewayCall, type GatewayCall } from '@acc/db';
 import { redactValue } from '@acc/hooks-runtime';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { mcpDb } from '../db-ops.js';
@@ -82,6 +83,7 @@ async function ask(home: string, options: ApprovalOptions, row: GatewayCall, sum
 }
 
 export function connectionPolicy(file: string, options: ApprovalOptions) {
+  const open = gatewayDatabase(file);
   const home = path.dirname(file);
   const grants = new Set<string>();
   function decide(policy: GatewayPolicy | null, workspace: string | undefined, server: string, tool: string, hints: Record<string, unknown> | null) {
@@ -118,7 +120,7 @@ export function connectionPolicy(file: string, options: ApprovalOptions) {
       isError: true,
       resultTokens: 0,
     };
-    const db = openDatabase(file);
+    const db = open();
     const summary = summarizeArgs(args);
     async function execute(): Promise<unknown> {
       if (workspace) row.sessionId ??= latestActiveSession(db, workspace, toolOf(clientName ?? undefined).tool)?.sessionId ?? null;

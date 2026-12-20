@@ -255,6 +255,7 @@ export async function runServer(container: ServerContainer, options: RunOptions)
     // Agents end with server-stop, so their sessions can be resumed by the next server.
     await options.acp?.shutdown().catch(() => undefined);
     await running?.close().catch(() => undefined);
+    await options.mcp?.gateway?.close().catch(() => undefined);
     removeDiscovery(options.home, container.health.instanceId);
     options.cleanup?.();
     lock.release();

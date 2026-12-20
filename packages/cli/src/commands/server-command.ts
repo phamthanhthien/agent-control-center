@@ -14,6 +14,7 @@ import { createReadServices } from '@acc/server/reads';
 import { INSTALL_MAX_BODY_BYTES } from '@acc/server/install';
 import { runServer } from '@acc/server/lifecycle';
 import {
+  createGatewayService,
   findRepos,
   freshenLocked,
   isDbOp,
@@ -136,6 +137,7 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       }),
       // MCP hot calls (resume_context, save_handoff, find_repo). The server never asks itself to ingest: it runs the locked pass.
       mcp: {
+        gateway: createGatewayService(resolveAccRoot(process.cwd())),
         resumeContext: ({ cwd, scope, branch, spec, client }) => resumeContextTool(cwd, scope, { branch, spec }, client, { freshen: freshenLocked }),
         saveHandoff: ({ cwd, scope, args, client }) => saveHandoffTool(cwd, scope, args, client, { freshen: freshenLocked }),
         findRepos: async (query) => findRepos(query),

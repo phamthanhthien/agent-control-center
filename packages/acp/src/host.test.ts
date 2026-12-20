@@ -86,7 +86,20 @@ afterEach(async () => {
   try {
     await Promise.all(hosts.splice(0).map((host) => host.stop('test')));
   } finally {
-    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 30 });
+    // Windows can hold the child's working directory until the process exit event is delivered.
+    await Promise.all(
+      homes.splice(0).map(async (home) => {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 30 });
+            return;
+          } catch (error) {
+            if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EBUSY' || attempt >= 5) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+        }
+      })
+    );
   }
 });
 
