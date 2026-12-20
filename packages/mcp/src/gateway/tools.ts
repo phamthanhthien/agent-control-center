@@ -2,7 +2,7 @@ import { connectionPolicy, type ApprovalOptions } from './approval.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { loadTools, machineGatewaySettings, toolEnabled, toolMcpArgs, toolMcpCommand, type ToolDef } from '@acc/core';
+import { loadMcpServers, loadTools, machineGatewaySettings, toolEnabled, toolMcpArgs, toolMcpCommand, type McpServer, type ToolDef } from '@acc/core';
 import { capBytes, closeDatabase, openDatabase, readWorkspaceTools, type GatewayToolRow } from '@acc/db';
 import { mcpDb } from '../db-ops.js';
 import { mcpModeOf } from '../via-server.js';
@@ -70,6 +70,31 @@ export function serverDefOf(def: ToolDef, home: string = accHome()): GatewayServ
     args: def.mcp?.url ? [] : toolMcpArgs(def),
     env: { ...def.privacy.env },
   };
+}
+
+/**
+ * How the pool starts a server installed into `<ACC_HOME>/library/mcp/servers.yaml` with `gateway: true`. Its `env` and
+ * `headers` keep their `${secret:<name>}` references: only the pool swaps them for values.
+ */
+export function libraryServerDef(server: McpServer): GatewayServerDef {
+  return {
+    id: server.id,
+    source: 'library',
+    url: server.url,
+    command: server.url ? undefined : server.command,
+    args: server.url ? [] : [...(server.args ?? [])],
+    env: { ...server.env },
+    headers: server.headers ? { ...server.headers } : undefined,
+  };
+}
+
+/** The servers `find_mcp` and `call_tool` reach for a workspace: the enabled registry tools, then the library servers marked `gateway: true`. */
+export async function gatewayServerDefs(root: string, workspaceId: string | undefined): Promise<GatewayServerDef[]> {
+  if (!workspaceId) return [];
+  const defs = (await gatewayToolsVia(root, workspaceId)).map((def) => serverDefOf(def));
+  const taken = new Set(defs.map((def) => def.id));
+  const library = loadMcpServers(root).filter((server) => server.gateway === true && (server.command || server.url) && !taken.has(server.id));
+  return [...defs, ...library.map(libraryServerDef)];
 }
 
 /* ------------------------------------------------------------------------------------------------------ the answers */

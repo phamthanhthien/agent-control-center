@@ -391,3 +391,4 @@ export {
   type WatchdogSettings,
 } from './config/watchdog.js';
 export * from './gateway/policy.js';
+export * from './secrets/index.js';

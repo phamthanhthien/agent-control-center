@@ -85,11 +85,16 @@ function oneServer(id: string, raw: unknown): { ok: true; server: McpServer } | 
   }
   const env = stringMap(entry.env);
   if (!env) return { ok: false, reason: `Server "${id}": "env" must map names to text.` };
+  const headers = stringMap(entry.headers);
+  if (!headers) return { ok: false, reason: `Server "${id}": "headers" must map names to text.` };
+  if (entry.gateway !== undefined && typeof entry.gateway !== 'boolean') return { ok: false, reason: `Server "${id}": "gateway" must be true or false.` };
   const server: McpServer = { id };
   if (typeof command === 'string') server.command = command;
   if (Array.isArray(args)) server.args = args as string[];
   if (typeof url === 'string') server.url = url;
   if (Object.keys(env).length > 0) server.env = env;
+  if (Object.keys(headers).length > 0) server.headers = headers;
+  if (entry.gateway === true) server.gateway = true;
   return { ok: true, server };
 }
 

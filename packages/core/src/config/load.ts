@@ -357,6 +357,10 @@ export interface McpServer {
   url?: string;
   /** Environment of the server process, e.g. the telemetry switches of a registry tool. */
   env?: Record<string, string>;
+  /** HTTP headers of a URL server. A value may hold a `${secret:<name>}` reference. */
+  headers?: Record<string, string>;
+  /** Served behind the gateway (`find_mcp`, `call_tool`) instead of being started by the agent. */
+  gateway?: boolean;
 }
 
 export interface HookPolicy {
