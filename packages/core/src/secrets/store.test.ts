@@ -166,16 +166,16 @@ describe('secret store: system backends never put the value in argv', () => {
   it('DPAPI: base64 of the value on stdin, cipher text in <home>/secrets/<name>.dpapi', async () => {
     const home = tempHome();
     const { run, calls } = recorder(({ args }) =>
-      args.at(-1)?.includes('ConvertFrom-SecureString') ? ok('01000000d08c9ddf\r\n') : ok(Buffer.from('plain', 'utf8').toString('base64'))
+      args.at(-1)?.includes('::Protect(') ? ok('Y2lwaGVy\r\n') : ok(Buffer.from('plain', 'utf8').toString('base64'))
     );
     const store = secretStore({ home, backend: 'dpapi', run });
     await store.set('github-token', VALUE);
     expect(calls[0]?.command).toBe('powershell.exe');
     expect(calls[0]?.input).toBe(Buffer.from(VALUE, 'utf8').toString('base64'));
     expect(JSON.stringify(calls[0]?.args)).not.toContain('v4lue');
-    expect(readFileSync(path.join(home, 'secrets', 'github-token.dpapi'), 'utf8').trim()).toBe('01000000d08c9ddf');
+    expect(readFileSync(path.join(home, 'secrets', 'github-token.dpapi'), 'utf8').trim()).toBe('Y2lwaGVy');
     expect(await store.get('github-token')).toBe('plain');
-    expect(calls[1]?.input?.trim()).toBe('01000000d08c9ddf');
+    expect(calls[1]?.input?.trim()).toBe('Y2lwaGVy');
     expect(await store.get('missing')).toBeNull();
     expect(await store.list()).toEqual(['github-token']);
     await store.remove('github-token');

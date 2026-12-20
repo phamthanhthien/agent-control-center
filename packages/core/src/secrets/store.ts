@@ -164,10 +164,18 @@ function secretService(run: CommandRunner): Backend {
 const POWERSHELL = 'powershell.exe';
 const PS_BASE = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command'];
 // The value travels as base64 on stdin: the console code page would damage non-ASCII text, and argv is not an option.
-const PS_PROTECT =
-  "$ErrorActionPreference='Stop';$t=[Console]::In.ReadToEnd().Trim();$v=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($t));ConvertTo-SecureString -String $v -AsPlainText -Force | ConvertFrom-SecureString";
-const PS_UNPROTECT =
-  "$ErrorActionPreference='Stop';$c=[Console]::In.ReadToEnd().Trim();$s=ConvertTo-SecureString -String $c;$b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s);try{$p=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($b);[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($p)))}finally{[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b)}";
+function dpapiScript(operation: 'Protect' | 'Unprotect'): string {
+  return [
+    "$ErrorActionPreference='Stop'",
+    'Add-Type -AssemblyName System.Security',
+    '$bytes=[Convert]::FromBase64String([Console]::In.ReadToEnd())',
+    '$scope=[System.Security.Cryptography.DataProtectionScope]::CurrentUser',
+    `$result=[System.Security.Cryptography.ProtectedData]::${operation}($bytes,$null,$scope)`,
+    '[Console]::Out.Write([Convert]::ToBase64String($result))',
+  ].join(';');
+}
+const PS_PROTECT = dpapiScript('Protect');
+const PS_UNPROTECT = dpapiScript('Unprotect');
 
 export const secretsDir = (home: string): string => path.join(home, 'secrets');
 
