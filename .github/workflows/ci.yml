@@ -67,6 +67,9 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Gateway benchmark
+        run: node packages/mcp/scripts/gateway-bench.mjs --enforce
+
       - name: Hook hot path benchmark
         run: pnpm --filter @acc/hooks-runtime exec node scripts/bench.mjs 100 --enforce
 

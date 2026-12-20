@@ -2,6 +2,7 @@ import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.
 
 /** One MCP server the gateway can start: a registry tool today, a library server in a later phase. */
 export interface GatewayServerDef {
+  workspace?: string;
   /** Registry tool id or library server id. */
   id: string;
   source: 'tool' | 'library';

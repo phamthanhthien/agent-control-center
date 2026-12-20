@@ -39,13 +39,19 @@ export interface ViaServerOptions {
 }
 
 /** One JSON request to the local server. Resolves null when there is no usable answer, so the caller goes direct. */
-export async function callServer<T>(route: string, init: { method: 'GET' | 'POST'; body?: unknown }, options: ViaServerOptions = {}): Promise<T | null> {
+export async function callServer<T>(
+  route: string,
+  init: { method: 'GET' | 'POST'; body?: unknown; timeoutMs?: number; once?: boolean },
+  options: ViaServerOptions = {}
+): Promise<T | null> {
   if ((options.mode ?? mcpModeOf()) !== 'server') return null;
   const home = options.home ?? accHomeDir();
+  let dispatched = false;
   const start = options.start ?? (accBin ? spawnDetachedServer({ home, accBin }) : undefined);
   try {
     const connection = await tryConnectServer({ home, start, startTimeoutMs: options.startTimeoutMs ?? START_TIMEOUT_MS });
     if (!connection) return null;
+    dispatched = true;
     const response = await fetch(`http://127.0.0.1:${connection.info.port}${route}`, {
       method: init.method,
       headers: {
@@ -54,11 +60,16 @@ export async function callServer<T>(route: string, init: { method: 'GET' | 'POST
         ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(init.timeoutMs ?? CALL_TIMEOUT_MS),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (init.once && ![400, 401, 403, 404, 503].includes(response.status)) throw new Error('Gateway request failed');
+      return null;
+    }
     return (await response.json()) as T;
-  } catch {
+  } catch (error) {
+    // A lost response after dispatch must never cause a second write.
+    if (init.once && dispatched && (error as { cause?: { code?: string } })?.cause?.code !== 'ECONNREFUSED') throw new Error('Gateway call outcome unknown');
     return null;
   }
 }

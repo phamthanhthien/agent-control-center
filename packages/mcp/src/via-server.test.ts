@@ -5,12 +5,14 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '@acc/db';
 import type { McpServices } from '@acc/server';
+import { writeGatewayPolicy } from '@acc/core';
 import { createContainer } from '@acc/server/container';
 import { stopServer, waitForServer } from '@acc/server/control';
 import { runServer } from '@acc/server/lifecycle';
 import { findRepos } from './repoCatalog.js';
 import { isDbOp, mcpDb, runDbOp } from './db-ops.js';
 import { childToolEnv, listChildSessionsTool } from './children.js';
+import { createGateway, createGatewayService, gatewayServerDefs } from './gateway/tools.js';
 import { gatewayToolsVia } from './gateway.js';
 import { freshenLocked, resumeContextTool, saveHandoffTool } from './tools.js';
 import { memoryForgetTool, memorySaveTool, memorySearchTool } from './memory.js';
@@ -57,6 +59,53 @@ function boot(mcp?: McpServices) {
 }
 
 describe('MCP hot calls through the local server', () => {
+  it('shares a fixture between connections and falls back after shutdown', async () => {
+    const previous = process.env.ACC_MCP_MODE;
+    process.env.ACC_MCP_MODE = 'server';
+    const log = path.join(home, 'starts');
+    const directory = path.join(home, 'library/mcp');
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(
+      path.join(directory, 'servers.yaml'),
+      JSON.stringify({
+        servers: {
+          shared: {
+            command: process.execPath,
+            args: [path.join(import.meta.dirname, 'fixtures/gateway-server.mjs')],
+            gateway: true,
+            env: { FIXTURE_START_LOG: log },
+          },
+        },
+      })
+    );
+    writeGatewayPolicy(home, { servers: { shared: { trustAnnotations: true } } });
+    const gateway = createGatewayService(home);
+    const stopped = boot({ ...served, gateway });
+    const first = createGateway();
+    const second = createGateway();
+    try {
+      await waitForServer(home);
+      const defs = await gatewayServerDefs(home, 'repo');
+      expect((await first.findMcp(defs, { query: 'echo' })).hits).toHaveLength(1);
+      await first.close();
+      expect(await second.callTool(defs, 'shared', 'echo_text', { text: 'hi' }, 'repo')).toMatchObject({ content: [{ text: 'echo:hi' }] });
+      expect(second.pool.stats().live).toEqual([]);
+      expect(fs.readFileSync(log, 'utf8').trim().split('\n')).toHaveLength(1);
+      expect(await gateway.run('repo', 'shared', 'wrong')).toBeNull();
+      await stopServer(home);
+      await stopped;
+      expect(await second.callTool(defs, 'shared', 'echo_text', { text: 'local' }, 'repo')).toMatchObject({ content: [{ text: 'echo:local' }] });
+      expect(second.pool.stats().live).toHaveLength(1);
+    } finally {
+      if (previous === undefined) delete process.env.ACC_MCP_MODE;
+      else process.env.ACC_MCP_MODE = previous;
+      await first.close();
+      await second.close();
+      await stopServer(home);
+      await stopped;
+    }
+  });
+
   it('defaults to direct mode and only asks the server for ACC_MCP_MODE=server', () => {
     expect(mcpModeOf({})).toBe('direct');
     expect(mcpModeOf({ ACC_MCP_MODE: 'server' })).toBe('server');

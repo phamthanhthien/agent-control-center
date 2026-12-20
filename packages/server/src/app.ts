@@ -48,7 +48,18 @@ export interface McpScope {
 }
 
 /** The hot MCP calls the server answers: resume_context, save_handoff and find_repo. Results are the tool results as JSON. */
+export interface GatewayService {
+  run(
+    workspace: string,
+    server: string,
+    hash: string,
+    call?: { tool: string; args: Record<string, unknown> }
+  ): Promise<{ result: unknown } | { error: string } | null>;
+  close(): Promise<void>;
+}
+
 export interface McpServices {
+  gateway?: GatewayService;
   resumeContext(input: { cwd: string; scope: McpScope; branch?: string; spec?: string; client?: string }): Promise<unknown>;
   saveHandoff(input: { cwd: string; scope: McpScope; args: Record<string, string>; client?: string }): Promise<unknown>;
   findRepos(query?: string): Promise<unknown>;
@@ -1704,6 +1715,21 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
         if (!row) return c.json({ status: 'invalid' as const }, 400);
         await hooks.mcp.recordTelemetry(row);
         return c.json({ recorded: true });
+      })
+      .post('/api/v1/gateway/:operation', async (c) => {
+        const service = hooks.mcp?.gateway;
+        if (!service) return c.json({ status: 'unavailable' }, 503);
+        const operation = c.req.param('operation');
+        const body: Record<string, unknown> | null = await c.req.json().catch(() => null);
+        const { workspace, server, hash, tool, args } = body ?? {};
+        if (!workspace || typeof workspace !== 'string' || typeof server !== 'string' || typeof hash !== 'string') return c.json({ status: 'invalid' }, 400);
+        let call;
+        if (operation === 'call') {
+          if (typeof tool !== 'string' || !args || typeof args !== 'object' || Array.isArray(args)) return c.json({ status: 'invalid' }, 400);
+          call = { tool, args: args as Record<string, unknown> };
+        } else if (operation !== 'list') return c.json({ status: 'invalid' }, 400);
+        const answer = await service.run(workspace, server, hash, call);
+        return answer ? c.json(answer) : c.json({ status: 'unavailable' }, 503);
       })
       .post('/api/v1/mcp/db-op', async (c) => {
         if (!hooks.mcp) return c.json({ status: 'unavailable' as const }, 503);

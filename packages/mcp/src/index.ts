@@ -30,6 +30,6 @@ export { DB_OPS, isDbOp, runDbOp, mcpDb, type DbOpName } from './db-ops.js';
 export { findRepos } from './repoCatalog.js';
 export { freshenLocked, resumeContextTool, saveHandoffTool } from './tools.js';
 export { accToolDescriptors, type ToolDescriptor } from './descriptors.js';
-export { createGateway, gatewayServerDefs, libraryServerDef, serverDefOf, type Gateway } from './gateway/tools.js';
+export { createGatewayService, createGateway, gatewayServerDefs, libraryServerDef, serverDefOf, type Gateway } from './gateway/tools.js';
 export { loginGatewayServer, type LoginOptions, type LoginResult } from './gateway/oauth.js';
 export type { GatewayServerDef } from './gateway/types.js';
