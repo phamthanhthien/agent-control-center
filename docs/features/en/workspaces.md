@@ -179,3 +179,16 @@ Description: ACC builds the repo catalog from the `workspaces` table. It stores 
 - The `find_function` and `find_services` tools and a skill for the repo catalog (decided not to build).
 - Line-by-line diff for drifted files, and the **Copy diff**, **Open file** and **Contribute as PR** buttons (currently `soon` buttons on the Workspaces page).
 - Restoring a deleted workspace on the web (only `acc workspace undelete` exists).
+
+### Gateway
+
+Use the AI tools tab to preview changes and pin native items. Context budget compares the native total with the plan and shows median fetch tokens over 14 days. Set `defaults.gateway: on` for new workspaces. Always-on rules remain native by default. Confirm with `--yes` after reviewing the preview. Pinning a server can expose credentials in local files.
+
+```sh
+acc gateway status --workspace demo
+acc gateway on --workspace demo --dry-run
+acc gateway off --workspace demo
+acc gateway pin skill review --workspace demo
+acc gateway unpin skill review --workspace demo
+acc gateway stubs off --workspace demo
+```

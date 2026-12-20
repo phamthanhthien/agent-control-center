@@ -188,3 +188,9 @@ Mô tả: ba lệnh tạo khung file và chạy lint ngay.
 - Cài prompt hoặc MCP server chỉ cho một workspace: chúng không có công tắc theo workspace nên quick install luôn cài global.
 - Đếm số lần chạy prompt: cột `0 runs` là chữ cố định.
 - `acc tools install <id> --yes` và `acc workspace add` (trong thiết kế ban đầu): CLI hiện không có `--yes` cho `install` và không có lệnh `workspace add` (dùng `acc sync` với `--tools`, `--skip-tools`).
+
+### Gateway import
+
+`acc gateway import [repo] --from cursor --dry-run`
+
+Chọn cursor, kiro, claude, codex hoặc all. Bỏ `--dry-run` để nhập máy chủ vào thư viện và chuyển thông tin xác thực vào kho bí mật. Tệp gốc được giữ nguyên trừ khi dùng `--remove-originals` lúc nhập. Chế độ này bỏ qua tệp do Git theo dõi.

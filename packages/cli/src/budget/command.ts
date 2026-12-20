@@ -40,9 +40,11 @@ export function formatBudget(report: BudgetReport, agentFilter?: string): string
     lines.push(`  ${BUDGET_PARTS.map((part) => `${PART_LABEL[part]} ${n(agent.parts[part])}`).join('  ')}`);
     for (const warning of agent.warnings)
       lines.push(
-        warning.code === 'bundle'
-          ? `  warn ${warning.bundle} gives ${warning.count} skills (limit ${warning.limit})`
-          : `  warn ${warning.code} ${n(warning.tokens)} of ${n(warning.limit)} (${warning.level})`
+        warning.code === 'gateway'
+          ? `  warn gateway fetched ${n(warning.tokens)} tokens per session, saved ${n(warning.limit)} at start. Pin frequently used items.`
+          : warning.code === 'bundle'
+            ? `  warn ${warning.bundle} gives ${warning.count} skills (limit ${warning.limit})`
+            : `  warn ${warning.code} ${n(warning.tokens)} of ${n(warning.limit)} (${warning.level})`
       );
     for (const item of agent.items.slice(0, 10)) {
       const used =
@@ -55,6 +57,18 @@ export function formatBudget(report: BudgetReport, agentFilter?: string): string
           : '';
       lines.push(`  ${String(n(item.tokens)).padStart(7)}  ${item.kind.padEnd(10)} ${item.id}${item.estimated ? ' (estimate)' : ''}${used ? `  ${used}` : ''}`);
     }
+  }
+  if (report.gateway) {
+    const runtime = report.gateway.runtime?.medianFetchTokens;
+    lines.push('', 'Gateway ' + report.gateway.mode);
+    for (const a of report.gateway.agents.filter((row) => !agentFilter || row.agentId === agentFilter))
+      lines.push(
+        a.agentId +
+          ' saved ' +
+          a.savedTokens +
+          ' tokens at start' +
+          (runtime === undefined ? '' : ', median fetched ' + runtime + ', net ' + (a.savedTokens - runtime))
+      );
   }
   if (report.onDemand.length > 0) lines.push('', `On demand here: ${report.onDemand.map((item) => `${item.kind} ${item.id}`).join(', ')}`);
   if (!report.hasCalls) lines.push('', 'No MCP call is recorded for this workspace (turn telemetry on): "never used" cannot be known.');

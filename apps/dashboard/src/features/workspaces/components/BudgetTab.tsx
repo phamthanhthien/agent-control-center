@@ -1,3 +1,4 @@
+import { GatewayPanel } from './GatewayPanel';
 import { ErrorState } from '@/components/common/ErrorState';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { Card } from '@/components/ui/card';
@@ -35,12 +36,14 @@ export function BudgetTab({ id }: { id: string }) {
   if (agents.length === 0)
     return (
       <Card size="flat" className="px-4 py-10 text-center text-[13px] text-muted-foreground">
+        <GatewayPanel id={id} budget />
         {t('b.none')}
       </Card>
     );
   const total = limits.data?.total ?? 0;
   return (
     <>
+      <GatewayPanel id={id} budget />
       <p className="max-w-3xl text-xs text-muted-foreground">{t('b.hint')}</p>
       <Card size="flat" className="mt-4 divide-y">
         {agents.map(([agent, points]) => {

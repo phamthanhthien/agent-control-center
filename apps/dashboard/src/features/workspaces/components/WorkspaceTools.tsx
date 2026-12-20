@@ -1,3 +1,4 @@
+import { GatewayPanel } from './GatewayPanel';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useEffect, useState } from 'react';
 import type { WorkspaceToolRow } from '@/features/workspaces/lib/actions';
@@ -60,6 +61,7 @@ export function WorkspaceToolsCard({ workspaceId }: { workspaceId: string }) {
 
   return (
     <Card size="flat" render={<section />} aria-labelledby="ws-tools" className="mt-6 p-4" data-testid="workspace-tools">
+      <GatewayPanel id={workspaceId} />
       <h3 id="ws-tools" className="text-[13px] font-semibold">
         {t('tools.title')}
       </h3>

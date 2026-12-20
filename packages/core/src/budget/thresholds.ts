@@ -28,7 +28,7 @@ export function levelOf(tokens: number, limit: number): Level {
 }
 
 export interface BudgetWarning {
-  code: 'rules' | 'skills' | 'total' | 'bundle';
+  code: 'rules' | 'skills' | 'total' | 'bundle' | 'gateway';
   level: 'warn' | 'over';
   tokens: number;
   limit: number;

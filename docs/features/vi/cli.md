@@ -829,6 +829,13 @@ Thông báo lỗi và cách dùng đi ra stderr; kết quả đi ra stdout.
 Xem chính sách, đặt quy tắc cho một hoặc mọi tool, hoặc xem các lần gọi trong bảy ngày gần nhất. Xem [MCP](./mcp.md).
 
 ```sh
+acc gateway status [--workspace <id>]
+acc gateway on --workspace <id> [--dry-run] [--yes]
+acc gateway off --workspace <id> [--dry-run]
+acc gateway pin <kind> <id> --workspace <id> [--dry-run] [--yes]
+acc gateway unpin <kind> <id> --workspace <id> [--dry-run]
+acc gateway stubs on|off --workspace <id> [--dry-run]
+acc gateway import [repo] [--from cursor|kiro|claude|codex|all] [--dry-run] [--remove-originals]
 acc gateway policy list [--workspace <id>]
 acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
 acc gateway calls [--workspace <id>] [--since 7d]

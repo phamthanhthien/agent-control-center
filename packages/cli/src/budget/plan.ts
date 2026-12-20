@@ -154,6 +154,11 @@ export function planAgentBudgets(input: PlanInput): AgentSummary[] {
         else if (to.startsWith('.acc/skills/')) visibleSkills.add(baseName(to));
         continue;
       }
+      if (file.path.startsWith('.claude/agents/')) {
+        const name = stem(file.path).replace(/^acc-/, '');
+        add({ part: 'skills', kind: 'agent', id: name, name, tokens: estimator.estimate(detail.content), movable: false });
+        continue;
+      }
       const fm = parseFrontmatter(detail.content);
       const isSkillFile = /(^|\/)SKILL\.md$/.test(file.path) || (baseName(file.path).startsWith('acc-skill-') && Boolean(fm.values.name));
       if (isSkillFile) {
@@ -226,6 +231,8 @@ export function planAgentBudgets(input: PlanInput): AgentSummary[] {
       }
     }
 
+    if (hasHooks && facts.gatewayLine)
+      add({ part: 'skills', kind: 'stub', id: 'gateway', name: 'ACC gateway', tokens: estimator.estimate(facts.gatewayLine), movable: false });
     if (hasHooks && input.inject) {
       const { profile, memory, handoff } = input.inject;
       if (profile) add({ part: 'memory', kind: 'profile', id: 'profile', name: 'Project profile', tokens: estimator.estimate(profile), movable: false });

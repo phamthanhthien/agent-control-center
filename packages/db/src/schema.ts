@@ -14,6 +14,10 @@ export const workspaces = sqliteTable('workspaces', {
   projectOnly: integer('project_only').notNull().default(0),
   /** JSON array of `kind:id` strings: the global items kept in project-only mode. */
   projectKeep: text('project_keep'),
+  gatewayMode: text('gateway_mode').notNull().default('off'),
+  gatewayStubs: integer('gateway_stubs').notNull().default(1),
+  gatewayLine: text('gateway_line'),
+  gatewayEntries: text('gateway_entries'),
   /** `off` (default) or `on`: when on, `start_session` requires a role. */
   teamMode: text('team_mode').notNull().default('off'),
   /** Id of the team file in use for this workspace, when recorded in the database. */
@@ -184,6 +188,7 @@ export const agentSessionFiles = sqliteTable(
 );
 
 export const mcpCalls = sqliteTable('mcp_calls', {
+  resultTokens: integer('result_tokens'),
   id: text('id').primaryKey(),
   ts: text('ts').notNull(),
   tool: text('tool').notNull(),

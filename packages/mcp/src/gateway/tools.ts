@@ -1,3 +1,4 @@
+import { workspaceDelivery } from './delivery.js';
 import { connectionPolicy, type ApprovalOptions } from './approval.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -31,7 +32,8 @@ const DESCRIPTION_MAX = 200;
 /** The gateway tools declared in the registry. They are all on or off per workspace by the stored switches. */
 function declaredGatewayTools(root: string, workspaceId: string | undefined): ToolDef[] {
   if (!workspaceId) return [];
-  return loadTools(root).filter((def) => def.mcp?.gateway === true);
+  const delivery = workspaceDelivery(workspaceId);
+  return loadTools(root).filter((def) => def.mcp && delivery({ kind: 'mcp', source: 'tool', id: def.id, registryGateway: def.mcp.gateway }) === 'gateway');
 }
 
 /** Gateway tools that are on for a workspace. Without a workspace the gateway is empty. */
@@ -93,7 +95,13 @@ export async function gatewayServerDefs(root: string, workspaceId: string | unde
   if (!workspaceId) return [];
   const defs = (await gatewayToolsVia(root, workspaceId)).map((def) => serverDefOf(def));
   const taken = new Set(defs.map((def) => def.id));
-  const library = loadMcpServers(root).filter((server) => server.gateway === true && (server.command || server.url) && !taken.has(server.id));
+  const delivery = workspaceDelivery(workspaceId);
+  const library = loadMcpServers(root).filter(
+    (server) =>
+      delivery({ kind: 'mcp', source: 'library', id: server.id, registryGateway: !!server.gateway }) === 'gateway' &&
+      (server.command || server.url) &&
+      !taken.has(server.id)
+  );
   return [...defs, ...library.map(libraryServerDef)];
 }
 

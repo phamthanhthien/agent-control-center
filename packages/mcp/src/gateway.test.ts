@@ -9,7 +9,7 @@ import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { createServer } from './server.js';
 import { gatewayCalls, setContentState } from '@acc/db';
 import { loadTools } from '@acc/core';
-import { closeDatabase, openDatabase, setWorkspaceTools } from '@acc/db';
+import { closeDatabase, openDatabase, setWorkspaceTools, setLoadOverride } from '@acc/db';
 import { closeSharedGateway, callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
 
 const previous = process.env.ACC_HOME;
@@ -42,6 +42,19 @@ afterEach(async () => {
 });
 
 describe('gateway', () => {
+  it('resolves direct and gateway overrides independently in each workspace', () => {
+    const db = openDatabase(path.join(home, 'acc.db'));
+    try {
+      setLoadOverride(db, 'repo', 'mcp', 'big', 'pinned');
+      setLoadOverride(db, 'repo', 'mcp', 'small', 'on-demand');
+      setLoadOverride(db, 'repo', 'mcp', 'off', 'on-demand');
+    } finally {
+      closeDatabase(db);
+    }
+    expect(gatewayTools(root, 'repo').map((t) => t.id)).toEqual(['small']);
+    expect(gatewayTools(root, 'other').map((t) => t.id)).toEqual(['big']);
+  });
+
   it('serves only gateway tools that are on for the workspace', () => {
     expect(gatewayTools(root, undefined)).toEqual([]);
     expect(gatewayTools(root, 'repo').map((def) => def.id)).toEqual(['big']);

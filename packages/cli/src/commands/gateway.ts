@@ -1,3 +1,6 @@
+import { measureBudget } from '../budget/service.js';
+import { gatewayState, setLoadOverride, type LoadKind } from '@acc/db';
+import { importGateway } from './gateway-import.js';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { stringify } from 'yaml';
@@ -14,7 +17,7 @@ import {
 } from '@acc/core';
 import { closeDatabase, gatewayCalls, openDatabase, readGatewayServers, readGatewayTool, type AccDatabase } from '@acc/db';
 import { libraryServerDef, loginGatewayServer, serverDefOf, type GatewayServerDef } from '@acc/mcp';
-import { accHome, resolveAccRoot } from './engine.js';
+import { syncRepo, accHome, resolveAccRoot } from './engine.js';
 import { openUrl } from '../open-url.js';
 import { parseArgs, flagValues } from '../args.js';
 
@@ -144,5 +147,86 @@ export async function gatewayLogin(args: string[], options: GatewayLoginOptions 
 
 /** `acc gateway ...`: `login` waits for the browser, so it is the one async subcommand. */
 export async function gatewayRun(args: string[], options: GatewayLoginOptions = {}): Promise<string> {
+  if (args[0] === 'import') return importGateway(args.slice(1));
+  if (['status', 'pin', 'unpin', 'on', 'off', 'stubs'].includes(args[0] ?? '')) {
+    const parsed = parseArgs(args, ['workspace']);
+    const workspace = flagValues(parsed, 'workspace')[0] ?? (args[0] === 'status' ? path.basename(process.cwd()) : '');
+    if (!workspace || Object.keys(parsed.flags).some((k) => !['workspace', 'yes', 'dry-run'].includes(k))) throw new Error('Specify --workspace <id>');
+    const apply = args[0] !== 'status' && !parsed.flags['dry-run'];
+    const preview = await workspaceGateway(workspace, parsed.positional, false);
+    const text = JSON.stringify(preview, null, 2) + '\n';
+    if (!apply) return text;
+    if (!parsed.flags.yes && (args[0] === 'on' || preview.warning)) {
+      process.stdout.write(text);
+      if (!process.stdin.isTTY) throw new Error('Review the preview and confirm with --yes');
+      const rl = (await import('node:readline/promises')).createInterface({ input: process.stdin, output: process.stdout });
+      try {
+        if (!/^y(es)?$/i.test(await rl.question('Apply and sync? [y/N] '))) return 'Cancelled\n';
+      } finally {
+        rl.close();
+      }
+    }
+    return JSON.stringify(await workspaceGateway(workspace, parsed.positional, true), null, 2) + '\n';
+  }
   return args[0] === 'login' ? gatewayLogin(args.slice(1), options) : gatewayCommand(args);
+}
+
+export async function workspaceGateway(workspace: string, args: string[], apply: boolean) {
+  const [action, kind, id] = args;
+  const before = await measureBudget(workspace);
+  const state = withCatalog((db) => gatewayState(db, workspace));
+  let change: { kind: LoadKind; id: string; choice: 'pinned' | 'inherit' | 'on-demand' } | undefined;
+  let warning: string | undefined;
+  if ((action === 'on' || action === 'off') && args.length === 1) state.mode = action;
+  else if (action === 'stubs' && (kind === 'on' || kind === 'off') && args.length === 2) state.stubs = kind === 'on';
+  else if ((action === 'pin' || action === 'unpin') && args.length === 3 && id && (kind === 'rule' || kind === 'skill' || kind === 'mcp' || kind === 'agent')) {
+    const key = kind + ':' + id;
+    if (!before.plan.facts?.inventory?.some((i) => i.kind === kind && i.id === id) && !state.choices[key]) throw new Error('Unknown item ' + key);
+    if ((kind === 'rule' && before.plan.facts?.lockedRuleIds.includes(id)) || (kind === 'mcp' && ['acc', 'agent-control-center'].includes(id)))
+      throw new Error('Always native: ' + key);
+    // Unpinning a native-by-default server is also how the owner routes it through the gateway.
+    const direct = before.plan.facts?.inventory?.some((item) => item.kind === kind && item.id === id && item.delivery === 'native');
+    change = { kind, id, choice: action === 'pin' ? 'pinned' : !state.choices[key] && direct ? 'on-demand' : 'inherit' };
+    if (action === 'pin') {
+      state.choices[key] = 'pinned';
+      if (kind === 'mcp') warning = 'Pinning ' + id + ' can write credentials into local agent MCP files.';
+    } else if (change.choice === 'on-demand') state.choices[key] = 'on-demand';
+    else delete state.choices[key];
+  } else if (action !== 'status' || args.length !== 1) throw new Error('Invalid gateway action');
+  const after = action === 'status' ? before : await measureBudget(workspace, { gateway: state });
+  const repo = withCatalog((db) => (db.$sqlite.prepare('SELECT path FROM workspaces WHERE id=?').get(workspace) as { path: string }).path);
+  if (apply && action === 'status') throw new Error('Status is read-only');
+  const result = apply ? await syncRepo(repo, { gateway: state }) : after.plan;
+  if (apply && change) {
+    const { kind, id, choice } = change;
+    withCatalog((db) => setLoadOverride(db, workspace, kind, id, choice));
+  }
+  const catalog = withCatalog((db) => readGatewayServers(db).map((s) => ({ id: s.serverId, listedAt: s.listedAt, tools: s.toolCount })));
+  const suggestions = withCatalog((db) =>
+    (
+      db.$sqlite
+        .prepare(
+          `SELECT server_id FROM gateway_calls WHERE workspace_id=? AND ts>=? AND session_id IS NOT NULL AND is_error=0 GROUP BY server_id HAVING COUNT(DISTINCT session_id)*2>(SELECT COUNT(*) FROM agent_sessions WHERE workspace_id=? AND started_at>=?)`
+        )
+        .all(workspace, new Date(Date.now() - 14 * 86400000).toISOString(), workspace, new Date(Date.now() - 14 * 86400000).toISOString()) as {
+        server_id: string;
+      }[]
+    ).map((r) => r.server_id)
+  );
+  return {
+    workspace,
+    suggestions,
+    locked: after.plan.facts?.lockedRuleIds,
+    applied: apply,
+    ...state,
+    warning,
+    catalog,
+    inventory: after.plan.facts?.inventory,
+    savings: after.report.gateway,
+    before: before.report.agents.map((a) => ({ agentId: a.agentId, tokens: a.total })),
+    files: result.files
+      .filter((f) => ['remove', 'clean', 'kept-modified', 'tracked-skipped'].includes(f.status))
+      .map((f) => ({ path: f.path, status: f.status })),
+    warnings: result.warnings,
+  };
 }

@@ -59,7 +59,9 @@ export function recordCall(call: CallRecord): void {
 }
 
 /** What a telemetry row keeps of a call: argument names and artifact ids, never values or results. */
+import { heuristicEstimator } from '@acc/core';
 export interface CallRow {
+  resultTokens?: number;
   tool: string;
   argKeys: string[];
   artifactIds: string[];
@@ -73,6 +75,7 @@ export interface CallRow {
 export function callRow(call: CallRecord): CallRow {
   return {
     tool: call.tool,
+    resultTokens: heuristicEstimator.estimate(JSON.stringify(call.result) ?? ''),
     argKeys: Object.keys(call.args ?? {}),
     artifactIds: artifactIdsOf(call.tool, call.args, call.result),
     clientName: call.clientName,
@@ -95,6 +98,7 @@ export function recordCallRow(row: CallRow): void {
       const mapped = mapWorkspace(row.cwd, rows);
       logMcpCall(db, {
         tool: row.tool,
+        ...(row.resultTokens !== undefined ? { resultTokens: row.resultTokens } : {}),
         argKeys: row.argKeys,
         artifactIds: row.artifactIds,
         clientName: row.clientName,

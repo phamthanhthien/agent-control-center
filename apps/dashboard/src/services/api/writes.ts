@@ -166,3 +166,6 @@ export function failureMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError && error.code === 'invalid') return 'The request is not valid.';
   return error instanceof Error && error.message ? error.message : fallback;
 }
+
+export const gatewayRequest = <T>(id: string, args: string[], apply = false) =>
+  send<{ view: T }>('POST', workspace().gateway.$url(), { id, args, apply }).then((r) => r.view);
