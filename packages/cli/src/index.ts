@@ -291,6 +291,11 @@ Usage:
   acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
   acc doctor [--fix]   --fix removes temp files an interrupted write left next to config files
   acc lint
+  acc gateway status [--workspace <id>]
+  acc gateway on|off --workspace <id> [--dry-run] [--yes]
+  acc gateway pin|unpin <kind> <id> --workspace <id> [--dry-run] [--yes]
+  acc gateway stubs on|off --workspace <id> [--dry-run]
+  acc gateway import [repo] [--from cursor|kiro|claude|codex|all] [--dry-run] [--remove-originals]
   acc gateway policy list [--workspace <id>]
   acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
   acc gateway calls [--workspace <id>] [--since 7d]

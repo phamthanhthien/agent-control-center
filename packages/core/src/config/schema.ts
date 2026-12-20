@@ -81,6 +81,7 @@ export const accConfigSchema = z.object({
       delivery: z.enum(['local', 'commit']).default('local'),
       scope: scopeSchema.default('workspace'),
       contentMode: z.enum(['files', 'hybrid', 'mcp-only']).default('hybrid'),
+      gateway: z.enum(['on', 'off']).optional(),
       /** Whether a repo with no handoff/memory inject setting of its own injects into new sessions. */
       inject: z.enum(['on', 'off']).default('off'),
       /** `auto`: per-tool files are symlinks into `.acc/`, copies where a link cannot be made. `copy`: always copies. */

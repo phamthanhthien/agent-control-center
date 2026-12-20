@@ -1,3 +1,4 @@
+import { workspaceDelivery } from './gateway/delivery.js';
 import { agentForTarget } from '@acc/acp/agents';
 import {
   claudeAgentName,
@@ -33,6 +34,8 @@ export function servedRoles(root: string, workspaceId: string | undefined): Serv
     workspaceId !== undefined && claudeExportOn(load.data, workspaceId)
       ? new Set(exportedRoles(roles, load.data, workspaceId).map((role) => role.name))
       : new Set<string>();
+  const delivery = workspaceDelivery(workspaceId);
+  for (const id of exported) if (delivery({ kind: 'agent', id }) === 'gateway') exported.delete(id);
   return { roles, exported };
 }
 

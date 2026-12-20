@@ -181,11 +181,16 @@ function fileBody(block: MemoryBlock, now: number): string {
  */
 export function writeMemoryInjectFiles(db: AccDatabase, accHome: string, now: number = Date.now()): void {
   try {
-    const workspaces = db.$sqlite.prepare('SELECT id, path FROM workspaces ORDER BY id').all() as { id: string; path: string }[];
+    const workspaces = db.$sqlite.prepare('SELECT id, path,gateway_line FROM workspaces ORDER BY id').all() as {
+      id: string;
+      path: string;
+      gateway_line: string | null;
+    }[];
     const roots: { root: string; id: string }[] = [];
     const wanted = new Set<string>();
     for (const workspace of workspaces) {
-      if (!workspace.path || !memorySettings(db, workspace.id).inject) continue;
+      const inject = memorySettings(db, workspace.id).inject;
+      if (!workspace.path || (!inject && !workspace.gateway_line)) continue;
       const files: [string | null, HandoffRow | null][] = [[null, null]];
       const seen = new Set<string>();
       for (const row of listHandoffs(db, { workspaceId: workspace.id })) {
@@ -196,7 +201,11 @@ export function writeMemoryInjectFiles(db: AccDatabase, accHome: string, now: nu
       let wrote = false;
       for (const [branch, row] of files) {
         const file = memoryInjectFile(accHome, workspace.id, branch);
-        const body = fileBody(renderMemoryInject(db, workspace.id, row, branch, now), now);
+        const block = renderMemoryInject(db, workspace.id, row, branch, now);
+        const body = fileBody(
+          { ...block, profile: inject ? block.profile : '', memory: [workspace.gateway_line, inject ? block.memory : ''].filter(Boolean).join('\n') },
+          now
+        );
         if (!body) continue;
         wanted.add(file);
         wrote = true;

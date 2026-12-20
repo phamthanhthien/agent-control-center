@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { gatewayRun } from '../commands/gateway.js';
+import { rmSync, readFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, listBudgetSnapshots, logMcpCall, openDatabase, setBudgetThreshold } from '@acc/db';
-import { getRules } from '@acc/mcp';
+import { gatewayServerDefs, getRules } from '@acc/mcp';
 import { initAcc, syncRepo } from '../commands/engine.js';
 import { budgetCommand } from './command.js';
 import { applyBudgetChange, budgetReport, measureBudget, previewBudgetChange, type BudgetReport } from './service.js';
@@ -27,16 +28,22 @@ function rule(id: string, activation: string, extra = '', body = `Body of ${id}.
   return `---\nid: ${id}\ntitle: ${id}\ndescription: Description of ${id}\nactivation: ${activation}\ncritical: false\n${extra}tags: []\npriority: 50\n---\n${body}\n`;
 }
 
+const temps: string[] = [];
+function temp(prefix: string) {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  temps.push(dir);
+  return dir;
+}
 function repo(name: string): string {
-  const dir = path.join(mkdtempSync(path.join(tmpdir(), 'acc-ws-')), name);
+  const dir = path.join(temp('acc-ws-'), name);
   mkdirSync(dir);
   execFileSync('git', ['init', '-q'], { cwd: dir });
   return dir;
 }
 
 function setup(mode: 'hybrid' | 'files'): void {
-  root = mkdtempSync(path.join(tmpdir(), 'acc-root-'));
-  home = mkdtempSync(path.join(tmpdir(), 'acc-home-'));
+  root = temp('acc-root-');
+  home = temp('acc-home-');
   process.env.ACC_HOME = home;
   write(
     path.join(root, 'acc.config.yaml'),
@@ -64,6 +71,7 @@ beforeEach(() => undefined);
 
 afterEach(() => {
   process.chdir(cwd);
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 4 });
   if (previous === undefined) delete process.env.ACC_HOME;
   else process.env.ACC_HOME = previous;
 });
@@ -356,3 +364,53 @@ describe('acc budget', () => {
     expect(await budgetCommand(['alpha'], { yes: false })).toContain('On demand here: rule big-rule');
   }, 180_000);
 });
+
+it('previews, routes and restores workspace files with a native pin and an unrelated server', async () => {
+  setup('files');
+  const alpha = repo('alpha');
+  write(path.join(home, 'library/mcp/servers.yaml'), 'servers:\n  demo:\n    command: node\n    args: ["-e", "process.exit(0)"]\n');
+  await syncRepo(alpha, { accRoot: root });
+  const mcp = path.join(alpha, '.cursor/mcp.json');
+  const doc = JSON.parse(readFileSync(mcp, 'utf8'));
+  expect(doc.mcpServers.demo).toBeDefined();
+  doc.mcpServers.personal = { command: 'mine' };
+  write(mcp, JSON.stringify(doc, null, 2));
+  const run = (...args: string[]) => gatewayRun([...args, '--workspace', 'alpha', '--yes']);
+  const preview = JSON.parse(await run('on', '--dry-run'));
+  expect(preview.files.some((f: { status: string }) => f.status === 'remove')).toBe(true);
+  expect(readFileSync(mcp, 'utf8')).toContain('demo');
+  const applied = JSON.parse(await run('on'));
+  expect(applied.files).toEqual(preview.files);
+  expect((await gatewayServerDefs(root, 'alpha')).map((s) => s.id)).toContain('demo');
+  const db = openDatabase(path.join(home, 'acc.db'));
+  try {
+    for (const [id, tokens] of [
+      ['a', 5000],
+      ['b', 7000],
+    ] as const) {
+      const call = logMcpCall(db, { workspaceId: 'alpha', tool: 'find_skill', resultTokens: tokens });
+      db.$sqlite.prepare('UPDATE mcp_calls SET session_id=? WHERE id=?').run(id, call);
+    }
+  } finally {
+    closeDatabase(db);
+  }
+  expect(applied.savings.items).toContainEqual({ kind: 'mcp', id: 'demo', nativeTokens: 800 });
+  expect(readFileSync(mcp, 'utf8')).not.toContain('demo');
+  expect(readFileSync(mcp, 'utf8')).toContain('personal');
+  const { report, plan } = await measureBudget('alpha', { accRoot: root });
+  expect(heuristicEstimator.estimate(plan.selectedRules?.find((r) => r.id === 'acc-bootstrap')?.body ?? '')).toBeLessThan(120);
+  expect(agent(report, 'cursor').items.some((i) => i.kind === 'stub')).toBe(true);
+  expect(report.gateway?.runtime).toEqual({ sessions: 2, medianFetchTokens: 6000 });
+  expect(agent(report, 'cursor').warnings.some((w) => w.code === 'gateway')).toBe(true);
+  await run('pin', 'mcp', 'demo');
+  expect((await gatewayServerDefs(root, 'alpha')).map((s) => s.id)).not.toContain('demo');
+  await run('unpin', 'mcp', 'demo');
+  expect(report.onDemand).toContainEqual({ kind: 'skill', id: 'daily-report' });
+  await run('pin', 'skill', 'daily-report');
+  expect((await measureBudget('alpha', { accRoot: root })).report.onDemand).not.toContainEqual({ kind: 'skill', id: 'daily-report' });
+  await run('unpin', 'skill', 'daily-report');
+  await run('stubs', 'off');
+  expect((await measureBudget('alpha', { accRoot: root })).plan.facts?.gatewayLine).toBe('');
+  await run('off');
+  expect(JSON.parse(readFileSync(mcp, 'utf8'))).toEqual(doc);
+}, 120000);

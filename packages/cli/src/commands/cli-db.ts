@@ -12,7 +12,8 @@ import {
   mergeWorkspace,
   openDatabase,
   planWorkspaceMerge,
-  readLoadOverrides,
+  gatewayState,
+  type GatewayState,
   readProjectOnly,
   readSwitches,
   readWorkspaceHome,
@@ -85,7 +86,8 @@ export interface SyncSnapshot {
   /** Id of the registered workspace at this folder when the owner turned it off. */
   disabledId: string | null;
   switches: ArtifactSwitch[];
-  loadOverrides: { kind: 'rule' | 'skill'; id: string }[];
+  gateway: GatewayState;
+  entries: Record<string, string>;
   projectOnly: ProjectOnlySetting;
   delivery: 'local' | 'commit' | undefined;
   registered: boolean;
@@ -97,6 +99,9 @@ export interface SyncSnapshot {
 
 /** What `syncRepo` records after it wrote the repo files. */
 export interface SyncCommit {
+  gateway: GatewayState;
+  gatewayLine: string;
+  entries: Record<string, string>;
   workspaceId: string;
   repo: string;
   delivery: 'local' | 'commit';
@@ -125,7 +130,8 @@ ull: none applies now, so an automatic match is forgotten (one picked with
 export const EMPTY_SNAPSHOT: SyncSnapshot = {
   disabledId: null,
   switches: [],
-  loadOverrides: [],
+  entries: {},
+  gateway: { mode: 'off', stubs: true, choices: {} },
   projectOnly: { on: false, keep: [] },
   delivery: undefined,
   registered: false,
@@ -163,11 +169,13 @@ export const CLI_DB_OPS = {
     const workspaceId = text(args.workspaceId);
     const repo = path.resolve(text(args.repo));
     const disabled = db.$sqlite.prepare('SELECT id, path FROM workspaces WHERE disabled_at IS NOT NULL').all() as { id: string; path: string }[];
-    const row = db.$sqlite.prepare('SELECT delivery FROM workspaces WHERE id = ?').get(workspaceId) as { delivery?: string } | undefined;
+    const row = db.$sqlite.prepare('SELECT delivery,gateway_entries FROM workspaces WHERE id = ?').get(workspaceId) as
+      { delivery?: string; gateway_entries?: string } | undefined;
     return {
       disabledId: disabled.find((item) => path.resolve(item.path) === repo)?.id ?? null,
       switches: readSwitches(db),
-      loadOverrides: readLoadOverrides(db, workspaceId).map((item) => ({ kind: item.kind, id: item.artifactId })),
+      gateway: gatewayState(db, workspaceId),
+      entries: JSON.parse(row?.gateway_entries ?? '{}') as Record<string, string>,
       projectOnly: readProjectOnly(db, workspaceId),
       delivery: row?.delivery === 'commit' || row?.delivery === 'local' ? row.delivery : undefined,
       registered: row !== undefined,
@@ -194,6 +202,9 @@ export const CLI_DB_OPS = {
       .onConflictDoUpdate({ target: workspaces.id, set: { path: input.repo, contentMode: input.contentMode, updatedAt: now } });
     replaceSpeckitIndex(db, input.workspaceId, input.speckitInstall);
     if (input.tools) setWorkspaceTools(db, input.workspaceId, input.tools);
+    db.$sqlite
+      .prepare('UPDATE workspaces SET gateway_mode=?,gateway_stubs=?,gateway_line=?,gateway_entries=? WHERE id=?')
+      .run(input.gateway.mode, Number(input.gateway.stubs), input.gatewayLine, JSON.stringify(input.entries), input.workspaceId);
     if (input.profileDefault)
       db.$sqlite.prepare('UPDATE workspaces SET profile_id = ? WHERE id = ? AND profile_id IS NULL').run(input.profileDefault, input.workspaceId);
     if (input.switchDefaults && input.switchDefaults.length > 0)
@@ -280,6 +291,7 @@ export const CLI_DB_OPS = {
     for (const dropped of input.dropPaths) {
       await db.delete(managedFiles).where(and(eq(managedFiles.workspaceId, input.workspaceId), eq(managedFiles.path, dropped)));
     }
+    writeMemoryInjectFiles(db, home);
     return { runId };
   },
   /** Managed files of one workspace (`acc status`, `acc workspace delete`). */

@@ -351,9 +351,9 @@ CREATE TABLE IF NOT EXISTS workspace_tools (
 );
 CREATE TABLE IF NOT EXISTS workspace_load_overrides (
   workspace_id text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('rule', 'skill')),
+  kind text NOT NULL CHECK (kind IN ('rule', 'skill','agent','mcp')),
   artifact_id text NOT NULL,
-  mode text NOT NULL CHECK (mode IN ('on-demand')),
+  mode text NOT NULL CHECK (mode IN ('on-demand','pinned')),
   updated_at text NOT NULL,
   PRIMARY KEY (workspace_id, kind, artifact_id)
 );
@@ -434,6 +434,11 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   // Cost an ACP agent reported with `usage_update` (the running total of the session). Null: the agent never reported one.
   { table: 'agent_sessions', column: 'cost_amount', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_amount real' },
   { table: 'agent_sessions', column: 'cost_currency', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_currency text' },
+  { table: 'workspaces', column: 'gateway_mode', ddl: "ALTER TABLE workspaces ADD COLUMN gateway_mode text NOT NULL DEFAULT 'off'" },
+  { table: 'workspaces', column: 'gateway_stubs', ddl: 'ALTER TABLE workspaces ADD COLUMN gateway_stubs integer NOT NULL DEFAULT 1' },
+  { table: 'workspaces', column: 'gateway_entries', ddl: 'ALTER TABLE workspaces ADD COLUMN gateway_entries text' },
+  { table: 'workspaces', column: 'gateway_line', ddl: 'ALTER TABLE workspaces ADD COLUMN gateway_line text' },
+  { table: 'mcp_calls', column: 'result_tokens', ddl: 'ALTER TABLE mcp_calls ADD COLUMN result_tokens integer' },
   { table: 'workspaces', column: 'disabled_at', ddl: 'ALTER TABLE workspaces ADD COLUMN disabled_at text' },
   { table: 'workspaces', column: 'project_only', ddl: 'ALTER TABLE workspaces ADD COLUMN project_only integer NOT NULL DEFAULT 0' },
   { table: 'workspaces', column: 'project_keep', ddl: 'ALTER TABLE workspaces ADD COLUMN project_keep text' },
@@ -590,6 +595,26 @@ export function openDatabase(file: string, options: OpenDatabaseOptions = {}): A
       sqlite.exec('PRAGMA journal_mode = WAL;');
       assertFts5(sqlite);
       sqlite.exec(MIGRATION);
+      // Earlier releases constrained both columns. Preserve their on-demand rows.
+      if (sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name='workspace_load_overrides' AND sql NOT LIKE '%pinned%'").get()) {
+        sqlite.exec('BEGIN IMMEDIATE');
+        try {
+          sqlite.exec(`ALTER TABLE workspace_load_overrides RENAME TO old_load;
+       CREATE TABLE workspace_load_overrides (
+  workspace_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('rule', 'skill','agent','mcp')),
+  artifact_id text NOT NULL,
+  mode text NOT NULL CHECK (mode IN ('on-demand','pinned')),
+  updated_at text NOT NULL,
+  PRIMARY KEY (workspace_id, kind, artifact_id)
+);
+       INSERT INTO workspace_load_overrides SELECT * FROM old_load;
+       DROP TABLE old_load; COMMIT;`);
+        } catch (error) {
+          sqlite.exec('ROLLBACK');
+          throw error;
+        }
+      }
       sqlite.exec(MEMORY_DDL);
       sqlite.exec(GATEWAY_DDL);
       sqlite.exec(CORRECTIONS_DDL);

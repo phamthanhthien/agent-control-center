@@ -392,3 +392,4 @@ export {
 } from './config/watchdog.js';
 export * from './gateway/policy.js';
 export * from './secrets/index.js';
+export * from './gateway/delivery.js';

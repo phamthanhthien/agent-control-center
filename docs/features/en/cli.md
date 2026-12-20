@@ -827,6 +827,13 @@ Error and usage messages go to stderr; results go to stdout.
 List policy, set an exact or wildcard rule, or review the last seven days of calls. See [MCP](./mcp.md).
 
 ```sh
+acc gateway status [--workspace <id>]
+acc gateway on --workspace <id> [--dry-run] [--yes]
+acc gateway off --workspace <id> [--dry-run]
+acc gateway pin <kind> <id> --workspace <id> [--dry-run] [--yes]
+acc gateway unpin <kind> <id> --workspace <id> [--dry-run]
+acc gateway stubs on|off --workspace <id> [--dry-run]
+acc gateway import [repo] [--from cursor|kiro|claude|codex|all] [--dry-run] [--remove-originals]
 acc gateway policy list [--workspace <id>]
 acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
 acc gateway calls [--workspace <id>] [--since 7d]

@@ -117,6 +117,7 @@ export interface WriteServices {
   /** What a merge would move, per category. Writes nothing. */
   mergePlan(from: string, to: string): Promise<Outcome<{ plan: object; backupFolder: string }>>;
   /** Registry tools with their state for one workspace. */
+  workspaceGateway?(id: string, args: string[], apply: boolean): Promise<Outcome<{ view: object }>>;
   workspaceTools(id: string): Promise<Outcome<{ tools: object[] }>>;
   /** Profiles, default delivery, adapters and tools the Add workspace dialog offers. */
   addOptions(): Promise<Outcome<{ options: object }>>;
@@ -432,6 +433,7 @@ export interface McpTelemetryRow {
   tool: string;
   argKeys: string[];
   artifactIds: string[];
+  resultTokens?: number;
   clientName?: string;
   clientVersion?: string;
   cwd: string;
@@ -521,7 +523,19 @@ function parseTelemetry(body: Record<string, unknown> | null): McpTelemetryRow |
   const clientVersion = optionalString(body.clientVersion);
   if (!argKeys || !artifactIds || clientName === null || clientVersion === null) return null;
   if (typeof body.durationMs !== 'number' || typeof body.ts !== 'number' || !Number.isFinite(body.durationMs) || !Number.isFinite(body.ts)) return null;
-  return { tool: body.tool, argKeys, artifactIds, clientName, clientVersion, cwd: body.cwd, durationMs: body.durationMs, ts: body.ts };
+  const tokens = body.resultTokens;
+  if (tokens !== undefined && (typeof tokens !== 'number' || !Number.isSafeInteger(tokens) || tokens < 0)) return null;
+  return {
+    ...(tokens === undefined ? {} : { resultTokens: tokens }),
+    tool: body.tool,
+    argKeys,
+    artifactIds,
+    clientName,
+    clientVersion,
+    cwd: body.cwd,
+    durationMs: body.durationMs,
+    ts: body.ts,
+  };
 }
 
 const HANDOFF_FIELDS = ['goal', 'done', 'decisions', 'next', 'notes'] as const;
@@ -1178,6 +1192,20 @@ export function createApp(container: ServerContainer, token: string, hooks: AppH
           ...(tools === undefined ? {} : { tools: tools as string[] }),
         };
         return c.json({ status: 'ok' as const, result: await hooks.writes.addWorkspace(input) });
+      })
+      .post('/api/v1/workspaces/gateway', async (c) => {
+        if (!hooks.writes?.workspaceGateway) return c.json({ status: 'unavailable' as const }, 503);
+        const body = (await c.req.json().catch(() => null)) as { id?: unknown; args?: unknown; apply?: unknown } | null;
+        if (
+          typeof body?.id !== 'string' ||
+          !WRITE_ID.test(body.id) ||
+          typeof body.apply !== 'boolean' ||
+          !Array.isArray(body.args) ||
+          body.args.length > 3 ||
+          !body.args.every((s: unknown) => typeof s === 'string' && s.length <= 200)
+        )
+          return c.json({ status: 'invalid' as const }, 400);
+        return outcome(c, await hooks.writes.workspaceGateway(body.id, body.args, body.apply));
       })
       .post('/api/v1/workspaces/tools', async (c) => {
         if (!hooks.writes) return c.json({ status: 'unavailable' as const }, 503);

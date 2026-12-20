@@ -1,3 +1,4 @@
+import { workspaceDelivery } from './gateway/delivery.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -6,6 +7,11 @@ import { requestServerIngest } from '@acc/server/control';
 import { execFileSync } from 'node:child_process';
 import {
   classifyDisk,
+  loadTools,
+  toolEnabled,
+  readToolState,
+  toolsRoot,
+  splitFrontmatter,
   hiddenByProjectOnly,
   homeLayers,
   machineHomes,
@@ -52,8 +58,9 @@ import {
   trashedAt,
   handoffSettings,
   openDatabase,
-  readLoadOverrides,
+  gatewayState,
   readProjectOnly,
+  readWorkspaceTools,
   readSwitches,
   readWorkspaceHome,
   repoRootOf,
@@ -139,27 +146,6 @@ export function storedProjectOnly(workspaceId: string | undefined): ProjectOnlyS
   }
 }
 
-/** Rule ids this workspace loads on demand: no file is written for them, so the server hands out their full text. */
-function onDemandRules(workspaceId: string | undefined): Set<string> {
-  return onDemandIds(workspaceId, 'rule');
-}
-
-/** Ids of one kind (`rule` or `skill`) this workspace loads on demand. */
-function onDemandIds(workspaceId: string | undefined, kind: 'rule' | 'skill'): Set<string> {
-  const file = accDbFile();
-  if (!workspaceId || !existsSync(file)) return new Set();
-  const db = openDatabase(file);
-  try {
-    return new Set(
-      readLoadOverrides(db, workspaceId)
-        .filter((item) => item.kind === kind)
-        .map((item) => item.artifactId)
-    );
-  } finally {
-    closeDatabase(db);
-  }
-}
-
 /** A skill the server hands out. Registry skills and the Spec Kit skills of the scoped repo look the same to a client. */
 export interface ServedSkill {
   name: string;
@@ -167,7 +153,7 @@ export interface ServedSkill {
   /** Full text, read when asked for. */
   read: () => string;
   /** `registry` for a skill of the registry folder, `library` for one installed into `<ACC_HOME>/library`. */
-  source?: 'registry' | 'library';
+  source?: 'registry' | 'library' | `tool:${string}`;
   speckit?: { source: string; version: string | null; sourcePath: string };
 }
 
@@ -223,6 +209,42 @@ function registrySource(root: string, workspaceId: string | undefined): string |
   }
 }
 
+function toolSkills(root: string, workspaceId: string): ServedSkill[] {
+  const file = accDbFile();
+  if (!existsSync(file)) return [];
+  const db = openDatabase(file);
+  let choices: Record<string, boolean>;
+  try {
+    choices = readWorkspaceTools(db, workspaceId);
+  } finally {
+    closeDatabase(db);
+  }
+  const home = accHomeDir();
+  const state = readToolState(home);
+  const skills: ServedSkill[] = [];
+  for (const def of loadTools(root)) {
+    if (!toolEnabled(def, choices)) continue;
+    const dir = state.tools[def.id]?.skillsDir ?? path.join(toolsRoot(home), def.id, 'skills');
+    for (const skill of def.skills) {
+      if (!skill.enabled) continue;
+      const source = path.join(dir, skill.name, 'SKILL.md');
+      try {
+        const doc = splitFrontmatter(readFileSync(source, 'utf8'));
+        const description = (doc.data as { description?: unknown }).description;
+        skills.push({
+          name: skill.name,
+          source: `tool:${def.id}`,
+          description: typeof description === 'string' ? description : def.description,
+          read: () => doc.body.trim(),
+        });
+      } catch {
+        // An incomplete installation should not hide the rest of the catalog.
+      }
+    }
+  }
+  return skills;
+}
+
 function scopedRegistry(root: string, scope: Scope) {
   const registry = loadRegistry(registrySource(root, scope.workspaceId));
   const workspaceId = scope.workspaceId;
@@ -256,6 +278,10 @@ function scopedRegistry(root: string, scope: Scope) {
             workspaceId,
             switches
           ).on && !globalGone('skill', skill.name)
+      ),
+      ...toolSkills(root, workspaceId).filter(
+        (skill) =>
+          !known.has(skill.name) && !globalGone('skill', skill.name) && resolveArtifactState({ kind: 'skill', id: skill.name }, workspaceId, switches).on
       ),
       ...speckitSkills(workspaceId, switches).filter((skill) => !known.has(skill.name)),
     ],
@@ -299,7 +325,7 @@ export function findRoot(start: string): string {
 export function getRules(root: string, query: RuleQuery = {}, scope: Scope = {}) {
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
   const registry = scopedRegistry(root, scope);
-  const onDemand = onDemandRules(scope.workspaceId);
+  const delivery = workspaceDelivery(scope.workspaceId);
   const rules = registry.rules
     .filter((rule) => !query.target || ruleAppliesTo(rule, query.target))
     .filter((rule) => !query.tags?.length || query.tags.some((tag) => rule.tags.includes(tag)))
@@ -310,7 +336,7 @@ export function getRules(root: string, query: RuleQuery = {}, scope: Scope = {})
       activation: rule.activation,
       ...(rule.workspaceId ? { project: rule.workspaceId } : {}),
       // A rule moved to on-demand loading has no file in the repo, so this is the only place its text reaches the agent.
-      ...(onDemand.has(rule.id)
+      ...(delivery({ kind: 'rule', id: rule.id, locked: rule.locked, activation: rule.activation }) === 'gateway'
         ? { loading: 'on-demand' as const, body: rule.body.trim() }
         : rule.activation === 'always' || !query.path
           ? {}
@@ -472,6 +498,7 @@ function indexFingerprint(root: string, scope: Scope): string {
     path.join(root, 'registry'),
     path.join(root, 'acc.config.yaml'),
     libraryDir(),
+    path.join(toolsRoot(accHomeDir()), 'state.json'),
     path.join(accHomeDir(), 'project'),
     rolesFilePath(),
     teamsDir(),
@@ -489,7 +516,8 @@ function indexFingerprint(root: string, scope: Scope): string {
       stored = {
         switches: readSwitches(db),
         projectOnly: workspaceId ? readProjectOnly(db, workspaceId) : null,
-        overrides: workspaceId ? readLoadOverrides(db, workspaceId) : [],
+        tools: workspaceId ? readWorkspaceTools(db, workspaceId) : {},
+        overrides: workspaceId ? gatewayState(db, workspaceId) : [],
         speckit,
         repo,
       };
@@ -504,8 +532,7 @@ function indexFingerprint(root: string, scope: Scope): string {
 /** Everything one scope can search: its rules, skills, prompts and agent roles, each with where it comes from. */
 function indexDocs(root: string, scope: Scope): SearchDoc[] {
   const registry = scopedRegistry(root, scope);
-  const onDemandRule = onDemandRules(scope.workspaceId);
-  const onDemandSkill = onDemandIds(scope.workspaceId, 'skill');
+  const delivery = workspaceDelivery(scope.workspaceId);
   const { roles, exported } = servedRoles(root, scope.workspaceId);
   return [
     ...registry.rules.map((rule) => ({
@@ -515,7 +542,7 @@ function indexDocs(root: string, scope: Scope): SearchDoc[] {
       description: rule.description ?? firstLine(rule.body),
       body: rule.body,
       source: rule.workspaceId ? 'project' : rule.sourcePath.startsWith('registry/') ? 'registry' : 'library',
-      delivery: onDemandRule.has(rule.id) ? 'gateway' : 'native',
+      delivery: delivery({ kind: 'rule', id: rule.id, locked: rule.locked, activation: rule.activation }),
     })),
     ...registry.skills.map((skill) => ({
       id: skill.name,
@@ -524,7 +551,7 @@ function indexDocs(root: string, scope: Scope): SearchDoc[] {
       description: skill.description,
       body: skill.read(),
       source: skill.speckit ? `speckit:${skill.speckit.source}` : (skill.source ?? 'registry'),
-      delivery: onDemandSkill.has(skill.name) ? 'gateway' : 'native',
+      delivery: delivery({ kind: 'skill', id: skill.name }),
     })),
     ...registry.prompts.map((prompt) => ({
       id: prompt.id,

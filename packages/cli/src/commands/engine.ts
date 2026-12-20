@@ -24,6 +24,9 @@ import {
   loadConfig,
   loadHooks,
   loadMcpServers,
+  resolveDelivery,
+  heuristicEstimator,
+  type DeliveryInput,
   loadTools,
   resolveToolBin,
   homeLayers,
@@ -443,6 +446,9 @@ export interface PlanFacts {
   /** Skills Spec Kit keeps in a target's own folder (ACC writes no copy there). */
   externalSkills: { target: string; name: string; description: string; bundle: string }[];
   /** Rules and skills this workspace loads on demand (their files are not written). */
+  gateway?: SyncSnapshot['gateway'];
+  gatewayLine?: string;
+  inventory?: { kind: DeliveryInput['kind']; id: string; delivery: 'gateway' | 'native' }[];
   onDemand: { kind: 'rule' | 'skill'; id: string }[];
   /** Project-only mode as this plan used it. */
   projectOnly: ProjectOnlySetting;
@@ -643,6 +649,8 @@ export interface SyncOptions {
   /** Add `detail` to every file of the result and `facts` to the result: what the context budget measures. */
   detail?: boolean;
   /** Rules and skills loaded on demand here. Replaces the stored choice; a preview passes the set it wants to measure. */
+  gateway?: SyncSnapshot['gateway'];
+  assumeDelivery?: 'native';
   loadOverrides?: { kind: 'rule' | 'skill'; id: string }[];
   /** Rules and skills to leave out as if switched off for this workspace (a preview of "Disable"). Nothing is stored. */
   assumeOff?: { kind: 'rule' | 'skill'; id: string }[];
@@ -714,13 +722,34 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     ...switchDefaults.map((item): ArtifactSwitch => ({ kind: item.kind, artifactId: item.id, workspaceId, state: item.state })),
   ];
   const scopedRules = registry.rules.filter((rule) => !rule.workspaceId || rule.workspaceId === workspaceId);
-  const allRules = withBootstrap(accRoot, rulesForMode(scopedRules, mode), mode);
-  const allSkills = skillsForMode(registry.skills, mode);
   // On-demand loading is per workspace: the artifact stays reachable through the MCP server, but no file is written for it.
   // Locked rules (the bootstrap rule) are never moved.
-  const onDemand = options.loadOverrides ?? stored.loadOverrides;
-  const demandRules = new Set(onDemand.filter((item) => item.kind === 'rule').map((item) => item.id));
-  const demandSkills = new Set(onDemand.filter((item) => item.kind === 'skill').map((item) => item.id));
+  const gateway = options.gateway ?? (stored.registered ? stored.gateway : { ...stored.gateway, mode: config.defaults.gateway ?? 'off' });
+  const active = gateway.mode === 'on' || options.assumeDelivery === 'native';
+  const baseRules = rulesForMode(scopedRules, mode);
+  const baseSkills = skillsForMode(registry.skills, mode);
+  const allRules = withBootstrap(
+    accRoot,
+    active ? scopedRules : scopedRules.filter((r) => baseRules.includes(r) || gateway.choices['rule:' + r.id]),
+    active ? 'hybrid' : mode
+  );
+  const allSkills = active ? registry.skills : registry.skills.filter((s) => baseSkills.includes(s) || gateway.choices['skill:' + s.name]);
+  const inventory: NonNullable<PlanFacts['inventory']> = [];
+  const routed = (input: DeliveryInput, override?: 'on-demand' | 'pinned'): boolean => {
+    const delivery = options.assumeDelivery ?? resolveDelivery(input, gateway.mode, override ?? gateway.choices[input.kind + ':' + input.id]);
+    inventory.push({ kind: input.kind, id: input.id, delivery });
+    return delivery === 'gateway';
+  };
+  const onDemand: { kind: 'rule' | 'skill'; id: string }[] = [];
+  function deferred(kind: 'rule' | 'skill', id: string, extra: Partial<DeliveryInput> = {}) {
+    const move = routed(
+      { kind, id, ...extra },
+      options.loadOverrides ? (options.loadOverrides.some((x) => x.kind === kind && x.id === id) ? 'on-demand' : 'pinned') : undefined
+    );
+    if (move) onDemand.push({ kind, id });
+    return move;
+  }
+
   const assumedRules = new Set((options.assumeOff ?? []).filter((item) => item.kind === 'rule').map((item) => item.id));
   const assumedSkills = new Set((options.assumeOff ?? []).filter((item) => item.kind === 'skill').map((item) => item.id));
   // Project-only mode: the global rules and skills (and the global memories, in the MCP server) stay out of this workspace.
@@ -729,19 +758,19 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   const selected = allRules.filter(
     (rule) =>
       ruleSwitchedOn(rule, workspaceId, switches) &&
-      !(demandRules.has(rule.id) && !rule.locked) &&
       !(assumedRules.has(rule.id) && !rule.locked) &&
       !hiddenByProjectOnly(
         { kind: 'rule', id: rule.id, locked: rule.locked, ...(rule.workspaceId !== undefined ? { projectWorkspace: rule.workspaceId } : {}) },
         projectOnly
-      )
+      ) &&
+      !deferred('rule', rule.id, { locked: rule.locked, activation: rule.activation })
   );
   const skills = allSkills.filter(
     (skill) =>
       skillSwitchedOn(skill, workspaceId, switches) &&
-      !demandSkills.has(skill.name) &&
       !assumedSkills.has(skill.name) &&
-      !hiddenByProjectOnly({ kind: 'skill', id: skill.name }, projectOnly)
+      !hiddenByProjectOnly({ kind: 'skill', id: skill.name }, projectOnly) &&
+      !deferred('skill', skill.name)
   );
   // An explicit option wins, then what the dashboard or an earlier sync stored for this repo, then the config default.
   const delivery = options.delivery ?? stored.delivery ?? config.defaults.delivery;
@@ -779,12 +808,22 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     }
     if (!options.dryRun) adoptToolData(repo, readyTools);
   }
+  readyTools = readyTools.map((def) => ({
+    ...def,
+    ...(def.mcp ? { mcp: { ...def.mcp, gateway: routed({ kind: 'mcp', id: def.id, source: 'tool', registryGateway: def.mcp.gateway }) } } : {}),
+    skills: def.skills.filter(
+      (s) =>
+        s.enabled &&
+        !hiddenByProjectOnly({ kind: 'skill', id: s.name }, projectOnly) &&
+        resolveArtifactState({ kind: 'skill', id: s.name }, workspaceId, switches).on &&
+        !deferred('skill', s.name)
+    ),
+  }));
   const toolPlan = planTools(readyTools, { home: accHome(), delivery });
   if (toolsActive && !options.dryRun) {
-    // Switched off, or served through the gateway now: take the tool's entry out of the repo MCP files. Merging never removes a key.
-    const direct = new Set(readyTools.filter((def) => def.mcp && !def.mcp.gateway).map((def) => def.id));
-    const gone = toolDefs.filter((def) => def.mcp && !direct.has(def.id));
-    for (const name of MCP_JSON_FILES) {
+    // Disabled tools are pruned here. Gateway moves use per-entry hashes during the merge.
+    const gone = toolDefs.filter((def) => def.mcp && !readyTools.some((t) => t.id === def.id));
+    for (const name of gone.length ? MCP_JSON_FILES : []) {
       const file = joinInside(repo, name, { linkLeaf: true });
       if (!existsSync(file) || lstatSync(file).isSymbolicLink()) continue;
       const pruned = pruneToolServers(readFileSync(file, 'utf8'), gone);
@@ -793,7 +832,11 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     ensureToolData(repo, toolPlan);
   }
   const allToolPlan = planTools(toolsActive ? toolDefs : [], { home: accHome(), delivery });
-  const servers = [...mcpServersFor(mcpServersForDelivery(loadMcpServers(accRoot), delivery), workspaceId), ...toolPlan.servers];
+  const library = loadMcpServers(accRoot).map((server) => ({
+    ...server,
+    gateway: routed({ kind: 'mcp', id: server.id, source: 'library', registryGateway: !!server.gateway }),
+  }));
+  const servers = [...mcpServersFor(mcpServersForDelivery(library, options.assumeDelivery ? 'commit' : delivery), workspaceId), ...toolPlan.servers];
   const hooks = loadHooks(accRoot);
   // A manifest narrows the targets of this workspace; the machine's own choice (machine.yaml) still decides what is installed here.
   const machineTargets = filterTargetIds(config.targets, readMachine()?.targets);
@@ -818,7 +861,11 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     const resolved = resolveRoles(registry.agents, rolesLoad.data, workspaceId, team.team);
     const tiers = mergeTiers(rolesLoad.data?.tiers, team.team?.tiers);
     agentsAll = renderClaudeAgents(resolved.roles, tiers);
-    if (claudeExportOn(rolesLoad.data, workspaceId)) agentsSelected = renderClaudeAgents(exportedRoles(resolved.roles, rolesLoad.data, workspaceId), tiers);
+    if (claudeExportOn(rolesLoad.data, workspaceId))
+      agentsSelected = renderClaudeAgents(
+        exportedRoles(resolved.roles, rolesLoad.data, workspaceId).filter((role) => !routed({ kind: 'agent', id: role.name })),
+        tiers
+      );
   }
   const renderAll = (
     ruleSet: CanonicalRule[],
@@ -871,9 +918,34 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
   // Spec Kit copies follow the same per-workspace choices: an on-demand or assumed-off skill gets no copy written.
   const speckitSwitches: ArtifactSwitch[] = [
     ...switches,
-    ...[...demandSkills, ...assumedSkills].map((id): ArtifactSwitch => ({ kind: 'skill', artifactId: id, workspaceId, state: 'off' })),
+    ...[...assumedSkills].map((id): ArtifactSwitch => ({ kind: 'skill', artifactId: id, workspaceId, state: 'off' })),
   ];
-  const speckit = planSpeckitCopies(repo, workspaceId, enabledIds, speckitSwitches, mode);
+  const speckit = planSpeckitCopies(repo, workspaceId, enabledIds, speckitSwitches, mode, (name) => deferred('skill', name));
+  const moved = inventory.filter((i) => i.delivery === 'gateway');
+  const bootstrap = selected.find((rule) => rule.id === 'acc-bootstrap');
+  if (bootstrap && !options.assumeDelivery && (gateway.mode === 'on' || moved.length)) {
+    bootstrap.body =
+      '# ACC bootstrap\n- Before planning or editing, call get_rules with affected paths and follow it. If unavailable, tell the user and follow local critical rules.\n- Before reporting missing skills, tools, roles or rules, use find_skill, find_mcp, find_agent or find_rule, then get_skill, call_tool or get_agent.';
+    bootstrap.contentHash = contentHash(bootstrap.body);
+  }
+  let gatewayLine = '';
+  if (!options.assumeDelivery && gateway.mode === 'on' && gateway.stubs) {
+    const names = moved.filter((x) => x.kind === 'skill').map((x) => x.id);
+    gatewayLine = '[ACC gateway · ' + names.length + ' skills, ' + moved.filter((x) => x.kind === 'mcp').length + ' MCP servers]';
+    for (const [i, name] of names.entries()) {
+      const next = gatewayLine + (i ? ', ' : ' ') + name;
+      if (heuristicEstimator.estimate(next + ' ... (find_skill for the rest)') > 200) {
+        gatewayLine += ' ... (find_skill for the rest)';
+        break;
+      }
+      gatewayLine = next;
+    }
+  }
+  // Include a previously rendered bootstrap among cleanup candidates when returning to files mode.
+  if (mode === 'files' && !bootstrap && stored.gateway.mode === 'on') {
+    const previous = loadBootstrap(accRoot);
+    if (previous) allRules.push(previous);
+  }
   const files = [...renderAll(selected, skills, speckit.files, toolPlan.skillNames, agentsSelected), ...toolPlan.files, ...speckit.files];
   // Files a switched-off rule or skill used to produce: in the full render but not in this one.
   const keptPaths = new Set(files.map((file) => `${file.scope}:${file.path}`));
@@ -891,6 +963,7 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     repo,
     files.map((file) => file.path)
   );
+  const entries: Record<string, string> = {};
   const prior = new Map(stored.managed.map((row) => [row.path, row.hash]));
   const manifest = readManifest(repo);
   const unmanagedAgents = agentsSelected.length > 0 ? scanUnmanagedAgents(repo) : [];
@@ -942,7 +1015,20 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
       existing = previous ?? '';
       if (merged) mergeInputs.set(full, previous);
       if (file.mergeKey === 'mcpServers' && previous === '') parseConfigJson(previous);
-      content = materialize(existing, file);
+      let base = existing;
+      if (file.mergeKey === 'mcpServers') {
+        const patch = JSON.parse(file.content) as Record<string, unknown>;
+        const current = existing ? (parseConfigJson(existing) as { mcpServers?: Record<string, unknown> })?.mcpServers : undefined;
+        for (const [id, value] of Object.entries(patch)) entries[file.path + ':' + id] = contentHash(JSON.stringify(value));
+        for (const server of moved.filter((s) => s.kind === 'mcp')) {
+          const entry = current?.[server.id];
+          if (!entry) continue;
+          const hash = stored.entries[file.path + ':' + server.id];
+          if (hash && contentHash(JSON.stringify(entry)) === hash) base = editConfigJson(base, ['mcpServers', server.id], undefined);
+          else warnings.push(file.path + ': kept-modified ' + server.id);
+        }
+      }
+      content = materialize(base, file);
       if (file.mergeKey === 'mcpServers' && !Object.hasOwn(JSON.parse(file.content) as object, OLD_MCP_KEY)) content = withoutOldMcpKey(content);
     } catch (error) {
       if (!(error instanceof ConfigMergeError || error instanceof YamlRegionConflict || error instanceof SyntaxError)) throw error;
@@ -1049,6 +1135,9 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
         workspaceId,
         repo,
         delivery,
+        gateway,
+        gatewayLine,
+        entries,
         contentMode: mode,
         profileId: configProfile ?? homeValues?.profile ?? null,
         ...(homeValues?.profile && !configProfile ? { profileDefault: homeValues.profile } : {}),
@@ -1127,6 +1216,9 @@ export async function syncRepo(repoInput: string, options: SyncOptions = {}): Pr
     ? {
         contentMode: mode,
         delivery,
+        gateway,
+        gatewayLine,
+        inventory,
         targets: enabledIds,
         servers: servers.map((server) => server.id),
         ruleIds: allRules.map((rule) => rule.id),

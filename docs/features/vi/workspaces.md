@@ -179,3 +179,16 @@ Mô tả: ACC dựng mục lục repo từ bảng `workspaces`, không lưu bả
 - Tool `find_function`, `find_services` và skill cho mục lục repo (đã quyết định không làm).
 - Diff từng dòng cho file bị drift, nút **Copy diff**, **Open file** và **Contribute as PR** (đang là nút `soon` trong trang Workspaces).
 - Khôi phục workspace đã xoá trên web (chỉ có `acc workspace undelete`).
+
+### Gateway
+
+Trong thẻ Công cụ AI, xem trước thay đổi và ghim mục cần tải trực tiếp. Ngân sách ngữ cảnh so sánh tổng token khi tải trực tiếp với kế hoạch và hiển thị trung vị token truy xuất trong 14 ngày. Đặt `defaults.gateway: on` cho không gian mới. Quy tắc luôn bật vẫn được tải trực tiếp theo mặc định. Dùng `--yes` sau khi xem trước. Ghim máy chủ có thể ghi thông tin xác thực vào tệp cục bộ.
+
+```sh
+acc gateway status --workspace demo
+acc gateway on --workspace demo --dry-run
+acc gateway off --workspace demo
+acc gateway pin skill review --workspace demo
+acc gateway unpin skill review --workspace demo
+acc gateway stubs off --workspace demo
+```

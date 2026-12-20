@@ -1,3 +1,4 @@
+import { workspaceGateway } from './gateway.js';
 import path from 'node:path';
 import { sharedAcpManager } from '@acc/acp';
 import { THRESHOLD_KEYS } from '@acc/core';
@@ -264,6 +265,13 @@ export function createWriteServices(home: string): WriteServices {
         };
       } catch (error) {
         return { ok: false, message: message(error, 'Could not delete the workspace') };
+      }
+    },
+    workspaceGateway: async (id, args, apply) => {
+      try {
+        return { ok: true, view: await workspaceGateway(id, args, apply) };
+      } catch (error) {
+        return { ok: false, message: message(error, 'Gateway unavailable') };
       }
     },
     workspaceTools: async (id) => {

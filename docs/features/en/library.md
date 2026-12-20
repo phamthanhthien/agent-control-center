@@ -188,3 +188,9 @@ Description: three commands create the file skeleton and run lint right away.
 - Installing a prompt or an MCP server for one workspace only: they have no per-workspace switch, so quick install makes them global.
 - Counting prompt runs: the `0 runs` column is fixed text.
 - `acc tools install <id> --yes` and `acc workspace add` (in the original design): the CLI has no `--yes` for `install` and no `workspace add` command (use `acc sync` with `--tools` and `--skip-tools`).
+
+### Gateway import
+
+`acc gateway import [repo] --from cursor --dry-run`
+
+Choose cursor, kiro, claude, codex or all. Omit `--dry-run` to adopt servers into the library and move credentials into the secret store. Originals remain unless you pass `--remove-originals` during import. Tracked files are skipped in that mode.

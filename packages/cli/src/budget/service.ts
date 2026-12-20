@@ -26,7 +26,8 @@ import {
   readBudgetCache,
   readBudgetThresholds,
   readGatewayServerTokens,
-  readLoadOverrides,
+  gatewayState,
+  type GatewayState,
   readProjectOnly,
   readSwitches,
   saveBudgetSnapshot,
@@ -63,7 +64,12 @@ export interface BudgetReport {
   contentMode: string;
   thresholds: BudgetThresholds;
   agents: AgentReport[];
-  /** Rules and skills this workspace loads on demand. */
+  gateway?: {
+    mode: 'on' | 'off';
+    agents: { agentId: string; plannedTokens: number; nativeTokens: number; savedTokens: number }[];
+    items: { kind: string; id: string; nativeTokens: number }[];
+    runtime: { sessions: number; medianFetchTokens: number } | null;
+  };
   onDemand: { kind: 'rule' | 'skill'; id: string }[];
   /** Project-only mode as the numbers were measured. */
   projectOnly: ProjectOnlySetting;
@@ -113,7 +119,10 @@ export function fingerprintOf(db: AccDatabase, workspaceId: string, accRoot: str
     day: new Date(now).toISOString().slice(0, 10),
     sync: one('SELECT COUNT(*) AS n, MAX(started_at) AS at FROM sync_runs WHERE workspace_id = ?', workspaceId),
     switches: readSwitches(db),
-    overrides: readLoadOverrides(db, workspaceId),
+    overrides: gatewayState(db, workspaceId),
+    catalog: readGatewayServerTokens(db),
+    listed: one('SELECT MAX(listed_at) AS at FROM gateway_servers'),
+    library: stamp([path.join(accHome(), 'library')]),
     projectOnly: readProjectOnly(db, workspaceId),
     thresholds: readBudgetThresholds(db),
     memories: one('SELECT COUNT(*) AS n, MAX(updated_at) AS at FROM memories'),
@@ -137,6 +146,8 @@ function readSkillDir(dir: string): string | null {
 export async function measureBudget(
   workspaceId: string,
   options: BudgetOptions & {
+    gateway?: GatewayState;
+    assumeDelivery?: 'native';
     loadOverrides?: { kind: 'rule' | 'skill'; id: string }[];
     assumeOff?: { kind: 'rule' | 'skill'; id: string }[];
     /** Plan with this project-only setting instead of the stored one. */
@@ -157,6 +168,8 @@ export async function measureBudget(
     detail: true,
     accRoot,
     installTools: false,
+    ...(options.gateway ? { gateway: options.gateway } : {}),
+    ...(options.assumeDelivery ? { assumeDelivery: options.assumeDelivery } : {}),
     ...(options.loadOverrides ? { loadOverrides: options.loadOverrides } : {}),
     ...(options.assumeOff ? { assumeOff: options.assumeOff } : {}),
     ...(options.projectOnly ? { projectOnly: options.projectOnly } : {}),
@@ -215,6 +228,46 @@ export async function measureBudget(
     hasCalls: calls,
     neverUsedDays: NEVER_USED_DAYS,
   };
+  if (!options.assumeDelivery) {
+    const native = await measureBudget(workspaceId, { ...options, assumeDelivery: 'native' });
+    const totals = withDb(
+      (db) =>
+        db.$sqlite
+          .prepare(
+            `SELECT SUM(result_tokens) AS tokens FROM mcp_calls WHERE workspace_id=? AND ts>=? AND session_id IS NOT NULL AND result_tokens IS NOT NULL AND (tool GLOB 'find_*' OR tool GLOB 'get_*' OR tool='call_tool') GROUP BY session_id ORDER BY tokens`
+          )
+          .all(workspaceId, new Date(now - 14 * 86400000).toISOString()) as { tokens: number }[]
+    );
+    const n = totals.length;
+    report.gateway = {
+      mode: facts.gateway?.mode ?? 'off',
+      agents: agents.map((a) => {
+        const nativeTokens = native.report.agents.find((b) => b.agentId === a.agentId)?.total ?? 0;
+        return { agentId: a.agentId, plannedTokens: a.total, nativeTokens, savedTokens: nativeTokens - a.total };
+      }),
+      items: (facts.inventory ?? [])
+        .filter((i) => i.delivery === 'gateway')
+        .map(({ kind, id }) => ({
+          kind,
+          id,
+          nativeTokens: Math.max(
+            0,
+            ...native.report.agents.flatMap((a) => a.items.filter((t) => t.id === id && t.kind === (kind === 'mcp' ? 'mcp-server' : kind)).map((t) => t.tokens))
+          ),
+        }))
+        .sort((a, b) => b.nativeTokens - a.nativeTokens),
+      runtime: n ? { sessions: n, medianFetchTokens: ((totals[Math.floor(n / 2)]?.tokens ?? 0) + (totals[Math.floor((n - 1) / 2)]?.tokens ?? 0)) / 2 } : null,
+    };
+    const runtime = report.gateway.runtime;
+    if (report.gateway.mode === 'on' && runtime) {
+      for (const savings of report.gateway.agents) {
+        if (runtime.medianFetchTokens > savings.savedTokens)
+          agents
+            .find((a) => a.agentId === savings.agentId)
+            ?.warnings.push({ code: 'gateway', level: 'warn', tokens: runtime.medianFetchTokens, limit: savings.savedTokens });
+      }
+    }
+  }
   return { report, plan };
 }
 
@@ -312,7 +365,13 @@ export async function applyBudgetChange(workspaceId: string, change: BudgetChang
     await applySwitchChanges([{ kind: change.kind, id: change.id, workspaceId, state: 'off' }], { source: 'api' });
   } else {
     const repo = withDb((db) => {
-      setLoadOverride(db, workspaceId, change.kind, change.id, change.action === 'on-demand' ? 'on-demand' : 'inherit');
+      setLoadOverride(
+        db,
+        workspaceId,
+        change.kind,
+        change.id,
+        change.action === 'on-demand' ? 'on-demand' : before.gateway?.mode === 'on' ? 'pinned' : 'inherit'
+      );
       return workspacePath(db, workspaceId);
     });
     await syncRepo(repo, { ...(options.accRoot ? { accRoot: options.accRoot } : {}) });
