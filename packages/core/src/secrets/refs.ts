@@ -92,7 +92,7 @@ export function secretNameFor(server: string, key: string): string {
     text
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
+      .replace(/^-|-$/g, '');
   const joined = [slug(server), slug(key)].filter(Boolean).join('-') || 'secret';
-  return joined.slice(0, SECRET_NAME_MAX).replace(/-+$/, '');
+  return joined.slice(0, SECRET_NAME_MAX).replace(/-$/, '');
 }

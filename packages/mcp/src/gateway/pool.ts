@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { scryptSync } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -72,14 +72,26 @@ export interface CreatePoolOptions extends Partial<PoolOptions> {
   processHooks?: boolean;
 }
 
+// The service reconstructs definitions per request. Compare the full input before reusing a key,
+// and bound retention when a process serves many workspaces.
+const fingerprints = new Map<string, { config: string; hash: string }>();
+
 /** Hash of what starts a server: command, args, url and the NAMES of its environment variables, never the values. */
 export function serverConfigHash(def: GatewayServerDef): string {
   const parts: unknown[] = [def.url ?? null, def.command ?? null, def.args, Object.keys(def.env).sort()];
-  // Header names and secret names, never values. Left out when there are none, so existing catalog rows keep their hash.
   const headers = Object.keys(def.headers ?? {}).sort();
   const refs = [...new Set([...secretRefNamesOf(def.env), ...secretRefNamesOf(def.headers)])].sort();
   if (headers.length > 0 || refs.length > 0) parts.push({ headers, refs });
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+  // URLs and arguments can contain credentials. Catalog keys must be stable across processes.
+  const config = JSON.stringify(parts);
+  const key = JSON.stringify([def.workspace, def.id]);
+  const cached = fingerprints.get(key);
+  if (cached?.config === config) return cached.hash;
+  const hash = scryptSync(config, 'acc:gateway:config:v1', 32).toString('hex');
+  fingerprints.delete(key);
+  if (fingerprints.size >= 64) fingerprints.delete(fingerprints.keys().next().value!);
+  fingerprints.set(key, { config, hash });
+  return hash;
 }
 
 /** The SDK client over stdio or streamable HTTP. */

@@ -255,7 +255,7 @@ const kebab = (value: string): string =>
   value
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-|-$/g, '');
 
 /**
  * `acc home init <dir>`: a starter home with `acc.home.yaml` and one manifest per registered workspace (its git remotes,

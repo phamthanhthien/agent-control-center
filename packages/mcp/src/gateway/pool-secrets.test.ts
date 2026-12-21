@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { SecretStore } from '@acc/core';
 import { createPool, serverConfigHash } from './pool.js';
@@ -120,12 +119,12 @@ describe('gateway pool: secrets', () => {
     expect(serverConfigHash(def({ headers: { A: 'x' } }))).not.toBe(hash);
   });
 
-  it('keeps the hash of a server without references or headers as before the secret store', () => {
+  it('keeps catalog keys stable across instances and recomputes them after argument changes', () => {
     const plain = def({ env: { LOG: 'x', A: 'y' } });
-    const before = createHash('sha256')
-      .update(JSON.stringify([null, 'node', [], ['A', 'LOG']]))
-      .digest('hex');
-    expect(serverConfigHash(plain)).toBe(before);
+    const before = serverConfigHash(plain);
+    expect(serverConfigHash(def({ env: { A: 'other', LOG: 'z' } }))).toBe(before);
+    plain.args.push('changed');
+    expect(serverConfigHash(plain)).not.toBe(before);
   });
 
   it('gives a URL server an OAuth provider only when it has stored tokens and no Authorization header', async () => {

@@ -101,7 +101,7 @@ function fixCandidate(slice: SessionSlice, failed: Extract<Action, { kind: 'shel
 /* ------------------------------------------------------------------ "remember …" */
 
 const REMEMBER =
-  /(?:^|[\n.!?]\s*)(?:(?:ok|okay|ừ|vâng|nhé|also|and|please|hãy|xin|nhớ|thế|vậy)[,\s]+){0,2}(?:ghi\s*nhớ|ghi\s*nho|nhớ\s+rằng|nho\s+rang|remember(?:\s+that)?|note\s+that|lưu\s+ý\s+rằng)\s*[:,\-–]?\s*(.{6,})/giu;
+  /(?:^|[.!?]\s*|\n[^\S\n]*)(?:(?:ok|okay|ừ|vâng|nhé|also|and|please|hãy|xin|nhớ|thế|vậy)[,\s]+){0,2}(?:ghi\s*nhớ|ghi\s*nho|nhớ\s+rằng|nho\s+rang|remember(?:\s+that)?|note\s+that|lưu\s+ý\s+rằng)(?:\s*[:,\-\u2013])?/giu;
 
 const TYPE_HINTS: [RegExp, MemoryType][] = [
   [/(?<![\p{L}\p{N}])(?:fix(?:ed)?|bug|sửa|lỗi|workaround)(?![\p{L}\p{N}])/iu, 'fix'],
@@ -126,12 +126,17 @@ export function detectExplicit(slice: SessionSlice): Candidate[] {
     if (action.kind !== 'prompt') continue;
     const prompt = replacePrivateBlocks(action.text, ' ');
     REMEMBER.lastIndex = 0;
-    for (const match of prompt.matchAll(REMEMBER)) {
-      const line = (match[1] ?? '').split(/\n/)[0] ?? '';
-      const text = line
-        .replace(/\s+/g, ' ')
-        .replace(/[.\s]+$/, '')
-        .trim();
+    while (REMEMBER.exec(prompt)) {
+      let start = REMEMBER.lastIndex;
+      while (start < prompt.length && /\s/.test(prompt.charAt(start))) start++;
+      let stop = start;
+      while (stop < prompt.length && !/[\r\n\u2028\u2029]/.test(prompt.charAt(stop))) stop++;
+      const line = prompt.slice(start, stop);
+      if (!/^.{6}/u.test(line)) continue;
+      REMEMBER.lastIndex = stop;
+      let end = line.length;
+      while (end && /[.\s]/.test(line.charAt(end - 1))) end--;
+      const text = line.slice(0, end).replace(/\s+/g, ' ');
       if (text.length < 6) continue;
       const key = text.toLowerCase();
       if (seen.has(key)) continue;

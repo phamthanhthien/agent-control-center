@@ -49,7 +49,7 @@ export function validRef(ref: string): boolean {
 
 /** True for a remote that carries a password or token in the URL. Those would be written to machine.yaml. */
 export function urlHasSecret(url: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]*:[^/@\s]*@/i.test(url);
+  return /^[a-z][a-z0-9+.-]*:\/\/[^:/@\s]*:[^/@\s]*@/i.test(url);
 }
 
 /** Text from git or from a commit, made safe to print: control characters (terminal escapes) are dropped. */

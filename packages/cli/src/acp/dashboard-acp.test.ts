@@ -19,7 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   const home = process.env.ACC_HOME!;
   process.env.ACC_HOME = saved;
-  rmSync(home, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 });
 
 /** Turn `experimental.acp` on or off in the test home. */

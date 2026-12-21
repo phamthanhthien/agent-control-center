@@ -489,7 +489,18 @@ export function formatArgv(argv: readonly string[], shell: 'posix' | 'powershell
       if (shell === 'posix') return `'${arg.replace(/'/g, `'\\''`)}'`;
       if (shell === 'powershell') return `'${arg.replace(/'/g, `''`)}'`;
       if (/[%!]/.test(arg)) throw new Error(`cmd cannot quote ${JSON.stringify(arg)} safely (it has % or !); use --shell powershell or posix`);
-      return `"${arg.replace(/"/g, '\\"')}"`;
+      // Windows argv parsing doubles runs of backslashes only before a quote (including the closing quote).
+      let quoted = '"';
+      let slashes = 0;
+      for (const char of arg) {
+        if (char === '\\') {
+          slashes++;
+          continue;
+        }
+        quoted += '\\'.repeat(char === '"' ? 2 * slashes + 1 : slashes) + char;
+        slashes = 0;
+      }
+      return quoted + '\\'.repeat(2 * slashes) + '"';
     })
     .join(' ');
 }

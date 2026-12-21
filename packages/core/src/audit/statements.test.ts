@@ -73,3 +73,7 @@ describe('splitStatements', () => {
     expect(item?.text).toBe('Luôn dùng pnpm.');
   });
 });
+
+it('removes comment openers formed by joining fragments', () => {
+  expect(splitStatements('rule', 'Keep <!<!--hidden-->--secret-->this').map((item) => item.text)).toEqual(['Keep this']);
+});
