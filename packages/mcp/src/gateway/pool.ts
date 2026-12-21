@@ -72,7 +72,9 @@ export interface CreatePoolOptions extends Partial<PoolOptions> {
   processHooks?: boolean;
 }
 
-const fingerprints = new WeakMap<GatewayServerDef, { config: string; hash: string }>();
+// The service reconstructs definitions per request. Compare the full input before reusing a key,
+// and bound retention when a process serves many workspaces.
+const fingerprints = new Map<string, { config: string; hash: string }>();
 
 /** Hash of what starts a server: command, args, url and the NAMES of its environment variables, never the values. */
 export function serverConfigHash(def: GatewayServerDef): string {
@@ -82,10 +84,13 @@ export function serverConfigHash(def: GatewayServerDef): string {
   if (headers.length > 0 || refs.length > 0) parts.push({ headers, refs });
   // URLs and arguments can contain credentials. Catalog keys must be stable across processes.
   const config = JSON.stringify(parts);
-  const cached = fingerprints.get(def);
+  const key = JSON.stringify([def.workspace, def.id]);
+  const cached = fingerprints.get(key);
   if (cached?.config === config) return cached.hash;
   const hash = scryptSync(config, 'acc:gateway:config:v1', 32).toString('hex');
-  fingerprints.set(def, { config, hash });
+  fingerprints.delete(key);
+  if (fingerprints.size >= 64) fingerprints.delete(fingerprints.keys().next().value!);
+  fingerprints.set(key, { config, hash });
   return hash;
 }
 
