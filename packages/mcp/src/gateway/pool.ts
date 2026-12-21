@@ -1,4 +1,4 @@
-import { createHash, scryptSync } from 'node:crypto';
+import { scryptSync } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -72,20 +72,21 @@ export interface CreatePoolOptions extends Partial<PoolOptions> {
   processHooks?: boolean;
 }
 
+const fingerprints = new WeakMap<GatewayServerDef, { config: string; hash: string }>();
+
 /** Hash of what starts a server: command, args, url and the NAMES of its environment variables, never the values. */
 export function serverConfigHash(def: GatewayServerDef): string {
-  // Preserve legacy catalog keys for plain stdio servers. URLs and arguments can contain credentials.
-  if (def.url == null && def.args.length === 0 && !Object.keys(def.headers ?? {}).length && !secretRefNamesOf(def.env).length) {
-    return createHash('sha256')
-      .update(JSON.stringify([null, def.command ?? null, [], Object.keys(def.env).sort()]))
-      .digest('hex');
-  }
   const parts: unknown[] = [def.url ?? null, def.command ?? null, def.args, Object.keys(def.env).sort()];
-  // Header names and secret names, never values. Left out when there are none, so existing catalog rows keep their hash.
   const headers = Object.keys(def.headers ?? {}).sort();
   const refs = [...new Set([...secretRefNamesOf(def.env), ...secretRefNamesOf(def.headers)])].sort();
   if (headers.length > 0 || refs.length > 0) parts.push({ headers, refs });
-  return scryptSync(JSON.stringify(parts), 'acc:gateway:config:v1', 32).toString('hex');
+  // URLs and arguments can contain credentials. Catalog keys must be stable across processes.
+  const config = JSON.stringify(parts);
+  const cached = fingerprints.get(def);
+  if (cached?.config === config) return cached.hash;
+  const hash = scryptSync(config, 'acc:gateway:config:v1', 32).toString('hex');
+  fingerprints.set(def, { config, hash });
+  return hash;
 }
 
 /** The SDK client over stdio or streamable HTTP. */

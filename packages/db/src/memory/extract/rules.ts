@@ -127,11 +127,13 @@ export function detectExplicit(slice: SessionSlice): Candidate[] {
     const prompt = replacePrivateBlocks(action.text, ' ');
     REMEMBER.lastIndex = 0;
     while (REMEMBER.exec(prompt)) {
-      const note = /\s*([^\s].*)/uy;
-      note.lastIndex = REMEMBER.lastIndex;
-      const line = note.exec(prompt)?.[1] ?? '';
-      if (Array.from(line).length < 6) continue;
-      REMEMBER.lastIndex = note.lastIndex;
+      let start = REMEMBER.lastIndex;
+      while (start < prompt.length && /\s/.test(prompt.charAt(start))) start++;
+      let stop = start;
+      while (stop < prompt.length && !/[\r\n\u2028\u2029]/.test(prompt.charAt(stop))) stop++;
+      const line = prompt.slice(start, stop);
+      if (!/^.{6}/u.test(line)) continue;
+      REMEMBER.lastIndex = stop;
       let end = line.length;
       while (end && /[.\s]/.test(line.charAt(end - 1))) end--;
       const text = line.slice(0, end).replace(/\s+/g, ' ');
