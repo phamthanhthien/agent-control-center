@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { gatewayDecisionFor, heuristicEstimator, readGatewayPolicy, type GatewayPolicy } from '@acc/core';
-import { closeDatabase, contentStateOf, latestActiveSession, recordGatewayCall, type GatewayCall } from '@acc/db';
+import { closeDatabase, contentStateOf, latestActiveSession, recordGatewayCall, type AccDatabase, type GatewayCall } from '@acc/db';
 import { redactValue } from '@acc/hooks-runtime';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { mcpDb } from '../db-ops.js';
@@ -98,7 +98,7 @@ export function connectionPolicy(file: string, options: ApprovalOptions) {
     tool: string,
     args: Record<string, unknown>,
     servers: string[],
-    annotations: () => Promise<Record<string, unknown> | null>,
+    annotations: (db: AccDatabase) => Promise<Record<string, unknown> | null>,
     invoke: () => Promise<unknown>
   ) {
     const start = Date.now();
@@ -126,7 +126,7 @@ export function connectionPolicy(file: string, options: ApprovalOptions) {
       if (workspace) row.sessionId ??= latestActiveSession(db, workspace, toolOf(clientName ?? undefined).tool)?.sessionId ?? null;
 
       if (!servers.includes(server)) return { server, tool, refused: true, reason: 'Unknown or disabled gateway server: ' + server, approval: 'deny', servers };
-      const hints = await annotations();
+      const hints = await annotations(db);
       const choice = decide(readGatewayPolicy(home), workspace, server, tool, hints);
       row.access = choice.access;
       const verdict: Verdict =

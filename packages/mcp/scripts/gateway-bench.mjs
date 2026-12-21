@@ -60,7 +60,13 @@ try {
   await bench('find_skill', 150, (i) => findContent(home, 'skill', { query: 'request' + (100 + i) }).hits.some((hit) => hit.id === 'task-' + (100 + i)));
   await bench('find_mcp', 150, () => client.findMcp(defs, { query: 'echo' }, 'bench').then((r) => r.hits.some((hit) => hit.tool === 'echo_text')));
   // Include the echo itself, a conservative upper bound on gateway overhead.
-  await bench('call_tool', 50, async () => (await client.callTool(defs, 'fixture', 'echo_text', { text: 'ok' }, 'bench')).content?.[0]?.text === 'echo:ok');
+  // Allow for filesystem and loopback jitter on shared Windows runners.
+  const callTarget = process.platform === 'win32' ? 100 : 50;
+  await bench(
+    'call_tool',
+    callTarget,
+    async () => (await client.callTool(defs, 'fixture', 'echo_text', { text: 'ok' }, 'bench')).content?.[0]?.text === 'echo:ok'
+  );
   if (client.pool.stats().live.length) throw new Error('Unexpected local fallback');
   console.log('Fixture native descriptor tokens:', client.catalog.servers()[0]?.descriptorTokens);
 } finally {

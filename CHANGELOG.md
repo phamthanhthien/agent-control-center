@@ -1,28 +1,34 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 ### Added
 
-- **`acc init` shows a checkbox menu of AI tools in a terminal.** Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code, Codex and Hermes; installed ones are ticked and marked `(detected)`. Arrows, space, `a` and Enter work as expected, and Esc or Ctrl+C cancels with nothing written. `--target`, `--yes`, `--json`, `CI`, a non-terminal stdin or stdout, and the new `--no-menu` flag skip it and keep the detection behavior. No new dependency.
-- **`acc doctor` lists stray temp files** an interrupted config write left next to a config file, and `acc doctor --fix` removes them.
-- **Record corrections with `/correct`.** The MCP prompt `correct` makes an agent restate what it got wrong and call the new tool `record_correction`, which stores the two sentences in `rule_corrections` with the rule they fall under (the best match of at least 0.5 by keyword share). Memory extraction also reads prompts that start with `/correct`, `correction:`, `sửa lại:` or `sai rồi` (outside code fences). `acc rules corrections [--workspace] [--rule] [--since 30d] [--json]` lists them. First part of the rules audit (`docs/design/rules-audit.md`).
-- **`acc rules audit` checks each rule statement against the repo.** It splits the rules a workspace receives into statements and gives each a verdict (`enforced`, `enforceable`, `partly`, `prose` or `conflict`) from the repo facts of `acc rules scan` (`.gitattributes`, ESLint rules, tsconfig `strict`, package manager, commitlint, scripts). Where a check can hold the statement it prints the file, the snippet and a command to verify it; ACC never edits those files. Findings are ranked by conflicts, corrections in the last 30 days, verdict and token cost, stored in `rule_audit_findings`, and `acc rules audit dismiss <statement-id>` hides one. `acc doctor` warns about a rule corrected 3 times in 30 days that no audit has looked at. Second part of the rules audit.
-- **The dashboard shows the rules audit.** Library > Rules has an **Audit** tab (`/library/rules?tab=audit`) and every rule page an **Audit** section: a workspace picker, **Run audit**, a count per verdict, one row per statement with the file, snippet and verify command of the suggested check, and the corrections behind it with links to their sessions. A finding can be dismissed, handed to an agent (a new worktree session with a prompt built from the finding), loaded on demand (the budget action), or, for an enforced statement of a project rule, cut out of the rule file after a diff preview. New server routes: `GET /api/v1/library/rules/audit` and `/corrections`, `POST /api/v1/library/rules/audit/run`, `dismiss`, `on-demand` and `shorten`. Third part of the rules audit.
+- **Config history and restore.** ACC backs up config files before writing. Review and restore earlier versions in the dashboard's Config History view or run `acc config restore`. Use `acc doctor` to find temporary files left by interrupted writes and `acc doctor --fix` to remove them.
+- **Team mode.** Define positions such as `explore` and `verifier` in the team layer and start child sessions by role. The dashboard shows team roles, session alerts and a live workflow graph. The watchdog flags stuck, looping or drifting sessions. You can nudge or stop flagged hosted sessions.
+- **Home repositories.** Use `acc home` to clone or pull a home repo. ACC reads it as a registry layer, matches repositories to workspace manifests and lets you share memories through the repo. Browse homes and their workspaces in the dashboard.
+- **Corrections and rules audit.** The `/correct` prompt uses `record_correction` to capture feedback. Review it with `acc rules corrections`. Run `acc rules audit` to check statements against repository facts and track enforced rules. Each statement receives a verdict of `enforced`, `enforceable`, `partly`, `prose` or `conflict`. In the dashboard's Audit tab, dismiss a finding, hand it to an agent, switch a rule to on-demand loading or preview shortening an enforced project rule.
+- **Tool gateway.** Discover content with `find_skill`, `find_rule`, `find_agent` and `get_agent`. Use `find_mcp` and `call_tool` with per-tool approval policies and an audit log. Choose gateway mode and pin delivery per workspace. The local server shares warm downstream MCP servers across agents. A cached catalog speeds up discovery, and a 300-skill benchmark checks latency and misses.
+- **MCP secrets.** Store server secrets outside config files using macOS Keychain, Windows DPAPI, Linux Secret Service or an encrypted file.
+- **Dashboard and CLI.** The Agents page now includes Console panels and worktree actions, backed by server routes for changes, runs, children and side chat. Library adds Quick Install, `shadcn`, `pstack` and curated agency agents. Settings supports budget and handoff edits. Interactive `acc init` offers a checkbox menu with detected AI tools selected.
 
 ### Changed
 
-- **One safe write for config files.** `writeFileSafe` (in `@acc/core`, with a copy in the hook script) replaces six hand-made
-  "temp file, rename" copies. It syncs the file to disk, keeps the mode of the file it replaces (a `0600` `~/.claude.json`
-  stays `0600`), writes through a symlink so a dotfiles link stays a link, and removes its temp file when a write fails.
-- Split the npm package README into a short user start page; moved build, pack, registry and branch notes to
-  CONTRIBUTING.md.
+- Config writes use `writeFileSafe` for atomic replacement while preserving permissions and symlinks.
+- The local server handles dashboard writes, CLI and MCP database operations, memory maintenance and telemetry. It adds a file index, read cache and live event stream. Clients reconnect after a server restart.
+- All MCP tools now include annotations. Gateway calls reuse the approval database connection for catalog reads. The benchmark allows 100 ms p95 for `call_tool` on Windows and retains 50 ms on macOS and Linux.
+- The README focuses on getting started. Contributor instructions moved to `CONTRIBUTING.md`. Updated dependencies include Motion 15 and Zod 4.
 
 ### Fixed
 
-- **`acc init` no longer sets up AI tools that are not installed.** It looks for Cursor, Kiro, Claude Code, Codex and Hermes (an executable on `PATH`, or the usual app folder on macOS, Linux and Windows), configures only those, prints `skip cursor (not installed)` for the others, and records the choice as `targets` in `machine.yaml`. Later syncs, `acc hooks install` and the user-level install follow that list, so a Kiro-only machine gets no Cursor files. `--target a,b` still sets up a tool before you install it, and `acc target enable <id>` adds it back. The dashboard onboarding Init uses the same detection.
-- **Docs page layout.** The article column and the heading search now fit their container, inline code wraps and code blocks scroll inside themselves. The docs sidebar no longer lights "MCP" on the "Hooks and ingest" page, and hover is lighter than the active item.
-- **Docs pages in the npm package.** `@ptthien/acc` now ships `docs/features` (vi and en), and the server finds it next to the installed bundle, so `/docs` in a global install no longer says "No docs found". `check:pack` and `check:install` fail when the docs are missing.
+- ACC preserves personal fields in the MCP entries it manages. By default, `acc init` configures only installed AI tools. Explicit targets still work.
+- Hardened the dashboard and local server against cross-site request forgery.
+- Fixed Docs overflow and sidebar selection. Global installs now include English and Vietnamese `docs/features` pages in `@ptthien/acc`.
+- Fixed Git exclude handling in linked worktrees and kept prepack output from breaking JSON parsing during install checks.
+
+### Removed
+
+- Removed the legacy `apps/web` app and Next.js dependencies. The Vite and React 19 dashboard is now the sole UI.
 
 ## 0.2.0
 
