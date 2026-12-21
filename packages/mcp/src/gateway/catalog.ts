@@ -46,11 +46,11 @@ export interface CatalogError {
 
 export interface Catalog {
   /** List what is missing, changed or failed (and not tried lately). Never throws: failures come back as `errors`. */
-  ensure(defs: GatewayServerDef[], pool: Pool): Promise<CatalogError[]>;
+  ensure(defs: GatewayServerDef[], pool: Pool, borrowed?: AccDatabase): Promise<CatalogError[]>;
   /** List one server now, whatever its rows say. Returns the error text, or null. */
   refresh(def: GatewayServerDef, pool: Pool): Promise<string | null>;
   search(serverIds: string[], query: string, limit: number): GatewayToolRow[];
-  tool(serverId: string, tool: string): GatewayToolRow | null;
+  tool(serverId: string, tool: string, borrowed?: AccDatabase): GatewayToolRow | null;
   servers(): GatewayServerRow[];
   /** Wait for the background refreshes started so far. */
   settled(): Promise<void>;
@@ -70,8 +70,9 @@ export function createCatalog(options: CatalogOptions): Catalog {
   const failedAt = new Map<string, number>();
   const background = new Set<Promise<unknown>>();
 
-  /** One short-lived handle per operation, like the other MCP tools; only a catalog without acc.db keeps one. */
-  function withDb<T>(fn: (db: AccDatabase) => T): T {
+  /** Borrow the approval handle for synchronous reads only. Refresh jobs own their handles. */
+  function withDb<T>(fn: (db: AccDatabase) => T, borrowed?: AccDatabase): T {
+    if (borrowed) return fn(borrowed);
     if (!existsSync(options.file)) {
       memory ??= openDatabase(':memory:');
       return fn(memory);
@@ -129,9 +130,9 @@ export function createCatalog(options: CatalogOptions): Catalog {
 
   const catalog: Catalog = {
     refresh,
-    async ensure(defs, pool) {
+    async ensure(defs, pool, borrowed) {
       const errors: CatalogError[] = [];
-      const known = withDb((db) => new Map(readGatewayServers(db).map((row) => [row.serverId, row])));
+      const known = withDb((db) => new Map(readGatewayServers(db).map((row) => [row.serverId, row])), borrowed);
       await Promise.all(
         defs.map(async (def) => {
           const row = known.get(def.id);
@@ -163,8 +164,8 @@ export function createCatalog(options: CatalogOptions): Catalog {
     search(serverIds, query, limit) {
       return withDb((db) => searchGatewayCatalog(db, query, { serverIds, limit }));
     },
-    tool(serverId, tool) {
-      return withDb((db) => readGatewayTool(db, serverId, tool));
+    tool(serverId, tool, borrowed) {
+      return withDb((db) => readGatewayTool(db, serverId, tool), borrowed);
     },
     servers() {
       return withDb((db) => readGatewayServers(db));

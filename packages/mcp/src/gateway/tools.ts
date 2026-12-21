@@ -293,13 +293,16 @@ export function createGateway(options: GatewayOptions = {}): Gateway {
       tool,
       args ?? {},
       idsOf(defs),
-      async () => {
+      async (db) => {
+        // An injected catalog may use a different database.
+        const borrowed = options.catalog || options.file === ':memory:' ? undefined : db;
         remember(defs);
         const errors = await catalog.ensure(
           defs.filter((def) => def.id === server),
-          pool
+          pool,
+          borrowed
         );
-        return errors.length ? null : (catalog.tool(server, tool)?.annotations ?? null);
+        return errors.length ? null : (catalog.tool(server, tool, borrowed)?.annotations ?? null);
       },
       () => call(defs, server, tool, args)
     );
