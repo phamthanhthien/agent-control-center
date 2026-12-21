@@ -33,9 +33,9 @@ export function normalizeRemote(input: string): string | null {
     .replace(/\\/g, '/')
     .replace(/\/{2,}/g, '/')
     .replace(/^\/+(?=[^/])/, host ? '' : '/')
-    .replace(/\/+$/, '')
+    .replace(/\/$/, '')
     .replace(/\.git$/i, '')
-    .replace(/\/+$/, '');
+    .replace(/\/$/, '');
   const text = host ? `${host}/${pathPart.replace(/^\/+/, '')}` : pathPart;
   const normalized = text.toLowerCase();
   return normalized && normalized !== '/' && !normalized.endsWith('/') ? normalized : null;

@@ -120,7 +120,7 @@ export class SessionPolicy {
     if (kind === 'execute' && this.mode === 'verify' && info.command) {
       const command = info.command.trim();
       // Require a bare program. Operators and interpolation can change what the shell runs.
-      const direct = /^[a-z0-9_-]+(?:(?:[^'"&|;<>()^\\\x60$%!\r\n])|"[^"\\\x60$%!\r\n]*"|'[^'&|;<>()^\\\x60$%!\r\n]*')*$/i;
+      const direct = /^(?:(?:[^'"&|;<>()^\\\x60$%!\r\n])|"[^"\\\x60$%!\r\n]*"|'[^'&|;<>()^\\\x60$%!\r\n]*')*$/i;
       if (/^[a-z0-9_-]+(?:\s|$)/i.test(command) && direct.test(command) && this.commands.includes(programOf(command))) {
         return { action: 'allow', reason: 'verify: program is allowed' };
       }

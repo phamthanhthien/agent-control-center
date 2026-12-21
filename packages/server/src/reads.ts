@@ -316,8 +316,9 @@ export function parseDoctorLines(lines: string[]): HealthCheck[] {
   return lines
     .filter((line) => line.trim().length > 0)
     .map((line) => {
-      const match = /^(ok|warn|fail)\s+(.*)$/.exec(line);
-      return match ? { level: match[1] as HealthLevel, text: match[2] ?? '' } : { level: 'warn' as const, text: line };
+      const match = /^(ok|warn|fail)\s+/.exec(line);
+      const text = line.slice(match?.[0].length ?? 0);
+      return match && !/[\r\n\u2028\u2029]/.test(text) ? { level: match[1] as HealthLevel, text } : { level: 'warn' as const, text: line };
     });
 }
 

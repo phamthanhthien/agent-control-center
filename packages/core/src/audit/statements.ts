@@ -11,7 +11,19 @@ const FENCE = /^\s{0,3}(```+|~~~+)/;
 const HEADING = /^\s{0,3}#{1,6}(\s|$)/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,3}[.)])\s+/;
 const RULE_LINE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
-const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+function stripComments(body: string): string {
+  // Check the output suffix too: removing a comment can join two halves of another opener.
+  const out: string[] = [];
+  for (let i = 0; i < body.length; i++) {
+    out.push(body.charAt(i));
+    if (out.at(-1) !== '-' || out.at(-2) !== '-' || out.at(-3) !== '!' || out.at(-4) !== '<') continue;
+    out.length -= 4;
+    const end = body.indexOf('-->', i + 1);
+    if (end < 0) break;
+    i = end + 2;
+  }
+  return out.join('');
+}
 
 /** A blank line, a code fence, a heading or a rule line: never part of a statement's own text. */
 export function isStructuralLine(line: string): boolean {
@@ -38,7 +50,7 @@ function hasWords(text: string): boolean {
 
 /** Statements of a rule body (frontmatter already split off), in order. A repeated sentence is one statement. */
 export function splitStatements(ruleId: string, body: string): Statement[] {
-  const lines = normalizeNewlines(body).replace(HTML_COMMENT, '').split('\n');
+  const lines = stripComments(normalizeNewlines(body)).split('\n');
   const out: Statement[] = [];
   const seen = new Set<string>();
   let heading: string | null = null;
