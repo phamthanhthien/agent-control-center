@@ -5,7 +5,7 @@ import { api, unwrap } from './client';
  * route table), so the URL comes from the typed client and the body is posted with fetch, as in services/api/acp.ts. */
 
 const post = (url: URL, body: unknown) =>
-  fetch(url, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  fetch(url, { method: 'POST', headers: { accept: 'application/json', 'x-acc-request': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 /** GET /api/v1/archify: what is built for each workspace, and the overview. */
 export function getArchify(signal?: AbortSignal): Promise<ArchifyPage> {

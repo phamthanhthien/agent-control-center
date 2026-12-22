@@ -173,7 +173,7 @@ export type SkillItem = {
 
 export type PromptItem = { id: string; title: string; description: string; path: string; body: string; args: string[] };
 
-export type AgentItem = { name: string; description: string; tools: string[]; model: string | null; path: string; body: string };
+export type AgentItem = { position?: string | null; name: string; description: string; tools: string[]; model: string | null; path: string; body: string };
 
 export type RuleWorkspace = { id: string; via: 'file' | 'mcp' | null; status: 'drift' | 'synced' | 'error' | 'none'; drift: number };
 

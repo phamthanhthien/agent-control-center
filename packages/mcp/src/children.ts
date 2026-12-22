@@ -5,25 +5,16 @@ import {
   MAX_CHILD_DEPTH,
   MAX_LIVE_CHILDREN,
   RESULT_MAX_BYTES,
-  cancelAcpPermission,
-  cancelSessionRequest,
   capBytes,
-  childResult,
-  closeDatabase,
-  countLiveChildren,
-  createAcpPermission,
-  createSessionRequest,
-  findOpenAcpSessionByCwd,
-  getAcpPermission,
-  getChildSession,
-  getSessionRequest,
-  listChildSessions,
-  openDatabase,
-  readBrokerBeat,
-  type AccDatabase,
+  type AcpPermissionRow,
+  type BrokerBeat,
   type ChildItem,
+  type ChildResult,
   type SessionRequest,
+  type StartPayload,
 } from '@acc/db';
+import { BUSY, mcpDb, type OpenSessionRow } from './db-ops.js';
+import { callerPosition, describeTeamRole, loadTeamRoleContext, resolveStartRole, startableRoles } from './team-roles.js';
 
 /*
  * `start_session`, `send_to_session`, `get_session_result` and `list_child_sessions`: an agent hands a sub-task to another agent
@@ -37,6 +28,8 @@ import {
 
 export interface ChildToolEnv {
   accHome: string;
+  /** ACC package root (registry agents), set by the MCP server. */
+  accRoot: string;
   /** The session this MCP server belongs to (`ACC_SESSION_ID`). */
   sessionId: string | undefined;
   /** Folder of that session (`ACC_SESSION_CWD`), the fallback when there is no id. */
@@ -52,10 +45,11 @@ export interface ChildToolEnv {
   openMs: number;
 }
 
-export function childToolEnv(): ChildToolEnv {
+export function childToolEnv(accRoot = process.cwd()): ChildToolEnv {
   const accHome = process.env.ACC_HOME ?? path.join(homedir(), '.acc');
   return {
     accHome,
+    accRoot,
     sessionId: process.env.ACC_SESSION_ID,
     sessionCwd: process.env.ACC_SESSION_CWD,
     remembered: { cardId: null },
@@ -68,50 +62,13 @@ export function childToolEnv(): ChildToolEnv {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const BUSY = /database is locked|SQLITE_BUSY/i;
-
-/**
- * Open acc.db for one read or write. The dashboard and other agents write to it at the same time, and opening it can briefly
- * fail with "database is locked" even after the busy timeout, so a few more tries are made before the error reaches the agent.
- */
-function withDb<T>(env: ChildToolEnv, fn: (db: AccDatabase) => T): T {
-  for (let attempt = 0; ; attempt += 1) {
-    let db: AccDatabase | null = null;
-    try {
-      db = openDatabase(path.join(env.accHome, 'acc.db'));
-      return fn(db);
-    } catch (error) {
-      if (attempt >= 5 || !BUSY.test(error instanceof Error ? error.message : String(error))) throw error;
-    } finally {
-      if (db) closeDatabase(db);
-    }
-    // Synchronous on purpose: callers are not async here. Atomics.wait parks the thread without spinning.
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * (attempt + 1));
-  }
-}
-
-interface Caller {
-  id: string;
-  cwd: string;
-  depth: number;
-}
-
 const NOT_IN_SESSION = 'Child sessions work in a session started from the ACC Agents page. This MCP server was not started by one.';
 
-function callerOf(env: ChildToolEnv): Caller | { error: string } {
+async function callerOf(env: ChildToolEnv): Promise<OpenSessionRow | { error: string }> {
   if (!env.sessionId && !env.sessionCwd) return { error: NOT_IN_SESSION };
-  const found = withDb(env, (db) => {
-    if (env.sessionId) {
-      const row = db.$sqlite
-        .prepare("SELECT id, origin_path AS cwd, depth FROM agent_sessions WHERE id = ? AND source = 'acp' AND ended_at IS NULL")
-        .get(env.sessionId) as { id: string; cwd: string | null; depth: number } | undefined;
-      return row ? { id: row.id, cwd: row.cwd ?? '', depth: row.depth } : null;
-    }
-    const open = findOpenAcpSessionByCwd(db, env.sessionCwd as string);
-    if (!open) return null;
-    const row = db.$sqlite.prepare('SELECT depth FROM agent_sessions WHERE id = ?').get(open.id) as { depth: number } | undefined;
-    return { id: open.id, cwd: open.cwd, depth: row?.depth ?? 0 };
-  });
+  const found = (
+    env.sessionId ? await mcpDb(env.accHome, 'sessionById', { id: env.sessionId }) : await mcpDb(env.accHome, 'sessionByCwd', { cwd: env.sessionCwd })
+  ) as OpenSessionRow | null;
   return found ?? { error: 'There is no open session of the ACC Agents page for this agent, so it cannot start or read child sessions.' };
 }
 
@@ -126,12 +83,12 @@ type Verdict = { verdict: 'allowed'; cardId: string } | { verdict: 'rejected' } 
 async function approve(env: ChildToolEnv, sessionId: string, title: string, detail: string): Promise<Verdict> {
   const remembered = env.remembered.cardId;
   if (remembered) {
-    const card = withDb(env, (db) => getAcpPermission(db, remembered));
+    const card = (await mcpDb(env.accHome, 'getPermission', { id: remembered })) as AcpPermissionRow | null;
     if (card && card.status === 'allowed') return { verdict: 'allowed', cardId: card.id };
     env.remembered.cardId = null;
   }
-  const cardId = withDb(env, (db) =>
-    createAcpPermission(db, {
+  const cardId = await mcpDb(env.accHome, 'createPermission', {
+    input: {
       sessionId,
       toolCallId: `child:${Date.now()}`,
       title,
@@ -142,11 +99,11 @@ async function approve(env: ChildToolEnv, sessionId: string, title: string, deta
         { optionId: 'allow_always', name: 'Always allow in this session', kind: 'allow_always' },
         { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
       ],
-    })
-  );
+    },
+  });
   const end = Date.now() + env.approvalMs;
   while (Date.now() < end) {
-    const card = withDb(env, (db) => getAcpPermission(db, cardId));
+    const card = (await mcpDb(env.accHome, 'getPermission', { id: cardId })) as AcpPermissionRow | null;
     if (!card) return { verdict: 'rejected' };
     if (card.status === 'allowed') {
       if (card.decision === 'allow_session') env.remembered.cardId = card.id;
@@ -155,7 +112,7 @@ async function approve(env: ChildToolEnv, sessionId: string, title: string, deta
     if (card.status === 'rejected' || card.status === 'cancelled') return { verdict: 'rejected' };
     await sleep(env.pollMs);
   }
-  withDb(env, (db) => cancelAcpPermission(db, cardId, 'timeout'));
+  await mcpDb(env.accHome, 'cancelPermission', { id: cardId, by: 'timeout' });
   return { verdict: 'not-answered' };
 }
 
@@ -163,7 +120,7 @@ async function approve(env: ChildToolEnv, sessionId: string, title: string, deta
 async function awaitAnswer(env: ChildToolEnv, requestId: string): Promise<SessionRequest | { error: string }> {
   const startedAt = Date.now();
   for (;;) {
-    const request = withDb(env, (db) => getSessionRequest(db, requestId));
+    const request = (await mcpDb(env.accHome, 'getSessionRequest', { id: requestId })) as SessionRequest | null;
     if (!request) return { error: 'The request disappeared' };
     if (request.status === 'done') return request;
     if (request.status === 'error' || request.status === 'cancelled') {
@@ -172,7 +129,7 @@ async function awaitAnswer(env: ChildToolEnv, requestId: string): Promise<Sessio
     }
     const waited = Date.now() - startedAt;
     if (request.status === 'queued' && waited > env.pickupMs) {
-      withDb(env, (db) => cancelSessionRequest(db, requestId));
+      await mcpDb(env.accHome, 'cancelSessionRequest', { id: requestId });
       return { error: NO_DASHBOARD };
     }
     if (waited > env.openMs) return { error: 'The dashboard is still starting it. Call list_child_sessions in a moment to see whether it opened.' };
@@ -185,70 +142,110 @@ async function awaitAnswer(env: ChildToolEnv, requestId: string): Promise<Sessio
 const MAX_PROMPT = 8000;
 
 async function startSessionToolUnsafe(
-  args: { agent?: unknown; prompt?: unknown; workspace?: unknown; readonly?: unknown },
+  args: { agent?: unknown; prompt?: unknown; workspace?: unknown; readonly?: unknown; role?: unknown },
   env: ChildToolEnv
 ): Promise<unknown> {
-  const caller = callerOf(env);
+  const caller = await callerOf(env);
   if ('error' in caller) return caller;
   const agent = typeof args.agent === 'string' ? args.agent.trim().toLowerCase() : '';
-  const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
+  let prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
   const workspace = args.workspace === 'worktree' ? 'worktree' : args.workspace === undefined || args.workspace === 'shared' ? 'shared' : null;
-  const readonly = args.readonly === true;
+  let readonly = args.readonly === true;
+  const roleId = typeof args.role === 'string' ? args.role.trim() : '';
   if (!isAgentId(agent))
     return { error: `Unknown agent "${agent}". Use the id of an agent that is switched on in ACC (for example kiro, cursor, claude or codex).` };
   if (!prompt) return { error: 'Give the child a prompt: what it should do and what to report back.' };
   if (prompt.length > MAX_PROMPT) return { error: `The prompt is too long (${prompt.length} characters, the most is ${MAX_PROMPT}).` };
   if (!workspace) return { error: 'workspace is "shared" (the folder of this session) or "worktree" (its own git worktree).' };
 
+  const teamMode = (await mcpDb(env.accHome, 'workspaceTeamMode', { workspaceId: caller.workspaceId })) as 'off' | 'on';
+  const teamModeOn = teamMode === 'on';
+  if (teamModeOn && !roleId) return { error: 'Team mode is on: pass role (see list_team_roles).' };
+
+  let payload: StartPayload = { agent, prompt, workspace, readonly };
+  if (roleId) {
+    const position = callerPosition(caller.teamPosition, teamModeOn);
+    const ctx = loadTeamRoleContext(env.accRoot, caller.workspaceId || undefined, { ...process.env, ACC_HOME: env.accHome });
+    const resolved = resolveStartRole({
+      roleId,
+      agent,
+      prompt,
+      readonly,
+      roles: ctx.roles,
+      tiers: ctx.tiers,
+      caller: position,
+      teamModeOn,
+    });
+    if ('error' in resolved) return resolved;
+    prompt = resolved.prompt;
+    if (prompt.length > MAX_PROMPT) return { error: `The prompt with the role body is too long (${prompt.length} characters, the most is ${MAX_PROMPT}).` };
+    readonly = resolved.readonly;
+    payload = {
+      agent,
+      prompt,
+      workspace,
+      readonly,
+      role: resolved.role.name,
+      teamRole: resolved.role.name,
+      teamPosition: resolved.role.position ?? undefined,
+      ...(resolved.role.commands?.length ? { commands: resolved.role.commands } : {}),
+      ...(resolved.model ? { model: resolved.model } : {}),
+    };
+  }
+
   // Refused before the person is asked: a card for something that cannot start only gets in the way.
   const depth = caller.depth + 1;
   if (depth > MAX_CHILD_DEPTH)
     return { error: `Too deep: a child session may be at most ${MAX_CHILD_DEPTH} levels below a main session, and this one is at level ${caller.depth}.` };
-  const live = withDb(env, (db) => countLiveChildren(db, caller.id));
+  const live = await mcpDb(env.accHome, 'countLiveChildren', { id: caller.id });
   if (live >= MAX_LIVE_CHILDREN)
     return {
       error: `This session already has ${live} live children (the most is ${MAX_LIVE_CHILDREN}). Read a result with get_session_result and wait for one to finish, or ask the person to stop one.`,
     };
-  const beat = withDb(env, (db) => readBrokerBeat(db));
+  const beat = (await mcpDb(env.accHome, 'readBrokerBeat')) as BrokerBeat | null;
   if (!beat) return { error: NO_DASHBOARD };
   if (beat.liveHosts >= beat.maxHosts)
     return { error: `ACC already runs ${beat.liveHosts} agents (the most is ${beat.maxHosts}). Try again when one has stopped.` };
 
-  const summary = `${agent} · ${workspace === 'worktree' ? 'own worktree' : 'this folder'} · ${readonly ? 'read-only' : 'may change files'}`;
-  const verdict = await approve(env, caller.id, 'Start a child session', `${summary}: ${prompt.replace(/\s+/g, ' ').slice(0, 300)}`);
+  const roleLabel = payload.teamRole ? ` · role ${payload.teamRole}` : '';
+  const summary = `${agent}${roleLabel} · ${workspace === 'worktree' ? 'own worktree' : 'this folder'} · ${readonly ? 'read-only' : 'may change files'}`;
+  const cardPrompt = (typeof args.prompt === 'string' ? args.prompt.trim() : prompt).replace(/\s+/g, ' ').slice(0, 300);
+  const verdict = await approve(env, caller.id, 'Start a child session', `${summary}: ${cardPrompt}`);
   if (verdict.verdict === 'rejected')
     return { status: 'rejected', message: 'The person rejected starting this child session. Do not try again unless they ask.' };
   if (verdict.verdict === 'not-answered')
     return { status: 'not-answered', message: 'Nobody answered the approval card in time, so nothing started. Ask the person to approve it, then call again.' };
 
-  const requestId = withDb(env, (db) =>
-    createSessionRequest(db, { kind: 'start', parentId: caller.id, permissionId: verdict.cardId, payload: { agent, prompt, workspace, readonly } })
-  );
+  const requestId = await mcpDb(env.accHome, 'createSessionRequest', {
+    input: { kind: 'start', parentId: caller.id, permissionId: verdict.cardId, payload },
+  });
   const answered = await awaitAnswer(env, requestId);
   if ('error' in answered) return answered;
   return { ...answered.result, status: answered.result?.status ?? 'started', note: 'Started. Read the answer with get_session_result.' };
 }
 
 /** A child of the caller, or an error text. Only direct children: an agent does not reach into a branch it did not start. */
-function ownChild(env: ChildToolEnv, caller: Caller, id: unknown): ChildItem | { error: string } {
+async function ownChild(env: ChildToolEnv, caller: OpenSessionRow, id: unknown): Promise<ChildItem | { error: string }> {
   const childId = typeof id === 'string' ? id.trim() : '';
   if (!childId) return { error: 'Pass the id of a child session (list_child_sessions lists them).' };
-  const child = withDb(env, (db) => getChildSession(db, childId));
+  const child = (await mcpDb(env.accHome, 'getChildSession', { id: childId })) as ChildItem | null;
   if (!child || child.parentId !== caller.id) return { error: `"${childId}" is not a child of this session.` };
   return child;
 }
 
 async function sendToSessionToolUnsafe(args: { id?: unknown; text?: unknown }, env: ChildToolEnv): Promise<unknown> {
-  const caller = callerOf(env);
+  const caller = await callerOf(env);
   if ('error' in caller) return caller;
-  const child = ownChild(env, caller, args.id);
+  const child = await ownChild(env, caller, args.id);
   if ('error' in child) return child;
   const text = typeof args.text === 'string' ? args.text.trim() : '';
   if (!text) return { error: 'Write the message to send.' };
   if (text.length > MAX_PROMPT) return { error: `The message is too long (${text.length} characters, the most is ${MAX_PROMPT}).` };
   if (!child.live) return { error: 'That child has ended, so it cannot take a message. Its result can still be read with get_session_result.' };
-  if (!withDb(env, (db) => readBrokerBeat(db))) return { error: NO_DASHBOARD };
-  const requestId = withDb(env, (db) => createSessionRequest(db, { kind: 'send', parentId: caller.id, targetId: child.id, payload: { text } }));
+  if (!(await mcpDb(env.accHome, 'readBrokerBeat'))) return { error: NO_DASHBOARD };
+  const requestId = await mcpDb(env.accHome, 'createSessionRequest', {
+    input: { kind: 'send', parentId: caller.id, targetId: child.id, payload: { text } },
+  });
   const answered = await awaitAnswer(env, requestId);
   if ('error' in answered) return answered;
   return { id: child.id, status: 'sent', ...(answered.result?.queued ? { queued: true } : {}) };
@@ -256,7 +253,7 @@ async function sendToSessionToolUnsafe(args: { id?: unknown; text?: unknown }, e
 
 const FINISHED = new Set(['idle', 'ended', 'failed']);
 
-function describeChild(env: ChildToolEnv, child: ChildItem, withResult: boolean): Record<string, unknown> {
+async function describeChild(env: ChildToolEnv, child: ChildItem, withResult: boolean): Promise<Record<string, unknown>> {
   const base = {
     id: child.id,
     agent: child.agent,
@@ -268,7 +265,7 @@ function describeChild(env: ChildToolEnv, child: ChildItem, withResult: boolean)
     title: child.title,
   };
   if (!withResult) return base;
-  const result = withDb(env, (db) => childResult(db, env.accHome, child.id));
+  const result = (await mcpDb(env.accHome, 'childResult', { id: child.id })) as ChildResult;
   const done = FINISHED.has(child.status);
   return {
     ...base,
@@ -295,26 +292,49 @@ function describeChild(env: ChildToolEnv, child: ChildItem, withResult: boolean)
 }
 
 async function getSessionResultToolUnsafe(args: { id?: unknown; wait_seconds?: unknown }, env: ChildToolEnv): Promise<unknown> {
-  const caller = callerOf(env);
+  const caller = await callerOf(env);
   if ('error' in caller) return caller;
-  let child = ownChild(env, caller, args.id);
+  let child = await ownChild(env, caller, args.id);
   if ('error' in child) return child;
   const wait = typeof args.wait_seconds === 'number' && Number.isFinite(args.wait_seconds) ? Math.min(Math.max(args.wait_seconds, 0), 600) : 0;
   const end = Date.now() + wait * 1000;
-  while (!FINISHED.has(child.status) && Date.now() < end) {
-    await sleep(Math.min(env.pollMs, 100));
-    const next = withDb(env, (db) => getChildSession(db, (child as ChildItem).id));
-    if (!next) return { error: 'That child session no longer exists.' };
-    child = next;
+  const childId = child.id;
+  const waitId =
+    wait > 0 && !FINISHED.has(child.status)
+      ? await mcpDb(env.accHome, 'recordChildWait', { parentId: caller.id, childId, deadline: end }).catch(() => null)
+      : null;
+  try {
+    while (!FINISHED.has(child.status) && Date.now() < end) {
+      await sleep(Math.min(env.pollMs, 100));
+      const next = await mcpDb(env.accHome, 'getChildSession', { id: childId });
+      if (!next) return { error: 'That child session no longer exists.' };
+      child = next;
+    }
+  } finally {
+    if (waitId) await mcpDb(env.accHome, 'finishChildWait', { id: waitId }).catch(() => undefined);
   }
-  return describeChild(env, child, true);
+  return await describeChild(env, child, true);
 }
 
 async function listChildSessionsToolUnsafe(env: ChildToolEnv): Promise<unknown> {
-  const caller = callerOf(env);
+  const caller = await callerOf(env);
   if ('error' in caller) return caller;
-  const children = withDb(env, (db) => listChildSessions(db, caller.id));
-  return { children: children.map((child) => describeChild(env, child, false)), limits: { depth: MAX_CHILD_DEPTH, liveChildren: MAX_LIVE_CHILDREN } };
+  const children = (await mcpDb(env.accHome, 'listChildSessions', { id: caller.id })) as ChildItem[];
+  return {
+    children: await Promise.all(children.map((child) => describeChild(env, child, false))),
+    limits: { depth: MAX_CHILD_DEPTH, liveChildren: MAX_LIVE_CHILDREN },
+  };
+}
+
+async function listTeamRolesToolUnsafe(args: { agent?: unknown }, env: ChildToolEnv): Promise<unknown> {
+  const caller = await callerOf(env);
+  if ('error' in caller) return caller;
+  const teamMode = (await mcpDb(env.accHome, 'workspaceTeamMode', { workspaceId: caller.workspaceId })) as 'off' | 'on';
+  const position = callerPosition(caller.teamPosition, teamMode === 'on');
+  const agent = typeof args.agent === 'string' ? args.agent.trim().toLowerCase() : undefined;
+  const ctx = loadTeamRoleContext(env.accRoot, caller.workspaceId || undefined, { ...process.env, ACC_HOME: env.accHome });
+  const roles = startableRoles(ctx.roles, position).map((role) => describeTeamRole(role, agent, ctx.tiers));
+  return { position, teamMode, roles };
 }
 
 /** A busy database is a reason to try again, not a crash: the agent gets a plain error it can act on. */
@@ -333,3 +353,4 @@ export const sendToSessionTool = (args: Parameters<typeof sendToSessionToolUnsaf
 export const getSessionResultTool = (args: Parameters<typeof getSessionResultToolUnsafe>[0], env: ChildToolEnv) =>
   guarded(() => getSessionResultToolUnsafe(args, env));
 export const listChildSessionsTool = (env: ChildToolEnv) => guarded(() => listChildSessionsToolUnsafe(env));
+export const listTeamRolesTool = (args: { agent?: unknown }, env: ChildToolEnv) => guarded(() => listTeamRolesToolUnsafe(args, env));

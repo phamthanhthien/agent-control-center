@@ -13,16 +13,16 @@ import {
   getAcpPermission,
   getResumableAcpSession,
   getSessionChangeContext,
-  openDatabase,
   type AccDatabase,
   type AcpPermissionRow,
 } from '@acc/db';
+import { openAcpDatabase } from './acp-database.js';
 import { UpdateMapper, type UpdateLike } from './mapper.js';
 import { readModelOption, type ModelOption } from './models.js';
 import { PathOutsideError, resolveInside } from './pathGuard.js';
 import { SessionPolicy, pickOption, type Decision, type PermissionOption, type PolicyMode, type ToolInfo } from './policy.js';
 import { checkAgent } from './check.js';
-import { captureStart, listChanges } from './changes.js';
+import { captureStart, dirtyPaths, listChanges } from './changes.js';
 import { AGENTS } from './registry.js';
 import { needsShell, resolveAgent } from './registry.js';
 
@@ -89,8 +89,13 @@ export interface HostOptions {
   depth?: number;
   /** The id the new session row gets. ACC's MCP server is told it before the agent starts, so the agent's tools find the session. */
   sessionId?: string;
+  /** Role id the session was started with (team mode). Recorded on the session row. */
+  teamRole?: string;
+  /** Team position of the session (`chief` | `director` | `specialist`). Recorded on the session row. */
+  teamPosition?: string;
   /** `readonly` denies everything but reads inside the folder, with no card (side chats). Default `normal`. */
   policy?: PolicyMode;
+  commands?: string[];
   /** Stop the session by itself after this many ms with no turn running and no card open. Default: never. */
   idleMs?: number;
   /** Open a side chat row that ended before (idle stop) with a new agent session. The thread stays on the same row. */
@@ -144,7 +149,7 @@ export class AcpHost {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(private readonly options: HostOptions) {
-    this.policy = new SessionPolicy(options.cwd, options.policy ?? 'normal');
+    this.policy = new SessionPolicy(options.cwd, options.policy ?? 'normal', options.commands);
     this.now = options.now ?? Date.now;
   }
 
@@ -212,6 +217,10 @@ export class AcpHost {
   }
 
   /** True when ACC refuses everything but reads for this session (a read-only child or a side chat). */
+  get verifiesCommands(): boolean {
+    return this.policy.mode === 'verify';
+  }
+
   get readonlySession(): boolean {
     return this.policy.readonly;
   }
@@ -308,7 +317,7 @@ export class AcpHost {
       }
     };
     let created: { sessionId: string; modes?: acp.NewSessionResponse['modes']; models?: unknown; configOptions?: unknown };
-    const db = openDatabase(this.options.dbFile);
+    const db = openAcpDatabase(this.options.dbFile);
     const resumeId = this.options.resume?.sessionId;
     const reuseId = this.options.reuse?.sessionId;
     if (this.options.join) {
@@ -403,6 +412,8 @@ export class AcpHost {
           : {}),
         mode: created.modes?.currentModeId ?? null,
         model: this.currentModel,
+        ...(this.options.teamRole ? { teamRole: this.options.teamRole } : {}),
+        ...(this.options.teamPosition ? { teamPosition: this.options.teamPosition } : {}),
         now: this.now(),
       });
     }
@@ -691,7 +702,22 @@ export class AcpHost {
     if (this.state === 'stopped' || this.state === 'error') throw new Error(`The session is ${this.state}`);
     if (this.busy) throw new Error('The agent is still working on the last prompt');
     this.busy = true;
+    const start = this.policy.readonly && this.kind !== 'side' ? await captureStart(this.options.cwd, true) : null;
+    if (this.stopping || this.recorder !== recorder) {
+      this.busy = false;
+      throw new Error('The session closed before the turn started');
+    }
     this.readOnlyTurn = options.readOnly === true;
+    const recordScope = async () => {
+      if (!start) return;
+      try {
+        const baseline = new Set(start.dirty);
+        const paths = (await dirtyPaths(this.options.cwd, true)).filter((file) => !baseline.has(file));
+        if (paths.length && recorder.turnOpen) recorder.scopeDirty(paths, this.now());
+      } catch {
+        // A disappearing repository or closed session cannot change the turn result.
+      }
+    };
     recorder.prompt(options.record ?? text, this.now(), {
       ...(options.handoff ? { handoff: options.handoff } : {}),
       ...(options.readOnly ? { readOnly: true } : {}),
@@ -704,6 +730,7 @@ export class AcpHost {
     try {
       const response = await run;
       mapper.endTurn();
+      await recordScope();
       recorder.stop(response.stopReason, this.now());
       this.log(`turn ended: ${response.stopReason}`);
       return response.stopReason;
@@ -711,6 +738,7 @@ export class AcpHost {
       const failure = this.describe(error);
       try {
         mapper.endTurn();
+        await recordScope();
         if (this.stopping) recorder.stop('cancelled', this.now());
         else recorder.error(failure.message, this.now());
       } catch {

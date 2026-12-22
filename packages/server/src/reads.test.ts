@@ -30,6 +30,7 @@ describe('read routes', () => {
       'sessions/stamp',
       'sessions/s1',
       'sessions/s1/events',
+      'sessions/s1/graph',
       'workspaces',
       'workspaces/a',
       'library/switches',
@@ -69,7 +70,7 @@ describe('read routes', () => {
     const health = (await (await get(app, 'health/report', auth)).json()) as { counts: unknown };
     expect(health.counts).toEqual({ ok: 1, warn: 2, fail: 0 });
     const search = (await (await get(app, 'search', auth)).json()) as { group: string }[];
-    expect(search.filter((entry) => entry.group === 'k_page')).toHaveLength(10);
+    expect(search.filter((entry) => entry.group === 'k_page')).toHaveLength(11);
   });
 
   it('turns a failing doctor into one failed check', async () => {
@@ -114,6 +115,26 @@ describe('sessions routes', () => {
     expect((await get(app, 'sessions/s1', auth)).status).toBe(404);
   });
 
+  it('filters before pagination and highlights the events in open alert evidence', async () => {
+    seed(30);
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    try {
+      db.$sqlite
+        .exec(`INSERT INTO agent_events (id,session_id,seq,ts,type,native,tool) VALUES ('e1','s3',1,'2026-11-30T05:00:00Z','tool.failed','n','Read'),('e2','s3',2,'2026-11-30T05:00:01Z','tool.call','n','Read');
+ INSERT INTO session_alerts(id,session_id,kind,reason,severity,evidence_json,opened_at,last_seen_at) VALUES('alert','s3','looping','loop.same-failure','warn','{"eventIds":["e1"]}','1','1')`);
+      const reads = services();
+      expect(await reads.sessionsPage({ status: 'attention' })).toMatchObject({ total: 1, rows: [{ id: 's3', alerts: [{ kind: 'looping' }] }] });
+      const detail = await reads.sessionDetail('s3');
+      expect(detail?.alerts?.[0]?.evidence).toEqual({ eventIds: ['e1'] });
+      expect(detail?.turns[0]?.events.map((e) => Boolean(e.highlighted))).toEqual([true, false]);
+      expect((await reads.sessionSummary('s3'))?.stamp).toBe(detail?.stamp);
+      db.$sqlite.exec("UPDATE session_alerts SET closed_at='2'");
+      expect((await reads.sessionSummary('s3'))?.stamp).not.toBe(detail?.stamp);
+      expect((await reads.sessionsPage({ status: 'attention' }))?.total).toBe(0);
+    } finally {
+      closeDatabase(db);
+    }
+  });
   it('serve the first page of 25, the next page and a session summary', async () => {
     seed(60);
     const app = createApp(container(), 't', { reads: services() });
@@ -125,6 +146,8 @@ describe('sessions routes', () => {
     expect(second.rows).toHaveLength(10);
     const summary = (await (await get(app, 'sessions/s3', auth)).json()) as { row: { id: string; turns: number }; stamp: string };
     expect(summary.row).toMatchObject({ id: 's3', turns: 1 });
+    expect(await (await get(app, 'sessions/s3/graph', auth)).json()).toMatchObject({ rootId: 's3', nodes: [{ id: 's3', kind: 'session' }] });
+    expect((await get(app, 'sessions/nope/graph', auth)).status).toBe(404);
     expect(summary.stamp).toMatch(/^1-/);
     expect((await get(app, 'sessions/nope', auth)).status).toBe(404);
     const stamp = (await (await get(app, 'sessions/stamp', auth)).json()) as { stamp: string };
@@ -243,6 +266,27 @@ describe('library prompts and agents routes', () => {
     expect(await (await get(app, 'library/agents', auth)).json()).toEqual({ agents: [], enabled: [] });
   });
 
+  it('previews tier warnings and pins only the reviewed team for an active workspace', async () => {
+    const db = openDatabase(path.join(dir, 'acc.db'));
+    try {
+      db.$sqlite.exec("INSERT INTO workspaces(id,path,delivery,content_mode,updated_at) VALUES ('app','app','local','hybrid','now')");
+    } finally {
+      closeDatabase(db);
+    }
+    fs.mkdirSync(path.join(dir, 'teams'));
+    fs.writeFileSync(
+      path.join(dir, 'teams', 'web.yaml'),
+      'schemaVersion: 1\nid: web\nroles: {helper: {description: Helps, position: specialist, prompt: Review}}'
+    );
+    const reads = services();
+    const preview = await reads.team('app', 'web');
+    expect(preview?.roles[0]).toMatchObject({ position: 'specialist', body: 'Review' });
+    expect(preview?.roles[0]?.models.find((m) => m.tool === 'codex')?.warning).toBeTruthy();
+    expect(await reads.team('app', 'web', 'wrong')).toBeNull();
+    expect(fs.existsSync(path.join(dir, 'roles.yaml'))).toBe(false);
+    await reads.team('app', 'web', preview!.digest);
+    expect((await reads.team('app'))?.active).toBe('web');
+  });
   it('serve sorted prompts with placeholders, agents, and enabled targets in display order', async () => {
     fs.writeFileSync(
       path.join(dir, 'acc.config.yaml'),
@@ -268,6 +312,21 @@ describe('library prompts and agents routes', () => {
     expect(prompts.enabled).toEqual(['cursor', 'kiro']);
     const agents = (await (await get(app, 'library/agents', auth)).json()) as { agents: { name: string; model: string | null; body: string }[] };
     expect(agents.agents).toEqual([expect.objectContaining({ name: 'helper', model: null, body: 'Help.' })]);
+  });
+
+  it('add the prompts of an added home, with their home: path', async () => {
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acc-reads-home-'));
+    try {
+      fs.mkdirSync(path.join(homeDir, 'registry', 'prompts'), { recursive: true });
+      fs.writeFileSync(path.join(homeDir, 'acc.home.yaml'), 'schemaVersion: 1\nid: acme\n');
+      fs.writeFileSync(path.join(homeDir, 'registry', 'prompts', 'shared.md'), '---\nid: shared\ntitle: Shared\ndescription: D\n---\nShare it\n');
+      fs.writeFileSync(path.join(dir, 'machine.yaml'), `homes:\n  - id: acme\n    dir: ${JSON.stringify(homeDir)}\n`);
+      const app = createApp(container(), 't', { reads: services() });
+      const prompts = (await (await get(app, 'library/prompts', auth)).json()) as { prompts: { id: string; path: string }[] };
+      expect(prompts.prompts).toEqual([expect.objectContaining({ id: 'shared', path: 'home:acme/registry/prompts/shared.md' })]);
+    } finally {
+      fs.rmSync(homeDir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -116,7 +116,9 @@ const app = acp
         // `FAKE_STREAM_LOG=<file>` records when each chunk was sent, so a test can measure how late it showed up.
         if (process.env.FAKE_STREAM_LOG) appendFileSync(process.env.FAKE_STREAM_LOG, `${JSON.stringify({ i, at: Date.now() })}\n`);
         await update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `${tag}c${i} ` } });
-        await new Promise((resolve) => setTimeout(resolve, gap || 200));
+        // Keep the last partial visible for the latency measurement before finalization clears it.
+        const delay = i === count && process.env.FAKE_STREAM_LOG ? 1500 : gap || 200;
+        await new Promise((resolve) => setTimeout(resolve, delay));
       }
       return { stopReason: 'end_turn' };
     }
@@ -199,6 +201,7 @@ const app = acp
         options,
       });
       const ok = answer.outcome.outcome === 'selected' && answer.outcome.optionId !== 'reject_once';
+      if (ok && process.env.FAKE_RUN_WRITE) writeFileSync(path.join(cwd, process.env.FAKE_RUN_WRITE), 'changed by command\n');
       await update({
         sessionUpdate: 'tool_call_update',
         toolCallId: id,

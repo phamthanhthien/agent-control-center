@@ -20,6 +20,8 @@ export interface IngestScheduler {
 export interface IngesterOptions {
   ingest: SpoolIngest;
   now?: () => Date;
+  /** Reconcile alerts after each committed pass, including empty passes that advance the clock. */
+  afterPass?: (now: number) => boolean;
   /** Defaults to the global timers; the interval handle is unref'ed so it never keeps the process alive. */
   scheduler?: IngestScheduler;
   /** Reconcile period. Default 15 s. */
@@ -100,8 +102,14 @@ export function createIngester(options: IngesterOptions): Ingester {
       state.duplicates += result.duplicates;
       state.malformed += result.malformed;
       state.lastError = null;
-      // Publish only after the pass returned, which is after the ingest transaction committed.
-      if (result.files > 0 || result.events > 0) publish({ type: 'ingest.commit', at: state.lastRunAt, result });
+      let alertsChanged = false;
+      try {
+        alertsChanged = options.afterPass?.(now().getTime()) ?? false;
+      } catch (error) {
+        options.onError?.('watchdog: ' + (error instanceof Error ? error.message : String(error)));
+      }
+      // Publish only after the ingest and alert writes committed.
+      if (result.files > 0 || result.events > 0 || alertsChanged) publish({ type: 'ingest.commit', at: state.lastRunAt, result });
       return result;
     } catch (error) {
       state.failures += 1;

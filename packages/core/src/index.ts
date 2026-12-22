@@ -14,8 +14,58 @@ export {
   type ResolvedAccRoot,
   configInjectDefault,
 } from './config/root.js';
-export { loadProfiles, machineFilePath, machineProfiles, mergeProfiles, unknownProfileWarnings, type ProfileMap } from './config/profiles.js';
+export {
+  loadProfiles,
+  machineFilePath,
+  machineGatewaySettings,
+  machineProfiles,
+  mergeProfiles,
+  unknownProfileWarnings,
+  type MachineGatewaySettings,
+  type ProfileMap,
+} from './config/profiles.js';
 export { lintRegistry, type LintIssue, type LintOptions } from './registry/lint.js';
+export { homeRemoteClashes, lintHome, lintHomes } from './registry/lint-home.js';
+export {
+  inspectHome,
+  homeLayers,
+  machineHomes,
+  parseHomeEntries,
+  readHomeConfig,
+  type HomeConfigResult,
+  type HomeCounts,
+  type HomeEntry,
+  type HomeSummary,
+} from './config/home.js';
+export { HOME_FILE, HOME_FORBIDDEN_DIRS, homeSourcePath, scanHome, type HomeScan } from './config/home-files.js';
+export { homeOfSourcePath, homeSourceFile, loadRegistryWithHomes } from './config/home-catalog.js';
+export { homeConfigSchema, homeWorkspaceSchema, type HomeConfig, type HomeWorkspace } from './config/home-schema.js';
+export {
+  HOME_MEMORY_DIR,
+  HOME_MEMORY_GLOBAL,
+  HOME_MEMORY_MAX_BYTES,
+  readHomeMemoryFiles,
+  type HomeMemoryFile,
+  type HomeMemoryFiles,
+} from './config/home-memory-files.js';
+export { normalizeRemote, sameFolderName } from './config/remote.js';
+export {
+  HOME_MANIFEST_DIR,
+  manifestDefaults,
+  manifestMatchesFolder,
+  manifestMatchesRemote,
+  manifestSwitches,
+  matchManifest,
+  readHomeManifests,
+  repoIdentity,
+  type ManifestCandidate,
+  type HomeManifestError,
+  type HomeManifestFile,
+  type HomeManifests,
+  type ManifestDefaults,
+  type MatchOutcome,
+  type RepoIdentity,
+} from './config/home-manifest.js';
 export {
   CONSTITUTION_PATH,
   constitutionOverlaps,
@@ -28,6 +78,7 @@ export {
   scanWorkspace,
   redactCommand,
   parseJsonc,
+  enabledEslintRules,
   type RepoFacts,
   type GuidanceFacts,
   type PackageFacts,
@@ -77,6 +128,7 @@ export {
   LAUNCH_TOOLS,
   MODEL_TIERS,
   ROLE_TOOLS,
+  POSITIONS,
   ROLE_TYPES,
   WINDOWS_DEVICE,
   advisorRefSchema,
@@ -87,10 +139,38 @@ export {
   rolesFileSchema,
   type CanonicalTool,
   type EffortLevel,
+  type Position,
+  roleCommandsSchema,
 } from './config/role-schema.js';
+export {
+  STARTABLE_POSITIONS,
+  TEAM_MAX_LIVE_CEILING,
+  TEAM_MAX_LIVE_FLOOR,
+  TEAM_STUCK_MINUTES_MAX,
+  TEAM_STUCK_MINUTES_MIN,
+  teamFileSchema,
+  type TeamFile,
+} from './config/team-schema.js';
+export {
+  MAX_TEAM_FILE_BYTES,
+  activeTeamId,
+  installTeamText,
+  listTeams,
+  loadActiveTeam,
+  loadTeam,
+  loadTeamFile,
+  parseTeamText,
+  setActiveTeam,
+  teamFilePath,
+  teamsDir,
+  type ActiveTeam,
+  type InstalledTeam,
+  type TeamLoad,
+} from './config/team-file.js';
 export {
   DEFAULT_TIERS,
   MANAGED_AGENT_MARKER,
+  POSITION_DEFAULTS,
   ROLE_TYPE_DEFAULTS,
   agentFileName,
   buildLaunchFlags,
@@ -160,6 +240,7 @@ export {
   type ProjectRuleFile,
   type ProjectRulesMigration,
   loadRegistry,
+  lockedRuleIds,
   projectRuleFiles,
   parseAgent,
   parsePrompt,
@@ -170,7 +251,9 @@ export {
   skillsForMode,
   RegistryError,
   type HookPolicy,
+  type LoadedRegistry,
   type McpServer,
+  type RegistryLayers,
 } from './config/load.js';
 export {
   EXCLUDE_BEGIN,
@@ -189,6 +272,9 @@ export {
   type ManagedRecord,
   type OutputFile,
 } from './config/delivery.js';
+export { ConfigMergeError, editConfigJson, jsonObject, parseConfigJson } from './config/json-config.js';
+export { checkTopLevelKeys, ownedMcpFields, validateMcpJson, type OwnedFields } from './config/mcp-file-schema.js';
+export { resolveGitExcludePath } from './config/git-path.js';
 export type {
   AgentEvent,
   AgentEventType,
@@ -232,6 +318,7 @@ export {
   type RepoGraph,
 } from './memory/graph/index.js';
 export * from './budget/index.js';
+export * from './audit/index.js';
 
 export { detectInput, type DetectedInput, type GithubRef } from './install/input.js';
 export { parseMcpInput, serverIdFromPackage, splitCommand, type McpParse } from './install/mcp.js';
@@ -290,3 +377,19 @@ export {
   type InsideOptions,
   type PathPlatform,
 } from './fs/safe-path.js';
+export { writeFileSafe, writeFileSafeOrThrow, type ConfigFormat, type WriteSafeIo, type WriteSafeOptions, type WriteSafeResult } from './fs/write-safe.js';
+export { listConfigBackups, pruneConfigBackups, readConfigBackup, type BackupContext, type ConfigBackup } from './fs/config-backups.js';
+export { stamp } from './fs/stamp.js';
+
+export {
+  DEFAULT_WATCHDOG_SETTINGS,
+  NUDGE_STOP_AFTER_MS,
+  WATCHDOG_ACTIONS,
+  isWatchdogActionMode,
+  loadWatchdogSettings,
+  type WatchdogActionMode,
+  type WatchdogSettings,
+} from './config/watchdog.js';
+export * from './gateway/policy.js';
+export * from './secrets/index.js';
+export * from './gateway/delivery.js';

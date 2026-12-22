@@ -1,3 +1,4 @@
+import { contentHash } from '@acc/core';
 import { and, asc, desc, eq, gte, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 import type { AccDatabase } from '../client.js';
@@ -89,7 +90,8 @@ function sessionWhere(filter: SessionFilter): SQL | undefined {
   const where: SQL[] = [];
   if (filter.workspaceId) where.push(eq(agentSessions.workspaceId, filter.workspaceId));
   if (filter.targetId) where.push(eq(agentSessions.targetId, filter.targetId));
-  if (filter.status) where.push(eq(agentSessions.status, filter.status));
+  if (filter.status === 'attention') where.push(sql`${agentSessions.id} IN (SELECT session_id FROM session_alerts WHERE closed_at IS NULL)`);
+  else if (filter.status) where.push(eq(agentSessions.status, filter.status));
   if (filter.specFeature) where.push(eq(agentSessions.specFeature, filter.specFeature));
   if (filter.since) {
     const recent = gte(agentSessions.lastEventAt, iso(filter.since));
@@ -216,7 +218,8 @@ export function sessionsWatermark(db: AccDatabase): string {
        FROM agent_sessions`
     )
     .get() as { n: number; last: string; total: number; st: number; ended: number; titles: number; models: number };
-  return `${row.n}:${row.last}:${row.total}:${row.st}:${row.ended}:${row.titles}:${row.models}`;
+  const alerts = db.$sqlite.prepare('SELECT id FROM session_alerts WHERE closed_at IS NULL ORDER BY id').all();
+  return `${row.n}:${row.last}:${row.total}:${row.st}:${row.ended}:${row.titles}:${row.models}:${contentHash(JSON.stringify(alerts))}`;
 }
 
 export async function listSessionFiles(db: AccDatabase, sessionId: string): Promise<AgentSessionFileRow[]> {

@@ -141,11 +141,28 @@ Description: A repo that was moved or cloned again shows up twice: the old row s
 
 - **Where to open:** The **Merge into...** button (arrows icon) in the action column of [Workspaces](/workspaces). It is highlighted on a row whose path no longer exists.
 
-Load overrides are included with rules, skills and tools: when both workspaces have an override for the same item, the target wins. Budget snapshots and caches are derived data and are not merged; the target cache is invalidated so its budget is recomputed.
+Load overrides are included with rules, skills and tools: when both workspaces have an override for the same item, the target wins. The home match of the old workspace (`workspace_homes`) moves with the switches, and the target keeps its own if it has one. Budget snapshots and caches are derived data and are not merged; the target cache is invalidated so its budget is recomputed.
 
 - **CLI / MCP:** `acc workspace merge <from> <to> [--only memories,profile,handoffs,sessions,drift,history,switches,speckit] [--dry-run] [--json] [--use-source <conflicts>] [--keep-source] [--remove-source --yes]`. `--dry-run` prints the plan (counts, conflicts, what stays behind) and changes nothing.
 - **Settings:** None. The backup goes to `~/.acc/backup/acc.db.before-workspace-merge-<time>`.
 - **Limits:** What stays on the old workspace: file hashes (`managed_files`), hook health, the Spec Kit install index and the repo graph (entities and edges). They describe files at the old path and are rebuilt by `acc sync <new repo>` and `acc rules scan <new>`. Text stored inside saved chats is not rewritten. Handoff files in `~/.acc/handoff/` are regenerated from the database. A workspace cannot be merged into itself.
+
+## Home repo
+
+Description: A home repo is a folder (usually a git repo) with an `acc.home.yaml` file that holds rules, skills, prompts and role presets shared by a group of repos. ACC reads it as a layer on top of the packaged registry: a home item with the same id replaces the packaged one, except a locked rule (the bootstrap rule and any other `locked: true` rule), which always stays the packaged one. Items from a home show a `home:<home id>/<path>` source path. `acc home add` shows what the folder holds and which rules apply on every prompt (`alwaysApply`), and asks before it registers the folder in `machine.yaml`. This release reads a local folder as it is on disk, including edits you have not committed. A git URL is cloned shallow (`--depth 1`) into `<ACC_HOME>/home/<id>/`; `acc home pull` fetches it, shows the new commits and changed files, and fast-forwards after you agree, and `machine.yaml` keeps `url`, `ref` and `sha` (the commit last applied). ACC runs `git` only in `acc home add` and `acc home pull` and never commits or pushes; `acc sync` and the MCP server only read files in the checkout, so they work offline. A home cannot hold hooks, MCP servers or tool definitions: `registry/hooks`, `registry/mcp` and `registry/tools` make `acc home add` refuse the folder and `acc lint` report an error. Links that lead outside the home folder are never followed.
+
+A home also holds one **workspace manifest** per repo in `workspaces/<id>.yaml`: `id`, `match` (`remotes`, a list of git remotes in any spelling, and `folder`, a folder name used when no remote matches), and optional `group`, `profile`, `targets`, `tools`, `contentMode`, `rules` and `skills` (each with `on` and `off` lists of ids) and `team`. `acc sync` finds the manifest of a repo: it normalizes every git remote of the clone (`git@github.com:acme/shop.git`, `https://github.com/acme/shop` and `ssh://git@github.com/acme/shop.git` are the same `github.com/acme/shop`) and looks for a manifest that lists one, across all added homes; with no remote match it tries `match.folder` against the folder name. If two manifests match, ACC applies neither, `acc sync` prints a warning and `acc doctor` reports an error, until you pick one with `acc home attach`. The match is recorded per workspace (`workspace_homes`), the workspace id stays the folder name, and the home's rules, skills, prompts and role presets, plus its `project/<manifest id>/` rules, join the registry of that repo in `acc sync` and in the MCP server.
+
+Manifest values are defaults, not orders. A choice you make on this machine always wins: `profile` fills only a workspace with no profile, `tools` applies once to a workspace with no stored tool choice, and `rules` and `skills` switches are written only for items this workspace has no switch for. `targets` narrows the targets written for the repo (a target the machine did not choose is still not written) and `contentMode` replaces the `acc.config.yaml` default for that repo. `acc home status` lists where this machine differs from the manifest and `acc home reset` takes the manifest values again.
+
+A home can also share memories: `memory/global.jsonl` and `memory/<manifest id>.jsonl`, one memory per line. `acc home add` and `acc home pull` add new lines as active memories (source `home`) in the workspace that matches the manifest, and forget the memories whose line was removed; `acc home memory import` repeats that for a local folder you edited. `acc home memory propose` writes your own active memories into those files so you can commit them. It works only when `acc.home.yaml` sets `memory.publish: confirmed`. Details are in [Memory](./memory.md).
+
+In the dashboard, [Settings → Homes](/settings/homes) lists the added homes and offers Add, Pull and Remove behind a confirm dialog. The page of a workspace has a **Home** line when a home describes the repo. It names the home and manifest that matched, how they matched (git remote, folder name or attached by hand) and the fields where this machine differs from the manifest, with a **Use manifest values** button that does what `acc home reset` does. Details are in [Settings](./settings.md).
+
+- **Where to open:** [Settings → Homes](/settings/homes), and the **Home** line at the top of a [workspace page](/workspaces).
+- **CLI / MCP:** `acc home add <path|git-url> [--ref <branch|tag>] [--yes]`, `acc home list [--json]`, `acc home pull [<id>] [--yes]`, `acc home remove <id> [--delete] [--yes]`, `acc home status [<workspace>] [--all] [--json]`, `acc home attach <workspace> <home> [--manifest <id>]`, `acc home detach <workspace>`, `acc home reset <workspace>`, `acc home init <dir> [--id <id>]`, `acc home memory propose [<id>] [--workspace <ws>] [--global]`, `acc home memory import [<id>]`. `acc sync` prints the matched manifest. `acc lint` checks every added home and its manifests, and `acc doctor` reports a repo that matches several homes.
+- **Settings:** The `homes:` list in `~/.acc/machine.yaml`, written by `acc home add`. The folder itself holds `acc.home.yaml` (`schemaVersion: 1`, `id`, and optional `title`, `groups`, `defaults` with `targets` and `tools` that fill what a manifest leaves out, `memory.publish`) and `workspaces/*.yaml`.
+- **Limits:** Git never asks for a password: use an SSH key or a git credential helper; a URL that holds a password or token is refused. `acc home pull` leaves a clone alone when it has local edits, when the remote history was rewritten, or when the new commit holds `registry/hooks`, `registry/mcp`, `registry/tools`, or an `acc.home.yaml` that is broken or renamed. `acc home remove` never deletes a local folder; `--delete` only deletes a clone that `acc home add` made in `<ACC_HOME>/home/`. A home rule cannot be `locked`, and a manifest cannot switch off a locked rule. `acc home detach` forgets the recorded match, but a repo that still matches by remote or folder is recorded again by the next `acc sync`; a match picked with `acc home attach` stays until detached. `acc home reset` writes the values into the database and does not sync: run `acc sync` afterwards. `targets` and `contentMode` are read from the manifest at every sync, so they are not stored and `reset` has nothing to restore for them. `team` and `group` are recorded and shown only. `acc home init` never overwrites a file.
 
 ## Repo catalog for agents
 
@@ -162,3 +179,16 @@ Description: ACC builds the repo catalog from the `workspaces` table. It stores 
 - The `find_function` and `find_services` tools and a skill for the repo catalog (decided not to build).
 - Line-by-line diff for drifted files, and the **Copy diff**, **Open file** and **Contribute as PR** buttons (currently `soon` buttons on the Workspaces page).
 - Restoring a deleted workspace on the web (only `acc workspace undelete` exists).
+
+### Gateway
+
+Use the AI tools tab to preview changes and pin native items. Context budget compares the native total with the plan and shows median fetch tokens over 14 days. Set `defaults.gateway: on` for new workspaces. Always-on rules remain native by default. Confirm with `--yes` after reviewing the preview. Pinning a server can expose credentials in local files.
+
+```sh
+acc gateway status --workspace demo
+acc gateway on --workspace demo --dry-run
+acc gateway off --workspace demo
+acc gateway pin skill review --workspace demo
+acc gateway unpin skill review --workspace demo
+acc gateway stubs off --workspace demo
+```

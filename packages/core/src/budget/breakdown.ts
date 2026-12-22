@@ -1,7 +1,7 @@
 export const BUDGET_PARTS = ['rules', 'skills', 'mcp', 'memory', 'handoff'] as const;
 export type BudgetPart = (typeof BUDGET_PARTS)[number];
 
-export type BudgetItemKind = 'rule' | 'skill' | 'mcp-tools' | 'mcp-server' | 'memory' | 'profile' | 'handoff';
+export type BudgetItemKind = 'agent' | 'stub' | 'rule' | 'skill' | 'mcp-tools' | 'mcp-server' | 'memory' | 'profile' | 'handoff';
 
 /** One thing an agent receives, with what it costs. */
 export interface BudgetItem {

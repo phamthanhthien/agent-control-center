@@ -22,6 +22,11 @@ export function onUnhandledError(listener: ErrorListener): () => void {
   return () => listeners.delete(listener);
 }
 
+/** Show a failure that has no query or mutation behind it (a write action's refusal) in the same toaster. */
+export function reportError(error: unknown): void {
+  for (const listener of listeners) listener(error);
+}
+
 function report(error: unknown, meta: { ignoreError?: boolean } | undefined) {
   if (meta?.ignoreError) return;
   for (const listener of listeners) listener(error);

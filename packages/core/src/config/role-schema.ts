@@ -8,6 +8,8 @@ import { z } from 'zod';
 export const ROLE_TYPES = ['planner', 'worker', 'explorer', 'researcher', 'advisor', 'reviewer', 'custom'] as const;
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export const MODEL_TIERS = ['fast', 'balanced', 'strong'] as const;
+/** Team positions: who may delegate to whom, and the default model tier and effort of a role. */
+export const POSITIONS = ['chief', 'director', 'specialist'] as const;
 /** Tools a role can be rendered or resolved for. `acp` is the ACC host (`acc run`, the Agents page). */
 export const ROLE_TOOLS = ['claude-code', 'kiro', 'codex', 'cursor', 'acp'] as const;
 /** Tools that have a command line. `acp` has none. */
@@ -17,6 +19,7 @@ export const CANONICAL_TOOLS = ['read', 'grep', 'glob', 'edit', 'write', 'shell'
 export type RoleType = (typeof ROLE_TYPES)[number];
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 export type ModelTier = (typeof MODEL_TIERS)[number];
+export type Position = (typeof POSITIONS)[number];
 export type RoleTool = (typeof ROLE_TOOLS)[number];
 export type LaunchTool = (typeof LAUNCH_TOOLS)[number];
 export type CanonicalTool = (typeof CANONICAL_TOOLS)[number];
@@ -79,7 +82,18 @@ export function usesShell(tools: readonly string[]): boolean {
   return tools.some((tool) => SHELL_TOOL_NAMES.has(tool.toLowerCase().replace(/\(.*$/, '')));
 }
 
+const SHELL_PROGRAM = /^(?:bash|sh|dash|ash|zsh|fish|ksh|csh|tcsh|pwsh|powershell|cmd|nu|busybox|wsl|env|command|exec)(?:\.|$)/i;
+export const roleCommandsSchema = z
+  .array(
+    z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i, 'expected a program name')
+      .refine((name) => !SHELL_PROGRAM.test(name), 'shells and shell launchers are not allowed')
+  )
+  .max(64);
+
 interface ReadOnlyShape {
+  commands?: readonly string[] | undefined;
   readOnly?: boolean | undefined;
   tools?: readonly string[] | undefined;
   overrides?: RoleOverrides | undefined;
@@ -87,6 +101,9 @@ interface ReadOnlyShape {
 
 /** `readOnly: true` together with a tool that writes files is an error, at the top level and in a per-tool list. */
 export function readOnlyChecks(role: ReadOnlyShape, context: z.RefinementCtx): void {
+  if (role.commands?.length && (role.readOnly === false || (role.tools !== undefined && !usesShell(role.tools)))) {
+    context.addIssue({ code: 'custom', path: ['commands'], message: 'commands requires readOnly: true and a shell tool' });
+  }
   if (role.readOnly === true && writesFiles(role.tools ?? [])) {
     context.addIssue({ code: 'custom', path: ['tools'], message: 'readOnly: true cannot list edit or write' });
   }
@@ -103,6 +120,8 @@ export const roleFields = {
   description: z.string().min(1).max(300),
   title: z.string().min(1).max(80),
   roleType: z.enum(ROLE_TYPES),
+  position: z.enum(POSITIONS),
+  commands: roleCommandsSchema,
   tools: z.array(canonicalToolSchema),
   model: modelRefSchema,
   effort: effortRefSchema,
@@ -121,6 +140,8 @@ export const agentFrontmatterSchema = z
     model: roleFields.model.optional(),
     title: roleFields.title.optional(),
     roleType: roleFields.roleType.default('custom'),
+    position: roleFields.position.optional(),
+    commands: roleFields.commands.optional(),
     effort: roleFields.effort.optional(),
     readOnly: roleFields.readOnly.optional(),
     disallowedTools: roleFields.disallowedTools.optional(),
@@ -129,7 +150,7 @@ export const agentFrontmatterSchema = z
     overrides: roleFields.overrides.optional(),
   })
   .strict()
-  .superRefine(readOnlyChecks);
+  .superRefine((role, context) => readOnlyChecks({ ...role, readOnly: role.readOnly ?? false }, context));
 
 /** One role in `<ACC_HOME>/roles.yaml`: any field of a role, plus `prompt` (the body of a role defined there). */
 export const roleLayerSchema = z
@@ -152,10 +173,16 @@ const workspaceKey = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/, 'not a workspace id')
   .refine((id) => id !== '__proto__' && id !== 'constructor' && id !== 'prototype');
 
+/** `tiers:` block of `roles.yaml` and of a team file: model id per tool and tier. */
+/** A partial record: a zod 4 `z.record` over an enum would demand every tool. */
+export const tiersSchema = z.partialRecord(z.enum(ROLE_TOOLS), toolTierMap);
+
 export const rolesFileSchema = z
   .object({
     schemaVersion: z.literal(1),
-    tiers: z.record(z.enum(ROLE_TOOLS), toolTierMap).optional(),
+    /** Id of the team file (`<ACC_HOME>/teams/<id>.yaml`) used by every workspace that does not name its own. */
+    team: roleNameSchema.optional(),
+    tiers: tiersSchema.optional(),
     roles: z.record(roleNameSchema, roleLayerSchema).optional(),
     workspaces: z
       .record(
@@ -164,6 +191,7 @@ export const rolesFileSchema = z
           .object({
             export: z.object({ 'claude-code': z.boolean().optional() }).strict().optional(),
             only: z.array(roleNameSchema).max(100).optional(),
+            team: roleNameSchema.optional(),
             roles: z.record(roleNameSchema, roleLayerSchema).optional(),
           })
           .strict()

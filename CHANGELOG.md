@@ -1,6 +1,34 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+### Added
+
+- **Config history and restore.** ACC backs up config files before writing. Review and restore earlier versions in the dashboard's Config History view or run `acc config restore`. Use `acc doctor` to find temporary files left by interrupted writes and `acc doctor --fix` to remove them.
+- **Team mode.** Define positions such as `explore` and `verifier` in the team layer and start child sessions by role. The dashboard shows team roles, session alerts and a live workflow graph. The watchdog flags stuck, looping or drifting sessions. You can nudge or stop flagged hosted sessions.
+- **Home repositories.** Use `acc home` to clone or pull a home repo. ACC reads it as a registry layer, matches repositories to workspace manifests and lets you share memories through the repo. Browse homes and their workspaces in the dashboard.
+- **Corrections and rules audit.** The `/correct` prompt uses `record_correction` to capture feedback. Review it with `acc rules corrections`. Run `acc rules audit` to check statements against repository facts and track enforced rules. Each statement receives a verdict of `enforced`, `enforceable`, `partly`, `prose` or `conflict`. In the dashboard's Audit tab, dismiss a finding, hand it to an agent, switch a rule to on-demand loading or preview shortening an enforced project rule.
+- **Tool gateway.** Discover content with `find_skill`, `find_rule`, `find_agent` and `get_agent`. Use `find_mcp` and `call_tool` with per-tool approval policies and an audit log. Choose gateway mode and pin delivery per workspace. The local server shares warm downstream MCP servers across agents. A cached catalog speeds up discovery, and a 300-skill benchmark checks latency and misses.
+- **MCP secrets.** Store server secrets outside config files using macOS Keychain, Windows DPAPI, Linux Secret Service or an encrypted file.
+- **Dashboard and CLI.** The Agents page now includes Console panels and worktree actions, backed by server routes for changes, runs, children and side chat. Library adds Quick Install, `shadcn`, `pstack` and curated agency agents. Settings supports budget and handoff edits. Interactive `acc init` offers a checkbox menu with detected AI tools selected.
+
+### Changed
+
+- Config writes use `writeFileSafe` for atomic replacement while preserving permissions and symlinks.
+- The local server handles dashboard writes, CLI and MCP database operations, memory maintenance and telemetry. It adds a file index, read cache and live event stream. Clients reconnect after a server restart.
+- All MCP tools now include annotations. Gateway calls reuse the approval database connection for catalog reads. The benchmark allows 100 ms p95 for `call_tool` on Windows and retains 50 ms on macOS and Linux.
+- The README focuses on getting started. Contributor instructions moved to `CONTRIBUTING.md`. Updated dependencies include Motion 15 and Zod 4.
+
+### Fixed
+
+- ACC preserves personal fields in the MCP entries it manages. By default, `acc init` configures only installed AI tools. Explicit targets still work.
+- Hardened the dashboard and local server against cross-site request forgery.
+- Fixed Docs overflow and sidebar selection. Global installs now include English and Vietnamese `docs/features` pages in `@ptthien/acc`.
+- Fixed Git exclude handling in linked worktrees and kept prepack output from breaking JSON parsing during install checks.
+
+### Removed
+
+- Removed the legacy `apps/web` app and Next.js dependencies. The Vite and React 19 dashboard is now the sole UI.
 
 ## 0.2.0
 

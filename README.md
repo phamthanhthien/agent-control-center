@@ -59,37 +59,9 @@ After upgrading the package, run `acc hooks install` again. `acc doctor` warns w
 
 `acc init` writes `~/.acc/machine.yaml` and `~/.acc/acc.db`, and adds the ACC MCP entry to the user-level MCP file of every enabled target (see [The MCP command](#the-mcp-command)). `acc sync` writes managed files for the enabled adapters and records their hashes. `acc dashboard [--port 3456]` serves the dashboard on `127.0.0.1`.
 
-## Develop from source
-
-Requirements: Node.js 22.16 (`.nvmrc`) and pnpm 10 (`packageManager` is `pnpm@10.33.4`).
-
-```sh
-pnpm install
-pnpm build
-pnpm exec acc init            # writes to ~/.acc; set ACC_HOME=<temp dir> to try it without touching your home
-pnpm exec acc sync .
-pnpm --filter @ptthien/acc exec acc dashboard   # or, for development: pnpm --filter @acc/dashboard dev
-```
-
-`pnpm exec acc` does not put `acc` on the PATH, and none of this needs it to: the MCP entries that `acc init` and `acc sync` write start the server with the absolute node binary and the absolute `bin/acc.js` of the CLI that wrote them. The dashboard is a Next.js app; its sync and restore actions only accept requests to `127.0.0.1`.
-
-Checks:
-
-```sh
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm format:check
-pnpm check:cycles
-pnpm exec acc doctor
-pnpm exec acc lint
-```
-
-The publishable CLI is `packages/acc` (`@ptthien/acc`): `pnpm build`, then `pnpm --filter @ptthien/acc pack`. `--registry <dir>`, `ACC_REGISTRY` and `ACC_ROOT` point any command at another registry folder.
-
 More commands: `acc db path|migrate|backup|reset`, `acc rule new`, `acc skill new`, `acc agent new`, `acc target list|enable|disable`, `acc speckit status|install`, and `acc release patch|minor|major`. `acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since 30d] [--dry-run] [--with-thinking] [--extract]` reads the chat history the agents keep for themselves (read-only, SQLite files are copied first) into ACC sessions marked `imported`, and a second run adds nothing. `acc db reset` asks for confirmation (`--yes` skips the prompt). Drift detection and restore are stored in `drift_events` and shown on Activity and the repo page. Full documentation is in [`docs/features/en/`](docs/features/en/index.md) (Vietnamese in [`docs/features/vi/`](docs/features/vi/index.md)).
 
-For maintainers: `pnpm release:package patch|minor|major` only bumps `packages/acc/package.json`. Commit it and push the tag `acc-v<version>`; the `Publish` workflow verifies the tag, runs the full checks and stages the tarball on npmjs.com with `npm stage publish` and npm trusted publishing (no token secret). Staging does not make the package public: approve it on npmjs.com (Staged Packages tab) or run `npm stage approve <id>` (asks for 2FA). Nothing is staged without that tag. `pnpm --filter @ptthien/acc check:pack` lists what `npm pack` would ship and fails on personal files, native binaries or `sharp`; `pnpm --filter @ptthien/acc check:install -- --tarball <file>` installs a tarball into a temp prefix with a temp `ACC_HOME` and runs the CLI. `acc release` is for the rules version (`rules@x.y.z`) and refuses to run on the registry inside an installed package.
+To build from a clone, pack the npm package or change the registry path, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Use the MCP server in Cursor or Kiro
 
@@ -169,7 +141,7 @@ profiles:
 
 ## Layout
 
-`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The default dashboard is the Vite SPA in `apps/dashboard`; `apps/web` (Next.js) stays in the repo as a legacy reference and is not published. The dashboard in `apps/web/src` is split by URL area: `features/<name>/` holds each area's views, server code and copy, `components/` and `lib/` hold what several areas share, and ESLint enforces the import rules. The design system is in [`docs/design/design-system.md`](docs/design/design-system.md).
+`registry/` stays at the repo root because it is reviewable content, not a buildable package. Adapters live in `packages/adapters/<name>`. The dashboard is the Vite SPA in `apps/dashboard`. The design system is in [`docs/design/design-system.md`](docs/design/design-system.md).
 
 ## Contributing, security, license
 

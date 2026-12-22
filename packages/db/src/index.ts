@@ -1,3 +1,4 @@
+export { sessionGraph, type WorkflowNode } from './sessions/graph.js';
 export {
   closeDatabase,
   databaseSchemaVersion,
@@ -33,7 +34,60 @@ export {
   type PlanCategory,
   type PlanConflict,
 } from './registry/merge.js';
-export { replaceRegistryIndex, searchRegistryIndex, type SearchDoc, type SearchHit } from './registry/search.js';
+export {
+  ensureRegistryIndex,
+  registryIndexInfo,
+  replaceRegistryIndex,
+  searchRegistryIndex,
+  type SearchDoc,
+  type SearchHit,
+  type SearchOptions,
+} from './registry/search.js';
+export {
+  CORRECTION_METHODS,
+  CORRECTION_PATHS_MAX,
+  CORRECTION_TEXT_MAX,
+  CorrectionError,
+  addCorrection,
+  cleanCorrectionText,
+  countCorrectionsByRule,
+  listCorrections,
+  type Correction,
+  type CorrectionCount,
+  type CorrectionFilter,
+  type CorrectionInput,
+  type CorrectionMethod,
+} from './corrections/store.js';
+export { RULE_MATCH_MIN, correctionKeywords, scoreRuleText } from './corrections/match.js';
+export { attributeCorrections, type StatementRef } from './corrections/attribute.js';
+export {
+  FindingNotFoundError,
+  GLOBAL_AUDIT,
+  dismissFinding,
+  listFindings,
+  rulesNeedingAudit,
+  saveFindings,
+  type FindingFilter,
+  type RuleNeedingAudit,
+  type SaveFindingsInput,
+  type SaveFindingsResult,
+} from './audit/store.js';
+export {
+  GATEWAY_ERROR_MAX,
+  readGatewayServer,
+  readGatewayServers,
+  readGatewayServerTokens,
+  readGatewayTool,
+  recordGatewayError,
+  removeGatewayServer,
+  replaceGatewayCatalog,
+  searchGatewayCatalog,
+  type GatewaySearchOptions,
+  type GatewayServerInput,
+  type GatewayServerRow,
+  type GatewayToolInput,
+  type GatewayToolRow,
+} from './gateway/store.js';
 export { driftEvents, managedFiles, syncRuns, workspaces } from './schema.js';
 export { sessionParticipants } from './schema.js';
 export {
@@ -72,6 +126,14 @@ export {
 } from './registry/switches.js';
 export { readAllProjectOnly, readProjectOnly, writeProjectOnly } from './registry/project-only.js';
 export { readActiveWorkspaceIds, readAllWorkspaceTools, readWorkspaceTools, setWorkspaceTools } from './registry/tools.js';
+export {
+  deleteWorkspaceHome,
+  readAllWorkspaceHomes,
+  readWorkspaceHome,
+  writeWorkspaceHome,
+  type HomeMatchKind,
+  type WorkspaceHomeRow,
+} from './registry/homes.js';
 export { workspaceTools } from './schema.js';
 export {
   clearFlowOverride,
@@ -277,6 +339,7 @@ export {
   type SessionRequest,
   type StartPayload,
 } from './sessions/children.js';
+export { getSessionTeam, getWorkspaceTeamMode, setSessionTeam, setWorkspaceTeamMode, type TeamMode } from './sessions/team-mode.js';
 export { backfillMemorySources, type SourcesBackfillResult } from './memory/sourcesBackfill.js';
 export { MATCH_WINDOW_MS, attributeMcpRecalls, logMcpCall, matchMcpCalls, type McpCallInput } from './sessions/mcp.js';
 export {
@@ -497,3 +560,24 @@ export {
   type WorkspaceCoreTarget,
   type WorkspacesCore,
 } from './registry/workspaces-read.js';
+
+export { evaluateWatchdog, finishChildWait, listSessionAlerts, recordChildWait, type SessionAlert } from './sessions/watchdog.js';
+export * from './gateway/calls.js';
+export {
+  CLOSED_BY_NUDGE,
+  CLOSED_BY_STOP,
+  answeredSince,
+  claimNudge,
+  claimStop,
+  finishNudge,
+  getWorkspaceWatchdogActions,
+  listActionableAlerts,
+  listWorkspaceWatchdogActions,
+  recordStop,
+  setWorkspaceWatchdogActions,
+  type ActionableAlert,
+  type WatchdogActionKind,
+} from './sessions/watchdog-actions.js';
+export { runProvider, scrub, LLM_CONFIDENCE_CAP } from './memory/extract/llm.js';
+export { reviewProvider } from './memory/extract/review.js';
+export * from './budget/gateway.js';

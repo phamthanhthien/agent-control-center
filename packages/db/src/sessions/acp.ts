@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
-import { replacePrivateBlocks, trimTrailingSlashes, type ContentEdit, type ContentRecord } from '@acc/core';
-import { capText, firstShell, isSensitivePath, redactJson, redactText } from '@acc/hooks-runtime';
+import { contentHash, replacePrivateBlocks, trimTrailingSlashes, type ContentEdit, type ContentRecord } from '@acc/core';
+import { capText, firstShell, failureSignature, sigHash, isSensitivePath, redactJson, redactText } from '@acc/hooks-runtime';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
 import { CONTENT_DIR, storeSessionContent, toStored, type ContentItem } from './content.js';
@@ -161,7 +161,16 @@ export function toolPending(step: AcpToolStep, cwd: string, turnKey: string): Pe
       });
     }
   } else call.content = { kind: 'tool', tool: step.name, useId: step.id, input, output, ok: step.ok };
-  if (!step.ok) out.push({ type: 'tool.failed', tool: step.name, category, ok: false, meta: { ...meta, failure: 'error' } });
+  if (!step.ok) {
+    const signature = failureSignature('acp', { tool_name: step.name, tool_input: step.command ? { command: step.command } : step.input, error: step.output });
+    out.push({
+      type: 'tool.failed',
+      tool: step.name,
+      category,
+      ok: false,
+      meta: { ...meta, failure: 'error', sig: sigHash(signature.call + ':' + signature.error) },
+    });
+  }
   return out;
 }
 
@@ -189,6 +198,10 @@ export interface AcpSessionInit {
   depth?: number;
   /** Use this id for the new session row. The agent's MCP server is told the id before the agent starts, so it can find its session. */
   id?: string;
+  /** Role id the session was started with (team mode). */
+  teamRole?: string | null;
+  /** Team position of the session (`chief` | `director` | `specialist`). */
+  teamPosition?: string | null;
   /** Epoch ms, for tests. */
   now?: number;
 }
@@ -277,8 +290,8 @@ export class AcpRecorder {
         if (init.kind === 'child' && !init.parentSessionId) throw new Error('A child session needs the session it belongs to');
         sqlite
           .prepare(
-            `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path, kind, parent_session_id, depth)
-             VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)`
+            `INSERT INTO agent_sessions (id, target_id, native_id, inferred, surface, workspace_id, machine_id, member_id, mode, model, started_at, last_event_at, status, source, origin_path, kind, parent_session_id, depth, team_role, team_position)
+             VALUES (?, ?, ?, 0, 'cli', ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             id,
@@ -295,7 +308,9 @@ export class AcpRecorder {
             init.cwd,
             init.kind ?? 'main',
             init.kind === 'side' || init.kind === 'child' ? (init.parentSessionId ?? null) : null,
-            init.kind === 'child' ? Math.max(1, Math.floor(init.depth ?? 1)) : 0
+            init.kind === 'child' ? Math.max(1, Math.floor(init.depth ?? 1)) : 0,
+            init.teamRole ?? null,
+            init.teamPosition ?? null
           );
         recorder = new AcpRecorder(db, accHome, id, init.cwd, init.target, init.nativeId, iso, init.agentId ?? init.target, false, init.model ?? null);
       }
@@ -541,6 +556,19 @@ export class AcpRecorder {
       this.started.delete(step.id);
     }
     this.write(items, now);
+  }
+
+  /** Only counts and hashes leave the host for the watchdog. */
+  scopeDirty(paths: string[], now = Date.now()): void {
+    this.write(
+      [
+        {
+          type: 'scope.dirty',
+          meta: { turn: this.turnKey, pathCount: paths.length, pathHashes: paths.slice(0, 100).map((file) => contentHash(file).slice(0, 16)) },
+        },
+      ],
+      now
+    );
   }
 
   /** The agent finished the turn (`end_turn`, `cancelled`, `max_tokens` ...). The session waits for the next prompt. */

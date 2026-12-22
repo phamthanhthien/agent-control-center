@@ -148,6 +148,7 @@ describe('planWorkspaceMerge', () => {
         'speckit_skills',
         'context_budget_snapshots',
         'context_budget_cache',
+        'rule_audit_findings',
       ].sort()
     );
     expect(plan.dropped.find((item) => item.table === 'managed_files')!.rows).toBe(1);

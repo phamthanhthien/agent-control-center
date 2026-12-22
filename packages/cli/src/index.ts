@@ -33,20 +33,26 @@ import { serverCommand } from './commands/server-command.js';
 import { accBinPath } from './accBin.js';
 import { experimentalCommand, runCommand } from './acp/run.js';
 import { syncUser } from './commands/userInstall.js';
+import { configCommand } from './commands/config-restore.js';
 import { initAcc, resolveAccRoot, restoreRepo, setKiroCliAgent, statusRepo, syncRepo } from './commands/engine.js';
 import { doctorChecks } from './doctor/doctorChecks.js';
 import { validKiroAgentName } from '@acc/adapters-kiro';
 import { flagValues, parseArgs } from './args.js';
+import { chooseTargets, describeChoice, detectInstalledTools } from './commands/tool-detect.js';
+import { chooseWithMenu, shouldShowMenu, summarize } from './commands/init-menu.js';
 import { budgetCommand } from './budget/command.js';
 import { installCommand, trashCommand, uninstallCommand } from './install/command.js';
 import { formatMigrate, formatScan, rulesMigrate, rulesScan, workspacePath } from './commands/rulesScan.js';
-import { speckitRepoStatus } from './commands/speckit.js';
+import { rulesAuditCommand } from './commands/rules-audit.js';
+import { rulesCorrectionsCommand } from './commands/rules-corrections.js';
+import { speckitRepoStatusVia } from './commands/speckit.js';
 import { describePlan, formatStatus, hooksStatus, installHooks, listWorkspaces, probeCommand, selectWorkspaces, uninstallHooks } from './hooks/hooks.js';
 import { formatIngest, ingestNow, pruneNow } from './sessions/sessions.js';
 import { sessionsArchiveCommand } from './sessions/sessions-archive.js';
 import { backupContent, contentStatus, formatContentStatus, parseBefore, purgeNow, refreshContentRoots, setWorkspaceContent } from './sessions/content.js';
 import { IMPORT_USAGE, sessionsImportCommand } from './sessions/sessionsImport.js';
 import { backfillFailureText, sessionsBackfillCommand } from './sessions/sessionsBackfill.js';
+import { sessionsActionsCommand, sessionsAlertsCommand, sessionsWatchCommand } from './sessions/session-watchdog.js';
 import { sessionsCommand } from './sessions/sessionsView.js';
 import { ensureHandoff, handoffCommand, HANDOFF_USAGE } from './hooks/handoff.js';
 import { formatLoopGuardStatus, loopGuardStatus, resetLoopState, setLoopGuard } from './hooks/guard.js';
@@ -56,8 +62,14 @@ import { disabledWorkspaceAt } from './commands/workspace.js';
 import { workflowCommand } from './commands/workflow.js';
 import { formatToolOutcomes, promptTools, speckitFollowUp, toolsCommand } from './commands/toolsCommand.js';
 import { loadTools } from '@acc/core';
+import { gatewayDiagnostics, gatewayRun } from './commands/gateway.js';
+import { secretCommand } from './commands/secret.js';
+import { secretDiagnostics } from './commands/secret-doctor.js';
+import { homeCommand } from './commands/home-command.js';
+import { manifestToolsFor } from './commands/home-match.js';
 import { workspaceCommand } from './commands/workspaceCommand.js';
 import { agentCommand } from './commands/agent-command.js';
+import { teamCommand } from './commands/team-command.js';
 import { readTelemetryConfig, setTelemetry } from './hooks/telemetry.js';
 
 export { assertLocalHost, assertManagedRoot, assertWorkspaceId } from './commands/guard.js';
@@ -125,6 +137,28 @@ export {
   type MergeTarget,
 } from './commands/workspace-merge.js';
 export { applyWorkspaceTools, workspaceToolRows, type WorkspaceToolRow } from './commands/toolsCommand.js';
+export {
+  addWorkspace,
+  accDbFile,
+  readAddOptions,
+  readRegistered,
+  type AddDelivery,
+  type AddFailure,
+  type AddInput,
+  type AddOptions,
+  type AddResult,
+  type SyncResult,
+} from './workspace-add/add.js';
+export {
+  browseHome,
+  checkRepo,
+  listFolder,
+  resolveInHome,
+  type BrowseResult,
+  type FolderListing,
+  type FolderProblem,
+  type RegisteredWorkspace,
+} from './workspace-add/browse.js';
 export {
   SwitchValidationError,
   applySwitchChanges,
@@ -234,7 +268,10 @@ export {
 export const CLI_HELP = `acc — Agent Control Center
 
 Usage:
-  acc init [--no-user]
+  acc init [--no-user] [--target t] [--no-menu] [--yes]
+  acc config backups [<path>] [--json] [--rescan]
+  acc config restore <path> [--id <id>] [--yes]
+  acc config diff <path> [--id <id>]
   acc sync [repo] [--dry-run] [--quiet] [--if-registered] [--tools codegraph,archify] [--skip-tools]
   acc sync --user [--dry-run]   one install in the home folder for every repo (Cursor and Kiro)
   acc status [repo]
@@ -244,13 +281,26 @@ Usage:
   acc workspace undelete <id> | deleted
   acc workspace set <id> --project-only on|off [--keep <item,...>] [--yes]
   acc workspace merge <from> <to> [--only <cats>] [--dry-run] [--json] [--keep-source]
+  acc home add <path|git-url> [--ref r] [--yes] | list [--json] | pull [<id>] [--yes] | remove <id> [--delete]
+                                          shared setup of a group of repos
+  acc home status [<workspace>] | attach <workspace> <home> | detach <workspace> | reset <workspace> | init <dir>
   acc tools list|install|enable|disable   (acc tools help)
   acc budget [workspace] | on-demand|restore|disable <rule|skill> <id> | thresholds   (acc budget help)
   acc install <url|npx command|MCP JSON|path> [--workspace <id>] [--on-demand] [--dry-run]   (acc install help)
   acc uninstall <kind:id> | acc trash list|restore <id>|purge   installed items go to a 30-day trash
   acc archify build [--workspace <id>]   architecture diagrams of the registered workspaces, in ~/.acc/archify
-  acc doctor
+  acc doctor [--fix]   --fix removes temp files an interrupted write left next to config files
   acc lint
+  acc gateway status [--workspace <id>]
+  acc gateway on|off --workspace <id> [--dry-run] [--yes]
+  acc gateway pin|unpin <kind> <id> --workspace <id> [--dry-run] [--yes]
+  acc gateway stubs on|off --workspace <id> [--dry-run]
+  acc gateway import [repo] [--from cursor|kiro|claude|codex|all] [--dry-run] [--remove-originals]
+  acc gateway policy list [--workspace <id>]
+  acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
+  acc gateway calls [--workspace <id>] [--since 7d]
+  acc gateway login <server>   sign in to an OAuth MCP server in the browser; tokens go to the secret store
+  acc secret set|list|rm <name>   MCP server secrets in the system store; the value comes from stdin or a prompt
   acc dashboard [--port 3456] [--no-open]
   acc server start|stop|status|run   the local ACC server (acc server help)
   acc mcp serve [--workspace <id>]
@@ -273,8 +323,11 @@ Usage:
   acc agent export <name>|--all --tool claude-code [--out <dir>] [--dry-run]
   acc agent enable|disable [--workspace <id>] [--tool claude-code] [--only <a,b>] [--no-sync]
   acc agent sync [repo] [--dry-run] [--force-agents]
+  acc team list [--json]
+  acc team use <id|file|url> [--workspace <id>] [--yes] [--dry-run]
+  acc team show [--workspace <id>] [--tool <tool>] [--json]
   acc target list|enable <id>|disable <id>
-  acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>
+  acc speckit status [repo] [--all]\n  acc speckit install [repo]\n  acc rules scan <workspace> [--json]\n  acc rules brief <workspace>\n  acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]\n  acc rules audit [<workspace>] [--rule <id>] [--llm] [--resolve] [--json] (resolve runs repo code)\n  acc rules audit dismiss <statement-id> [--workspace <id>]
   acc hooks install [ws...|--all] [--target t] [--scope workspace|user] [--kiro-agent name] [--no-loop-guard] [--dry-run]
   acc hooks install --target hermes [--hermes-home dir] [--dry-run]   (opt-in, user level, untested with real Hermes)
   acc hooks uninstall [ws...|--all] [--target t]
@@ -288,6 +341,9 @@ Usage:
   acc sessions [--ws id] [--target t] [--since 7d] [--status s] [--no-rules] [--locked] [--subagents] [--limit n] [--json]
   acc sessions show <id> [--json]
   acc sessions ingest|prune [--all --yes]
+  acc sessions alerts [--open] [--workspace <id>] [--json]
+  acc sessions watch [--interval 30s]
+  acc sessions actions [off|nudge|nudge-then-stop] [--workspace <id>] [--json]
   acc sessions backfill-files [--session <id>] [--since <date|30d>] [--dry-run]   fill Files touched of old sessions from events and git
   acc sessions import [--from cursor|cursor-cli|kiro|kiro-ide|claude|codex|hermes|all] [--since <date|30d>] [--dry-run] [--with-thinking] [--json] [--extract [--no-llm] [--llm-cap kiro=10,cursor=5]]
   acc workflow status [workspace] [--json]
@@ -350,6 +406,10 @@ export async function run(args: string[]): Promise<void> {
   const dryRun = rest.includes('--dry-run');
   const quiet = rest.includes('--quiet');
   const yes = rest.includes('--yes');
+  if (command === 'config') {
+    process.stdout.write(await configCommand(rest));
+    return;
+  }
   if (command === 'db') {
     const sub = positional[0] ?? 'path';
     if (sub === 'path') {
@@ -402,6 +462,13 @@ export async function run(args: string[]): Promise<void> {
       for (const message of error.errors) process.stderr.write(`${message}\n`);
       process.exitCode = 1;
     }
+    return;
+  }
+  if (command === 'team') {
+    const output = await teamCommand(rest);
+    if (output.stdout) process.stdout.write(output.stdout);
+    if (output.stderr) process.stderr.write(output.stderr);
+    if (output.code !== 0) process.exitCode = output.code;
     return;
   }
   if (command === 'agent' && positional[0] !== 'new') {
@@ -464,7 +531,7 @@ export async function run(args: string[]): Promise<void> {
                 path: path.resolve(/* turbopackIgnore: true */ positional[1] ?? process.cwd()),
               },
             ];
-      for (const target of targets) process.stdout.write(`${speckitRepoStatus(target.path, target.id).message}\n`);
+      for (const target of targets) process.stdout.write(`${(await speckitRepoStatusVia(target.path, target.id)).message}\n`);
       return;
     }
     if (sub === 'install') {
@@ -477,7 +544,15 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'rules') {
-    const parsed = parseArgs(rest);
+    const parsed = parseArgs(rest, ['workspace', 'rule', 'since', 'limit']);
+    if (parsed.positional[0] === 'audit') {
+      process.stdout.write(`${await rulesAuditCommand(parsed)}\n`);
+      return;
+    }
+    if (parsed.positional[0] === 'corrections') {
+      process.stdout.write(`${rulesCorrectionsCommand(parsed)}\n`);
+      return;
+    }
     if (parsed.positional[0] === 'scan' && parsed.positional[1]) {
       const result = rulesScan(process.cwd(), parsed.positional[1]);
       process.stdout.write(parsed.flags.json === true ? `${JSON.stringify(result.facts, null, 2)}\n` : `${formatScan(result)}\n`);
@@ -494,7 +569,7 @@ export async function run(args: string[]): Promise<void> {
       );
       return;
     }
-    process.stderr.write('Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate\n');
+    process.stderr.write('Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections | audit\n');
     process.exitCode = 1;
     return;
   }
@@ -653,6 +728,13 @@ export async function run(args: string[]): Promise<void> {
   }
   if (command === 'sessions') {
     const sub = positional[0];
+    if (sub === 'alerts' || sub === 'watch' || sub === 'actions') {
+      const args = rest.slice(rest.indexOf(sub) + 1);
+      if (sub === 'alerts') process.stdout.write(sessionsAlertsCommand(args) + '\n');
+      else if (sub === 'actions') process.stdout.write(sessionsActionsCommand(args) + '\n');
+      else await sessionsWatchCommand(args);
+      return;
+    }
     if (sub === 'ingest') {
       process.stdout.write(`${formatIngest(ingestNow())}\n`);
       return;
@@ -677,7 +759,7 @@ export async function run(args: string[]): Promise<void> {
     }
     if (sub === 'archive' || sub === 'unarchive' || sub === 'delete') {
       try {
-        process.stdout.write(`${sessionsArchiveCommand(sub, rest.slice(rest.indexOf(sub) + 1))}\n`);
+        process.stdout.write(`${await sessionsArchiveCommand(sub, rest.slice(rest.indexOf(sub) + 1))}\n`);
       } catch (error) {
         process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
         process.exitCode = 1;
@@ -738,12 +820,38 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'init') {
-    const machine = initAcc(process.cwd());
+    // Only the tools found on this machine are set up. `--target a,b` names them explicitly, installed or not.
+    const detections = detectInstalledTools();
+    const explicitTargets = flagValues(parseArgs(rest, ['target']), 'target');
+    let choice = chooseTargets(detections, explicitTargets);
+    // At a terminal, a checkbox menu replaces the detection default. Esc or Ctrl+C writes nothing.
+    if (
+      shouldShowMenu({
+        explicitTargets: explicitTargets.length > 0,
+        yes,
+        json: rest.includes('--json'),
+        noMenu: rest.includes('--no-menu'),
+        stdinTTY: Boolean(process.stdin.isTTY),
+        stdoutTTY: Boolean(process.stdout.isTTY),
+        ci: Boolean(process.env.CI),
+      })
+    ) {
+      const outcome = await chooseWithMenu({ input: process.stdin, output: process.stdout }, detections);
+      if (outcome.cancelled) {
+        process.stdout.write('Cancelled. Nothing was written.\n');
+        process.exitCode = 1;
+        return;
+      }
+      choice = outcome.choice;
+      for (const line of summarize(choice, !rest.includes('--no-user'))) process.stdout.write(`${line}\n`);
+    }
+    const machine = initAcc(process.cwd(), { targets: choice.chosen });
     process.stdout.write(`machine ${machine.machineId} (${machine.platform}, ${machine.hostname})\n`);
+    for (const line of describeChoice(choice, detections)) process.stdout.write(`${line}\n`);
     // New installs are user-level: one MCP entry, hooks and the handoff rule in the home folder (opt out with --no-user).
     if (!rest.includes('--no-user')) {
       try {
-        for (const action of syncUser({ dryRun }))
+        for (const action of syncUser({ dryRun, by: 'acc init' }))
           if (action.status !== 'unchanged') process.stdout.write(`${action.status} ${action.path}${action.note ? ` (${action.note})` : ''}\n`);
       } catch (error) {
         process.stderr.write(`user install skipped: ${error instanceof Error ? error.message : String(error)}\n`);
@@ -762,6 +870,24 @@ export async function run(args: string[]): Promise<void> {
     try {
       const parsed = parseArgs(rest, ['only', 'use-source', 'project-only', 'keep']);
       process.stdout.write(await workspaceCommand(parsed.positional, { yes, raw: rest, flags: parsed.flags }));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (command === 'home' || command === 'gateway') {
+    try {
+      process.stdout.write(command === 'gateway' ? await gatewayRun(rest) : await homeCommand(rest, { yes }));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (command === 'secret') {
+    try {
+      process.stdout.write(await secretCommand(rest));
     } catch (error) {
       process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       process.exitCode = 1;
@@ -817,7 +943,15 @@ export async function run(args: string[]): Promise<void> {
       const target = parsed.positional[0] ?? process.cwd();
       let tools = parsed.flags.tools !== undefined ? flagValues(parsed, 'tools') : undefined;
       const skipTools = parsed.flags['skip-tools'] === true;
-      if (tools === undefined && !skipTools && !dryRun && !quiet && process.stdin.isTTY && !(await isRegisteredRepo(target))) {
+      if (
+        tools === undefined &&
+        !skipTools &&
+        !dryRun &&
+        !quiet &&
+        process.stdin.isTTY &&
+        !(await isRegisteredRepo(target)) &&
+        manifestToolsFor(target) === undefined
+      ) {
         const defs = loadTools(resolveAccRoot(target));
         if (defs.length > 0) tools = await promptTools(defs);
       }
@@ -827,6 +961,7 @@ export async function run(args: string[]): Promise<void> {
       if (quiet) return;
       process.stdout.write(`${result.dryRun ? 'dry-run' : 'synced'} ${result.workspaceId} (${result.files.length} files)\n`);
       for (const file of result.files) process.stdout.write(`  ${file.status} ${file.path}\n`);
+      if (result.home) process.stdout.write(`  home ${result.home.homeId}/${result.home.manifestId} (matched by ${result.home.matchedBy})\n`);
       for (const warning of result.warnings ?? []) process.stdout.write(`  warn ${warning}\n`);
       for (const line of formatToolOutcomes(result)) process.stdout.write(`${line}\n`);
       const followUp = dryRun ? null : speckitFollowUp(result, path.resolve(/*turbopackIgnore: true*/ target), process.cwd());
@@ -849,6 +984,7 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'lint') {
+    for (const message of gatewayDiagnostics(process.cwd(), true)) process.stdout.write('warn gateway/policy.yaml: ' + message + '\n');
     const issues = [...lintAll(process.cwd()), ...lintStoredSwitches(process.cwd())];
     const errors = issues.filter((issue) => issue.severity !== 'warn');
     for (const issue of issues) process.stdout.write(`${issue.severity === 'warn' ? 'warn ' : ''}${issue.file}: ${issue.message}\n`);
@@ -892,8 +1028,13 @@ export async function run(args: string[]): Promise<void> {
     return;
   }
   if (command === 'doctor') {
-    const extra = await doctorChecks().catch((error: unknown) => [`warn extra checks failed: ${error instanceof Error ? error.message : String(error)}`]);
-    process.stdout.write(`${[...doctorReport(process.cwd()), ...extra].join('\n')}\n`);
+    const extra = await doctorChecks({ fix: rest.includes('--fix') }).catch((error: unknown) => [
+      `warn extra checks failed: ${error instanceof Error ? error.message : String(error)}`,
+    ]);
+    const secrets = await secretDiagnostics(process.cwd()).catch((error: unknown) => [
+      `warn secrets: check failed: ${error instanceof Error ? error.message : String(error)}`,
+    ]);
+    process.stdout.write(`${[...doctorReport(process.cwd()), ...extra, ...gatewayDiagnostics(process.cwd(), false), ...secrets].join('\n')}\n`);
     return;
   }
   process.stderr.write(`Unknown command: ${command}\n\n${CLI_HELP}`);

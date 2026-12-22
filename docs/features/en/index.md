@@ -59,4 +59,4 @@ The `## Not yet available` section at the end of a page collects things the spec
 
 ## Keeping the docs correct
 
-A test (`apps/web/src/features/docs/server/docs-coverage.test.ts`) reads the source code and fails when a CLI command or an MCP tool exists in the code but `cli.md` or `mcp.md` does not mention it. When you add a command or tool, add it to those two files as well. The test also checks that every link in the docs points to a real file or route.
+A test (`apps/dashboard/src/features/docs/lib/docs-coverage.test.ts`) reads the source code and fails when a CLI command or an MCP tool exists in the code but `cli.md` or `mcp.md` does not mention it. When you add a command or tool, add it to those two files as well. The test also checks that every link in the docs points to a real file or route.

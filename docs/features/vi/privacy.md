@@ -19,10 +19,12 @@ Thư mục dữ liệu mặc định. Đổi bằng biến `ACC_HOME`. Thư mụ
 | `roles.yaml` | Role preset: lựa chọn model, effort và chỉ-đọc cho từng vai trò. Không chứa nội dung phiên hay bí mật (vai trò định nghĩa ở đó có thể kèm nội dung prompt riêng) và không rời khỏi máy |
 | `content/` | Nội dung phiên, nén gzip, mỗi phiên một thư mục (`content/<yyyy-mm>/<session-id>/content.ndjson.gz`) |
 | `content-spool/`, `spool/` | Hàng đợi hook ghi tạm trước khi ingest |
+| `backups/` | Nội dung file cấu hình trước khi ghi và nhật ký siêu dữ liệu `index.jsonl` |
 | `content.json` | Danh sách repo đang ghi nội dung, hook đọc file này |
 | `bin/` | Script hook (`acc-hook.mjs`) và `acc-cli.json` (node và `acc.js` đã ghi) |
 | `models/` | Mô hình embedding của memory, tải về khi cần |
 | `tools/<id>/` | Công cụ cài qua `acc tools` |
+| `secrets/` | Chỉ khi hệ thống không có kho secret: secret của MCP server dưới dạng file mode 600, hoặc bản mã DPAPI (`<name>.dpapi`) trên Windows. Không bao giờ nằm trong `acc.db` |
 | `archify/` | Sơ đồ do `acc archify build` tạo |
 | `trash/` | Workspace đã xoá, giữ 30 ngày |
 | `project/<workspace-id>/` | Rule riêng của từng repo |
@@ -66,6 +68,13 @@ Mọi nội dung đi qua bộ lọc secret trước khi vào spool hoặc `conte
 - **Cài đặt:** Không có
 - **Giới hạn:** Mỗi trường văn bản giữ tối đa 48.000 ký tự, phần dư bị cắt và đánh dấu. Diff tối đa 200.000 ký tự. Không bao giờ lưu: file `.env`, `~/.ssh`, `~/.aws`, token hay chi phí. Bộ lọc dựa trên mẫu, không đảm bảo bắt hết mọi secret
 
+## Secret của MCP server
+Token hoặc khóa mà một MCP server cần được giữ trong kho secret của hệ điều hành: Keychain của macOS, Secret Service của Linux hoặc DPAPI của Windows. Khi hệ thống không có kho nào, ACC dùng file mode 600 trong `<ACC_HOME>/secrets/` và `acc doctor` sẽ cảnh báo. Cấu hình server chỉ chứa tham chiếu `${secret:<name>}`. Giá trị được đọc khi gateway khởi động server và chỉ chuyển cho tiến trình đó (biến môi trường hoặc header HTTP). Giá trị bị đổi thành `[secret:<name>]` trong những gì server trả về, và không bao giờ vào file của repo, `<ACC_HOME>/library/`, `registry/`, `acc.db`, log, prompt hay nội dung phiên. Token của lần đăng nhập OAuth cũng được giữ như vậy, dưới tên `oauth-<server>`.
+
+- **Mở ở đâu:** Trong terminal
+- **CLI / MCP:** `acc secret set|list|rm <name>`, `acc gateway login <server>`, `acc doctor`; `acc install` một MCP server sẽ chuyển credential của nó vào kho
+- **Cài đặt:** `ACC_SECRET_BACKEND=file|keychain|secret-service|dpapi` ép dùng một backend
+- **Giới hạn:** Server do chính agent khởi động (không đi qua gateway) không thể hỏi ACC lấy secret, nên file mà ACC giữ ngoài git (`delivery: local`) chứa giá trị ở dạng văn bản thường và `acc doctor` sẽ báo; file được commit giữ nguyên tham chiếu. Giá trị là một dòng, tối đa 16.384 ký tự. Gỡ một server đã cài không xóa secret của nó: chạy `acc secret rm <name>`. Kho của Windows chỉ tài khoản Windows của bạn đọc được, nên file chép sang tài khoản hoặc máy khác không giải mã được
 ## Telemetry
 Telemetry ghi phiên agent (qua hook) và lệnh gọi MCP vào `acc.db` trên máy. Tắt thì hook và máy chủ MCP không ghi gì mới, nên phiên mới không xuất hiện ở trang Sessions. Sự kiện drift là trạng thái của `acc sync`, được ghi dù công tắc bật hay tắt. Metadata được dọn sau 180 ngày mặc định.
 
@@ -88,7 +97,16 @@ Che tên và đường dẫn của workspace, repo và máy trên giao diện, d
 - **Mở ở đâu:** Không có
 - **CLI / MCP:** `acc db backup [--with-content]`
 - **Cài đặt:** Không có
-- **Giới hạn:** Không có lệnh khôi phục; để khôi phục, tự chép file `.bak` lại thành `acc.db` khi không có tiến trình ACC nào đang chạy. Lệnh lỗi nếu chưa có `acc.db` (chạy `acc init`). Riêng file MCP cấp người dùng, ACC tự sao lưu mỗi file một lần trước khi sửa lần đầu
+- **Giới hạn:** Để khôi phục cơ sở dữ liệu, chép file `.bak` lại thành `acc.db` khi mọi tiến trình ACC đã dừng. Chạy `acc init` để tạo cơ sở dữ liệu nếu chưa có
+
+## Sao lưu file cấu hình
+
+Trước khi ghi đè file cấu hình hiện có bên ngoài `ACC_HOME`, ACC lưu nội dung trước đó vào `<ACC_HOME>/backups/<yyyy-mm-dd>/<id>-<tên-file>`. Quy tắc này áp dụng cả khi hook sửa MCP đầu phiên. Trên hệ thống dùng quyền Unix, thư mục sao lưu có quyền `0700`, còn bản sao và file chỉ mục có quyền `0600`. Bản sao có thể chứa token trong cấu hình.
+
+- **Mở ở đâu:** Trong terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Cài đặt:** `ACC_HOME` quyết định nơi lưu các bản sao và `index.jsonl`
+- **Giới hạn:** Khi ingest dọn dẹp hằng ngày, ACC giữ 10 bản mới nhất cho mỗi đường dẫn và mọi bản chưa đủ 30 ngày. Nếu bản gần nhất có cùng nội dung, ACC dùng lại bản đó. Các bản sao lưu kiểu cũ được giữ ở thế hệ 0
 
 ## Thùng rác workspace (30 ngày)
 `acc workspace delete` gỡ file ACC đã ghi vào repo, bỏ repo khỏi các file hook, rồi chuyển phiên, memory, lịch sử sync, drift, công tắc và handoff của repo ra khỏi `acc.db` vào `trash/<id>@<thời điểm>.db`. Sau 30 ngày mục đó bị xoá hẳn. Trong thời gian đó có thể hoàn tác.

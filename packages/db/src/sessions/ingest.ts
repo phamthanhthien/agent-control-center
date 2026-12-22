@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { contentHash, trimTrailingSlashes } from '@acc/core';
+import { contentHash, pruneConfigBackups, trimTrailingSlashes } from '@acc/core';
 import type { AgentEvent } from '@acc/core';
 import type { AccDatabase } from '../client.js';
 import { ulid } from '../ids.js';
@@ -38,7 +38,7 @@ const DOUBLE_FIRE_MS = 2000;
 const LIFECYCLE_TYPES = new Set(['session.start', 'session.end', 'turn.start', 'turn.stop', 'context.compact']);
 export const INFER_GAP_MS = 30 * 60_000;
 export const SPOOL_MAX_BYTES = 50 * 1024 * 1024;
-const RULE_TOOLS = new Set(['get_rules', 'get_skill', 'search']);
+const RULE_TOOLS = new Set(['get_rules', 'get_skill', 'search', 'find_skill', 'find_rule']);
 const KNOWN_TYPES = new Set([
   'session.start',
   'session.end',
@@ -49,6 +49,8 @@ const KNOWN_TYPES = new Set([
   'turn.error',
   'tool.call',
   'tool.failed',
+  'guard.block',
+  'scope.dirty',
   'mcp.call',
   'file.edit',
   'shell.exec',
@@ -496,7 +498,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       const state = resolveSession(event, workspace);
       // kiro-cli runs its own hooks inside an ACP session. The recorder already stores the same prompt, tools and stop with its
       // own `seq`, so a hook copy would show the prompt as a second turn and collide on `seq`.
-      if (state.acp) {
+      if (state.acp && event.type !== 'guard.block' && event.type !== 'scope.dirty') {
         result.duplicates += 1;
         continue;
       }
@@ -564,6 +566,15 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       if (event.turnKey) meta.turn = event.turnKey;
       if (typeof event.hookMs === 'number') meta.hookMs = event.hookMs;
       if (event.tool?.failure) meta.failure = event.tool.failure;
+      if (typeof event.tool?.sig === 'string' && /^[a-f0-9]{16}$/.test(event.tool.sig)) meta.sig = event.tool.sig;
+      if (event.type === 'guard.block' && event.guard && typeof event.guard.callHash === 'string' && /^[a-f0-9]{16}$/.test(event.guard.callHash)) {
+        meta.callHash = event.guard.callHash;
+        if (Number.isSafeInteger(event.guard.failures) && event.guard.failures > 0) meta.failures = event.guard.failures;
+      }
+      if (event.type === 'scope.dirty' && event.scope && Array.isArray(event.scope.pathHashes)) {
+        meta.pathHashes = event.scope.pathHashes.slice(0, 100).filter((hash) => typeof hash === 'string' && /^[a-f0-9]{16}$/.test(hash));
+        if (Number.isSafeInteger(event.scope.pathCount) && event.scope.pathCount > 0) meta.pathCount = event.scope.pathCount;
+      }
       if (event.mcp) {
         meta.server = event.mcp.server;
         if (event.mcp.argKeys) meta.argKeys = event.mcp.argKeys;
@@ -594,6 +605,7 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       });
 
       // Session attributes learned from the event.
+      if (state.acp) continue;
       const set: string[] = [];
       const args: unknown[] = [];
       if (event.model) {
@@ -698,7 +710,9 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
       "SELECT 1 AS hit FROM agent_events e JOIN managed_files m ON m.path = e.path WHERE e.session_id = ? AND e.type = 'rules.loaded' LIMIT 1"
     );
     const feature = sqlite.prepare("SELECT path FROM agent_session_files WHERE session_id = ? AND path LIKE 'specs/%' ORDER BY last_at DESC LIMIT 1");
+    const acpIds = new Set([...sessions.values()].filter((state) => state.acp).map((state) => state.id));
     for (const id of touched) {
+      if (acpIds.has(id)) continue;
       const row = sqlite.prepare('SELECT target_id, workspace_id, git_branch FROM agent_sessions WHERE id = ?').get(id) as {
         target_id: string;
         workspace_id: string;
@@ -855,7 +869,8 @@ export function ingestSpool(db: AccDatabase, options: IngestOptions, depth = 0):
 }
 
 function maybePrune(db: AccDatabase, options: IngestOptions, now: number): PruneResult | null {
-  const stamp = path.join(options.stateDir ?? path.dirname(options.spoolDir), 'prune.stamp');
+  const stateDir = options.stateDir ?? path.dirname(options.spoolDir);
+  const stamp = path.join(stateDir, 'prune.stamp');
   try {
     const last = Number(readFileSync(stamp, 'utf8').trim());
     if (Number.isFinite(last) && now - last < 86_400_000) return null;
@@ -864,9 +879,10 @@ function maybePrune(db: AccDatabase, options: IngestOptions, now: number): Prune
   }
   const pruned = pruneTelemetry(db, { days: options.retentionDays ?? DEFAULT_RETENTION_DAYS, now });
   try {
+    pruneConfigBackups(stateDir, now);
     writeFileSync(stamp, String(now));
   } catch {
-    // A read-only state dir only means we prune again next time.
+    // Telemetry is already pruned. Retry backup pruning on the next ingest if the state dir could not be updated.
   }
   return pruned;
 }

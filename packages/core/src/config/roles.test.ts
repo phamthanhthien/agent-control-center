@@ -53,8 +53,27 @@ const role = (name: string, data = overrides('schemaVersion: 1\n'), workspaceId?
 
 describe('role schema', () => {
   it('parses every agent file of the registry, new presets and the old reviewer', () => {
-    expect(registry.map((agent) => agent.name)).toEqual(['advisor', 'explorer', 'planner', 'researcher', 'reviewer', 'worker']);
+    expect(registry.map((agent) => agent.name)).toEqual([
+      'advisor',
+      'chief',
+      'code-reviewer',
+      'debugger',
+      'director',
+      'explore',
+      'explorer',
+      'frontend-architect',
+      'planner',
+      'researcher',
+      'reviewer',
+      'security-auditor',
+      'specialist',
+      'test-engineer',
+      'verifier',
+      'worker',
+    ]);
     expect(registry.find((agent) => agent.name === 'reviewer')?.model).toBe('inherit');
+    expect(registry.find((agent) => agent.name === 'code-reviewer')?.enabled).toBe(false);
+    expect(registry.find((agent) => agent.name === 'debugger')?.readOnly).toBe(true);
   });
 
   it('keeps an old file with only name, description, tools and model valid', () => {
@@ -206,7 +225,17 @@ describe('role precedence', () => {
     expect(claudeExportOn(data, 'other')).toBe(false);
     expect(claudeExportOn(data, '__proto__')).toBe(false);
     expect(exportedRoles(roles, data, 'shop').map((item) => item.name)).toEqual(['planner', 'worker']);
-    expect(exportedRoles(roles, data, 'other').map((item) => item.name)).toEqual(['advisor', 'planner', 'researcher', 'worker']);
+    expect(exportedRoles(roles, data, 'other').map((item) => item.name)).toEqual([
+      'advisor',
+      'chief',
+      'director',
+      'explore',
+      'planner',
+      'researcher',
+      'specialist',
+      'verifier',
+      'worker',
+    ]);
   });
 });
 

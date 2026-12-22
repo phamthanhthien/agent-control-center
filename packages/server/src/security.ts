@@ -36,6 +36,51 @@ export function isAllowedOrigin(origin: string | undefined, host: string): boole
   return origin === undefined || origin.toLowerCase() === `http://${host.toLowerCase()}`;
 }
 
+/** Custom request header the dashboard and other trusted callers send on writes. A cross-site form cannot set it. */
+export const ACC_REQUEST_HEADER = 'x-acc-request';
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const BROWSER_SIGNALS = ['origin', 'referer', 'sec-fetch-site'] as const;
+
+type HeaderReader = (name: string) => string | undefined;
+
+/** True when the header set looks like it came from a browser. Non-browser clients (CLI, MCP) send none of these. */
+export function looksLikeBrowser(header: HeaderReader): boolean {
+  return BROWSER_SIGNALS.some((name) => header(name) !== undefined);
+}
+
+/** A write needs `Content-Type: application/json` or `X-ACC-Request: 1`, which an HTML form or sendBeacon cannot send. */
+export function hasNonSimpleHeader(header: HeaderReader): boolean {
+  const type = (header('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
+  return type === 'application/json' || header(ACC_REQUEST_HEADER) === '1';
+}
+
+/**
+ * Cross-site checks for browser requests: Origin and Referer must be this server's own origin (so `null` and foreign
+ * origins fail), `Sec-Fetch-Site` must be `same-origin` (`none` only on reads), and a write must carry a non-simple header.
+ * Returns a reason, or null when the request passes. Requests with no browser headers are left to the token check.
+ */
+export function crossSiteViolation(method: string, host: string, header: HeaderReader): string | null {
+  const own = `http://${host.toLowerCase()}`;
+  const origin = header('origin');
+  if (origin !== undefined && origin.toLowerCase() !== own) return 'Cross-origin request';
+  const referer = header('referer');
+  if (referer !== undefined) {
+    let refererOrigin: string;
+    try {
+      refererOrigin = new URL(referer).origin.toLowerCase();
+    } catch {
+      return 'Cross-origin request';
+    }
+    if (refererOrigin !== own) return 'Cross-origin request';
+  }
+  const safe = SAFE_METHODS.has(method.toUpperCase());
+  const site = header('sec-fetch-site')?.toLowerCase();
+  if (site !== undefined && site !== 'same-origin' && !(site === 'none' && safe)) return 'Cross-site request';
+  if (!safe && looksLikeBrowser(header) && !hasNonSimpleHeader(header)) return 'Missing request header';
+  return null;
+}
+
 /** Replace the credential, and any query string, so request lines are safe to write to a log. */
 export function redactForLog(text: string, token: string): string {
   const withoutQuery = text.replace(/\?.*$/, '?[redacted]');
@@ -67,6 +112,7 @@ export function securityMiddleware(options: SecurityOptions): MiddlewareHandler 
     };
     if (!isAllowedHost(host, options.port())) return reject(403, 'Forbidden');
     if (!isAllowedOrigin(c.req.header('origin'), host ?? '')) return reject(403, 'Forbidden');
+    if (crossSiteViolation(c.req.method, host ?? '', (name) => c.req.header(name))) return reject(403, 'Forbidden');
     if (!constantTimeEqual(c.req.header('authorization') ?? '', expected)) return reject(401, 'Unauthorized');
     options.onActivity?.(c.req.path);
     const result = await limit(c, next);

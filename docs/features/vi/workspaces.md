@@ -141,11 +141,28 @@ Mô tả: Repo đã di chuyển hoặc clone lại sẽ hiện hai lần: dòng 
 
 - **Mở ở đâu:** Nút **Merge into...** (icon mũi tên) ở cột thao tác của [Workspaces](/workspaces). Nút được làm nổi ở dòng có đường dẫn không còn tồn tại.
 
-L?a ch?n t?i ???c g?p c?ng rules, skills v? tools: khi hai workspace c? l?a ch?n cho c?ng m?t m?c, gi? l?a ch?n c?a workspace ??ch. Snapshot v? cache ng?n s?ch l? d? li?u t?nh to?n, kh?ng ???c g?p; cache c?a ??ch b? x?a ?? t?nh l?i ng?n s?ch.
+L?a ch?n t?i ???c g?p c?ng rules, skills v? tools: khi hai workspace c? l?a ch?n cho c?ng m?t m?c, gi? l?a ch?n c?a workspace ??ch. Snapshot v? cache ng?n s?ch l? d? li?u t?nh to?n, kh?ng ???c g?p; cache c?a ??ch b? x?a ?? t?nh l?i ng?n s?ch. Kết quả ghép với home (workspace_homes) của workspace cũ đi theo nhóm switches; workspace đích giữ kết quả của mình nếu đã có.
 
 - **CLI / MCP:** `acc workspace merge <from> <to> [--only memories,profile,handoffs,sessions,drift,history,switches,speckit] [--dry-run] [--json] [--use-source <conflicts>] [--keep-source] [--remove-source --yes]`. `--dry-run` in kế hoạch (số lượng, xung đột, phần ở lại) và không đổi gì.
 - **Cài đặt:** Không có. Bản sao lưu nằm ở `~/.acc/backup/acc.db.before-workspace-merge-<giờ>`.
 - **Giới hạn:** Phần ở lại trên workspace cũ: hash file (`managed_files`), hook health, chỉ mục cài Spec Kit và đồ thị repo (entity và edge). Chúng mô tả file ở đường dẫn cũ và được dựng lại bởi `acc sync <repo mới>` và `acc rules scan <mới>`. Văn bản nằm trong chat đã lưu không bị viết lại. File handoff trong `~/.acc/handoff/` được tạo lại từ database. Không gộp một workspace vào chính nó.
+
+## Home repo
+
+Mô tả: Home repo là một thư mục (thường là repo git) có file `acc.home.yaml`, chứa rule, skill, prompt và role preset dùng chung cho một nhóm repo. ACC đọc nó như một lớp đặt trên registry đi kèm gói: mục của home có cùng id sẽ thay mục trong gói, trừ rule bị khoá (rule bootstrap và mọi rule `locked: true`), luôn giữ bản trong gói. Mục lấy từ home có đường dẫn nguồn dạng `home:<id home>/<đường dẫn>`. `acc home add` cho xem thư mục chứa gì và rule nào áp dụng ở mọi prompt (`alwaysApply`), rồi hỏi trước khi ghi thư mục vào `machine.yaml`. Bản này đọc thư mục cục bộ đúng như trên đĩa, kể cả phần chưa commit. Một URL git được clone nông (`--depth 1`) vào `<ACC_HOME>/home/<id>/`; `acc home pull` fetch nó, cho xem các commit mới và file thay đổi, rồi fast-forward sau khi bạn đồng ý, và `machine.yaml` ghi lại `url`, `ref` và `sha` (commit đã áp dụng lần cuối). ACC chạy `git` chỉ ở `acc home add` và `acc home pull`, không bao giờ commit hay push, còn `acc sync` và MCP server chỉ đọc file trong thư mục checkout nên vẫn chạy khi offline. Home không được chứa hook, MCP server hay định nghĩa tool: `registry/hooks`, `registry/mcp` và `registry/tools` làm `acc home add` từ chối thư mục và `acc lint` báo lỗi. ACC không bao giờ đi theo liên kết trỏ ra ngoài thư mục home.
+
+Home còn chứa một **manifest workspace** cho mỗi repo trong `workspaces/<id>.yaml`: `id`, `match` (`remotes`, danh sách git remote viết kiểu nào cũng được, và `folder`, tên thư mục dùng khi không remote nào khớp), cùng các trường tuỳ chọn `group`, `profile`, `targets`, `tools`, `contentMode`, `rules` và `skills` (mỗi cái có hai danh sách id `on` và `off`) và `team`. `acc sync` tìm manifest của repo: nó chuẩn hoá mọi git remote của bản clone (`git@github.com:acme/shop.git`, `https://github.com/acme/shop` và `ssh://git@github.com/acme/shop.git` đều thành `github.com/acme/shop`) rồi tìm manifest có liệt kê một remote đó, trong mọi home đã thêm; không có remote nào khớp thì thử `match.folder` với tên thư mục. Nếu hai manifest cùng khớp, ACC không áp cái nào, `acc sync` in cảnh báo và `acc doctor` báo lỗi, cho đến khi bạn chọn một cái bằng `acc home attach`. Kết quả ghép được ghi theo từng workspace (`workspace_homes`), id workspace vẫn là tên thư mục, còn rule, skill, prompt và role preset của home, cùng rule trong `project/<id manifest>/`, được thêm vào registry của repo đó khi `acc sync` và trong MCP server.
+
+Giá trị trong manifest là mặc định, không phải mệnh lệnh. Lựa chọn của bạn trên máy này luôn thắng: `profile` chỉ điền cho workspace chưa có profile, `tools` chỉ áp một lần cho workspace chưa lưu lựa chọn tool nào, còn công tắc `rules` và `skills` chỉ được ghi cho mục mà workspace này chưa có công tắc. `targets` thu hẹp các target được ghi cho repo (target mà máy không chọn vẫn không được ghi) và `contentMode` thay giá trị mặc định trong `acc.config.yaml` cho repo đó. `acc home status` liệt kê chỗ máy này khác manifest và `acc home reset` lấy lại giá trị của manifest.
+
+Home cũng có thể chia sẻ trí nhớ: `memory/global.jsonl` và `memory/<id manifest>.jsonl`, mỗi dòng một memory. `acc home add` và `acc home pull` thêm các dòng mới thành memory đang hoạt động (nguồn `home`) trong workspace khớp manifest, và quên các memory mà dòng của chúng đã bị xoá; `acc home memory import` làm lại việc đó cho thư mục cục bộ bạn đã sửa. `acc home memory propose` ghi các memory đang hoạt động của chính bạn vào các file đó để bạn commit. Nó chỉ chạy khi `acc.home.yaml` đặt `memory.publish: confirmed`. Chi tiết ở [Memory](./memory.md).
+
+Trên dashboard, [Settings → Homes](/settings/homes) liệt kê các home đã thêm và cho Thêm, Pull và Gỡ sau một hộp xác nhận. Trang một workspace có thêm dòng **Home** khi có home mô tả repo: nó cho biết home và manifest đã khớp, khớp theo cách nào (git remote, tên thư mục hay gắn thủ công) và những trường mà máy này khác manifest, kèm nút **Dùng giá trị của manifest** (giống `acc home reset`). Chi tiết ở [Settings](./settings.md).
+
+- **Mở ở đâu:** [Settings → Homes](/settings/homes), và dòng **Home** ở đầu [trang workspace](/workspaces).
+- **CLI / MCP:** `acc home add <path|git-url> [--ref <branch|tag>] [--yes]`, `acc home list [--json]`, `acc home pull [<id>] [--yes]`, `acc home remove <id> [--delete] [--yes]`, `acc home status [<workspace>] [--all] [--json]`, `acc home attach <workspace> <home> [--manifest <id>]`, `acc home detach <workspace>`, `acc home reset <workspace>`, `acc home init <dir> [--id <id>]`, `acc home memory propose [<id>] [--workspace <ws>] [--global]`, `acc home memory import [<id>]`. `acc sync` in manifest đã khớp. `acc lint` cũng kiểm tra từng home đã thêm cùng manifest của nó, và `acc doctor` báo repo khớp nhiều home.
+- **Cài đặt:** Danh sách `homes:` trong `~/.acc/machine.yaml`, do `acc home add` ghi. Thư mục home có `acc.home.yaml` (`schemaVersion: 1`, `id`, và tuỳ chọn `title`, `groups`, `defaults` với `targets` và `tools` điền phần manifest bỏ trống, `memory.publish`) và `workspaces/*.yaml`.
+- **Giới hạn:** Git không bao giờ hỏi mật khẩu: dùng SSH key hoặc git credential helper; URL có sẵn mật khẩu hay token bị từ chối. `acc home pull` để nguyên bản clone khi nó có sửa đổi cục bộ, khi lịch sử trên remote bị viết lại, hoặc khi commit mới có `registry/hooks`, `registry/mcp`, `registry/tools` hay `acc.home.yaml` hỏng hoặc đổi id. `acc home remove` không bao giờ xoá thư mục cục bộ; `--delete` chỉ xoá bản clone mà `acc home add` đã tạo trong `<ACC_HOME>/home/`. Rule của home không thể là `locked`, và manifest không thể tắt rule bị khoá. `acc home detach` bỏ kết quả ghép đã ghi, nhưng repo vẫn khớp theo remote hoặc thư mục thì lần `acc sync` sau ghi lại; kết quả chọn bằng `acc home attach` giữ nguyên cho đến khi detach. `acc home reset` ghi giá trị vào database và không chạy sync: hãy chạy `acc sync` sau đó. `targets` và `contentMode` được đọc từ manifest ở mỗi lần sync nên không được lưu, `reset` không có gì để khôi phục cho chúng. `team` và `group` chỉ được ghi nhận và hiển thị. `acc home init` không bao giờ ghi đè file.
 
 ## Mục lục repo cho agent
 
@@ -162,3 +179,16 @@ Mô tả: ACC dựng mục lục repo từ bảng `workspaces`, không lưu bả
 - Tool `find_function`, `find_services` và skill cho mục lục repo (đã quyết định không làm).
 - Diff từng dòng cho file bị drift, nút **Copy diff**, **Open file** và **Contribute as PR** (đang là nút `soon` trong trang Workspaces).
 - Khôi phục workspace đã xoá trên web (chỉ có `acc workspace undelete`).
+
+### Gateway
+
+Trong thẻ Công cụ AI, xem trước thay đổi và ghim mục cần tải trực tiếp. Ngân sách ngữ cảnh so sánh tổng token khi tải trực tiếp với kế hoạch và hiển thị trung vị token truy xuất trong 14 ngày. Đặt `defaults.gateway: on` cho không gian mới. Quy tắc luôn bật vẫn được tải trực tiếp theo mặc định. Dùng `--yes` sau khi xem trước. Ghim máy chủ có thể ghi thông tin xác thực vào tệp cục bộ.
+
+```sh
+acc gateway status --workspace demo
+acc gateway on --workspace demo --dry-run
+acc gateway off --workspace demo
+acc gateway pin skill review --workspace demo
+acc gateway unpin skill review --workspace demo
+acc gateway stubs off --workspace demo
+```

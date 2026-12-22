@@ -144,6 +144,8 @@ export interface AcpSessionState {
 }
 
 export interface AcpPendingItem {
+  /** A gateway call can originate outside an ACP chat. */
+  gateway?: AcpPermissionCard;
   id: string;
   sessionId: string;
   title: string;

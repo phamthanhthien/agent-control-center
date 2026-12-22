@@ -110,7 +110,7 @@ function useT() {
 }
 
 const STATUSES = ['active', 'pending', 'archived', 'superseded', 'forgotten'] as const;
-const METHODS = ['user', 'agent', 'auto-rule', 'llm', 'import'] as const;
+const METHODS = ['user', 'agent', 'auto-rule', 'llm', 'import', 'home'] as const;
 /** The Memory tab row: the list tabs, plus Settings, which is its own page (`/memory/settings`). */
 export function MemoryTabRow({ active, count }: { active: MemoryTab | 'settings'; count?: (tab: MemoryTab) => number | null }) {
   const m = useMT();

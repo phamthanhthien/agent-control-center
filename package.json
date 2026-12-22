@@ -13,7 +13,7 @@
     "build": "turbo run build",
     "check:cycles": "node scripts/check-workspace-cycles.mjs",
     "check:test-commands": "node scripts/check-test-commands.mjs",
-    "dev": "turbo run dev --filter=!@acc/web",
+    "dev": "turbo run dev",
     "format": "prettier --write --ignore-unknown .",
     "format:check": "prettier --check --ignore-unknown .",
     "lint": "turbo run lint && pnpm check:test-commands",
@@ -28,13 +28,13 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "eslint": "catalog:",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.6.2",
+    "lint-staged": "^17.7.0",
     "prettier": "catalog:",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "turbo": "^2.11.13",
-    "vitest": "^5.1.1"
+    "turbo": "^2.11.14",
+    "vitest": "^5.1.2"
   },
   "prettier": "@acc/config/prettier"
 }

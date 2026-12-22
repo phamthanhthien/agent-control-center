@@ -25,7 +25,7 @@ export function DocSearch({ hits }: { hits: DocHit[] }) {
     return hits.filter((hit) => words.every((word) => fold(`${hit.page} ${hit.heading}`).includes(word))).slice(0, 12);
   }, [hits, query]);
   return (
-    <div className="relative mb-5 max-w-xl">
+    <div className="relative mb-5 w-full">
       <InputGroup>
         <InputGroupAddon>
           <SearchIcon aria-hidden />

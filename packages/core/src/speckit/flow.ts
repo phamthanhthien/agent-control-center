@@ -373,6 +373,7 @@ export interface ObservedAgents {
   /** Tools by node key. A session that cannot be placed on a step is in `flow` only. */
   steps: Record<string, string[]>;
   sessionIds: string[];
+  stepSessions?: Record<string, string[]>;
 }
 
 function escapeRegExp(text: string): string {
@@ -410,6 +411,7 @@ export function observeAgents(input: ObserveInput): ObservedAgents {
   const flow = new Set<string>();
   const steps = new Map<string, Set<string>>();
   const ids: string[] = [];
+  const stepSessions: Record<string, string[]> = {};
   const implementReached = input.stage === 'implement' || input.stage === 'converge' || input.stage === 'done';
   for (const session of input.sessions) {
     const rest = session.files.map((file) => specFileOf(file, input.featureId)).filter((item): item is string => item !== null);
@@ -422,6 +424,7 @@ export function observeAgents(input: ObserveInput): ObservedAgents {
     for (const step of placed) {
       const set = steps.get(coreKey(step)) ?? new Set<string>();
       set.add(session.tool);
+      (stepSessions[coreKey(step)] ??= []).push(session.id);
       steps.set(coreKey(step), set);
     }
   }
@@ -429,6 +432,7 @@ export function observeAgents(input: ObserveInput): ObservedAgents {
     flow: [...flow].sort(),
     steps: Object.fromEntries([...steps].map(([key, set]) => [key, [...set].sort()])),
     sessionIds: ids,
+    stepSessions,
   };
 }
 
@@ -465,6 +469,7 @@ export interface FlowRow extends ResolvedNode {
   /** File-based status of a core step, a guess for a workflow step, null for hooks and gates. */
   status: StepStatus | null;
   /** Tools seen working on this node. */
+  sessionIds?: string[];
   observed: string[];
   assigned: EffectiveAssignment;
   /** True when this spec has its own choice for the node (so "Use default" does something). */
@@ -528,6 +533,7 @@ export function readSpecFlow(input: SpecFlowInput): SpecFlow {
   const rows: FlowRow[] = resolved.map((node) => ({
     ...node,
     status: status[node.key] ?? null,
+    sessionIds: observed.stepSessions?.[node.key] ?? [],
     observed: observed.steps[node.key] ?? [],
     assigned: effectiveAssignment(node.key, input.assignments),
     hasOverride: node.key in input.overrides,

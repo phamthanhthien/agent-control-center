@@ -285,7 +285,7 @@ describe('readSpecFlow', () => {
     expect(flow.observedFlow).toEqual(['cursor']);
     expect(flow.flowAssignment).toEqual({ agent: 'kiro', source: 'flow' });
     const row = (key: string) => flow.rows.find((item) => item.key === key);
-    expect(row('plan')).toMatchObject({ status: 'done', observed: ['cursor'], assigned: { agent: 'kiro', source: 'flow' } });
+    expect(row('plan')).toMatchObject({ sessionIds: ['s1'], status: 'done', observed: ['cursor'], assigned: { agent: 'kiro', source: 'flow' } });
     expect(row('tasks')?.assigned).toEqual({ agent: 'codex', source: 'step' });
     expect(row('implement')).toMatchObject({ status: 'not_started', enabled: true, source: 'implicit' });
     expect(row('workflow:eshop-e2e:red-team')).toMatchObject({ kind: 'extra', status: 'done' });

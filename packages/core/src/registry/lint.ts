@@ -1,7 +1,22 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { constitutionOverlaps, readConstitution } from './constitution.js';
-import { loadConfig, parseRule, parseSkill, projectRuleFiles } from '../config/load.js';
+import { libraryDir, loadConfig, parseRule, parseSkill, projectRuleFiles } from '../config/load.js';
+
+import { checkPresent } from '../audit/enforcement.js';
+import { scanWorkspace, type RepoFacts } from './scan.js';
+import type { RuleFrontmatter } from '../config/schema.js';
+
+function checkReferences(rule: RuleFrontmatter, file: string, options: LintOptions, cache: Map<string, RepoFacts>, issues: LintIssue[], only?: string) {
+  if (!rule.enforcedBy?.length) return;
+  for (const [id, repo] of Object.entries(options.workspacePaths ?? {})) {
+    if ((only && only !== id) || !existsSync(repo)) continue;
+    const facts = cache.get(id) ?? scanWorkspace(repo, id);
+    cache.set(id, facts);
+    for (const item of rule.enforcedBy)
+      if (!checkPresent(item, facts)) issues.push({ file, severity: 'warn', message: id + ' cannot confirm enforcedBy ' + item.kind + ' ' + item.ref });
+  }
+}
 
 export interface LintIssue {
   file: string;
@@ -31,6 +46,7 @@ function walk(dir: string, predicate: (file: string) => boolean, found: string[]
 }
 
 export function lintRegistry(root: string, options: LintOptions = {}): LintIssue[] {
+  const cache = new Map<string, RepoFacts>();
   const issues: LintIssue[] = [];
   const seen = new Map<string, string>();
   const rulesDir = path.join(root, 'registry', 'rules');
@@ -38,6 +54,7 @@ export function lintRegistry(root: string, options: LintOptions = {}): LintIssue
     const relative = path.relative(root, file).split(path.sep).join('/');
     try {
       const rule = parseRule(readFileSync(file, 'utf8'), relative);
+      checkReferences(rule, relative, options, cache, issues);
       const key = rule.id.toLowerCase();
       const previous = seen.get(key);
       if (previous) issues.push({ file: relative, message: `duplicate id ${rule.id} (also ${previous})` });
@@ -53,6 +70,15 @@ export function lintRegistry(root: string, options: LintOptions = {}): LintIssue
       issues.push({ file: relative, message: error instanceof Error ? error.message : String(error) });
     }
   }
+  if (options.workspacePaths)
+    for (const file of walk(path.join(libraryDir(), 'rules'), (item) => item.endsWith('.md'))) {
+      try {
+        const rule = parseRule(readFileSync(file, 'utf8'), file);
+        if (!seen.has(rule.id.toLowerCase())) checkReferences(rule, file, options, cache, issues);
+      } catch {
+        /* Damaged library files are reported by acc install --check. */
+      }
+    }
   issues.push(...lintProjectRules(root, seen, options));
   for (const file of walk(path.join(root, 'registry', 'skills'), (item) => path.basename(item) === 'SKILL.md')) {
     const relative = path.relative(root, file).split(path.sep).join('/');
@@ -68,6 +94,7 @@ export function lintRegistry(root: string, options: LintOptions = {}): LintIssue
 }
 
 function lintProjectRules(root: string, shared: Map<string, string>, options: LintOptions): LintIssue[] {
+  const cache = new Map<string, RepoFacts>();
   const issues: LintIssue[] = [];
   const bootstrap = path.join(root, 'registry', 'bootstrap', 'acc-bootstrap.md');
   if (existsSync(bootstrap)) {
@@ -103,6 +130,7 @@ function lintProjectRules(root: string, shared: Map<string, string>, options: Li
     try {
       const rule = parseRule(readFileSync(file, 'utf8'), relative);
       const key = rule.id.toLowerCase();
+      checkReferences(rule, relative, options, cache, issues, workspaceId);
       const sharedFile = shared.get(key);
       const projectFile = projectIds.get(key);
       if (sharedFile) issues.push({ file: relative, message: `project rule id ${rule.id} collides with the shared rule in ${sharedFile}` });

@@ -1,6 +1,22 @@
+import { LAUNCH_TOOLS, activeTeamId, buildLaunchFlags, listTeams, loadRoleOverrides, mergeTiers, resolveRoles, setActiveTeam, contentHash } from '@acc/core';
+import { sessionGraph } from '@acc/db';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { type BudgetThresholds, loadConfig, loadRegistry, loadTools, readToolState, ToolRegistryError, toolEnabled, type ToolDef } from '@acc/core';
+import {
+  type BudgetThresholds,
+  loadConfig,
+  loadHooks,
+  loadMcpServers,
+  loadProfiles,
+  loadRegistry,
+  loadRegistryWithHomes,
+  loadTools,
+  machineHomes,
+  readToolState,
+  ToolRegistryError,
+  toolEnabled,
+  type ToolDef,
+} from '@acc/core';
 import {
   closeDatabase,
   openDatabase,
@@ -53,9 +69,10 @@ import {
   type ViewState,
   type WorkspacesCore,
 } from '@acc/db';
+import { withReadCache, type ReadCache } from './read-cache.js';
 
 import type { McpData, SwitchDataPage } from './dashboard.js';
-import { findDocsDir, readDocFiles, type DocFile } from './docs-files.js';
+import { findDocsDir, moduleStartDir, readDocFiles, type DocFile } from './docs-files.js';
 
 export type HealthLevel = 'ok' | 'warn' | 'fail';
 
@@ -99,7 +116,17 @@ export interface LibraryPromptItem {
   body: string;
   args: string[];
 }
+interface TeamPreview {
+  workspaces: string[];
+  workspace: string;
+  teams: string[];
+  active: string | null;
+  selected: string | null;
+  digest: string;
+  roles: (LibraryAgentItem & { models: { tool: string; model: string; warning: string | null }[] })[];
+}
 export interface LibraryAgentItem {
+  position?: string | null;
   name: string;
   description: string;
   tools: string[];
@@ -143,8 +170,63 @@ export interface LibraryTools {
   error: string | null;
 }
 
+type Registry = ReturnType<typeof loadRegistry>;
+type AccConfig = ReturnType<typeof loadConfig>;
+
+/** The registry and config facts the dashboard shows, without bodies. One read replaces per-page registry scans. */
+export interface CatalogReport {
+  root: string;
+  rulesVersion: string | null;
+  defaultContent: string;
+  defaultDelivery: string;
+  targets: { id: string; use: string; enabled: boolean; options?: Record<string, unknown> }[];
+  rules: { id: string; title: string; activation: string; globs: string[]; scope: string; critical: boolean; locked: boolean }[];
+  skills: { name: string; description: string; invocation: string }[];
+  prompts: { id: string; title: string }[];
+  agents: { name: string; description: string; model: string | null }[];
+  mcp: { id: string; transport: 'http' | 'stdio'; detail: string }[];
+  hooks: { event: string; command: string }[];
+  profiles: string[];
+}
+
+/** Shape the catalog from an already loaded registry and config; MCP servers, hooks and profiles are read here. */
+export function buildCatalogReport(root: string, registry: Registry, config: AccConfig): CatalogReport {
+  return {
+    root,
+    rulesVersion: config.rulesVersion ?? null,
+    defaultContent: config.defaults.contentMode,
+    defaultDelivery: config.defaults.delivery,
+    targets: config.targets.map((target) => ({
+      id: target.id,
+      use: target.use,
+      enabled: target.enabled,
+      ...(target.options ? { options: target.options } : {}),
+    })),
+    rules: registry.rules.map((rule) => ({
+      id: rule.id,
+      title: rule.title,
+      activation: rule.activation,
+      globs: rule.globs ?? [],
+      scope: rule.scope,
+      critical: rule.critical,
+      locked: rule.locked,
+    })),
+    skills: registry.skills.map((skill) => ({ name: skill.name, description: skill.description, invocation: skill.invocation })),
+    prompts: registry.prompts.map((prompt) => ({ id: prompt.id, title: prompt.title })),
+    agents: registry.agents.map((agent) => ({ name: agent.name, description: agent.description, model: agent.model ?? null })),
+    mcp: loadMcpServers(root).map((server) => ({
+      id: server.id,
+      transport: server.url ? ('http' as const) : ('stdio' as const),
+      detail: server.url ?? [server.command, ...(server.args ?? [])].filter(Boolean).join(' '),
+    })),
+    hooks: loadHooks(root).map((hook) => ({ event: hook.event, command: hook.command })),
+    profiles: Object.keys(loadProfiles(root)),
+  };
+}
+
 /** The read side of the server. Each call is one request; nothing is cached yet. */
 export interface ReadServices {
+  team(workspace?: string, team?: string, apply?: string): Promise<TeamPreview | null>;
   summary(): Promise<DashboardSnapshot>;
   shell(): Promise<ShellReport>;
   health(): Promise<HealthReport>;
@@ -158,11 +240,14 @@ export interface ReadServices {
   /** One bounded page of a session's timeline rows after the `after` seq. Null when there is no database yet. */
   sessionEvents(id: string, after: number, limit: number): Promise<SessionEventsPage | null>;
   /** Digest of the whole sessions table, for the live poller. */
+  sessionGraph(id: string): Promise<ReturnType<typeof sessionGraph>>;
   sessionsStamp(): Promise<{ stamp: string } | null>;
   /** Workspace rows, runs, drift and per-target counts computed in SQL. With an id, only that workspace's rows. Null when there is no database yet. */
   workspaces(workspaceId?: string): Promise<WorkspacesCore | null>;
   /** Rule and skill switches for the Library pages, with a slice of the skills. Null when the host injected no reader. */
   switches(offset: number, limit: number): Promise<SwitchDataPage | null>;
+  /** Registry and config summary for the Monitor, Search and Settings pages. Null when the registry cannot be read. */
+  catalog(): Promise<CatalogReport | null>;
   /** Prompts with bodies and placeholder names, plus the enabled targets. Null when the registry cannot be read. */
   libraryPrompts(): Promise<LibraryPrompts | null>;
   /** Subagents with bodies, plus the enabled targets. Null when the registry cannot be read. */
@@ -223,14 +308,17 @@ export interface ReadServiceOptions {
   switches?: (offset: number, limit: number) => SwitchDataPage;
   integrations?: IntegrationReaders;
   now?: () => Date;
+  /** Generation cache for the read results. Unset reads straight from the database and the registry every call. */
+  cache?: ReadCache;
 }
 
 export function parseDoctorLines(lines: string[]): HealthCheck[] {
   return lines
     .filter((line) => line.trim().length > 0)
     .map((line) => {
-      const match = /^(ok|warn|fail)\s+(.*)$/.exec(line);
-      return match ? { level: match[1] as HealthLevel, text: match[2] ?? '' } : { level: 'warn' as const, text: line };
+      const match = /^(ok|warn|fail)\s+/.exec(line);
+      const text = line.slice(match?.[0].length ?? 0);
+      return match && !/[\r\n\u2028\u2029]/.test(text) ? { level: match[1] as HealthLevel, text } : { level: 'warn' as const, text: line };
     });
 }
 
@@ -275,7 +363,9 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
   /** One short connection per call, as the web app does today. A pooled connection comes with the cache slice. */
   async function withDb<T>(fn: (db: AccDatabase) => T | Promise<T>, fallback: T): Promise<T> {
     if (!existsSync(file)) return fallback;
-    const db = openDatabase(file);
+    // With a cache the read opens read-only and without migrating: a migrating open writes, which moves PRAGMA data_version
+    // and would invalidate the cache on every call. The server migrated the file when it started.
+    const db = openDatabase(file, options.cache ? { migrate: false, readOnly: true } : {});
     try {
       return await fn(db);
     } catch {
@@ -304,12 +394,13 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
     }
   }
 
-  return {
+  const services: ReadServices = {
     summary,
     sessionsPage: (params) => withDb((db) => readSessionsPageCore(db, params, now().getTime()), null),
     sessionSummary: (id) => withDb((db) => readSessionSummary(db, id, now().getTime()), null),
     sessionDetail: (id) => withDb((db) => readSessionDetailCore(db, options.home, id, now().getTime()), null),
     sessionEvents: (id, after, limit) => withDb((db) => readSessionEventsPage(db, options.home, id, after, limit), null),
+    sessionGraph: (id) => withDb((db) => sessionGraph(db, id), null),
     sessionsStamp: () => withDb((db) => ({ stamp: sessionsWatermark(db) }), null),
     workspaces: (workspaceId) => withDb((db) => readWorkspacesCore(db, { workspaceId }), null),
     async switches(offset, limit) {
@@ -320,9 +411,16 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
         return null;
       }
     },
+    async catalog() {
+      try {
+        return buildCatalogReport(options.root, loadRegistry(options.root), loadConfig(path.join(options.root, 'acc.config.yaml')));
+      } catch {
+        return null;
+      }
+    },
     async libraryPrompts() {
       try {
-        const reg = loadRegistry(options.root);
+        const reg = loadRegistryWithHomes(options.root, machineHomes({ ACC_HOME: options.home }));
         const prompts = reg.prompts
           .map((p) => ({
             id: p.id,
@@ -338,12 +436,52 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
         return null;
       }
     },
+    async team(workspace, team, apply) {
+      const workspaces = await withDb((db) => readActiveWorkspaceIds(db), [] as string[]);
+      const id = workspace ?? workspaces[0];
+      if (!id || !workspaces.includes(id)) return null;
+      const env = { ACC_HOME: options.home };
+      const overrides = loadRoleOverrides(env);
+      if (overrides.error) return null;
+      const active = activeTeamId(overrides.data, id);
+      const selected = team ?? active;
+      const files = listTeams(env).flatMap((file) => (file.data ? [file.data] : []));
+      const file = files.find((t) => t.id === selected);
+      if (selected && !file) return null;
+      const agents = loadRegistry(options.root).agents;
+      const resolved = resolveRoles(agents, overrides.data, id, file);
+      if (resolved.issues.some((i) => i.severity !== 'warn')) return null;
+      const tiers = mergeTiers(overrides.data?.tiers, file?.tiers);
+      const roles = resolved.roles.map((r) => {
+        const source = agents.find((a) => a.name === r.name);
+        return {
+          name: r.name,
+          description: r.description,
+          position: r.position,
+          model: r.model,
+          tools: r.tools,
+          body: r.body,
+          path: source ? relSource(options.root, source.sourcePath) : (r.sources.prompt ?? 'team'),
+          models: LAUNCH_TOOLS.map((tool) => {
+            const flags = buildLaunchFlags(r, tool, { tiers });
+            return { tool, model: flags.effective.model ?? 'inherit', warning: flags.warnings.find((w) => w.code === 'tier-unmapped')?.message ?? null };
+          }),
+        };
+      });
+      const digest = contentHash(JSON.stringify([id, selected, file, roles]));
+      if (apply !== undefined) {
+        if (!file || digest !== apply) return null;
+        setActiveTeam(file.id, { workspaceId: id, env });
+      }
+      return { workspaces, workspace: id, teams: files.map((t) => t.id), active: apply ? selected : active, selected, digest, roles };
+    },
     async libraryAgents() {
       try {
         const reg = loadRegistry(options.root);
         const agents = reg.agents
           .map((a) => ({
             name: a.name,
+            position: a.position ?? null,
             description: a.description,
             tools: a.tools,
             model: a.model ?? null,
@@ -391,7 +529,7 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       return { tools, workspaceCount: ids.length, error: null };
     },
     insights: (range) => withDb((db) => readUsageInsights(db, range), null),
-    docs: async () => ({ files: readDocFiles(findDocsDir([options.root, process.cwd()])) }),
+    docs: async () => ({ files: readDocFiles(findDocsDir([options.root, moduleStartDir(), process.cwd()])) }),
     budgetThresholds: () => withDb((db) => readBudgetThresholds(db), null),
     budgetTrend: (workspaceId) => withDb((db) => ({ workspaceId, trend: readBudgetTrend(db, workspaceId, now()) }), null),
     integrationsTargets: () => integration((readers, dash) => readers.targets(dash)),
@@ -477,10 +615,11 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
         { group: 'k_page', icon: 'settings', label: 'pal_health', href: '/settings/health', meta: '' },
         { group: 'k_page', icon: 'settings', label: 'pal_display', href: '/settings/display', meta: '' },
         { group: 'k_page', icon: 'laptop', label: 'set_machines', href: '/settings/machines', meta: '' },
+        { group: 'k_page', icon: 'folder', label: 'set_homes', href: '/settings/homes', meta: '' },
       ];
       let registry: SearchEntryReport[] = [];
       try {
-        const reg = loadRegistry(options.root);
+        const reg = loadRegistryWithHomes(options.root, machineHomes({ ACC_HOME: options.home }));
         registry = [
           ...reg.rules.map((rule) => ({
             group: 'k_rule' as const,
@@ -531,4 +670,5 @@ export function createReadServices(options: ReadServiceOptions): ReadServices {
       return [...pages, ...sessions, ...registry, ...repos];
     },
   };
+  return options.cache ? withReadCache(services, options.cache) : services;
 }

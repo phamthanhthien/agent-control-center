@@ -1,3 +1,4 @@
+import { scrollToFragment } from '@/lib/scroll-to-fragment';
 import type { AcpDecision, AcpPermissionCard } from '@acc/server-client/browser';
 import { Icon } from '@/components/common/Icon';
 import { R } from '@/components/common/Redact';
@@ -12,6 +13,7 @@ const KIND_LABEL: Record<string, MessageKey> = {
   delete: 'v.acp_kind_delete',
   move: 'v.acp_kind_move',
   execute: 'v.acp_kind_execute',
+  gateway: 'v.acp_kind_gateway',
   delegate: 'v.acp_kind_delegate',
   fetch: 'v.acp_kind_fetch',
   read: 'v.acp_kind_read',
@@ -45,7 +47,13 @@ export function PermissionCard({ card, onAnswer, busy }: { card: AcpPermissionCa
     );
   }
   return (
-    <li className="rounded-lg border border-primary/40 bg-primary/5 p-3" data-permission="pending" aria-label={t('v.acp_card_aria', { title: card.title })}>
+    <li
+      ref={scrollToFragment}
+      id={'permission-' + card.id}
+      className="rounded-lg border border-primary/40 bg-primary/5 p-3"
+      data-permission="pending"
+      aria-label={t('v.acp_card_aria', { title: card.title })}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge kind="drift">
           <Icon n="shield" />

@@ -1,7 +1,7 @@
 ---
 id: acc-dashboard-design
 title: ACC dashboard design
-description: "Use when changing the ACC dashboard UI (apps/web, packages/ui): components, layout, colors, motion, copy."
+description: "Use when changing the ACC dashboard UI (apps/dashboard, packages/ui): components, layout, colors, motion, copy."
 activation: auto
 tags: [ui, design, dashboard, shadcn, animate-ui, tailwind, tokens, i18n, motion, components]
 priority: 50
@@ -18,17 +18,17 @@ summary and `docs/design/` disagree, `docs/design/` wins.
 - shadcn first. Build screens from the primitives in `@acc/ui` (`packages/ui/src/components`). Never hand-roll a
   button, dialog, tabs, tooltip, table or input that already exists there.
 - A new primitive goes into `@acc/ui` first (add shadcn components one at a time with the CLI), then the app imports
-  it. Primitives never live in `apps/web`.
-- Compose, do not fork: a widget that two features use goes to `apps/web/src/components/common`, a shell piece to
+  it. Primitives never live in `apps/dashboard`.
+- Compose, do not fork: a widget that two features use goes to `apps/dashboard/src/components/common`, a shell piece to
   `components/layout`.
-- Icons are lucide-style SVG. Fonts are Geist Sans and Geist Mono through `next/font`, with no third-party font request.
+- Icons are lucide-style SVG. Fonts are Geist Sans and Geist Mono bundled with `@fontsource-variable`, with no third-party font request.
 - Charts are hand-drawn SVG. There is no chart library.
 
 ## Color
 
 - Use tokens only (`bg-background`, `text-foreground`, `text-muted-foreground`, `border`, `bg-primary`, status
   tokens). No hex, rgb or raw Tailwind palette colors in components. Tokens are defined in `docs/design/tokens.css` and
-  mirrored 1:1 in `apps/web/src/app/globals.css`.
+  mirrored 1:1 in `apps/dashboard/src/styles/globals.css`.
 - The palette is cool: navy primary, cyan accent, white, silver and slate neutrals.
 - **No yellow, brown, beige, ochre, khaki or warm gold anywhere**, including charts and status colors. Drift is
   magenta, running is cyan, synced is green.
@@ -47,17 +47,14 @@ summary and `docs/design/` disagree, `docs/design/` wins.
 
 ## Files and folders
 
-- File names are kebab-case (`confirm-dialog.tsx`). Component names are PascalCase. Tests sit beside the file as
-  `*.test.ts`. No barrel files (`index.ts`).
-- `apps/web/src/app/` holds routes only. Each URL area is a feature folder `features/<name>/` with `components/`,
-  `server/`, `lib/` and `dict.ts`. Add a new feature to `FEATURES` in `apps/web/eslint.config.mjs`.
-- ESLint enforces the imports: use `@/...` outside the current folder and `./` for the same folder, never `../`. A
-  feature never imports another feature or `@/app/*`. When one feature must show another's view, the page in `app/`
-  builds it and passes it as a prop. More detail is in the `acc-web-conventions` rule.
+- File names follow `dashboardFileNamesConfig`: PascalCase for components (`ConfirmDialog.tsx`), `use*` camelCase for
+  hooks, kebab-case for `src/components/ui` primitives and everything else. Tests sit beside the file as `*.test.ts`.
+- `apps/dashboard/src/routes/` holds thin TanStack route files only. Each URL area is a feature folder
+  `features/<name>/` with `components/`, `hooks/`, `lib/` and `pages/`. More detail is in the `acc-web-conventions` rule.
 
 ## Write actions
 
-- Every action that writes (sync, restore, enable, disable, add, remove, update) opens a confirm dialog (`components/common/confirm.tsx`)
+- Every action that writes (sync, restore, enable, disable, add, remove, update) opens a confirm dialog (`components/common/Confirm.tsx`)
   before it runs. The dialog shows the exact `acc ...` CLI equivalent, for example `acc sync <ws>` or
   `acc sync <ws> --force`. Destructive actions use the destructive variant and say what is overwritten.
 - Actions that are not built yet are shown disabled with a tag and a tooltip that says what to do today. The
@@ -66,11 +63,11 @@ summary and `docs/design/` disagree, `docs/design/` wins.
 ## Copy and i18n
 
 - All UI text lives in the `en` and `vi` dictionaries: shell strings in `lib/i18n/shell-dict.ts`, page strings in
-  `features/<name>/dict.ts`. Add every key to both languages in the same change. No hard-coded strings in JSX,
+  `configs/locales/{en,vi}.json` or the feature's `lib/dict.ts`. Add every key to both languages in the same change. No hard-coded strings in JSX,
   including `aria-label`, `title` and placeholders.
-- Help text is a tooltip on jargon or a one-line muted hint under a card title (`components/common/tip.tsx`).
+- Help text is a tooltip on jargon or a one-line muted hint under a card title (`components/common/Tip.tsx`).
 - The "Redact names" toggle masks workspace, repo and machine names, so render those names through the redact helper
-  (`components/common/redact.tsx`).
+  (`components/common/Redact.tsx`).
 
 ## Before you finish
 

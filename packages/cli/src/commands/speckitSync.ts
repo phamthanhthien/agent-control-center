@@ -36,7 +36,14 @@ export interface SpeckitPlan {
  * Native copies of the indexed Spec Kit skills for each enabled tool that Spec Kit did not install in this repo.
  * The source files are never touched. A skill switched off for the repo is not copied.
  */
-export function planSpeckitCopies(repo: string, workspaceId: string, targets: string[], switches: ArtifactSwitch[], contentMode: string): SpeckitPlan {
+export function planSpeckitCopies(
+  repo: string,
+  workspaceId: string,
+  targets: string[],
+  switches: ArtifactSwitch[],
+  contentMode: string,
+  deferred?: (name: string) => boolean
+): SpeckitPlan {
   const install = readSpeckitInstall(repo);
   if (!install) return { install: null, files: [], managedBySpeckit: [] };
   const speckitTargets = new Set(install.integrations.map((key) => SPECKIT_INTEGRATION_TARGET[key]).filter((id): id is string => Boolean(id)));
@@ -45,6 +52,7 @@ export function planSpeckitCopies(repo: string, workspaceId: string, targets: st
   const copies: SpeckitSkillCopy[] = [];
   for (const skill of install.skills) {
     if (!resolveArtifactState({ kind: 'skill', id: skill.name }, workspaceId, switches).on) continue;
+    if (deferred?.(skill.name)) continue;
     const file = readSpeckitSkillFile(repo, skill);
     if (file) copies.push({ name: skill.name, markdown: file.skillMarkdown });
   }

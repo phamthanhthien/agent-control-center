@@ -1,0 +1,18 @@
+id: shadcn
+name: shadcn/ui MCP
+description: >-
+  Official shadcn/ui MCP server. Lets agents search, browse, and install registry
+  components. Pair with the shadcn Library skill when you want the workflow text too.
+version: 'latest'
+default: false
+kinds: [mcp]
+prereqs: [node]
+install:
+  method: none
+mcp:
+  command: npx
+  args: [shadcn@latest, mcp]
+  gateway: false
+notes: >-
+  Nothing to install: npx runs the published CLI. ACC stores no token. Enable per
+  workspace with `acc tools enable shadcn`. Docs: https://ui.shadcn.com/docs/mcp

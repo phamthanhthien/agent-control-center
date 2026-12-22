@@ -7,6 +7,9 @@ export const libraryKeys = {
   switchAll: () => [...libraryKeys.switches(), 'all'] as const,
   rule: (id: string) => [...libraryKeys.all, 'rule', id] as const,
   skill: (name: string) => [...libraryKeys.all, 'skill', name] as const,
+  /** Stored audit findings of one workspace ('' is the global audit), all rules or one. */
+  audit: (workspace: string | null, rule?: string) => [...libraryKeys.all, 'audit', workspace ?? '', rule ?? ''] as const,
+  corrections: (workspace: string | null, rule?: string) => [...libraryKeys.all, 'corrections', workspace ?? '', rule ?? ''] as const,
   prompts: () => [...libraryKeys.all, 'prompts'] as const,
   agents: () => [...libraryKeys.all, 'agents'] as const,
   tools: () => [...libraryKeys.all, 'tools'] as const,

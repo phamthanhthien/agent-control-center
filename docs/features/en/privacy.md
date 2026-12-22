@@ -19,10 +19,12 @@ The default data folder. Change it with the `ACC_HOME` variable. The `~/.acc` fo
 | `roles.yaml` | Role presets: model, effort and read-only choices per role. It holds no session content and no secrets (a role defined there may carry its own prompt text), and never leaves the machine |
 | `content/` | Session content, gzip-compressed, one folder per session (`content/<yyyy-mm>/<session-id>/content.ndjson.gz`) |
 | `content-spool/`, `spool/` | Hook queues written temporarily before ingest |
+| `backups/` | Previous config file contents and the `index.jsonl` metadata log |
 | `content.json` | List of repos that record content, read by the hook |
 | `bin/` | Hook script (`acc-hook.mjs`) and `acc-cli.json` (the recorded node and `acc.js`) |
 | `models/` | The memory embedding model, downloaded when needed |
 | `tools/<id>/` | Tools installed through `acc tools` |
+| `secrets/` | Only when the system has no secret store: MCP server secrets as files with mode 600, or DPAPI cipher text (`<name>.dpapi`) on Windows. Never inside `acc.db` |
 | `archify/` | Diagrams created by `acc archify build` |
 | `trash/` | Deleted workspaces, kept for 30 days |
 | `project/<workspace-id>/` | Rules specific to each repo |
@@ -66,6 +68,13 @@ All content goes through a secret filter before it enters the spool or `content/
 - **Settings:** None
 - **Limits:** Each text field keeps at most 48,000 characters. The excess is cut and marked. Diffs are at most 200,000 characters. Never stored: `.env` files, `~/.ssh`, `~/.aws`, tokens or costs. The filter is pattern-based and does not guarantee it catches every secret
 
+## MCP server secrets
+A token or key that an MCP server needs is kept in the system secret store: the macOS Keychain, the Linux Secret Service or Windows DPAPI. When the system has none, ACC uses files with mode 600 in `<ACC_HOME>/secrets/` and `acc doctor` warns. Server configs hold only a `${secret:<name>}` reference. The value is read when the gateway starts the server and is passed to that process alone (its environment, or an HTTP header). It is replaced by `[secret:<name>]` in what the server returns, and it never goes into a repo file, `<ACC_HOME>/library/`, `registry/`, `acc.db`, a log, a prompt or session content. Tokens of an OAuth sign-in are kept the same way, as `oauth-<server>`.
+
+- **Where to open:** In a terminal
+- **CLI / MCP:** `acc secret set|list|rm <name>`, `acc gateway login <server>`, `acc doctor`; `acc install` of an MCP server moves its credentials into the store
+- **Settings:** `ACC_SECRET_BACKEND=file|keychain|secret-service|dpapi` forces a backend
+- **Limits:** A server that the agent starts itself (not behind the gateway) cannot ask ACC for a secret, so a file ACC keeps out of git (`delivery: local`) holds the value in plain text and `acc doctor` says so; a committed file keeps the reference. A value must be one line of at most 16,384 characters. Removing an installed server leaves its secrets in the store: run `acc secret rm <name>`. The Windows store is readable by your Windows user only, so a file copied to another account or machine cannot be decrypted
 ## Telemetry
 Telemetry records agent sessions (through hooks) and MCP calls into `acc.db` on this machine. When it is off, the hooks and the MCP server record nothing new, so new sessions do not appear on the Sessions page. Drift events are the state of `acc sync` and are recorded whether the switch is on or off. Metadata is cleaned up after 180 days by default.
 
@@ -88,7 +97,16 @@ Masks the names and paths of workspaces, repos and machines in the UI. Use it be
 - **Where to open:** None
 - **CLI / MCP:** `acc db backup [--with-content]`
 - **Settings:** None
-- **Limits:** There is no restore command. To restore, copy the `.bak` file back to `acc.db` yourself while no ACC process is running. The command fails if `acc.db` does not exist yet (run `acc init`). For user-level MCP files only, ACC backs up each file once before the first edit
+- **Limits:** To restore the database, copy the `.bak` file back to `acc.db` while all ACC processes are stopped. Run `acc init` to create the database if it is missing
+
+## Config file backups
+
+Before replacing an existing config file outside `ACC_HOME`, ACC saves its previous contents to `<ACC_HOME>/backups/<yyyy-mm-dd>/<id>-<filename>`. This includes hook repairs at session start. The folders use mode `0700` and the copies and index use mode `0600` on systems with Unix permissions. The copies can contain tokens from your config.
+
+- **Where to open:** In a terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Settings:** `ACC_HOME` controls where the copies and `index.jsonl` are stored
+- **Limits:** Daily ingest keeps the newest 10 copies per path and every copy younger than 30 days. ACC reuses the latest backup if its bytes match. Legacy copies stay as generation 0
 
 ## Workspace trash (30 days)
 `acc workspace delete` removes the files ACC wrote into the repo, removes the repo from the hook files, then moves the repo's sessions, memory, sync history, drift, switches and handoff out of `acc.db` into `trash/<id>@<timestamp>.db`. After 30 days the entry is deleted for good. Until then it can be undone.

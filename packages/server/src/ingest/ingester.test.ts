@@ -62,6 +62,25 @@ describe('ingester with a fake ingest', () => {
     expect(ingester.status().running).toBe(false);
   });
 
+  it('evaluates the watchdog after ingest and publishes an alert even on a quiet pass', () => {
+    const order: string[] = [];
+    const ingester = createIngester({
+      ingest: () => {
+        order.push('committed');
+        return emptyResult();
+      },
+      afterPass: (now) => {
+        expect(now).toBe(NOW);
+        order.push('alert written');
+        return true;
+      },
+      now: () => new Date(NOW),
+    });
+    ingester.subscribe(() => order.push('live notification'));
+    ingester.ingestOnce();
+    expect(order).toEqual(['committed', 'alert written', 'live notification']);
+  });
+
   it('publishes a commit event only when a pass consumed something', () => {
     const results = [emptyResult(), emptyResult({ files: 1, events: 2 })];
     const ingester = createIngester({ ingest: () => results.shift()!, now: () => new Date(NOW) });

@@ -1,4 +1,3 @@
-.next
 dist
 node_modules
 public
@@ -15,3 +14,6 @@ docs/design/
 .kiro/steering/
 .agents/
 registry/tools/vendor
+# TanStack Router regenerates this; Prettier wrapping must not fight the generator.
+apps/dashboard/src/routeTree.gen.ts
+

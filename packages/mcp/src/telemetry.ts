@@ -27,13 +27,24 @@ export function telemetryOn(): boolean {
   return existsSync(path.join(accHome(), 'telemetry.on'));
 }
 
-/** Ids of the rules or skills a tool result carries, for the mcp_calls row. */
+/** Ids of the rules, skills and agents a tool result carries, for the mcp_calls row. */
 export function artifactIdsOf(tool: string, args: Record<string, unknown> | undefined, result: unknown): string[] {
-  const value = result as { rules?: { id?: string }[]; name?: string; id?: string; error?: string } | null;
+  const value = result as {
+    rules?: { id?: string }[];
+    hits?: { id?: string }[];
+    skills?: { name?: string }[];
+    name?: string;
+    id?: string;
+    error?: string;
+  } | null;
   if (!value || typeof value !== 'object' || value.error) return [];
-  if (tool === 'get_rules') return (value.rules ?? []).map((rule) => rule.id).filter((id): id is string => typeof id === 'string');
-  if (tool === 'get_skill') return value.name ? [value.name] : [];
-  if (tool === 'get_prompt') return value.id ? [value.id] : [];
+  const strings = (items: (string | undefined)[]): string[] => items.filter((id): id is string => typeof id === 'string');
+  if (tool === 'get_rules') return strings((value.rules ?? []).map((rule) => rule.id));
+  // `ids` asks for several skills: the entries that were found carry a name, an unknown one only carries `error`.
+  if (tool === 'get_skill') return Array.isArray(value.skills) ? strings(value.skills.map((skill) => skill.name)) : value.name ? [value.name] : [];
+  if (tool === 'get_prompt' || tool === 'get_agent') return value.id ? [value.id] : [];
+  // The ids a search offered. They are not counted as use: only get_rules, get_skill and get_prompt are (`lastUsedArtifacts`).
+  if (tool === 'find_skill' || tool === 'find_rule' || tool === 'find_agent') return Array.isArray(value.hits) ? strings(value.hits.map((hit) => hit.id)) : [];
   return [];
 }
 
@@ -44,6 +55,39 @@ export function artifactIdsOf(tool: string, args: Record<string, unknown> | unde
  * Nothing is recorded while the telemetry switch is off.
  */
 export function recordCall(call: CallRecord): void {
+  recordCallRow(callRow(call));
+}
+
+/** What a telemetry row keeps of a call: argument names and artifact ids, never values or results. */
+import { heuristicEstimator } from '@acc/core';
+export interface CallRow {
+  resultTokens?: number;
+  tool: string;
+  argKeys: string[];
+  artifactIds: string[];
+  clientName?: string;
+  clientVersion?: string;
+  cwd: string;
+  durationMs: number;
+  ts: number;
+}
+
+export function callRow(call: CallRecord): CallRow {
+  return {
+    tool: call.tool,
+    resultTokens: heuristicEstimator.estimate(JSON.stringify(call.result) ?? ''),
+    argKeys: Object.keys(call.args ?? {}),
+    artifactIds: artifactIdsOf(call.tool, call.args, call.result),
+    clientName: call.clientName,
+    clientVersion: call.clientVersion,
+    cwd: call.cwd,
+    durationMs: call.durationMs,
+    ts: call.ts,
+  };
+}
+
+/** Write one telemetry row. The local server runs this for calls it receives; it never throws. */
+export function recordCallRow(row: CallRow): void {
   try {
     if (!telemetryOn()) return;
     const file = dbFile();
@@ -51,16 +95,17 @@ export function recordCall(call: CallRecord): void {
     const db = openDatabase(file);
     try {
       const rows = db.$sqlite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[];
-      const mapped = mapWorkspace(call.cwd, rows);
+      const mapped = mapWorkspace(row.cwd, rows);
       logMcpCall(db, {
-        tool: call.tool,
-        argKeys: Object.keys(call.args ?? {}),
-        artifactIds: artifactIdsOf(call.tool, call.args, call.result),
-        clientName: call.clientName,
-        clientVersion: call.clientVersion,
+        tool: row.tool,
+        ...(row.resultTokens !== undefined ? { resultTokens: row.resultTokens } : {}),
+        argKeys: row.argKeys,
+        artifactIds: row.artifactIds,
+        clientName: row.clientName,
+        clientVersion: row.clientVersion,
         workspaceId: mapped?.workspace.id ?? null,
-        durationMs: call.durationMs,
-        ts: call.ts,
+        durationMs: row.durationMs,
+        ts: row.ts,
       });
     } finally {
       closeDatabase(db);

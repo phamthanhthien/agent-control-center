@@ -25,6 +25,9 @@ Mô tả: Tạo `machine.yaml` và `acc.db` trong `ACC_HOME`, rồi cài mục M
 | Cú pháp | Chức năng |
 | --- | --- |
 | `acc init` | Ghi thông tin máy, rồi chạy cài đặt cấp người dùng (một mục MCP, hook, rule handoff trong thư mục home) |
+| `acc init` trong terminal | Hiện menu checkbox gồm Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code, Codex và Hermes. Công cụ tìm thấy được tick sẵn và ghi `(detected)`, còn lại ghi `(not installed)`. Phím mũi tên hoặc `j`/`k` để di chuyển, space để bật/tắt, `a` để bật/tắt tất cả, Enter để xác nhận, Esc hoặc Ctrl+C để huỷ và không ghi gì. Sau đó in tóm tắt những gì sẽ được ghi |
+| `acc init --no-menu` | Bỏ qua menu và dùng kết quả dò tìm. Menu cũng bị bỏ qua khi có `--target`, `--yes`, `--json`, biến `CI`, hoặc khi stdin hay stdout không phải terminal |
+| `acc init --target cursor,kiro` | Cài đặt đúng các công cụ này, đã cài hay chưa. Không có cờ này thì chỉ cài các công cụ tìm thấy trên máy, còn lại in `skip <tool> (not installed)` |
 | `acc init --no-user` | Chỉ ghi thông tin máy, bỏ qua cài đặt cấp người dùng |
 | `acc init --dry-run` | Chỉ áp dụng cho bước cài cấp người dùng: in kết quả mà không ghi |
 
@@ -100,6 +103,29 @@ Mô tả: Tắt, bật, xóa, khôi phục và gộp workspace đã đăng ký. 
 - **Cài đặt:** Không có
 - **Giới hạn:** Thùng rác giữ 30 ngày (`TRASH_DAYS`). `acc workspace delete` cần `--yes` (xem mục mã thoát). Id không biết thì báo lỗi `Unknown workspace`. Thiếu id hoặc lệnh con sai thì in cách dùng. `acc workspace merge` từ chối gộp một workspace vào chính nó, báo lỗi khi tên nhóm hoặc xung đột không hợp lệ, và `--remove-source` cần `--yes`. Chi tiết: [Gộp workspace](./workspaces.md).
 
+## `acc home`
+
+Mô tả: Đăng ký, liệt kê, kéo cập nhật và bỏ các home repo: thư mục hoặc kho git có `acc.home.yaml`, chứa rule, skill, prompt và role preset dùng chung cho một nhóm repo. Xem [Home repo](./workspaces.md#home-repo).
+
+| Cú pháp | Tác dụng |
+| --- | --- |
+| `acc home add <path\|git-url> [--ref <branch\|tag>] [--yes]` | Thư mục: kiểm tra, cho xem nó chứa gì và các rule áp dụng ở mọi prompt, hỏi xác nhận rồi thêm vào `homes:` của `machine.yaml`. URL git: clone (`--depth 1`, tại `--ref` hoặc nhánh mặc định) vào `<ACC_HOME>/home/<id>/`, cho xem bản xem trước tương tự kèm commit, hỏi xác nhận rồi thêm với `url`, `ref` và `sha`. Không có terminal và không có `--yes` thì không thêm gì và xoá bản clone |
+| `acc home list [--json]` | Liệt kê các home cùng thư mục, remote, ref và commit, số lượng mục và việc thư mục còn hay mất |
+| `acc home pull [<id>] [--yes]` | Fetch một home đã clone (mọi home đã clone nếu bỏ `<id>`), cho xem các commit mới và file thay đổi, hỏi xác nhận rồi fast-forward và ghi `sha` mới. Bản clone được để nguyên khi nó có sửa đổi cục bộ, khi lịch sử trên remote bị viết lại, hoặc khi commit mới có `registry/hooks`, `registry/mcp` hay `registry/tools`, hoặc có `acc.home.yaml` hỏng hay đổi id. Không có terminal và không có `--yes` thì chỉ cho xem bản xem trước |
+| `acc home remove <id> [--delete] [--yes]` | Bỏ home khỏi danh sách. Không bao giờ xoá thư mục cục bộ. `--delete` xoá thêm bản clone mà `acc home add` đã tạo trong `<ACC_HOME>/home/`, sau khi hỏi xác nhận |
+| `acc home status [<workspace>] [--all] [--json]` | Cho xem manifest home mà workspace đã khớp (mặc định: repo bạn đang đứng; thư mục chưa đăng ký được hiển thị như khi nó khớp) và chỗ máy này khác manifest. `--all` in một dòng cho mỗi workspace đã đăng ký |
+| `acc home attach <workspace> <home> [--manifest <id>]` | Dùng home này cho workspace dù home khác cũng khớp. Manifest là cái khớp với repo, hoặc cái chỉ định bằng `--manifest`. Giữ nguyên cho đến khi `acc home detach` |
+| `acc home detach <workspace>` | Bỏ kết quả ghép đã ghi. Repo vẫn khớp theo remote hoặc thư mục thì lần `acc sync` sau ghi lại |
+| `acc home reset <workspace>` | Ghi lại profile, lựa chọn tool và công tắc của manifest vào máy này. Chạy `acc sync` sau đó |
+| `acc home init <dir> [--id <id>]` | Ghi một home khởi đầu: `acc.home.yaml` và một manifest cho mỗi workspace đã đăng ký (git remote, tên thư mục, profile, tool đang bật). Không bao giờ ghi đè file |
+| `acc home memory propose [<id>] [--workspace <ws>] [--global]` | Ghi các memory `active` của bạn thuộc những repo khớp một manifest của home, mà home chưa có, vào `memory/<id manifest>.jsonl` trong thư mục checkout (`--workspace` giới hạn ở một workspace, `--global` thêm memory global vào `memory/global.jsonl`), rồi in `git diff --stat` nếu home là repo git. Cần `memory.publish: confirmed` trong `acc.home.yaml`. Bạn tự xem lại, commit và mở pull request |
+| `acc home memory import [<id>]` | Đọc lại các file memory của home (mọi home nếu bỏ `<id>`): thêm dòng mới thành memory `active` với nguồn `home` và quên các memory mà dòng của chúng đã mất. `acc home add` và `acc home pull` tự chạy nó; dùng lệnh này sau khi bạn sửa thư mục cục bộ, hoặc sau khi `acc sync` đăng ký một repo đang chờ |
+
+- **Mở ở đâu:** Chưa có trang web.
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home pull`, `acc home remove`, `acc home status`, `acc home attach`, `acc home detach`, `acc home reset`, `acc home init`, `acc home memory`
+- **Cài đặt:** Không có
+- **Giới hạn:** Cần chạy `acc init` trước. `--ref` chỉ dùng cho URL git. ACC chỉ chạy `git` trong `add` và `pull` (`clone`, `fetch`, `log`, `diff --stat`, `merge --ff-only`); nó không bao giờ commit hay push, còn `acc sync` và MCP server đọc thẳng thư mục checkout mà không gọi git nên chạy được khi offline. Git không bao giờ hỏi mật khẩu: dùng SSH key hoặc git credential helper, và URL có sẵn mật khẩu hay token bị từ chối. Thư mục phải có `acc.home.yaml` hợp lệ, không có `registry/hooks`, `registry/mcp` hay `registry/tools`, rule của nó không được thay rule bị khoá, và các manifest phải đọc được. Id, URL hoặc thư mục trùng bị từ chối; remote mà home khác cũng nhận chỉ là cảnh báo. `attach`, `detach` và `reset` cần workspace đã đăng ký (chạy `acc sync <repo>` trước), và `reset` cần một home đang khớp. `acc home init` từ chối thư mục đã có `acc.home.yaml`. `acc home pull` một thư mục cục bộ là lỗi, còn khi bỏ id thì các thư mục cục bộ được bỏ qua. `acc home add` và `acc home pull` cũng đọc `memory/*.jsonl` của home và thêm các dòng đó thành memory (xem [Memory](./memory.md)); `acc home memory propose` chỉ chạy `git diff --stat` trên thư mục checkout và không gì khác, còn ACC không bao giờ commit hay push nó.
+
 ## `acc budget`
 
 Mô tả: Cho biết ACC đưa bao nhiêu token vào context của từng agent ở một workspace, và chuyển rule, skill sang nạp theo yêu cầu. Xem [Workspaces](./workspaces.md).
@@ -113,7 +139,7 @@ Mô tả: Cho biết ACC đưa bao nhiêu token vào context của từng agent 
 | `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Xem hoặc sửa giới hạn (0 là tắt một giới hạn) |
 | `acc budget help` | In cách dùng |
 
-- **Mở ở đâu:** [Workspaces](/workspaces) → tab **Context budget**; [Insights › Budget](/insights/budget) cho giới hạn
+- **Mở ở đâu:** [Workspaces](/workspaces) → tab **Context budget**; [Insights › Budget](/insights/budget) cho giới hạn; [Settings › Budget](/settings/budget) để sửa các ngưỡng
 - **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` và `get_skill` phục vụ những gì nạp theo yêu cầu
 - **Cài đặt:** giới hạn trong `acc.db` (`context_budget_settings`); `defaults.contentMode` quyết định rule và skill nào là file
 - **Giới hạn:** Workspace là id, đường dẫn hoặc thư mục hiện tại. Không có terminal và không có `--yes` thì thay đổi chỉ in bản xem trước. Rule bị khoá không chuyển được. Số token là heuristic (sai lệch khoảng ±25%).
@@ -176,7 +202,7 @@ Mô tả: Quản lý tool (CodeGraph, Archify, Spec Kit, Figma MCP...) cài ở 
 | `acc tools help` | In cách dùng |
 
 - **Mở ở đâu:** [Tools](/library/tools); hộp thoại **Add workspace** và tab Tools của workspace
-- **CLI / MCP:** `acc tools list`, `acc tools install`, `acc tools enable`, `acc tools disable`, `acc tools help`; MCP có `acc_search_tool` và `acc_call_tool` cho tool `gateway: true`
+- **CLI / MCP:** `acc tools list`, `acc tools install`, `acc tools enable`, `acc tools disable`, `acc tools help`; MCP có `find_mcp` và `call_tool` (và tên cũ `acc_search_tool`, `acc_call_tool`) cho tool `gateway: true`
 - **Cài đặt:** `registry/tools/<id>.yaml` (phiên bản, cách cài, quyền riêng tư)
 - **Giới hạn:** Id tool lạ in `Unknown tool` kèm cách dùng. Hỏi xác nhận chỉ chạy khi có terminal; không có terminal thì mặc định là không.
 
@@ -200,7 +226,8 @@ Mô tả: Kiểm tra cài đặt: MCP entry, hook, registry đang dùng, phiên 
 
 | Cú pháp | Chức năng |
 | --- | --- |
-| `acc doctor` | In từng dòng kiểm tra, dòng `warn ...` là cảnh báo |
+| `acc doctor` | In từng dòng kiểm tra, dòng `warn ...` là cảnh báo. File tạm mà một lần ghi bị ngắt để lại cạnh file cấu hình (cũ hơn một phút) được liệt kê. Rule bị sửa từ 3 lần trở lên trong 30 ngày qua mà chưa có lần `acc rules audit` nào xem lại sau đó thì có một dòng: `warn rule line-endings was corrected 3 times: acc rules audit <workspace>` |
+| `acc doctor --fix` | Như trên, và xóa các file tạm đó |
 
 - **Mở ở đâu:** [Health](/settings/health)
 - **CLI / MCP:** `acc doctor`
@@ -234,7 +261,7 @@ Mô tả: Mở dashboard web ở `127.0.0.1`. Xem [Cài đặt](./install.md).
 - **Mở ở đâu:** [Overview](/)
 - **CLI / MCP:** `acc dashboard`
 - **Cài đặt:** `--port`, `--no-open`, `--registry`
-- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Lệnh phục vụ bản build của SPA Vite (`apps/dashboard`) từ thư mục `dashboard/` của package npm và tự khởi động server cục bộ nếu chưa chạy; trong bản clone chạy `pnpm --filter @acc/dashboard build` trước. `apps/web` (Next.js) vẫn nằm trong repo làm bản tham chiếu cũ và không nằm trong package. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
+- **Giới hạn:** Chỉ nghe ở `127.0.0.1`. Cổng phải là số nguyên từ 1 đến 65535. Lệnh phục vụ bản build của SPA Vite (`apps/dashboard`) từ thư mục `dashboard/` của package npm và tự khởi động server cục bộ nếu chưa chạy; trong bản clone chạy `pnpm --filter @acc/dashboard build` trước. Tùy chọn lạ báo lỗi `Unknown option for acc dashboard`.
 
 ## `acc server`
 
@@ -251,9 +278,15 @@ Description: Chạy server ACC cục bộ (một server cho mỗi ACC home) trê
 - **Mở ở đâu:** Không có (chỉ dùng terminal)
 Chế độ đọc: với `ACC_READ_MODE=server`, dashboard hỏi server đang chạy về tổng quan, shell, báo cáo sức khỏe và palette tìm kiếm (client cục bộ có kiểu, timeout 5 giây) và tự đọc database khi server không trả lời. Mặc định là `direct`; đặt lại để quay về. Server đọc registry từ thư mục nơi chạy `acc server start`.
 
+Chỉ mục tệp: khi chạy, server lập chỉ mục thư mục spool và registry (đường dẫn, thời gian sửa và kích thước; không bao giờ đọc nội dung tệp). Server theo dõi cả hai thư mục, gộp các sự kiện dồn dập trong 200 ms, chỉ kiểm tra các đường dẫn đã đổi, và quét lại toàn bộ mỗi 60 giây cũng như sau mỗi lỗi theo dõi, tràn sự kiện hoặc thư mục mới. Lần quét lỗi giữ bản chụp tốt gần nhất và thử lại với độ trễ tăng dần. Ở chế độ ingest server, tệp spool thay đổi sẽ chạy ngay một lượt spool. `GET /api/v1/health` trả về `index` (`indexing`, `ready`, `stale` hoặc `error`, bộ đếm thay đổi, số mục và trạng thái từng thư mục gốc, hoặc `null` khi không có chỉ mục).
+
+Cache đọc: server giữ kết quả đọc (tổng quan, phiên, workspace, thư viện, bộ nhớ, insights và các lệnh đọc `/api/v1` khác) trong cache khóa theo thế hệ: `PRAGMA data_version` của cơ sở dữ liệu (đổi khi bất kỳ kết nối nào khác commit, gồm cả ingest của server và các bên ghi trực tiếp như CLI) cộng với bộ đếm thay đổi của chỉ mục tệp. Mọi thay đổi xóa toàn bộ mục. Mỗi mục cũng hết hạn sau 10 giây, và các lần đọc giống nhau đồng thời dùng chung một lần nạp. Kết quả lỗi hoặc không khả dụng (`null`) không bao giờ được cache; stamp phiên, báo cáo sức khỏe và bản xuất bộ nhớ luôn đọc trực tiếp. Cache thuộc về một home và không bao giờ dùng chung. Khi có cache, các lệnh đọc mở cơ sở dữ liệu ở chế độ chỉ đọc và không migrate. `GET /api/v1/health` trả về `cache` (số lần trúng, trượt, nạp gộp, vô hiệu hóa, hết hạn, loại bỏ, lỗi, số mục và thế hệ hiện tại).
+
+Luồng live: GET /api/v1/live/stream phục vụ danh sách session và một session (`?session=<id>`, nối lại từ `Last-Event-ID` hoặc `?since=<id>`) dưới dạng Server-Sent Events từ một hub chung, kiểm tra database mỗi nhịp khi có client kết nối. Id sự kiện có dạng `<epoch>:<seq>` (epoch mới mỗi lần server khởi động); client nối lại bằng id của epoch khác nhận một frame `resync`. Một luồng đang mở được tính là hoạt động nên server không thoát vì idle.
+
 Cùng cờ này chuyển danh sách Sessions và bộ thăm dò live sang `GET /api/v1/sessions` (trang 50 dòng, lọc bằng SQL, KPI, facet), `GET /api/v1/sessions/:id` (một phiên: dòng, số token, stamp) và `GET /api/v1/sessions/stamp`. Sức khỏe hook vẫn đọc từ tiến trình web, còn chi tiết phiên kèm sự kiện vẫn đọc trực tiếp cho đến slice sau.
 
-Luồng live của phiên đọc các dòng timeline mới từ `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (tối đa 1000 dòng mỗi trang; kết quả gồm `rows`, `last` và `more`). Bảng Changes và Run dock vẫn chạy trong tiến trình web vì dùng trình quản lý ACP và run của tiến trình đó.
+Luồng live của phiên đọc các dòng timeline mới từ `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (tối đa 1000 dòng mỗi trang; kết quả gồm `rows`, `last` và `more`). Các bảng của Console đọc trạng thái git và trình quản lý run của tiến trình server qua `/api/v1/acp/sessions/:id/changes`, `/runs`, `/children`, `/side` và `/worktree` (và `/api/v1/acp/side/:id`). Chúng trả 503 cho đến khi server chạy cùng dịch vụ ACP, và mọi lệnh ghi kiểm tra cùng token, Host và Origin như các route `/acp` khác.
 
 Danh sách công tắc Library (rules, skills và dữ liệu sau trang Overview và trang repo) lấy từ GET /api/v1/library/switches?offset=<n>&limit=<n> (skills được phân trang, tối đa 500 mỗi trang; rules, lịch sử và trạng thái Spec Kit luôn đầy đủ). Dữ liệu gọn hơn ở cả hai chế độ: bảng kết quả 3x3 chỉ gửi một lần cho mỗi loại artifact thay vì mỗi dòng, kết quả theo repo được tra từ bảng đó, và cách mỗi tool nhận Spec Kit chỉ gửi một lần cho mỗi repo. Nội dung skill không nằm trong danh sách này; trang chi tiết đọc theo yêu cầu.
 
@@ -261,9 +294,17 @@ Trang Prompts, Agents và Tools của Library lấy từ GET /api/v1/library/pro
 
 Dashboard Vite (apps/dashboard) còn đọc một rule từ GET /api/v1/library/rules/:id (thiết lập, frontmatter và nội dung gốc, các target đang bật mà rule được render cho) và một skill từ GET /api/v1/library/skills/:id (nội dung và danh sách file, đọc khi mở trang hoặc phần xem trước). Nó ghi công tắc rule và skill bằng POST /api/v1/library/switches, một mảng JSON tối đa 500 thay đổi `{ kind, id, workspaceId, state }`. Server kiểm tra cả lô, ghi trong một transaction rồi đồng bộ các workspace bị ảnh hưởng, giống action của web; lô bị từ chối trả 422 kèm `errors` và không đổi gì. Proxy dev của dashboard chỉ chuyển tiếp POST này và `POST /api/v1/ingest/once`.
 
+Ghi từ dashboard: dashboard Vite gửi các thay đổi Memory, Workspaces và Settings tới server, cùng kiểm tra bearer token, Host và Origin như mọi route. Settings: PUT và DELETE /api/v1/budget/thresholds (bốn giới hạn, số nguyên 0 đến 10000000) và POST /api/v1/settings (công tắc handoff `{op: "handoff-switch", workspaceId, key, value}` với `inherit` chỉ dùng cho `*`, hoặc công cụ tóm tắt `{op: "handoff-summarizer", value}`). Memory: PUT /api/v1/memory/switch và /memory/setting, POST /api/v1/memory/bulk (1 đến 200 id), /memory/item (add, edit, merge, restore-version, resolve-conflict, profile), /memory/maintenance (purge, scan-graph, dismiss-promotion, apply-review), /memory/import (`mode` là preview hoặc commit; file phải vừa giới hạn body 1 MiB), /memory/promote, /memory/unassigned và /memory/review (một lần gọi LLM). Workspaces: PUT /api/v1/workspaces/enabled, POST /api/v1/workspaces/sync (`restore` cho file bị drift), /workspaces/delete, /workspaces/tools, /workspaces/project-only và /preview của nó, /workspaces/add và /workspaces/merge, cùng các lệnh đọc cho hộp thoại: GET /api/v1/workspaces/add/options, /workspaces/add/browse?path=&hidden=1, /workspaces/:id/tools, /workspaces/:id/project-only, /workspaces/:id/merge/targets và /workspaces/:id/merge/plan?to=. Khi bị từ chối, server trả 200 với `{status: "failed", message}`; body sai trả 400; server chạy không có write services trả 503. Proxy của dashboard (Vite và `acc dashboard`) chỉ chuyển tiếp các lệnh ghi này với đúng method của chúng; route MCP và CLI vẫn đóng với trình duyệt. Lệnh ghi chạy sync, cài tool hoặc gọi LLM có timeout 10 phút. Thay đổi memory ghi lại khối session-start ngay, còn công tắc handoff chạy một lượt spool có khóa.
+
 Thư viện cho các tiến trình khác: `@acc/server-client` (`connectServer`) tìm server của một ACC home qua `server.json`, kiểm tra token và bắt tay phiên bản (phiên bản API, home, tùy chọn phiên bản app) rồi trả client có kiểu. Với callback `start` (`spawnDetachedServer` chạy `acc server run` tách rời, log vào `logs/server.log`) nó khởi động server khi cần và chờ tới hết timeout (mặc định 15 giây). Lỗi là `ServerClientError` có `code` (`not-running`, `start-failed`, `start-timeout`, `incompatible`, `unauthorized`, `invalid-response`); `tryConnectServer` trả null để nơi gọi quay về đọc trực tiếp. Thư viện không bao giờ ghi ra stdout nên an toàn trong MCP stdio server.
 
 Đường nóng của MCP: với `ACC_MCP_MODE=server`, các tool MCP `resume_context`, `save_handoff` và `find_repo` hỏi server của ACC home (POST /api/v1/mcp/resume-context, POST /api/v1/mcp/save-handoff, GET /api/v1/mcp/repos). Khi chưa có server, `acc mcp serve` khởi động một server khi cần và chờ tối đa 5 giây. Khi không gọi được server, server quá cũ hoặc trả lỗi, tool trả lời từ chính tiến trình của nó như trước. Server tự chạy lượt đọc spool dưới ingest lock trước khi đọc hoặc ghi handoff. Mặc định là `direct`.
+
+Cùng cờ này áp dụng cho các tool memory và telemetry: `memory_search`, `memory_save` và `memory_forget` (POST /api/v1/mcp/memory/search, /save và /forget) cùng dòng `mcp_calls` của mỗi lần gọi tool (POST /api/v1/mcp/telemetry, chỉ gửi khi công tắc telemetry bật và không chờ kết quả). Kết nối MCP giữ các id nó đã lưu và gửi kèm khi forget, nên chỉ những memory đó bị xoá hẳn. Khi có lỗi, lời gọi chạy trong tiến trình MCP như trước.
+
+Các tool phía agent dùng cùng cờ cho phần việc với database: `run_command` và `read_run_output` (tìm session và thẻ duyệt), `start_session`, `send_to_session`, `get_session_result` và `list_child_sessions` (dòng session, thẻ và yêu cầu), cùng các tool gateway `acc_search_tool` và `acc_call_tool` (công tắc tool của workspace) gửi mỗi lần đọc hoặc ghi đơn giản tới POST /api/v1/mcp/db-op, một danh sách thao tác có tên cố định. Tiến trình MCP giữ những gì sống và kết thúc cùng kết nối của agent: các lệnh `run_command` đã chạy và các server MCP phía dưới của gateway. ACP host, child broker và run manager giữ kết nối database riêng trong tiến trình sở hữu agent (dashboard, `acc run` hoặc một kết nối MCP), vì chúng ghi ở mỗi cập nhật streaming và phải chạy được khi không có server. Khi có lỗi, thao tác chạy trong tiến trình MCP như trước.
+
+CLI có cờ riêng, `ACC_CLI_MODE=server`. Khi bật, `acc sync` đọc những gì cần (công tắc, load override, chế độ project-only, delivery, lựa chọn tool, file được quản lý) trong một lần gọi và ghi kết quả trong một lần gọi, `acc status` đọc các file được quản lý, và `acc workspace disable|enable|delete|undelete|merge` làm các bước database qua POST /api/v1/cli/db-op, một danh sách thao tác có tên cố định; server được khởi động khi cần bằng chính binary `acc` đó. File trong repo, việc cài tool và prompt vẫn ở tiến trình CLI. Khi không bật cờ, hoặc server không trả lời, các thao tác đó chạy ngay trong tiến trình CLI. `acc budget thresholds`, `acc hooks status`, `acc speckit status`, `acc tools list|enable|disable`, `acc sessions archive|unarchive|delete`, `acc memory list|show|status` và các tra cứu workspace đi kèm (`workspaceList`, `workspaceResolve`) dùng cùng route và cùng đường dự phòng. Các lệnh chỉ chạy trực tiếp, giữ kết nối database riêng: `acc init`, `acc doctor`, `acc database *`, ingest và prune (`acc sessions ingest|prune|backfill|import|content`, mà `acc hooks status` và `acc sessions` chạy trước), các lệnh con của `acc memory` ghi dữ liệu hoặc gọi LLM hay mô hình embedding (`add|edit|forget|merge|import|export|search|extract|review|embed|vectors|graph|profile|promote|...`), báo cáo và thay đổi của `acc budget` (cần file repo và một lần sync), `acc install`, `acc hooks install|uninstall|probe`, `acc handoff`, `acc acp` và các lệnh project-only.
 
 Các trang Workspaces đọc `GET /api/v1/workspaces` và `GET /api/v1/workspaces/:id` (404 nếu id không có). Server đếm bằng SQL số file managed, drift và skipped theo workspace, số file theo lần sync và drift theo target, và chỉ gửi các file đang drift, nên không còn đọc cả bảng managed-files vào trang. Trang workspace cũng chỉ gửi cho trình duyệt các trường nó hiển thị. Việc kiểm tra registry, config và đường dẫn vẫn nằm ở tiến trình web.
 
@@ -315,6 +356,15 @@ Mô tả: Bật, tắt hoặc xem tính năng thử nghiệm ACP (chạy agent q
 - **CLI / MCP:** `acc experimental acp on`, `acc experimental acp off`, `acc experimental acp status`
 - **Cài đặt:** khóa `experimental.acp` trong `<ACC_HOME>/machine.yaml`; thiếu file hoặc khóa nghĩa là tắt
 - **Giới hạn:** Chỉ có tính năng `acp`. Đối số khác in cách dùng và thoát mã 2.
+
+## `acc config`
+
+Liệt kê, so sánh hoặc khôi phục các bản sao trước đó của file cấu hình. Lệnh restore sao lưu file hiện tại trước nếu có.
+
+- **Mở ở đâu:** Trong terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Cài đặt:** `ACC_HOME` quyết định nơi lưu các bản sao và `index.jsonl`
+- **Giới hạn:** Diff và restore mặc định dùng bản sao mới nhất của đường dẫn. Lệnh restore hỏi xác nhận trừ khi bạn truyền `--yes`
 
 ## `acc db`
 
@@ -378,7 +428,7 @@ Mô tả: Liệt kê, xem, tạo và đổi role preset (hồ sơ agent có mode
 
 | Cú pháp | Chức năng |
 | --- | --- |
-| `acc agent list [--workspace <id>] [--json]` | Mỗi vai trò một dòng: loại, model, effort, chỉ-đọc, bật/tắt và model mỗi tool nhận. Trường đặt ở lớp máy hoặc workspace được đánh dấu. Mã thoát 1 khi `roles.yaml` không hợp lệ |
+| `acc agent list [--workspace <id>] [--json]` | Mỗi vai trò một dòng: loại, vị trí, model, effort, chỉ-đọc, bật/tắt và model mỗi tool nhận. Trường đặt ở lớp máy hoặc workspace được đánh dấu. Mã thoát 1 khi `roles.yaml` không hợp lệ |
 | `acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]` | Vai trò đã gộp, lớp của từng trường, và theo từng tool: model, effort, advisor, trạng thái chỉ-đọc, cờ khởi chạy và cảnh báo |
 | `acc agent new <id> [--role <roleType>]` | Tạo agent mới trong registry rồi lint. `--role` điền sẵn model, effort, chỉ-đọc và tool theo loại vai trò |
 | `acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>\|--no-advisor] [--read-only\|--no-read-only] [--tool <tool>] [--workspace <id>]` | Ghi lớp máy của `roles.yaml`, lớp workspace với `--workspace`, hoặc `overrides.<tool>` với `--tool`. Kiểm tra trước và giữ nguyên file khi có lỗi |
@@ -392,6 +442,21 @@ Mô tả: Liệt kê, xem, tạo và đổi role preset (hồ sơ agent có mode
 - **CLI / MCP:** `acc agent list`, `acc agent show`, `acc agent new`, `acc agent set`, `acc agent unset`, `acc agent flags`, `acc agent export`, `acc agent enable`, `acc agent disable`, `acc agent sync`. `acc restore [repo] [--force-agents]` nhận cùng cờ
 - **Cài đặt:** `registry/agents/` và `<ACC_HOME>/roles.yaml`
 - **Giới hạn:** `acc agent sync` bên dưới là một `acc sync` đầy đủ, một đường xử lý và một bảng hash. `set`, `unset`, `enable` và `disable` chỉ ghi `<ACC_HOME>/roles.yaml` và repo. Lệnh con không biết in cách dùng và thoát mã 1. `acc agent new` thoát mã 1 khi lint báo vấn đề, sau khi in từng dòng. `--shell cmd` từ chối giá trị có `%` hoặc `!`. Kết quả cho Cursor được đánh dấu chưa kiểm thử.
+
+## `acc team`
+
+Mô tả: Liệt kê, áp dụng và xem một file team: tập các vai trò agent cùng làm một việc, mỗi vai trò có một vị trí (`chief`, `director` hoặc `specialist`). Giai đoạn 1 của team mode chỉ đổi vai trò, model và prompt mà `acc agent` gộp ra; nó không mở session nào và không đổi tool MCP nào. Xem [Agents](./agents.md).
+
+| Cú pháp | Chức năng |
+| --- | --- |
+| `acc team list [--json]` | Mỗi file trong `<ACC_HOME>/teams` một dòng: id, tiêu đề, số vai trò và nơi đang dùng (`machine` hoặc `ws:<id>`). File không hợp lệ hiện là `invalid`, lỗi in ra stderr và mã thoát 1 |
+| `acc team use <id\|file\|url> [--workspace <id>] [--yes] [--dry-run]` | Đọc một team (id trong `<ACC_HOME>/teams`, file cục bộ hoặc URL HTTPS), kiểm tra, rồi in sha256, các vai trò đã gộp theo từng tool, thay đổi so với vai trò hiện tại của bạn và mọi prompt nó thêm vào. Sau đó hỏi trước khi áp dụng, trừ khi có `--yes`. Áp dụng là chép file vào `<ACC_HOME>/teams/<id>.yaml` và ghi `team: <id>` vào `roles.yaml` (mục workspace với `--workspace`, nếu không thì mặc định của máy). `--dry-run` chỉ in, không ghi gì. Không có terminal và không có `--yes` thì không áp dụng gì và mã thoát là 1 |
+| `acc team show [--workspace <id>] [--tool <tool>] [--json]` | Team đang dùng và các vai trò của nó: vị trí, model, effort, chỉ-đọc và model mỗi tool nhận. Tool không có model cho một bậc (Codex và Cursor không có sẵn) hiện `inherit` kèm cảnh báo |
+
+- **Mở ở đâu:** Chưa có (dashboard sẽ có bộ chọn team ở bản sau).
+- **CLI / MCP:** `acc team list`, `acc team use`, `acc team show`. Chưa có tool MCP.
+- **Cài đặt:** `<ACC_HOME>/teams/<id>.yaml` và khoá `team:` trong `<ACC_HOME>/roles.yaml` (ở cấp trên cùng, hoặc dưới `workspaces.<id>`).
+- **Giới hạn:** File team chỉ chứa dữ liệu: `schemaVersion`, `id`, `title`, `roles`, `tiers`, `limits` và `watchdog`. Nó không thể mang hook, MCP server hay rule. `limits.maxLive` từ 1 đến 3 và `watchdog.stuckMinutes` từ 2 đến 120; giá trị ngoài khoảng làm file bị từ chối. File lớn hơn 256 KB bị từ chối. URL phải là HTTPS (HTTP thường chỉ cho `localhost`). `id` phải trùng tên file. Muốn thôi dùng team, xoá khoá `team:` khỏi `roles.yaml`. Đọc team từ home repo chưa có. Giới hạn và watchdog được kiểm tra và hiển thị nhưng chưa có gì thực thi chúng.
 
 ## `acc target`
 
@@ -433,11 +498,13 @@ Mô tả: Quét repo để tạo rule riêng của repo. Rule riêng nằm ở `
 | `acc rules scan <workspace> --json` | In dữ kiện dạng JSON |
 | `acc rules brief <workspace>` | In bản brief JSON, giống MCP tool `generate_repo_rules` |
 | `acc rules migrate` | Chép `registry/project/` cũ sang `<ACC_HOME>/project/`, không ghi đè file có sẵn |
-
+| `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]` | Liệt kê các lần người dùng sửa lỗi agent, mới nhất trước, kèm số lần theo từng rule. `--since` nhận `7d`, `12h`, `2w`, `30m` hoặc ngày ISO. `--limit` mặc định 50 |
+| `acc rules audit [<workspace>] [--rule <id>] [--json]` | Tách rule thành các câu (mỗi mục danh sách, mỗi đoạn văn) và cho từng câu một kết luận: `enforced` (repo đã kiểm tra rồi), `enforceable` (có thể giữ bằng một công cụ kiểm tra), `partly`, `prose` (không công cụ nào kiểm tra được) hoặc `conflict` (cấu hình repo mâu thuẫn với rule). Khi có cách kiểm tra, lệnh in gợi ý kèm file cần sửa, đoạn cần thêm và lệnh để xác nhận. Có workspace thì dùng các rule workspace đó nhận được và dữ kiện repo của nó; không có thì kiểm các rule registry và thư viện, không có dữ kiện repo. Thứ tự: `conflict` trước, rồi câu bị sửa nhiều nhất trong 30 ngày, rồi theo kết luận và số token |
+| `acc rules audit dismiss <statement-id> [--workspace <id>]` | Đánh dấu một kết quả là `dismissed`. Kết quả đó ẩn đi khi câu rule và dữ kiện repo không đổi. Chỉ cần `--workspace` khi nhiều workspace cùng có câu đó |
 - **Mở ở đâu:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`; MCP có `generate_repo_rules`
+- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`, `acc rules corrections`, `acc rules audit`; MCP có `generate_repo_rules` và `record_correction`
 - **Cài đặt:** `ACC_HOME`
-- **Giới hạn:** `scan` và `brief` cần id workspace. Thiếu thì in `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate` và thoát mã 1. `migrate` giữ nguồn.
+- **Giới hạn:** `scan` và `brief` cần id workspace. Thiếu thì in `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections | audit` và thoát mã 1. `migrate` giữ nguồn. `corrections` chỉ đọc `acc.db`, không có dữ liệu thì in `No corrections yet.` `audit` không bao giờ sửa file lint, kiểu hay test: chỉ gợi ý. Kết quả lưu trong `acc.db` (bảng `rule_audit_findings`) khi file đó đã có; chưa có thì không lưu gì. Workspace phải được ACC biết (chạy `acc sync` trong repo). `--llm` và `--resolve` chưa có, lệnh từ chối chúng.
 
 ## `acc hooks`
 
@@ -510,6 +577,9 @@ Mô tả: Xem, nhập và dọn session của agent. Xem [Session](./sessions.md
 | `acc sessions --json` | Xuất JSON |
 | `acc sessions show <id> [--json]` | Chi tiết một session, kể cả lời gọi MCP, token và các lượt sub-agent (hoặc phiên cha nếu là sub-agent) |
 | `acc sessions ingest` | Đưa dữ liệu hook đã spool vào DB, in kết quả |
+| `acc sessions alerts [--open] [--workspace <id>] [--json]` | Liệt kê cảnh báo. Dùng JSON để xem bằng chứng. |
+| `acc sessions watch [--interval 30s]` | Chạy watchdog khi server ACC chưa chạy. |
+| `acc sessions actions [off\|nudge\|nudge-then-stop] [--workspace <id>] [--json]` | Xem hoặc đặt việc watchdog được làm với phiên có cảnh báo mà server ACC đang chạy. Cần `--workspace` để đặt chế độ. Mặc định là `off`. |
 | `acc sessions prune` | Dọn session cũ theo chính sách giữ dữ liệu |
 | `acc sessions prune --all --yes` | Xóa mọi session, sự kiện, lời gọi MCP và nội dung đã lưu |
 | `acc sessions import` | Nhập lịch sử chat mà các agent tự lưu |
@@ -753,3 +823,35 @@ Mô tả: Cách các lệnh báo kết quả cho script. Dùng chung cho mọi n
 | `--quiet` | Không in gì | `acc sync` (lỗi cũng bị nuốt), `acc sync --user` |
 
 Thông báo lỗi và cách dùng đi ra stderr; kết quả đi ra stdout.
+
+### Phê duyệt gateway
+
+Xem chính sách, đặt quy tắc cho một hoặc mọi tool, hoặc xem các lần gọi trong bảy ngày gần nhất. Xem [MCP](./mcp.md).
+
+```sh
+acc gateway status [--workspace <id>]
+acc gateway on --workspace <id> [--dry-run] [--yes]
+acc gateway off --workspace <id> [--dry-run]
+acc gateway pin <kind> <id> --workspace <id> [--dry-run] [--yes]
+acc gateway unpin <kind> <id> --workspace <id> [--dry-run]
+acc gateway stubs on|off --workspace <id> [--dry-run]
+acc gateway import [repo] [--from cursor|kiro|claude|codex|all] [--dry-run] [--remove-originals]
+acc gateway policy list [--workspace <id>]
+acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
+acc gateway calls [--workspace <id>] [--since 7d]
+```
+
+### Secret và đăng nhập của gateway
+
+Secret của MCP server nằm trong kho secret của hệ điều hành, không bao giờ nằm trong file của repo, file thư viện hay `acc.db`. Cấu hình server gọi secret bằng `${secret:<name>}` trong `env` hoặc `headers`; gateway chỉ thay giá trị thật khi khởi động server, và đổi giá trị đó thành `[secret:<name>]` trong mọi thứ server trả về. `acc install` một MCP server sẽ chuyển từng credential (khóa như `TOKEN`, `API_KEY`, `PASSWORD`, `Authorization`, hoặc giá trị trông như token) vào kho và giữ lại tham chiếu. Tên là kebab-case chữ thường. Giá trị đến từ stdin hoặc ô nhập ẩn, không bao giờ từ dòng lệnh.
+
+```sh
+acc secret set <name>        # ô nhập ẩn; pipe vào stdin cũng được
+acc secret list              # tên và backend, không bao giờ in giá trị
+acc secret rm <name>
+acc gateway login <server>   # server OAuth: mở trình duyệt, lưu token thành oauth-<server>
+```
+
+Backend là Keychain của macOS, Secret Service của Linux (`secret-tool`), DPAPI của Windows (bản mã nằm ở `<ACC_HOME>/secrets/<name>.dpapi`, chỉ tài khoản Windows của bạn giải mã được) hoặc, khi không có cái nào, một file mode 600 trong `<ACC_HOME>/secrets/`. `ACC_SECRET_BACKEND=file|keychain|secret-service|dpapi` ép dùng một backend. Giá trị là một dòng, tối đa 16.384 ký tự. `acc doctor` cảnh báo khi một tham chiếu chưa có giá trị, khi backend không chạy hoặc chỉ là file thường, và khi file MCP của agent chứa giá trị thật vì chính agent khởi động server đó.
+
+`acc gateway login <server>` dùng cho server có URL, trong registry (ví dụ `figma`) hoặc đã cài. Lệnh lắng nghe trên `127.0.0.1` để nhận một lần chuyển hướng, chờ tối đa 5 phút và in đường dẫn đăng nhập phòng khi trình duyệt không mở. Trước khi chạy lệnh này, `find_mcp` báo trong `errors`: `<server> needs sign-in. Run: acc gateway login <server>`.

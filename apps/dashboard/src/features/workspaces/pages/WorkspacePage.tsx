@@ -10,11 +10,14 @@ import { useRepoMemoryQuery } from '@/services/queries/memory/useRepoMemoryQuery
 import { useHookHealthQuery } from '@/services/queries/sessions/useHookHealthQuery';
 import { useSessionsQuery } from '@/services/queries/sessions/useSessionsQuery';
 import { useSpeckitQuery } from '@/services/queries/speckit/useSpeckitQuery';
+import { useProjectOnlyQuery } from '@/services/queries/workspaces/useProjectOnlyQuery';
+import { useWorkspaceHomeQuery } from '@/services/queries/homes/useHomesQuery';
 import { useWorkspaceQuery } from '@/services/queries/workspaces/useWorkspaceQuery';
 import { RepoMemoryTab } from '@/features/memory/components/RepoMemory';
 import { currentStage } from '@/features/speckit/lib/speckit';
 import type { SwitchData, WorkflowFeature } from '@/services/api/types';
 import { BudgetTab } from '../components/BudgetTab';
+import { HomeLine } from '../components/HomeLine';
 import { RepoPage } from '../components/RepoPage';
 import { REPO_TABS, type RepoTab } from '../components/repo-tabs';
 import { toMonitor } from '../lib/monitor';
@@ -37,6 +40,9 @@ export function WorkspacePage() {
   const health = useHookHealthQuery();
   const memory = useRepoMemoryQuery(id, tab === 'memory');
   const speckit = useSpeckitQuery(tab === 'speckit');
+  const projectOnly = useProjectOnlyQuery(id);
+  // Optional: a failure here leaves out the Home line and nothing else.
+  const home = useWorkspaceHomeQuery(id);
   if (workspace.isPending || switches.isPending || sessions.isPending) return <DetailFallback />;
   if (workspace.isError) {
     // apps/web answers notFound() for an unknown workspace.
@@ -77,9 +83,10 @@ export function WorkspacePage() {
         features,
         handoff: handoff.data ?? null,
         memory: memory.data ? { total: memory.data.counts.all, tab: <RepoMemoryTab data={memory.data} /> } : null,
-        // The project-only picker has no read route yet: the mode is on or off, with nothing kept.
-        projectOnly: { setting: { on: repo.projectOnly, keep: [] }, options: [] },
+        // The stored mode with its kept items and the picker; until it answers, the mode alone with nothing kept.
+        projectOnly: projectOnly.data ?? { setting: { on: repo.projectOnly, keep: [] }, options: [] },
         budget: tab === 'budget' ? <BudgetTab id={id} /> : null,
+        home: home.data ? <HomeLine workspaceId={id} data={home.data} /> : null,
       }}
     />
   );

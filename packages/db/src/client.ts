@@ -3,12 +3,26 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
+import { AUDIT_DDL } from './audit/ddl.js';
+import { CORRECTIONS_DDL } from './corrections/ddl.js';
+import { GATEWAY_DDL } from './gateway/ddl.js';
 import { MEMORY_DDL, assertFts5 } from './memory/ddl.js';
 import { loadVectorExtension } from './memory/vector/vec.js';
 import { runDataMigrations, tightenPermissions } from './migrations.js';
 import * as schema from './schema.js';
 
 const MIGRATION = `
+CREATE TABLE IF NOT EXISTS config_writes (
+  id text PRIMARY KEY NOT NULL,
+  path text NOT NULL,
+  at text NOT NULL,
+  "by" text NOT NULL,
+  status text NOT NULL CHECK (status IN ('written', 'unchanged', 'refused')),
+  reason text,
+  backup_id text,
+  owned_json text
+);
+CREATE INDEX IF NOT EXISTS config_writes_path ON config_writes (path, at);
 CREATE TABLE IF NOT EXISTS workspaces (
   id text PRIMARY KEY NOT NULL,
   path text NOT NULL,
@@ -85,6 +99,21 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS agent_sessions_native ON agent_sessions (target_id, machine_id, native_id);
 CREATE INDEX IF NOT EXISTS agent_sessions_ws_started ON agent_sessions (workspace_id, started_at);
+CREATE TABLE IF NOT EXISTS session_alerts (
+  id text PRIMARY KEY NOT NULL,
+  session_id text NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('stuck', 'looping', 'drifting')),
+  reason text NOT NULL,
+  severity text NOT NULL CHECK (severity IN ('info', 'warn', 'critical')),
+  evidence_json text NOT NULL,
+  opened_at text NOT NULL,
+  last_seen_at text NOT NULL,
+  closed_at text,
+  closed_by text,
+  UNIQUE (session_id, reason, opened_at)
+);
+CREATE INDEX IF NOT EXISTS session_alerts_open ON session_alerts (closed_at, last_seen_at);
+CREATE UNIQUE INDEX IF NOT EXISTS session_alerts_active_reason ON session_alerts (session_id, reason) WHERE closed_at IS NULL;
 CREATE TABLE IF NOT EXISTS agent_events (
   id text PRIMARY KEY NOT NULL,
   session_id text NOT NULL,
@@ -305,6 +334,7 @@ CREATE TABLE IF NOT EXISTS session_requests (
 );
 CREATE INDEX IF NOT EXISTS session_requests_status ON session_requests (status, requested_at);
 CREATE INDEX IF NOT EXISTS session_requests_parent ON session_requests (parent_session_id, requested_at);
+CREATE INDEX IF NOT EXISTS session_requests_target ON session_requests (target_session_id) WHERE kind = 'start';
 CREATE TABLE IF NOT EXISTS child_broker (
   id integer PRIMARY KEY NOT NULL CHECK (id = 1),
   beat_at integer NOT NULL,
@@ -321,11 +351,19 @@ CREATE TABLE IF NOT EXISTS workspace_tools (
 );
 CREATE TABLE IF NOT EXISTS workspace_load_overrides (
   workspace_id text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('rule', 'skill')),
+  kind text NOT NULL CHECK (kind IN ('rule', 'skill','agent','mcp')),
   artifact_id text NOT NULL,
-  mode text NOT NULL CHECK (mode IN ('on-demand')),
+  mode text NOT NULL CHECK (mode IN ('on-demand','pinned')),
   updated_at text NOT NULL,
   PRIMARY KEY (workspace_id, kind, artifact_id)
+);
+CREATE TABLE IF NOT EXISTS workspace_homes (
+  workspace_id text PRIMARY KEY NOT NULL,
+  home_id text NOT NULL,
+  manifest_id text NOT NULL,
+  matched_by text NOT NULL CHECK (matched_by IN ('remote', 'folder', 'manual')),
+  applied_sha text,
+  updated_at text NOT NULL
 );
 CREATE TABLE IF NOT EXISTS context_budget_settings (
   key text PRIMARY KEY,
@@ -396,6 +434,11 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
   // Cost an ACP agent reported with `usage_update` (the running total of the session). Null: the agent never reported one.
   { table: 'agent_sessions', column: 'cost_amount', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_amount real' },
   { table: 'agent_sessions', column: 'cost_currency', ddl: 'ALTER TABLE agent_sessions ADD COLUMN cost_currency text' },
+  { table: 'workspaces', column: 'gateway_mode', ddl: "ALTER TABLE workspaces ADD COLUMN gateway_mode text NOT NULL DEFAULT 'off'" },
+  { table: 'workspaces', column: 'gateway_stubs', ddl: 'ALTER TABLE workspaces ADD COLUMN gateway_stubs integer NOT NULL DEFAULT 1' },
+  { table: 'workspaces', column: 'gateway_entries', ddl: 'ALTER TABLE workspaces ADD COLUMN gateway_entries text' },
+  { table: 'workspaces', column: 'gateway_line', ddl: 'ALTER TABLE workspaces ADD COLUMN gateway_line text' },
+  { table: 'mcp_calls', column: 'result_tokens', ddl: 'ALTER TABLE mcp_calls ADD COLUMN result_tokens integer' },
   { table: 'workspaces', column: 'disabled_at', ddl: 'ALTER TABLE workspaces ADD COLUMN disabled_at text' },
   { table: 'workspaces', column: 'project_only', ddl: 'ALTER TABLE workspaces ADD COLUMN project_only integer NOT NULL DEFAULT 0' },
   { table: 'workspaces', column: 'project_keep', ddl: 'ALTER TABLE workspaces ADD COLUMN project_keep text' },
@@ -461,6 +504,21 @@ const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
     column: 'summarize_tool',
     ddl: "ALTER TABLE handoff_settings ADD COLUMN summarize_tool text CHECK (summarize_tool IS NULL OR summarize_tool IN ('kiro', 'cursor', 'off'))",
   },
+  // Team mode: whether child sessions must start with a role, and which role/position a session runs as.
+  {
+    table: 'workspaces',
+    column: 'team_mode',
+    ddl: "ALTER TABLE workspaces ADD COLUMN team_mode text NOT NULL DEFAULT 'off' CHECK (team_mode IN ('off', 'on'))",
+  },
+  { table: 'workspaces', column: 'team_id', ddl: 'ALTER TABLE workspaces ADD COLUMN team_id text' },
+  { table: 'agent_sessions', column: 'team_role', ddl: 'ALTER TABLE agent_sessions ADD COLUMN team_role text' },
+  { table: 'agent_sessions', column: 'team_position', ddl: 'ALTER TABLE agent_sessions ADD COLUMN team_position text' },
+  // Watchdog actions: what ACC may do to a flagged session it hosts.
+  {
+    table: 'workspaces',
+    column: 'watchdog_actions',
+    ddl: "ALTER TABLE workspaces ADD COLUMN watchdog_actions text NOT NULL DEFAULT 'off' CHECK (watchdog_actions IN ('off', 'nudge', 'nudge-then-stop'))",
+  },
 ];
 
 function upgradeColumns(sqlite: DatabaseSync): void {
@@ -496,7 +554,7 @@ export function databaseSchemaVersion(sqlite: DatabaseSync): string {
 /** Identifies the bundled base schema definitions; this does not inspect a database. */
 export function schemaDefinitionFingerprint(): string {
   return createHash('sha256')
-    .update(JSON.stringify([MIGRATION, MEMORY_DDL, COLUMN_UPGRADES]))
+    .update(JSON.stringify([MIGRATION, MEMORY_DDL, GATEWAY_DDL, CORRECTIONS_DDL, AUDIT_DDL, COLUMN_UPGRADES]))
     .digest('hex');
 }
 
@@ -537,7 +595,30 @@ export function openDatabase(file: string, options: OpenDatabaseOptions = {}): A
       sqlite.exec('PRAGMA journal_mode = WAL;');
       assertFts5(sqlite);
       sqlite.exec(MIGRATION);
+      // Earlier releases constrained both columns. Preserve their on-demand rows.
+      if (sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name='workspace_load_overrides' AND sql NOT LIKE '%pinned%'").get()) {
+        sqlite.exec('BEGIN IMMEDIATE');
+        try {
+          sqlite.exec(`ALTER TABLE workspace_load_overrides RENAME TO old_load;
+       CREATE TABLE workspace_load_overrides (
+  workspace_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('rule', 'skill','agent','mcp')),
+  artifact_id text NOT NULL,
+  mode text NOT NULL CHECK (mode IN ('on-demand','pinned')),
+  updated_at text NOT NULL,
+  PRIMARY KEY (workspace_id, kind, artifact_id)
+);
+       INSERT INTO workspace_load_overrides SELECT * FROM old_load;
+       DROP TABLE old_load; COMMIT;`);
+        } catch (error) {
+          sqlite.exec('ROLLBACK');
+          throw error;
+        }
+      }
       sqlite.exec(MEMORY_DDL);
+      sqlite.exec(GATEWAY_DDL);
+      sqlite.exec(CORRECTIONS_DDL);
+      sqlite.exec(AUDIT_DDL);
       upgradeColumns(sqlite);
       // Needs the memory tables above. A failure leaves vectors off and search on BM25.
       loadVectorExtension(sqlite);

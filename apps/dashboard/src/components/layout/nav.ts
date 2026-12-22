@@ -51,6 +51,7 @@ export const SETTINGS_NAV: SubGroup[] = [
     items: [
       { slug: 'ai-tools', key: 'set_ai_tools', href: '/settings/ai-tools', icon: 'plug' },
       { slug: 'machines', key: 'set_machines', href: '/settings/machines', icon: 'laptop' },
+      { slug: 'homes', key: 'set_homes', href: '/settings/homes', icon: 'folder' },
     ],
   },
   {
@@ -60,7 +61,13 @@ export const SETTINGS_NAV: SubGroup[] = [
       { slug: 'privacy', key: 'set_privacy', href: '/settings/privacy', icon: 'shield' },
     ],
   },
-  { key: 'set_g_system', items: [{ slug: 'system', key: 'set_system_about', href: '/settings/system', icon: 'file' }] },
+  {
+    key: 'set_g_system',
+    items: [
+      { slug: 'system', key: 'set_system_about', href: '/settings/system', icon: 'file' },
+      { slug: 'config-files', key: 'set_config_files', href: '/settings/config-files', icon: 'history' },
+    ],
+  },
 ];
 /**
  * Sub-pages that are tabs of a sub-nav item instead of items of their own: the item stays lit and the breadcrumb names

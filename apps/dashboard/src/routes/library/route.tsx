@@ -1,6 +1,7 @@
 import { Outlet, createFileRoute } from '@tanstack/react-router';
 import { LIBRARY_NAV } from '@/components/layout/nav';
 import { Subnav } from '@/components/layout/Subnav';
+import { QuickInstall } from '@/features/library/components/QuickInstall';
 import { useLibraryCounts } from '@/services/queries/library/useLibraryCounts';
 import { SUBNAV_COOKIE } from '@/components/layout/subnav-cookie';
 
@@ -15,6 +16,7 @@ function LibraryLayout() {
   const counts = useLibraryCounts();
   return (
     <Subnav title="lib_title" base="/library" groups={LIBRARY_NAV} counts={counts} contentClassName={CONTENT} defaultOpen={subnavOpen()}>
+      <QuickInstall />
       <Outlet />
     </Subnav>
   );

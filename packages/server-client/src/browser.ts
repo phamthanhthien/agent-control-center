@@ -18,7 +18,44 @@ export type {
   OverviewRepoStatus,
 } from '@acc/server/dashboard';
 
+export type {
+  ConfigBackupRow,
+  ConfigDiffData,
+  ConfigFileRow,
+  ConfigFilesData,
+  ConfigHistoryData,
+  ConfigRestoreResult,
+  ConfigWriteRow,
+} from '@acc/server/config-files';
+export type {
+  AuditQuery,
+  AuditRow,
+  AuditServices,
+  AuditSummary,
+  AuditView,
+  CheckKind,
+  CorrectionRow,
+  CorrectionsView,
+  Finding,
+  FindingStatus,
+  ShortenView,
+  Suggestion,
+  Verdict,
+} from '@acc/server/audit';
+
 export type { LocalMachineFacts, MachinesReport, OnboardingInitResult, OnboardingReport, OnboardingToolRow } from '@acc/server/setup';
+
+export type {
+  HomeAddPreview,
+  HomeCountsView,
+  HomeDifferenceView,
+  HomePullPreview,
+  HomeServices,
+  HomesReport,
+  HomeView,
+  HomeWorkspaceView,
+  WorkspaceHomeView,
+} from '@acc/server/homes';
 
 export type {
   ArchifyEntry,
@@ -63,10 +100,51 @@ export type {
 
 /** Typed client for the same-origin `/api/v1` routes. `origin` is the page origin, e.g. `window.location.origin`. */
 export function createBrowserClient(origin: string, init?: { fetch?: typeof fetch }) {
-  return hc<AppType>(origin, init?.fetch ? { fetch: init.fetch } : undefined);
+  // `X-ACC-Request` is a non-simple header: an HTML form or sendBeacon from another site cannot send it.
+  return hc<AppType>(origin, { headers: { 'x-acc-request': '1' }, ...(init?.fetch ? { fetch: init.fetch } : {}) });
 }
 
 export type BrowserClient = ReturnType<typeof createBrowserClient>;
+
+import type {
+  ChangeActionResult,
+  ChangesData,
+  ChildrenPayload,
+  FileDiffData,
+  HistoryCommitData,
+  MentionFiles,
+  RunActionResult,
+  RunsPayload,
+  SideActionResult,
+  SideChatList,
+  SideThread,
+  WorktreeActionResult,
+  WorktreeInfo,
+} from '@acc/server/console';
+
+export type {
+  ChangeActionResult,
+  ChangeFile,
+  ChangesData,
+  ChildInfo,
+  ChildrenPayload,
+  ConsoleServices,
+  FileDiffData,
+  HistoryCommitData,
+  MentionFiles,
+  ParentInfo,
+  RunActionResult,
+  RunCommandView,
+  RunOutputPage,
+  RunView,
+  RunsPayload,
+  SideActionResult,
+  SideChatItem,
+  SideChatList,
+  SideThread,
+  WorktreeActionResult,
+  WorktreeInfo,
+} from '@acc/server/console';
 
 /** One page of the Sessions list as GET /api/v1/sessions answers it. */
 export type SessionsPageResponse = Exclude<InferResponseType<BrowserClient['api']['v1']['sessions']['$get'], 200>, { status: 'unavailable' }>;
@@ -117,6 +195,12 @@ export type {
   SwitchRule,
   SwitchSkill,
   InstalledRow,
+  InstallClash,
+  InstallConfirmRequest,
+  InstallPreview,
+  InstallPreviewItem,
+  InstallResultView,
+  InstallSafety,
   TrashRow,
   UpdateView,
   VersionsData,
@@ -156,8 +240,77 @@ export type HandoffSwitchesResponse = InferResponseType<V1['handoffs']['switches
 export type RepoHandoffResponse = InferResponseType<V1['handoffs']['repos'][':id']['$get'], 200>;
 export type HealthReportResponse = InferResponseType<V1['health']['report']['$get'], 200>;
 /* Session detail, the command palette and the session handoff card. */
+export type TeamPreview = InferResponseType<V1['library']['team']['$get'], 200>;
+export type WorkflowGraphData = InferResponseType<V1['sessions'][':id']['graph']['$get'], 200>;
 export type SessionDetailResponse = Exclude<InferResponseType<V1['sessions'][':id']['detail']['$get'], 200>, { status: 'unavailable' | 'not-found' }>;
 export type SessionEventsResponse = Exclude<InferResponseType<V1['sessions'][':id']['events']['$get'], 200>, { status: 'unavailable' }>;
 export type SessionSummaryResponse = Exclude<InferResponseType<V1['sessions'][':id']['$get'], 200>, { status: 'unavailable' | 'not-found' }>;
 export type SearchResponse = InferResponseType<V1['search']['$get'], 200>;
 export type SessionHandoffResponse = InferResponseType<V1['handoffs']['repos'][':id']['sessions'][':session']['$get'], 200>;
+
+/* ------------------------------------------------------------------------------------------------ console client */
+
+type Failure = { ok: false; status: number; message: string };
+
+/** A call answers the typed body, or `{ ok: false, status, message }` for 404, 503 and a refused request. */
+export type ConsoleReply<T> = { ok: true; data: T } | Failure;
+
+/**
+ * Methods for the Console routes (Changes panel, Run dock, Children, Side chat, worktree actions) of the Agents page. The routes
+ * read their query and body without a schema validator, so the types are written here. The write actions put their own
+ * `{ ok, message }` result in `data`; `ok: false` here means the request itself failed.
+ */
+export function createConsoleClient(origin: string, init?: { fetch?: typeof fetch }) {
+  const doFetch = init?.fetch ?? ((input: string | URL, options?: RequestInit) => fetch(input, options));
+  const base = `${origin.replace(/\/$/, '')}/api/v1/acp`;
+  const enc = encodeURIComponent;
+
+  async function call<T>(path: string, options?: { method?: 'POST'; body?: unknown; query?: Record<string, string | undefined> }): Promise<ConsoleReply<T>> {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(options?.query ?? {})) if (value !== undefined) params.set(key, value);
+    const url = `${base}${path}${params.size > 0 ? `?${params}` : ''}`;
+    const response = await doFetch(
+      url,
+      options?.method === 'POST'
+        ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(options.body ?? {}) }
+        : { method: 'GET' }
+    );
+    const body = (await response.json().catch(() => null)) as (T & { message?: string }) | null;
+    if (response.ok && body) return { ok: true, data: body as T };
+    const message = body && typeof body === 'object' && typeof body.message === 'string' ? body.message : `Request failed (${response.status})`;
+    return { ok: false, status: response.status, message };
+  }
+
+  const s = (id: string) => `/sessions/${enc(id)}`;
+  return {
+    changes: (id: string) => call<ChangesData>(`${s(id)}/changes`),
+    diff: (id: string, path: string, force = false) => call<FileDiffData>(`${s(id)}/changes/diff`, { query: { path, force: force ? '1' : undefined } }),
+    history: (id: string) => call<{ commits: HistoryCommitData[] }>(`${s(id)}/changes/history`),
+    revert: (id: string, path: string) => call<ChangeActionResult>(`${s(id)}/changes/revert`, { method: 'POST', body: { path } }),
+    commit: (id: string, paths: string[], message: string) => call<ChangeActionResult>(`${s(id)}/changes/commit`, { method: 'POST', body: { paths, message } }),
+    suggestCommit: (id: string, paths: string[]) => call<{ subject: string }>(`${s(id)}/changes/suggest`, { method: 'POST', body: { paths } }),
+    runs: (id: string, query: { commands?: boolean; run?: string; after?: number } = {}) =>
+      call<RunsPayload>(`${s(id)}/runs`, {
+        query: { commands: query.commands ? '1' : undefined, run: query.run, after: query.after ? String(query.after) : undefined },
+      }),
+    startRun: (id: string, commandId: string) => call<RunActionResult>(`${s(id)}/runs`, { method: 'POST', body: { commandId } }),
+    runAction: (id: string, run: string, action: 'stop' | 'restart' | 'failure') =>
+      call<RunActionResult>(`${s(id)}/runs/${enc(run)}/${action}`, { method: 'POST' }),
+    children: (id: string) => call<ChildrenPayload>(`${s(id)}/children`),
+    childrenCount: (ids: string[]) => call<{ count: number }>('/sessions/children-count', { query: { ids: ids.join(',') } }),
+    sideChats: (id: string) => call<SideChatList>(`${s(id)}/side`),
+    askSide: (id: string, input: { text: string; sideId?: string; agent?: string }) => call<SideActionResult>(`${s(id)}/side`, { method: 'POST', body: input }),
+    sideChat: (side: string) => call<SideThread>(`/side/${enc(side)}`),
+    closeSide: (side: string) => call<SideActionResult>(`/side/${enc(side)}/close`, { method: 'POST' }),
+    deleteSide: (side: string) => call<SideActionResult>(`/side/${enc(side)}/delete`, { method: 'POST' }),
+    worktree: (id: string) => call<WorktreeInfo>(`${s(id)}/worktree`),
+    worktreeAction: (id: string, action: 'keep' | 'merge') => call<WorktreeActionResult>(`${s(id)}/worktree/${action}`, { method: 'POST' }),
+    discardWorktree: (id: string, options: { discardChanges?: boolean; deleteBranch?: boolean } = {}) =>
+      call<WorktreeActionResult>(`${s(id)}/worktree/discard`, { method: 'POST', body: options }),
+    discardOrphanWorktree: (input: { workspace: string; path: string; discardChanges?: boolean }) =>
+      call<WorktreeActionResult>('/worktrees/discard-orphan', { method: 'POST', body: input }),
+    mentionFiles: (id: string, q: string) => call<MentionFiles>(`${s(id)}/files`, { query: { q } }),
+  };
+}
+
+export type ConsoleClient = ReturnType<typeof createConsoleClient>;

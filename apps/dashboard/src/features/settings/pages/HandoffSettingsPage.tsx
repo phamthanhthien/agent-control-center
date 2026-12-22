@@ -2,36 +2,31 @@ import { useMemo } from 'react';
 import type { HandoffSwitchesResponse } from '@acc/server-client/browser';
 import { EmptyPanel } from '@/components/common/EmptyPanel';
 import { ErrorState } from '@/components/common/ErrorState';
-import { MorphStateIcon } from '@/components/common/MorphStateIcon';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { R } from '@/components/common/Redact';
-import { StatusBadge } from '@/components/common/StatusBadge';
+import { StatusSwitch } from '@/components/common/StatusSwitch';
 import { Card } from '@/components/ui/card';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DataTable, DataTableColumnHeader, type DataTableColumnDef } from '@/components/ui/data-table';
 import { SectionMotion } from '@/components/common/SectionMotion';
 import { useI18n } from '@/hooks/useI18n';
 import { ApiError } from '@/services/api/client';
+import { useHandoffSettingMutation } from '@/services/mutations/settings/useHandoffSettingsMutation';
 import { useHandoffSwitchesQuery } from '@/services/queries/handoffs/useHandoffSwitchesQuery';
 import { SettingsHeader } from '../components/SettingsHeader';
-
-function OnOff({ on }: { on: boolean }) {
-  const { t } = useI18n();
-  return (
-    <StatusBadge kind={on ? 'synced' : 'disabled'}>
-      <MorphStateIcon off="minus" on="check" state={on} />
-      {on ? t('d.set.on') : t('d.set.off')}
-    </StatusBadge>
-  );
-}
 
 type RepoSwitch = HandoffSwitchesResponse['repos'][number];
 
 const repoRowId = (repo: RepoSwitch) => repo.workspace;
 
-/** Settings > Handoff: the global and per-repo switches (apps/web shows them under Privacy). Read-only until the server has write routes. */
+const SUMMARIZERS = ['kiro', 'cursor', 'off'] as const;
+
+/** Settings > Handoff: the global and per-repo switches and the summary tool (apps/web shows them under Privacy), written by the local server. */
 export function HandoffSettingsPage() {
   const { t } = useI18n();
   const query = useHandoffSwitchesQuery();
+  const setting = useHandoffSettingMutation();
+  const busy = setting.isPending;
   const columns = useMemo<DataTableColumnDef<RepoSwitch>[]>(
     () => [
       {
@@ -41,10 +36,21 @@ export function HandoffSettingsPage() {
         cell: ({ row }) => <R>{row.original.workspace}</R>,
         meta: { cellClassName: 'mono' },
       },
-      { id: 'enabled', enableSorting: false, header: () => t('d.set.hs_enabled'), cell: ({ row }) => <OnOff on={row.original.enabled} /> },
-      { id: 'inject', enableSorting: false, header: () => t('d.set.hs_inject'), cell: ({ row }) => <OnOff on={row.original.inject} /> },
+      ...(['enabled', 'inject'] as const).map((key): DataTableColumnDef<RepoSwitch> => ({
+        id: key,
+        enableSorting: false,
+        header: () => t(key === 'enabled' ? 'd.set.hs_enabled' : 'd.set.hs_inject'),
+        cell: ({ row }) => (
+          <StatusSwitch
+            aria-label={`${t(key === 'enabled' ? 'd.set.hs_enabled' : 'd.set.hs_inject')}: ${row.original.workspace}`}
+            checked={row.original[key]}
+            disabled={busy}
+            onCheckedChange={(on: boolean) => setting.mutate({ op: 'handoff-switch', workspaceId: row.original.workspace, key, value: on ? 'on' : 'off' })}
+          />
+        ),
+      })),
     ],
-    [t]
+    [t, busy, setting]
   );
   if (query.isPending) return <PageSkeleton cards={0} rows={4} />;
   const noDatabase = query.isError && query.error instanceof ApiError && query.error.code === 'unavailable';
@@ -64,21 +70,53 @@ export function HandoffSettingsPage() {
               <p className="text-[13px] font-medium">{t('d.set.hs_enabled')}</p>
               <p className="text-xs text-muted-foreground">{t('d.set.hs_enabled_h')}</p>
             </div>
-            <OnOff on={enabled} />
+            <StatusSwitch
+              aria-label={t('d.set.hs_enabled')}
+              checked={enabled}
+              disabled={busy}
+              onCheckedChange={(on: boolean) => setting.mutate({ op: 'handoff-switch', workspaceId: '*', key: 'enabled', value: on ? 'inherit' : 'off' })}
+            />
           </div>
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div>
               <p className="text-[13px] font-medium">{t('d.set.hs_inject')}</p>
               <p className="text-xs text-muted-foreground">{t('d.set.hs_inject_h')}</p>
             </div>
-            <OnOff on={inject} />
+            <StatusSwitch
+              aria-label={t('d.set.hs_inject')}
+              checked={inject}
+              disabled={busy}
+              onCheckedChange={(on: boolean) => setting.mutate({ op: 'handoff-switch', workspaceId: '*', key: 'inject', value: on ? 'on' : 'off' })}
+            />
           </div>
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div>
               <p className="text-[13px] font-medium">{t('d.set.hs_summarizer')}</p>
               <p className="text-xs text-muted-foreground">{t('d.set.hs_summarizer_h')}</p>
             </div>
-            <span className="mono text-[13px]">{summarizeTool}</span>
+            <ToggleGroup
+              value={[summarizeTool]}
+              onValueChange={(next) => {
+                const picked = SUMMARIZERS.find((tool) => tool === next[0]);
+                // Kiro is the default, so choosing it removes the override.
+                if (picked && picked !== summarizeTool) setting.mutate({ op: 'handoff-summarizer', value: picked === 'kiro' ? 'inherit' : picked });
+              }}
+              spacing={2}
+              aria-label={t('d.set.hs_summarizer')}
+            >
+              {SUMMARIZERS.map((tool) => (
+                <ToggleGroupItem
+                  key={tool}
+                  value={tool}
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  className="h-7 rounded-full px-2.5 text-[12.5px] font-normal text-muted-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-foreground"
+                >
+                  {t(`d.set.hs_summarizer_${tool}`)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
           </div>
         </Card>
       </SectionMotion>

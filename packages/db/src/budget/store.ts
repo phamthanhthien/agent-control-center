@@ -6,8 +6,8 @@ import type { AccDatabase } from '../client.js';
  * and the use of rules and skills. The numbers themselves are computed in @acc/cli from the sync plan.
  */
 
-export type LoadKind = 'rule' | 'skill';
-export type LoadChoice = 'on-demand' | 'inherit';
+export type LoadKind = 'rule' | 'skill' | 'mcp' | 'agent';
+export type LoadChoice = 'on-demand' | 'pinned' | 'inherit';
 
 export interface LoadOverride {
   kind: LoadKind;
@@ -33,17 +33,20 @@ export function readAllLoadOverrides(db: AccDatabase): (LoadOverride & { workspa
 /** Returns true when the stored choice changed. */
 export function setLoadOverride(db: AccDatabase, workspaceId: string, kind: LoadKind, artifactId: string, choice: LoadChoice, now = new Date()): boolean {
   const has = db.$sqlite
-    .prepare('SELECT 1 AS one FROM workspace_load_overrides WHERE workspace_id = ? AND kind = ? AND artifact_id = ?')
+    .prepare('SELECT mode FROM workspace_load_overrides WHERE workspace_id = ? AND kind = ? AND artifact_id = ?')
     .get(workspaceId, kind, artifactId);
   if (choice === 'inherit') {
     if (!has) return false;
     db.$sqlite.prepare('DELETE FROM workspace_load_overrides WHERE workspace_id = ? AND kind = ? AND artifact_id = ?').run(workspaceId, kind, artifactId);
     return true;
   }
-  if (has) return false;
+  if ((has as { mode: string } | undefined)?.mode === choice) return false;
+  if (kind === 'rule' && artifactId === 'acc-bootstrap') throw new Error('Locked rule');
   db.$sqlite
-    .prepare("INSERT INTO workspace_load_overrides (workspace_id, kind, artifact_id, mode, updated_at) VALUES (?, ?, ?, 'on-demand', ?)")
-    .run(workspaceId, kind, artifactId, now.toISOString());
+    .prepare(
+      'INSERT INTO workspace_load_overrides (workspace_id, kind, artifact_id, mode, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(workspace_id,kind,artifact_id) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at'
+    )
+    .run(workspaceId, kind, artifactId, choice, now.toISOString());
   return true;
 }
 

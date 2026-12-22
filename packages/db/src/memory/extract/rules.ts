@@ -101,7 +101,7 @@ function fixCandidate(slice: SessionSlice, failed: Extract<Action, { kind: 'shel
 /* ------------------------------------------------------------------ "remember …" */
 
 const REMEMBER =
-  /(?:^|[\n.!?]\s*)(?:(?:ok|okay|ừ|vâng|nhé|also|and|please|hãy|xin|nhớ|thế|vậy)[,\s]+){0,2}(?:ghi\s*nhớ|ghi\s*nho|nhớ\s+rằng|nho\s+rang|remember(?:\s+that)?|note\s+that|lưu\s+ý\s+rằng)\s*[:,\-–]?\s*(.{6,})/giu;
+  /(?:^|[.!?]\s*|\n[^\S\n]*)(?:(?:ok|okay|ừ|vâng|nhé|also|and|please|hãy|xin|nhớ|thế|vậy)[,\s]+){0,2}(?:ghi\s*nhớ|ghi\s*nho|nhớ\s+rằng|nho\s+rang|remember(?:\s+that)?|note\s+that|lưu\s+ý\s+rằng)(?:\s*[:,\-\u2013])?/giu;
 
 const TYPE_HINTS: [RegExp, MemoryType][] = [
   [/(?<![\p{L}\p{N}])(?:fix(?:ed)?|bug|sửa|lỗi|workaround)(?![\p{L}\p{N}])/iu, 'fix'],
@@ -126,12 +126,17 @@ export function detectExplicit(slice: SessionSlice): Candidate[] {
     if (action.kind !== 'prompt') continue;
     const prompt = replacePrivateBlocks(action.text, ' ');
     REMEMBER.lastIndex = 0;
-    for (const match of prompt.matchAll(REMEMBER)) {
-      const line = (match[1] ?? '').split(/\n/)[0] ?? '';
-      const text = line
-        .replace(/\s+/g, ' ')
-        .replace(/[.\s]+$/, '')
-        .trim();
+    while (REMEMBER.exec(prompt)) {
+      let start = REMEMBER.lastIndex;
+      while (start < prompt.length && /\s/.test(prompt.charAt(start))) start++;
+      let stop = start;
+      while (stop < prompt.length && !/[\r\n\u2028\u2029]/.test(prompt.charAt(stop))) stop++;
+      const line = prompt.slice(start, stop);
+      if (!/^.{6}/u.test(line)) continue;
+      REMEMBER.lastIndex = stop;
+      let end = line.length;
+      while (end && /[.\s]/.test(line.charAt(end - 1))) end--;
+      const text = line.slice(0, end).replace(/\s+/g, ' ');
       if (text.length < 6) continue;
       const key = text.toLowerCase();
       if (seen.has(key)) continue;
@@ -147,6 +152,66 @@ export function detectExplicit(slice: SessionSlice): Candidate[] {
         evidence: 'explicit',
       });
     }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ corrections */
+
+/**
+ * What marks a prompt as a correction (docs/design/rules-audit.md §2.1): `/correct`, the MCP prompt as a client names it
+ * (`/mcp__<server>__correct`), `correction:`, `sửa lại:` or `sai rồi`, with or without accents, at the start of the prompt.
+ */
+const CORRECTION_MARKER =
+  /^(?:\/(?:mcp__[\w-]+__)?correct(?![\p{L}\p{N}_-])|correction\s*:|s(?:ử|u)a\s+l(?:ạ|a)i\s*:|sai\s+r(?:ồ|o)i(?![\p{L}\p{N}]))[\s:,.\-–]*/iu;
+/** Splits "what was wrong -> what is right". */
+const CORRECTION_ARROW = /\s*(?:->|=>|→)\s*/;
+/** Fenced code, closed or running to the end of the text. */
+const CODE_FENCE = /(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*\1[`~]*[ \t]*(?=\n|$)|$)/g;
+
+export interface CorrectionCandidate {
+  /** What the agent did. Empty when the person gave no "wrong -> right" split. */
+  wrong: string;
+  right: string;
+  workspace: string;
+  sessionId: string;
+  /** Time of the prompt, in ms. */
+  ts: number;
+  turn: number;
+  eventId: string | null;
+}
+
+/**
+ * Prompts that start with a correction marker. Text in code fences is ignored, and a prompt that starts with a fence is not a
+ * correction. "wrong -> right" fills both sides; without the arrow the person's words are the `right` side. Only sessions
+ * whose repo keeps content have prompts to read.
+ */
+export function detectCorrections(slice: SessionSlice): CorrectionCandidate[] {
+  if (slice.content === 'off') return [];
+  const out: CorrectionCandidate[] = [];
+  const seen = new Set<string>();
+  for (const action of slice.actions) {
+    if (action.kind !== 'prompt') continue;
+    const prompt = replacePrivateBlocks(action.text, ' ').normalize('NFC').trim();
+    const marker = CORRECTION_MARKER.exec(prompt);
+    if (!marker) continue;
+    const rest = prompt.slice(marker[0].length).replace(CODE_FENCE, ' ').replace(/\s+/g, ' ').trim();
+    if (rest.length < 3) continue;
+    const parts = rest.split(CORRECTION_ARROW);
+    const wrong = parts.length > 1 ? (parts[0] ?? '') : '';
+    const right = parts.length > 1 ? parts.slice(1).join(' -> ') : rest;
+    const key = `${wrong}|${right}`.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      wrong,
+      right,
+      workspace: slice.session.workspaceId,
+      sessionId: slice.session.id,
+      ts: action.ts,
+      turn: action.turn,
+      eventId: action.eventId,
+    });
   }
   return out;
 }

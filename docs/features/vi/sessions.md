@@ -131,6 +131,27 @@ Description: Thời gian và token của agent đi đâu, tính từ các phiên
 - **Cài đặt:** Khoảng ngày nằm trong query string: `range=today|7|30|90` (mặc định 30 ngày) hoặc `from` và `to` (tối đa một năm, không quá hôm nay). Ngày là ngày lịch theo giờ máy. Ngân sách token mỗi ngày chỉ lưu trong trình duyệt này (khoá `localStorage` là `acc-usage-budget`). Công cụ đang tắt không có trong bảng theo agent; tổng vẫn tính phiên của chúng.
 - **Giới hạn:** Phiên tính vào ngày hoạt động cuối, phiên rỗng (ghost) bị ẩn; phiên của subagent cộng lượt, lần gọi, lần sửa và token vào nhóm nhưng không đếm là một phiên. Token tính theo thời điểm của dòng usage, lưu trong bảng `session_usage` (mỗi lượt một dòng, hoặc một dòng cho cả phiên khi chỉ biết tổng). Bảng và một lần bù dữ liệu cho các phiên đã nhập được tạo khi mở database, nên không cần chạy lệnh nào. Hiện chỉ công cụ nào ghi token vào lịch sử chat mới có báo: Claude Code (theo từng API message) và Codex (tổng phiên), do `acc sessions import` đọc. Kiro, Cursor và Hermes không gửi, còn phiên ACP do ACC chạy báo cửa sổ context chứ không báo số token. Tỉ lệ theo agent cần lượt ghi rõ agent nào đã làm: khi chưa có, mỗi phiên tính là một agent và thẻ nói rõ điều đó. Xoá phiên (prune) cũng xoá các dòng usage của nó.
 
+## Watchdog phiên
+
+ACC kiểm tra phiên đang chạy hoặc chờ để phát hiện lượt bị kẹt, yêu cầu duyệt quá lâu, phiên con bị kẹt, lỗi lặp lại, lệnh bị guard chặn, chỉnh sửa qua lại, quá nhiều lần gọi tool, sửa file bị khoá hoặc ngoài phạm vi, context gần đầy và vượt ngân sách của team. Cảnh báo tự đóng khi điều kiện đã hết. Bằng chứng gồm ID sự kiện, số đếm và mã băm. Dùng `acc sessions alerts --open` để liệt kê cảnh báo đang mở. Thêm `--workspace <id>` để lọc theo workspace hoặc `--json` để xem bằng chứng.
+
+Server ACC kiểm tra sau khi nạp sự kiện và theo lịch định kỳ. Khi server chưa chạy, dùng `acc sessions watch --interval 30s`. Nếu thiếu file cấu hình, ACC dùng ngưỡng mặc định. Đặt ngưỡng trong `<ACC_HOME>/watchdog.json`, ví dụ `{"stuckMinutes":15}`, hoặc đặt `enabled` thành `false` để tắt kiểm tra. `acc doctor` báo nếu cấu hình không hợp lệ. Khối `watchdog` của team có thể đặt ngưỡng riêng cho workspace và giới hạn `maxCost` hoặc `maxTokens`.
+
+- **Mở ở đâu:** Chọn Needs attention trong Sessions để xem các cảnh báo đang mở. Mở phiên để xem bằng chứng và các sự kiện được tô sáng. Sơ đồ trực tiếp hiển thị các nhánh song song, việc đang chờ và yêu cầu phê duyệt. Dùng phím mũi tên và Enter hoặc chọn View as list. Các lượt chat và bước Spec Kit khi mở rộng cũng hiện sơ đồ liên quan. Chat turns and expanded Spec Kit steps show related workflows.
+- **CLI / MCP:** `acc sessions alerts [--open] [--workspace <id>] [--json]`, `acc sessions watch [--interval 30s]`, `acc sessions actions [off|nudge|nudge-then-stop] [--workspace <id>] [--json]`.
+- **Cài đặt:** Dùng `watchdog.json` hoặc file team đang áp dụng. Chọn hành động cho từng workspace bằng `acc sessions actions`.
+- **Giới hạn:** Mỗi lần kiểm tra xét tối đa 500 sự kiện gần nhất của mỗi phiên đang chạy hoặc chờ.
+
+### Hành động của watchdog
+
+Mặc định watchdog chỉ đánh dấu phiên. Với từng workspace, bạn có thể cho phép nó tác động lên phiên có cảnh báo mà chính server ACC đang chạy (phiên con, chat phụ và chat mở từ trang Agents hoặc `acc run`). Chạy `acc sessions actions nudge --workspace <id>` để cho phép nhắc việc, hoặc `acc sessions actions nudge-then-stop --workspace <id>` để cho phép cả dừng phiên. Mặc định là `off`. Khi không có chế độ, lệnh liệt kê các workspace và chế độ của chúng.
+
+- **Nhắc việc (nudge):** một tin nhắn cho mỗi cảnh báo, viết theo từng bộ phát hiện, ví dụ "Cùng một lệnh gọi tool đã lỗi 3 lần liên tiếp. Hãy dừng lại, giải thích lỗi ở đâu, rồi thử cách khác hoặc hỏi người dùng." Lượt đang chạy bị huỷ trước, vì tin nhắn không thể chen vào lượt đó. Cảnh báo đang chờ người (`stuck.waiting-approval`) hoặc chờ phiên con (`stuck.child-waiting`) và cảnh báo `info` không được nhắc. Mỗi phiên chỉ nhận một lời nhắc tại một thời điểm: cảnh báo khác của cùng phiên phải chờ đến khi lời nhắc trước đủ năm phút.
+- **Dừng (stop):** chỉ với `nudge-then-stop`, và chỉ khi phiên đã được nhắc mà năm phút sau vẫn chưa kết thúc lượt nào. ACC dừng phiên cùng các phiên con với lý do `watchdog`. Cảnh báo đóng với `closed_by` là `action:stop`. Cảnh báo tự hết sau lời nhắc đóng với `action:nudge`.
+- **Timeline:** mỗi lần nhắc hoặc dừng là một dòng Watchdog trong timeline của phiên, kèm mã bộ phát hiện. Dòng đánh dấu "chưa gửi được" nghĩa là tin nhắn không đi được, ví dụ lượt không kết thúc trong mười giây. Nội dung tin nhắn không lưu trong dòng này.
+- **Không tác động:** phiên mà server không chạy, như chat Cursor IDE hay phiên terminal Claude Code, không bao giờ bị nhắc hay dừng. Hành động chỉ chạy khi server ACC đang chạy và khi `watchdog.json` không tắt watchdog.
+
 ## Chưa có
 
 - Bộ lọc **Refine** (Mode, Scope, Adapter) ở trang Search: ô chọn có nhưng chưa lọc.
+- Nút Nhắc và Dừng trên trang phiên. Hiện hành động của watchdog được bật bằng CLI.

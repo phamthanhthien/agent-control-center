@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -135,5 +135,72 @@ describe('acc doctor Hermes MCP check', () => {
     expect(await doctorChecks(options(env.home))).toContain(
       'warn mcp hermes config.yaml command /nonexistent/node is not executable (node moved or removed?): acc init rewrites it'
     );
+  });
+});
+
+describe('acc doctor stray temp files', () => {
+  const OLD = new Date('2026-01-01T00:00:00Z');
+  const options = (home: string, extra: Record<string, unknown> = {}) => ({
+    workspaces: [],
+    home,
+    pathEnv: '',
+    kiroVersion: null,
+    accBin: '/x/bin/acc.js',
+    ...extra,
+  });
+  const strayLines = (lines: string[]) => lines.filter((line) => line.includes('stray temp') || line.includes('temp file'));
+
+  function stale(base: string, rel: string, date: Date = OLD): string {
+    put(base, rel, '{}');
+    const file = path.join(base, rel);
+    utimesSync(file, date, date);
+    return file;
+  }
+
+  it('says ok when no temp file is left', async () => {
+    const env = setup();
+    put(env.home, '.cursor/mcp.json', '{}');
+    expect(strayLines(await doctorChecks(options(env.home)))).toEqual(['ok no stray temp files next to ACC config files']);
+  });
+
+  it('warns about an old temp file next to a user-level file, in the new and the old name', async () => {
+    const env = setup();
+    const fresh = stale(env.home, '.cursor/.mcp.json.acc-123-a1b2c3.tmp');
+    const legacy = stale(env.home, '.kiro/settings/mcp.json.456.acc-tmp');
+    const lines = strayLines(await doctorChecks(options(env.home)));
+    expect(lines).toEqual([fresh, legacy].sort().map((file) => `warn temp file ${file} was left by an interrupted write: acc doctor --fix removes it`));
+  });
+
+  it('looks in ACC_HOME, a repo and the Claude file in the home folder', async () => {
+    const env = setup();
+    const files = [
+      stale(env.home, '.claude.json.9.acc-tmp'),
+      stale(env.acc, 'bin/.acc-cli.json.acc-1-abcdef.tmp'),
+      stale(env.repo, '.cursor/.hooks.json.acc-1-abcdef.tmp'),
+      stale(env.repo, '.mcp.json.7.acc-tmp'),
+    ];
+    const lines = strayLines(await doctorChecks(options(env.home, { workspaces: [{ id: 'ws', path: env.repo, delivery: 'local' }] })));
+    for (const file of files) expect(lines.some((line) => line.includes(file))).toBe(true);
+    expect(lines).toHaveLength(files.length);
+  });
+
+  it('ignores a temp file younger than a minute (a write may be running) and files that are not temp files', async () => {
+    const env = setup();
+    stale(env.home, '.cursor/.mcp.json.acc-1-abcdef.tmp', new Date(Date.now() - 5_000));
+    stale(env.home, '.cursor/mcp.json.bak');
+    stale(env.home, '.cursor/notes.tmp');
+    stale(env.home, '.cursor/.hidden.tmp');
+    expect(strayLines(await doctorChecks(options(env.home)))).toEqual(['ok no stray temp files next to ACC config files']);
+  });
+
+  it('deletes the stray files with fix, and only those', async () => {
+    const env = setup();
+    const stray = stale(env.home, '.cursor/.mcp.json.acc-1-abcdef.tmp');
+    const keep = stale(env.home, '.cursor/mcp.json');
+    const lines = strayLines(await doctorChecks(options(env.home, { fix: true })));
+    expect(lines).toEqual([`ok removed stray temp file ${stray}`]);
+    expect(existsSync(stray)).toBe(false);
+    expect(existsSync(keep)).toBe(true);
+    expect(strayLines(await doctorChecks(options(env.home)))).toEqual(['ok no stray temp files next to ACC config files']);
   });
 });

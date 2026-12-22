@@ -28,6 +28,8 @@ import {
   useResult,
   type SwitchItem,
 } from '@/components/common/SwitchParts';
+import { inSource, SOURCE_ALL } from '../lib/source';
+import { SourceSelect } from './SourceSelect';
 
 /** Library â€º Rules and Library â€º Skills: one global switch per row, filter, and a drawer with the state per repo. */
 
@@ -38,9 +40,12 @@ type Scope = 'all' | 'global' | 'project';
 interface ScopeState {
   scope: Scope;
   workspace: string;
+  /** Source filter: `all`, `registry` or `home:<id>` (see lib/source). */
+  source: string;
 }
 
-function inScope(item: SwitchItem, { scope, workspace }: ScopeState): boolean {
+function inScope(item: SwitchItem, { scope, workspace, source }: ScopeState): boolean {
+  if (!inSource(item.sourcePath, source)) return false;
   const owned = Boolean(item.projectWorkspace) || Boolean(item.speckit);
   if (scope === 'global') return !owned;
   if (scope === 'project') return item.projectWorkspace === workspace || Boolean(item.speckit?.repos.some((repo) => repo.id === workspace));
@@ -161,6 +166,7 @@ export function RulesList({ data }: { data: SwitchData }) {
           scope={scopeState}
           setScope={setScopeState}
           workspaces={data.workspaces.map((w) => w.id)}
+          paths={data.rules.map((rule) => rule.sourcePath)}
         />
       </SectionMotion>
       <SectionMotion index={2}>
@@ -204,7 +210,7 @@ function matches(item: SwitchItem, filter: Filter, query: string, scope: ScopeSt
 function initialScope(data: SwitchData): ScopeState {
   // "This project" starts on the first workspace that owns something, else the first workspace.
   const owner = [...data.rules.map((rule) => rule.projectWorkspace)].find(Boolean);
-  return { scope: 'all', workspace: owner ?? data.workspaces[0]?.id ?? '' };
+  return { scope: 'all', workspace: owner ?? data.workspaces[0]?.id ?? '', source: SOURCE_ALL };
 }
 
 function Toolbar({
@@ -215,6 +221,7 @@ function Toolbar({
   scope,
   setScope,
   workspaces,
+  paths,
 }: {
   filter: Filter;
   setFilter: (f: Filter) => void;
@@ -223,6 +230,8 @@ function Toolbar({
   scope: ScopeState;
   setScope: (next: ScopeState) => void;
   workspaces: string[];
+  /** Source paths of the items listed, for the source filter. */
+  paths: readonly string[];
 }) {
   const v = useV();
   const options: [Filter, string][] = [
@@ -273,6 +282,7 @@ function Toolbar({
           />
         </>
       ) : null}
+      <SourceSelect className="ml-2" paths={paths} value={scope.source} onChange={(next) => setScope({ ...scope, source: next })} />
     </div>
   );
 }
@@ -486,6 +496,7 @@ export function SkillsList({ data }: { data: SwitchData }) {
           scope={scopeState}
           setScope={setScopeState}
           workspaces={data.workspaces.map((w) => w.id)}
+          paths={data.skills.map((skill) => skill.sourcePath)}
         />
       </SectionMotion>
       <SectionMotion index={2}>

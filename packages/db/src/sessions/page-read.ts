@@ -1,3 +1,4 @@
+import { listSessionAlerts, type SessionAlert } from './watchdog.js';
 import { createHash } from 'node:crypto';
 import type { AccDatabase } from '../client.js';
 import {
@@ -29,6 +30,7 @@ export interface TokenCounts {
 }
 
 export interface SessionRow {
+  alerts?: Pick<SessionAlert, 'kind' | 'severity'>[];
   id: string;
   /** Imported sub-agent run: its label (agent type, nickname). Null for a top-level session. */
   subagent: string | null;
@@ -129,7 +131,7 @@ type StampRow = Pick<
 >;
 
 /** Short digest of everything on a session row that the pages show and that moves while a session runs. */
-export function liveStamp(rows: StampRow[]): string {
+export function liveStamp(rows: StampRow[], alerts: SessionAlert[] = []): string {
   const text = rows
     .map((r) =>
       [
@@ -148,7 +150,11 @@ export function liveStamp(rows: StampRow[]): string {
       ].join(':')
     )
     .join('|');
-  return `${rows.length}-${createHash('sha1').update(text).digest('hex').slice(0, 12)}`;
+  return `${rows.length}-${createHash('sha1')
+    .update(text)
+    .update(alerts.length ? JSON.stringify(alerts) : '')
+    .digest('hex')
+    .slice(0, 12)}`;
 }
 
 /* ------------------------------------------------------- paginated list */
@@ -160,7 +166,7 @@ export const SESSIONS_PAGE_SIZE = SESSIONS_PAGE_SIZES[0];
 const KPI_LIMIT = 5000;
 const LIST_SINCE_DAYS = 180;
 export const SESSION_RANGES = [0, 7, 30, 180] as const;
-const STATUS_VALUES = ['running', 'idle', 'ended', 'error'];
+const STATUS_VALUES = ['running', 'idle', 'ended', 'error', 'attention'];
 
 /** Query string of `/sessions`. Every value is optional text; `sessionsFilters` turns it into `SessionsFilters`. */
 export interface SessionsParams {
@@ -286,6 +292,12 @@ export async function readSessionsPageCore(db: AccDatabase, params: SessionsPara
   ]);
   const page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)));
   const rows = await listSessions(db, { ...filter, sort: sort ?? undefined, limit: pageSize, offset: (page - 1) * pageSize });
+  const open = new Map<string, SessionAlert[]>();
+  for (const alert of listSessionAlerts(db, { open: true })) {
+    const group = open.get(alert.sessionId) ?? [];
+    group.push(alert);
+    open.set(alert.sessionId, group);
+  }
   const today = todayRows.map((row) => toSessionRow(row, nowMs)).filter((x) => x.status === 'running' || x.status === 'idle' || x.d === 0);
   const kpis: SessionsKpis = {
     today: today.length,
@@ -301,7 +313,10 @@ export async function readSessionsPageCore(db: AccDatabase, params: SessionsPara
     page,
     pageSize,
     sort,
-    rows: rows.map((row) => toSessionRow(row, nowMs)),
+    rows: rows.map((row) => ({
+      ...toSessionRow(row, nowMs),
+      alerts: (open.get(row.id) ?? []).map(({ kind, severity }) => ({ kind, severity })),
+    })),
     facets,
     kpis,
     stamp: sessionsWatermark(db),
@@ -319,5 +334,9 @@ export interface SessionSummary {
 export async function readSessionSummary(db: AccDatabase, id: string, nowMs: number): Promise<SessionSummary | null> {
   const session = await getSession(db, id);
   if (!session) return null;
-  return { row: toSessionRow(session, nowMs), tokens: tokenCounts(session), stamp: liveStamp([session]) };
+  return {
+    row: toSessionRow(session, nowMs),
+    tokens: tokenCounts(session),
+    stamp: liveStamp([session], listSessionAlerts(db, { open: true, sessionId: id })),
+  };
 }

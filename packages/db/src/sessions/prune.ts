@@ -43,6 +43,16 @@ export function pruneTelemetry(db: AccDatabase, options: PruneOptions = {}): Pru
   const result: PruneResult = { sessions: 0, events: 0, files: 0, mcpCalls: 0, driftEvents: 0 };
   // An imported session is old by definition; its retention counts from the import, not from its last event.
   const old = `(SELECT id FROM agent_sessions WHERE last_event_at < ? AND COALESCE(imported_at, '') < ?)`;
+  deleteBatches(db, `gateway_calls WHERE session_id IN ${old}`, [cutoff, cutoff], 'gateway_calls');
+  const orphanCutoff = new Date((options.now ?? Date.now()) - 90 * 86400000).toISOString();
+  if (options.all) deleteBatches(db, 'gateway_calls', [], 'gateway_calls');
+  else
+    deleteBatches(
+      db,
+      'gateway_calls WHERE ts < ? AND (session_id IS NULL OR NOT EXISTS (SELECT 1 FROM agent_sessions WHERE id=gateway_calls.session_id))',
+      [orphanCutoff],
+      'gateway_calls'
+    );
   result.events += deleteBatches(db, `agent_events WHERE session_id IN ${old}`, [cutoff, cutoff], 'agent_events');
   result.events += deleteBatches(
     db,
@@ -53,6 +63,8 @@ export function pruneTelemetry(db: AccDatabase, options: PruneOptions = {}): Pru
   result.files += deleteBatches(db, `agent_session_files WHERE session_id IN ${old}`, [cutoff, cutoff], 'agent_session_files');
   result.driftEvents += deleteBatches(db, `drift_events WHERE detected_by = 'agent-session' AND session_id IN ${old}`, [cutoff, cutoff], 'drift_events');
   deleteBatches(db, `session_usage WHERE session_id IN ${old}`, [cutoff, cutoff], 'session_usage');
+  // Corrections keep the retention of the session content they came from (docs/design/rules-audit.md §2.3).
+  deleteBatches(db, 'rule_corrections WHERE created_at < ?', [cutoff], 'rule_corrections');
   result.mcpCalls += deleteBatches(db, 'mcp_calls WHERE ts < ?', [cutoff], 'mcp_calls');
   if (options.all) {
     result.driftEvents += deleteBatches(db, "drift_events WHERE detected_by = 'agent-session'", [], 'drift_events');

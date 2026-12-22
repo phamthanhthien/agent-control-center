@@ -1,8 +1,8 @@
 # ACC Design System
 
-Version 0.3 (2026-11-25). Scope: `@acc/web` (Next.js App Router, Tailwind v4, shadcn/ui, Animate UI). The repo folder formerly named `content/` is now `registry/`.
+Version 0.3 (2026-11-25). Scope: `@acc/dashboard` (Vite + React, TanStack Router, Tailwind v4, shadcn/ui, Animate UI). The repo folder formerly named `content/` is now `registry/`.
 
-Tokens live in `docs/design/tokens.css`. `apps/web/src/app/globals.css` consumes them. The shell icon set and the shell and glossary strings come from `docs/design/source/shell.js` (see `docs/design/README.md`).
+Tokens live in `docs/design/tokens.css`. `apps/dashboard/src/styles/globals.css` consumes them. The shell icon set and the shell and glossary strings come from `docs/design/source/shell.js` (see `docs/design/README.md`).
 
 ---
 
@@ -90,7 +90,7 @@ A cool palette: navy and cyan with white, silver and cool blue-gray neutrals. No
 
 ## 3. Typography
 
-Fonts: **Geist Sans** (UI) and **Geist Mono** (paths, hashes, code, diff, CLI), via `next/font/google` or `geist` package; fallback to system stacks. Use `font-feature-settings: "cv11","ss01"` for Geist; enable `tabular-nums` on every numeric column and counter.
+Fonts: **Geist Sans** (UI) and **Geist Mono** (paths, hashes, code, diff, CLI), bundled with `@fontsource-variable`; fallback to system stacks. Use `font-feature-settings: "cv11","ss01"` for Geist; enable `tabular-nums` on every numeric column and counter.
 
 | Role | Size / line-height | Weight | Tailwind | Use |
 |---|---|---|---|---|
@@ -201,7 +201,7 @@ Only these are needed by the 20 screens (see §8.4 for which screen uses which):
 ### 8.2 Animate UI replacements/additions
 Use Animate UI versions (same API) for: Tabs, Accordion, Dialog / AlertDialog, Switch, Checkbox, Tooltip, Sidebar. Add: Highlight (sliding/hover), Counting Number (Overview KPIs, Spec Kit, Versions), Shimmering Text (agent console only), and the animated Icons actually used (copy, refresh, loader, chevron). Do **not** use Animate UI backgrounds, particles or buttons with decorative effects. Sheet, Popover, DropdownMenu and Sonner stay plain shadcn unless a screen proves it needs the motion.
 
-### 8.3 Custom ACC components (compose the above, live in `apps/web` then `@acc/ui`)
+### 8.3 Custom ACC components (compose the above, live in `apps/dashboard` then `@acc/ui`)
 
 | Component | Purpose | Anatomy and props |
 |---|---|---|
@@ -268,7 +268,7 @@ Union to install: the §8.1 list. Animate UI union: Sidebar, Tooltip, AlertDialo
 **Decision.** `FileDiff` stays the ACC wrapper component. Inside it, the default renderer is **`react-diff-view`** (with `diff` / `gitdiff-parser` for hunks and its tokenizer for word-level highlights). **Why.** It renders plain DOM that we style with tokens, supports unified and split views, widgets between hunks (our "Show 120 more lines" control) and per-hunk collapse. Rule and generated files are small (the Codex limit is 32 KiB), so a full editor is wasteful for the common case. **Scaling.** The wrapper renders only changed hunks plus 3 lines of context, expands the rest lazily, and virtualizes the hunk list (TanStack Virtual) above about 2,000 lines. Above about 200 KB, `FileDiff` offers "Open in full editor", which loads **Monaco `DiffEditor` on demand** (`next/dynamic`, `ssr: false`, only after the click). Monaco is never in the initial bundle. **Trade-offs.** Two paths to test; Monaco needs its workers configured and its own theme mapping to our tokens. Measure real bundle sizes at implementation time; the size figures here are approximate.
 
 ### 8.7 Shell source files
-`docs/design/source/shell.js` is the source for the icon set (`I`) and the shell and glossary strings (`T`, `GL`, `CONFIRM`) in `apps/web`; `apps/web/scripts/gen-shell.mjs` extracts them. `docs/design/source/shell.css` (switch, skeleton, dialog, density and redact styles) is copied into `apps/web/src/app/globals.css`. The app splits the same way: `AppShell` plus route content.
+`docs/design/source/shell.js` is the source for the icon set (`I`) and the shell and glossary strings (`T`, `GL`, `CONFIRM`) in `apps/dashboard` (`src/components/common/icon-paths.ts`, `src/lib/i18n/shell-dict.ts`), now edited by hand. `docs/design/source/shell.css` (switch, skeleton, dialog, density and redact styles) is copied into `apps/dashboard/src/styles/globals.css`. The app splits the same way: `AppShell` plus route content.
 
 ## 9. Data density and table patterns
 
@@ -335,7 +335,7 @@ Global top bar: breadcrumb, ⌘K search, machine menu (read-only list of detecte
 ## 12. Theming and implementation notes (for later)
 - `next-themes` with `attribute="class"`, `defaultTheme="system"`, `enableSystem` on, `storageKey="acc-theme"`. A Light / Dark / System toggle sits in the top bar and in Settings.
 - Add `suppressHydrationWarning` on `<html>`.
-- Tokens only through CSS variables; no hard-coded hex in components. Lint rule: ban `#xxxxxx` and `rgb(` in `apps/web`.
+- Tokens only through CSS variables; no hard-coded hex in components. Lint rule: ban `#xxxxxx` and `rgb(` in `apps/dashboard`.
 - Component variants via `cva`; status styling via a single `statusStyles` map keyed by §5 names.
 - Data viz: hand-drawn SVG everywhere (§8.5). No chart library.
 - Density preference (`default` 40 px / `compact` 32 px rows) is a `data-density` attribute on `<html>`; table rows read it through CSS, no re-render.

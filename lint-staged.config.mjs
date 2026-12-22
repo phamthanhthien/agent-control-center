@@ -14,7 +14,7 @@ function findEslintRoots(dir, found = []) {
 
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.next' || entry.name === '.turbo' || entry.name === '.git') {
+    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.turbo' || entry.name === '.git') {
       continue;
     }
     const full = path.join(dir, entry.name);

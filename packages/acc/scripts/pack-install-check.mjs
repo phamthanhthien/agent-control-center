@@ -73,6 +73,26 @@ function run(command, args, options = {}) {
   return { status: out.status, stdout: out.stdout ?? '', stderr: out.stderr ?? '' };
 }
 
+/** Last JSON value in `text` (array or object). Ignores leading prepack / npm log lines on stdout. */
+function extractJson(text) {
+  const trimmed = text.trim();
+  const starts = [];
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === '[' || ch === '{') starts.push(i);
+  }
+  for (let s = starts.length - 1; s >= 0; s -= 1) {
+    const slice = trimmed.slice(starts[s]);
+    try {
+      JSON.parse(slice);
+      return slice;
+    } catch {
+      // Try an earlier start.
+    }
+  }
+  return trimmed;
+}
+
 function step(name, command, args, expectation = {}) {
   const out = run(command, args, expectation);
   const text = `${out.stdout}${out.stderr}`;
@@ -97,10 +117,20 @@ if (!tarball && tarballDir) {
 if (!tarball) {
   const packed = run('npm', ['pack', '--pack-destination', work, '--json'], { cwd: pkgDir });
   if (packed.status !== 0) {
-    process.stderr.write(packed.stderr);
+    process.stderr.write(packed.stderr || packed.stdout);
     process.exit(1);
   }
-  tarball = path.join(work, JSON.parse(packed.stdout)[0].filename.replace(/^.*\//, ''));
+  // prepack may still print progress on stdout; take the last JSON array/object in the stream.
+  const jsonText = extractJson(packed.stdout);
+  let rows;
+  try {
+    rows = JSON.parse(jsonText);
+  } catch {
+    process.stderr.write(`npm pack --json did not return JSON:\n${packed.stdout.slice(0, 2000)}\n`);
+    process.exit(1);
+  }
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  tarball = path.join(work, String(row.filename).replace(/^.*\//, ''));
 }
 tarball = path.resolve(tarball);
 process.stdout.write(`tarball ${tarball} (${statSync(tarball).size} bytes)\nwork dir ${work}\n`);
@@ -117,9 +147,20 @@ record(
   existsSync(path.join(installed, 'pack', 'acc.config.yaml')) && existsSync(path.join(installed, 'dist', 'bin.js'))
 );
 
+const docsFiles = ['vi', 'en'].map((locale) => {
+  const folder = path.join(installed, 'docs', 'features', locale);
+  return existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.md')).length : 0;
+});
+record(
+  'installed package has the docs markdown (vi and en)',
+  docsFiles.every((count) => count > 0),
+  `vi ${docsFiles[0]}, en ${docsFiles[1]}`
+);
+
 // 3. CLI from the install.
 step('acc --help', ...acc('--help'), { includes: ['acc init', 'acc dashboard'] });
-step('acc init', ...acc('init'));
+// CI has no AI tool installed, so init would skip them all. Name the tools to set up.
+step('acc init', ...acc('init', '--target', 'cursor,kiro'));
 const machine = readFileSync(path.join(accHome, 'machine.yaml'), 'utf8');
 record('machine.yaml accPath is the packaged pack/', machine.includes('pack') && !machine.includes('agent-control-center'), machine);
 
@@ -148,6 +189,13 @@ if (serverStart.status === 0) {
     const health = await res.json().catch(() => ({}));
     record('server /api/v1/health answers ok with the token', res.status === 200 && health.status === 'ok', JSON.stringify(health));
     const anonymous = await fetch(`http://127.0.0.1:${info.port}/api/v1/health`);
+    const docsRes = await fetch(`http://127.0.0.1:${info.port}/api/v1/docs`, { headers: { authorization: `Bearer ${info.token}` } });
+    const docs = await docsRes.json().catch(() => ({}));
+    record(
+      'server /api/v1/docs returns the bundled docs',
+      docsRes.status === 200 && Array.isArray(docs.files) && docs.files.length > 0,
+      `status ${docsRes.status}, ${docs.files?.length ?? 0} files`
+    );
     record('server /api/v1/health refuses a request without the token', anonymous.status === 401, `status ${anonymous.status}`);
   } catch (error) {
     record('server /api/v1/health answers ok with the token', false, String(error));

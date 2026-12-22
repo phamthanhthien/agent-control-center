@@ -106,14 +106,14 @@ function toItem(row: ChildRow, readonly: boolean): ChildItem {
 }
 
 /** The children that were started read-only, from the request that started them. */
-function readonlyIds(db: AccDatabase, ids: string[]): Set<string> {
+export function readonlyChildIds(db: AccDatabase, ids: string[]): Set<string> {
   const out = new Set<string>();
   if (ids.length === 0) return out;
   const rows = db.$sqlite
     .prepare(
-      `SELECT target_session_id AS id, payload_json AS payload FROM session_requests WHERE kind = 'start' AND target_session_id IN (${ids.map(() => '?').join(',')})`
+      "SELECT target_session_id AS id, payload_json AS payload FROM session_requests WHERE kind = 'start' AND target_session_id IN (SELECT value FROM json_each(?))"
     )
-    .all(...ids) as { id: string; payload: string }[];
+    .all(JSON.stringify(ids)) as { id: string; payload: string }[];
   for (const row of rows) {
     try {
       if ((JSON.parse(row.payload) as { readonly?: boolean }).readonly === true) out.add(row.id);
@@ -127,7 +127,7 @@ function readonlyIds(db: AccDatabase, ids: string[]): Set<string> {
 /** The children one session started, oldest first. */
 export function listChildSessions(db: AccDatabase, parentId: string): ChildItem[] {
   const rows = db.$sqlite.prepare(`${CHILD_SELECT} AND s.parent_session_id = ? ORDER BY s.started_at ASC, s.id ASC`).all(parentId) as unknown as ChildRow[];
-  const readonly = readonlyIds(
+  const readonly = readonlyChildIds(
     db,
     rows.map((row) => row.id)
   );
@@ -138,7 +138,7 @@ export function listChildSessions(db: AccDatabase, parentId: string): ChildItem[
 export function getChildSession(db: AccDatabase, id: string): ChildItem | null {
   const row = db.$sqlite.prepare(`${CHILD_SELECT} AND s.id = ?`).get(id) as unknown as ChildRow | undefined;
   if (!row) return null;
-  return toItem(row, readonlyIds(db, [id]).has(id));
+  return toItem(row, readonlyChildIds(db, [id]).has(id));
 }
 
 /** Every child under a session, deep ones included, parents before their children. */
@@ -264,6 +264,15 @@ export interface StartPayload {
   prompt: string;
   workspace: 'shared' | 'worktree';
   readonly: boolean;
+  /** Role id from resolveRoles, when the parent asked for one. */
+  commands?: string[];
+  role?: string;
+  /** Model id to ask the agent for after session/new (ACP setConfigOption). Absent when the role has no resolvable model. */
+  model?: string;
+  /** Role id recorded on the child session row. */
+  teamRole?: string;
+  /** Position recorded on the child session row. */
+  teamPosition?: string;
 }
 
 export interface SendPayload {

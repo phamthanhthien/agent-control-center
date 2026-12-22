@@ -15,7 +15,7 @@ Mô tả: một mục là một câu tự đủ nghĩa, tối đa 300 ký tự (
 
 - Loại: `decision`, `fix`, `convention`, `lesson`, `fact`.
 - Phạm vi: `global` (mọi repo) hoặc `repo` (một repo). Mục luôn ghi repo gốc nơi nó sinh ra.
-- Nguồn tạo mục (`originMethod`): `user`, `agent` (qua `memory_save`), `auto-rule`, `llm`, `import`.
+- Nguồn tạo mục (`originMethod`): `user`, `agent` (qua `memory_save`), `auto-rule`, `llm`, `import`, `home` (chia sẻ qua home repo).
 - Trạng thái: `active` (đã xác nhận), `pending` (chưa xác nhận), `archived` (ẩn, khôi phục được), `superseded` (bị mục mới thay), `forgotten` (đã quên, chờ xoá).
 - Văn bản được bỏ khối `<private>…</private>` và che secret trước khi lưu.
 
@@ -140,6 +140,15 @@ Mô tả: nhập mục từ file hoặc từ rule của repo, xuất toàn bộ 
 - **Cài đặt:** không có.
 - **Giới hạn:** không có `--yes` thì CLI chỉ in bản xem trước (tối đa 40 dòng đầu) và ghi "Nothing written". File rule mặc định loại `convention`, các nguồn khác mặc định `fact`. JSON giữ phiên bản, nguồn và điểm, nhập lại được y nguyên; Markdown chỉ để đọc. Xuất mặc định lấy `active` và `pending`; `--all` thêm `archived` và `superseded`; mục `forgotten` không bao giờ được xuất. `--output` ghi file với quyền 0600.
 
+## Trí nhớ chia sẻ (home repo)
+
+Mô tả: một [home repo](./workspaces.md) có thể mang trí nhớ cho cả nhóm repo. `memory/global.jsonl` chứa mục không thuộc repo nào và `memory/<id manifest>.jsonl` chứa mục của một repo, mỗi dòng một mục theo dạng bản ghi của `acc memory export --format json`. `acc home add` và mỗi lần `acc home pull` đọc các file này và thêm mọi dòng mới thành mục `active` với nguồn `home`: mục của repo vào workspace cục bộ khớp manifest, mục global vẫn là global. Chỉ `id`, `text` và `type` của dòng được dùng; trạng thái, ghim, độ tin cậy và phạm vi của mục do máy này quyết định, và văn bản được che secret như mọi mục khác. Mỗi dòng chỉ được thêm một lần: văn bản máy này đã có (mục của bạn, hoặc mục đã thêm từ home trước đó) được giữ nguyên, và mục bạn đã quên không bị đưa lại. Mục có dòng bị xoá khỏi file sẽ bị quên (giữ 30 ngày như mọi mục đã quên). `acc home memory propose` đi chiều ngược lại: ghi các mục `active` của bạn vào thư mục checkout để bạn xem lại, commit và mở pull request bằng công cụ của mình.
+
+- **Mở ở đâu:** [Memory](/memory), bộ lọc **Source** = `home`. Trang chi tiết hiện nguồn của mục.
+- **CLI / MCP:** `acc home memory propose [<id>] [--workspace <ws>] [--global]`, `acc home memory import [<id>]`. Cả hai được mô tả ở [CLI](./cli.md). `memory_forget` với mục `home` chỉ đánh dấu để xem lại, như mọi mục agent không lưu trong chat này; muốn gỡ cho mọi người, hãy xoá dòng của nó trong home repo.
+- **Cài đặt:** `memory.publish` trong `acc.home.yaml`: `off` (mặc định) hoặc `confirmed`. `acc home memory propose` không làm gì khi nó là `off`.
+- **Giới hạn:** `propose` chỉ đưa ra mục `active` (không bao giờ mục `pending`), không bao giờ mục đến từ một home, không bao giờ mục repo của workspace không khớp manifest nào, và không bao giờ dòng đã có trong file (cùng id, hoặc cùng loại và văn bản). Dòng giữ dạng bản ghi export với phiên bản, nguồn và thực thể để trống, và các cờ ghim, stale, conflict, đề nghị xoá được xoá; id manifest thay cho tên thư mục cục bộ. Văn bản được che secret lại trước khi ghi. Dòng của repo mà máy này chưa có workspace thì chờ đến khi `acc sync <repo>` đăng ký nó và `acc home memory import` chạy. File lớn hơn 1 MiB, quá 2000 dòng trong một file, một dòng hỏng, hoặc file đặt theo manifest mà home không có đều bị bỏ qua kèm cảnh báo. File hay thư mục là liên kết trỏ ra ngoài home không bao giờ được đọc hay ghi. ACC không bao giờ commit hay push home.
+
 ## Phiên chưa gán repo
 
 Mô tả: phiên nhập từ lịch sử chat nhưng chạy trong thư mục không thuộc repo nào đã đăng ký được xếp vào `unassigned` và chưa có trí nhớ. Đăng ký thư mục đó thì các phiên được gán cho repo mới; tầng luật đọc ngay, tầng LLM xếp hàng theo hạn mức.
@@ -202,6 +211,15 @@ Mô tả: "quên" chuyển mục sang `forgotten`: ẩn khỏi tìm kiếm, kh�
 - **CLI / MCP:** `acc memory forget <id>`, `acc memory forget <id> --now`, `acc memory restore <id>`, `acc memory purge`. Agent dùng `memory_forget`.
 - **Cài đặt:** không có. Thời hạn 30 ngày là `FORGET_RETENTION_DAYS`.
 - **Giới hạn:** `acc memory purge` xoá mục `forgotten` đã quá hạn và dòng log nạp cũ. Trên web có hộp xác nhận trước khi quên hoặc xoá. Trạng thái `forgotten` thấy được ở tab **Archive** bằng bộ lọc trạng thái.
+
+## Corrections
+
+Mô tả: correction là bản ghi rằng người dùng đã nói với agent "cái đó sai, cái này mới đúng". Nó không phải memory: nó nằm trong bảng riêng `rule_corrections` với hai câu, rule liên quan (khi có rule khớp), các file và phiên. Có ba đường thêm một correction. MCP prompt `correct` (ví dụ `/mcp__agent-control-center__correct` trong Claude Code) bảo agent nói lại lỗi rồi gọi `record_correction` (method `prompt`). Agent có thể tự gọi `record_correction` (method `tool`). Khi repo giữ nội dung phiên, tầng luật của rút trích còn đọc các prompt bắt đầu bằng `/correct`, `correction:`, `sửa lại:` hoặc `sai rồi` (method `detected`). Viết `sai -> đúng` (cũng nhận `=>` hoặc `→`) sau dấu hiệu để điền cả hai vế; không có mũi tên thì toàn bộ văn bản là vế `right`. Dấu hiệu nằm trong khối code bị bỏ qua. Prompt phát hiện được không lưu lại lần nữa nếu agent đã ghi correction trong cùng phiên trong 10 phút sau đó. Correction phát hiện được chưa có rule, và theo cùng điều kiện với rút trích: phiên dưới 3 lượt hoặc repo tắt memory thì bị bỏ qua.
+
+- **Mở ở đâu:** tab **Audit** của [Library › Rules](/library/rules?tab=audit) liệt kê chúng dưới các kết quả (mới nhất trước, kèm số lần theo rule và liên kết tới phiên), phần **Audit** trên trang một rule cũng vậy. Trong terminal dùng `acc rules corrections`.
+- **CLI / MCP:** `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]`; MCP `record_correction`.
+- **Cài đặt:** `acc content on` để phát hiện từ prompt. Correction được giữ theo thời hạn telemetry (mặc định 180 ngày), bị xoá bởi `acc sessions prune --all`, đi theo repo khi `acc workspace merge`; `acc workspace delete` đưa chúng vào thùng rác cùng workspace.
+- **Giới hạn:** mỗi vế tối đa 300 ký tự, được làm sạch như memory (bỏ `<private>`, che secret), tối đa 10 path. Correction không tự biến thành memory. `acc rules audit` tách mỗi rule thành các câu và đếm correction của 30 ngày qua theo từng câu (theo tỉ lệ từ khóa của correction có trong câu), nên rule bị sửa nhiều nhất được xếp lên đầu.
 
 ## Công cụ MCP của trí nhớ
 

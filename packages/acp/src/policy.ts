@@ -24,7 +24,7 @@ export interface ToolInfo {
 export type Verdict = { action: 'allow'; reason: string } | { action: 'ask'; reason: string } | { action: 'deny'; reason: string };
 
 /** `readonly` is the policy of a side chat: reads inside the folder are answered, everything else is denied. */
-export type PolicyMode = 'normal' | 'readonly';
+export type PolicyMode = 'normal' | 'readonly' | 'verify';
 
 const READ_ONLY = new Set(['read', 'search', 'think']);
 
@@ -74,11 +74,12 @@ export class SessionPolicy {
 
   constructor(
     readonly cwd: string,
-    readonly mode: PolicyMode = 'normal'
+    readonly mode: PolicyMode = 'normal',
+    private readonly commands: readonly string[] = []
   ) {}
 
   get readonly(): boolean {
-    return this.mode === 'readonly';
+    return this.mode !== 'normal';
   }
 
   /** Key an "always" answer is remembered under: the kind, and for a command also its program, so `git` does not unlock `rm`. */
@@ -116,6 +117,14 @@ export class SessionPolicy {
    */
   private evaluateReadonly(info: ToolInfo, kind: string): Verdict {
     if (!this.allInside(info)) return { action: 'deny', reason: 'read-only: outside the session folder' };
+    if (kind === 'execute' && this.mode === 'verify' && info.command) {
+      const command = info.command.trim();
+      // Require a bare program. Operators and interpolation can change what the shell runs.
+      const direct = /^(?:(?:[^'"&|;<>()^\\\x60$%!\r\n])|"[^"\\\x60$%!\r\n]*"|'[^'&|;<>()^\\\x60$%!\r\n]*')*$/i;
+      if (/^[a-z0-9_-]+(?:\s|$)/i.test(command) && direct.test(command) && this.commands.includes(programOf(command))) {
+        return { action: 'allow', reason: 'verify: program is allowed' };
+      }
+    }
     if (!READ_ONLY.has(kind)) return { action: 'deny', reason: `read-only: ${kind} is not allowed` };
     if (kind === 'read' && info.paths.length === 0) return { action: 'deny', reason: 'read-only: read of an unknown path' };
     return { action: 'allow', reason: `${kind} inside the session folder` };

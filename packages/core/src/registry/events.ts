@@ -10,6 +10,8 @@ export type AgentEventType =
   | 'agent.thought'
   | 'tool.call'
   | 'tool.failed'
+  | 'guard.block'
+  | 'scope.dirty'
   | 'mcp.call'
   | 'file.edit'
   | 'shell.exec'
@@ -22,7 +24,9 @@ export type AgentEventType =
   // Derived at ingest time, never sent by a hook:
   | 'rules.fetched'
   | 'policy.locked_edit'
-  | 'policy.managed_edit';
+  | 'policy.managed_edit'
+  // Written by the ACP host when the watchdog nudges or stops a session:
+  | 'watchdog.action';
 
 export type ToolCategory = 'read' | 'write' | 'shell' | 'search' | 'web' | 'mcp' | 'task' | 'other';
 
@@ -43,7 +47,9 @@ export interface AgentEvent {
   turnKey?: string;
   /** Absolute workspace root. Used to map the event to a workspace and never stored in the database. */
   root?: string;
-  tool?: { name: string; category: ToolCategory; durationMs?: number; ok?: boolean; failure?: string; useId?: string };
+  tool?: { name: string; category: ToolCategory; durationMs?: number; ok?: boolean; failure?: string; useId?: string; sig?: string };
+  guard?: { callHash: string; failures: number };
+  scope?: { pathCount: number; pathHashes: string[] };
   mcp?: { server: string; tool: string; argKeys?: string[] };
   file?: { path: string; op: 'create' | 'edit' | 'delete'; added?: number; removed?: number };
   shell?: { program: string; sub?: string };

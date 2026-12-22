@@ -27,9 +27,14 @@ import {
 /** Two memories of one type that share at least this share of their words are the same memory (spec §4.4, lexical only). */
 export const DUPLICATE_SIMILARITY = 0.8;
 const CANDIDATES = 20;
-const CONFIDENCE_BY_METHOD: Record<MemoryMethod, number> = { user: 1, agent: 0.9, 'auto-rule': 0.85, llm: 0.7, import: 0.8 };
+const CONFIDENCE_BY_METHOD: Record<MemoryMethod, number> = { user: 1, agent: 0.9, 'auto-rule': 0.85, llm: 0.7, import: 0.8, home: 0.85 };
 const CONFIDENCE_CAP = 0.95;
 const LLM_CONFIDENCE_CAP = 0.7;
+
+/** The `changed_by` of the first version of a memory made by `method` (a home memory counts as an import). */
+function changedByOf(method: MemoryMethod): ChangedBy {
+  return method === 'auto-rule' ? 'rule' : method === 'home' ? 'import' : method;
+}
 
 /* ------------------------------------------------------------------ plumbing */
 
@@ -416,7 +421,7 @@ export function addMemory(db: AccDatabase, input: AddMemoryInput): AddMemoryResu
         now
       );
     const memory = mustGet(db, id);
-    writeVersion(db, memory, method === 'auto-rule' ? 'rule' : method, input.reason ?? 'created', now);
+    writeVersion(db, memory, changedByOf(method), input.reason ?? 'created', now);
     if (input.source || method !== 'user') insertSource(db, id, input.source ?? {}, method, now);
     linkMemoryEntities(db, id, input.entities ?? []);
     return { action: 'created' as const, memory: mustGet(db, id), truncated };

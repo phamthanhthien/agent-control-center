@@ -207,7 +207,7 @@ describe('project design skill', () => {
       expect(hit).toMatchObject({
         kind: 'rule',
         title: 'ACC dashboard design',
-        description: 'Use when changing the ACC dashboard UI (apps/web, packages/ui): components, layout, colors, motion, copy.',
+        description: 'Use when changing the ACC dashboard UI (apps/dashboard, packages/ui): components, layout, colors, motion, copy.',
       });
       expect(hit?.snippet).not.toBe('');
       expect(searchContent(root, 'dashboard design', undefined, { workspaceId: 'other-repo' }).hits.map((item) => item.id)).not.toContain(

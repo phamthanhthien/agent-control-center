@@ -47,22 +47,77 @@ describe('checkApiRequest', () => {
     method: 'GET',
     url: '/api/v1/summary',
     ...over,
-    headers: { host: '127.0.0.1:3456', ...over.headers },
+    headers: { host: '127.0.0.1:3456', ...((over.method ?? 'GET') === 'GET' ? {} : { 'content-type': 'application/json' }), ...over.headers },
   });
 
   it('lets same-origin reads and the known writes through', () => {
     expect(checkApiRequest(req({}))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/ingest/once' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/library/switches' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/library/team' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/privacy/content' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/privacy/telemetry' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/config-files/restore' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'GET', url: '/api/v1/settings/config-files/diff?path=%2Fx' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'PUT', url: '/api/v1/settings/config-files/restore' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/settings/config-files' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/acp/sessions' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/speckit/defaults' }))).toEqual({ ok: true });
-    for (const url of ['/api/v1/library/installed/check', '/api/v1/library/installed/update/apply', '/api/v1/library/trash/purge', '/api/v1/onboarding/init']) {
+    for (const url of [
+      '/api/v1/library/installed/check',
+      '/api/v1/library/installed/update/apply',
+      '/api/v1/library/trash/purge',
+      '/api/v1/library/rules/audit/run',
+      '/api/v1/library/rules/audit/dismiss',
+      '/api/v1/library/rules/audit/on-demand',
+      '/api/v1/library/rules/audit/shorten',
+      '/api/v1/onboarding/init',
+      '/api/v1/install/prepare',
+      '/api/v1/install/confirm',
+    ]) {
       expect(checkApiRequest(req({ method: 'POST', url })), url).toEqual({ ok: true });
     }
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/speckit/specs/demo/001-login/agent' }))).toEqual({ ok: true });
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/archify/build' }))).toEqual({ ok: true });
+  });
+
+  it('allows the Memory, Workspaces and Settings writes only with their own methods', () => {
+    for (const [method, url] of [
+      ['PUT', '/api/v1/budget/thresholds'],
+      ['DELETE', '/api/v1/budget/thresholds'],
+      ['PUT', '/api/v1/memory/switch'],
+      ['POST', '/api/v1/memory/item'],
+      ['POST', '/api/v1/memory/import'],
+      ['POST', '/api/v1/settings'],
+      ['PUT', '/api/v1/workspaces/enabled'],
+      ['POST', '/api/v1/workspaces/add'],
+      ['POST', '/api/v1/sessions/archive'],
+      ['POST', '/api/v1/sessions/delete'],
+      ['POST', '/api/v1/workspaces/project-only/preview'],
+      ['POST', '/api/v1/homes/add'],
+      ['POST', '/api/v1/homes/pull'],
+      ['POST', '/api/v1/homes/remove'],
+      ['POST', '/api/v1/homes/reset'],
+    ])
+      expect(checkApiRequest(req({ method, url })), `${method} ${url}`).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/budget/thresholds' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'DELETE', url: '/api/v1/memory/item' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'GET', url: '/api/v1/homes' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'PUT', url: '/api/v1/homes/remove' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'DELETE', url: '/api/v1/homes/add' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/cli/db-op' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/mcp/db-op' }))).toMatchObject({ ok: false, status: 405 });
+    // The audit and corrections lists are reads.
+    expect(checkApiRequest(req({ method: 'GET', url: '/api/v1/library/rules/audit?workspace=alpha' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/library/rules/audit' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/library/rules/corrections' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'GET', url: '/api/v1/sessions/delete' }))).toEqual({ ok: true });
+    expect(checkApiRequest(req({ method: 'PUT', url: '/api/v1/sessions/delete' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'DELETE', url: '/api/v1/sessions/archive' }))).toMatchObject({ ok: false, status: 405 });
+    expect(checkApiRequest(req({ method: 'PUT', url: '/api/v1/memory/switch', headers: { origin: 'https://evil.example' } }))).toMatchObject({
+      ok: false,
+      status: 403,
+    });
   });
 
   it('drops other hosts, other origins, cross-site requests and other writes', () => {
@@ -72,6 +127,38 @@ describe('checkApiRequest', () => {
     expect(checkApiRequest(req({ method: 'POST', url: '/api/v1/server/shutdown' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ method: 'DELETE' }))).toMatchObject({ ok: false, status: 405 });
     expect(checkApiRequest(req({ url: '/other' }))).toMatchObject({ ok: false, status: 403 });
+  });
+});
+
+describe('checkApiRequest CSRF guard', () => {
+  const base = { host: '127.0.0.1:3456' };
+  it('blocks foreign and null Origin, foreign Referer and non-same-origin Sec-Fetch-Site', () => {
+    for (const headers of [
+      { origin: 'null' },
+      { origin: 'https://evil.example' },
+      { origin: 'http://localhost:3456' },
+      { referer: 'https://evil.example/x' },
+      { 'sec-fetch-site': 'cross-site' },
+      { 'sec-fetch-site': 'same-site' },
+    ]) {
+      expect(checkApiRequest({ method: 'GET', url: '/api/v1/summary', headers: { ...base, ...headers } }), JSON.stringify(headers)).toMatchObject({
+        ok: false,
+        status: 403,
+      });
+    }
+    expect(
+      checkApiRequest({ method: 'GET', url: '/api/v1/summary', headers: { ...base, origin: 'http://127.0.0.1:3456', 'sec-fetch-site': 'same-origin' } })
+    ).toEqual({ ok: true });
+  });
+
+  it('blocks simple form and beacon POSTs, allows JSON or X-ACC-Request writes', () => {
+    const send = (headers: Record<string, string>) =>
+      checkApiRequest({ method: 'POST', url: '/api/v1/memory/item', headers: { ...base, origin: 'http://127.0.0.1:3456', ...headers } });
+    for (const type of ['application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'text/plain', '']) {
+      expect(send({ 'content-type': type }), type).toMatchObject({ ok: false, status: 403 });
+    }
+    expect(send({ 'content-type': 'application/json' })).toEqual({ ok: true });
+    expect(send({ 'content-type': 'text/plain', 'x-acc-request': '1' })).toEqual({ ok: true });
   });
 });
 
@@ -97,6 +184,24 @@ describe('web host', () => {
     const traversal = await fetch(`${base}/..%2fsecret.txt`);
     expect(await traversal.text()).not.toContain('secret');
     expect((await fetch(base, { method: 'POST' })).status).toBe(405);
+  });
+
+  it('rejects a cross-site simple form POST over HTTP before it reaches the server', async () => {
+    const url = `${await host()}/api/v1/memory/item`;
+    const form = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://evil.example' },
+      body: 'a=1',
+    });
+    expect(form.status).toBe(403);
+    expect(form.headers.get('access-control-allow-origin')).toBeNull();
+    const nullOrigin = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' }, body: '{}' });
+    expect(nullOrigin.status).toBe(403);
+    const preflight = await fetch(url, { method: 'OPTIONS', headers: { origin: 'https://evil.example', 'access-control-request-method': 'POST' } });
+    expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
+    // Same-origin JSON passes the guard and reaches the proxy (503: no server runs for this home).
+    const ok = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    expect(ok.status).toBe(503);
   });
 
   it('answers 503 on /api when no server runs, and refuses other Host headers', async () => {

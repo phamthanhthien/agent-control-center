@@ -1,5 +1,6 @@
 import { normalizeNewlines } from './hash.js';
 import type { CanonicalAgent } from './schema.js';
+import type { TeamFile } from './team-schema.js';
 import type { LintIssue } from '../registry/lint.js';
 import {
   CANONICAL_TOOLS,
@@ -11,6 +12,7 @@ import {
   type LaunchTool,
   type ModelRef,
   type ModelTier,
+  type Position,
   type RoleLayer,
   type RoleOverrides,
   type RoleTool,
@@ -19,12 +21,12 @@ import {
   type RolesFile,
 } from './role-schema.js';
 
-export type { LaunchTool, RoleTool, RoleType, RolesFile, RoleLayer, ModelRef, EffortRef, AdvisorRef, RoleToolOverride, RoleOverrides, ModelTier };
+export type { LaunchTool, Position, RoleTool, RoleType, RolesFile, RoleLayer, ModelRef, EffortRef, AdvisorRef, RoleToolOverride, RoleOverrides, ModelTier };
 
 /** First YAML comment line of an exported agent file. Its presence is half of the proof that ACC wrote the file. */
 export const MANAGED_AGENT_MARKER = '# Managed by agent-control-center';
 
-export type RoleLayerName = 'default' | 'registry' | 'machine' | 'workspace';
+export type RoleLayerName = 'default' | 'registry' | 'team' | 'machine' | 'workspace';
 
 export interface RoleWarning {
   code: string;
@@ -40,11 +42,14 @@ export const DEFAULT_TIERS: TierMap = {
   kiro: { fast: 'claude-haiku-5.5', balanced: 'claude-sonnet-5.5', strong: 'claude-opus-5.5' },
 };
 
-/** The built-in tiers with the machine's `tiers:` block laid over them, tool by tool and tier by tier. */
-export function mergeTiers(custom?: RolesFile['tiers']): TierMap {
+/**
+ * The built-in tiers with the team file's `tiers:` block and then the machine's `tiers:` block laid over them, tool by
+ * tool and tier by tier. The machine wins over the team, as it does for roles.
+ */
+export function mergeTiers(custom?: RolesFile['tiers'], team?: RolesFile['tiers']): TierMap {
   const out: TierMap = {};
   for (const tool of ROLE_TOOLS) {
-    const merged = { ...DEFAULT_TIERS[tool], ...custom?.[tool] };
+    const merged = { ...DEFAULT_TIERS[tool], ...team?.[tool], ...custom?.[tool] };
     if (Object.keys(merged).length > 0) out[tool] = merged;
   }
   return out;
@@ -72,11 +77,23 @@ export const ROLE_TYPE_DEFAULTS: Record<RoleType, RoleDefaults> = {
   custom: { model: 'inherit', effort: 'inherit', readOnly: false, tools: [], disallowedTools: [], advisorModel: 'none' },
 };
 
+/**
+ * Default model tier and effort of a position. They replace the defaults of the role type, and only where no layer set
+ * `model` or `effort`. `readOnly`, tools and the advisor still come from the role type.
+ */
+export const POSITION_DEFAULTS: Record<Position, { model: ModelRef; effort: EffortRef }> = {
+  chief: { model: 'strong', effort: 'high' },
+  director: { model: 'balanced', effort: 'medium' },
+  specialist: { model: 'fast', effort: 'low' },
+};
+
 export interface ResolvedRole {
   name: string;
   title: string;
   description: string;
   roleType: RoleType;
+  /** Team position, or null when the role is not part of a team. */
+  position: Position | null;
   enabled: boolean;
   model: ModelRef;
   effort: EffortRef;
@@ -86,6 +103,7 @@ export interface ResolvedRole {
   advisorModel: AdvisorRef;
   body: string;
   overrides: RoleOverrides;
+  commands?: string[];
   /** Which layer set each field, for `acc agent show`. */
   sources: Record<string, RoleLayerName>;
 }
@@ -110,6 +128,7 @@ function agentLayer(agent: CanonicalAgent): RoleLayer {
     description: agent.description,
     roleType: agent.roleType,
     enabled: agent.enabled,
+    ...(agent.position ? { position: agent.position } : {}),
     ...(agent.title ? { title: agent.title } : {}),
     ...(agent.model !== undefined ? { model: agent.model } : {}),
     ...(agent.effort !== undefined ? { effort: agent.effort } : {}),
@@ -119,6 +138,7 @@ function agentLayer(agent: CanonicalAgent): RoleLayer {
     ...(agent.disallowedTools ? { disallowedTools: agent.disallowedTools } : {}),
     ...(agent.advisorModel !== undefined ? { advisorModel: agent.advisorModel } : {}),
     ...(agent.overrides ? { overrides: agent.overrides } : {}),
+    ...(agent.commands ? { commands: agent.commands } : {}),
     prompt: agent.body,
   };
 }
@@ -141,11 +161,12 @@ function merge(name: string, layers: Layer[]): { role: ResolvedRole | null; issu
     }
   }
   if (!set.description) {
-    issues.push({ message: `role ${name} has no description (a role defined in roles.yaml needs one)`, severity: 'error' });
+    issues.push({ message: `role ${name} has no description (a role defined in roles.yaml or a team file needs one)`, severity: 'error' });
     return { role: null, issues };
   }
   const roleType = set.roleType ?? 'custom';
-  const defaults = ROLE_TYPE_DEFAULTS[roleType];
+  const position = set.position ?? null;
+  const defaults: RoleDefaults = { ...ROLE_TYPE_DEFAULTS[roleType], ...(position ? POSITION_DEFAULTS[position] : {}) };
   const pick = <K extends keyof RoleDefaults>(key: K): RoleDefaults[K] => {
     const value = (set as Record<string, unknown>)[key];
     if (value === undefined) {
@@ -159,6 +180,7 @@ function merge(name: string, layers: Layer[]): { role: ResolvedRole | null; issu
     title: set.title ?? name,
     description: set.description,
     roleType,
+    position,
     enabled: set.enabled ?? true,
     model: pick('model'),
     effort: pick('effort'),
@@ -168,8 +190,11 @@ function merge(name: string, layers: Layer[]): { role: ResolvedRole | null; issu
     advisorModel: pick('advisorModel'),
     body: normalizeNewlines(set.prompt ?? '').replace(/^\n/, ''),
     overrides,
+    ...(set.commands ? { commands: [...set.commands] } : {}),
     sources,
   };
+  if (role.commands?.length && (!role.readOnly || !usesShell(role.tools)))
+    issues.push({ message: `role ${name}: commands requires readOnly: true and a shell tool`, severity: 'error' });
   if (role.readOnly && writesFiles(role.tools)) issues.push({ message: `role ${name}: readOnly: true cannot list edit or write`, severity: 'error' });
   for (const [tool, override] of Object.entries(role.overrides)) {
     if ((override.readOnly ?? role.readOnly) && writesFiles(override.tools ?? []))
@@ -195,13 +220,15 @@ function merge(name: string, layers: Layer[]): { role: ResolvedRole | null; issu
 }
 
 /**
- * Layers, lowest first: built-in defaults of the role type, registry file, machine (`roles.yaml` `roles:`), workspace
- * (`roles.yaml` `workspaces.<id>.roles:`). Each layer merges field by field; arrays replace.
+ * Layers, lowest first: built-in defaults of the role type and position, registry file, team file (`roles:` of the team
+ * in use), machine (`roles.yaml` `roles:`), workspace (`roles.yaml` `workspaces.<id>.roles:`). Each layer merges field by
+ * field; arrays replace. A person's own layers win over the team, so a team file never takes away a personal choice.
  */
 export function resolveRoles(
   registryAgents: readonly CanonicalAgent[],
   overrides: RolesFile | null,
-  workspaceId?: string
+  workspaceId?: string,
+  team: TeamFile | null = null
 ): { roles: ResolvedRole[]; issues: LintIssue[] } {
   const roles: ResolvedRole[] = [];
   const issues: LintIssue[] = [];
@@ -213,17 +240,19 @@ export function resolveRoles(
     }
     registryByName.set(agent.name, agent);
   }
+  const teamRoles = team?.roles ?? {};
   const machine = overrides?.roles ?? {};
   const workspace =
     (workspaceId !== undefined && Object.hasOwn(overrides?.workspaces ?? {}, workspaceId) ? overrides?.workspaces?.[workspaceId]?.roles : undefined) ?? {};
-  const names = new Set([...registryByName.keys(), ...Object.keys(machine), ...Object.keys(workspace)]);
+  const names = new Set([...registryByName.keys(), ...Object.keys(teamRoles), ...Object.keys(machine), ...Object.keys(workspace)]);
   for (const name of [...names].sort()) {
     const agent = registryByName.get(name);
     const layers: Layer[] = [];
     if (agent) layers.push({ name: 'registry', data: agentLayer(agent) });
+    if (Object.hasOwn(teamRoles, name) && teamRoles[name]) layers.push({ name: 'team', data: teamRoles[name] as RoleLayer });
     if (Object.hasOwn(machine, name) && machine[name]) layers.push({ name: 'machine', data: machine[name] as RoleLayer });
     if (Object.hasOwn(workspace, name) && workspace[name]) layers.push({ name: 'workspace', data: workspace[name] as RoleLayer });
-    const file = agent?.sourcePath ?? 'roles.yaml';
+    const file = agent?.sourcePath ?? (team && Object.hasOwn(teamRoles, name) && !Object.hasOwn(machine, name) ? `teams/${team.id}.yaml` : 'roles.yaml');
     const result = merge(name, layers);
     for (const issue of result.issues) issues.push({ file, message: issue.message, severity: issue.severity });
     if (result.role) roles.push(result.role);
@@ -231,8 +260,14 @@ export function resolveRoles(
   return { roles, issues };
 }
 
-export function resolveRole(name: string, registryAgents: readonly CanonicalAgent[], overrides: RolesFile | null, workspaceId?: string): ResolvedRole | null {
-  return resolveRoles(registryAgents, overrides, workspaceId).roles.find((role) => role.name === name) ?? null;
+export function resolveRole(
+  name: string,
+  registryAgents: readonly CanonicalAgent[],
+  overrides: RolesFile | null,
+  workspaceId?: string,
+  team: TeamFile | null = null
+): ResolvedRole | null {
+  return resolveRoles(registryAgents, overrides, workspaceId, team).roles.find((role) => role.name === name) ?? null;
 }
 
 /** Roles to export for a workspace: enabled, inside the workspace's `only` list, and not switched off for Claude Code. */
@@ -454,7 +489,18 @@ export function formatArgv(argv: readonly string[], shell: 'posix' | 'powershell
       if (shell === 'posix') return `'${arg.replace(/'/g, `'\\''`)}'`;
       if (shell === 'powershell') return `'${arg.replace(/'/g, `''`)}'`;
       if (/[%!]/.test(arg)) throw new Error(`cmd cannot quote ${JSON.stringify(arg)} safely (it has % or !); use --shell powershell or posix`);
-      return `"${arg.replace(/"/g, '\\"')}"`;
+      // Windows argv parsing doubles runs of backslashes only before a quote (including the closing quote).
+      let quoted = '"';
+      let slashes = 0;
+      for (const char of arg) {
+        if (char === '\\') {
+          slashes++;
+          continue;
+        }
+        quoted += '\\'.repeat(char === '"' ? 2 * slashes + 1 : slashes) + char;
+        slashes = 0;
+      }
+      return quoted + '\\'.repeat(2 * slashes) + '"';
     })
     .join(' ');
 }

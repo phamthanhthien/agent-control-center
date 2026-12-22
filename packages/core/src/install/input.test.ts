@@ -117,4 +117,14 @@ describe('parseMcpInput', () => {
     expect(parseMcpInput({ type: 'mcp-json', json: '{"mcpServers":{"a":{"url":"ftp://x"}}}' })).toMatchObject({ ok: false });
     expect(parseMcpInput({ type: 'mcp-json', json: '[]' })).toMatchObject({ ok: false });
   });
+
+  it('reads headers and the gateway flag, and rejects a wrong type for them', () => {
+    const json = '{"mcpServers":{"hosted":{"url":"https://x.test/mcp","headers":{"Authorization":"Bearer ${secret:tok}"},"gateway":true}}}';
+    expect(parseMcpInput({ type: 'mcp-json', json })).toEqual({
+      ok: true,
+      servers: [{ id: 'hosted', url: 'https://x.test/mcp', headers: { Authorization: 'Bearer ${secret:tok}' }, gateway: true }],
+    });
+    expect(parseMcpInput({ type: 'mcp-json', json: '{"mcpServers":{"a":{"url":"https://x.test","headers":{"A":1}}}}' })).toMatchObject({ ok: false });
+    expect(parseMcpInput({ type: 'mcp-json', json: '{"mcpServers":{"a":{"command":"x","gateway":"yes"}}}' })).toMatchObject({ ok: false });
+  });
 });

@@ -6,10 +6,13 @@ import {
   ROLE_TYPES,
   ROLE_TYPE_DEFAULTS,
   loadRegistry,
+  loadActiveTeam,
   loadRoleOverrides,
   resolveRoles,
+  lintHomes,
   lintRegistry,
   loadProfiles,
+  machineHomes,
   packagedAccRoot,
   unknownProfileWarnings,
   parseAgent,
@@ -160,7 +163,9 @@ export function lintRoles(root: string): LintIssue[] {
   const load = loadRoleOverrides();
   if (load.error) issues.push({ file: 'roles.yaml', message: load.error });
   try {
-    issues.push(...resolveRoles(loadRegistry(root).agents, load.data).issues);
+    const team = loadActiveTeam(load.data, undefined);
+    if (team.error) issues.push({ file: 'roles.yaml', message: `team ${team.id ?? ''} is not applied: ${team.error}`, severity: 'warn' });
+    issues.push(...resolveRoles(loadRegistry(root).agents, load.data, undefined, team.team).issues);
   } catch (error) {
     issues.push({ file: 'registry/agents', message: error instanceof Error ? error.message : String(error) });
   }
@@ -176,6 +181,7 @@ export function lintAll(start: string): LintIssue[] {
   const issues = lintRegistry(root, { workspacePaths });
   for (const message of unknownProfileWarnings(stored, loadProfiles(root))) issues.push({ file: 'machine.yaml', message, severity: 'warn' });
   issues.push(...lintRoles(root));
+  issues.push(...lintHomes(root, machineHomes()));
   return issues;
 }
 

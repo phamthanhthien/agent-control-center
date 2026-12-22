@@ -47,13 +47,31 @@ afterEach(() => {
 const cmd = (...args: string[]) => agentCommand(args, { cwd: repo });
 
 describe('acc agent list and show', () => {
-  it('lists the six registry roles with the model each tool gets', async () => {
+  it('lists the registry roles with the model each tool gets', async () => {
     const out = await cmd('list');
     expect(out.code).toBe(0);
     const lines = out.stdout.trimEnd().split('\n');
-    expect(lines[0]).toMatch(/^NAME\s+TYPE\s+MODEL\s+EFFORT\s+READ-ONLY\s+ENABLED\s+CLAUDE-CODE\s+KIRO$/);
-    expect(lines.slice(1).map((line) => line.split(/\s+/)[0])).toEqual(['advisor', 'explorer', 'planner', 'researcher', 'reviewer', 'worker']);
+    expect(lines[0]).toMatch(/^NAME\s+TYPE\s+POSITION\s+MODEL\s+EFFORT\s+READ-ONLY\s+ENABLED\s+CLAUDE-CODE\s+KIRO$/);
+    expect(lines.slice(1).map((line) => line.split(/\s+/)[0])).toEqual([
+      'advisor',
+      'chief',
+      'code-reviewer',
+      'debugger',
+      'director',
+      'explore',
+      'explorer',
+      'frontend-architect',
+      'planner',
+      'researcher',
+      'reviewer',
+      'security-auditor',
+      'specialist',
+      'test-engineer',
+      'verifier',
+      'worker',
+    ]);
     expect(lines.find((line) => line.startsWith('worker'))).toMatch(/balanced\s+medium\s+false\s+true\s+sonnet\/medium\s+claude-sonnet-5\.5\/medium/);
+    expect(lines.find((line) => line.startsWith('code-reviewer'))).toMatch(/\sfalse\s/);
   });
 
   it('prints JSON and marks a field changed in the machine layer', async () => {
@@ -200,7 +218,19 @@ describe('acc agent export', () => {
     const first = await cmd('export', '--all', '--tool', 'claude-code', '--out', out);
     expect(first.stdout).toContain('kept-unmanaged');
     expect(readFileSync(path.join(out, 'planner.md'), 'utf8')).toBe('mine\n');
-    expect(readdirSync(out).sort()).toEqual(['advisor.md', 'explorer.md', 'planner.md', 'researcher.md', 'reviewer.md', 'worker.md']);
+    expect(readdirSync(out).sort()).toEqual([
+      'advisor.md',
+      'chief.md',
+      'director.md',
+      'explore.md',
+      'explorer.md',
+      'planner.md',
+      'researcher.md',
+      'reviewer.md',
+      'specialist.md',
+      'verifier.md',
+      'worker.md',
+    ]);
     expect((await cmd('export', 'worker', '--tool', 'claude-code', '--out', out)).stdout).toContain('unchanged');
     await cmd('set', 'worker', '--effort', 'high');
     expect((await cmd('export', 'worker', '--tool', 'claude-code', '--out', out)).stdout).toContain('written');
@@ -242,7 +272,7 @@ describe('acc agent enable, disable and sync', () => {
 
   it('enable syncs by default and disable removes the intact files', async () => {
     const enabled = await cmd('enable');
-    expect(enabled.stdout).toContain('(6 agent files)');
+    expect(enabled.stdout).toContain('(11 agent files)');
     expect(existsSync(path.join(repo, '.claude', 'agents', 'planner.md'))).toBe(true);
     const disabled = await cmd('disable');
     expect(disabled.stdout).toContain('remove .claude/agents/planner.md');

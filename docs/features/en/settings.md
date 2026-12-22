@@ -36,6 +36,15 @@ Description: a read-only list of the machines that share this registry. Each mac
 - **Settings:** none. Machines are detected automatically when `acc init` runs (hostname, OS, machine id). The **Add machine** button is locked and says "Not available".
 - **Limits:** the dashboard only shows what each machine reported at its last sync. It cannot reach a machine that is off. Run `acc sync` on that machine itself. A machine with no sync yet has no row in the table.
 
+## Homes
+
+Description: the home repos added on this machine (see [Home repo](./workspaces.md)). Each card shows the home id and title, its folder, its git remote, branch or tag and the commit last applied (for a clone), what it holds (rules, skills, prompts, role presets, project rules, workspace manifests, teams and memory files) and the workspaces that use it, each with the manifest it matched, how it matched (git remote, folder name or attached by hand) and how many fields differ from the manifest. **Add home** takes a git URL or a folder path and an optional branch or tag, shows what the home holds and which rules apply on every prompt, and adds it only after you confirm. **Check for updates** fetches a cloned home and says whether new commits are waiting; **Pull** then lists the new commits and the changed files and fast-forwards after you confirm. **Remove** forgets the home and can also delete a clone that ACC made. Every dialog shows the `acc home` command that does the same.
+
+- **Where to open:** [Settings → Homes](/settings/homes). In a card, click a workspace name to open the repo page in [Workspaces](/workspaces).
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home pull`, `acc home remove`, `acc home status`, `acc home reset` (see [CLI](./cli.md)). The page needs the local server (`acc server start`).
+- **Settings:** the `homes:` list in `~/.acc/machine.yaml`, written by Add home and Remove. Clones live in `<ACC_HOME>/home/<id>/`.
+- **Limits:** the page lists homes from files and never calls git on load, so a waiting pull shows only after **Check for updates**, which runs `git fetch`. A pull that cannot fast-forward (local edits in the clone, a rewritten history, a new `registry/hooks`, `registry/mcp` or `registry/tools` folder, a broken `acc.home.yaml`) is shown with the reason and left alone. Pull applies the commit you reviewed: if the remote moved since, it asks you to review again. Add home applies the commit it showed for a git URL in the same way. A local folder is read as it is on disk, has nothing to pull, and is never deleted by Remove. Memories a home added stay after Remove.
+
 ## Onboarding
 
 Description: a six-step wizard for the first run: **Machine**, **Tools** (tools found on the machine), **Registry**, **First workspace**, **Targets**, **Finish**. The **CLI equivalent** box shows the commands that match the current choices, with a copy button.
@@ -122,6 +131,15 @@ Description: a read-only page with information from `acc init`. The **Paths** bl
 - **CLI / MCP:** `acc db path`, `acc db migrate`, `acc db backup [--with-content]`, `acc db reset [--yes]`, `acc init --registry <path>`, `acc mcp serve [--workspace <id>]`, `acc mcp list`.
 - **Settings:** none. Change the path with `acc init --registry <path>` (there is a button to copy the command).
 - **Limits:** MCP runs over stdio, started by each agent as a child process, and opens no port. The **HTTP port** field (3738) is locked and labelled **Later**: the HTTP transport is not part of Phase 1. The **Last call** line is fixed text, "No calls recorded", and reads no real data. The dashboard serves only on `127.0.0.1`.
+
+## Config files
+
+Description: the copies ACC keeps before it changes a config file outside `~/.acc` (the MCP files and hook files of your agents). The page lists each file with its number of copies, the time of the last copy and the last entry of the write log. **History** opens the copies of a file, newest first, and its write log (what ACC did, when, and whether a write was refused). **View diff** compares a copy with the file as it is now; values under keys such as `token`, `secret` or `password` are masked. **Restore** asks for confirmation, then puts the copy back. The confirmation shows the command it runs.
+
+- **Where to open:** [Settings → Config files](/settings/config-files).
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`. Details: [Troubleshooting](./troubleshooting.md) and [Privacy](./privacy.md).
+- **Settings:** none. The copies live in `<ACC_HOME>/backups` (folder mode `0700`, files `0600`). The write log is the `config_writes` table of `acc.db`; writes by the hook repair path are only in the copies.
+- **Limits:** only files ACC holds a copy of appear, and a restore works only for those paths. A restore saves the current file first, so it can be undone, and then reports whether `acc sync --user --dry-run` would change the file again. A copy kept by the first version of ACC (before the index) is labelled **first copy** and has no original path unless it can be matched, so it appears only when its path is known. The dashboard needs the ACC server (`acc server start`).
 
 ## Role presets file (`roles.yaml`)
 

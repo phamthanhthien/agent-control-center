@@ -7,7 +7,7 @@ export type ServerState = { running: false; reason: 'not-started' | 'stale' } | 
 async function call(info: DiscoveryInfo, route: string, method: 'GET' | 'POST', timeoutMs: number): Promise<Response> {
   return fetch(`http://127.0.0.1:${info.port}${route}`, {
     method,
-    headers: { authorization: `Bearer ${info.token}` },
+    headers: { authorization: `Bearer ${info.token}`, 'x-acc-request': '1' },
     signal: AbortSignal.timeout(timeoutMs),
   });
 }

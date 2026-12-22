@@ -397,6 +397,14 @@ function SessionCell({ x, table }: { x: SessionRow; table: TanTable<DataTableFea
           <Icon n={icon} className="text-muted-foreground" />
           <span className="truncate">{label}</span>
         </Link>
+        {x.alerts?.map((a, i) => (
+          <span
+            key={i}
+            className={a.severity === 'critical' ? 'rounded-full bg-error/10 px-2 text-xs text-error' : 'rounded-full bg-drift/10 px-2 text-xs text-drift'}
+          >
+            {a.kind}
+          </span>
+        ))}
         {x.inferred ? (
           <Tip k="inferred_session" className={cn(badgeVariants({ variant: 'tag', size: 'sm' }), 'shrink-0')}>
             {s('s.inferred')}
@@ -878,6 +886,7 @@ export function SessionsView({ data }: { data: SessionsPageData }) {
                       ])}
                       {sel('f-status', s('s.f.status'), status, 'status', [
                         ['', s('s.all.status')],
+                        ['attention', 'Needs attention'],
                         ...STATUSES.map((k): [string, string] => [k, s(`s.st.${k}`)]),
                       ])}
                     </div>

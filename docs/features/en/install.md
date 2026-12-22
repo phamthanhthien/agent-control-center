@@ -37,8 +37,10 @@ pnpm --filter @acc/dashboard dev
 ## acc init
 Run once per machine. The command writes `~/.acc/machine.yaml`, creates `~/.acc/acc.db` and (unless `--no-user` is given) runs the user-level setup. Running it again changes nothing if nothing changed.
 
+It sets up only the AI tools installed on the machine: Cursor, Kiro, Claude Code, Codex and Hermes. A tool counts as installed when its executable is on `PATH` (`cursor`, `kiro`, `claude`, `codex`, `hermes`, plus `cursor-agent` and `kiro-cli`) or its app is in the usual place (`/Applications` or `~/Applications` on macOS, `%LOCALAPPDATA%\Programs` on Windows, `/opt` and `/usr/share` on Linux). A config folder such as `~/.cursor` does not count, because ACC creates it. The command prints one line per tool (`use kiro (found ...)`, `skip cursor (not installed)`) and saves the chosen tools as `targets` in `machine.yaml`. Syncs, `acc hooks install` and the user-level install then skip the others and create no file or folder for them. `--target cursor,kiro` names the tools yourself and wins over detection, so you can set up a tool before you install it. Install a tool later, then run `acc init` again, or run `acc target enable <id>`.
+
 - **Where to open:** none. Machine information is shown in [Machines](/settings/machines) and [Paths & database](/settings/system)
-- **CLI / MCP:** `acc init [--no-user]`
+- **CLI / MCP:** `acc init [--no-user] [--target <ids>]`
 - **Settings:** `ACC_HOME` changes the data folder (default `~/.acc`). `accPath` in `machine.yaml` records the registry in use; when you run from an installed package without a clone, `accPath` is the package's `pack/` folder
 - **Limits:** Run it again after you move or reinstall ACC, or after you upgrade Node under nvm, so the user-level MCP entry points to the right place
 
@@ -88,7 +90,7 @@ Agents run the MCP server with their own PATH, which often has no `acc`. So ACC 
 - **Where to open:** the browser at `http://127.0.0.1:3456`
 - **CLI / MCP:** `acc dashboard [--port 3456] [--no-open]`; from a clone run `pnpm --filter @acc/dashboard build` and then `acc dashboard`, or `pnpm --filter @acc/dashboard dev` for hot reload
 - **Settings:** `--port` takes an integer from 1 to 65535. The default is 3456
-- **Limits:** It does not change the port when the port is taken. The dashboard binds only `127.0.0.1`. It needs an install that has a `dashboard/` folder; in a clone without `apps/dashboard/dist` the command prints instructions to build it instead of opening the dashboard. `apps/dashboard` is the default UI; `apps/web` stays in the repository as a legacy reference only
+- **Limits:** It does not change the port when the port is taken. The dashboard binds only `127.0.0.1`. It needs an install that has a `dashboard/` folder; in a clone without `apps/dashboard/dist` the command prints instructions to build it instead of opening the dashboard.
 
 ## Install the dashboard as an app
 The dashboard has a web app manifest, so the browser can install it as its own window without an address bar. There is no service worker: the app still needs the dashboard to be running.

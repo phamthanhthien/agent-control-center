@@ -11,12 +11,23 @@ Thư viện là nơi xem và điều khiển những gì ACC ghi vào repo: rule
 
 ## Rules
 
-Mô tả: trang liệt kê mọi rule trong `registry/rules/` và các rule riêng của repo. Rule chia thành nhóm: **ACC** (bị khóa, mọi repo đều nhận), **Shared** (mặc định bật cho mọi repo), nhóm theo tên cho rule mặc định tắt (repo tự bật khi cần) và **Repo rules** (rule riêng của một repo). Mỗi dòng có công tắc, kiểu áp dụng (`always`, `glob`, `auto`, `manual`), danh sách repo đang bật và nhãn `changed` hay số lần ghi đè. Bấm một dòng để mở ngăn bên phải: giá trị mặc định, lựa chọn toàn cục, trạng thái từng repo, đường dẫn file, nút mở trang đầy đủ và nút copy đường dẫn. Trang đầy đủ của một rule có các phần: frontmatter, nội dung, file mỗi adapter sẽ ghi, repo đang nhận, kết quả lint và lịch sử bản phát hành.
+Mô tả: trang liệt kê mọi rule trong `registry/rules/` và các rule riêng của repo. Rule chia thành nhóm: **ACC** (bị khóa, mọi repo đều nhận), **Shared** (mặc định bật cho mọi repo), nhóm theo tên cho rule mặc định tắt (repo tự bật khi cần) và **Repo rules** (rule riêng của một repo). Mỗi dòng có công tắc, kiểu áp dụng (`always`, `glob`, `auto`, `manual`), danh sách repo đang bật và nhãn `changed` hay số lần ghi đè. Bấm một dòng để mở ngăn bên phải: giá trị mặc định, lựa chọn toàn cục, trạng thái từng repo, đường dẫn file, nút mở trang đầy đủ và nút copy đường dẫn. Trang đầy đủ của một rule có các phần: frontmatter, nội dung, file mỗi adapter sẽ ghi, repo đang nhận, kết quả lint và lịch sử bản phát hành. Khi đã thêm một home repo (xem [Home repo](./workspaces.md)), các rule của nó cũng được liệt kê với source path dạng `home:<id>/...`, và bộ lọc **Nguồn** (mọi nguồn, registry và library, hoặc một home) xuất hiện cạnh bộ lọc phạm vi. Trang Skills và Prompts có cùng bộ lọc. Bộ lọc không hiện khi chưa có mục nào đến từ một home.
 
 - **Mở ở đâu:** [Library › Rules](/library/rules) (menu Library, nhóm Content). Trang chi tiết là `/library/rules/<id>`.
-- **CLI / MCP:** `acc rule list [--workspace <id>]`, `acc lint`. MCP: `get_rules` và resource `acc://rules/<id>`.
+- **CLI / MCP:** `acc rule list [--workspace <id>]`, `acc lint`, `acc rules audit [<workspace>]`. MCP: `get_rules` và resource `acc://rules/<id>`.
 - **Cài đặt:** frontmatter của rule: `id`, `title`, `description`, `activation` (`always|glob|auto|manual`), `globs`, `tags`, `scope` (`workspace|user`), `critical`, `locked`, `enabled`, `targets.include/exclude`, `priority`, `owner`, `since`. Rule `auto` bắt buộc có `description`, rule `glob` bắt buộc có `globs`. `id` phải là kebab-case thường.
-- **Giới hạn:** nút **New rule** đang tắt (nhãn `later`), hãy dùng `acc rule new <id>`. Ngăn bên phải và bộ lọc (`All`, `On`, `Off`, `Overridden`) chỉ lọc trong trình duyệt, cũng như bộ lọc phạm vi (`Tất cả`, `Global`, `Project này` kèm chọn workspace; project là rule riêng của repo và skill Spec Kit). Rule hoặc skill global bị bỏ khỏi repo ở [chế độ chỉ dùng project](./workspaces.md#chế-độ-chỉ-dùng-project) trừ khi repo giữ lại. Trang đầy đủ chỉ xem, không sửa rule.
+- **Giới hạn:** nút **New rule** đang tắt (nhãn `later`), hãy dùng `acc rule new <id>`. Ngăn bên phải và bộ lọc (`All`, `On`, `Off`, `Overridden`) chỉ lọc trong trình duyệt, cũng như bộ lọc phạm vi (`Tất cả`, `Global`, `Project này` kèm chọn workspace; project là rule riêng của repo và skill Spec Kit). Rule hoặc skill global bị bỏ khỏi repo ở [chế độ chỉ dùng project](./workspaces.md#chế-độ-chỉ-dùng-project) trừ khi repo giữ lại. Trang đầy đủ chỉ xem, không sửa rule. Kết quả audit có tab riêng và một phần trên trang rule, xem [Rules audit](./library.md#rules-audit).
+
+## Rules audit
+
+Mô tả: tab **Audit** của Library › Rules hiện những gì `acc rules audit` tìm được. Tab liệt kê từng câu (mỗi mục danh sách và mỗi đoạn văn) của các rule mà một workspace nhận, kèm kết luận: `Enforced` (repo đã kiểm tra, có thể bỏ hoặc rút gọn đoạn văn), `Enforceable` (có thể giữ bằng một công cụ kiểm tra), `Partly`, `Prose` (không công cụ nào kiểm tra được) hoặc `Conflict` (cấu hình repo mâu thuẫn). Phía trên có ô chọn workspace (lựa chọn đầu tiên kiểm các rule registry và thư viện, không có dữ kiện repo), nút **Run audit**, mỗi kết luận một bộ đếm dùng để lọc danh sách, và số token mà các câu đã được kiểm tra vẫn tốn ở mỗi phiên. Mỗi dòng hiện kết luận, câu rule, số lần agent bị sửa ở câu đó trong 30 ngày qua và tên cách kiểm tra được gợi ý. Mở một dòng để xem file cần sửa, đoạn cần thêm kèm nút copy, gói cần cài, lệnh để xác nhận và lý do ACC kết luận như vậy. Dưới danh sách là các lần sửa: người dùng nói gì là sai và gì là đúng, kèm liên kết tới phiên. Trang của mỗi rule có một phần **Audit** với cùng giao diện cho riêng rule đó. Thao tác trên một kết quả đang mở: **Dismiss** (như `acc rules audit dismiss`), **Hand to agent** (bắt đầu một phiên trong worktree mới của workspace với prompt dựng từ kết quả: file, đoạn cần thêm và lệnh xác nhận), **Load on demand** (hiện khi repo đã kiểm tra mọi câu của rule) và **Shorten rule** (với câu đã được kiểm tra của project rule: cho xem các dòng sẽ bị xóa rồi mới xóa). Mỗi thao tác mở một hộp thoại hiện lệnh, prompt hoặc diff trước.
+
+- **Mở ở đâu:** [Library › Rules](/library/rules?tab=audit), tab **Audit**, và phần **Audit** của trang một rule `/library/rules/<id>`.
+- **CLI / MCP:** `acc rules audit [<workspace>]`, `acc rules audit dismiss <statement-id> [--workspace <id>]`, `acc rules corrections`, `acc budget on-demand rule <id> --workspace <ws>`. Trang đọc `GET /api/v1/library/rules/audit?workspace=` và `GET /api/v1/library/rules/corrections`; các thao tác ghi là `POST /api/v1/library/rules/audit/run`, `dismiss`, `on-demand` và `shorten`. MCP: `record_correction` lưu các lần sửa.
+- **Cài đặt:** không có. `?tab=audit` trên địa chỉ sẽ mở tab.
+- **Giới hạn:** trang hiện kết quả lần audit gần nhất và chỉ chạy audit khi bạn bấm **Run audit**. ACC không bao giờ sửa file lint, kiểu hay test của bạn: **Hand to agent** đi qua các thẻ phê duyệt thông thường. **Shorten rule** chỉ áp dụng cho project rule (file trong `~/.acc/project/<workspace>/`); rule registry và thư viện được sửa trong file của chúng, chỉnh sửa trong UI sẽ có sau. Nó từ chối câu bị viết hai lần và câu dài hơn 40 dòng; hãy chạy `acc sync` sau đó để các repo nhận rule ngắn hơn. **Load on demand** sẽ sync workspace. Kết quả đã bỏ qua được ẩn sau nút **Show dismissed**. Khi mọi câu đều được kiểm tra tự động, CLI đề xuất tải quy tắc theo yêu cầu. Khi rút gọn quy tắc dự án, ACC ghi phép kiểm tra vào frontmatter, ví dụ `enforcedBy: [{ kind: lint, ref: no-console }]`. Với quy tắc dùng chung, hãy sao chép thông tin này từ CLI khi sửa thủ công. `acc lint` cảnh báo khi không xác nhận được phép kiểm tra, kể cả khi chưa đọc cấu hình ESLint dạng phẳng. `acc-guard` cho các lệnh Git rủi ro chỉ là đề xuất.
+
+Cả hai tùy chọn mặc định đều tắt. `acc rules audit <workspace> --resolve` hoặc ô chọn ESLint chạy mã của kho trong một lần kiểm tra. Chỉ dùng với kho đáng tin cậy. ACC đọc cấu hình ESLint áp dụng cho một tệp nguồn với thời hạn 30 giây. `acc rules audit [<workspace>] --llm` gửi các câu chưa khớp, số lần sửa và dữ liệu tóm tắt của kho cho CLI tác nhân xét duyệt bộ nhớ trong một yêu cầu, không gửi nội dung tệp. Đề xuất của mô hình có độ tin cậy tối đa 0,7 và không thể xác nhận quy tắc đã được thực thi.
 
 ## Công tắc bật, tắt, kế thừa
 
@@ -47,11 +58,12 @@ Mô tả: rule chỉ áp dụng cho một repo (quy ước thư mục, lệnh te
 
 ## Skills
 
-Mô tả: trang liệt kê skill của ACC (`registry/skills/<tên>/SKILL.md`) và một nhóm riêng cho skill Spec Kit mà Spec Kit cài trong từng repo. Dùng cùng bộ công tắc như rule. Nhóm Spec Kit có bộ lọc nguồn (`core` hoặc tên extension), cột repo và phiên bản Spec Kit, ngăn bên phải cho biết từng tool nhận skill bằng cách nào. Trang chi tiết có frontmatter, hướng dẫn, danh sách file trong thư mục skill, cách mỗi adapter nhận skill và số lần agent gọi skill qua MCP (đọc từ `mcp_calls`, chỉ metadata).
+Mô tả: trang liệt kê skill của ACC (`registry/skills/<tên>/SKILL.md`) và một nhóm riêng cho skill Spec Kit mà Spec Kit cài trong từng repo. Dùng cùng bộ công tắc như rule. Nhóm Spec Kit có bộ lọc nguồn (`core` hoặc tên extension), cột repo và phiên bản Spec Kit, ngăn bên phải cho biết từng tool nhận skill bằng cách nào. Trang chi tiết có frontmatter, hướng dẫn, danh sách file trong thư mục skill, cách mỗi adapter nhận skill và số lần agent gọi skill qua MCP (đọc từ `mcp_calls`, chỉ metadata). Skill chọn thêm kèm theo gồm **shadcn** (quy trình shadcn/ui; mặc định tắt) và **pstack** (playbook kỹ thuật poteto-mode; manual, mặc định tắt).
 
 - **Mở ở đâu:** [Library › Skills](/library/skills). Chi tiết ở `/library/skills/<id>`.
 - **CLI / MCP:** `acc skill new <id>`, `acc skill on|off|inherit <id> [--workspace <id>]`, `acc skill list`. MCP: `get_skill`, `get_prompt`, `list_prompts`, resource `acc://skills/<tên>`.
 - **Cài đặt:** frontmatter: `name`, `description`, `tags`, `scope`, `invocation` (`auto|manual`, mặc định `auto`), `enabled`, `targets`. Key lạ bị từ chối (schema `strict`). Chế độ `defaults.contentMode` (`files`, `hybrid`, `mcp-only`) trong `acc.config.yaml` quyết định skill có ghi ra file hay chỉ qua MCP.
+- **Phiên và skill đã chọn:** Console / `acc run` chọn hồ sơ **agent**, không phải id skill. Để dùng skill trong Library cho một phiên: bật skill cho workspace (`acc skill on <id> --workspace <id>`), chạy `acc sync`, rồi mở hoặc tiếp tục phiên để agent nạp từ thư mục skill hoặc qua MCP `get_skill`. Với **shadcn**, kèm `acc tools enable shadcn` khi cần server MCP shadcn.
 - **Giới hạn:** không có nút tạo skill trên giao diện. Skill Spec Kit chỉ hiện khi repo có `.specify/` và đã chạy `acc sync` hoặc `acc speckit status`. Muốn đổi nội dung skill Spec Kit phải dùng `specify` và preset.
 
 ## Prompts
@@ -61,11 +73,11 @@ Mô tả: prompt là file `registry/prompts/<id>.md` (frontmatter `id`, `title`,
 - **Mở ở đâu:** [Library › Prompts](/library/prompts). Nút **Run in console** mở [Console](/console).
 - **CLI / MCP:** không có lệnh CLI. MCP: `list_prompts`, `get_prompt`, prompt MCP cùng tên với `id`.
 - **Cài đặt:** không có. Công tắc của adapter ở [Settings › AI tools](/settings/ai-tools) chỉ đổi nhãn `Available` hay `Adapter off`.
-- **Giới hạn:** nút **Edit prompt** và **New prompt** chưa dùng được (nhãn `Coming later`). Cột `0 runs` là chữ cố định, chưa đếm. Prompt không có công tắc bật tắt, `get_prompt` trả cả prompt lẫn skill.
+- **Giới hạn:** nút **Edit prompt** và **New prompt** chưa dùng được (nhãn `Coming later`). Cột `0 runs` là chữ cố định, chưa đếm. Prompt không có công tắc bật tắt, `get_prompt` trả cả prompt lẫn skill. Prompt `correct` là prompt người dùng chạy sau khi agent vi phạm một rule: nó bảo agent gọi `record_correction` (xem [MCP](./mcp.md)).
 
 ## Agents
 
-Mô tả: trang liệt kê hồ sơ subagent trong `registry/agents/<tên>.md` (frontmatter `name`, `description`, `tools`, `model`). Chọn một dòng để xem mô tả, danh sách tool, gợi ý model, nội dung prompt. Cuối trang có bảng mức hỗ trợ subagent theo từng adapter.
+Mô tả: trang liệt kê hồ sơ subagent trong `registry/agents/<tên>.md` (frontmatter `name`, `description`, `tools`, `model`). Chọn một dòng để xem mô tả, danh sách tool, gợi ý model, nội dung prompt. Cuối trang có bảng mức hỗ trợ subagent theo từng adapter. Bộ preset lõi (`advisor`, `explorer`, `planner`, `researcher`, `reviewer`, `worker`) mặc định bật. Bộ agency-agents chọn lọc (`code-reviewer`, `frontend-architect`, `security-auditor`, `test-engineer`, `debugger`) đi kèm `enabled: false` cho đến khi bạn bật role trong `roles.yaml` hoặc xuất cho workspace.
 
 - **Mở ở đâu:** [Library › Agents](/library/agents). Nút **Manage adapters** mở [Settings › AI tools](/settings/ai-tools).
 - **CLI / MCP:** `acc agent new <id>` và các lệnh `acc agent` khác (xem [Agents](./agents.md)). Không có tool MCP riêng.
@@ -74,7 +86,7 @@ Mô tả: trang liệt kê hồ sơ subagent trong `registry/agents/<tên>.md` (
 
 ## Tools
 
-Mô tả: tool hub là lớp công cụ bên thứ ba mà ACC có thể cài vào repo, mô tả ở `registry/tools/<id>.yaml`. Có bốn công cụ: **CodeGraph** (mặc định bật, đồ thị mã cục bộ qua MCP, cài bằng npm, bản ghim `1.1.0`), **Archify** (mặc định bật, skill vẽ sơ đồ, bản `3.3.4` đi kèm trong repo ACC), **Spec Kit** (mặc định tắt, CLI `specify`, cần `uv`, bản ghim `1.4.6`) và **Figma MCP** (mặc định tắt, server do Figma host, ACC không lưu token). Trang hiện bản ghim, bản đã cài trên máy, mặc định, cách cài, MCP (qua gateway hay ghi vào file MCP của từng agent) và workspace nào đang bật hay tắt. Tắt công cụ ở một repo thì xóa mục MCP, skill và link do ACC ghi. Dữ liệu `.acc/codegraph` chỉ bị xóa khi chọn xóa dữ liệu.
+Mô tả: tool hub là lớp công cụ bên thứ ba mà ACC có thể cài vào repo, mô tả ở `registry/tools/<id>.yaml`. Có năm công cụ: **CodeGraph** (mặc định bật, đồ thị mã cục bộ qua MCP, cài bằng npm, bản ghim `1.1.0`), **Archify** (mặc định bật, skill vẽ sơ đồ, bản `3.3.4` đi kèm trong repo ACC), **Spec Kit** (mặc định tắt, CLI `specify`, cần `uv`, bản ghim `1.4.6`), **Figma MCP** (mặc định tắt, server do Figma host, ACC không lưu token) và **shadcn/ui MCP** (mặc định tắt, chạy `npx shadcn@latest mcp`, không cần cài thêm). Trang hiện bản ghim, bản đã cài trên máy, mặc định, cách cài, MCP (qua gateway hay ghi vào file MCP của từng agent) và workspace nào đang bật hay tắt. Tắt công cụ ở một repo thì xóa mục MCP, skill và link do ACC ghi. Dữ liệu `.acc/codegraph` chỉ bị xóa khi chọn xóa dữ liệu.
 
 - **Mở ở đâu:** [Library › Tools](/library/tools) (nhóm Wiring). Công tắc theo workspace nằm ở hộp thoại **Add workspace** và tab Tools của một [Workspace](/workspaces).
 - **CLI / MCP:** `acc tools list [--workspace <id>]`, `acc tools install <id>`, `acc tools enable <id...> [--workspace <id>]`, `acc tools disable <id...> [--workspace <id>] [--delete-data] [--yes]`, `acc sync [repo] --tools codegraph,archify`, `acc sync [repo] --skip-tools`. MCP: `acc_search_tool`, `acc_call_tool` cho tool đánh dấu `gateway: true`.
@@ -83,7 +95,7 @@ Mô tả: tool hub là lớp công cụ bên thứ ba mà ACC có thể cài và
 
 ### Gateway
 
-Tool có `gateway: true` (hiện là Figma MCP) không bị ghi vào file MCP của từng agent. Server MCP của ACC tới nó qua `acc_search_tool` và `acc_call_tool`, mỗi lần gọi khởi động server, hỏi rồi đóng. Chi tiết ở trang MCP.
+Tool có `gateway: true` (hiện là Figma MCP) không bị ghi vào file MCP của từng agent. Server MCP của ACC tới nó qua `find_mcp` và `call_tool`, khởi động server ở lần dùng đầu rồi giữ nóng. Chi tiết ở trang MCP.
 
 ## Thư mục `.acc/` và symlink
 
@@ -176,3 +188,9 @@ Mô tả: ba lệnh tạo khung file và chạy lint ngay.
 - Cài prompt hoặc MCP server chỉ cho một workspace: chúng không có công tắc theo workspace nên quick install luôn cài global.
 - Đếm số lần chạy prompt: cột `0 runs` là chữ cố định.
 - `acc tools install <id> --yes` và `acc workspace add` (trong thiết kế ban đầu): CLI hiện không có `--yes` cho `install` và không có lệnh `workspace add` (dùng `acc sync` với `--tools`, `--skip-tools`).
+
+### Gateway import
+
+`acc gateway import [repo] --from cursor --dry-run`
+
+Chọn cursor, kiro, claude, codex hoặc all. Bỏ `--dry-run` để nhập máy chủ vào thư viện và chuyển thông tin xác thực vào kho bí mật. Tệp gốc được giữ nguyên trừ khi dùng `--remove-originals` lúc nhập. Chế độ này bỏ qua tệp do Git theo dõi.

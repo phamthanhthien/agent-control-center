@@ -1,10 +1,16 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { writeGatewayPolicy } from '@acc/core';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { createServer } from './server.js';
+import { gatewayCalls, setContentState } from '@acc/db';
 import { loadTools } from '@acc/core';
-import { closeDatabase, openDatabase, setWorkspaceTools } from '@acc/db';
-import { callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
+import { closeDatabase, openDatabase, setWorkspaceTools, setLoadOverride } from '@acc/db';
+import { closeSharedGateway, callGatewayTool, gatewayTools, searchGatewayTools } from './gateway.js';
 
 const previous = process.env.ACC_HOME;
 let root: string;
@@ -26,14 +32,29 @@ beforeEach(() => {
   home = mkdtempSync(path.join(tmpdir(), 'acc-gw-home-'));
   process.env.ACC_HOME = home;
   root = registry();
+  writeGatewayPolicy(home, { defaults: { write: 'allow' } });
 });
-
-afterEach(() => {
+afterEach(async () => {
+  await closeSharedGateway();
+  for (const dir of [home, root]) rmSync(dir, { recursive: true, force: true });
   if (previous === undefined) delete process.env.ACC_HOME;
   else process.env.ACC_HOME = previous;
 });
 
 describe('gateway', () => {
+  it('resolves direct and gateway overrides independently in each workspace', () => {
+    const db = openDatabase(path.join(home, 'acc.db'));
+    try {
+      setLoadOverride(db, 'repo', 'mcp', 'big', 'pinned');
+      setLoadOverride(db, 'repo', 'mcp', 'small', 'on-demand');
+      setLoadOverride(db, 'repo', 'mcp', 'off', 'on-demand');
+    } finally {
+      closeDatabase(db);
+    }
+    expect(gatewayTools(root, 'repo').map((t) => t.id)).toEqual(['small']);
+    expect(gatewayTools(root, 'other').map((t) => t.id)).toEqual(['big']);
+  });
+
   it('serves only gateway tools that are on for the workspace', () => {
     expect(gatewayTools(root, undefined)).toEqual([]);
     expect(gatewayTools(root, 'repo').map((def) => def.id)).toEqual(['big']);
@@ -74,4 +95,42 @@ describe('gateway', () => {
     expect(result.errors[0]?.server).toBe('big');
     expect(await callGatewayTool(broken, 'big', 'echo_text', {})).toMatchObject({ error: expect.any(String) });
   });
+});
+
+it('elicits per tool, honors rejection and session grants, and audits the alias too', async () => {
+  writeGatewayPolicy(home, {});
+  const file = path.join(home, 'acc.db');
+  const db = openDatabase(file);
+  const server = createServer(root, root, { workspaceId: 'repo' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'fixture', version: '1' }, { capabilities: { elicitation: { form: {} } } });
+  const messages: string[] = [];
+  client.setRequestHandler(ElicitRequestSchema, async (req) => {
+    messages.push(req.params.message);
+    return messages.length === 1 ? { action: 'accept' as const, content: { decision: 'Allow for this session' } } : { action: 'decline' as const };
+  });
+  try {
+    await Promise.all([client.connect(a), server.connect(b)]);
+    const call = async (tool: string, name = 'call_tool') => {
+      const response = await client.callTool({ name, arguments: { server: 'big', tool, args: { text: 'hello', apiKey: 'hidden' } } });
+      return JSON.parse((response.content as { text: string }[])[0]!.text) as unknown;
+    };
+    expect(await call('echo_text')).toMatchObject({ isError: false });
+    setContentState(db, 'repo', 'off');
+    expect(await call('echo_text', 'acc_call_tool')).toMatchObject({ isError: false });
+    expect(await call('show_privacy')).toMatchObject({ refused: true, approval: 'deny' });
+    writeGatewayPolicy(home, { servers: { big: { tools: { echo_text: 'deny' } } } });
+    expect(await call('echo_text')).toMatchObject({ refused: true, approval: 'deny' });
+    expect(messages).toHaveLength(2);
+    expect(messages.join('')).not.toContain('hidden');
+    const rows = gatewayCalls(db);
+    expect(rows.map((r) => r.decidedBy)).toEqual(['elicitation', 'session', 'elicitation', 'policy']);
+    expect(rows[0]?.argsSummary).toContain('hello');
+    expect(rows[0]?.argsSummary).not.toContain('hidden');
+    expect(rows[1]?.argsSummary).toBeNull();
+  } finally {
+    await client.close();
+    await server.close();
+    closeDatabase(db);
+  }
 });

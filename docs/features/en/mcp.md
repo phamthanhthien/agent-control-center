@@ -7,7 +7,7 @@ summary: Reference for the ACC MCP server (acc mcp serve): each tool, resource, 
 
 # MCP
 
-ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 22 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
+ACC runs an MCP server over stdio (`acc mcp serve`, server name `agent-control-center`, declared version `0.0.0`). Agents call it to get rules, skills, prompts, handoff, memory and Spec Kit status. Every tool returns one `text` block that holds JSON. Every tool writes one row to `mcp_calls`. This page lists the 31 tools in `packages/mcp/src/server.ts`, then the resources, prompts, gateway, how a repo is chosen and how the config is written for each agent.
 
 ## `get_rules`
 
@@ -26,20 +26,21 @@ Description: returns the rules that apply to a file. `always` rules come without
 
 ## `get_skill`
 
-Description: returns one skill by id, with the full body. Result: `{ rulesVersion, name, description, body, speckit? }`, or `{ rulesVersion, error: "unknown skill <id>" }`. `speckit` (`source`, `version`, `sourcePath`) is present when the skill was installed in the repo by Spec Kit.
+Description: returns one skill by id, with the full body, or up to 5 skills at once with `ids`. Result for `id`: `{ rulesVersion, name, description, body, speckit? }`, or `{ rulesVersion, error: "unknown skill <id>" }`. Result for `ids`: `{ rulesVersion, skills: [...], notLoaded? }`. `skills` has one entry per id in the order asked (repeats dropped), each the same as the single result without `rulesVersion`, or `{ id, error }` for an unknown skill. Ids after the fifth are not loaded and are listed in `notLoaded`. `speckit` (`source`, `version`, `sourcePath`) is present when the skill was installed in the repo by Spec Kit.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
-| `id` | string, required | Skill name (`name`). |
+| `id` | string, optional | Skill name (`name`). |
+| `ids` | string[], optional | Up to 5 skill names, loaded in one call. When it is not empty, `id` is ignored. With neither, the answer is `{ error }`. |
 
 - **Where to open:** None. The call count shows on the skill detail page, in the MCP usage section ([Skills](/library/skills)).
-- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<name>`. CLI: `acc skill list`.
+- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<name>`. To find the id first, call `find_skill`. CLI: `acc skill list`.
 - **Settings:** the skill switch (`acc skill on|off|inherit`).
 - **Limits:** Spec Kit skills are read from the repo files at call time, so a Spec Kit upgrade takes effect at once, with no restart. If the source file is missing, `body` is `Source file <path> is missing. Run acc sync.`
 
 ## `search`
 
-Description: searches the registry's rules, skills and prompts with the FTS index. Result: `{ hits: [{ id, kind, title, description, snippet }] }`, at most 20 rows, best match first. `description` is the front-matter description (for a rule without one, its first line), cut to 200 characters, or an empty string. `snippet` is about 30 words of plain text around the match. On every call ACC rebuilds the index in `acc.db` from the content enabled for the repo.
+Description: deprecated, kept for one release; use `find_skill`, `find_rule` or `find_mcp`. It searches the registry's rules, skills and prompts with the FTS index. Result: `{ hits: [{ id, kind, title, description, snippet }] }`, at most 20 rows, best match first. `description` is the front-matter description (for a rule without one, its first line), cut to 200 characters, or an empty string. `snippet` is about 30 words of plain text around the match. The index in `acc.db` is the one `find_skill` uses and is rebuilt only when the content changed. Agent roles are not part of this tool.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
@@ -50,6 +51,65 @@ Description: searches the registry's rules, skills and prompts with the FTS inde
 - **CLI / MCP:** MCP `search`.
 - **Settings:** none.
 - **Limits:** at most 20 hits. Characters other than letters and digits are dropped from the query (CJK and other non-Latin words are not searchable). The snippet is cut from the indexed text, so `đ` shows as `d` in it. To read the full content, call `get_skill`, `get_prompt` or a resource.
+
+## `find_skill`
+
+Description: finds a skill (a how-to for a task: a workflow, a framework, a tool). The agent calls it before starting a task type it has no skill loaded for, and before saying no skill exists. Result: `{ hits: [{ id, kind: "skill", title, description, snippet, delivery, source }], hint? }`. A hit has no body: load it with `get_skill`. `description` is cut to 200 characters. `snippet` is about 30 words around the match. `delivery` is `native` when the skill is a file in the agent's repo and `gateway` when this workspace loads it on demand. `source` is `registry`, `library` or `speckit:<source>`. `hint` says what to try when nothing matched.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, optional | Keywords, matched like `search` (accents ignored, prefix match, every word must match). An empty query lists the skills by name. |
+| `queries` | string[], optional | More queries in the same call, at most 5 in all with `query`. The results are merged and repeats are dropped. |
+| `limit` | integer 1 to 20, optional | Hits to return. Default 8. |
+
+- **Where to open:** None. The `acc-bootstrap` rule names the finders once the gateway is on for a workspace.
+- **CLI / MCP:** MCP `find_skill`, then `get_skill`. CLI: `acc skill list`.
+- **Settings:** the skill switch and project-only mode decide which skills can be found, as for `get_skill`.
+- **Limits:** the index holds one copy of the content per workspace and is rebuilt only when the registry, the library, the project rules, `roles.yaml`, the switches, the project-only setting or the on-demand choices changed. Only letters and digits are searchable. Answers empty when ACC is off for the repo.
+
+## `find_rule`
+
+Description: finds a rule by topic when the agent is not touching a file yet ("is there a rule about X"). Result: `{ hits: [{ id, kind: "rule", title, description, snippet, delivery, source }], hint? }`. A hit has no body, so a search costs about 60 tokens per hit: read the rules for a file with `get_rules`, or one rule with the resource `acc://rules/<id>`. `source` is `registry`, `library` or `project` (a rule of this repo only).
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, optional | Keywords, matched against the title, description and body. An empty query lists the rules by title. |
+| `queries` | string[], optional | More queries, at most 5 in all. |
+| `limit` | integer 1 to 20, optional | Default 8. |
+| `path` | string, optional | Keep the rules that apply to this file, with the same match as `get_rules` (`glob` rules by `globs`, `always` and `auto` rules always, `manual` never). |
+
+- **Where to open:** None. See [Library › Rules](/library/rules).
+- **CLI / MCP:** MCP `find_rule`, then `get_rules`. CLI: `acc rule list`.
+- **Settings:** the rule switch, project-only mode and the load-on-demand choice (`delivery: gateway`).
+- **Limits:** `get_rules` stays the entry point that works by path. A rule is found only when it is on for the repo.
+
+## `find_agent`
+
+Description: finds an agent role, a preset such as a planner, reviewer or explorer, for a sub-task. A role comes from `registry/agents/*.md` with the machine, team and workspace layers of `roles.yaml` applied. It is not an agent program such as `kiro` or `claude`: `start_session` takes those. Result: `{ hits: [{ id, kind: "agent", title, description, snippet, delivery, source }], hint? }`. `delivery` is `native` when `acc sync` writes the role as a Claude Code agent file in this workspace, else `gateway`. `source` is the layer that set the description: `registry`, `team`, `machine` or `workspace`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, optional | Keywords, matched against the role name, role type and description. An empty query lists the roles by title. |
+| `queries` | string[], optional | More queries, at most 5 in all. |
+| `limit` | integer 1 to 20, optional | Default 8. |
+
+- **Where to open:** None. See [Agents](./agents.md).
+- **CLI / MCP:** MCP `find_agent`, then `get_agent`. CLI: `acc agent` (see [Agents](./agents.md)).
+- **Settings:** `roles.yaml` (`enabled: false` hides a role).
+- **Limits:** the instructions of a role are not searched, only its name, type and description. A role that is switched off is not returned.
+
+## `get_agent`
+
+Description: returns one agent role by id. Result: `{ id, roleType, description, body, model, effort, tools, readonly, use }`, or `{ error: "unknown agent <id>" }`. `body` is the role's instructions. `model` and `effort` are the role's own values (a tier such as `strong`, a model id, or `inherit`). `use` says how to use the role from here: `{ native: "<name>" }` when the caller is Claude Code and the role is written as a Claude Code agent file in this workspace, otherwise `{ startSession: { agent, readonly, promptPrefix } }`. `agent` is the program that is calling (`claude`, `kiro`, `cursor`, `codex`) and `claude` when it is not known, `readonly` is the role's setting, and `promptPrefix` is the role's instructions to put in front of the task prompt of `start_session`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | string, required | Role name, as returned by `find_agent`. |
+
+- **Where to open:** None. See [Agents](./agents.md).
+- **CLI / MCP:** MCP `get_agent`, `start_session`. CLI: `acc agent show <name>`.
+- **Settings:** `roles.yaml`. A workspace opts in to Claude Code agent files with `export: claude-code: true`.
+- **Limits:** nothing is started: the tool only reads. `use.native` is set for Claude Code only. When ACC is off for the repo, the answer is `{ error: "ACC is off for this repo." }`.
 
 ## `list_prompts`
 
@@ -177,8 +237,23 @@ Description: forgets a memory. A memory saved by this same connection is forgott
 - **Settings:** none.
 - **Limits:** without an id, `reason: Pass the memory id.`, and when not found `No memory <id>.` Forgetting is a soft delete, and the record is purged after 30 days. The list of "memories saved by this connection" is lost when the server stops.
 
-## `run_command`
+## `record_correction`
 
+Description: records that the person corrected the agent: what it did, what is right instead, and the rule it concerns. Agents call it after the person runs the `correct` prompt (see the Prompts section below), or on their own when the person says "no, that is wrong because ...". The text is cleaned like a memory (`<private>` blocks removed, secrets redacted). When `ruleId` is missing or not a rule this repo serves, ACC matches the text against the rule texts and returns the three best rules; the best one with a score of at least 0.5 is stored as the rule of the correction. The score is the share of the correction's keywords found in the rule (0 to 1). Result: `{ recorded: true, id, ruleId?, matchedRules: [{ id, title, score }] }`, or `{ recorded: false, reason }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `wrong` | string, required | What the agent did, one sentence, at most 300 characters. |
+| `right` | string, required | What is right instead, one sentence, at most 300 characters. |
+| `ruleId` | string, optional | Id of the rule that covers it. |
+| `paths` | string[], optional | Files involved, at most 10. |
+
+- **Where to open:** none yet. `acc rules corrections` lists them.
+- **CLI / MCP:** MCP `record_correction`. CLI: `acc rules corrections`.
+- **Settings:** none. A correction is stored with the repo and, when the client's tool has a running session in it, that session. It is kept as long as session telemetry (180 days by default).
+- **Limits:** an empty `wrong` or `right` gives `recorded: false` with a reason. The tool adds a row each time, so calling it twice stores two corrections. It does not run when ACC is off for the repo or `acc.db` is missing (`Run acc init`). A correction with no matching rule is stored with no rule.
+
+## `run_command`
 Description: runs one of the repo's commands (`dev`, `test`, `lint`, `typecheck`, `build`, a workspace command like `web:test`, or one from `.acc/run.json`) in the folder of the session, and returns how it ended. The person approves it first on the same approval card as a shell command (**Allow once**, **Always allow in this session**, **Reject**); nothing runs before that. Result when it ran: `{ runId, command, status, exitCode, output, port?, url? }`, where `status` is `passed`, `failed`, `stopped`, `timeout` or `running`, and `output` holds the last 80 lines (secrets masked, at most 6000 characters). A dev server (a command with `port: true`) answers at once with `status: running`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), `{ error, available? }`.
 
 | Parameter | Type | Meaning |
@@ -207,19 +282,33 @@ Description: the last lines of a run that `run_command` started in this session,
 
 ## `start_session`
 
-Description: hands a sub-task to another agent as a **child session** and returns its id at once. The person approves every start first, on a card in the parent session (**Allow once**, **Always allow in this session**, **Reject**); nothing starts before that. The child gets `prompt` as its first message and works on its own. Result when it started: `{ id, agent, depth, workspace, readonly, status, branch?, path?, note }`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), and `{ error }` for a request that cannot start: unknown agent, empty or too long prompt (over 8 000 characters), too deep, too many children, too many agents, an agent that is switched off, or no dashboard running.
+Description: hands a sub-task to another agent as a **child session** and returns its id at once. The person approves every start first, on a card in the parent session (**Allow once**, **Always allow in this session**, **Reject**); nothing starts before that. The child gets `prompt` as its first message and works on its own. With `role`, ACC resolves that role, checks that the caller's position may start it, prefixes the role body onto the prompt, forces `readonly` when the role is read-only, asks ACP for the role's model, and records `team_role` / `team_position` on the child. Result when it started: `{ id, agent, depth, workspace, readonly, status, branch?, path?, role?, position?, model?, note }`. When the agent CLI does not offer the resolved model, `model` is `requested <id>, running <default>`. Other results: `{ status: "rejected" }`, `{ status: "not-answered" }` (no answer within 5 minutes, the card is closed), and `{ error }` for a request that cannot start: unknown agent or role, empty or too long prompt (over 8 000 characters), a role the caller may not start, team mode on without `role`, too deep, too many children, too many agents, an agent that is switched off, or no dashboard running.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
 | `agent` | string, required | Id of the agent that does the task: `kiro`, `cursor`, `claude`, `codex` or `hermes`, when switched on in Settings. |
 | `prompt` | string, required | What the child should do and what to report back. |
 | `workspace` | `shared` or `worktree`, optional | `shared` (default) works in the folder of the calling session; children that may change files take turns. `worktree` gives the child its own git worktree on a new branch. |
-| `readonly` | boolean, optional | `true` lets the child read and search only; ACC refuses everything else with no card. Default `false`. |
+| `readonly` | boolean, optional | `true` lets the child read and search only; ACC refuses everything else with no card. Default `false`. A read-only role forces `true` even when this is `false`. |
+| `role` | string, optional | Role id from `list_team_roles` / `resolveRoles`. Required when the workspace `team_mode` is `on`. |
 
 - **Where to open:** The card, the child in the session list and its card in the thread show on the [Agents](/console) page, see [Child sessions](./agents.md).
 - **CLI / MCP:** MCP `start_session`. No CLI command.
-- **Settings:** `experimental.acp` on. `experimental.acpMaxHosts` in `machine.yaml` (Settings → Display) caps the agents that run at once, default 6. The session passes its id in `ACC_SESSION_ID` when it hands the ACC MCP server to the agent.
-- **Limits:** Works only in a session started from the Agents page of a running dashboard, not in `acc run`. A depth over 2, a fourth live child of one session, and agents over the cap are refused before any card opens. The dashboard checks again when it starts the child and checks that the card was allowed for the same session. "Always allow" is remembered by this MCP connection only. A child stops with its parent, and by itself after 15 minutes idle.
+- **Settings:** `experimental.acp` on. `experimental.acpMaxHosts` in `machine.yaml` (Settings → Display) caps the agents that run at once, default 6. Workspace `team_mode` (`off` \| `on`) in `acc.db`. The session passes its id in `ACC_SESSION_ID` when it hands the ACC MCP server to the agent.
+- **Limits:** Works only in a session started from the Agents page of a running dashboard, not in `acc run`. A depth over 2, a fourth live child of one session, and agents over the cap are refused before any card opens. With team mode on, a main session with no role counts as `chief`; a director may start specialist roles only; a specialist starts nobody. The dashboard checks again when it starts the child and checks that the card was allowed for the same session. "Always allow" is remembered by this MCP connection only. A child stops with its parent, and by itself after 15 minutes idle.
+
+## `list_team_roles`
+
+Description: roles the calling session may start as child sessions, with position, resolved model, effort and whether each is read-only. Result: `{ position, teamMode, roles: [{ id, title, position, model, effort, readOnly, description }] }`. A main session with no role counts as `chief` when `teamMode` is `on`. Optional `agent` picks which CLI the model tier is resolved for (`claude` → Claude Code tiers, and so on).
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `agent` | string, optional | Agent CLI id used to resolve model tiers (`kiro`, `cursor`, `claude`, `codex`, …). |
+
+- **Where to open:** None. The list is for the agent that calls `start_session`.
+- **CLI / MCP:** MCP `list_team_roles`. No CLI command.
+- **Settings:** Workspace `team_mode` and the roles resolved for that workspace (registry, team file, `roles.yaml`).
+- **Limits:** Only roles the caller's position may start. Roles without a position are omitted. Works only in a session started from the Agents page.
 
 ## `send_to_session`
 
@@ -242,7 +331,7 @@ Description: the result of a child session the caller started. Result: `{ id, ag
 | Parameter | Type | Meaning |
 | --- | --- | --- |
 | `id` | string, required | A child's id. |
-| `wait_seconds` | number, optional | Wait up to this many seconds (0 to 600, default 0) for the child to finish its turn before answering. |
+| `wait_seconds` | number, optional | Wait up to this many seconds (0 to 600, default 0) for the child to finish its turn before answering. When the parent waits, ACC records a local event so the watchdog can flag a parent waiting on a stuck child. |
 
 - **Where to open:** The same result shows on the card of the child in the thread of the [Agents](/console) page.
 - **CLI / MCP:** MCP `get_session_result`. No CLI command.
@@ -284,22 +373,25 @@ Description: a document bundle for an agent to draft repo-specific rules for one
 - **Settings:** `ACC_HOME` changes the `project/` folder.
 - **Limits:** error `unknown workspace <id>` when the id is not in `workspaces` of `acc.config.yaml`. Error `has not been synced on this machine` when the repo has not been `acc sync`ed or the folder is gone. `acc rules brief` does not check the `workspaces` list of `acc.config.yaml` and uses the workspace stored in `acc.db`. The tool writes no files, the agent does the writing.
 
-## `acc_search_tool`
+## `find_mcp`
 
-Description: finds tools in the large MCP servers that ACC serves for this repo (for example Figma). The keywords are matched against the server name, tool name and description, and then you call the tool you found with `acc_call_tool`. Result: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+Description: finds a tool of the MCP servers that ACC serves for this repo (for example Figma). The words are matched against the server name, tool name, title and description of the catalog ACC keeps in `acc.db`, accents ignored. Then you run the tool you found with `call_tool`. Result: `{ hits: [{ id, kind: "mcp", title, description, snippet, delivery: "gateway", source, server, tool, inputSchema, access, approval }], hint?, errors?: [{ source, error }] }`. `access` reports read, write or destructive access. `approval` reports allow, ask or deny for this workspace.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
-| `query` | string, required | All words (`a-z`, `0-9`, `_`) must appear. If empty, it lists everything. |
+| `query` | string, optional | Words to match (every word is a prefix, `a-z`, `0-9`, accents ignored). Empty lists the tools. |
+| `queries` | string[], optional | Up to 5 more queries in one call. The hits are merged without repeats. |
+| `limit` | integer, optional | 1 to 20, default 8. |
+| `server` | string, optional | Only this server. With an empty `query` it lists the tools of that server. |
 
 - **Where to open:** None. The gateway switch is in [Library › Tools](/library/tools).
-- **CLI / MCP:** MCP `acc_search_tool`.
+- **CLI / MCP:** MCP `find_mcp`.
 - **Settings:** the tool has `mcp.gateway: true` in `registry/tools/<id>.yaml` and is enabled for the workspace.
-- **Limits:** at most 20 results. Each search starts every server, asks for its tool list, then closes it, with a 60 second timeout per server. A failing server is listed in `errors` and does not break the whole result. Without a workspace, the gateway is empty.
+- **Limits:** a server is listed once (it starts, answers `tools/list`, and stays warm), and its tools are stored in the catalog tables `gateway_servers`, `gateway_tools` and `gateway_tools_fts`. Later searches start nothing. The list is refreshed when it is older than 24 hours (in the background, the stored list answers the current call), when the server's start config changed, and when the server sends a `tools/list_changed` notice. A server that fails keeps its last list, and its error is in `errors`; it is not started again for 30 seconds. Without a workspace, the gateway is empty. The catalog sizes are what the [context budget](/workspaces) charges for a listed server instead of its flat estimate.
 
-## `acc_call_tool`
+## `call_tool`
 
-Description: calls a tool of a gateway server found with `acc_search_tool`. Result: `{ server, tool, isError, content }`. Connection or call error: `{ server, tool, error }`. Server missing or disabled: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+Description: runs one tool found with `find_mcp`, on a server that ACC keeps warm. Result: `{ server, tool, isError, content }`, plus `truncated: true` and `originalBytes` when the content was cut. Connection or call error: `{ server, tool, error }`. Server missing or disabled: `{ server, tool, refused: true, reason, approval: "deny", servers: [...] }`.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
@@ -308,9 +400,37 @@ Description: calls a tool of a gateway server found with `acc_search_tool`. Resu
 | `args` | object, optional | Arguments of the tool. |
 
 - **Where to open:** None.
-- **CLI / MCP:** MCP `acc_call_tool`.
-- **Settings:** same as `acc_search_tool`.
-- **Limits:** 60 second timeout per call. The gateway is not a way around the switches: a server not enabled for the workspace is refused. ACC stores no tokens. For the Figma server (HTTP), sign in through the agent when it asks.
+- **CLI / MCP:** MCP `call_tool`.
+- **Settings:** same as `find_mcp`. `gateway.maxResultBytes` in `<ACC_HOME>/machine.yaml` changes the result cap.
+- **Limits:** 60 second timeout per call. The result text is cut at 24 KB by default; an image or resource that does not fit in what is left is replaced by a one-line note. A call that was running when its server died reports the error and is not repeated; the next call starts the server again. The gateway is not a way around the switches: a server not enabled for the workspace is refused. Secrets stay out of tool arguments: a `${secret:<name>}` reference in a server config is resolved when the server starts, and a secret value of 8 characters or more in a result is shown as `[secret:<name>]`. A hosted server that signs in with OAuth (Figma) needs `acc gateway login figma` once; until then `find_mcp` lists it in `errors` with that command.
+
+## `acc_search_tool`
+
+Description: deprecated alias of `find_mcp`, kept for one minor release. It reads the same catalog and returns the old shape: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `query` | string, required | All words must appear (each as a prefix). If empty, it lists everything. |
+
+- **Where to open:** None. The gateway switch is in [Library › Tools](/library/tools).
+- **CLI / MCP:** MCP `acc_search_tool`. Use `find_mcp`.
+- **Settings:** same as `find_mcp`.
+- **Limits:** at most 20 results and no `limit`, `queries` or `server` parameter. Errors are `{ server, error }`.
+
+## `acc_call_tool`
+
+Description: deprecated alias of `call_tool`, kept for one minor release. Result: `{ server, tool, isError, content }`. Connection or call error: `{ server, tool, error }`. Server missing or disabled: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `server` | string, required | Tool id (for example `figma`). |
+| `tool` | string, required | Tool name on that server. |
+| `args` | object, optional | Arguments of the tool. |
+
+- **Where to open:** None.
+- **CLI / MCP:** MCP `acc_call_tool`. Use `call_tool`.
+- **Settings:** same as `call_tool`.
+- **Limits:** same as `call_tool`, including the result cap.
 
 ## `get_constitution`
 
@@ -332,7 +452,7 @@ Description: ACC publishes content as `text/markdown` resources: `acc://rules/<i
 
 ## Prompts
 
-Description: ACC publishes MCP prompts: `generate_repo_rules` (parameter `workspace`, the content is the JSON of the brief) and every prompt or skill in the registry is a prompt with the same id, and its content is the JSON `{ id, title, body }`. This is where agents with slash commands (Cursor, Kiro, Claude Code) get them. Codex has no MCP prompts.
+Description: ACC publishes MCP prompts: `generate_repo_rules` (parameter `workspace`, the content is the JSON of the brief) and every prompt or skill in the registry is a prompt with the same id, and its content is the JSON `{ id, title, body }`. The prompt `correct` is the exception: it has an optional parameter `note` and its content is plain text that tells the agent to restate the mistake and call `record_correction`. Claude Code shows it as `/mcp__agent-control-center__correct`. The next `record_correction` on that connection within 10 minutes is stored with method `prompt`. This is where agents with slash commands (Cursor, Kiro, Claude Code) get them. Codex has no MCP prompts.
 
 - **Where to open:** [Library › Prompts](/library/prompts) has a table of command names per agent.
 - **CLI / MCP:** MCP `prompts/list`, `prompts/get`.
@@ -341,12 +461,12 @@ Description: ACC publishes MCP prompts: `generate_repo_rules` (parameter `worksp
 
 ## Gateway
 
-Description: tools with `mcp.gateway: true` (currently Figma MCP) are not written to each agent's MCP file, because their tool lists are too long. Agents reach them through `acc_search_tool` and `acc_call_tool`. On each call ACC starts the server (the tool's stdio command, or an HTTP URL), queries it, then closes it. The tool's `privacy.env` variables are passed to that process.
+Description: tools with `mcp.gateway: true` (currently Figma MCP) are not written to each agent's MCP file, because their tool lists are too long. Agents reach them through `find_mcp` and `call_tool` (the older names `acc_search_tool` and `acc_call_tool` still work for one minor release). ACC starts the server on first use (the tool's stdio command, or an HTTP URL) and keeps it warm for the next calls: at most 4 servers at once, each closed after 5 minutes without a call, the least recently used one first when there is no room. The tools it lists are kept in a catalog in `acc.db`, so a search starts nothing. The tool's `privacy.env` variables are passed to that process. The servers end with the MCP connection.
 
 - **Where to open:** [Library › Tools](/library/tools) shows which tools go through the gateway (`through the ACC gateway`) and which workspaces have them enabled.
-- **CLI / MCP:** MCP `acc_search_tool`, `acc_call_tool`. CLI: `acc tools enable|disable <id> --workspace <id>`.
+- **CLI / MCP:** MCP `find_mcp`, `call_tool` (aliases `acc_search_tool`, `acc_call_tool`). CLI: `acc tools enable|disable <id> --workspace <id>`.
 - **Settings:** `mcp.gateway` in `registry/tools/<id>.yaml`. Tools with `gateway: false` (CodeGraph) are still declared directly in each agent's MCP file.
-- **Limits:** only tools enabled for the session's workspace. 60 second timeout.
+- **Limits:** only tools enabled for the session's workspace. 60 second timeout per call and 20 seconds to start a server. One pool per agent connection.
 
 ## Choosing the repo and workspace
 
@@ -359,7 +479,7 @@ Description: each request is tied to a repo so that the rule, skill and memory s
 
 ## The mcp_calls log
 
-Description: every ACC tool call writes one row to the `mcp_calls` table in `~/.acc/acc.db`: the tool name, the parameter names (no values), the rule or skill ids in the result (for `get_rules`, `get_skill`, `get_prompt`), the client name and version taken from `initialize`, the workspace, the run time and the call time. It is used to count tool calls, match them to agent sessions and show a skill's usage count.
+Description: every ACC tool call writes one row to the `mcp_calls` table in `~/.acc/acc.db`: the tool name, the parameter names (no values), the rule, skill or agent ids in the result (for `get_rules`, `get_skill`, `get_prompt`, `get_agent`, and the hits of `find_skill`, `find_rule`, `find_agent`; only the first three count as use of a rule or skill), the client name and version taken from `initialize`, the workspace, the run time and the call time. It is used to count tool calls, match them to agent sessions and show a skill's usage count.
 
 - **Where to open:** [Health](/settings/health) (`MCP calls today`), the skill detail page (MCP usage), and the link between calls and sessions in [Sessions](/sessions).
 - **CLI / MCP:** `acc sessions prune` deletes expired data, including `mcp_calls`. No MCP tool reads the log.
@@ -391,3 +511,25 @@ Description: `acc sync` writes an entry named `agent-control-center` into the re
 - **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc doctor`, `acc hooks install`.
 - **Settings:** `delivery` in `acc.config.yaml` or per workspace. `local` (default) writes `<absolute node> <absolute acc.js> mcp serve --workspace <id>` and excludes the file from git through `.git/info/exclude`. `commit` writes `acc mcp serve --workspace <id>` (no machine path, needs `acc` on the agent's PATH). A repo MCP file already tracked by git is skipped (`tracked-skipped`).
 - **Limits:** when both the repo file and the user file define `agent-control-center`, the repo entry wins and is used whole, with no field-by-field merge. Hermes has no per-repo file, so only `acc init` and `acc sync --user` write it, and only when the `hermes` adapter is on and `config.yaml` already exists (run `hermes setup` first). ACC puts the entry in a marked block under `mcp_servers:`, keeps the rest of the file and its comments, and prints `manual` instead of writing when `mcp_servers` is not a plain block or already has an `agent-control-center` entry you wrote. Hermes reads rules from `AGENTS.md` (switch on the `agents-md` adapter) and skills from `~/.hermes/skills/`; ACC writes neither. Codex writes a block between `# >>> agent-control-center` and `# <<< agent-control-center`. When an old path breaks (node upgrade, install moved), `acc doctor` reports it and says how to fix it (`acc init` for the user file, `acc sync` for the repo file). The session-start hook repairs the user-level entry by itself from `~/.acc/bin/acc-cli.json` and writes `~/.acc/mcp-repair.log`. It does not touch repo files, git-tracked files or other servers, and it leaves a bare `acc` entry alone. If the node binary itself is gone, the hook cannot run and nothing repairs it.
+
+## Gateway approvals
+
+`acc gateway policy list [--workspace <id>]` shows settings from `<ACC_HOME>/gateway/policy.yaml`.
+Use `acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]` to change one rule.
+For example, `acc gateway policy set figma/get_design_context allow --workspace shop-web` allows only that tool in shop-web.
+Workspace rules take priority over machine rules. An exact tool wins over `*` within each scope.
+A rule may also specify `{access: read, approval: ask}`. Only servers marked `trustAnnotations: true` can declare reads.
+Reads default to allow. Writes, unknown tools and destructive operations require approval. Invalid policy makes every call ask.
+
+Both `call_tool` and `acc_call_tool` ask the MCP client first, then the dashboard if the client lacks support.
+Allow once, allow that tool for this connection, or reject. A card expires after five minutes.
+Without an approver the refusal includes the command to allow the tool.
+
+`acc gateway calls [--workspace <id>] [--since 7d]` lists calls including refusals even with telemetry off.
+Sessions shows access, decision and who decided. Audit summaries are redacted and saved only with content recording on.
+Calls without a session expire after 90 days.
+
+- **Where to open:** Sessions for the audit, Agents for pending approvals.
+- **CLI / MCP:** `acc gateway policy`, `acc gateway calls`, `find_mcp`, `call_tool`.
+- **Settings:** Machine and workspace rules in `gateway/policy.yaml`.
+- **Limits:** A session approval applies to one downstream tool on one connection.

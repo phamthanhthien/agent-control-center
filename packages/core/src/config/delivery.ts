@@ -2,6 +2,19 @@ import { contentHash } from './hash.js';
 import { hasBetween, replaceBetween } from '../text/linear.js';
 import type { HooksFormat } from '../registry/events.js';
 import { mergeHooksFile } from '../registry/hookfiles.js';
+import { isDeepStrictEqual } from 'node:util';
+import { parse as parseYaml } from 'yaml';
+import { ConfigMergeError, editConfigJson, jsonObject, parseConfigJson } from './json-config.js';
+import {
+  checkTopLevelKeys,
+  ENV_PREFIX,
+  LostConfigKeys,
+  MCP_FIELDS,
+  mcpServerEntrySchema,
+  ownedMcpFields,
+  validateMcpJson,
+  type OwnedFields,
+} from './mcp-file-schema.js';
 
 export const EXCLUDE_BEGIN = '# >>> agent-control-center';
 export const EXCLUDE_END = '# <<< agent-control-center';
@@ -55,13 +68,67 @@ export function hashOutput(file: OutputFile): string {
   return contentHash(file.content);
 }
 
-/** Merge a JSON object under one key. Keys not in `patch` are left untouched. */
-export function mergeJsonRecords(existing: string, key: string, patch: Record<string, unknown>): string {
-  const parsed = existing.trim() ? (JSON.parse(existing) as Record<string, unknown>) : {};
-  const current = parsed[key];
-  const base = current && typeof current === 'object' && !Array.isArray(current) ? (current as Record<string, unknown>) : {};
-  parsed[key] = { ...base, ...patch };
-  return `${JSON.stringify(parsed, null, 2)}\n`;
+function mergeMcpEntry(current: unknown, patch: Record<string, unknown>, owned: string[]): Record<string, unknown> {
+  const entry = { ...jsonObject(current) };
+  const env = { ...jsonObject(entry.env) };
+  const envPatch = jsonObject(patch.env) ?? {};
+  if (patch.env !== undefined && !jsonObject(patch.env)) throw new ConfigMergeError('expected an MCP environment object');
+  const keepEnv = Object.hasOwn(patch, 'env') && patch.env === undefined;
+  for (const field of owned) {
+    if (field.startsWith(ENV_PREFIX)) {
+      const key = field.slice(ENV_PREFIX.length);
+      if (!keepEnv && !Object.hasOwn(envPatch, key)) delete env[key];
+    } else if (MCP_FIELDS.has(field) && !Object.hasOwn(patch, field)) {
+      delete entry[field];
+    }
+  }
+  for (const [field, value] of Object.entries(patch)) {
+    if (MCP_FIELDS.has(field) && value !== undefined) entry[field] = value;
+  }
+  for (const [key, value] of Object.entries(envPatch)) {
+    if (value !== undefined) Object.defineProperty(env, key, { value, enumerable: true, configurable: true, writable: true });
+  }
+  if (Object.keys(env).length > 0) entry.env = env;
+  else if (Object.keys(jsonObject(entry.env) ?? {}).length > 0) delete entry.env;
+  return entry;
+}
+
+/** Merge a JSON object under one key, preserving other entries and the user's fields inside MCP servers. */
+export function mergeJsonRecords(existing: string, key: string, patch: Record<string, unknown>, owned: OwnedFields = {}): string {
+  const before = existing === '' ? {} : jsonObject(parseConfigJson(existing));
+  if (!before) throw new ConfigMergeError('expected a JSON object');
+  const current = jsonObject(before[key]);
+  if (!current && Object.hasOwn(before, key)) throw new ConfigMergeError(`expected a JSON object at ${key}`);
+  const mcp = key === 'mcpServers';
+  const entries = Object.entries(patch).filter(([, value]) => value !== undefined);
+  const merged = Object.fromEntries(
+    entries.map(([name, value]) => {
+      if (!mcp) return [name, value];
+      const fields = jsonObject(value);
+      if (!fields) throw new ConfigMergeError(`expected an MCP server object at ${name}`);
+      return [name, mergeMcpEntry(current?.[name], fields, Object.hasOwn(owned, name) ? (owned[name] ?? []) : [])];
+    })
+  );
+  let next = existing || '{}\n';
+  if (!current) next = editConfigJson(next, [key], merged);
+  else {
+    for (const [name, value] of Object.entries(merged)) {
+      if (JSON.stringify(current[name]) !== JSON.stringify(value)) next = editConfigJson(next, [key, name], value);
+    }
+  }
+  const after = parseConfigJson(next);
+  const actual = jsonObject(jsonObject(after)?.[key]);
+  for (const [name, value] of Object.entries(merged)) {
+    if (JSON.stringify(actual?.[name]) !== JSON.stringify(value)) throw new ConfigMergeError(`could not safely edit ${key}.${name}`);
+  }
+  if (mcp) {
+    const written = ownedMcpFields(patch);
+    const allowed = Object.fromEntries(
+      Object.keys(merged).map((name) => [name, [...(Object.hasOwn(owned, name) ? (owned[name] ?? []) : []), ...(written[name] ?? [])]])
+    );
+    validateMcpJson(after, before, allowed);
+  } else checkTopLevelKeys(after, before);
+  return next;
 }
 
 export function mergeMarkedRegion(existing: string, begin: string, end: string, inner: string): string {
@@ -96,27 +163,34 @@ export function mergeYamlRegion(
   const { begin: YAML_BEGIN, end: YAML_END } = markers(label);
   const entryNames = Array.isArray(entryName) ? entryName : [entryName];
   const eol = existing.includes('\r\n') ? '\r\n' : '\n';
-  const lines = existing === '' ? [] : existing.replace(/\r?\n$/, '').split(/\r?\n/);
+  const source = [...existing.matchAll(/[^\n]*(?:\n|$)/g)].filter((line) => line[0].length > 0);
+  const lines = source.map(([line]) => line.replace(/\r?\n$/, ''));
   const escaped = escapeRe(key);
   const header = new RegExp(`^${escaped}:[ \\t]*(?:#.*)?$`);
-  const empty = new RegExp(`^${escaped}:[ \\t]*(?:\\{\\}|null|~)[ \\t]*(?:#.*)?$`);
+  const empty = new RegExp(`^${escaped}:[ \\t]*(?:\\{\\}|null|~)([ \\t]*#.*)?[ \\t]*$`);
   const anyKey = new RegExp(`^${escaped}:`);
   const body = inner.trim().split('\n');
   const render = (indent: string): string[] => [`${indent}${YAML_BEGIN}`, ...body.map((line) => (line ? `${indent}${line}` : line)), `${indent}${YAML_END}`];
+  const insertAt = (index: number, block: string[]): string => {
+    const offset = source[index]?.index ?? existing.length;
+    const prefix = existing.slice(0, offset);
+    const separator = prefix && !prefix.endsWith('\n') ? eol : '';
+    return `${prefix}${separator}${block.join(eol)}${eol}${existing.slice(offset)}`;
+  };
 
   const begin = lines.findIndex((line) => line.trim() === YAML_BEGIN);
   if (begin >= 0) {
     const end = lines.findIndex((line, index) => index > begin && line.trim() === YAML_END);
     if (end < 0) throw new YamlRegionConflict(`The ACC region in the YAML file is not closed (${YAML_END} is missing)`);
     const indent = /^[ ]*/.exec(lines[begin]!)![0];
-    lines.splice(begin, end - begin + 1, ...render(indent));
-    return `${lines.join(eol)}${eol}`;
+    const from = source[begin]!.index;
+    const through = source[end]!.index + lines[end]!.length;
+    return `${existing.slice(0, from)}${render(indent).join(eol)}${existing.slice(through)}`;
   }
 
   const top = lines.findIndex((line) => anyKey.test(line));
   if (top < 0) {
-    const base = lines.length > 0 ? [...lines, ''] : [];
-    return `${[...base, `${key}:`, ...render('  ')].join(eol)}${eol}`;
+    return insertAt(lines.length, [...(existing ? [''] : []), `${key}:`, ...render('  ')]);
   }
   const end = (() => {
     let last = top;
@@ -129,9 +203,11 @@ export function mergeYamlRegion(
     return last;
   })();
   const entries = lines.slice(top + 1, end + 1).filter((line) => line.trim() !== '' && !/^\s*#/.test(line));
-  if (empty.test(lines[top]!) && entries.length === 0) {
-    lines.splice(top, 1, `${key}:`, ...render('  '));
-    return `${lines.join(eol)}${eol}`;
+  const emptyHeader = empty.exec(lines[top]!);
+  if (emptyHeader && entries.length === 0) {
+    const offset = source[top]!.index;
+    const inserted = insertAt(top + 1, render('  '));
+    return `${inserted.slice(0, offset)}${key}:${emptyHeader[1] ?? ''}${inserted.slice(offset + lines[top]!.length)}`;
   }
   if (!header.test(lines[top]!)) throw new YamlRegionConflict(`\`${key}:\` in the YAML file is not a block mapping`);
   for (const name of entryNames) {
@@ -139,8 +215,7 @@ export function mergeYamlRegion(
     if (entries.some((line) => own.test(line))) throw new YamlRegionConflict(`\`${key}:\` already has an \`${name}\` entry that ACC did not write`);
   }
   const indent = /^[ ]+/.exec(entries[0] ?? '')?.[0] ?? '  ';
-  lines.splice(top + 1, 0, ...render(indent));
-  return `${lines.join(eol)}${eol}`;
+  return insertAt(top + 1, render(indent));
 }
 
 /** Top-level keys of the entries ACC writes into a YAML region: a hand-written entry with one of these names is a conflict. */
@@ -177,17 +252,106 @@ export function removeYamlRegion(existing: string, key: string, label: string, d
   return text === '' ? '' : `${text}${eol}`;
 }
 
-export function materialize(existing: string, file: OutputFile): string {
+function validateMcpEntries(entries: Record<string, unknown>): void {
+  for (const [name, entry] of Object.entries(entries)) {
+    if (!mcpServerEntrySchema.safeParse(entry).success) throw new ConfigMergeError(`invalid MCP entry at ${name}`);
+  }
+}
+
+/** Validate the small TOML subset emitted by the Codex adapter. Outside the markers the file is opaque. */
+function validateMcpToml(body: string): void {
+  const entries = new Map<string, Record<string, unknown>>();
+  let current: Record<string, unknown> | undefined;
+  for (const line of body.trim().split(/\r?\n/)) {
+    if (!line) continue;
+    const header = /^\[mcp_servers\.([\w.-]+)\]$/.exec(line)?.[1];
+    if (header) {
+      if (header.endsWith('.env') && entries.has(header.slice(0, -4))) {
+        const entry = entries.get(header.slice(0, -4))!;
+        current = Object.create(null) as Record<string, unknown>;
+        entry.env = current;
+      } else {
+        current = Object.create(null) as Record<string, unknown>;
+        entries.set(header, current);
+      }
+      continue;
+    }
+    const pair = /^([\w-]+) = (.+)$/.exec(line);
+    if (!current || !pair || Object.hasOwn(current, pair[1]!)) throw new ConfigMergeError('invalid MCP TOML region');
+    try {
+      current[pair[1]!] = JSON.parse(pair[2]!);
+    } catch {
+      throw new ConfigMergeError('invalid MCP TOML region');
+    }
+  }
+  validateMcpEntries(Object.fromEntries(entries));
+}
+
+function materializeMcpToml(existing: string, body: string): string {
+  validateMcpToml(body);
+  const begin = /^# >>> agent-control-center\r?$/gm;
+  const end = /^# <<< agent-control-center\r?$/gm;
+  const starts = [...existing.matchAll(begin)];
+  const ends = [...existing.matchAll(end)];
+  const start = starts[0]?.index;
+  const stop = ends[0]?.index;
+  const eol = existing.includes('\r\n') ? '\r\n' : '\n';
+  const block = [EXCLUDE_BEGIN, body.trim().replace(/\r?\n/g, eol), EXCLUDE_END].join(eol);
+  if (starts.length === 0 && ends.length === 0) {
+    const separator = !existing || existing.endsWith(eol + eol) ? '' : existing.endsWith(eol) ? eol : eol + eol;
+    return `${existing}${separator}${block}${eol}`;
+  }
+  if (starts.length !== 1 || ends.length !== 1 || start === undefined || stop === undefined || stop <= start)
+    throw new ConfigMergeError('the ACC region in the TOML file has mismatched markers');
+  return `${existing.slice(0, start)}${block}${existing.slice(stop + EXCLUDE_END.length)}`;
+}
+
+function validateYamlRegion(existing: string, next: string, key: string, label: string, names: string[]): void {
+  const parseMapping = (text: string): Record<string, unknown> => {
+    try {
+      const parsed = parseYaml(text) as unknown;
+      if (parsed == null) return {};
+      const mapping = jsonObject(parsed);
+      if (mapping) return mapping;
+    } catch (error) {
+      throw new YamlRegionConflict(error instanceof Error ? error.message : 'not valid YAML');
+    }
+    throw new YamlRegionConflict('expected a YAML mapping');
+  };
+  const before = parseMapping(existing);
+  const after = parseMapping(next);
+  const beforeEntries = jsonObject(before[key]) ?? {};
+  const afterEntries = jsonObject(after[key]) ?? {};
+  const outsideBefore = removeYamlRegion(existing, key, label);
+  const outsideAfter = removeYamlRegion(next, key, label);
+  // Replacing an existing region must preserve its surrounding text.
+  if (outsideBefore !== null && outsideBefore !== outsideAfter) throw new LostConfigKeys('would change text outside the ACC YAML region');
+  const outsideEntries = outsideBefore === null ? beforeEntries : (jsonObject(parseMapping(outsideBefore)[key]) ?? {});
+  checkTopLevelKeys(after, before);
+  for (const [name, value] of Object.entries(before)) {
+    if (name !== key && !isDeepStrictEqual(value, after[name])) throw new LostConfigKeys(`would change YAML key ${name}`);
+  }
+  for (const [name, value] of Object.entries(outsideEntries)) {
+    if (!isDeepStrictEqual(value, afterEntries[name])) throw new LostConfigKeys(`would change ${key} entry ${name}`);
+  }
+  if (key === 'mcp_servers') validateMcpEntries(Object.fromEntries(names.map((name) => [name, afterEntries[name]])));
+}
+
+export function materialize(existing: string, file: OutputFile, owned?: OwnedFields): string {
   if (file.format === 'hooks-merge' && file.hooksFormat) {
-    return mergeHooksFile(existing, file.hooksFormat, JSON.parse(file.content) as Record<string, unknown>);
+    const content = mergeHooksFile(existing, file.hooksFormat, JSON.parse(file.content) as Record<string, unknown>);
+    checkTopLevelKeys(JSON.parse(content), existing.trim() ? JSON.parse(existing) : undefined);
+    return content;
   }
   if (file.format === 'json-merge' && file.mergeKey) {
-    return mergeJsonRecords(existing, file.mergeKey, JSON.parse(file.content) as Record<string, unknown>);
+    return mergeJsonRecords(existing, file.mergeKey, JSON.parse(file.content) as Record<string, unknown>, owned);
   }
-  if (file.format === 'yaml-region' && file.mergeKey)
-    return mergeYamlRegion(existing, file.mergeKey, file.content, yamlEntryNames(file.content), file.regionLabel);
-  if (file.format === 'toml-region') {
-    return mergeMarkedRegion(existing, '# >>> agent-control-center', '# <<< agent-control-center', file.content);
+  if (file.format === 'yaml-region' && file.mergeKey) {
+    const names = yamlEntryNames(file.content);
+    const next = mergeYamlRegion(existing, file.mergeKey, file.content, names, file.regionLabel);
+    validateYamlRegion(existing, next, file.mergeKey, file.regionLabel ?? YAML_REGION_LABEL, names);
+    return next;
   }
+  if (file.format === 'toml-region') return materializeMcpToml(existing, file.content);
   return file.content;
 }

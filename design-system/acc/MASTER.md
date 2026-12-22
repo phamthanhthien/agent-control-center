@@ -11,7 +11,7 @@
 **Product:** Local-first developer dashboard for rules sync, drift, machines and agent integrations. Dense, data-heavy,
 monitoring and operations. Not a landing page and not a marketing site.
 **Platform:** Desktop web, laptop first (content max width 1440 px).
-**Stack:** Next.js App Router (`apps/web`), shadcn/ui added one component at a time into `packages/ui`, Animate UI
+**Stack:** Vite + React SPA with TanStack Router (`apps/dashboard`), shadcn/ui added one component at a time into `packages/ui`, Animate UI
 (Page Transition, Tabs, Tooltip, Dialog, Counting Number, Highlight, Shimmering Text), lucide-style icons, Tailwind v4,
 Geist Sans and Geist Mono.
 **Generated with:** UI UX Pro Max 2.15.0 (`.kiro/steering/ui-ux-pro-max`), used as a reviewer and gap-finder only.
@@ -43,7 +43,7 @@ decisions:
 |---|---|---|
 | Primary `#16A34A` green, background `#F0FDF4`, border `#BBF7D0` | Not the navy/cyan palette; green is reserved for the `synced` status | Navy `#1e3a8a` / `#60a5fa`, slate neutrals |
 | "Maintenance amber" status color | Warm hue (amber) | Drift = magenta, Running = cyan |
-| Fira Code / Fira Sans from Google Fonts CDN | Approved fonts are Geist via `next/font` (no third-party font request) | Geist Sans, Geist Mono |
+| Fira Code / Fira Sans from Google Fonts CDN | Approved fonts are Geist bundled with `@fontsource-variable` (no third-party font request) | Geist Sans, Geist Mono |
 | Pattern "Real-Time / Operations Landing" (hero, How it works, Start trial CTA) | ACC is an app, not a landing page | App page layouts per `design-system.md` §11 |
 | GSAP ScrollTrigger reveal | No GSAP in the stack; motion only explains change (§6) | Animate UI per `design-system.md` §6 |
 | `--space-*` variable table (2–32 px) | Spacing already fixed by the Tailwind 4 px scale | Tailwind scale, `design-system.md` §4 |
@@ -84,8 +84,8 @@ Charts: `--chart-1` navy, `--chart-2` cyan, `--chart-3` emerald, `--chart-4` sil
 
 ### 2.2 Typography
 
-Geist Sans for UI, Geist Mono for paths, hashes, versions, code and CLI (`next/font/google`, variables
-`--font-geist-sans`, `--font-geist-mono`, fed into `--font-sans` / `--font-mono`). Scale from `design-system.md` §3:
+Geist Sans for UI, Geist Mono for paths, hashes, versions, code and CLI (`@fontsource-variable/geist` and
+`@fontsource-variable/geist-mono`, set in `--font-sans` / `--font-mono`). Scale from `design-system.md` §3:
 page title 20/28 600, section title 15/22 600, body 14/20, dense table 13/18, label 12/16 500, micro 11/16 uppercase
 `tracking-wider` (group headings only), mono 12.5/18. `tabular-nums` on every number.
 
@@ -169,7 +169,7 @@ running label only). Not used: particles, backgrounds, GSAP, decorative effects.
 - Fake or sample data presented as real (outside `/states`, which is a reference page).
 - Detail pages or the Drift view as sidebar items.
 - Reading `localStorage` during render (causes hydration mismatches). Use `lib/prefs.ts`.
-- shadcn components inside `apps/web/src/components/ui`; they belong in `packages/ui/src/components`.
+- shadcn components written into `apps/dashboard/src/components/ui` instead of `packages/ui/src/components`.
 - Bulk-installing shadcn or Animate UI components.
 
 ---
@@ -186,4 +186,4 @@ running label only). Not used: particles, backgrounds, GSAP, decorative effects.
 - [ ] EN and VI strings for every dictionary key the page uses
 - [ ] Repo and machine names wrapped in `<R>` (redact)
 - [ ] Every write action goes through `<Confirm>` with the CLI equivalent
-- [ ] No hydration warnings in `next dev`; `pnpm build`, `pnpm lint`, `pnpm test` pass
+- [ ] No console errors in `pnpm --filter @acc/dashboard dev`; `pnpm build`, `pnpm lint`, `pnpm test` pass

@@ -65,6 +65,7 @@ export const V = {
   set_g_system: { en: 'System', vi: 'Hệ thống' },
   set_health: { en: 'Health', vi: 'Tình trạng' },
   set_ai_tools: { en: 'AI tools', vi: 'Công cụ AI' },
+  set_homes: { en: 'Homes', vi: 'Home repo' },
   set_machines: { en: 'Machines', vi: 'Máy' },
   set_onboarding: { en: 'Onboarding', vi: 'Làm quen' },
   set_display: { en: 'Display', vi: 'Hiển thị' },
@@ -72,6 +73,7 @@ export const V = {
   set_memory: { en: 'Memory', vi: 'Trí nhớ' },
   set_system: { en: 'Paths & database', vi: 'Đường dẫn và cơ sở dữ liệu' },
   set_about: { en: 'About', vi: 'Giới thiệu' },
+  set_config_files: { en: 'Config files', vi: 'Tệp cấu hình' },
   set_system_about: { en: 'System & about', vi: 'Hệ thống và giới thiệu' },
   set_speckit_flow: { en: 'Spec Kit flow', vi: 'Flow Spec Kit' },
   set_budget: { en: 'Context budget', vi: 'Ngân sách context' },
@@ -414,6 +416,14 @@ export const V = {
     vi: 'Các thay đổi được lưu vào ~/.acc/acc.db, sau đó acc sync chạy cho các repo bị ảnh hưởng. File của rule và skill vừa tắt sẽ bị xóa khỏi các repo đó, trừ khi bạn đã sửa chúng.',
   },
   cf_ok: { en: 'Apply & sync', vi: 'Áp dụng và sync' },
+
+  /* confirm dialog for restoring a config file */
+  cfg_restore_title: { en: 'Restore this config file?', vi: 'Khôi phục tệp cấu hình này?' },
+  cfg_restore_body: {
+    en: 'The file is replaced with the saved copy. ACC first saves the file as it is now as a new copy, so you can put it back.',
+    vi: 'Tệp được thay bằng bản sao đã lưu. ACC lưu trước tệp hiện tại thành một bản sao mới, nên bạn có thể khôi phục lại.',
+  },
+  cfg_restore_ok: { en: 'Restore', vi: 'Khôi phục' },
 
   /* Agents page (ACP sessions) and approval notifications */
   acp_title: { en: 'Agents', vi: 'Agent' },
@@ -761,6 +771,7 @@ export const V = {
   run_output_aria: { en: 'Output of {label}', vi: 'Output của {label}' },
   run_action_failed: { en: '{why}', vi: '{why}' },
   /* Child sessions: an agent hands a sub-task to another agent */
+  acp_kind_gateway: { en: 'Gateway tool', vi: 'Tool qua gateway' },
   acp_kind_delegate: { en: 'Start an agent', vi: 'Khởi động một agent' },
   ch_title: { en: 'Child sessions', vi: 'Phiên con' },
   ch_strip_aria: { en: 'Child sessions of this session', vi: 'Các phiên con của phiên này' },

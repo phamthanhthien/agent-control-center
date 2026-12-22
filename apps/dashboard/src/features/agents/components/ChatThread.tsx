@@ -1,3 +1,4 @@
+import { WorkflowGraph, useWorkflow } from '@/features/sessions/components/WorkflowGraph';
 import { memo, useMemo, useState } from 'react';
 import { MorphIcon } from '@/components/common/MorphIcon';
 import { Icon, type IconName } from '@/components/common/Icon';
@@ -149,7 +150,8 @@ function JumpToLatest({ total }: { total: number }) {
 }
 
 /** The Agents page thread: the turns as chat messages in a Message Scroller that follows the live edge while the session runs. */
-export function ChatThread({ turns, live }: { turns: ThreadTurn[]; live: boolean }) {
+export function ChatThread({ turns, live, sessionId }: { turns: ThreadTurn[]; live: boolean; sessionId?: string }) {
+  const graph = useWorkflow(sessionId);
   const { t } = useI18n();
   return (
     <MessageScrollerProvider autoScroll={live}>
@@ -157,9 +159,28 @@ export function ChatThread({ turns, live }: { turns: ThreadTurn[]; live: boolean
         <MessageScrollerViewport aria-label={t('s.tl.title')}>
           <MessageScrollerContent className="mx-auto w-full max-w-3xl px-4 py-4">
             {turns.length === 0 ? <p className="py-8 text-center text-xs text-muted-foreground">{t('s.tl.nochat')}</p> : null}
-            {turns.map((turn, i) => (
-              <ChatTurn key={turn.key ?? `${turn.start}:${i}`} turn={turn} index={i} last={i === turns.length - 1} />
-            ))}
+            {turns.map((turn, i) => {
+              const branch = new Set([sessionId]);
+              const nodes = graph?.nodes
+                .filter((n) => {
+                  if (n.id === sessionId) return true;
+                  if (!n.parentId || !branch.has(n.parentId)) return false;
+                  if (
+                    n.parentId === sessionId &&
+                    (!n.startedAt || n.startedAt < turn.start || n.startedAt >= (turns[i + 1]?.start ?? 'Z') || n.kind === 'gate')
+                  )
+                    return false;
+                  branch.add(n.id);
+                  return true;
+                })
+                .map((n) => (n.id === sessionId ? { ...n, parentId: null } : n));
+              return (
+                <div key={turn.key ?? i}>
+                  <ChatTurn key={turn.key ?? `${turn.start}:${i}`} turn={turn} index={i} last={i === turns.length - 1} />
+                  {nodes && nodes.length > 1 ? <WorkflowGraph nodes={nodes} /> : null}
+                </div>
+              );
+            })}
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <JumpToLatest total={threadSize(turns)} />

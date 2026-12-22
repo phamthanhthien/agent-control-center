@@ -39,9 +39,11 @@ import { Route as SettingsIndexRouteImport } from './routes/settings/index';
 import { Route as SettingsAboutRouteImport } from './routes/settings/about';
 import { Route as SettingsAiToolsRouteImport } from './routes/settings/ai-tools';
 import { Route as SettingsBudgetRouteImport } from './routes/settings/budget';
+import { Route as SettingsConfigFilesRouteImport } from './routes/settings/config-files';
 import { Route as SettingsDisplayRouteImport } from './routes/settings/display';
 import { Route as SettingsHandoffRouteImport } from './routes/settings/handoff';
 import { Route as SettingsHealthRouteImport } from './routes/settings/health';
+import { Route as SettingsHomesRouteImport } from './routes/settings/homes';
 import { Route as SettingsMachinesRouteImport } from './routes/settings/machines';
 import { Route as SettingsOnboardingRouteImport } from './routes/settings/onboarding';
 import { Route as SettingsPrivacyRouteImport } from './routes/settings/privacy';
@@ -208,6 +210,11 @@ const SettingsBudgetRoute = SettingsBudgetRouteImport.update({
   path: '/budget',
   getParentRoute: () => SettingsRouteRoute,
 } as any);
+const SettingsConfigFilesRoute = SettingsConfigFilesRouteImport.update({
+  id: '/config-files',
+  path: '/config-files',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
 const SettingsDisplayRoute = SettingsDisplayRouteImport.update({
   id: '/display',
   path: '/display',
@@ -221,6 +228,11 @@ const SettingsHandoffRoute = SettingsHandoffRouteImport.update({
 const SettingsHealthRoute = SettingsHealthRouteImport.update({
   id: '/health',
   path: '/health',
+  getParentRoute: () => SettingsRouteRoute,
+} as any);
+const SettingsHomesRoute = SettingsHomesRouteImport.update({
+  id: '/homes',
+  path: '/homes',
   getParentRoute: () => SettingsRouteRoute,
 } as any);
 const SettingsMachinesRoute = SettingsMachinesRouteImport.update({
@@ -283,21 +295,23 @@ const LibrarySpeckitDefaultsRoute = LibrarySpeckitDefaultsRouteImport.update({
   path: '/speckit/defaults',
   getParentRoute: () => LibraryRouteRoute,
 } as any);
-const LibrarySpeckitExtensionsRoute = LibrarySpeckitExtensionsRouteImport.update({
-  id: '/speckit/extensions',
-  path: '/speckit/extensions',
-  getParentRoute: () => LibraryRouteRoute,
-} as any);
+const LibrarySpeckitExtensionsRoute =
+  LibrarySpeckitExtensionsRouteImport.update({
+    id: '/speckit/extensions',
+    path: '/speckit/extensions',
+    getParentRoute: () => LibraryRouteRoute,
+  } as any);
 const LibrarySpeckitPresetRoute = LibrarySpeckitPresetRouteImport.update({
   id: '/speckit/preset',
   path: '/speckit/preset',
   getParentRoute: () => LibraryRouteRoute,
 } as any);
-const LibrarySpeckitSpecsWorkspaceFeatureRoute = LibrarySpeckitSpecsWorkspaceFeatureRouteImport.update({
-  id: '/speckit/specs/$workspace/$feature',
-  path: '/speckit/specs/$workspace/$feature',
-  getParentRoute: () => LibraryRouteRoute,
-} as any);
+const LibrarySpeckitSpecsWorkspaceFeatureRoute =
+  LibrarySpeckitSpecsWorkspaceFeatureRouteImport.update({
+    id: '/speckit/specs/$workspace/$feature',
+    path: '/speckit/specs/$workspace/$feature',
+    getParentRoute: () => LibraryRouteRoute,
+  } as any);
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
@@ -325,9 +339,11 @@ export interface FileRoutesByFullPath {
   '/settings/about': typeof SettingsAboutRoute;
   '/settings/ai-tools': typeof SettingsAiToolsRoute;
   '/settings/budget': typeof SettingsBudgetRoute;
+  '/settings/config-files': typeof SettingsConfigFilesRoute;
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
+  '/settings/homes': typeof SettingsHomesRoute;
   '/settings/machines': typeof SettingsMachinesRoute;
   '/settings/onboarding': typeof SettingsOnboardingRoute;
   '/settings/privacy': typeof SettingsPrivacyRoute;
@@ -372,9 +388,11 @@ export interface FileRoutesByTo {
   '/settings/about': typeof SettingsAboutRoute;
   '/settings/ai-tools': typeof SettingsAiToolsRoute;
   '/settings/budget': typeof SettingsBudgetRoute;
+  '/settings/config-files': typeof SettingsConfigFilesRoute;
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
+  '/settings/homes': typeof SettingsHomesRoute;
   '/settings/machines': typeof SettingsMachinesRoute;
   '/settings/onboarding': typeof SettingsOnboardingRoute;
   '/settings/privacy': typeof SettingsPrivacyRoute;
@@ -423,9 +441,11 @@ export interface FileRoutesById {
   '/settings/about': typeof SettingsAboutRoute;
   '/settings/ai-tools': typeof SettingsAiToolsRoute;
   '/settings/budget': typeof SettingsBudgetRoute;
+  '/settings/config-files': typeof SettingsConfigFilesRoute;
   '/settings/display': typeof SettingsDisplayRoute;
   '/settings/handoff': typeof SettingsHandoffRoute;
   '/settings/health': typeof SettingsHealthRoute;
+  '/settings/homes': typeof SettingsHomesRoute;
   '/settings/machines': typeof SettingsMachinesRoute;
   '/settings/onboarding': typeof SettingsOnboardingRoute;
   '/settings/privacy': typeof SettingsPrivacyRoute;
@@ -475,9 +495,11 @@ export interface FileRouteTypes {
     | '/settings/about'
     | '/settings/ai-tools'
     | '/settings/budget'
+    | '/settings/config-files'
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
+    | '/settings/homes'
     | '/settings/machines'
     | '/settings/onboarding'
     | '/settings/privacy'
@@ -522,9 +544,11 @@ export interface FileRouteTypes {
     | '/settings/about'
     | '/settings/ai-tools'
     | '/settings/budget'
+    | '/settings/config-files'
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
+    | '/settings/homes'
     | '/settings/machines'
     | '/settings/onboarding'
     | '/settings/privacy'
@@ -572,9 +596,11 @@ export interface FileRouteTypes {
     | '/settings/about'
     | '/settings/ai-tools'
     | '/settings/budget'
+    | '/settings/config-files'
     | '/settings/display'
     | '/settings/handoff'
     | '/settings/health'
+    | '/settings/homes'
     | '/settings/machines'
     | '/settings/onboarding'
     | '/settings/privacy'
@@ -827,6 +853,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsBudgetRouteImport;
       parentRoute: typeof SettingsRouteRoute;
     };
+    '/settings/config-files': {
+      id: '/settings/config-files';
+      path: '/config-files';
+      fullPath: '/settings/config-files';
+      preLoaderRoute: typeof SettingsConfigFilesRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
     '/settings/display': {
       id: '/settings/display';
       path: '/display';
@@ -846,6 +879,13 @@ declare module '@tanstack/react-router' {
       path: '/health';
       fullPath: '/settings/health';
       preLoaderRoute: typeof SettingsHealthRouteImport;
+      parentRoute: typeof SettingsRouteRoute;
+    };
+    '/settings/homes': {
+      id: '/settings/homes';
+      path: '/homes';
+      fullPath: '/settings/homes';
+      preLoaderRoute: typeof SettingsHomesRouteImport;
       parentRoute: typeof SettingsRouteRoute;
     };
     '/settings/machines': {
@@ -966,7 +1006,9 @@ const DocsRouteRouteChildren: DocsRouteRouteChildren = {
   DocsIndexRoute: DocsIndexRoute,
 };
 
-const DocsRouteRouteWithChildren = DocsRouteRoute._addFileChildren(DocsRouteRouteChildren);
+const DocsRouteRouteWithChildren = DocsRouteRoute._addFileChildren(
+  DocsRouteRouteChildren,
+);
 
 interface LibraryRouteRouteChildren {
   LibraryAgentsRoute: typeof LibraryAgentsRoute;
@@ -1009,18 +1051,23 @@ const LibraryRouteRouteChildren: LibraryRouteRouteChildren = {
   LibraryRulesIndexRoute: LibraryRulesIndexRoute,
   LibrarySkillsIndexRoute: LibrarySkillsIndexRoute,
   LibrarySpeckitIndexRoute: LibrarySpeckitIndexRoute,
-  LibrarySpeckitSpecsWorkspaceFeatureRoute: LibrarySpeckitSpecsWorkspaceFeatureRoute,
+  LibrarySpeckitSpecsWorkspaceFeatureRoute:
+    LibrarySpeckitSpecsWorkspaceFeatureRoute,
 };
 
-const LibraryRouteRouteWithChildren = LibraryRouteRoute._addFileChildren(LibraryRouteRouteChildren);
+const LibraryRouteRouteWithChildren = LibraryRouteRoute._addFileChildren(
+  LibraryRouteRouteChildren,
+);
 
 interface SettingsRouteRouteChildren {
   SettingsAboutRoute: typeof SettingsAboutRoute;
   SettingsAiToolsRoute: typeof SettingsAiToolsRoute;
   SettingsBudgetRoute: typeof SettingsBudgetRoute;
+  SettingsConfigFilesRoute: typeof SettingsConfigFilesRoute;
   SettingsDisplayRoute: typeof SettingsDisplayRoute;
   SettingsHandoffRoute: typeof SettingsHandoffRoute;
   SettingsHealthRoute: typeof SettingsHealthRoute;
+  SettingsHomesRoute: typeof SettingsHomesRoute;
   SettingsMachinesRoute: typeof SettingsMachinesRoute;
   SettingsOnboardingRoute: typeof SettingsOnboardingRoute;
   SettingsPrivacyRoute: typeof SettingsPrivacyRoute;
@@ -1032,9 +1079,11 @@ const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsAboutRoute: SettingsAboutRoute,
   SettingsAiToolsRoute: SettingsAiToolsRoute,
   SettingsBudgetRoute: SettingsBudgetRoute,
+  SettingsConfigFilesRoute: SettingsConfigFilesRoute,
   SettingsDisplayRoute: SettingsDisplayRoute,
   SettingsHandoffRoute: SettingsHandoffRoute,
   SettingsHealthRoute: SettingsHealthRoute,
+  SettingsHomesRoute: SettingsHomesRoute,
   SettingsMachinesRoute: SettingsMachinesRoute,
   SettingsOnboardingRoute: SettingsOnboardingRoute,
   SettingsPrivacyRoute: SettingsPrivacyRoute,
@@ -1042,7 +1091,9 @@ const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsIndexRoute: SettingsIndexRoute,
 };
 
-const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(SettingsRouteRouteChildren);
+const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
+  SettingsRouteRouteChildren,
+);
 
 interface InsightsRouteChildren {
   InsightsBudgetRoute: typeof InsightsBudgetRoute;
@@ -1052,7 +1103,9 @@ const InsightsRouteChildren: InsightsRouteChildren = {
   InsightsBudgetRoute: InsightsBudgetRoute,
 };
 
-const InsightsRouteWithChildren = InsightsRoute._addFileChildren(InsightsRouteChildren);
+const InsightsRouteWithChildren = InsightsRoute._addFileChildren(
+  InsightsRouteChildren,
+);
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -1071,4 +1124,6 @@ const rootRouteChildren: RootRouteChildren = {
   SessionsIndexRoute: SessionsIndexRoute,
   WorkspacesIndexRoute: WorkspacesIndexRoute,
 };
-export const routeTree = rootRouteImport._addFileChildren(rootRouteChildren)._addFileTypes<FileRouteTypes>();
+export const routeTree = rootRouteImport
+  ._addFileChildren(rootRouteChildren)
+  ._addFileTypes<FileRouteTypes>();

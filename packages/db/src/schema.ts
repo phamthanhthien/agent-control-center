@@ -14,6 +14,16 @@ export const workspaces = sqliteTable('workspaces', {
   projectOnly: integer('project_only').notNull().default(0),
   /** JSON array of `kind:id` strings: the global items kept in project-only mode. */
   projectKeep: text('project_keep'),
+  gatewayMode: text('gateway_mode').notNull().default('off'),
+  gatewayStubs: integer('gateway_stubs').notNull().default(1),
+  gatewayLine: text('gateway_line'),
+  gatewayEntries: text('gateway_entries'),
+  /** `off` (default) or `on`: when on, `start_session` requires a role. */
+  teamMode: text('team_mode').notNull().default('off'),
+  /** Id of the team file in use for this workspace, when recorded in the database. */
+  teamId: text('team_id'),
+  /** 'off' (default), 'nudge' or 'nudge-then-stop': what the watchdog may do to a flagged session ACC hosts. */
+  watchdogActions: text('watchdog_actions').notNull().default('off'),
 });
 
 export const syncRuns = sqliteTable('sync_runs', {
@@ -132,6 +142,10 @@ export const agentSessions = sqliteTable(
     depth: integer('depth').notNull().default(0),
     /** When the person archived an ACP session: the Agents list hides it, the Sessions page and Insights still show it. Null: not archived. */
     archivedAt: text('archived_at'),
+    /** Role id the session was started with (team mode). Null when no role was passed. */
+    teamRole: text('team_role'),
+    /** Team position of the session: `chief`, `director` or `specialist`. Null when no role was passed. */
+    teamPosition: text('team_position'),
   },
   (t) => [uniqueIndex('agent_sessions_native').on(t.targetId, t.machineId, t.nativeId), index('agent_sessions_ws_started').on(t.workspaceId, t.startedAt)]
 );
@@ -174,6 +188,7 @@ export const agentSessionFiles = sqliteTable(
 );
 
 export const mcpCalls = sqliteTable('mcp_calls', {
+  resultTokens: integer('result_tokens'),
   id: text('id').primaryKey(),
   ts: text('ts').notNull(),
   tool: text('tool').notNull(),

@@ -32,6 +32,7 @@ export const MERGE_DROPPED: { table: string; reason: string }[] = [
   { table: 'memory_edges', reason: 'repo graph: rebuilt by acc rules scan' },
   { table: 'context_budget_snapshots', reason: 'derived budget history is not merged' },
   { table: 'context_budget_cache', reason: 'derived budget cache is recomputed for the target' },
+  { table: 'rule_audit_findings', reason: 'derived audit results: acc rules audit rebuilds them for the target' },
 ];
 export const MERGE_DROPPED_TABLES = MERGE_DROPPED.map((item) => item.table);
 
@@ -50,7 +51,10 @@ const SPECS: Record<MergeCategory, { primary: Spec[]; follow: Spec[] }> = {
       { table: 'memories', column: 'origin_workspace' },
       { table: 'memory_settings', column: 'workspace_id' },
     ],
-    follow: [{ table: 'memory_extract_runs', column: 'workspace_id' }],
+    follow: [
+      { table: 'memory_extract_runs', column: 'workspace_id' },
+      { table: 'rule_corrections', column: 'workspace_id' },
+    ],
   },
   profile: {
     primary: [
@@ -81,6 +85,7 @@ const SPECS: Record<MergeCategory, { primary: Spec[]; follow: Spec[] }> = {
     primary: [
       { table: 'sync_runs', column: 'workspace_id' },
       { table: 'mcp_calls', column: 'workspace_id' },
+      { table: 'gateway_calls', column: 'workspace_id' },
     ],
     follow: [],
   },
@@ -90,6 +95,7 @@ const SPECS: Record<MergeCategory, { primary: Spec[]; follow: Spec[] }> = {
       { table: 'artifact_switch_changes', column: 'workspace_id' },
       { table: 'workspace_tools', column: 'workspace_id' },
       { table: 'workspace_load_overrides', column: 'workspace_id' },
+      { table: 'workspace_homes', column: 'workspace_id' },
     ],
     follow: [],
   },
@@ -384,6 +390,7 @@ function moveMemories(db: AccDatabase, from: string, to: string, choices: Partia
   // The source graph is not moved: relink to the target's graph (a scan of the target fills it).
   for (const id of kept) linkMemoryEntities(db, id, []);
   sqlite.prepare('UPDATE memory_extract_runs SET workspace_id = ? WHERE workspace_id = ?').run(to, from);
+  sqlite.prepare('UPDATE rule_corrections SET workspace_id = ? WHERE workspace_id = ?').run(to, from);
   moveSingleton(db, 'memory-settings', from, to, choices['memory-settings'] ?? 'target');
   return { folded };
 }
@@ -523,6 +530,7 @@ export function mergeWorkspace(db: AccDatabase, from: string, to: string, option
       else if (id === 'history') {
         move(db, 'sync_runs', 'workspace_id', from, to);
         move(db, 'mcp_calls', 'workspace_id', from, to);
+        move(db, 'gateway_calls', 'workspace_id', from, to);
       } else if (id === 'switches') {
         moveKeyed(db, 'switches', from, to, choice('switches'));
         moveKeyed(db, 'tools', from, to, choice('tools'));
@@ -532,6 +540,13 @@ export function mergeWorkspace(db: AccDatabase, from: string, to: string, option
           )
           .run(to, from);
         db.$sqlite.prepare('DELETE FROM workspace_load_overrides WHERE workspace_id = ?').run(from);
+        // The target keeps its own home match; the source's is taken over only when the target has none.
+        db.$sqlite
+          .prepare(
+            'INSERT OR IGNORE INTO workspace_homes (workspace_id, home_id, manifest_id, matched_by, applied_sha, updated_at) SELECT ?, home_id, manifest_id, matched_by, applied_sha, updated_at FROM workspace_homes WHERE workspace_id = ?'
+          )
+          .run(to, from);
+        db.$sqlite.prepare('DELETE FROM workspace_homes WHERE workspace_id = ?').run(from);
         move(db, 'artifact_switch_changes', 'workspace_id', from, to);
       } else if (id === 'speckit') moveKeyed(db, 'spec-flow', from, to, choice('spec-flow'));
     }

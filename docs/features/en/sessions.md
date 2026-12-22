@@ -131,6 +131,27 @@ Description: Where agent time and tokens go, from the sessions ACC recorded. Num
 - **Settings:** The date range is in the query string: `range=today|7|30|90` (default 30 days) or `from` and `to` (at most one year, not after today). Days are local calendar days. The daily token budget is saved in this browser only (`localStorage` key `acc-usage-budget`). Tools that are switched off are left out of the by-agent table; the totals still count their sessions.
 - **Limits:** Sessions count on the day of their last activity, empty ghost sessions excluded; a sub-agent run adds its turns, calls, edits and tokens but is not counted as a session. Tokens are counted by the time of the usage row, kept in the table `session_usage` (one row per turn, or one row per session when only a total is known). The table and a one-time backfill of older imports are created when the database opens, so no command is needed. Only tools that write tokens to their chat history report them today: Claude Code (per API message) and Codex (session total), read by `acc sessions import`. Kiro, Cursor and Hermes send none, and ACP sessions run by ACC report the context window, not token counts. The per-agent share needs turns that name their agent: until they do, every session counts as one agent and the card says so. Pruning a session deletes its usage rows.
 
+## Session watchdog
+
+ACC checks running and idle sessions for stalled turns, old approvals, waits on stuck children, repeated failures, guard blocks, edit churn, bursts of tool calls, locked or out-of-scope edits, context pressure and team budget caps. Alerts close automatically when the condition clears. Evidence includes event IDs, counts and hashes. Start with `acc sessions alerts --open` to list current alerts. Add `--workspace <id>` to filter by workspace or `--json` to see the evidence.
+
+The ACC server evaluates alerts after ingestion and on its reconciliation timer. Without a server, run `acc sessions watch --interval 30s`. Default thresholds apply without a file. Set thresholds in `<ACC_HOME>/watchdog.json`, for example `{"stuckMinutes":15}`, or set `enabled` to `false` to turn off evaluation. `acc doctor` reports invalid settings. A team's `watchdog` block can override workspace thresholds and set `maxCost` or `maxTokens`.
+
+- **Where to open:** Filter Sessions by Needs attention to see open watchdog alerts. Open a session to inspect evidence and highlighted events. The live workflow shows parallel branches, queued work and approval gates. Use arrow keys and Enter or choose View as list. Chat turns and expanded Spec Kit steps show related workflows.
+- **CLI / MCP:** `acc sessions alerts [--open] [--workspace <id>] [--json]`, `acc sessions watch [--interval 30s]`, `acc sessions actions [off|nudge|nudge-then-stop] [--workspace <id>] [--json]`.
+- **Settings:** Configure `watchdog.json` or the active team file. Choose the actions per workspace with `acc sessions actions`.
+- **Limits:** Each pass checks up to 500 recent events per running or idle session.
+
+### Watchdog actions
+
+By default the watchdog only flags sessions. For a workspace you can let it act on flagged sessions that the ACC server itself hosts (children, side chats and chats started from the Agents page or `acc run`). Run `acc sessions actions nudge --workspace <id>` to allow nudges, or `acc sessions actions nudge-then-stop --workspace <id>` to allow stops as well. `off` is the default. Without a mode, the command lists the workspaces and their mode.
+
+- **Nudge:** one message per alert, worded for the detector, for example "The same tool call has failed 3 times in a row. Stop, explain what is failing, and try a different approach or ask the person." A turn still in progress is cancelled first, because a message cannot join it. Alerts that wait on a person (`stuck.waiting-approval`) or on a child (`stuck.child-waiting`) get no nudge, and neither do `info` alerts. A session gets one nudge at a time: another alert of the same session waits until the earlier nudge is five minutes old.
+- **Stop:** only with `nudge-then-stop`, and only when the nudged session has not finished a turn five minutes after the nudge. ACC stops the session and its children with the reason `watchdog`. The alert closes with `closed_by` `action:stop`. An alert that clears after its nudge closes with `action:nudge`.
+- **Timeline:** every nudge and stop is a Watchdog row in the session timeline with the detector id. A row marked "not delivered" means the message did not go through, for example because the turn did not end in ten seconds. The message text is not stored in the row.
+- **Not touched:** sessions the server does not host, such as Cursor IDE chats and Claude Code terminal sessions, are never nudged or stopped. Actions only run while the ACC server runs, and only when `watchdog.json` does not turn the watchdog off.
+
 ## Not yet available
 
 - The **Refine** filters (Mode, Scope, Adapter) on the Search page: the boxes exist but do not filter yet.
+- Nudge and Stop buttons on the session page. Watchdog actions run from the CLI setting for now.

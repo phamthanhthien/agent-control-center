@@ -29,12 +29,80 @@ const LOOPBACK = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 const POST_ALLOWED = new Set([
   '/api/v1/ingest/once',
   '/api/v1/library/switches',
+  '/api/v1/library/team',
   '/api/v1/settings/privacy/content',
   '/api/v1/settings/privacy/telemetry',
+  '/api/v1/settings/config-files/restore',
   '/api/v1/onboarding/init',
 ]);
 /** Agents page writes (start, prompt, cancel, stop, resume, answer a card), the Spec Kit flow writes and the Archify build. */
-const POST_PREFIXES = ['/api/v1/acp/', '/api/v1/speckit/', '/api/v1/archify/', '/api/v1/library/installed/', '/api/v1/library/trash/'];
+const POST_PREFIXES = [
+  '/api/v1/acp/',
+  '/api/v1/speckit/',
+  '/api/v1/archify/',
+  '/api/v1/library/installed/',
+  '/api/v1/library/trash/',
+  '/api/v1/library/rules/audit/',
+  '/api/v1/install/',
+];
+/** The Memory, Workspaces and Settings writes of the dashboard, with the methods each one takes. */
+const WRITE_ROUTES: Record<string, readonly string[]> = {
+  '/api/v1/budget/thresholds': ['PUT', 'DELETE'],
+  '/api/v1/memory/switch': ['PUT'],
+  '/api/v1/memory/setting': ['PUT'],
+  '/api/v1/memory/bulk': ['POST'],
+  '/api/v1/memory/item': ['POST'],
+  '/api/v1/memory/maintenance': ['POST'],
+  '/api/v1/memory/import': ['POST'],
+  '/api/v1/memory/promote': ['POST'],
+  '/api/v1/memory/unassigned': ['POST'],
+  '/api/v1/memory/review': ['POST'],
+  '/api/v1/settings': ['POST'],
+  '/api/v1/sessions/archive': ['POST'],
+  '/api/v1/sessions/delete': ['POST'],
+  '/api/v1/workspaces/enabled': ['PUT'],
+  '/api/v1/workspaces/sync': ['POST'],
+  '/api/v1/workspaces/delete': ['POST'],
+  '/api/v1/workspaces/merge': ['POST'],
+  '/api/v1/workspaces/add': ['POST'],
+  '/api/v1/workspaces/tools': ['POST'],
+  '/api/v1/workspaces/project-only': ['POST'],
+  '/api/v1/workspaces/project-only/preview': ['POST'],
+  '/api/v1/homes/add': ['POST'],
+  '/api/v1/homes/pull': ['POST'],
+  '/api/v1/homes/remove': ['POST'],
+  '/api/v1/homes/reset': ['POST'],
+};
+/** Writes that run a sync, install a tool, call an LLM CLI or run git (clone, fetch): they get the long timeout. */
+const SLOW_WRITE = /^\/api\/v1\/(?:acp\/|install\/|workspaces\/(?:add|tools|project-only|sync|merge)$|homes\/(?:add|pull)$|memory\/review$)/;
+
+const SAFE_METHODS = new Set(['GET', 'HEAD']);
+
+/** Origin, Referer and Sec-Fetch-Site must say same-origin; a write needs a JSON content type or `X-ACC-Request: 1`. */
+function crossSiteViolation(method: string, host: string, headers: Record<string, string | string[] | undefined>): string | null {
+  const own = `http://${host.toLowerCase()}`;
+  const origin = headers.origin;
+  if (origin !== undefined && (typeof origin !== 'string' || origin.toLowerCase() !== own)) return 'Cross-origin request';
+  const referer = headers.referer;
+  if (referer !== undefined) {
+    try {
+      if (typeof referer !== 'string' || new URL(referer).origin.toLowerCase() !== own) return 'Cross-origin request';
+    } catch {
+      return 'Cross-origin request';
+    }
+  }
+  const safe = SAFE_METHODS.has(method);
+  const site = headers['sec-fetch-site'];
+  if (site !== undefined && site !== 'same-origin' && !(site === 'none' && safe)) return 'Cross-site request';
+  if (!safe) {
+    const type = String(headers['content-type'] ?? '')
+      .split(';')[0]
+      ?.trim()
+      .toLowerCase();
+    if (type !== 'application/json' && headers['x-acc-request'] !== '1') return 'Missing request header';
+  }
+  return null;
+}
 
 export type ProxyVerdict = { ok: true } | { ok: false; status: 403 | 405; error: string };
 
@@ -42,15 +110,14 @@ export type ProxyVerdict = { ok: true } | { ok: false; status: 403 | 405; error:
 export function checkApiRequest(req: { method?: string; url?: string; headers: Record<string, string | string[] | undefined> }): ProxyVerdict {
   const host = String(req.headers.host ?? '');
   if (!LOOPBACK.test(host)) return { ok: false, status: 403, error: 'Forbidden host' };
-  const origin = req.headers.origin;
-  if (typeof origin === 'string' && origin !== `http://${host}`) return { ok: false, status: 403, error: 'Cross-origin request' };
-  const site = req.headers['sec-fetch-site'];
-  if (site === 'cross-site' || site === 'same-site') return { ok: false, status: 403, error: 'Cross-site request' };
+  const method = (req.method ?? 'GET').toUpperCase();
+  const violation = crossSiteViolation(method, host, req.headers);
+  if (violation) return { ok: false, status: 403, error: violation };
   const pathname = (req.url ?? '').split('?')[0] ?? '';
   if (!pathname.startsWith('/api/v1/')) return { ok: false, status: 403, error: 'Unknown route' };
-  const method = (req.method ?? 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD') return { ok: true };
   if (method === 'POST' && (POST_ALLOWED.has(pathname) || POST_PREFIXES.some((prefix) => pathname.startsWith(prefix)))) return { ok: true };
+  if (WRITE_ROUTES[pathname]?.includes(method)) return { ok: true };
   return { ok: false, status: 405, error: 'Method not allowed through the dashboard proxy' };
 }
 
@@ -107,7 +174,7 @@ async function proxyApi(req: IncomingMessage, res: ServerResponse, home: string)
   if (!verdict.ok) return send(res, verdict.status, { error: verdict.error });
   const target = readServerTarget(home);
   if (!target) return send(res, 503, { status: 'not-running', error: 'No ACC server is running for this home; run acc server start' });
-  const body = req.method === 'POST' ? await readBody(req) : undefined;
+  const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req) : undefined;
   // An event stream stays open for as long as the page does: no timeout, and it ends when the browser leaves.
   const streaming = String(req.headers.accept ?? '').includes('text/event-stream');
   const abort = new AbortController();
@@ -118,12 +185,13 @@ async function proxyApi(req: IncomingMessage, res: ServerResponse, home: string)
       // Only what the server needs: its own Host is set by fetch, Origin and cookies stay behind.
       headers: {
         authorization: `Bearer ${target.token}`,
+        'x-acc-request': '1',
         accept: String(req.headers.accept ?? 'application/json'),
         ...(body ? { 'content-type': String(req.headers['content-type'] ?? 'application/json') } : {}),
       },
       body: body ? new Uint8Array(body) : undefined,
       // Starting a session in a new worktree runs its setup command first, which can take minutes.
-      signal: streaming ? abort.signal : AbortSignal.timeout(req.method === 'POST' && req.url?.startsWith('/api/v1/acp/') ? 600_000 : 30_000),
+      signal: streaming ? abort.signal : AbortSignal.timeout(req.method !== 'GET' && SLOW_WRITE.test((req.url ?? '').split('?')[0] ?? '') ? 600_000 : 30_000),
     });
     res.statusCode = upstream.status;
     for (const name of ['content-type', 'cache-control', 'content-security-policy', 'x-content-type-options']) {

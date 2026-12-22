@@ -15,7 +15,7 @@ Description: an entry is one self-contained sentence of at most 300 characters (
 
 - Types: `decision`, `fix`, `convention`, `lesson`, `fact`.
 - Scope: `global` (every repo) or `repo` (one repo). An entry always records the repo it came from.
-- Entry source (`originMethod`): `user`, `agent` (via `memory_save`), `auto-rule`, `llm`, `import`.
+- Entry source (`originMethod`): `user`, `agent` (via `memory_save`), `auto-rule`, `llm`, `import`, `home` (shared through a home repo).
 - Status: `active` (confirmed), `pending` (unconfirmed), `archived` (hidden, can be restored), `superseded` (replaced by a newer entry), `forgotten` (forgotten, waiting to be deleted).
 - Text has `<private>…</private>` blocks removed and secrets masked before it is stored.
 
@@ -140,6 +140,15 @@ Description: import entries from a file or from a repo's rules, and export every
 - **Settings:** none.
 - **Limits:** without `--yes` the CLI only prints a preview (the first 40 lines at most) and writes "Nothing written". Rule files default to type `convention`, other sources default to `fact`. JSON keeps versions, sources and scores and can be re-imported as is; Markdown is for reading only. Export takes `active` and `pending` by default; `--all` adds `archived` and `superseded`; `forgotten` entries are never exported. `--output` writes the file with permission 0600.
 
+## Shared memories (home repo)
+
+Description: a [home repo](./workspaces.md) can carry memories for a group of repos. `memory/global.jsonl` holds memories that belong to no repo and `memory/<manifest id>.jsonl` holds those of one repo, one memory per line in the record shape of `acc memory export --format json`. `acc home add` and each `acc home pull` read the files and add every new line as an `active` entry with source `home`: a repo memory goes to the local workspace that matches the manifest, a global one stays global. Only the `id`, `text` and `type` of a line are used; the status, pin, confidence and scope of an entry are decided on this machine, and the text is redacted like any other entry. A line is added once: a text this machine already has (your own entry, or one added from the home before) is left as it is, and an entry you forgot is not brought back. An entry whose line was deleted from the file is forgotten (it stays 30 days like any forgotten entry). `acc home memory propose` goes the other way: it writes your `active` entries into the checkout so you can review, commit and open a pull request with your own tools.
+
+- **Where to open:** [Memory](/memory), filter **Source** = `home`. The detail page shows the source of an entry.
+- **CLI / MCP:** `acc home memory propose [<id>] [--workspace <ws>] [--global]`, `acc home memory import [<id>]`. Both are described in [CLI](./cli.md). `memory_forget` on a `home` entry only flags it for review, like any entry the agent did not save in this chat; to remove it for everyone, delete its line in the home repo.
+- **Settings:** `memory.publish` in `acc.home.yaml`: `off` (default) or `confirmed`. `acc home memory propose` does nothing while it is `off`.
+- **Limits:** `propose` offers only `active` entries (never `pending` ones), never an entry that came from a home, never a repo entry of a workspace that matches no manifest, and never a line that is already in the file (same id, or same type and text). A line keeps the export record shape with versions, sources and entities left empty and the pin, stale, conflict and delete flags cleared; the manifest id replaces the local folder name. Texts are redacted again before they are written. Lines of a repo this machine has no workspace for wait until `acc sync <repo>` registers it and `acc home memory import` runs. A file larger than 1 MiB, more than 2000 lines in a file, a bad line, or a file named after a manifest the home does not have is skipped with a warning. A file or folder that links outside the home is never read or written. ACC never commits or pushes the home.
+
 ## Unassigned sessions
 
 Description: a session imported from chat history but run in a folder that belongs to no registered repo is put in `unassigned` and has no memory yet. Register that folder and the sessions are assigned to the new repo; the rule tier reads them right away, and the LLM tier queues them according to the quota.
@@ -203,8 +212,16 @@ Description: "forget" moves an entry to `forgotten`: hidden from search, the inj
 - **Settings:** none. The 30-day period is `FORGET_RETENTION_DAYS`.
 - **Limits:** `acc memory purge` deletes `forgotten` entries past their time and old recall log rows. The web page shows a confirmation box before forgetting or deleting. The `forgotten` status is visible on the **Archive** tab with the status filter.
 
-## Memory MCP tools
+## Corrections
 
+Description: a correction is a record that a person told an agent "that was wrong, this is right". It is not a memory: it is stored in its own table `rule_corrections` with the two sentences, the rule it concerns (when one matches), the files and the session. Three paths add one. The MCP prompt `correct` (for example `/mcp__agent-control-center__correct` in Claude Code) makes the agent restate the mistake and call `record_correction` (method `prompt`). An agent can call `record_correction` by itself (method `tool`). When a repo keeps session content, the rule tier of extraction also reads prompts that start with `/correct`, `correction:`, `sửa lại:` or `sai rồi` (method `detected`). Write `wrong -> right` (also `=>` or `→`) after the marker to fill both sides; without the arrow the whole text is the `right` side. A marker inside a code fence is ignored. A detected prompt is not stored again when the agent already recorded a correction in the same session within 10 minutes after it. Detected corrections carry no rule yet, and they follow the same rules as extraction: a session under 3 turns, or a repo with memory off, is skipped.
+
+- **Where to open:** the **Audit** tab of [Library › Rules](/library/rules?tab=audit) lists them under the findings (newest first, with the count per rule and a link to the session), and so does the **Audit** section of a rule page. In the terminal use `acc rules corrections`.
+- **CLI / MCP:** `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]`; MCP `record_correction`.
+- **Settings:** `acc content on` for detection from prompts. Corrections are kept for the telemetry retention (180 days by default), are removed by `acc sessions prune --all`, and move with the repo on `acc workspace merge`; `acc workspace delete` takes them to the trash with the workspace.
+- **Limits:** each side is at most 300 characters, cleaned like a memory (`<private>` removed, secrets redacted), at most 10 paths. A correction is never turned into a memory by itself. `acc rules audit` splits each rule into statements and counts the corrections of the last 30 days per statement (by the share of the correction's keywords found in the statement), so the rules people keep correcting come first.
+
+## Memory MCP tools
 Description: agents read and write memory through three ACC MCP tools. They return an empty result with a reason instead of an error when ACC is off for the repo, the database is missing or memory is off.
 
 | Tool | Parameters | Behavior |

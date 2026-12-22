@@ -7,7 +7,7 @@ summary: Tham chiếu máy chủ MCP của ACC (acc mcp serve): từng tool, res
 
 # MCP
 
-ACC chạy một máy chủ MCP qua stdio (`acc mcp serve`, tên server `agent-control-center`, phiên bản khai báo `0.0.0`). Agent gọi nó để lấy rule, skill, prompt, handoff, memory và trạng thái Spec Kit. Mọi tool trả về một khối `text` chứa JSON. Mọi tool ghi một dòng vào `mcp_calls`. Trang này liệt kê 18 tool trong `packages/mcp/src/server.ts`, rồi resource, prompt, gateway, cách chọn repo và cách ghi cấu hình cho từng agent.
+ACC chạy một máy chủ MCP qua stdio (`acc mcp serve`, tên server `agent-control-center`, phiên bản khai báo `0.0.0`). Agent gọi nó để lấy rule, skill, prompt, handoff, memory và trạng thái Spec Kit. Mọi tool trả về một khối `text` chứa JSON. Mọi tool ghi một dòng vào `mcp_calls`. Trang này liệt kê 31 tool trong `packages/mcp/src/server.ts`, rồi resource, prompt, gateway, cách chọn repo và cách ghi cấu hình cho từng agent.
 
 ## `get_rules`
 
@@ -26,20 +26,21 @@ Mô tả: trả các rule áp dụng cho một file. Rule `always` không kèm n
 
 ## `get_skill`
 
-Mô tả: trả một skill theo id, đủ nội dung. Kết quả: `{ rulesVersion, name, description, body, speckit? }`, hoặc `{ rulesVersion, error: "unknown skill <id>" }`. `speckit` (`source`, `version`, `sourcePath`) có khi skill do Spec Kit cài trong repo.
+Mô tả: trả một skill theo id, đủ nội dung, hoặc tối đa 5 skill cùng lúc với `ids`. Kết quả khi dùng `id`: `{ rulesVersion, name, description, body, speckit? }`, hoặc `{ rulesVersion, error: "unknown skill <id>" }`. Kết quả khi dùng `ids`: `{ rulesVersion, skills: [...], notLoaded? }`. `skills` có một mục cho mỗi id theo thứ tự đã hỏi (id lặp bị bỏ), mỗi mục giống kết quả một skill nhưng không có `rulesVersion`, hoặc `{ id, error }` với skill không tồn tại. Id từ thứ sáu trở đi không được nạp và nằm trong `notLoaded`. `speckit` (`source`, `version`, `sourcePath`) có khi skill do Spec Kit cài trong repo.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
-| `id` | string, bắt buộc | Tên skill (`name`). |
+| `id` | string, tùy chọn | Tên skill (`name`). |
+| `ids` | string[], tùy chọn | Tối đa 5 tên skill, nạp trong một lần gọi. Khi không rỗng thì `id` bị bỏ qua. Không có cái nào thì trả `{ error }`. |
 
 - **Mở ở đâu:** Không có. Số lần gọi hiện ở trang chi tiết skill, mục MCP usage ([Skills](/library/skills)).
-- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<tên>`. CLI: `acc skill list`.
+- **CLI / MCP:** MCP `get_skill`, `get_prompt`, resource `acc://skills/<tên>`. Muốn tìm id trước thì gọi `find_skill`. CLI: `acc skill list`.
 - **Cài đặt:** công tắc skill (`acc skill on|off|inherit`).
 - **Giới hạn:** skill Spec Kit được đọc từ file của repo lúc gọi, nên nâng cấp Spec Kit có hiệu lực ngay, không cần khởi động lại. Nếu file nguồn mất, `body` là `Source file <đường dẫn> is missing. Run acc sync.`
 
 ## `search`
 
-Mô tả: tìm trong rule, skill và prompt của registry bằng chỉ mục FTS. Kết quả: `{ hits: [{ id, kind, title, description, snippet }] }`, tối đa 20 dòng, khớp nhất xếp trước. `description` là mô tả trong front matter (rule không có thì lấy dòng đầu), cắt còn 200 ký tự, hoặc chuỗi rỗng. `snippet` là khoảng 30 từ văn bản thuần quanh chỗ khớp. Mỗi lần gọi ACC dựng lại chỉ mục trong `acc.db` từ nội dung đang bật cho repo.
+Mô tả: đã bị loại bỏ dần, giữ thêm một bản phát hành; hãy dùng `find_skill`, `find_rule` hoặc `find_mcp`. Tool tìm trong rule, skill và prompt của registry bằng chỉ mục FTS. Kết quả: `{ hits: [{ id, kind, title, description, snippet }] }`, tối đa 20 dòng, khớp nhất xếp trước. `description` là mô tả trong front matter (rule không có thì lấy dòng đầu), cắt còn 200 ký tự, hoặc chuỗi rỗng. `snippet` là khoảng 30 từ văn bản thuần quanh chỗ khớp. Chỉ mục trong `acc.db` là chỉ mục `find_skill` dùng, và chỉ được dựng lại khi nội dung đổi. Vai trò agent không nằm trong tool này.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -50,6 +51,65 @@ Mô tả: tìm trong rule, skill và prompt của registry bằng chỉ mục FT
 - **CLI / MCP:** MCP `search`.
 - **Cài đặt:** không có.
 - **Giới hạn:** tối đa 20 kết quả. Ký tự không phải chữ hoặc số bị bỏ khỏi câu hỏi (chữ CJK và chữ không phải Latin không tìm được). Snippet cắt từ văn bản đã lập chỉ mục nên `đ` hiện là `d`. Muốn đọc đầy đủ hãy gọi `get_skill`, `get_prompt` hoặc resource.
+
+## `find_skill`
+
+Mô tả: tìm một skill (hướng dẫn làm một loại việc: quy trình, framework, công cụ). Agent gọi nó trước khi bắt đầu loại việc chưa có skill nào được nạp, và trước khi kết luận không có skill. Kết quả: `{ hits: [{ id, kind: "skill", title, description, snippet, delivery, source }], hint? }`. Mỗi kết quả không có nội dung: nạp nó bằng `get_skill`. `description` cắt còn 200 ký tự. `snippet` là khoảng 30 từ quanh chỗ khớp. `delivery` là `native` khi skill là file trong repo của agent và `gateway` khi workspace này nạp nó theo yêu cầu. `source` là `registry`, `library` hoặc `speckit:<source>`. `hint` gợi ý cách thử tiếp khi không có kết quả.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, tùy chọn | Từ khóa, khớp như `search` (bỏ dấu, khớp tiền tố, phải khớp hết các từ). Câu hỏi rỗng thì liệt kê skill theo tên. |
+| `queries` | string[], tùy chọn | Thêm câu hỏi trong cùng lần gọi, tối đa 5 câu kể cả `query`. Kết quả được gộp và bỏ trùng. |
+| `limit` | số nguyên 1 đến 20, tùy chọn | Số kết quả trả về. Mặc định 8. |
+
+- **Mở ở đâu:** Không có. Rule `acc-bootstrap` nhắc tên các tool tìm khi gateway bật cho workspace.
+- **CLI / MCP:** MCP `find_skill`, rồi `get_skill`. CLI: `acc skill list`.
+- **Cài đặt:** công tắc skill và chế độ chỉ dùng project quyết định skill nào tìm được, giống `get_skill`.
+- **Giới hạn:** chỉ mục giữ một bản nội dung cho mỗi workspace và chỉ được dựng lại khi registry, library, rule của project, `roles.yaml`, các công tắc, cài đặt chỉ dùng project hoặc lựa chọn nạp theo yêu cầu đổi. Chỉ tìm được chữ và số. Repo tắt ACC thì trả rỗng.
+
+## `find_rule`
+
+Mô tả: tìm một rule theo chủ đề khi agent chưa đụng tới file nào ("có rule nào về X không"). Kết quả: `{ hits: [{ id, kind: "rule", title, description, snippet, delivery, source }], hint? }`. Kết quả không có nội dung nên mỗi lần tìm tốn khoảng 60 token cho một kết quả: đọc rule của một file bằng `get_rules`, hoặc một rule bằng resource `acc://rules/<id>`. `source` là `registry`, `library` hoặc `project` (rule chỉ của repo này).
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, tùy chọn | Từ khóa, khớp với tiêu đề, mô tả và nội dung. Câu hỏi rỗng thì liệt kê rule theo tiêu đề. |
+| `queries` | string[], tùy chọn | Thêm câu hỏi, tối đa 5 câu kể cả `query`. |
+| `limit` | số nguyên 1 đến 20, tùy chọn | Mặc định 8. |
+| `path` | string, tùy chọn | Giữ rule áp dụng cho file này, khớp giống `get_rules` (rule `glob` theo `globs`, rule `always` và `auto` luôn khớp, rule `manual` không bao giờ). |
+
+- **Mở ở đâu:** Không có. Xem [Library › Rules](/library/rules).
+- **CLI / MCP:** MCP `find_rule`, rồi `get_rules`. CLI: `acc rule list`.
+- **Cài đặt:** công tắc rule, chế độ chỉ dùng project và lựa chọn nạp theo yêu cầu (`delivery: gateway`).
+- **Giới hạn:** `get_rules` vẫn là cửa vào theo đường dẫn. Rule chỉ tìm được khi đang bật cho repo.
+
+## `find_agent`
+
+Mô tả: tìm một vai trò agent, tức bộ cấu hình sẵn như planner, reviewer hay explorer, cho một việc con. Vai trò đến từ `registry/agents/*.md` cùng các lớp machine, team và workspace của `roles.yaml`. Nó không phải chương trình agent như `kiro` hay `claude`: `start_session` nhận những tên đó. Kết quả: `{ hits: [{ id, kind: "agent", title, description, snippet, delivery, source }], hint? }`. `delivery` là `native` khi `acc sync` ghi vai trò thành file agent của Claude Code trong workspace này, ngược lại là `gateway`. `source` là lớp đặt mô tả: `registry`, `team`, `machine` hoặc `workspace`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, tùy chọn | Từ khóa, khớp với tên vai trò, loại vai trò và mô tả. Câu hỏi rỗng thì liệt kê vai trò theo tiêu đề. |
+| `queries` | string[], tùy chọn | Thêm câu hỏi, tối đa 5 câu kể cả `query`. |
+| `limit` | số nguyên 1 đến 20, tùy chọn | Mặc định 8. |
+
+- **Mở ở đâu:** Không có. Xem [Agents](./agents.md).
+- **CLI / MCP:** MCP `find_agent`, rồi `get_agent`. CLI: `acc agent` (xem [Agents](./agents.md)).
+- **Cài đặt:** `roles.yaml` (`enabled: false` ẩn một vai trò).
+- **Giới hạn:** nội dung hướng dẫn của vai trò không được tìm, chỉ tên, loại và mô tả. Vai trò đã tắt không được trả.
+
+## `get_agent`
+
+Mô tả: trả một vai trò agent theo id. Kết quả: `{ id, roleType, description, body, model, effort, tools, readonly, use }`, hoặc `{ error: "unknown agent <id>" }`. `body` là hướng dẫn của vai trò. `model` và `effort` là giá trị của chính vai trò (một tier như `strong`, một id model, hoặc `inherit`). `use` cho biết cách dùng vai trò từ chỗ này: `{ native: "<tên>" }` khi bên gọi là Claude Code và vai trò được ghi thành file agent của Claude Code trong workspace này, còn lại là `{ startSession: { agent, readonly, promptPrefix } }`. `agent` là chương trình đang gọi (`claude`, `kiro`, `cursor`, `codex`) và là `claude` khi không biết, `readonly` là cài đặt của vai trò, và `promptPrefix` là hướng dẫn của vai trò để đặt trước prompt của `start_session`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `id` | string, bắt buộc | Tên vai trò, như `find_agent` trả về. |
+
+- **Mở ở đâu:** Không có. Xem [Agents](./agents.md).
+- **CLI / MCP:** MCP `get_agent`, `start_session`. CLI: `acc agent show <tên>`.
+- **Cài đặt:** `roles.yaml`. Workspace chọn dùng file agent của Claude Code bằng `export: claude-code: true`.
+- **Giới hạn:** tool chỉ đọc, không khởi động gì. `use.native` chỉ có cho Claude Code. Repo tắt ACC thì trả `{ error: "ACC is off for this repo." }`.
 
 ## `list_prompts`
 
@@ -177,8 +237,23 @@ Mô tả: quên một memory. Memory do chính kết nối này lưu thì bị q
 - **Cài đặt:** không có.
 - **Giới hạn:** không có id thì `reason: Pass the memory id.`, không tìm thấy thì `No memory <id>.` Quên là xóa mềm, bản ghi bị dọn sau 30 ngày. Danh sách "memory do kết nối này lưu" mất khi server dừng.
 
-## `run_command`
+## `record_correction`
 
+Mô tả: ghi lại việc người dùng sửa lỗi agent: agent đã làm gì, điều đúng là gì, và rule liên quan. Agent gọi tool này sau khi người dùng chạy prompt `correct` (xem mục Prompts bên dưới), hoặc tự gọi khi người dùng nói "không, sai vì ...". Văn bản được làm sạch như memory (bỏ khối `<private>`, che secret). Khi thiếu `ruleId` hoặc id không phải rule repo này có, ACC so khớp văn bản với nội dung các rule và trả về ba rule khớp nhất; rule tốt nhất có điểm từ 0.5 trở lên được lưu làm rule của correction. Điểm là tỉ lệ từ khoá của correction xuất hiện trong rule (0 đến 1). Kết quả: `{ recorded: true, id, ruleId?, matchedRules: [{ id, title, score }] }`, hoặc `{ recorded: false, reason }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `wrong` | string, bắt buộc | Agent đã làm gì, một câu, tối đa 300 ký tự. |
+| `right` | string, bắt buộc | Điều đúng là gì, một câu, tối đa 300 ký tự. |
+| `ruleId` | string, tùy chọn | Id của rule liên quan. |
+| `paths` | string[], tùy chọn | File liên quan, tối đa 10. |
+
+- **Mở ở đâu:** chưa có. `acc rules corrections` liệt kê chúng.
+- **CLI / MCP:** MCP `record_correction`. CLI: `acc rules corrections`.
+- **Cài đặt:** không có. Correction được lưu theo repo và, khi tool của client có phiên đang chạy trong repo, theo phiên đó. Được giữ bằng thời hạn của telemetry phiên (mặc định 180 ngày).
+- **Giới hạn:** `wrong` hoặc `right` rỗng thì trả `recorded: false` kèm lý do. Mỗi lần gọi thêm một dòng, gọi hai lần thì lưu hai correction. Tool không chạy khi ACC tắt cho repo hoặc thiếu `acc.db` (`Run acc init`). Correction không khớp rule nào thì lưu không kèm rule.
+
+## `run_command`
 Mô tả: chạy một lệnh của repo (`dev`, `test`, `lint`, `typecheck`, `build`, lệnh của workspace như `web:test`, hoặc lệnh trong `.acc/run.json`) trong thư mục của phiên rồi trả về kết quả. Người dùng duyệt trước trên đúng thẻ duyệt của lệnh shell (**Allow once**, **Always allow in this session**, **Reject**); chưa duyệt thì chưa chạy. Kết quả khi đã chạy: `{ runId, command, status, exitCode, output, port?, url? }`, trong đó `status` là `passed`, `failed`, `stopped`, `timeout` hoặc `running`, còn `output` là 80 dòng cuối (đã che bí mật, tối đa 6000 ký tự). Dev server (lệnh có `port: true`) trả lời ngay với `status: running`. Kết quả khác: `{ status: "rejected" }`, `{ status: "not-answered" }` (không ai trả lời trong 5 phút, thẻ bị đóng), `{ error, available? }`.
 
 | Tham số | Kiểu | Ý nghĩa |
@@ -207,19 +282,33 @@ Mô tả: các dòng cuối của một lần chạy mà `run_command` đã bắ
 
 ## `start_session`
 
-Mô tả: giao một việc con cho agent khác dưới dạng **phiên con** và trả id của nó ngay. Mỗi lần bắt đầu đều cần người dùng duyệt trước, trên một thẻ trong phiên cha (**Allow once**, **Always allow in this session**, **Reject**); chưa duyệt thì chưa có gì chạy. Phiên con nhận `prompt` làm tin nhắn đầu và tự làm việc. Kết quả khi đã bắt đầu: `{ id, agent, depth, workspace, readonly, status, branch?, path?, note }`. Kết quả khác: `{ status: "rejected" }`, `{ status: "not-answered" }` (không ai trả lời trong 5 phút, thẻ bị đóng), và `{ error }` cho yêu cầu không thể bắt đầu: agent không biết, prompt rỗng hoặc quá dài (hơn 8 000 ký tự), quá sâu, quá nhiều phiên con, quá nhiều agent, agent đang tắt, hoặc không có dashboard nào đang chạy.
+Mô tả: giao một việc con cho agent khác dưới dạng **phiên con** và trả id của nó ngay. Mỗi lần bắt đầu đều cần người dùng duyệt trước, trên một thẻ trong phiên cha (**Allow once**, **Always allow in this session**, **Reject**); chưa duyệt thì chưa có gì chạy. Phiên con nhận `prompt` làm tin nhắn đầu và tự làm việc. Với `role`, ACC gộp vai trò đó, kiểm tra vị trí của phiên gọi có được mở vai trò đó không, thêm thân vai trò vào đầu prompt, buộc `readonly` khi vai trò chỉ đọc, nhờ ACP chọn model của vai trò, và ghi `team_role` / `team_position` lên phiên con. Kết quả khi đã bắt đầu: `{ id, agent, depth, workspace, readonly, status, branch?, path?, role?, position?, model?, note }`. Khi CLI agent không có model đã chọn, `model` là `requested <id>, running <default>`. Kết quả khác: `{ status: "rejected" }`, `{ status: "not-answered" }` (không ai trả lời trong 5 phút, thẻ bị đóng), và `{ error }` cho yêu cầu không thể bắt đầu: agent hoặc vai trò không biết, prompt rỗng hoặc quá dài (hơn 8 000 ký tự), vai trò phiên gọi không được mở, team mode bật mà thiếu `role`, quá sâu, quá nhiều phiên con, quá nhiều agent, agent đang tắt, hoặc không có dashboard nào đang chạy.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
 | `agent` | string, bắt buộc | Id agent làm việc: `kiro`, `cursor`, `claude`, `codex` hoặc `hermes`, khi đã bật ở Settings. |
 | `prompt` | string, bắt buộc | Việc phiên con cần làm và cần báo lại điều gì. |
 | `workspace` | `shared` hoặc `worktree`, tùy chọn | `shared` (mặc định) làm trong thư mục của phiên gọi; các phiên con được sửa file thì lần lượt ghi. `worktree` cho phiên con một git worktree riêng trên nhánh mới. |
-| `readonly` | boolean, tùy chọn | `true` chỉ cho phiên con đọc và tìm kiếm; ACC từ chối mọi thứ khác mà không hiện thẻ. Mặc định `false`. |
+| `readonly` | boolean, tùy chọn | `true` chỉ cho phiên con đọc và tìm kiếm; ACC từ chối mọi thứ khác mà không hiện thẻ. Mặc định `false`. Vai trò chỉ đọc buộc `true` dù tham số này là `false`. |
+| `role` | string, tùy chọn | Id vai trò từ `list_team_roles` / `resolveRoles`. Bắt buộc khi workspace có `team_mode` là `on`. |
 
 - **Mở ở đâu:** Thẻ duyệt, phiên con trong danh sách và thẻ của nó trong luồng hiện ở trang [Agents](/console), xem [Phiên con](./agents.md).
 - **CLI / MCP:** MCP `start_session`. Không có lệnh CLI.
-- **Cài đặt:** Bật `experimental.acp`. `experimental.acpMaxHosts` trong `machine.yaml` (Cài đặt → Hiển thị) giới hạn số agent chạy cùng lúc, mặc định 6. Phiên truyền id của nó qua `ACC_SESSION_ID` khi đưa MCP server của ACC cho agent.
-- **Giới hạn:** Chỉ dùng được trong phiên bắt đầu từ trang Agents của một dashboard đang chạy, không dùng trong `acc run`. Độ sâu quá 2, phiên con thứ tư đang chạy của một phiên, và số agent vượt mức đều bị từ chối trước khi mở thẻ. Dashboard kiểm tra lại khi bắt đầu phiên con và kiểm tra thẻ đã được cho phép đúng cho phiên đó. "Always allow" chỉ nhớ trong kết nối MCP này. Phiên con dừng cùng phiên cha, và tự dừng sau 15 phút rảnh.
+- **Cài đặt:** Bật `experimental.acp`. `experimental.acpMaxHosts` trong `machine.yaml` (Cài đặt → Hiển thị) giới hạn số agent chạy cùng lúc, mặc định 6. `team_mode` của workspace (`off` \| `on`) trong `acc.db`. Phiên truyền id của nó qua `ACC_SESSION_ID` khi đưa MCP server của ACC cho agent.
+- **Giới hạn:** Chỉ dùng được trong phiên bắt đầu từ trang Agents của một dashboard đang chạy, không dùng trong `acc run`. Độ sâu quá 2, phiên con thứ tư đang chạy của một phiên, và số agent vượt mức đều bị từ chối trước khi mở thẻ. Khi team mode bật, phiên chính không có vai trò được coi là `chief`; director chỉ được mở specialist; specialist không mở ai. Dashboard kiểm tra lại khi bắt đầu phiên con và kiểm tra thẻ đã được cho phép đúng cho phiên đó. "Always allow" chỉ nhớ trong kết nối MCP này. Phiên con dừng cùng phiên cha, và tự dừng sau 15 phút rảnh.
+
+## `list_team_roles`
+
+Mô tả: các vai trò mà phiên gọi được mở thành phiên con, kèm vị trí, model đã gộp, effort và có chỉ đọc hay không. Kết quả: `{ position, teamMode, roles: [{ id, title, position, model, effort, readOnly, description }] }`. Phiên chính không có vai trò được coi là `chief` khi `teamMode` là `on`. Tham số `agent` tùy chọn chọn CLI để gộp bậc model (`claude` → bậc Claude Code, …).
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `agent` | string, tùy chọn | Id CLI agent dùng để gộp bậc model (`kiro`, `cursor`, `claude`, `codex`, …). |
+
+- **Mở ở đâu:** Không. Danh sách dành cho agent gọi `start_session`.
+- **CLI / MCP:** MCP `list_team_roles`. Không có lệnh CLI.
+- **Cài đặt:** `team_mode` của workspace và các vai trò đã gộp cho workspace đó (registry, file team, `roles.yaml`).
+- **Giới hạn:** Chỉ các vai trò vị trí của phiên gọi được mở. Vai trò không có vị trí bị bỏ. Chỉ dùng trong phiên bắt đầu từ trang Agents.
 
 ## `send_to_session`
 
@@ -242,7 +331,7 @@ Mô tả: kết quả của một phiên con mà agent gọi đã khởi động
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
 | `id` | string, bắt buộc | Id của một phiên con. |
-| `wait_seconds` | number, tùy chọn | Chờ tối đa số giây này (0 đến 600, mặc định 0) cho phiên con xong lượt rồi mới trả lời. |
+| `wait_seconds` | number, tùy chọn | Chờ tối đa số giây này (0 đến 600, mặc định 0) cho phiên con xong lượt rồi mới trả lời. Khi phiên cha chờ, ACC ghi một sự kiện cục bộ để watchdog có thể cảnh báo nếu phiên con bị kẹt. |
 
 - **Mở ở đâu:** Kết quả đó cũng hiện trên thẻ của phiên con trong luồng ở trang [Agents](/console).
 - **CLI / MCP:** MCP `get_session_result`. Không có lệnh CLI.
@@ -284,22 +373,25 @@ Mô tả: gói tài liệu để agent soạn rule riêng cho một workspace: s
 - **Cài đặt:** `ACC_HOME` đổi thư mục `project/`.
 - **Giới hạn:** lỗi `unknown workspace <id>` khi id không có trong `workspaces` của `acc.config.yaml`. Lỗi `has not been synced on this machine` khi repo chưa `acc sync` hoặc thư mục không còn. `acc rules brief` không kiểm tra danh sách `workspaces` của `acc.config.yaml` mà dùng workspace đã lưu trong `acc.db`. Tool không ghi file, agent mới là bên viết.
 
-## `acc_search_tool`
+## `find_mcp`
 
-Mô tả: tìm tool trong các server MCP lớn mà ACC phục vụ cho repo này (ví dụ Figma). Từ khóa được khớp với tên server, tên tool và mô tả, sau đó gọi tool tìm được bằng `acc_call_tool`. Kết quả: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+Mô tả: tìm một tool của các server MCP mà ACC phục vụ cho repo này (ví dụ Figma). Từ khóa được khớp với tên server, tên tool, tiêu đề và mô tả trong catalog mà ACC giữ trong `acc.db`, bỏ qua dấu. Sau đó chạy tool tìm được bằng `call_tool`. Kết quả: `{ hits: [{ id, kind: "mcp", title, description, snippet, delivery: "gateway", source, server, tool, inputSchema, access, approval }], hint?, errors?: [{ source, error }] }`. `access` cho biết quyền read, write hoặc destructive. `approval` cho biết quyết định allow, ask hoặc deny cho workspace này.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
-| `query` | string, bắt buộc | Tất cả các từ (`a-z`, `0-9`, `_`) phải xuất hiện. Rỗng thì liệt kê hết. |
+| `query` | string, tùy chọn | Từ cần khớp (mỗi từ là một tiền tố, `a-z`, `0-9`, bỏ qua dấu). Rỗng thì liệt kê tool. |
+| `queries` | string[], tùy chọn | Tối đa 5 truy vấn nữa trong một lần gọi. Kết quả được gộp, không lặp. |
+| `limit` | integer, tùy chọn | 1 đến 20, mặc định 8. |
+| `server` | string, tùy chọn | Chỉ server này. Với `query` rỗng thì liệt kê tool của server đó. |
 
 - **Mở ở đâu:** Không có. Công tắc gateway ở [Library › Tools](/library/tools).
-- **CLI / MCP:** MCP `acc_search_tool`.
+- **CLI / MCP:** MCP `find_mcp`.
 - **Cài đặt:** công cụ có `mcp.gateway: true` trong `registry/tools/<id>.yaml` và đang bật cho workspace.
-- **Giới hạn:** tối đa 20 kết quả. Mỗi lần tìm khởi động từng server, hỏi danh sách tool rồi đóng, thời hạn 60 giây mỗi server. Server lỗi nằm trong `errors`, không làm hỏng cả kết quả. Không có workspace thì gateway rỗng.
+- **Giới hạn:** một server được liệt kê một lần (khởi động, trả lời `tools/list` rồi giữ nóng), và tool của nó được lưu vào các bảng catalog `gateway_servers`, `gateway_tools` và `gateway_tools_fts`. Các lần tìm sau không khởi động gì. Danh sách được làm mới khi cũ hơn 24 giờ (chạy nền, danh sách đã lưu trả lời lần gọi hiện tại), khi cấu hình khởi động của server đổi, và khi server gửi thông báo `tools/list_changed`. Server lỗi giữ danh sách tốt gần nhất, lỗi nằm trong `errors`, và không được khởi động lại trong 30 giây. Không có workspace thì gateway rỗng. Kích thước trong catalog là số mà [ngân sách context](/workspaces) tính cho server đã liệt kê, thay cho ước lượng cố định.
 
-## `acc_call_tool`
+## `call_tool`
 
-Mô tả: gọi một tool của server gateway đã tìm bằng `acc_search_tool`. Kết quả: `{ server, tool, isError, content }`. Lỗi kết nối hay lỗi gọi: `{ server, tool, error }`. Server không có hoặc đã tắt: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+Mô tả: chạy một tool tìm được bằng `find_mcp`, trên server mà ACC giữ nóng. Kết quả: `{ server, tool, isError, content }`, thêm `truncated: true` và `originalBytes` khi nội dung bị cắt. Lỗi kết nối hay lỗi gọi: `{ server, tool, error }`. Server không có hoặc đã tắt: `{ server, tool, refused: true, reason, approval: "deny", servers: [...] }`.
 
 | Tham số | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -308,9 +400,37 @@ Mô tả: gọi một tool của server gateway đã tìm bằng `acc_search_too
 | `args` | object, tùy chọn | Tham số của tool. |
 
 - **Mở ở đâu:** Không có.
-- **CLI / MCP:** MCP `acc_call_tool`.
-- **Cài đặt:** như `acc_search_tool`.
-- **Giới hạn:** thời hạn 60 giây mỗi lần gọi. Gateway không phải đường vòng qua công tắc: server không bật cho workspace bị từ chối. ACC không lưu token. Với server Figma (HTTP), đăng nhập qua agent khi nó hỏi.
+- **CLI / MCP:** MCP `call_tool`.
+- **Cài đặt:** như `find_mcp`. `gateway.maxResultBytes` trong `<ACC_HOME>/machine.yaml` đổi giới hạn kích thước kết quả.
+- **Giới hạn:** thời hạn 60 giây mỗi lần gọi. Văn bản kết quả bị cắt ở 24 KB theo mặc định; ảnh hay resource không vừa phần còn lại được thay bằng một dòng ghi chú. Lần gọi đang chạy khi server chết sẽ báo lỗi và không được lặp lại; lần gọi sau khởi động lại server. Gateway không phải đường vòng qua công tắc: server không bật cho workspace bị từ chối. Secret không nằm trong tham số của tool: tham chiếu `${secret:<name>}` trong cấu hình server được thay khi server khởi động, và giá trị secret từ 8 ký tự trở lên trong kết quả hiển thị là `[secret:<name>]`. Server hosted đăng nhập bằng OAuth (Figma) cần chạy `acc gateway login figma` một lần; trước đó `find_mcp` liệt kê server trong `errors` kèm lệnh này.
+
+## `acc_search_tool`
+
+Mô tả: tên cũ của `find_mcp`, giữ thêm một bản phát hành nhỏ. Nó đọc cùng catalog và trả về dạng cũ: `{ results: [{ server, tool, description, inputSchema }], servers, errors: [{ server, error }] }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `query` | string, bắt buộc | Tất cả các từ phải xuất hiện (mỗi từ là một tiền tố). Rỗng thì liệt kê hết. |
+
+- **Mở ở đâu:** Không có. Công tắc gateway ở [Library › Tools](/library/tools).
+- **CLI / MCP:** MCP `acc_search_tool`. Hãy dùng `find_mcp`.
+- **Cài đặt:** như `find_mcp`.
+- **Giới hạn:** tối đa 20 kết quả, không có tham số `limit`, `queries` hay `server`. Lỗi có dạng `{ server, error }`.
+
+## `acc_call_tool`
+
+Mô tả: tên cũ của `call_tool`, giữ thêm một bản phát hành nhỏ. Kết quả: `{ server, tool, isError, content }`. Lỗi kết nối hay lỗi gọi: `{ server, tool, error }`. Server không có hoặc đã tắt: `{ error: "Unknown or disabled gateway server: <id>", servers: [...] }`.
+
+| Tham số | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `server` | string, bắt buộc | Id công cụ (ví dụ `figma`). |
+| `tool` | string, bắt buộc | Tên tool của server đó. |
+| `args` | object, tùy chọn | Tham số của tool. |
+
+- **Mở ở đâu:** Không có.
+- **CLI / MCP:** MCP `acc_call_tool`. Hãy dùng `call_tool`.
+- **Cài đặt:** như `call_tool`.
+- **Giới hạn:** như `call_tool`, kể cả giới hạn kích thước kết quả.
 
 ## `get_constitution`
 
@@ -332,7 +452,7 @@ Mô tả: ACC công bố nội dung dạng resource `text/markdown`: `acc://rule
 
 ## Prompts
 
-Mô tả: ACC công bố prompt MCP: `generate_repo_rules` (tham số `workspace`, nội dung là JSON của bản brief) và mỗi prompt hay skill trong registry là một prompt cùng id, nội dung là JSON `{ id, title, body }`. Đây là chỗ agent có slash command (Cursor, Kiro, Claude Code). Codex không có MCP prompt.
+Mô tả: ACC công bố prompt MCP: `generate_repo_rules` (tham số `workspace`, nội dung là JSON của bản brief) và mỗi prompt hay skill trong registry là một prompt cùng id, nội dung là JSON `{ id, title, body }`. Prompt `correct` là ngoại lệ: có tham số tùy chọn `note` và nội dung là văn bản thường, bảo agent nói lại lỗi rồi gọi `record_correction`. Claude Code hiện nó là `/mcp__agent-control-center__correct`. Lần `record_correction` kế tiếp trên cùng kết nối trong 10 phút được lưu với method `prompt`. Đây là chỗ agent có slash command (Cursor, Kiro, Claude Code). Codex không có MCP prompt.
 
 - **Mở ở đâu:** [Library › Prompts](/library/prompts) có bảng tên lệnh từng agent.
 - **CLI / MCP:** MCP `prompts/list`, `prompts/get`.
@@ -341,12 +461,12 @@ Mô tả: ACC công bố prompt MCP: `generate_repo_rules` (tham số `workspace
 
 ## Gateway
 
-Mô tả: công cụ có `mcp.gateway: true` (hiện là Figma MCP) không bị ghi vào file MCP của từng agent, vì danh sách tool của chúng quá dài. Agent tới chúng qua `acc_search_tool` và `acc_call_tool`. Mỗi lần gọi ACC khởi động server (lệnh stdio của công cụ, hoặc URL HTTP), hỏi, rồi đóng. Biến `privacy.env` của công cụ được truyền cho tiến trình đó.
+Mô tả: công cụ có `mcp.gateway: true` (hiện là Figma MCP) không bị ghi vào file MCP của từng agent, vì danh sách tool của chúng quá dài. Agent tới chúng qua `find_mcp` và `call_tool` (tên cũ `acc_search_tool` và `acc_call_tool` vẫn dùng được thêm một bản phát hành nhỏ). ACC khởi động server ở lần dùng đầu (lệnh stdio của công cụ, hoặc URL HTTP) và giữ nóng cho các lần sau: tối đa 4 server cùng lúc, mỗi server đóng sau 5 phút không có lần gọi nào, và khi hết chỗ thì đóng server ít dùng gần đây nhất. Các tool server liệt kê được lưu trong catalog ở `acc.db`, nên một lần tìm không khởi động gì. Biến `privacy.env` của công cụ được truyền cho tiến trình đó. Server kết thúc cùng kết nối MCP.
 
 - **Mở ở đâu:** [Library › Tools](/library/tools) cho biết công cụ nào đi qua gateway (`through the ACC gateway`) và workspace nào đang bật.
-- **CLI / MCP:** MCP `acc_search_tool`, `acc_call_tool`. CLI: `acc tools enable|disable <id> --workspace <id>`.
+- **CLI / MCP:** MCP `find_mcp`, `call_tool` (tên cũ `acc_search_tool`, `acc_call_tool`). CLI: `acc tools enable|disable <id> --workspace <id>`.
 - **Cài đặt:** `mcp.gateway` trong `registry/tools/<id>.yaml`. Công cụ `gateway: false` (CodeGraph) vẫn khai báo thẳng trong file MCP của từng agent.
-- **Giới hạn:** chỉ công cụ đang bật cho workspace của phiên. Thời hạn 60 giây.
+- **Giới hạn:** chỉ công cụ đang bật cho workspace của phiên. Thời hạn 60 giây mỗi lần gọi và 20 giây để khởi động server. Mỗi kết nối agent có một pool riêng.
 
 ## Chọn repo và workspace
 
@@ -359,7 +479,7 @@ Mô tả: mỗi yêu cầu được gắn với một repo để áp công tắc
 
 ## Nhật ký mcp_calls
 
-Mô tả: mỗi lần gọi tool của ACC được ghi một dòng vào bảng `mcp_calls` trong `~/.acc/acc.db`: tên tool, tên các tham số (không có giá trị), id rule hoặc skill trong kết quả (cho `get_rules`, `get_skill`, `get_prompt`), tên và phiên bản client lấy từ `initialize`, workspace, thời gian chạy và thời điểm gọi. Dùng để đếm tool được gọi, ghép với phiên agent và hiện số lần dùng của skill.
+Mô tả: mỗi lần gọi tool của ACC được ghi một dòng vào bảng `mcp_calls` trong `~/.acc/acc.db`: tên tool, tên các tham số (không có giá trị), id rule, skill hoặc agent trong kết quả (cho `get_rules`, `get_skill`, `get_prompt`, `get_agent`, và các kết quả của `find_skill`, `find_rule`, `find_agent`; chỉ ba tool đầu được tính là dùng rule hay skill), tên và phiên bản client lấy từ `initialize`, workspace, thời gian chạy và thời điểm gọi. Dùng để đếm tool được gọi, ghép với phiên agent và hiện số lần dùng của skill.
 
 - **Mở ở đâu:** [Health](/settings/health) (`MCP calls today`), trang chi tiết skill (MCP usage), và liên kết lệnh gọi với phiên ở [Sessions](/sessions).
 - **CLI / MCP:** `acc sessions prune` xóa dữ liệu quá hạn, gồm `mcp_calls`. Không có tool MCP đọc nhật ký.
@@ -391,3 +511,25 @@ Mô tả: `acc sync` ghi một entry tên `agent-control-center` vào file MCP c
 - **CLI / MCP:** `acc init`, `acc sync [repo]`, `acc sync --user`, `acc doctor`, `acc hooks install`.
 - **Cài đặt:** `delivery` trong `acc.config.yaml` hoặc của workspace. `local` (mặc định) ghi `<node tuyệt đối> <acc.js tuyệt đối> mcp serve --workspace <id>` và loại file khỏi git qua `.git/info/exclude`. `commit` ghi `acc mcp serve --workspace <id>` (không có đường dẫn máy, cần `acc` trên PATH của agent). File MCP của repo đã được git theo dõi thì bị bỏ qua (`tracked-skipped`).
 - **Giới hạn:** khi cả file repo và file người dùng định nghĩa `agent-control-center`, entry của repo thắng và dùng nguyên, không gộp từng trường. Hermes không có file theo repo, nên chỉ `acc init` và `acc sync --user` ghi, và chỉ khi adapter `hermes` bật và `config.yaml` đã có (chạy `hermes setup` trước). ACC đặt entry trong một khối có đánh dấu dưới `mcp_servers:`, giữ nguyên phần còn lại và comment, và in `manual` thay vì ghi khi `mcp_servers` không phải khối thường hoặc đã có entry `agent-control-center` do bạn viết. Hermes đọc rule từ `AGENTS.md` (bật adapter `agents-md`) và skill từ `~/.hermes/skills/`; ACC không ghi cả hai. Codex ghi khối giữa `# >>> agent-control-center` và `# <<< agent-control-center`. Khi đường dẫn cũ hỏng (nâng cấp node, đổi chỗ cài), `acc doctor` báo và chỉ cách sửa (`acc init` cho file người dùng, `acc sync` cho file repo). Hook đầu phiên tự sửa entry cấp người dùng theo `~/.acc/bin/acc-cli.json` và ghi `~/.acc/mcp-repair.log`, không đụng file repo, file đã git theo dõi hay server khác, và để nguyên entry `acc` trần. Nếu chính binary node không còn, hook không chạy được và không ai sửa.
+
+## Phê duyệt gateway
+
+`acc gateway policy list [--workspace <id>]` hiển thị cấu hình trong `<ACC_HOME>/gateway/policy.yaml`.
+Dùng `acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]` để sửa một quy tắc.
+Ví dụ, `acc gateway policy set figma/get_design_context allow --workspace shop-web` cho phép tool đó trong shop-web.
+Quy tắc workspace được ưu tiên trước quy tắc máy. Trong mỗi phạm vi, tên tool cụ thể được ưu tiên trước `*`.
+Có thể dùng `{access: read, approval: ask}`. Chỉ server có `trustAnnotations: true` mới được tự khai báo quyền đọc.
+Mặc định ACC cho phép đọc và hỏi trước khi ghi, xóa hoặc gọi tool chưa biết. Nếu tệp lỗi, ACC luôn hỏi.
+
+Cả `call_tool` và `acc_call_tool` đều hỏi qua MCP trước, sau đó qua dashboard nếu ứng dụng không hỗ trợ.
+Bạn có thể cho phép một lần, cho phép tool đó trong kết nối này hoặc từ chối. Thẻ hết hạn sau năm phút.
+Nếu không có nơi phê duyệt, kết quả từ chối kèm lệnh cấp quyền.
+
+`acc gateway calls [--workspace <id>] [--since 7d]` liệt kê cả lần bị từ chối dù đã tắt telemetry.
+Sessions hiển thị quyền, quyết định và nguồn phê duyệt. ACC chỉ lưu tóm tắt đối số đã che thông tin nhạy cảm khi bật ghi nội dung.
+Bản ghi không có phiên bị xóa sau 90 ngày.
+
+- **Mở ở đâu:** Sessions để xem lịch sử, Agents để duyệt yêu cầu.
+- **CLI / MCP:** `acc gateway policy`, `acc gateway calls`, `find_mcp`, `call_tool`.
+- **Cài đặt:** Quy tắc máy và workspace trong `gateway/policy.yaml`.
+- **Giới hạn:** Quyền theo phiên chỉ áp dụng cho một tool trên một kết nối.

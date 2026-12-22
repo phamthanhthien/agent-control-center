@@ -6,7 +6,7 @@ import { fileNamesConfig } from './eslint-file-names.mjs';
 export default tseslint.config(
   {
     // registry/tools/vendor holds third-party code copied as it is (see registry/tools/*.yaml for the pinned versions).
-    ignores: ['dist/**', '.next/**', 'node_modules/**', '.turbo/**', 'registry/tools/vendor/**'],
+    ignores: ['dist/**', 'node_modules/**', '.turbo/**', 'registry/tools/vendor/**'],
   },
   {
     files: ['**/*.{js,mjs,cjs}'],

@@ -2,26 +2,52 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeDatabase, ingestModeOf, openDatabase } from '@acc/db';
+import { createWatchdogActions, sharedAcpManager } from '@acc/acp';
+import { loadWatchdogSettings } from '@acc/core';
+import { closeDatabase, evaluateWatchdog, ingestModeOf, openDatabase } from '@acc/db';
 import { createDatabaseContainer } from '@acc/server/container';
 import { serverStatus, stopServer, waitForServer } from '@acc/server/control';
+import { nodeIndexFs, nodeIndexWatch } from '@acc/server/indexer/node';
+import { combineGeneration, createDataVersionProbe, createReadCache } from '@acc/server/cache';
+import { createLiveHub, createLiveSource, createLiveStream } from '@acc/server/live';
 import { createReadServices } from '@acc/server/reads';
+import { INSTALL_MAX_BODY_BYTES } from '@acc/server/install';
 import { runServer } from '@acc/server/lifecycle';
-import { findRepos, freshenLocked, resumeContextTool, saveHandoffTool } from '@acc/mcp';
+import {
+  createGatewayService,
+  findRepos,
+  freshenLocked,
+  isDbOp,
+  runDbOp,
+  memoryForgetTool,
+  memorySaveTool,
+  memorySearchTool,
+  recordCallRow,
+  resumeContextTool,
+  saveHandoffTool,
+} from '@acc/mcp';
+import { createConsoleServices } from '../acp/console-services.js';
 import { createDashboardAcp } from '../acp/dashboard-acp.js';
 import { accBinPath } from '../accBin.js';
+import { isCliDbOp, runCliDbOp } from './cli-db.js';
+import { spoolDir } from '../hooks/telemetry.js';
 import { ingestNow } from '../sessions/sessions.js';
 import { readMachinesCore, readOnboardingCore, runInitCore } from './setup-data.js';
 import { readHookHealthCore, readOverviewCore } from './dashboard-data.js';
 import { createFlowServices } from './flow-data.js';
+import { createHomeServices } from './home-data.js';
 import { applySwitchesCore, readRuleDetailCore, readSkillDetailCore } from './library-data.js';
 import { acpEnabled, accHome, ensureAccHome, resolveAccRoot } from './engine.js';
 import { createPackageServices } from './packages-data.js';
+import { createInstallServices } from './install-data.js';
 import { readMcpDataCore, readSpeckitDataCore, readSpeckitExtensionsCore, readTargetsDataCore } from './integrations-data.js';
 import { readPrivacyCore, setContentCore, setTelemetryCore } from './privacy-data.js';
+import { createConfigFileServices } from './config-files-data.js';
 import { readSystemCore } from './system-data.js';
 import { pageSwitchData, readSwitchDataForServer } from './switch-data.js';
 import { doctorReport } from './switches.js';
+import { createWriteServices } from './writes-data.js';
+import { createAuditServices } from './audit-data.js';
 
 export const DEFAULT_IDLE_EXIT_MINUTES = 10;
 
@@ -67,15 +93,37 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
   const home = ensureAccHome();
   const db = openDatabase(path.join(home, 'acc.db'));
   const version = appVersion();
+  // Read results are cached per generation: the database data version (any other connection's commit) plus the file index.
+  const probe = createDataVersionProbe(path.join(home, 'acc.db'));
+  let indexGeneration = 0;
+  const readCache = createReadCache({ generation: combineGeneration({ dataVersion: probe.read, indexGeneration: () => indexGeneration }) });
   try {
+    const hub = createLiveHub(createLiveSource(home));
+    const live = { hub, stream: createLiveStream(hub) };
     const container = createDatabaseContainer({ home, appVersion: version, sqlite: db.$sqlite });
+    const actions = createWatchdogActions({ manager: sharedAcpManager(), db, onError: (message) => process.stderr.write(message + '\n') });
     await runServer(container, {
       home,
       appVersion: version,
       idleExitMs: idleExitMinutes * 60_000,
+      cacheStats: () => readCache.stats(),
+      live,
+      onIndexChange: (event) => {
+        indexGeneration = event.generation;
+      },
+      // File index of the spool and the registry: watcher plus periodic reconcile, status shown in /health.
+      index: {
+        roots: [
+          { id: 'spool', dir: spoolDir() },
+          { id: 'registry', dir: path.join(resolveAccRoot(process.cwd()), 'registry') },
+        ],
+        fs: nodeIndexFs,
+        watch: nodeIndexWatch,
+      },
       // Read routes (summary, shell, health report, search). The web app calls them in ACC_READ_MODE=server.
       reads: createReadServices({
         home,
+        cache: readCache,
         root: resolveAccRoot(process.cwd()),
         doctor: () => doctorReport(resolveAccRoot(process.cwd())),
         acp: acpEnabled,
@@ -89,10 +137,22 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       }),
       // MCP hot calls (resume_context, save_handoff, find_repo). The server never asks itself to ingest: it runs the locked pass.
       mcp: {
+        gateway: createGatewayService(resolveAccRoot(process.cwd())),
         resumeContext: ({ cwd, scope, branch, spec, client }) => resumeContextTool(cwd, scope, { branch, spec }, client, { freshen: freshenLocked }),
         saveHandoff: ({ cwd, scope, args, client }) => saveHandoffTool(cwd, scope, args, client, { freshen: freshenLocked }),
         findRepos: async (query) => findRepos(query),
+        memorySearch: ({ scope, args, client }) => memorySearchTool(scope, args, client, { freshen: freshenLocked }),
+        // The calling connection tracks its own saved ids; the server only needs them to judge a later forget.
+        memorySave: ({ scope, args, client }) => memorySaveTool(scope, args, new Set<string>(), client, { freshen: freshenLocked }),
+        memoryForget: async ({ scope, args, created }) => memoryForgetTool(scope, args, new Set(created)),
+        recordTelemetry: async (row) => recordCallRow(row),
+        // The server owns the database: the tools' plain reads and writes run here, not in the agent's MCP process.
+        dbOp: async (op, args) => (isDbOp(op) ? { result: runDbOp(op, args, home) ?? null } : null),
       },
+      // The sync, status and workspace commands: their database steps run here when the CLI is in ACC_CLI_MODE=server.
+      cli: { dbOp: async (op, args) => (isCliDbOp(op) ? { result: (await runCliDbOp(op, args, home)) ?? null } : null) },
+      // The dashboard's mutations (Memory, Workspaces, Settings) and the reads their dialogs need.
+      writes: createWriteServices(home),
       // Dashboard view routes (apps/dashboard): the Overview reduced on the server, and hook health for Sessions.
       dashboard: {
         overview: () => readOverviewCore({ home }),
@@ -105,8 +165,16 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
         setTelemetry: async (on) => setTelemetryCore(on),
         system: async () => readSystemCore({ version }),
       },
+      // Settings > Config files of apps/dashboard: the copies kept before each config write, their diff and restore.
+      configFiles: createConfigFileServices(home),
+      // The Audit tab of Library > Rules (apps/dashboard): findings, a run, dismiss, corrections and the actions on a finding.
+      audit: createAuditServices(home),
       // Library > Packages (Installed, Versions, Trash) of apps/dashboard.
       packages: createPackageServices(),
+      // Library Quick install (prepare + confirm) of apps/dashboard.
+      install: createInstallServices(),
+      // Uploads for Quick install prepare (folder / zip); other routes stay under this cap.
+      maxBodyBytes: INSTALL_MAX_BODY_BYTES,
       // Settings > Machines and Onboarding of apps/dashboard.
       setup: {
         machines: () => readMachinesCore({ version }),
@@ -115,12 +183,24 @@ async function runForeground(idleExitMinutes: number): Promise<void> {
       },
       // Architecture (Archify) and the Spec Kit flow screens of apps/dashboard.
       flow: createFlowServices(),
+      // Settings > Homes and the Home line of a workspace (acc home add|pull|remove|status|reset without the prompts).
+      homes: createHomeServices({ onChange: () => readCache.invalidate() }),
       // The Agents page of apps/dashboard: this process hosts the agents it starts (sessions, cards, the stream).
       acp: createDashboardAcp(),
+      // Console of the Agents page: Changes, Run dock, Children, Side chat and worktree actions.
+      console: createConsoleServices(),
       // In server mode the server owns ingest: a reconcile timer plus POST /api/v1/ingest/once.
       ingest: ingestModeOf() === 'server' ? () => ingestNow({ autoPrune: false }) : undefined,
+      // Alerts first, then the actions the person allowed on the sessions this server hosts (nudge, stop).
+      watchdog: (now) => {
+        const { settings } = loadWatchdogSettings(home);
+        if (!settings) return false;
+        const { opened, closed, updated } = evaluateWatchdog(db, now, { home, settings });
+        return opened + closed + updated + actions.tick(now).acted > 0;
+      },
     });
   } finally {
+    probe.close();
     closeDatabase(db);
   }
 }

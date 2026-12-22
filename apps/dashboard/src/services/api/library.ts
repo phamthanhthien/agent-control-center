@@ -1,11 +1,17 @@
 import type {
   ApplySwitchesReport,
+  AuditView,
+  CorrectionsView,
   LibraryAgentsResponse,
   LibraryPromptsResponse,
   LibraryToolsResponse,
+  InstallConfirmRequest,
   InstalledRow,
+  InstallPreview,
+  InstallResultView,
   McpData,
   RuleDetailReport,
+  ShortenView,
   SkillDetailReport,
   SwitchChangeInput,
   SwitchDataPage,
@@ -139,4 +145,75 @@ export async function postPurgeTrash(): Promise<void> {
 /** GET /api/v1/library/versions: rule set releases and where each version is deployed. */
 export function getVersions(signal?: AbortSignal): Promise<VersionsData> {
   return unwrap<VersionsData>(api().api.v1.library.versions.$get(undefined, { init: { signal } }));
+}
+
+/** POST /api/v1/install/prepare: read a link or upload and return the preview. Nothing is installed. */
+export async function postInstallPrepare(form: FormData): Promise<InstallPreview> {
+  const response = await api().api.v1.install.prepare.$post(undefined, { init: { body: form } });
+  if (response.status === 413) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(413, 'rejected', body?.error ?? 'That is larger than 64 MB.');
+  }
+  return (await writeResult<{ preview: InstallPreview }>(response)).preview;
+}
+
+/** POST /api/v1/install/confirm: install what the prepare token staged. */
+export async function postInstallConfirm(token: string, request: InstallConfirmRequest): Promise<InstallResultView> {
+  const response = await api().api.v1.install.confirm.$post(undefined, {
+    init: { body: JSON.stringify({ token, ...request }), headers: JSON_HEADERS },
+  });
+  return (await writeResult<{ result: InstallResultView }>(response)).result;
+}
+
+/*
+ * The rules audit (Library > Rules > Audit). A read answers the view; a write answers { status: 'ok', ... } or, when the
+ * service refused, { status: 'failed', message } with a 200, which is thrown here as an ApiError so the page can say why.
+ */
+
+/** GET /api/v1/library/rules/audit: the findings the last audit stored. workspace null is the global audit. */
+export function getAudit(workspace: string | null, rule: string | undefined, signal?: AbortSignal): Promise<AuditView> {
+  return unwrap<AuditView>(api().api.v1.library.rules.audit.$get({ query: { workspace: workspace ?? '', ...(rule ? { rule } : {}) } }, { init: { signal } }));
+}
+
+/** GET /api/v1/library/rules/corrections: what people corrected agents on, newest first, with the count per rule. */
+export function getCorrections(workspace: string | null, rule: string | undefined, signal?: AbortSignal): Promise<CorrectionsView> {
+  return unwrap<CorrectionsView>(
+    api().api.v1.library.rules.corrections.$get({ query: { ...(workspace ? { workspace } : {}), ...(rule ? { rule } : {}) } }, { init: { signal } })
+  );
+}
+
+async function auditWrite<T>(response: Response): Promise<T> {
+  const body = await unwrap<{ status: 'ok' | 'failed'; message?: string } & T>(Promise.resolve(response));
+  if (body.status === 'failed') throw new ApiError(422, 'rejected', body.message ?? 'The change was rejected');
+  return body;
+}
+
+/** POST /api/v1/library/rules/audit/run: run the audit like acc rules audit and store the findings. */
+export async function postAuditRun(workspace: string | null, rule?: string, resolve?: boolean): Promise<AuditView> {
+  const response = await api().api.v1.library.rules.audit.run.$post(undefined, {
+    init: { body: JSON.stringify({ workspace, ...(resolve ? { resolve } : {}), ...(rule ? { rule } : {}) }), headers: JSON_HEADERS },
+  });
+  return (await auditWrite<{ view: AuditView }>(response)).view;
+}
+
+/** POST /api/v1/library/rules/audit/dismiss */
+export async function postAuditDismiss(statementId: string, workspace: string | null): Promise<void> {
+  const response = await api().api.v1.library.rules.audit.dismiss.$post(undefined, {
+    init: { body: JSON.stringify({ statementId, workspace }), headers: JSON_HEADERS },
+  });
+  await auditWrite<object>(response);
+}
+
+/** POST /api/v1/library/rules/audit/on-demand: the budget action acc budget on-demand rule <id> --workspace <ws>. */
+export async function postAuditOnDemand(rule: string, workspace: string): Promise<string> {
+  const response = await api().api.v1.library.rules.audit['on-demand'].$post(undefined, {
+    init: { body: JSON.stringify({ rule, workspace }), headers: JSON_HEADERS },
+  });
+  return (await auditWrite<{ message: string }>(response)).message;
+}
+
+/** POST /api/v1/library/rules/audit/shorten: cut a statement out of a project rule. apply: false only previews the cut. */
+export async function postAuditShorten(input: { rule: string; statementId: string; workspace: string; apply: boolean }): Promise<ShortenView> {
+  const response = await api().api.v1.library.rules.audit.shorten.$post(undefined, { init: { body: JSON.stringify(input), headers: JSON_HEADERS } });
+  return (await auditWrite<{ shorten: ShortenView }>(response)).shorten;
 }

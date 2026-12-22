@@ -25,6 +25,9 @@ Description: Creates `machine.yaml` and `acc.db` in `ACC_HOME`, then installs th
 | Syntax | What it does |
 | --- | --- |
 | `acc init` | Writes the machine info, then runs the user-level install (one MCP entry, hook, handoff rule in the home folder) |
+| `acc init` in a terminal | Shows a checkbox menu of Cursor IDE, Cursor CLI, Kiro IDE, Kiro CLI, Claude Code, Codex and Hermes. Detected tools are ticked and marked `(detected)`, the others `(not installed)`. Arrows or `j`/`k` move, space toggles, `a` toggles all, Enter confirms, Esc or Ctrl+C cancels and writes nothing. A short summary of what will be written follows |
+| `acc init --no-menu` | Skips the menu and uses detection. The menu is also skipped with `--target`, `--yes`, `--json`, `CI` set, or when stdin or stdout is not a terminal |
+| `acc init --target cursor,kiro` | Sets up exactly these tools, installed or not. Without it, only the tools found on this machine are set up and the others print `skip <tool> (not installed)` |
 | `acc init --no-user` | Writes only the machine info, skips the user-level install |
 | `acc init --dry-run` | Applies only to the user-level install step: prints the result without writing |
 
@@ -98,6 +101,29 @@ Description: Disables, enables, deletes, restores and merges registered workspac
 - **Settings:** None
 - **Limits:** The trash keeps items for 30 days (`TRASH_DAYS`). `acc workspace delete` needs `--yes` (see the exit codes section). An unknown id reports the error `Unknown workspace`. A missing id or a wrong subcommand prints the usage. `acc workspace merge` refuses to merge a workspace into itself, rejects an unknown category or conflict name, and `--remove-source` needs `--yes`. Details: [Merge a workspace](./workspaces.md).
 
+## `acc home`
+
+Description: Registers, lists, pulls and forgets home repos: folders or git repositories with an `acc.home.yaml` that hold rules, skills, prompts and role presets shared by a group of repos. See [Home repo](./workspaces.md#home-repo).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc home add <path\|git-url> [--ref <branch\|tag>] [--yes]` | A folder: checks it, shows what it holds and the rules that apply on every prompt, asks, then adds it to `homes:` of `machine.yaml`. A git URL: clones it (`--depth 1`, at `--ref` or the default branch) into `<ACC_HOME>/home/<id>/`, shows the same preview with the commit, asks, then adds it with `url`, `ref` and `sha`. Without a terminal and without `--yes` it adds nothing and removes the clone |
+| `acc home list [--json]` | Lists the homes with their folder, remote, ref and commit, their counts and whether the folder is still there |
+| `acc home pull [<id>] [--yes]` | Fetches a cloned home (every cloned home without `<id>`), shows the new commits and the changed files, asks, then fast-forwards and records the new `sha`. It leaves a clone alone when it has local edits, when the remote history was rewritten, or when the new commit holds `registry/hooks`, `registry/mcp` or `registry/tools`, or an `acc.home.yaml` that is broken or renamed. Without a terminal and without `--yes` it only shows the preview |
+| `acc home remove <id> [--delete] [--yes]` | Forgets the home. A local folder is never deleted. `--delete` also deletes a clone that `acc home add` made in `<ACC_HOME>/home/`, after asking |
+| `acc home status [<workspace>] [--all] [--json]` | Shows the home manifest a workspace matched (default: the repo you are in; a folder that is not registered yet is shown as it would match) and where this machine differs from it. `--all` prints one line per registered workspace |
+| `acc home attach <workspace> <home> [--manifest <id>]` | Uses this home for the workspace even when another one matches. The manifest is the one that matches the repo, or `--manifest`. It stays until `acc home detach` |
+| `acc home detach <workspace>` | Forgets the recorded match. A repo that still matches by remote or folder is recorded again by the next `acc sync` |
+| `acc home reset <workspace>` | Writes the manifest's profile, tool choices and switches into this machine again. Run `acc sync` afterwards |
+| `acc home init <dir> [--id <id>]` | Writes a starter home: `acc.home.yaml` and one manifest per registered workspace (git remotes, folder name, profile, enabled tools). Never overwrites a file |
+| `acc home memory propose [<id>] [--workspace <ws>] [--global]` | Writes your `active` memories of the repos that match a manifest of the home, and are not yet in it, into `memory/<manifest id>.jsonl` of the checkout (`--workspace` limits it to one workspace, `--global` adds your global memories to `memory/global.jsonl`), and prints `git diff --stat` when the home is a git repo. It needs `memory.publish: confirmed` in `acc.home.yaml`. You review, commit and open a pull request yourself |
+| `acc home memory import [<id>]` | Reads the memory files of a home again (every home without `<id>`): adds the new lines as `active` memories with source `home` and forgets the memories whose line is gone. `acc home add` and `acc home pull` run it for you; use this one after you edit a local folder, or after `acc sync` registered a repo that was waiting |
+
+- **Where to open:** There is no web page yet.
+- **CLI / MCP:** `acc home add`, `acc home list`, `acc home pull`, `acc home remove`, `acc home status`, `acc home attach`, `acc home detach`, `acc home reset`, `acc home init`, `acc home memory`
+- **Settings:** None
+- **Limits:** Needs `acc init` first. `--ref` applies to a git URL only. ACC runs `git` only in `add` and `pull` (`clone`, `fetch`, `log`, `diff --stat`, `merge --ff-only`); it never commits or pushes, and `acc sync` and the MCP server read the checkout without calling git, so they work offline. Git never asks for a password: use an SSH key or a git credential helper, and a URL that holds a password or token is refused. The folder must hold a valid `acc.home.yaml` and no `registry/hooks`, `registry/mcp` or `registry/tools`, its rules must not replace a locked rule, and its manifests must parse. A duplicate id, URL or folder is refused; a remote that another home also claims is a warning. `attach`, `detach` and `reset` need a registered workspace (`acc sync <repo>` first) and `reset` needs a home that matches. `acc home init` refuses a folder that already has an `acc.home.yaml`. `acc home pull` of a local folder is an error, and without an id it skips local folders. `acc home add` and `acc home pull` also read `memory/*.jsonl` of the home and add its lines as memories (see [Memory](./memory.md)); `acc home memory propose` runs `git diff --stat` on the checkout and nothing else, and ACC never commits or pushes it.
+
 ## `acc budget`
 
 Description: Shows how many tokens ACC puts into each agent's context for a workspace, and moves rules and skills to on-demand loading. See [Workspaces](./workspaces.md).
@@ -111,7 +137,7 @@ Description: Shows how many tokens ACC puts into each agent's context for a work
 | `acc budget thresholds [--set rules=5000 --set total=15000] [--reset]` | Shows or edits the limits (0 switches one off) |
 | `acc budget help` | Prints the usage |
 
-- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Insights › Budget](/insights/budget) for the limits
+- **Where to open:** [Workspaces](/workspaces) → **Context budget** tab; [Insights › Budget](/insights/budget) for the limits; [Settings › Budget](/settings/budget) to edit the thresholds
 - **CLI / MCP:** `acc budget`, `acc budget on-demand`, `acc budget restore`, `acc budget disable`, `acc budget thresholds`, `acc budget help`; MCP `get_rules` and `get_skill` serve what is loaded on demand
 - **Settings:** the limits in `acc.db` (`context_budget_settings`); `defaults.contentMode` decides which rules and skills are files at all
 - **Limits:** The workspace is the id, a path, or the current folder. Without a terminal and without `--yes` a change only prints its preview. Locked rules cannot be moved. Token counts are a heuristic (about ±25%).
@@ -174,7 +200,7 @@ Description: Manages tools (CodeGraph, Archify, Spec Kit, Figma MCP...) installe
 | `acc tools help` | Prints the usage |
 
 - **Where to open:** [Tools](/library/tools); the **Add workspace** dialog and the workspace Tools tab
-- **CLI / MCP:** `acc tools list`, `acc tools install`, `acc tools enable`, `acc tools disable`, `acc tools help`; MCP has `acc_search_tool` and `acc_call_tool` for tools with `gateway: true`
+- **CLI / MCP:** `acc tools list`, `acc tools install`, `acc tools enable`, `acc tools disable`, `acc tools help`; MCP has `find_mcp` and `call_tool` (and the older `acc_search_tool`, `acc_call_tool`) for tools with `gateway: true`
 - **Settings:** `registry/tools/<id>.yaml` (version, install method, privacy)
 - **Limits:** An unknown tool id prints `Unknown tool` with the usage. The confirmation prompt only runs when there is a terminal; without a terminal the default answer is no.
 
@@ -198,7 +224,8 @@ Description: Checks the install: MCP entry, hooks, the registry in use, tool ver
 
 | Syntax | What it does |
 | --- | --- |
-| `acc doctor` | Prints one line per check; a line starting with `warn ...` is a warning |
+| `acc doctor` | Prints one line per check; a line starting with `warn ...` is a warning. Temp files an interrupted write left next to a config file (older than one minute) are listed. A rule corrected 3 times or more in the last 30 days that no `acc rules audit` has looked at since gets one line: `warn rule line-endings was corrected 3 times: acc rules audit <workspace>` |
+| `acc doctor --fix` | The same, and deletes those temp files |
 
 - **Where to open:** [Health](/settings/health)
 - **CLI / MCP:** `acc doctor`
@@ -232,7 +259,7 @@ Description: Opens the web dashboard on `127.0.0.1`. See [Install](./install.md)
 - **Where to open:** [Overview](/)
 - **CLI / MCP:** `acc dashboard`
 - **Settings:** `--port`, `--no-open`, `--registry`
-- **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. It serves the built Vite SPA (`apps/dashboard`) from the `dashboard/` folder of the npm package and starts the local server if it is not running; in a clone run `pnpm --filter @acc/dashboard build` first. `apps/web` (Next.js) stays in the repository as a legacy reference and is not part of the package. An unknown option reports the error `Unknown option for acc dashboard`.
+- **Limits:** Listens only on `127.0.0.1`. The port must be an integer from 1 to 65535. It serves the built Vite SPA (`apps/dashboard`) from the `dashboard/` folder of the npm package and starts the local server if it is not running; in a clone run `pnpm --filter @acc/dashboard build` first. An unknown option reports the error `Unknown option for acc dashboard`.
 
 ## `acc server`
 
@@ -249,9 +276,15 @@ Description: Runs the local ACC server (one per ACC home) on `127.0.0.1`. Nothin
 - **Where to open:** None (terminal only)
 Read mode: with `ACC_READ_MODE=server` the dashboard asks the running server for the overview, shell, health report and search palette (typed local client, 5 s timeout) and reads the database itself when no server answers. The default is `direct`; set it back to roll back. The server reads the registry from the folder where `acc server start` ran.
 
+File index: while it runs, the server indexes the spool folder and the registry (path, modification time and size; file contents are never read). It watches both folders, waits 200 ms to merge bursts of events, checks only the changed paths, and rescans everything every 60 s and after any watcher error, overflow or new directory. A failed scan keeps the last good snapshot and retries with a growing delay. In server ingest mode a changed spool file starts a spool pass at once. `GET /api/v1/health` reports `index` (`indexing`, `ready`, `stale` or `error`, a change counter, entry counts and the state of each root, or `null` when there is no index).
+
+Read cache: the server keeps read results (summary, sessions, workspaces, library, memory, insights and the other `/api/v1` reads) in a cache keyed by a generation: the database `PRAGMA data_version` (it moves when any other connection commits, including the server's own ingest and direct writers such as the CLI) plus the file index change counter. Any change drops every entry. An entry also expires after 10 s, and concurrent identical reads share one fill. Failed or unavailable (`null`) results are never cached, and the sessions stamp, the health report and the memory export are always read live. The cache belongs to one home and is never shared. With the cache the reads open the database read-only without migrating. `GET /api/v1/health` reports `cache` (hits, misses, coalesced fills, invalidations, expirations, evictions, errors, entries and the current generation).
+
+Live stream: GET /api/v1/live/stream serves the sessions list and one session (`?session=<id>`, resumed from `Last-Event-ID` or `?since=<id>`) as Server-Sent Events from one shared hub that checks the database each tick while a client is connected. Event ids are `<epoch>:<seq>` (a new epoch per server start); a client that resumes with an id from another epoch gets one `resync` frame. An open stream counts as activity for the idle exit.
+
 The same flag moves the Sessions list and the live poller to `GET /api/v1/sessions` (page of 50, filters in SQL, KPIs, facets), `GET /api/v1/sessions/:id` (one session: row, token counts, stamp) and `GET /api/v1/sessions/stamp`. Hook health still comes from the web process, and session detail with events stays direct until a later slice.
 
-The live session stream reads new timeline rows from `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (at most 1000 rows per page; the answer holds `rows`, `last` and `more`). The Changes panel and the Run dock stay in the web process, because they use its ACP and run managers.
+The live session stream reads new timeline rows from `GET /api/v1/sessions/:id/events?after=<seq>&limit=<n>` (at most 1000 rows per page; the answer holds `rows`, `last` and `more`). The Console panels read the git state and the run manager of the server process through `/api/v1/acp/sessions/:id/changes`, `/runs`, `/children`, `/side` and `/worktree` (and `/api/v1/acp/side/:id`). They answer 503 until the server runs with the ACP services, and every write checks the same token, Host and Origin as the other `/acp` routes.
 
 The Library switch lists (rules, skills, and the data behind the Overview and repo pages) come from GET /api/v1/library/switches?offset=<n>&limit=<n> (skills are paged, at most 500 per page; rules, history and the Spec Kit state are always whole). The data is slimmer in both modes: the 3x3 result table is sent once per kind of artifact instead of once per row, per-repo results are looked up from it, and how each tool receives Spec Kit is sent once per repo. Skill bodies are not in this list; the detail page reads them on demand.
 
@@ -259,9 +292,17 @@ The Library Prompts, Agents and Tools pages come from GET /api/v1/library/prompt
 
 The Vite dashboard (apps/dashboard) also reads one rule from GET /api/v1/library/rules/:id (settings, raw frontmatter and body, the enabled targets it is rendered for) and one skill from GET /api/v1/library/skills/:id (body and file list, read when its page or preview opens). It writes rule and skill switches with POST /api/v1/library/switches, a JSON array of up to 500 `{ kind, id, workspaceId, state }` changes. The server validates the whole batch, writes it in one transaction and syncs the workspaces it touched, as the web action does; a rejected batch answers 422 with `errors` and changes nothing. The dashboard dev proxy forwards only this POST and `POST /api/v1/ingest/once`.
 
+Dashboard writes: the Vite dashboard sends its Memory, Workspaces and Settings changes to the server, with the same bearer token, Host and Origin checks as every route. Settings: PUT and DELETE /api/v1/budget/thresholds (the four limits, whole numbers 0 to 10000000) and POST /api/v1/settings (a handoff switch `{op: "handoff-switch", workspaceId, key, value}` with `inherit` only for `*`, or the summary tool `{op: "handoff-summarizer", value}`). Memory: PUT /api/v1/memory/switch and /memory/setting, POST /api/v1/memory/bulk (1 to 200 ids), /memory/item (add, edit, merge, restore-version, resolve-conflict, profile), /memory/maintenance (purge, scan-graph, dismiss-promotion, apply-review), /memory/import (`mode` preview or commit; the file must fit the 1 MiB body cap), /memory/promote, /memory/unassigned and /memory/review (one LLM call). Workspaces: PUT /api/v1/workspaces/enabled, POST /api/v1/workspaces/sync (`restore` for drifted files), /workspaces/delete, /workspaces/tools, /workspaces/project-only and its /preview, /workspaces/add and /workspaces/merge, and the reads behind their dialogs: GET /api/v1/workspaces/add/options, /workspaces/add/browse?path=&hidden=1, /workspaces/:id/tools, /workspaces/:id/project-only, /workspaces/:id/merge/targets and /workspaces/:id/merge/plan?to=. A refusal answers 200 with `{status: "failed", message}`, a malformed body 400, and a server started without the write services 503. The dashboard proxies (Vite and `acc dashboard`) forward only these writes with their own methods; the MCP and CLI routes stay closed to the browser. Writes that run a sync, install a tool or call an LLM get a 10 minute timeout. Memory changes rewrite the session-start blocks right away, and a handoff switch runs one locked spool pass.
+
 Library for other processes: `@acc/server-client` (`connectServer`) finds the server of an ACC home from `server.json`, checks the token and the version handshake (API version, home, optional app version) and returns the typed client. With a `start` callback (`spawnDetachedServer` runs `acc server run` detached, output to `logs/server.log`) it starts the server on demand and waits up to a timeout (15 s by default). Failures are `ServerClientError` with a `code` (`not-running`, `start-failed`, `start-timeout`, `incompatible`, `unauthorized`, `invalid-response`); `tryConnectServer` returns null so callers can fall back to direct access. It never writes to stdout, which keeps it safe inside the MCP stdio server.
 
 MCP hot path: with `ACC_MCP_MODE=server`, the MCP tools `resume_context`, `save_handoff` and `find_repo` ask the server of the ACC home (POST /api/v1/mcp/resume-context, POST /api/v1/mcp/save-handoff, GET /api/v1/mcp/repos). When no server runs, `acc mcp serve` starts one on demand and waits up to 5 s. When the server cannot be reached, is too old or answers with an error, the tool answers from its own process as before. The server runs the spool pass itself under the ingest lock before a handoff read or write. The default is `direct`.
+
+The same flag covers the memory tools and telemetry: `memory_search`, `memory_save` and `memory_forget` (POST /api/v1/mcp/memory/search, /save and /forget) and the `mcp_calls` row of every tool call (POST /api/v1/mcp/telemetry, sent only while the telemetry switch is on, without waiting for it). The MCP connection keeps the ids it saved and sends them with a forget, so only those are removed outright. On any failure the call runs in the MCP process as before.
+
+The agent-side tools use the same flag for their database work: `run_command` and `read_run_output` (session lookup and approval cards), `start_session`, `send_to_session`, `get_session_result` and `list_child_sessions` (session, card and request rows), and the gateway tools `acc_search_tool` and `acc_call_tool` (the tool switches of the workspace) send each plain read or write to POST /api/v1/mcp/db-op, a fixed list of named operations. The MCP process keeps what lives and ends with the agent connection: the commands `run_command` started and the downstream MCP servers of the gateway. The ACP host, the child broker and the run manager keep their own database connection in the process that owns the agent (the dashboard, `acc run` or an MCP connection), because they write on every streamed update and must work without a server. On any failure an operation runs in the MCP process as before.
+
+The CLI has its own flag, `ACC_CLI_MODE=server`. With it `acc sync` reads what it needs (switches, load overrides, project-only mode, delivery, tool choices, managed files) in one call and records the result in one call, `acc status` reads the managed files, and `acc workspace disable|enable|delete|undelete|merge` do their database steps through POST /api/v1/cli/db-op, a fixed list of named operations; the server is started on demand with the same `acc` binary. Files in the repo, tool installs and prompts stay in the CLI process. Without the flag, or when the server does not answer, the same operations run in the CLI process. `acc budget thresholds`, `acc hooks status`, `acc speckit status`, `acc tools list|enable|disable`, `acc sessions archive|unarchive|delete`, `acc memory list|show|status` and the workspace lookups behind them (`workspaceList`, `workspaceResolve`) use the same route and the same fallback. Direct-only commands, which keep their own database connection: `acc init`, `acc doctor`, `acc database *`, ingest and prune (`acc sessions ingest|prune|backfill|import|content`, which `acc hooks status` and `acc sessions` run first), `acc memory` subcommands that write or call an LLM or an embedding model (`add|edit|forget|merge|import|export|search|extract|review|embed|vectors|graph|profile|promote|...`), `acc budget` reports and changes (they need the repo files and a sync), `acc install`, `acc hooks install|uninstall|probe`, `acc handoff`, `acc acp` and the project-only commands.
 
 The Workspaces pages read `GET /api/v1/workspaces` and `GET /api/v1/workspaces/:id` (404 for an unknown id). The server counts managed, drifting and skipped files per workspace, files per sync run and drift per target in SQL, and sends only the files that drift right now, so the whole managed-files table is no longer read into the page. The workspace page also sends the browser only the fields it renders. Registry, config and path checks stay in the web process.
 
@@ -313,6 +354,15 @@ Description: Turns the experimental ACP feature on or off, or shows its state (r
 - **CLI / MCP:** `acc experimental acp on`, `acc experimental acp off`, `acc experimental acp status`
 - **Settings:** the `experimental.acp` key in `<ACC_HOME>/machine.yaml`; a missing file or key means off
 - **Limits:** Only the `acp` feature exists. Any other argument prints the usage and exits with code 2.
+
+## `acc config`
+
+List, compare, or restore previous versions of a config file. Restore saves the current file first if it exists.
+
+- **Where to open:** In a terminal
+- **CLI / MCP:** `acc config backups [<path>] [--json] [--rescan]`, `acc config diff <path> [--id <id>]`, `acc config restore <path> [--id <id>] [--yes]`
+- **Settings:** `ACC_HOME` controls where the copies and `index.jsonl` are stored
+- **Limits:** Diff and restore default to the newest copy for the path. Restore asks for confirmation unless you pass `--yes`
 
 ## `acc db`
 
@@ -376,7 +426,7 @@ Description: Lists, shows, creates and changes role presets (agent profiles with
 
 | Syntax | What it does |
 | --- | --- |
-| `acc agent list [--workspace <id>] [--json]` | One row per role: type, model, effort, read-only, enabled, and the model each tool gets. Fields set in the machine or workspace layer are marked. Exit code 1 when `roles.yaml` is invalid |
+| `acc agent list [--workspace <id>] [--json]` | One row per role: type, position, model, effort, read-only, enabled, and the model each tool gets. Fields set in the machine or workspace layer are marked. Exit code 1 when `roles.yaml` is invalid |
 | `acc agent show <name> [--workspace <id>] [--tool <tool>] [--json]` | The resolved role, the layer of each field, and per tool the model, effort, advisor, read-only state, launch flags and warnings |
 | `acc agent new <id> [--role <roleType>]` | Creates a new agent in the registry, then lints it. `--role` prefills model, effort, read-only and tools from the role type |
 | `acc agent set <name> [--model <m>] [--effort <e>] [--advisor <m>\|--no-advisor] [--read-only\|--no-read-only] [--tool <tool>] [--workspace <id>]` | Writes the machine layer of `roles.yaml`, the workspace layer with `--workspace`, or `overrides.<tool>` with `--tool`. Validates first and keeps the file unchanged on an error |
@@ -390,6 +440,21 @@ Description: Lists, shows, creates and changes role presets (agent profiles with
 - **CLI / MCP:** `acc agent list`, `acc agent show`, `acc agent new`, `acc agent set`, `acc agent unset`, `acc agent flags`, `acc agent export`, `acc agent enable`, `acc agent disable`, `acc agent sync`. `acc restore [repo] [--force-agents]` takes the same flag
 - **Settings:** `registry/agents/` and `<ACC_HOME>/roles.yaml`
 - **Limits:** `acc agent sync` is a full `acc sync` underneath, one pipeline and one hash table. `set`, `unset`, `enable` and `disable` write only `<ACC_HOME>/roles.yaml` and the repo. An unknown subcommand prints the usage and exits with code 1. `acc agent new` exits with code 1 when lint reports a problem, after printing each one. `--shell cmd` refuses a value with `%` or `!`. Cursor results are marked untested.
+
+## `acc team`
+
+Description: Lists, applies and shows a team file: a set of agent roles that work together on one task, each with a position (`chief`, `director` or `specialist`). Phase 1 of team mode changes only which roles, models and prompts `acc agent` resolves; it starts no session and changes no MCP tool. See [Agents](./agents.md).
+
+| Syntax | What it does |
+| --- | --- |
+| `acc team list [--json]` | One row per file in `<ACC_HOME>/teams`: id, title, number of roles and where it is in use (`machine` or `ws:<id>`). An invalid file is listed as `invalid` with its error on stderr and exit code 1 |
+| `acc team use <id\|file\|url> [--workspace <id>] [--yes] [--dry-run]` | Reads a team (an id in `<ACC_HOME>/teams`, a local file, or an HTTPS URL), checks it, and prints its sha256, the resolved roles per tool, the changes to your roles and every prompt it adds. It then asks before it applies, unless `--yes`. Applying copies the file to `<ACC_HOME>/teams/<id>.yaml` and writes `team: <id>` into `roles.yaml` (the workspace entry with `--workspace`, else the machine default). `--dry-run` prints and writes nothing. Without a terminal and without `--yes` nothing is applied and the exit code is 1 |
+| `acc team show [--workspace <id>] [--tool <tool>] [--json]` | The team in use and its roles: position, model, effort, read-only and the model each tool gets. A tool with no model for a tier (Codex and Cursor have none built in) shows `inherit` and a warning |
+
+- **Where to open:** None yet (the dashboard gets a team picker in a later release).
+- **CLI / MCP:** `acc team list`, `acc team use`, `acc team show`. No MCP tool yet.
+- **Settings:** `<ACC_HOME>/teams/<id>.yaml` and the `team:` key of `<ACC_HOME>/roles.yaml` (top level, or under `workspaces.<id>`).
+- **Limits:** A team file is data only: `schemaVersion`, `id`, `title`, `roles`, `tiers`, `limits` and `watchdog`. It cannot carry hooks, MCP servers or rules. `limits.maxLive` is 1 to 3 and `watchdog.stuckMinutes` is 2 to 120; a value outside refuses the file. A file larger than 256 KB is refused. A URL must be HTTPS (plain HTTP only for `localhost`). The `id` must equal the file name. To stop using a team, delete the `team:` key from `roles.yaml`. Reading a team from the home repo is not available yet. The limits and the watchdog are checked and shown but nothing enforces them yet.
 
 ## `acc target`
 
@@ -431,11 +496,13 @@ Description: Scans a repo to create repo-specific rules. Repo-specific rules liv
 | `acc rules scan <workspace> --json` | Prints the facts as JSON |
 | `acc rules brief <workspace>` | Prints the JSON brief, same as the MCP tool `generate_repo_rules` |
 | `acc rules migrate` | Copies the old `registry/project/` to `<ACC_HOME>/project/`, without overwriting existing files |
-
+| `acc rules corrections [--workspace <id>] [--rule <id>] [--since 30d] [--limit n] [--json]` | Lists the corrections people made to agents, newest first, with a count per rule. `--since` takes `7d`, `12h`, `2w`, `30m` or an ISO date. `--limit` defaults to 50 |
+| `acc rules audit [<workspace>] [--rule <id>] [--json]` | Splits the rules into statements (each list item, each paragraph) and gives each a verdict: `enforced` (the repo already checks it), `enforceable` (a check can hold it), `partly`, `prose` (no tool can check it) or `conflict` (the repo config contradicts it). Where a check exists it prints a suggestion with the file, the snippet to add and a command to verify it. With a workspace it uses the rules that workspace receives and its repo facts; without one it audits the registry and library rules with no repo facts. Findings are listed with conflicts first, then the most corrected in the last 30 days, then by verdict and token cost |
+| `acc rules audit dismiss <statement-id> [--workspace <id>]` | Marks a finding `dismissed`. It stays hidden while the statement and the repo facts do not change. `--workspace` is needed only when several workspaces have the statement |
 - **Where to open:** [Workspaces](/workspaces)
-- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`; MCP has `generate_repo_rules`
+- **CLI / MCP:** `acc rules scan`, `acc rules brief`, `acc rules migrate`, `acc rules corrections`, `acc rules audit`; MCP has `generate_repo_rules` and `record_correction`
 - **Settings:** `ACC_HOME`
-- **Limits:** `scan` and `brief` need a workspace id. If it is missing, the command prints `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate` and exits with code 1. `migrate` keeps the source.
+- **Limits:** `scan` and `brief` need a workspace id. If it is missing, the command prints `Usage: acc rules scan <workspace> [--json] | brief <workspace> | migrate | corrections | audit` and exits with code 1. `migrate` keeps the source. `corrections` only reads `acc.db` and prints `No corrections yet.` when there is none. `audit` never edits lint, type or test files: it only suggests. It stores its findings in `acc.db` (table `rule_audit_findings`) when that file exists; without it nothing is stored. The workspace must be known to ACC (`acc sync` in the repo). `--llm` and `--resolve` are not available yet and the command refuses them.
 
 ## `acc hooks`
 
@@ -508,6 +575,9 @@ Description: Views, imports and cleans up agent sessions. See [Sessions](./sessi
 | `acc sessions --json` | Outputs JSON |
 | `acc sessions show <id> [--json]` | Details of one session, including MCP calls, tokens and its sub-agent runs (or its parent when it is one) |
 | `acc sessions ingest` | Loads the spooled hook data into the DB, prints the result |
+| `acc sessions alerts [--open] [--workspace <id>] [--json]` | Lists alerts. Use JSON for evidence. |
+| `acc sessions watch [--interval 30s]` | Runs the watchdog without the ACC server. |
+| `acc sessions actions [off\|nudge\|nudge-then-stop] [--workspace <id>] [--json]` | Shows or sets what the watchdog may do to a flagged session the ACC server hosts. `--workspace` is required to set a mode. `off` is the default. |
 | `acc sessions prune` | Cleans up old sessions according to the retention policy |
 | `acc sessions prune --all --yes` | Deletes every session, event, MCP call and stored content |
 | `acc sessions import` | Imports the chat history that the agents keep for themselves |
@@ -751,3 +821,35 @@ Description: How commands report results to scripts. Shared by every command gro
 | `--quiet` | Prints nothing | `acc sync` (errors are also swallowed), `acc sync --user` |
 
 Error and usage messages go to stderr; results go to stdout.
+
+### Gateway approvals
+
+List policy, set an exact or wildcard rule, or review the last seven days of calls. See [MCP](./mcp.md).
+
+```sh
+acc gateway status [--workspace <id>]
+acc gateway on --workspace <id> [--dry-run] [--yes]
+acc gateway off --workspace <id> [--dry-run]
+acc gateway pin <kind> <id> --workspace <id> [--dry-run] [--yes]
+acc gateway unpin <kind> <id> --workspace <id> [--dry-run]
+acc gateway stubs on|off --workspace <id> [--dry-run]
+acc gateway import [repo] [--from cursor|kiro|claude|codex|all] [--dry-run] [--remove-originals]
+acc gateway policy list [--workspace <id>]
+acc gateway policy set <server>/<tool|*> allow|ask|deny [--workspace <id>]
+acc gateway calls [--workspace <id>] [--since 7d]
+```
+
+### Gateway secrets and sign-in
+
+MCP server secrets live in the system secret store, never in a repo file, a library file or `acc.db`. A server config refers to a secret as `${secret:<name>}` in `env` or `headers`; the gateway swaps in the value only when it starts the server, and replaces the value by `[secret:<name>]` in anything the server returns. `acc install` of an MCP server moves each credential (a key such as `TOKEN`, `API_KEY`, `PASSWORD`, `Authorization`, or a value that looks like a token) into the store and keeps the reference. Names are lowercase kebab-case. The value comes from stdin or a hidden prompt, never from the command line.
+
+```sh
+acc secret set <name>        # hidden prompt; a piped stdin works too
+acc secret list              # names and the backend, never values
+acc secret rm <name>
+acc gateway login <server>   # OAuth server: opens the browser, keeps the tokens as oauth-<server>
+```
+
+The backend is the macOS Keychain, the Linux Secret Service (`secret-tool`), Windows DPAPI (cipher text in `<ACC_HOME>/secrets/<name>.dpapi`, readable by your Windows user only) or, when none exists, a file with mode 600 in `<ACC_HOME>/secrets/`. `ACC_SECRET_BACKEND=file|keychain|secret-service|dpapi` forces one. A value is a single line of at most 16,384 characters. `acc doctor` warns when a reference has no stored value, when the backend does not work or is the plain file, and when an agent's MCP file holds a plain value because the agent starts that server itself.
+
+`acc gateway login <server>` works for a server with a URL, from the registry (for example `figma`) or installed. It listens on `127.0.0.1` for the one redirect, waits up to 5 minutes, and prints the sign-in link in case no browser opens. Until you run it, `find_mcp` reports `<server> needs sign-in. Run: acc gateway login <server>` in `errors`.

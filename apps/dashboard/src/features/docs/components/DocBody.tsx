@@ -5,7 +5,7 @@ import { Separator } from '@/components/ui/separator';
 import { resolveDocHref, type Block, type Inline } from '@/features/docs/lib/markdown';
 import { DocCode } from '@/features/docs/components/DocCode';
 
-const INLINE_CODE = 'mono rounded bg-muted px-1.5 py-0.5 align-baseline text-[0.85em] leading-[inherit] break-words';
+const INLINE_CODE = 'mono rounded bg-muted px-1.5 py-0.5 align-baseline text-[0.85em] leading-[inherit] [overflow-wrap:anywhere]';
 
 export function Inlines({ nodes }: { nodes: Inline[] }) {
   return (
@@ -139,7 +139,7 @@ function DocTable({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   );
   const data = useMemo(() => rows.map((cells, index) => ({ id: String(index), cells })), [rows]);
   return (
-    <div className="my-3 overflow-x-auto rounded-lg border">
+    <div className="my-3 max-w-full overflow-x-auto rounded-lg border">
       <DataTable columns={columns} data={data} getRowId={(row) => row.id} layout="auto" density="compact" className="text-[13px]" />
     </div>
   );

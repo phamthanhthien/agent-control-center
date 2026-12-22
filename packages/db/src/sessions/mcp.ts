@@ -11,6 +11,7 @@ export interface McpCallInput {
   clientName?: string;
   clientVersion?: string;
   workspaceId?: string | null;
+  resultTokens?: number;
   durationMs?: number;
   /** Epoch ms. Defaults to now. */
   ts?: number;
@@ -21,7 +22,7 @@ export function logMcpCall(db: AccDatabase, call: McpCallInput): string {
   const id = ulid(call.ts);
   db.$sqlite
     .prepare(
-      'INSERT INTO mcp_calls (id, ts, tool, arg_keys_json, artifact_ids_json, client_name, client_version, workspace_id, session_id, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)'
+      'INSERT INTO mcp_calls (id, ts, tool, arg_keys_json, artifact_ids_json, client_name, client_version, workspace_id, session_id, duration_ms,result_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)'
     )
     .run(
       id,
@@ -32,7 +33,8 @@ export function logMcpCall(db: AccDatabase, call: McpCallInput): string {
       call.clientName ?? null,
       call.clientVersion ?? null,
       call.workspaceId ?? null,
-      call.durationMs ?? null
+      call.durationMs ?? null,
+      call.resultTokens ?? null
     );
   return id;
 }

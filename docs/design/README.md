@@ -1,27 +1,21 @@
 # ACC design
 
-The design sources the dashboard (`apps/web`) is built from.
+The design sources the dashboard (`apps/dashboard`) is built from.
 
 | Path | What it is |
 |---|---|
 | `design-system.md` | Principles, color, typography, spacing, status semantics, motion, icons, components, accessibility, screen map, i18n, redact, write actions. Code comments cite its sections as `design-system.md §x`. |
-| `tokens.css` | shadcn-compatible CSS variables (`:root` and `.dark`), OKLCH with hex comments. `apps/web/src/app/globals.css` follows it 1:1. |
-| `source/shell.js` | Source for the shell icon set (`I`), the shell strings (`T`), the glossary (`GL`) and the confirm dialog copy (`CONFIRM`), including the Vietnamese UI copy. `apps/web/scripts/gen-shell.mjs` reads it. |
+| `tool-gateway.md` | Proposed architecture of the ACC Tool Gateway: `find_*` meta-tools, `call_tool` proxy, pinned native set, secrets, approval policy, budget measurement and rollout phases. |
+| `home-repo.md` | Proposed home repo: a git repo of shared rules, skills, role presets, workspace manifests, project rules and published memories, read as a layer on top of the packaged registry. |
+| `rules-audit.md` | Proposed rules audit: `/correct` and `record_correction`, rule statements checked against repo facts, lint, type, test and hook suggestions, and the Library → Rules audit view. |
+| `team-mode.md` | Proposed team mode: chief, director and specialist positions with model tiers, `start_session` by role, shared team files, and the Sessions watchdog for stuck, looping and drifting sessions. |
+| `safe-config-writes.md` | Proposed write path for files ACC does not own: one atomic helper, backups with `acc config restore`, schema and lost-key checks, and a merge that keeps the person's fields. |
+| `tokens.css` | shadcn-compatible CSS variables (`:root` and `.dark`), OKLCH with hex comments. `apps/dashboard/src/styles/globals.css` follows it 1:1. |
+| `source/shell.js` | Source for the shell icon set (`I`), the shell strings (`T`), the glossary (`GL`) and the confirm dialog copy (`CONFIRM`), including the Vietnamese UI copy. `apps/dashboard/src/components/common/icon-paths.ts` and `apps/dashboard/src/lib/i18n/shell-dict.ts` were generated from it and are edited by hand now. |
 | `source/shell.css` | Shared shell styles (switch, skeleton, dialog, density, redact). Copied into `globals.css`. |
 
 `design-system/acc/MASTER.md` at the repo root is the short checklist for agents. If it disagrees with this folder,
 this folder wins.
-
-## Regenerating from the shell source
-
-```sh
-node apps/web/scripts/gen-shell.mjs
-```
-
-This rewrites `apps/web/src/components/common/icon-paths.ts` and `apps/web/src/lib/i18n/shell-dict.ts` from
-`source/shell.js`. Run Prettier on the output afterwards. `icon-paths.ts` is reproduced exactly. `shell-dict.ts` has been
-edited by hand since it was generated (live placeholders in the confirm copy, the `tip.from_git` entry), so
-regenerating it would overwrite those edits. Review the diff before you commit it.
 
 ## Decisions
 

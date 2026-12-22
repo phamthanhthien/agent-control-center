@@ -1,9 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { contentHash, type AgentEvent } from '@acc/core';
+import { describe, expect, it, vi } from 'vitest';
+import { contentHash, listConfigBackups, writeFileSafe, type AgentEvent } from '@acc/core';
 import {
   closeDatabase,
   getSession,
@@ -64,6 +64,34 @@ function writeSpool(f: Fixture, events: AgentEvent[], name = '20261125-cursor.nd
 const base = { machineId: 'm1', now: NOW, autoPrune: false } as const;
 
 describe('ingestSpool', () => {
+  it('prunes old config backups on its daily cadence', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'acc-ingest-config-'));
+    const stateDir = path.join(root, '.acc');
+    const file = path.join(root, 'settings.json');
+    const clock = vi.spyOn(Date, 'now');
+    let db: AccDatabase | undefined;
+    try {
+      const backup = { accHome: stateDir, by: 'test', reason: 'config' };
+      for (let i = 0; i < 11; i += 1) {
+        clock.mockReturnValue(NOW - 31 * DAY + i);
+        writeFileSync(file, `{"before":${i}}`);
+        writeFileSafe(file, '{}', { format: 'json', backup });
+      }
+      db = openDatabase(path.join(stateDir, 'acc.db'));
+      writeFileSync(path.join(stateDir, 'prune.stamp'), String(NOW - DAY + 1));
+      const options = { ...base, stateDir, spoolDir: path.join(stateDir, 'spool'), autoPrune: true };
+      ingestSpool(db, options);
+      expect(listConfigBackups(stateDir, file)).toHaveLength(11);
+      ingestSpool(db, { ...options, now: NOW + 1 });
+      expect(listConfigBackups(stateDir, file)).toHaveLength(10);
+      expect(readFileSync(path.join(stateDir, 'prune.stamp'), 'utf8')).toBe(String(NOW + 1));
+    } finally {
+      clock.mockRestore();
+      if (db) closeDatabase(db);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('groups events into one session and counts them', async () => {
     const f = fixture();
     const t = NOW - 5 * 60_000;

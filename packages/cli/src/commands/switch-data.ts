@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { loadConfig, loadRegistry, speckitDelivery, type ArtifactState } from '@acc/core';
+import { loadConfig, loadRegistryWithHomes, speckitDelivery, type ArtifactState } from '@acc/core';
 import type {
   ResolveTable,
   SpeckitRepoState,
@@ -23,7 +23,8 @@ import {
   type SwitchCatalog,
 } from './switches.js';
 import { listTargets } from './targets.js';
-import { resolveAccRoot } from './engine.js';
+import { readMachine, resolveAccRoot } from './engine.js';
+import { filterTargetIds } from './tool-detect.js';
 
 /*
  * Read side of the rule and skill switches, shaped for pages.
@@ -152,7 +153,7 @@ function speckitInfo(name: string, speckit: SpeckitInput, catalog: SwitchCatalog
 
 /** `known`: the workspaces synced on this machine. acc.config.yaml may name more; only these can be shown and synced. */
 export function readSwitchDataCore(root: string, known: string[]): SwitchData {
-  const registry = loadRegistry(root);
+  const registry = loadRegistryWithHomes(root);
   const config = loadConfig(path.join(root, 'acc.config.yaml'));
   const targets = listTargets(root);
   const catalog = loadSwitchCatalog(root);
@@ -166,7 +167,7 @@ export function readSwitchDataCore(root: string, known: string[]): SwitchData {
     },
     {
       ...readSpeckitState(),
-      targets: targets.filter((target) => target.enabled && target.id !== 'agents-md').map((target) => target.id),
+      targets: targets.filter((target) => filterTargetIds([target], readMachine()?.targets).length > 0 && target.id !== 'agents-md').map((target) => target.id),
       contentMode: config.defaults.contentMode,
     }
   );
