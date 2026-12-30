@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@acc/server": "workspace:*",
-    "hono": "^4.9.0"
+    "hono": "^4.13.26"
   },
   "devDependencies": {
     "@acc/config": "workspace:*",
